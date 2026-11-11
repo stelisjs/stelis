@@ -154,10 +154,10 @@ const GOOGLE_STATE = "plocica_google_state";
 const redirectUri = () => `${window.location.origin}/`;
 
 async function sent(
-  send: UiHandlerContext["send"],
-  command: Parameters<UiHandlerContext["send"]>[0],
+  sendCommand: UiHandlerContext["sendCommand"],
+  command: Parameters<UiHandlerContext["sendCommand"]>[0],
 ) {
-  const outcome = await send(command, { await: true });
+  const outcome = await sendCommand(command, { await: true });
   if (outcome.status !== "done")
     throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
 }
@@ -179,20 +179,20 @@ export const connectGoogle = defineUiHandler({
 
 export const finishGoogleConnect = defineUiHandler({
   trigger: FinishGoogleConnect,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const expected = sessionStorage.getItem(GOOGLE_STATE);
     sessionStorage.removeItem(GOOGLE_STATE);
     if (payload.state !== expected) throw new Error("The Google sign-in did not start here.");
     if (!payload.code) throw new Error(`Google refused the connection: ${payload.error}.`);
-    await sent(send, Connect.create({ code: payload.code, redirectUri: redirectUri() }));
+    await sent(sendCommand, Connect.create({ code: payload.code, redirectUri: redirectUri() }));
     await emit(Navigated.create({ location: { view: "calendar" } }));
   },
 });
 
 export const disconnectGoogle = defineUiHandler({
   trigger: DisconnectGoogle,
-  handler: async (_, { emit, query, send }) => {
-    await sent(send, Disconnect.create({}));
+  handler: async (_, { emit, query, sendCommand }) => {
+    await sent(sendCommand, Disconnect.create({}));
     await readGoogle(query, emit);
   },
 });

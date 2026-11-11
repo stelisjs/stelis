@@ -11,8 +11,8 @@ import { createLogGetState } from "../../../core/events/get-state.js";
 import { Queries } from "../../../core/events/queries.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
 import { EventLog } from "../../../core/events/event-log.js";
-import { defineHandler, defineWorkflow } from "../../../core/runs/workflow.js";
-import { WorkflowRouter } from "../../../core/runs/workflow-router.js";
+import { defineHandler, defineProcessManager } from "../../../core/runs/reaction.js";
+import { ReactionRouter } from "../../../core/runs/reaction-router.js";
 import type { RunService } from "../../../core/runs/run-service.js";
 import { createStelisServer, type StelisServerDeps } from "../../http/app.js";
 import type { StelisMcpConfig } from "../../../core/config/mcp-tools.js";
@@ -23,7 +23,7 @@ import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 import { validateMcpTools } from "../../../core/config/mcp-tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.workflowRouter })]);
+  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
 }
 
 test("a query tool is read-only and answers with its result, appending nothing", async () => {
@@ -88,16 +88,10 @@ const Save = command(
     .describe("Save a label."),
 );
 const Saved = event("Saved", z.object({ label: z.string() }));
-const Work = command("Work", z.object({ label: z.string() }));
-const work = defineWorkflow({
-  trigger: Work,
-  async handler() {},
-});
-
-test("discovers and invokes project commands and workflows without a bot or routing arguments", async () => {
+test("discovers and invokes project commands without a bot or routing arguments", async () => {
   const store = new MemoryStore();
   const events = buildEventRegistry({ ...stelisEvents, Saved });
-  const commands = buildCommandRegistry({ Save, Work });
+  const commands = buildCommandRegistry({ Save });
   const log = new EventLog({ store, registry: events, commands });
   const handler = defineHandler({
     trigger: Save,
@@ -107,10 +101,9 @@ test("discovers and invokes project commands and workflows without a bot or rout
       return { label: payload.label };
     },
   });
-  const router = new WorkflowRouter({
+  const router = new ReactionRouter({
     log,
     handlers: [handler],
-    workflows: { work },
     executor: {
       run: async () => {
         throw new Error("No steps in this test");
@@ -122,8 +115,8 @@ test("discovers and invokes project commands and workflows without a bot or rout
     log,
     events,
     commands,
-    workflowRouter: router,
-    mcp: { tools: [Save, work] },
+    reactions: router,
+    mcp: { tools: [Save] },
     runService: {} as RunService,
   });
   const port = await server.listen(0);
@@ -170,15 +163,6 @@ test("discovers and invokes project commands and workflows without a bot or rout
       status: "rejected",
       reason: "Rejected label",
     });
-
-    const started = await client.callTool({
-      name: "Work",
-      arguments: { label: "workflow result" },
-    });
-    expect(started.isError).not.toBe(true);
-    const { workflowId } = started.structuredContent as { workflowId: string };
-    expect(workflowId).toEqual(expect.any(String));
-    expect(router.has(workflowId)).toBe(true);
   } finally {
     await client.close();
     await server.close();
@@ -197,16 +181,8 @@ test("rejects duplicate, reserved, invalid and non-object project tool contracts
   expect(() => validateMcpTools([command("Scalar", z.string())])).toThrow(/object input/);
 });
 
-test("workflow tools accept a single command array and reject ambiguous triggers", () => {
-  expect(() =>
-    validateMcpTools([defineWorkflow({ trigger: [Work], async handler() {} })]),
-  ).not.toThrow();
-  for (const trigger of [
-    [Work, Save],
-    [Work, Saved],
-  ]) {
-    expect(() => validateMcpTools([defineWorkflow({ trigger, async handler() {} })])).toThrow(
-      /command triggers/,
-    );
-  }
+test("rejects a project tool that is not a command or a query", () => {
+  const onSaved = defineProcessManager({ trigger: Saved, async handler() {} });
+  // @ts-expect-error A process manager is not a tool.
+  expect(() => validateMcpTools([onSaved])).toThrow("MCP tools must be commands or queries.");
 });

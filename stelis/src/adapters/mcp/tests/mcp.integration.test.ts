@@ -9,13 +9,13 @@ import { createStelisServer, type StelisServerDeps, type StelisServer } from "..
 import type { StelisMcpConfig } from "../../../core/config/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
 import { RunStarted, stelisEvents } from "../../../core/system/stelis-events.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION, STELIS_MCP_TOOL_NAMES } from "../tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.workflowRouter })]);
+  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
 }
 
 const connectionString =
@@ -24,6 +24,8 @@ const pool = new Pool({ connectionString });
 
 const result = z.object({ sha: z.string().describe("Commit the work landed as") });
 const eventRegistry = buildEventRegistry(stelisEvents);
+const ENDED_COMMAND = "cmd-ended";
+const isCommandRunning = (commandId: string) => commandId !== ENDED_COMMAND;
 
 let schema: string;
 let log: EventLog;
@@ -42,7 +44,12 @@ beforeEach(async () => {
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
-  service = new RunService({ log, runBoard: board, successSchemaOf: () => result });
+  service = new RunService({
+    log,
+    runBoard: board,
+    successSchemaOf: () => result,
+    isCommandRunning,
+  });
   server = serveMcp({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 });
@@ -67,7 +74,12 @@ async function restartServer(): Promise<void> {
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
-  service = new RunService({ log, runBoard: board, successSchemaOf: () => result });
+  service = new RunService({
+    log,
+    runBoard: board,
+    successSchemaOf: () => result,
+    isCommandRunning,
+  });
   server = serveMcp({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
@@ -93,15 +105,15 @@ async function connectClient(onRequest?: (request: Request) => void): Promise<Cl
   return client;
 }
 
-async function startStep(owner = "acme", workflowId?: string): Promise<string> {
+async function startStep(owner = "acme", commandId = "cmd-running"): Promise<string> {
   const runId = `step-${owner}-${counter++}`;
   await log.append(
     RunStarted.create({
       runId,
-      runType: WORKFLOW_STEP_RUN_TYPE,
-      tags: { workflow: "repo", command: `work ${owner}` },
+      runType: STEP_RUN_TYPE,
+      tags: { commandId, handler: "Work", command: `work ${owner}` },
     }),
-    { origin: "workflow:repo", runId, workflowId },
+    { origin: "handler:Work", runId },
   );
   await until(() => board.get(runId) !== undefined, `run ${runId} to fold`);
   return runId;
@@ -142,17 +154,17 @@ describe("the MCP client contract", () => {
     expect(structured(inspected)).toMatchObject({
       runId,
       status: "running",
-      tags: { workflow: "repo", command: "work acme" },
+      tags: { commandId: "cmd-running", handler: "Work", command: "work acme" },
       completion: {
         success: {
-          event: "stelis.WorkflowStepSucceeded",
+          event: "stelis.StepSucceeded",
           validationMode: "data_only",
           schema: {
             properties: { sha: { description: "Commit the work landed as" } },
             required: ["sha"],
           },
         },
-        failure: { event: "stelis.WorkflowStepFailed", validationMode: "merged_tags" },
+        failure: { event: "stelis.StepFailed", validationMode: "merged_tags" },
       },
     });
     expect(inspected.structuredContent).not.toHaveProperty("prompt");
@@ -241,8 +253,8 @@ describe("the MCP client contract", () => {
     ).toMatchObject({ runId, status: "failed", data: { reason: "conflict" } });
   });
 
-  test("reports an Outcome addressed to a dead Workflow as orphaned", async () => {
-    const runId = await startStep("acme", "dead-workflow");
+  test("reports an Outcome for a step whose command has ended as orphaned", async () => {
+    const runId = await startStep("acme", ENDED_COMMAND);
     const client = await connectClient();
 
     expect(

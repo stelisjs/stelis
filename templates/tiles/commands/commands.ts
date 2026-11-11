@@ -147,6 +147,11 @@ export const RequestVisualisation = command(
   { result: z.object({ visualisationId: Id }) },
 );
 
+export const EndVisualiserSession = command(
+  "EndVisualiserSession",
+  z.object({ runId: Id.describe("The visualiser bot session that ended.") }),
+);
+
 export const GenerateImage = command(
   "GenerateImage",
   z.object({

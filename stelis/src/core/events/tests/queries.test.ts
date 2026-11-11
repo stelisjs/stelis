@@ -4,7 +4,7 @@ import { defineBot } from "../../bots/bot.js";
 import type { StelisConfig } from "../../config/config.js";
 import { ConfigError, resolveConfig } from "../../config/config.js";
 import { ChatToolFinished, ChatToolStarted, SendChatMessage } from "../../system/stelis-events.js";
-import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
+import { defineHandler, defineProcessManager } from "../../runs/reaction.js";
 import { projection } from "../projection.js";
 import { command, query } from "../command.js";
 import { event } from "../event.js";
@@ -197,9 +197,9 @@ describe("the registry", () => {
     );
   });
 
-  test("refuses a workflow triggered by a query", () => {
-    expect(() => defineWorkflow({ trigger: ReadNotes as never, handler: async () => {} })).toThrow(
-      /A query is never appended, so nothing can react to it/,
-    );
+  test("refuses a process manager triggered by a query", () => {
+    expect(() =>
+      defineProcessManager({ trigger: ReadNotes as never, handler: async () => {} }),
+    ).toThrow('Process manager triggers on query "ReadNotes".');
   });
 });

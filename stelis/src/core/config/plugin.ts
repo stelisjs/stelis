@@ -66,7 +66,7 @@ export function mergePlugins(
     events: { ...host.events },
     commands: { ...host.commands },
     seedData: [...host.seedData],
-    workflows: { ...host.workflows },
+    processManagers: { ...host.processManagers },
     handlers: [...host.handlers],
     bots: [...host.bots],
     dynamicBotTemplates: [...host.dynamicBotTemplates],
@@ -88,7 +88,7 @@ export function mergePlugins(
     }
     names.add(plugin.name);
     for (const child of plugin.plugins) visit(child);
-    for (const section of ["events", "commands", "workflows"] as const) {
+    for (const section of ["events", "commands", "processManagers"] as const) {
       for (const [key, value] of Object.entries(plugin[section])) {
         const targetKey = `${plugin.name}.${key}`;
         if (Object.hasOwn(merged[section], targetKey)) {

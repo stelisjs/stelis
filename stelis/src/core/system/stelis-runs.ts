@@ -2,26 +2,27 @@ import { z } from "zod";
 import {
   BotSessionFailed,
   BotSessionSucceeded,
-  WorkflowStepFailed,
-  WorkflowStepSucceeded,
+  StepFailed,
+  StepSucceeded,
 } from "./stelis-events.js";
 import { defineRunType, RESERVED_RUN_PREFIX, type RunDef } from "../runs/run.js";
 
-export const WORKFLOW_STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}workflow.step`;
+export const STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}step`;
 
 /**
- * One Run per `execute` call. The success schema is per step, so the outcomes
- * here are loose.
+ * One Run per `execute` call, tagged with the command whose handler made it.
+ * The success schema is per step, so the outcomes here are loose.
  */
-export const workflowStepRun = defineRunType({
+export const stepRun = defineRunType({
   tags: z.object({
-    workflow: z.string(),
+    commandId: z.string(),
+    handler: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
     reopen: z.string().optional(),
   }),
-  onSuccess: WorkflowStepSucceeded,
-  onFail: WorkflowStepFailed,
+  onSuccess: StepSucceeded,
+  onFail: StepFailed,
 });
 
 export const BOT_SESSION_RUN_TYPE = `${RESERVED_RUN_PREFIX}bot.session`;
@@ -43,6 +44,6 @@ export const botSessionRun = defineRunType({
 });
 
 export const stelisRuns: Record<string, RunDef> = {
-  [WORKFLOW_STEP_RUN_TYPE]: workflowStepRun,
+  [STEP_RUN_TYPE]: stepRun,
   [BOT_SESSION_RUN_TYPE]: botSessionRun,
 };

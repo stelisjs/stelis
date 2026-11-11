@@ -1,7 +1,7 @@
 import { uuidv7 } from "uuidv7";
 import type { AttachmentUrls } from "./attachment-urls.js";
 import { isTerminal, type RunState } from "../runs/run-fold.js";
-import type { Lineage } from "../runs/workflow.js";
+import type { Lineage } from "../runs/reaction.js";
 import { BOT_SESSION_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "../runs/ports.js";
 import { RunTerminal, type ReopenRefusal, type SessionHealth } from "../runs/terminals.js";

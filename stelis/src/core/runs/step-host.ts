@@ -3,14 +3,14 @@ import { isTerminal, type RunState } from "./run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "./run-service.js";
 import type { z } from "zod";
 import {
-  WorkflowStepFailure,
+  StepCancelled,
   type Lineage,
   type StepExecution,
   type StepExecutor,
   type StepRun,
   type StepRunOptions,
-} from "./workflow.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../system/stelis-runs.js";
+} from "./reaction.js";
+import { STEP_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "./ports.js";
 import { RunTerminal, type ReopenRefusal, type SessionHealth } from "./terminals.js";
 import { reason } from "../../shared/reason.js";
@@ -18,28 +18,29 @@ import { note } from "./run-log-recorder.js";
 import { OutputTail } from "./output-tail.js";
 
 export interface StepTags extends Record<string, unknown> {
-  workflow: string;
+  commandId: string;
+  handler: string;
   command: string;
   cwd?: string;
   reopen?: string;
 }
 
-export interface WorkflowStepLog {
+export interface StepLog {
   started(step: { runId: string; tags: StepTags }, lineage: Lineage): Promise<void>;
   exited(step: { runId: string; exitCode: number }, lineage: Lineage): Promise<void>;
   succeeded(runId: string, data: Record<string, unknown>): Promise<void>;
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
 
-export interface WorkflowStepBoard {
+export interface StepBoard {
   get(runId: string): RunState | undefined;
   all(): RunState[];
 }
 
-export interface WorkflowStepHostOptions {
+export interface StepHostOptions {
   processes: ProcessHost;
-  runBoard: WorkflowStepBoard;
-  stepLog: WorkflowStepLog;
+  runBoard: StepBoard;
+  stepLog: StepLog;
   waitForOutcome(runId: string, options?: WaitOptions): Promise<WaitResult>;
   schemas: Map<string, z.ZodObject>;
   recordOutput?(runId: string, chunk: string): void;
@@ -71,12 +72,12 @@ interface Run {
 }
 
 /**
- * Starts and supervises one process per workflow step. `run` rejects at its
+ * Starts and supervises one process per handler step. `run` rejects at its
  * caller when the step cannot be recorded at all or when it was cancelled;
  * everything else resolves to an outcome.
  */
-export class WorkflowStepHost implements StepExecutor {
-  readonly #options: WorkflowStepHostOptions;
+export class StepHost implements StepExecutor {
+  readonly #options: StepHostOptions;
   readonly #warn: (message: string) => void;
   readonly #runs = new Map<string, Run>();
   readonly #inFlight = new Set<Promise<unknown>>();
@@ -86,14 +87,14 @@ export class WorkflowStepHost implements StepExecutor {
   #started = false;
   #stopping = false;
 
-  constructor(options: WorkflowStepHostOptions) {
+  constructor(options: StepHostOptions) {
     this.#options = options;
     this.#warn = options.warn ?? (() => {});
   }
 
   async start(stelisUrl: string): Promise<void> {
     if (this.#started) {
-      throw new Error("WorkflowStepHost is already started.");
+      throw new Error("StepHost is already started.");
     }
     this.#started = true;
     this.#stelisUrl = stelisUrl;
@@ -131,7 +132,7 @@ export class WorkflowStepHost implements StepExecutor {
       try {
         listener();
       } catch (err) {
-        this.#warn(`WorkflowStepHost listener threw: ${reason(err)}`);
+        this.#warn(`StepHost listener threw: ${reason(err)}`);
       }
     }
   }
@@ -162,7 +163,7 @@ export class WorkflowStepHost implements StepExecutor {
 
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     if (!this.#started || this.#stopping) {
-      throw new Error("WorkflowStepHost is not running.");
+      throw new Error("StepHost is not running.");
     }
     const runId = uuidv7();
     if (step.result !== undefined) {
@@ -179,7 +180,7 @@ export class WorkflowStepHost implements StepExecutor {
 
   #existing(runId: string): Run {
     const run = this.#runs.get(runId);
-    if (!run) throw new Error(`No workflow step "${runId}".`);
+    if (!run) throw new Error(`No step "${runId}".`);
     return run;
   }
 
@@ -212,7 +213,7 @@ export class WorkflowStepHost implements StepExecutor {
         terminal,
         cwd: typeof recordedCwd === "string" ? recordedCwd : undefined,
         reopen,
-        health: { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "exited" },
+        health: { runId, runType: STEP_RUN_TYPE, status: "exited" },
         finishedAt: Date.now(),
       };
       this.#runs.set(runId, run);
@@ -220,9 +221,9 @@ export class WorkflowStepHost implements StepExecutor {
 
     this.#options.recordOutput?.(
       runId,
-      note(`workflow "${String(state.tags["workflow"])}" step reopened: ${reopen}`),
+      note(`${String(state.tags["handler"])} step reopened: ${reopen}`),
     );
-    run.health = { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" };
+    run.health = { runId, runType: STEP_RUN_TYPE, status: "running" };
     run.finishedAt = undefined;
     this.#notify();
 
@@ -257,17 +258,17 @@ export class WorkflowStepHost implements StepExecutor {
    * process, and nothing but the host that started it ever finishes it.
    *
    * Public because it starts nothing, so it runs even for a project whose
-   * workflows are gone from the config and whose steps nothing else would close.
+   * handlers are gone from the config and whose steps nothing else would close.
    */
   async sweep(): Promise<void> {
     for (const run of this.#options.runBoard.all()) {
-      if (run.runType !== WORKFLOW_STEP_RUN_TYPE || isTerminal(run.status)) continue;
+      if (run.runType !== STEP_RUN_TYPE || isTerminal(run.status)) continue;
       try {
         await this.#options.stepLog.failed(run.runId, {
           reason: "The step did not survive the last `stelis start`.",
         });
       } catch (err) {
-        this.#warn(`Workflow step "${run.runId}" could not be failed at boot: ${reason(err)}`);
+        this.#warn(`Step "${run.runId}" could not be failed at boot: ${reason(err)}`);
       }
     }
   }
@@ -287,7 +288,8 @@ export class WorkflowStepHost implements StepExecutor {
         runId,
         tags: {
           ...tags,
-          workflow: step.workflow,
+          commandId: step.commandId,
+          handler: step.handler,
           command,
           ...(step.cwd === undefined ? {} : { cwd: step.cwd }),
           ...(reopen === undefined ? {} : { reopen }),
@@ -303,17 +305,14 @@ export class WorkflowStepHost implements StepExecutor {
       lineage: step.lineage,
       cwd: step.cwd,
       reopen,
-      health: { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" },
+      health: { runId, runType: STEP_RUN_TYPE, status: "running" },
     };
     this.#runs.set(runId, state);
     this.#notify();
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
-      recordOutput(
-        runId,
-        note(`workflow "${step.workflow}" (${step.workflowId}) step: ${command}`),
-      );
+      recordOutput(runId, note(`${step.handler} (${step.commandId}) step: ${command}`));
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
@@ -321,7 +320,7 @@ export class WorkflowStepHost implements StepExecutor {
     const tail = new OutputTail();
     const unsubscribe = plain ? terminal.subscribe((chunk) => tail.write(chunk)) : () => {};
     const onAbort = () => {
-      state.cancelled ??= "The workflow stopped before the step finished.";
+      state.cancelled ??= "The handler stopped before the step finished.";
       terminal.kill("SIGTERM");
     };
     options.signal?.addEventListener("abort", onAbort, { once: true });
@@ -339,7 +338,7 @@ export class WorkflowStepHost implements StepExecutor {
           },
         });
       } catch (err) {
-        recordOutput?.(runId, note(`workflow step could not start: ${reason(err)}`));
+        recordOutput?.(runId, note(`step could not start: ${reason(err)}`));
         this.#finish(state, 1);
         const output = `The step could not start: ${reason(err)}`;
         const outcome = await this.#report(runId, "failed", { exitCode: 1, reason: output });
@@ -430,7 +429,7 @@ export class WorkflowStepHost implements StepExecutor {
     const { runId } = state.health;
     const cancelled = state.cancelled!;
     await this.#report(runId, "failed", { exitCode, reason: cancelled });
-    throw new WorkflowStepFailure(runId, { reason: cancelled });
+    throw new StepCancelled(runId, { reason: cancelled });
   }
 
   async #report(
@@ -471,7 +470,7 @@ export class WorkflowStepHost implements StepExecutor {
     try {
       await this.#options.stepLog.exited({ runId, exitCode }, state.lineage);
     } catch (err) {
-      this.#warn(`Workflow step "${runId}" exit could not be recorded: ${reason(err)}`);
+      this.#warn(`Step "${runId}" exit could not be recorded: ${reason(err)}`);
     }
   }
 
@@ -480,10 +479,7 @@ export class WorkflowStepHost implements StepExecutor {
     state.health.status = "exited";
     state.health.exitCode = exitCode;
     state.finishedAt = Date.now();
-    this.#options.recordOutput?.(
-      state.health.runId,
-      note(`workflow step exited with code ${exitCode}`),
-    );
+    this.#options.recordOutput?.(state.health.runId, note(`step exited with code ${exitCode}`));
     this.#notify();
   }
 
@@ -503,6 +499,6 @@ export class WorkflowStepHost implements StepExecutor {
   }
 }
 
-function preparationCancelled(runId: string): WorkflowStepFailure {
-  return new WorkflowStepFailure(runId, { reason: "The step was cancelled before it started." });
+function preparationCancelled(runId: string): StepCancelled {
+  return new StepCancelled(runId, { reason: "The step was cancelled before it started." });
 }

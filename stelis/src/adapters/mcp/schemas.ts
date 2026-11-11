@@ -31,7 +31,6 @@ export const getRunOutput = z.strictObject({
   runType: z.string(),
   status: runStatus,
   tags: jsonRecord,
-  workflowId: z.string().optional(),
   correlationId: z.string(),
   data: jsonRecord.optional(),
   completion: z.strictObject({
@@ -88,7 +87,6 @@ export const runToolInput = z.strictObject({
 
 export const runToolOutput = z.strictObject({
   commandId: z.string().optional(),
-  workflowId: z.string().optional(),
   status: z.enum(["done", "rejected", "failed", "pending"]).optional(),
   caused: z.array(jsonRecord).optional(),
   result: jsonRecord.optional(),

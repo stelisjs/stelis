@@ -16,13 +16,76 @@ react/store.ts                       finds no UI handler for the command
   → adapters/postgres/event-store.ts INSERT … (the adapter)
 ```
 
-The reply is a receipt: the appended command and whether a handler or workflow takes it. The store keeps the command's id and reads how the command ends from the event stream it already follows. `core/runs/workflow-router.ts` records that end: `stelis.CommandHandled` or `stelis.CommandFailed` for a handler, `stelis.WorkflowSucceeded`, `WorkflowFailed` or `WorkflowCancelled` for a workflow, and `stelis.CommandRejected` for either when it throws before it appends. `stelis.CommandHandled` and `stelis.WorkflowSucceeded` carry what the handler or workflow returned. `core/system/command-end.ts` reads an entry as the end of the command it names.
+The reply is a receipt: the appended command and whether a handler takes it. The store keeps the command's id and reads how the command ends from the event stream it already follows. `core/runs/reaction-router.ts` records that end for every command:
+
+| Handler                                                                                                              | End in the log                                        |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| returns                                                                                                              | `stelis.CommandHandled`, with what it returned        |
+| throws before its first `emit`, `execute` or `sendCommand`                                                           | `stelis.CommandRejected`                              |
+| throws later                                                                                                         | `stelis.CommandFailed`                                |
+| cancelled by stelis: a restart overlap, a newer command superseding it in the queue, shutdown, a step stelis stopped | `stelis.CommandFailed` with `cancelled: true`         |
+| `onOverlap: "ignore"` at capacity                                                                                    | `stelis.CommandRejected`, without running the handler |
+
+`core/system/command-end.ts` reads an entry as the end of the command it names. Until then `GET /api/commands` lists the command under its id, `queued` or `running`, with the `runIds` of the steps its handler started.
 
 A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event.
 
-A caller outside a store, such as a script, can post to `/api/commands?await=1` instead, and `core/events/send-command.ts` holds the request with `sendAndAwait` until the command ends or the 25 s wait runs out. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`.
+A caller outside a store, such as a script, can post to `/api/commands?await=1` instead, and `core/events/send-command.ts` holds the request with `sendAndAwait` until the command ends or 2 s pass, whichever comes first. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`. The bound is the same for every handler:
+
+```
+CreateIssue                    returns at 5 ms        → status "done" + result
+ImplementIssue, issue merged   throws at 3 ms         → status "rejected" + reason
+ImplementIssue running claude  still running at 2 s   → status "pending" (HTTP 202)
+```
+
+A caller holding `pending` follows the command's end in the log, as a store does.
 
 A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` is `GET /api/queries/ReadNotes?input=…`, which `adapters/http/routes/queries.ts` hands to `core/events/queries.ts`. `Queries.query` parses the input and calls the query's handler with `getState` and `signal`. Nothing is appended, so the answer goes back in the response body and nowhere else.
+
+## Command handlers and process managers
+
+Two roles react to the log, and `ReactionRouter` runs both:
+
+|                | Command handler (`defineHandler`)                                                    | Process manager (`defineProcessManager`)                      |
+| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Triggered by   | one command                                                                          | events and `cron()` ticks                                     |
+| Context        | `getState`, `emit`, `execute`, `sendCommand`, `runs`, `log`, `signal`, `attachments` | `getState`, `sendCommand`, `log`, `signal`, `attachments`     |
+| Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                          | `limit`, `onOverlap`, `key`, and `where` to decline a trigger |
+| Listed under   | its command id, in `GET /api/commands`                                               | a `processManagerId`, in `GET /api/process-managers`          |
+| End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                          | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`       |
+| Config key     | `handlers`                                                                           | `processManagers`, a record keyed by name                     |
+
+Every event a project defines is appended by a command handler, and every reaction to an event or a cron tick is a command a process manager sends:
+
+```ts
+export const watchTrunk = defineProcessManager({
+  trigger: cron("* * * * *"),
+  concurrency: { onOverlap: "ignore" },
+  handler: async (_, { sendCommand }) => {
+    await sendCommand(CheckTrunk.create({}));
+  },
+});
+
+export const checkTrunk = defineHandler({
+  trigger: CheckTrunk,
+  handler: async (_, { getState, emit }) => {
+    const sha = await revParse("main");
+    if ((await getState(repo)).trunk !== sha) await emit(TrunkMoved.create({ sha }));
+  },
+});
+```
+
+A handler that runs for twenty minutes is still one handler. `execute` starts a step, a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type), and resolves when the process exits, when it reports, or when the entry named in `endOn` is appended. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
+
+`sendCommand(command, { await: true })` resolves when the other command's handler returns or throws, with no time limit:
+
+```
+A: RequestGuide handler   outcome = await sendCommand(SendChatMessage{ … }, { await: true })   ← parks
+B: SendChatMessage        delivers the message, returns
+A:                        resumes with outcome.status === "done"
+```
+
+A handler awaits a command when it needs the outcome to finish its own decision. Starting whatever comes next belongs to a process manager triggered by the event the handler recorded.
 
 ## Layout
 
@@ -91,22 +154,22 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/events/`: the event log
 
-| File                 | What it holds                                                                                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event.ts`           | `defineEvent`, envelopes, the event registry                                                                                                                     |
-| `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                       |
-| `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                   |
-| `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                           |
-| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                             |
-| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                       |
-| `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                                     |
-| `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                               |
-| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                     |
-| `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for the workflow it starts. `sendTool` does the same for a bot's tool call. Every wait is capped at 25 s  |
-| `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                   |
-| `queries.ts`         | **Use case.** `Queries.query` answers a query through its handler within the 25 s wait and never touches the log. Throws `QueryRefused(code)` or `QueryRejected` |
+| File                 | What it holds                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event.ts`           | `defineEvent`, envelopes, the event registry                                                                                                               |
+| `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                 |
+| `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                             |
+| `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                     |
+| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                       |
+| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                 |
+| `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                               |
+| `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                         |
+| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                               |
+| `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for its handler to end. `sendTool` does the same for a bot's tool call. Every wait is capped at 2 s |
+| `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                             |
+| `queries.ts`         | **Use case.** `Queries.query` answers a query through its handler within 2 s and never touches the log. Throws `QueryRefused(code)` or `QueryRejected`     |
 
-### `core/runs/`: runs, workflows and terminals
+### `core/runs/`: runs, reactions and terminals
 
 | File                          | What it holds                                                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,10 +180,10 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                |
 | `completion-report.ts`        | Validates and records a run's reported completion                                                                                     |
 | `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                              |
-| `workflow.ts`                 | `defineWorkflow`, triggers, concurrency, lineage                                                                                      |
-| `workflow-router.ts`          | `WorkflowRouter`: starts, queues and tracks workflow instances                                                                        |
-| `workflow-scheduler.ts`       | Arms cron timers for cron-triggered workflows                                                                                         |
-| `workflow-step-host.ts`       | `WorkflowStepHost`: runs workflow steps as processes through a `ProcessHost`                                                          |
+| `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `Execute`, concurrency, lineage                                              |
+| `reaction-router.ts`          | `ReactionRouter`: runs each command through its handler and each trigger through its process managers; queues, cancels, tracks them   |
+| `cron-scheduler.ts`           | `CronScheduler`: arms cron timers for cron-triggered process managers                                                                 |
+| `step-host.ts`                | `StepHost`: runs a handler's steps as processes through a `ProcessHost`                                                               |
 | `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                      |
 | `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals` |
 | `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                   |
@@ -166,21 +229,22 @@ An upload reaches the store as an async iterable of sources, each of which opens
 
 ### `core/config/`
 
-| File              | What it holds                                                             |
-| ----------------- | ------------------------------------------------------------------------- |
-| `config.ts`       | `defineConfig`, `StelisConfig`, `resolveConfig`, `ConfigError`            |
-| `plugin.ts`       | `definePlugin`, `mergePlugins`                                            |
-| `mcp-tools.ts`    | `config.mcp` tool shapes and their validation                             |
-| `removed-keys.ts` | Config keys that are no longer accepted, each with a hint for what to use |
+| File              | What it holds                                                  |
+| ----------------- | -------------------------------------------------------------- |
+| `config.ts`       | `defineConfig`, `StelisConfig`, `resolveConfig`, `ConfigError` |
+| `plugin.ts`       | `definePlugin`, `mergePlugins`                                 |
+| `mcp-tools.ts`    | `config.mcp` tool shapes and their validation                  |
+| `removed-keys.ts` | Config keys stelis refuses, each with a hint for what to use   |
 
 `config.ts` resolves a config object that is already loaded. Reading the file is `adapters/fs/load-config.ts`'s job.
 
 ### `core/system/`
 
-| File               | What it holds                                                                  |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, workflow steps, chats, triggers |
-| `stelis-runs.ts`   | Stelis's own run types: workflow steps and bot sessions                        |
+| File               | What it holds                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, steps, command ends, process manager ends, crons, chats, triggers |
+| `stelis-runs.ts`   | Stelis's own run types: `stelis.step` and `stelis.bot.session`                                                   |
+| `command-end.ts`   | `commandEnd(entry)`: reads `stelis.CommandHandled`, `CommandRejected` or `CommandFailed` as the end of a command |
 
 ## `adapters/`
 
@@ -202,7 +266,7 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 | `spawn-env.ts`        | The environment a spawned process gets, including `stelis` on its `PATH`                                                                                                                               |
 | `shell-quote.ts`      | `shellQuote` for one word and the `sh` template tag for a whole command line                                                                                                                           |
 
-`main/` creates one host for `workflows` and one for `bots`, so a missing node-pty error points at the config key that needs it.
+`main/` creates one host for `handlers` and one for `bots`, so a missing node-pty error points at the config key that needs it.
 
 ### `adapters/fs/`: implements `AttachmentStore`, loads config
 
@@ -213,18 +277,18 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 ### `adapters/http/`: drives the use cases over HTTP
 
-| File                | What it holds                                                                                                                                                                                                   |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                |
-| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `workflows`, `plugins`, `chats`, `triggers`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
-| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                             |
-| `parse.ts`          | Request body and query parsing                                                                                                                                                                                  |
-| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                              |
-| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                           |
-| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                       |
-| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                  |
-| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                        |
-| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                         |
+| File                | What it holds                                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                       |
+| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `triggers`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
+| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                    |
+| `parse.ts`          | Request body and query parsing                                                                                                                                                                                         |
+| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                     |
+| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                  |
+| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                              |
+| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                         |
+| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                               |
+| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                |
 
 ### `adapters/mcp/`: drives the use cases over MCP
 
@@ -256,16 +320,16 @@ This is the only directory that names concrete adapters next to each other, so s
 
 ### `testing/`
 
-| File                         | What it holds                                                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                   | `testLog`, `testGetState`, plus everything below                                                                                               |
-| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                    |
-| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                      |
-| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                        |
-| `test-app.ts`                | `testApp`: a project's handlers, workflows and bots on the fakes above, driven by commands; `seed` starts a projection from a given state      |
-| `harness.ts`                 | `setupApp` boots a `testApp` per test; `given`, `dispatch`, `expectProjection`, `expectEvent`, `expectTypes` and friends drive the current one |
-| `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                   |
-| `page.ts`                    | `setupPage` serves a `testApp` and its UI and opens it in Chromium; `dispatch` then goes through the page, and `expectPage` reads its store    |
+| File                         | What it holds                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `index.ts`                   | `testLog`, `testGetState`, plus everything below                                                                                                 |
+| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                      |
+| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                        |
+| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                          |
+| `test-app.ts`                | `testApp`: a project's handlers, process managers and bots on the fakes above, driven by commands; `seed` starts a projection from a given state |
+| `harness.ts`                 | `setupApp` boots a `testApp` per test; `given`, `dispatch`, `expectProjection`, `expectEvent`, `expectTypes` and friends drive the current one   |
+| `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                     |
+| `page.ts`                    | `setupPage` serves a `testApp` and its UI and opens it in Chromium; `dispatch` then goes through the page, and `expectPage` reads its store      |
 
 A project's tests name a setup file in vitest's `setupFiles`:
 
@@ -287,7 +351,7 @@ await expectRejected(
 );
 ```
 
-`dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. Given a query, it returns the answer and appends nothing. `steps` and `bots` script workflow steps and bot sessions; `app()` is the `testApp` underneath.
+`dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. Given a query, it returns the answer and appends nothing. `steps` and `bots` script handler steps and bot sessions; `app()` is the `testApp` underneath.
 
 `setupPage(config, { beforeAll, afterAll, beforeEach, afterEach })` runs the same tests end to end: `testApp.serve()` puts the in-memory app on a loopback port, so no database is involved, `UiHost` serves the UI against it, and Playwright opens the page. Every `createStore` registers itself on `pageBridge()`, so `dispatch` finds the store that owns the command, UI commands included, and dispatches it as a click would; `expectPage` matches against the store's state, and `expectProjection` still reads the log in the test process. `given` has no place here, since the page folds the log: `emit` the events instead.
 

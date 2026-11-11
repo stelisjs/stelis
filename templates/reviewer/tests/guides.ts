@@ -62,7 +62,7 @@ export const requests = (messages: readonly { content: string }[]) =>
   messages.map((message) => JSON.parse(message.content) as GuideRequest);
 
 export function outcome(result: BotToolResult) {
-  if (!("status" in result)) throw new Error("The tool started a workflow.");
+  if (!("status" in result)) throw new Error("The tool answered a query.");
   return result;
 }
 

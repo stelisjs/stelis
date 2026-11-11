@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { defineHandler, RunAlreadyTerminal } from "stelisjs";
+import { join } from "node:path";
+import { defineHandler, RunAlreadyTerminal, sh } from "stelisjs";
 import {
   AbortRebase,
   CreateIssue,
@@ -16,9 +17,12 @@ import {
 import {
   IssueCreated,
   IssueDeleted,
+  IssueMerged,
   IssueWritten,
+  MergeFailed,
   MergeStarted,
   PreviewStarted,
+  TrunkMoved,
   TurnEnded,
 } from "../events/events.ts";
 import { issues, type Issue } from "../events/projection.ts";
@@ -36,7 +40,13 @@ import {
   worktrees,
 } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { checkIfIssueIsReady, checkIfWorktreeIsReady, worktreeOf } from "../workflows/run.ts";
+import { checkIfIssueIsReady, checkIfWorktreeIsReady, worktreeOf } from "./run.ts";
+
+export const previewCommand = () =>
+  sh`node ${join(workshop.root, "scripts/preview.ts")} ${workshop.previewDatabase} ${workshop.preview}`;
+
+export const mergeCommand = (branch: string) =>
+  sh`node ${join(workshop.root, "scripts/merge.ts")} ${branch}`;
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -89,11 +99,14 @@ export const stopRuns = defineHandler({
 
 export const previewIssue = defineHandler({
   trigger: PreviewIssue,
-  handler: async ({ payload }, { getState, emit }) => {
+  concurrency: { limit: Infinity },
+  handler: async ({ payload }, { getState, emit, execute }) => {
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
-    worktreeOf(issue);
-    await emit(PreviewStarted.create({ issueNum: issue.issueNum }));
+    const worktree = worktreeOf(issue);
+    const { issueNum } = issue;
+    await emit(PreviewStarted.create({ issueNum }));
+    await execute({ cwd: worktree, tags: { issueNum }, command: previewCommand() });
   },
 });
 
@@ -116,7 +129,7 @@ async function mergeable(issue: Issue): Promise<Issue> {
 
 export const mergeIssue = defineHandler({
   trigger: MergeIssue,
-  handler: async ({ payload }, { getState, emit }) => {
+  handler: async ({ payload }, { getState, emit, execute }) => {
     const { findIssue } = await getState(issues);
     const found = findIssue(payload.issueNum);
     checkIfIssueIsReady(found);
@@ -128,13 +141,21 @@ export const mergeIssue = defineHandler({
       throw new Error(
         `${target} has ${current} checked out, so ${issue.branch} cannot merge into ${mainBranch}.`,
       );
-    await emit(
-      MergeStarted.create({
-        issueNum: issue.issueNum,
-        into: mainBranch,
-        checkout: target,
-      }),
-    );
+    const { issueNum, branch = "" } = issue;
+    await emit(MergeStarted.create({ issueNum, into: mainBranch }));
+    const { exitCode } = await execute({
+      cwd: target,
+      tags: { issueNum },
+      command: mergeCommand(branch),
+    });
+    if (exitCode !== 0) {
+      await emit(MergeFailed.create({ issueNum, reason: `The merge into ${mainBranch} failed.` }));
+      return;
+    }
+    const head = await revParse(target, branch);
+    const sha = await revParse(target, mainBranch);
+    await emit(IssueMerged.create({ issueNum, head, sha }));
+    await emit(TrunkMoved.create({ sha }));
   },
 });
 

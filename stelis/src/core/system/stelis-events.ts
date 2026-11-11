@@ -43,21 +43,19 @@ export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(runLif
   (def) => def.name,
 );
 
-export const WorkflowStepSucceeded = systemEvent("stelis.WorkflowStepSucceeded", z.looseObject({}));
+export const StepSucceeded = systemEvent("stelis.StepSucceeded", z.looseObject({}));
 
-export const WorkflowStepFailed = systemEvent(
-  "stelis.WorkflowStepFailed",
+export const StepFailed = systemEvent(
+  "stelis.StepFailed",
   z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
 );
-
-export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
 
 export const StepExited = systemEvent(
   "stelis.StepExited",
   z.object({ runId: z.string(), exitCode: z.number().int() }),
 );
 
-export const stepEvents = { StepExited } as const;
+export const stepEvents = { StepSucceeded, StepFailed, StepExited } as const;
 
 export const CommandRejected = systemEvent(
   "stelis.CommandRejected",
@@ -71,7 +69,12 @@ export const CommandHandled = systemEvent(
 
 export const CommandFailed = systemEvent(
   "stelis.CommandFailed",
-  z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
+  z.object({
+    commandId: z.string(),
+    command: z.string(),
+    reason: z.string(),
+    cancelled: z.literal(true).optional(),
+  }),
 );
 
 export const commandEvents = { CommandRejected, CommandHandled, CommandFailed } as const;
@@ -240,30 +243,34 @@ export const BotSettingsUpdated = systemEvent(
   }),
 );
 
-export const WorkflowSucceeded = systemEvent(
-  "stelis.WorkflowSucceeded",
-  z.object({ workflowId: z.string(), name: z.string(), result: inputObject.optional() }),
+export const ProcessManagerSucceeded = systemEvent(
+  "stelis.ProcessManagerSucceeded",
+  z.object({ processManagerId: z.string(), name: z.string() }),
 );
 
-export const WorkflowFailed = systemEvent(
-  "stelis.WorkflowFailed",
-  z.object({ workflowId: z.string(), name: z.string(), reason: z.string() }),
+export const ProcessManagerFailed = systemEvent(
+  "stelis.ProcessManagerFailed",
+  z.object({ processManagerId: z.string(), name: z.string(), reason: z.string() }),
+);
+
+export const ProcessManagerCancelled = systemEvent(
+  "stelis.ProcessManagerCancelled",
+  z.object({ processManagerId: z.string(), name: z.string(), reason: z.string() }),
 );
 
 export const CronTriggered = systemEvent(
   "stelis.CronTriggered",
-  z.object({ workflow: z.string(), expression: z.string(), scheduledAt: z.string().datetime() }),
+  z.object({
+    processManager: z.string(),
+    expression: z.string(),
+    scheduledAt: z.string().datetime(),
+  }),
 );
 
-export const WorkflowCancelled = systemEvent(
-  "stelis.WorkflowCancelled",
-  z.object({ workflowId: z.string(), name: z.string(), reason: z.string() }),
-);
-
-export const workflowEvents = {
-  WorkflowSucceeded,
-  WorkflowFailed,
-  WorkflowCancelled,
+export const processManagerEvents = {
+  ProcessManagerSucceeded,
+  ProcessManagerFailed,
+  ProcessManagerCancelled,
   CronTriggered,
 } as const;
 
@@ -273,12 +280,11 @@ export const stelisEvents = {
   DynamicBotUpdated,
   BotSettingsUpdated,
   ...runLifecycleEvents,
-  ...workflowStepEvents,
   ...stepEvents,
   ...commandEvents,
   ...chatEvents,
   ...chatToolEvents,
   ...botSessionEvents,
-  ...workflowEvents,
+  ...processManagerEvents,
   ...triggerEvents,
 } as const;

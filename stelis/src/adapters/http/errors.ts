@@ -21,7 +21,7 @@ import {
   UnknownPlugin,
   UnknownRun,
   UnknownTool,
-  UnknownWorkflow,
+  UnknownProcessManager,
   UploadRefused,
 } from "../../core/runs/errors.js";
 
@@ -48,7 +48,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownBot, 404, "unknown_bot"],
   [UnknownChat, 404, "unknown_chat"],
   [ChatNotReady, 503, "chat_not_ready"],
-  [UnknownWorkflow, 404, "unknown_workflow"],
+  [UnknownProcessManager, 404, "unknown_process_manager"],
   [UnknownTool, 404, "unknown_tool"],
   [NotAChatSession, 409, "not_a_session"],
   [ToolInputError, 400, "invalid_tool_input"],

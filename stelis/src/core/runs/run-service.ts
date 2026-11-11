@@ -17,7 +17,7 @@ export interface RunServiceOptions {
   log: EventLog;
   runBoard: RunBoard;
   successSchemaOf?(runId: string): z.ZodObject | undefined;
-  isWorkflowLive?(workflowId: string): boolean;
+  isCommandRunning?(commandId: string): boolean;
 }
 
 export interface WaitOptions {
@@ -33,7 +33,7 @@ export interface RunOutcome {
 export type WaitResult = RunOutcome | { status: "timeout" };
 
 export interface CompletionResult {
-  workflowId?: string;
+  commandId?: string;
 }
 
 export interface CompletionContract extends SchemaInspection {
@@ -48,7 +48,6 @@ export interface RunInspection {
   runType: string;
   status: RunState["status"];
   tags: Record<string, unknown>;
-  workflowId?: string;
   correlationId: string;
   data?: Record<string, unknown>;
   completion: {
@@ -72,13 +71,13 @@ export class RunService {
   readonly #completedAheadOfFold = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
   readonly #successSchemaOf: RunServiceOptions["successSchemaOf"];
-  readonly #isWorkflowLive: (workflowId: string) => boolean;
+  readonly #isCommandRunning: (commandId: string) => boolean;
 
   constructor(options: RunServiceOptions) {
     this.#log = options.log;
     this.#board = options.runBoard;
     this.#successSchemaOf = options.successSchemaOf;
-    this.#isWorkflowLive = options.isWorkflowLive ?? (() => false);
+    this.#isCommandRunning = options.isCommandRunning ?? (() => false);
   }
 
   list(runType?: string): RunState[] {
@@ -113,7 +112,6 @@ export class RunService {
       runType: run.runType,
       status: run.status,
       tags: run.tags,
-      ...(run.workflowId === undefined ? {} : { workflowId: run.workflowId }),
       correlationId: run.correlationId,
       ...(run.data === undefined ? {} : { data: run.data }),
       completion: {
@@ -174,8 +172,8 @@ export class RunService {
   }
 
   /**
-   * Records the outcome a process reports for its run, and whether the workflow instance
-   * that started the run is gone, so nothing will act on it.
+   * Records the outcome a process reports for its run, and whether the command
+   * whose handler started the run has ended, so nothing will act on it.
    */
   async complete(
     runId: string,
@@ -187,7 +185,7 @@ export class RunService {
       runId,
       kind === "success" ? "succeeded" : "failed",
       completed,
-      this.#isWorkflowLive,
+      this.#isCommandRunning,
     );
   }
 
@@ -212,7 +210,6 @@ export class RunService {
         origin: SERVICE_ORIGIN,
         runId,
         correlationId: run.correlationId,
-        workflowId: run.workflowId,
       });
       throw new CompletionValidationError(runId, parsed.error.issues);
     }
@@ -229,7 +226,6 @@ export class RunService {
         origin: SERVICE_ORIGIN,
         runId,
         correlationId: run.correlationId,
-        workflowId: run.workflowId,
       });
     } catch (err) {
       this.#completedAheadOfFold.delete(runId);
@@ -237,7 +233,7 @@ export class RunService {
     }
 
     this.#wakeWaiters(runId, { status, data: outcome });
-    return { workflowId: run.workflowId };
+    return typeof run.tags.commandId === "string" ? { commandId: run.tags.commandId } : {};
   }
 
   #outcomeOf(run: RunState): RunOutcome | undefined {

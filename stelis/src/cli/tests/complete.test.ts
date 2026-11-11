@@ -33,7 +33,7 @@ describe("complete", () => {
 
   const succeed = () => complete("success", { run: "t-1", server: stub.url });
 
-  test("says when the outcome reached no live workflow instance", async () => {
+  test("says when the outcome reached no running command", async () => {
     const printed = vi.spyOn(console, "log").mockImplementation(() => {});
     stub.reply({ status: 200, body: { orphaned: true } });
 

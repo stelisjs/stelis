@@ -10,7 +10,7 @@ export interface Envelope<Payload = unknown> {
   payload: Payload;
   causationId?: string;
   correlationId: string;
-  workflowId?: string;
+  processManagerId?: string;
   runId?: string;
   origin: string;
   timestamp: Date;

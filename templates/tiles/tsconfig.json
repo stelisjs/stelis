@@ -19,5 +19,5 @@
     "skipLibCheck": true,
     "noUncheckedSideEffectImports": false
   },
-  "include": ["config.ts", "events", "commands", "handlers", "ui", "tests"]
+  "include": ["config.ts", "events", "commands", "handlers", "process-managers", "ui", "tests"]
 }

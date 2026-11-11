@@ -10,11 +10,11 @@ export function reportCompletion(
   runId: string,
   status: ReportedCompletion["status"],
   result: CompletionResult,
-  isWorkflowLive: (workflowId: string) => boolean,
+  isCommandRunning: (commandId: string) => boolean,
 ): ReportedCompletion {
   return {
     runId,
     status,
-    orphaned: result.workflowId !== undefined && !isWorkflowLive(result.workflowId),
+    orphaned: result.commandId !== undefined && !isCommandRunning(result.commandId),
   };
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { defineBot } from "../../core/bots/bot.js";
-import { defineHandler, defineWorkflow } from "../../core/runs/workflow.js";
+import { defineHandler } from "../../core/runs/reaction.js";
 import { RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
 import { testApp, type TestApp } from "../test-app.js";
 
@@ -19,8 +19,8 @@ const config = {
   events: { Planned, Answered },
   mcp: { tools: [Answer] },
   commands: { Plan, Ask, Answer, Finish },
-  workflows: {
-    plan: defineWorkflow({
+  handlers: [
+    defineHandler({
       trigger: Plan,
       handler: async ({ payload }, { execute, emit }) => {
         const planned = await execute({
@@ -30,13 +30,11 @@ const config = {
         if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
       },
     }),
-  },
-  handlers: [
     defineHandler({
       trigger: Ask,
-      handler: async ({ payload }, { send }) => {
+      handler: async ({ payload }, { sendCommand }) => {
         if (!payload.question) throw new Error("Ask something.");
-        await send(SendChatMessage.create({ bot: "helper", content: payload.question }), {
+        await sendCommand(SendChatMessage.create({ bot: "helper", content: payload.question }), {
           await: true,
         });
       },
@@ -65,7 +63,7 @@ afterEach(async () => {
 
 const types = async () => (await app.events()).map((entry) => entry.type);
 
-test("a workflow step succeeds with what `steps` returns, or fails with what it throws", async () => {
+test("a handler step succeeds with what `steps` returns, or fails with what it throws", async () => {
   app = await testApp(config, {
     steps: ({ command }) => {
       if (command === "plan nothing") throw new Error("nothing to plan");
@@ -82,7 +80,7 @@ test("a workflow step succeeds with what `steps` returns, or fails with what it 
   });
 });
 
-test("a handler completes a workflow step that is still running", async () => {
+test("a handler completes another handler's step that is still running", async () => {
   app = await testApp(config, { steps: () => new Promise(() => {}) });
   const planning = app.send(Plan.create({ topic: "dinner" }));
   const runId = await vi.waitFor(async () => {

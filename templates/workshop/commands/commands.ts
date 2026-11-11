@@ -30,16 +30,19 @@ export const SetupWorktree = command(
     prompt: z.string().default(""),
     claude: ClaudeOptions.default({}),
   }),
+  { result: StepResult },
 );
 
 export const RunProjectCommand = command(
   "RunProjectCommand",
   z.object({ issueNum: IssueNum, command: ProjectCommand }),
+  { result: StepResult },
 );
 
 export const ImplementIssue = command(
   "ImplementIssue",
   z.object({ issueNum: IssueNum, claude: ClaudeOptions.optional() }),
+  { result: StepResult },
 );
 
 export const StartSession = command(
@@ -49,6 +52,7 @@ export const StartSession = command(
     prompt: z.string().optional(),
     claude: ClaudeOptions.optional(),
   }),
+  { result: StepResult },
 );
 
 export const ResumeSession = command(
@@ -61,11 +65,16 @@ export const ResumeSession = command(
     prompt: z.string().trim().min(1).optional(),
     failure: z.object({ step: CheckedStep, output: z.string() }).optional(),
   }),
+  { result: StepResult },
 );
 
-export const CommitIssue = command("CommitIssue", z.object({ issueNum: IssueNum }));
+export const CommitIssue = command("CommitIssue", z.object({ issueNum: IssueNum }), {
+  result: StepResult,
+});
 
-export const RebaseIssue = command("RebaseIssue", z.object({ issueNum: IssueNum }));
+export const RebaseIssue = command("RebaseIssue", z.object({ issueNum: IssueNum }), {
+  result: StepResult,
+});
 
 export const ContinueRebase = command(
   "ContinueRebase",
@@ -76,6 +85,7 @@ export const ContinueRebase = command(
     onto: z.string().min(1),
     claude: ClaudeOptions.optional(),
   }),
+  { result: StepResult },
 );
 
 export const AbortRebase = command(
@@ -89,6 +99,8 @@ export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string(
 export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));
 
 export const MergeIssue = command("MergeIssue", z.object({ issueNum: IssueNum }));
+
+export const CheckTrunk = command("CheckTrunk", z.object({}));
 
 export const EndTurn = command(
   "EndTurn",

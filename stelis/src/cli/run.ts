@@ -39,5 +39,5 @@ export async function run(toolName: string | undefined, options: RunOptions = {}
   }
   if (started === undefined) throw new CliError("The server returned no tool result.");
 
-  console.log("workflowId" in started ? started.workflowId : JSON.stringify(started));
+  console.log(JSON.stringify(started));
 }

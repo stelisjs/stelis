@@ -72,7 +72,7 @@ async function chunkIn(reviewId: string, snapshotId: string, prompt?: string) {
 }
 
 describe("opening a review", () => {
-  test("loads the diff in a workflow step and records its snapshot", async () => {
+  test("loads the diff in a step and records its snapshot", async () => {
     steps(() => ({ parts }));
     const { reviewId } = await dispatch(OpenReview, { repo, mode: "range", refs });
     expectTypes(OpenReview, ReviewOpened);
@@ -81,9 +81,8 @@ describe("opening a review", () => {
       LoadDiff,
       "stelis.RunStarted",
       "stelis.RunSucceeded",
-      "stelis.WorkflowStepSucceeded",
+      "stelis.StepSucceeded",
       DiffLoaded,
-      "stelis.WorkflowSucceeded",
     );
     expectProjection(reviewProjection, {
       reviews: {
@@ -108,9 +107,8 @@ describe("opening a review", () => {
       LoadDiff,
       "stelis.RunStarted",
       "stelis.RunFailed",
-      "stelis.WorkflowStepFailed",
+      "stelis.StepFailed",
       DiffLoadFailed,
-      "stelis.WorkflowSucceeded",
     );
     expectProjection(reviewProjection, {
       reviews: { [reviewId]: { snapshot: undefined, loadError: "unknown revision feature/x" } },

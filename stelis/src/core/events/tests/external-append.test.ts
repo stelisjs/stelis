@@ -28,7 +28,10 @@ describe("sendExternal", () => {
     ["reserved_command_type", { type: "stelis.Anything", payload: {} }],
     ["unknown_command_type", { type: "Summarise", payload: {} }],
     ["invalid_payload", { type: "Summarize", payload: { topic: 1 } }],
-    ["reserved_origin", { type: "Summarize", payload: { topic: "x" }, origin: "workflow:flow:1" }],
+    [
+      "reserved_origin",
+      { type: "Summarize", payload: { topic: "x" }, origin: "process-manager:flow" },
+    ],
     [
       "reserved_origin",
       { type: "Summarize", payload: { topic: "x" }, origin: "handler:Summarize" },

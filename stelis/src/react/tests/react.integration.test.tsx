@@ -10,8 +10,8 @@ import { EventStore } from "../../adapters/postgres/event-store.js";
 import { stelisEvents } from "../../core/system/stelis-events.js";
 import { createStelisServer, type StelisServer } from "../../adapters/http/app.js";
 import type { RunService } from "../../core/runs/run-service.js";
-import { WorkflowRouter } from "../../core/runs/workflow-router.js";
-import { defineHandler } from "../../core/runs/workflow.js";
+import { ReactionRouter } from "../../core/runs/reaction-router.js";
+import { defineHandler } from "../../core/runs/reaction.js";
 import { SSE_CAUGHT_UP } from "../../shared/sse.js";
 import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { FetchEventSource } from "../../../test/helpers/fetch-event-source.js";
@@ -37,7 +37,7 @@ const addItem = defineHandler({
 
 let schema: string;
 let log: EventLog;
-let workflowRouter: WorkflowRouter;
+let reactions: ReactionRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -64,18 +64,17 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry, commands });
-  workflowRouter = new WorkflowRouter({
+  reactions = new ReactionRouter({
     log,
-    workflows: {},
     handlers: [addItem],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
-  await workflowRouter.start();
+  await reactions.start();
   server = createStelisServer({
     log,
     events: registry,
     commands,
-    workflowRouter,
+    reactions,
     runService: {} as RunService,
     heartbeatMs: 50,
   });
@@ -87,7 +86,7 @@ afterEach(async () => {
   mounted = undefined;
   client?.close();
   client = undefined;
-  await workflowRouter.stop();
+  await reactions.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });

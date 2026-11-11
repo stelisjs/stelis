@@ -1,25 +1,20 @@
 import { z } from "zod";
-import { command, defineHandler, defineWorkflow, event, type StelisConfig } from "stelisjs";
+import { command, defineHandler, event, type StelisConfig } from "stelisjs";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const AssignIssue = command("AssignIssue", z.object({ url: z.string() }));
-const assignIssue = defineHandler({
-  trigger: AssignIssue,
-  handler: async ({ payload }, { emit }) => {
-    await emit(IssueAssigned.create(payload));
-  },
-});
 const SlowRequested = command("SlowRequested", z.object({}));
 const PlanShipped = event("PlanShipped", z.object({ plan: z.string() }));
 
-const issueFlow = defineWorkflow({
-  trigger: IssueAssigned,
-  handler: async (issue, { execute, emit }) => {
+const assignIssue = defineHandler({
+  trigger: AssignIssue,
+  handler: async ({ payload }, { execute, emit }) => {
+    await emit(IssueAssigned.create(payload));
     await execute({ command: "true" });
     const planned = await execute({
       command: ({ runId }) => {
         const rejectedReport = `stelis success --run ${runId} --data '{"plan": 42}'`;
-        const correctedReport = `stelis success --run ${runId} --data '{"plan": "plan for ${issue.payload.url}"}'`;
+        const correctedReport = `stelis success --run ${runId} --data '{"plan": "plan for ${payload.url}"}'`;
         return `${rejectedReport}; ${correctedReport}`;
       },
       result: { plan: z.string() },
@@ -30,7 +25,7 @@ const issueFlow = defineWorkflow({
   },
 });
 
-const slowFlow = defineWorkflow({
+const slow = defineHandler({
   trigger: SlowRequested,
   handler: async (_slow, { execute }) => {
     await execute({ command: "sleep 600" });
@@ -42,6 +37,5 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { IssueAssigned, PlanShipped },
   commands: { SlowRequested, AssignIssue },
-  handlers: [assignIssue],
-  workflows: { issueFlow, slowFlow },
+  handlers: [assignIssue, slow],
 } satisfies StelisConfig;

@@ -16,12 +16,16 @@ import {
 import { EventStore } from "../../postgres/event-store.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { projection } from "../../../core/events/projection.js";
-import { WorkflowRouter, type WorkflowInstance } from "../../../core/runs/workflow-router.js";
-import { defineHandler, defineWorkflow } from "../../../core/runs/workflow.js";
+import {
+  ReactionRouter,
+  type CommandInstance,
+  type ProcessManagerInstance,
+} from "../../../core/runs/reaction-router.js";
+import { defineHandler, defineProcessManager } from "../../../core/runs/reaction.js";
 import { RunLogStore } from "../../postgres/run-log-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import { RunStarted, RunSucceeded, stelisEvents } from "../../../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
 import { SSE_CAUGHT_UP } from "../../../shared/sse.js";
@@ -63,7 +67,7 @@ const staller = defineHandler({
     }),
 });
 
-const watched = defineWorkflow({
+const watched = defineProcessManager({
   trigger: Started,
   handler: (_, { signal }) =>
     new Promise<void>((resolve) => {
@@ -71,7 +75,7 @@ const watched = defineWorkflow({
     }),
 });
 
-const summarizer = defineWorkflow({
+const summarizer = defineHandler({
   trigger: Summarize,
   handler: async (sent, { emit }) => {
     await emit(Counted.create({ n: sent.payload.n }));
@@ -80,7 +84,7 @@ const summarizer = defineWorkflow({
 
 let schema: string;
 let log: EventLog;
-let workflowRouter: WorkflowRouter;
+let reactions: ReactionRouter;
 let runBoard: RunBoard;
 let server: StelisServer;
 let base: string;
@@ -93,20 +97,20 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry, commands });
-  workflowRouter = new WorkflowRouter({
+  reactions = new ReactionRouter({
     log,
-    workflows: { summarizer, watched },
-    handlers: [counting, staller],
+    processManagers: { watched },
+    handlers: [summarizer, counting, staller],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
-  await workflowRouter.start();
+  await reactions.start();
   runBoard = new RunBoard({ log });
   await runBoard.start();
   server = createStelisServer({
     log,
     events: registry,
     commands,
-    workflowRouter,
+    reactions,
     runService: new RunService({ log, runBoard }),
     heartbeatMs: 20,
   });
@@ -116,7 +120,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
-  await workflowRouter.stop();
+  await reactions.stop();
   runBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -185,16 +189,16 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-async function workflows(
-  until: (list: WorkflowInstance[]) => boolean,
-): Promise<WorkflowInstance[]> {
+async function processManagers(
+  until: (list: ProcessManagerInstance[]) => boolean,
+): Promise<ProcessManagerInstance[]> {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const res = await fetch(`${base}/api/workflows`);
-    const body = (await res.json()) as { workflows: WorkflowInstance[] };
-    if (until(body.workflows)) return body.workflows;
+    const res = await fetch(`${base}/api/process-managers`);
+    const body = (await res.json()) as { processManagers: ProcessManagerInstance[] };
+    if (until(body.processManagers)) return body.processManagers;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  throw new Error("workflows snapshot never satisfied the condition");
+  throw new Error("process manager snapshot never satisfied the condition");
 }
 
 describe("GET /api/health", () => {
@@ -277,13 +281,13 @@ describe("POST /api/commands", () => {
         correlationId: sent.correlationId,
       });
     await expect
-      .poll(async () => (await history()).some((e) => e.type === "stelis.WorkflowSucceeded"))
+      .poll(async () => (await history()).some((e) => e.type === "stelis.CommandHandled"))
       .toBe(true);
 
     expect((await history()).some((e) => e.id === sent.id)).toBe(false);
     const both: Envelope[] = [];
     for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
-    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.WorkflowSucceeded"]);
+    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.CommandHandled"]);
   });
 
   test("records the origin and the run the body names", async () => {
@@ -329,7 +333,7 @@ describe("POST /api/commands", () => {
     expect(await codes({ type: "stelis.Anything", payload: {} })).toBe("reserved_command_type");
     expect(await codes({ type: "Summarize", payload: { n: "five" } })).toBe("invalid_payload");
     expect(await codes([{ type: "Summarize", payload: { n: 1 } }])).toBe("invalid_body");
-    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "workflow:x" })).toBe(
+    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "process-manager:x" })).toBe(
       "reserved_origin",
     );
     expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "handler:x" })).toBe(
@@ -519,7 +523,7 @@ describe("GET /api/events", () => {
     expect(((await both.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
       "Summarize",
       "Counted",
-      "stelis.WorkflowSucceeded",
+      "stelis.CommandHandled",
     ]);
     const bad = await fetch(`${base}/api/events?kinds=thing`);
     expect(bad.status).toBe(400);
@@ -622,19 +626,14 @@ describe("GET /api/runs/:id", () => {
     });
   }
 
-  test("serves the fold for a running run, with its workflow and correlation", async () => {
+  test("serves the fold for a running run, with its tags and correlation", async () => {
     await log.append(
       RunStarted.create({
         runId: "t-1",
-        runType: WORKFLOW_STEP_RUN_TYPE,
-        tags: { workflow: "flow", command: "true" },
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "cmd-1", handler: "Flow", command: "true" },
       }),
-      {
-        origin: "workflow:flow",
-        runId: "t-1",
-        correlationId: "corr-1",
-        workflowId: "w-1",
-      },
+      { origin: "handler:Flow", runId: "t-1", correlationId: "corr-1" },
     );
     await folded("t-1");
 
@@ -644,10 +643,9 @@ describe("GET /api/runs/:id", () => {
     expect(res.status).toBe(200);
     expect(run).toMatchObject({
       runId: "t-1",
-      runType: WORKFLOW_STEP_RUN_TYPE,
+      runType: STEP_RUN_TYPE,
       status: "running",
-      tags: { workflow: "flow", command: "true" },
-      workflowId: "w-1",
+      tags: { commandId: "cmd-1", handler: "Flow", command: "true" },
       correlationId: "corr-1",
     });
     expect(typeof run.startedAt).toBe("string");
@@ -657,10 +655,10 @@ describe("GET /api/runs/:id", () => {
     await log.append(
       RunStarted.create({
         runId: "t-2",
-        runType: WORKFLOW_STEP_RUN_TYPE,
-        tags: { workflow: "flow", command: "true" },
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "cmd-1", handler: "Flow", command: "true" },
       }),
-      { origin: "workflow:flow", runId: "t-2", correlationId: "corr-2" },
+      { origin: "handler:Flow", runId: "t-2", correlationId: "corr-2" },
     );
     await log.append(RunSucceeded.create({ runId: "t-2", data: { branch: "feature/x" } }), {
       origin: "server",
@@ -687,10 +685,10 @@ describe("GET /api/runs", () => {
     await log.append(
       RunStarted.create({
         runId: "step",
-        runType: WORKFLOW_STEP_RUN_TYPE,
-        tags: { workflow: "flow", command: "true" },
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "cmd-1", handler: "Flow", command: "true" },
       }),
-      { origin: "workflow:flow", runId: "step" },
+      { origin: "handler:Flow", runId: "step" },
     );
     await log.append(
       RunStarted.create({
@@ -895,15 +893,48 @@ describe("SSE lifecycle", () => {
   });
 });
 
-describe("GET /api/workflows", () => {
+describe("GET /api/process-managers", () => {
   test("reflects an instance spawned by an appended trigger", async () => {
     await appended(Started.create({}));
 
-    const [instance] = await workflows((list) => list.length > 0);
-    expect(instance.name).toBe("watched");
-    expect(instance.status).toBe("running");
-    expect(instance.startedAtPosition).toBe(1);
-    expect(instance.orphanedOutcomes).toEqual([]);
+    const [instance] = await processManagers((list) => list.length > 0);
+    expect(instance).toMatchObject({ name: "watched", status: "running", startedAtPosition: 1 });
+  });
+
+  test("waiting on an instance the router has never seen is a 404", async () => {
+    const res = await fetch(`${base}/api/process-managers/no-such-instance/wait`);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "unknown_process_manager",
+    );
+  });
+});
+
+describe("GET /api/commands", () => {
+  test("lists a command while its handler runs", async () => {
+    const res = await fetch(`${base}/api/commands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "Stall", payload: {} }),
+    });
+    const { command: sent } = (await res.json()) as CommandReceipt;
+
+    await expect
+      .poll(async () => {
+        const body = (await (await fetch(`${base}/api/commands`)).json()) as {
+          commands: CommandInstance[];
+        };
+        return body.commands;
+      })
+      .toEqual([
+        {
+          commandId: sent.id,
+          command: "Stall",
+          status: "running",
+          startedAtPosition: sent.position,
+          runIds: [],
+        },
+      ]);
   });
 });
 

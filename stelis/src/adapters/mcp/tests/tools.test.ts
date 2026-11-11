@@ -21,7 +21,7 @@ import type { RunService } from "../../../core/runs/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.workflowRouter })]);
+  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
 }
 
 describe("the MCP HTTP endpoint", () => {

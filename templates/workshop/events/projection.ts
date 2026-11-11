@@ -7,9 +7,6 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  WorkflowCancelled,
-  WorkflowFailed,
-  WorkflowSucceeded,
   type Envelope,
 } from "stelisjs/events";
 import { z } from "zod";
@@ -18,6 +15,8 @@ import {
   CommitIssue,
   ContinueRebase,
   ImplementIssue,
+  MergeIssue,
+  PreviewIssue,
   RebaseIssue,
   ResumeSession,
   RunProjectCommand,
@@ -62,9 +61,6 @@ export const IssueEvent = eventUnion(
   CommandHandled,
   CommandFailed,
   CommandRejected,
-  WorkflowSucceeded,
-  WorkflowFailed,
-  WorkflowCancelled,
   IssueRebased,
   PreviewStarted,
   TrunkMoved,
@@ -85,7 +81,7 @@ const RunTags = z.union([
     sessionId: z.string().optional(),
     onto: z.string().optional(),
   }),
-  z.object({ workflow: z.enum(["merge", "preview"]), issueNum: IssueNum }),
+  z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
 ]);
 
 export type Phase = Exclude<StepName, SessionStep> | "agent";
@@ -366,12 +362,12 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
       sessionId: tags.sessionId ?? step.sessionId,
       onto: tags.onto ?? step.onto,
     }));
-  switch (tags.workflow) {
-    case "merge":
+  switch (tags.handler) {
+    case MergeIssue.name:
       return update(state, tags.issueNum, (issue) =>
         issue.merge ? { ...issue, merge: { ...issue.merge, runId } } : issue,
       );
-    case "preview":
+    case PreviewIssue.name:
       return update(state, tags.issueNum, (issue) => ({
         ...issue,
         preview: { runId, running: true },
@@ -379,12 +375,7 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   }
 }
 
-const FAILURES = new Set<string>([
-  WorkflowFailed.name,
-  WorkflowCancelled.name,
-  CommandFailed.name,
-  CommandRejected.name,
-]);
+const FAILURES = new Set<string>([CommandFailed.name, CommandRejected.name]);
 
 export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
   const next = FAILURES.has(event.type) ? state : activated(state, envelope.causationId);
@@ -456,11 +447,6 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return ended(state, event.payload.commandId, { reason: event.payload.reason });
     case "stelis.CommandRejected":
       return ended(state, event.payload.commandId, { rejected: true });
-    case "stelis.WorkflowSucceeded":
-      return ended(state, envelope.causationId, { result: event.payload.result });
-    case "stelis.WorkflowFailed":
-    case "stelis.WorkflowCancelled":
-      return ended(state, envelope.causationId, { reason: event.payload.reason });
     case "IssueRebased": {
       const { issueNum, base } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, base }));

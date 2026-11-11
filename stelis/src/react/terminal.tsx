@@ -15,7 +15,7 @@ export interface SessionTerminalProps extends TerminalProps {
 }
 
 /**
- * The terminal of a workflow step or bot session. Renders nothing until xterm
+ * The terminal of a handler step or bot session. Renders nothing until xterm
  * has loaded, and stays readable after the run exits.
  */
 export function SessionTerminal({ runId, ...props }: SessionTerminalProps) {

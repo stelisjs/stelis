@@ -14,7 +14,7 @@ import type { RunLogReads } from "../../core/runs/ports.js";
 import type { WarningHook } from "../../core/runs/run-board.js";
 import type { RunService } from "../../core/runs/run-service.js";
 import type { SessionReopens, SessionTerminals } from "../../core/runs/terminals.js";
-import type { WorkflowRouter } from "../../core/runs/workflow-router.js";
+import type { ReactionRouter } from "../../core/runs/reaction-router.js";
 import type { TriggerTemplate } from "../../core/system/stelis-events.js";
 import type { TriggerStore } from "../../core/triggers/trigger-registry.js";
 import { reason } from "../../shared/reason.js";
@@ -29,7 +29,7 @@ import { pluginRoutes } from "./routes/plugins.js";
 import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
 import { triggerRoutes } from "./routes/triggers.js";
-import { workflowRoutes } from "./routes/workflows.js";
+import { processManagerRoutes } from "./routes/process-managers.js";
 import { SseStreams } from "./sse.js";
 import { serveTerminals } from "./terminal-ws.js";
 
@@ -47,7 +47,7 @@ export interface StelisServerDeps {
   commands?: CommandRegistry;
   queryRegistry?: QueryRegistry;
   queries?: Queries;
-  workflowRouter?: WorkflowRouter;
+  reactions?: ReactionRouter;
   runService: RunService;
   sessions?: SessionTerminals;
   reopens?: SessionReopens;
@@ -79,7 +79,7 @@ const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
   commandRoutes,
   queryRoutes,
   runRoutes,
-  workflowRoutes,
+  processManagerRoutes,
   pluginRoutes,
   chatRoutes,
   triggerRoutes,

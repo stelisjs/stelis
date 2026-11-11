@@ -55,7 +55,7 @@ export function ChatTerminalModal({
         <details className="stelis-chat-session-details">
           <summary>{labels.sessionDetails}</summary>
           <div>
-            {session.workflow ? `${session.workflow} · ${session.workflowId}` : labels.botSession}
+            {session.handler ? `${session.handler} · ${session.commandId}` : labels.botSession}
           </div>
           <code>{session.runId}</code>
           {session.cwd ? (

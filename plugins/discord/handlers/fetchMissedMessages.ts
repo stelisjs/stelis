@@ -1,6 +1,7 @@
-import { defineWorkflow, Started, type AttachmentWriter, type HandlerContext } from "stelisjs";
+import { defineHandler, type AttachmentWriter, type HandlerContext } from "stelisjs";
 import type { API } from "@discordjs/core";
 import type { z } from "zod";
+import { FetchMissedMessages } from "../commands.js";
 import { MessageImportFailed, MissedMessagesReceived } from "../events.js";
 import { AttachmentImportError, downloadAttachments } from "../attachments.js";
 import { fetchChannelMessages } from "../channel-messages.js";
@@ -12,11 +13,13 @@ const PAGE_SIZE = 100;
 
 type Received = z.infer<typeof receivedPayload>;
 
-export function createFetchMissedMessagesWorkflow(api: API, options: DiscordOptions) {
-  return defineWorkflow({
-    trigger: Started,
-    async handler(started, context) {
-      const lastRead = await context.getState(latestMessageIds, { until: started });
+export function createFetchMissedMessagesHandler(api: API, options: DiscordOptions) {
+  return defineHandler({
+    trigger: FetchMissedMessages,
+    async handler({ payload }, context) {
+      const lastRead = await context.getState(latestMessageIds, {
+        until: { position: payload.since },
+      });
       if (lastRead.size === 0) return;
       await authenticate(api.rest, options, context.getState);
 
@@ -76,10 +79,7 @@ async function withAttachments(
 ): Promise<Received | undefined> {
   if (!remoteAttachments?.length) return message;
   const store = context.attachments;
-  if (!store)
-    throw new Error(
-      "Discord attachment imports require an attachment store on the workflow router.",
-    );
+  if (!store) throw new Error("Discord attachment imports require an attachment store.");
   try {
     const attachments = await downloadAttachments(
       { ...message, remoteAttachments },

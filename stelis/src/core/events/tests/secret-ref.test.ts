@@ -7,8 +7,8 @@ import { createLogGetState } from "../get-state.js";
 import { projection } from "../projection.js";
 import { EACH, secret, secretFields } from "../secret.js";
 import { unmanagedSecrets, type Secret, type SecretManager } from "../secret-ref.js";
-import { defineHandler, type HandlerDef } from "../../runs/workflow.js";
-import { WorkflowRouter } from "../../runs/workflow-router.js";
+import { defineHandler, type HandlerDef } from "../../runs/reaction.js";
+import { ReactionRouter } from "../../runs/reaction-router.js";
 import { stelisEvents } from "../../system/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { resolveConfig } from "../../config/config.js";
@@ -59,16 +59,15 @@ function memorySecret() {
   } satisfies Secret & { versions: string[] };
 }
 
-let router: WorkflowRouter | undefined;
+let router: ReactionRouter | undefined;
 afterEach(async () => {
   await router?.stop();
   router = undefined;
 });
 
 function startRouter(log: EventLog, handlers: HandlerDef[]) {
-  router = new WorkflowRouter({
+  router = new ReactionRouter({
     log,
-    workflows: {},
     handlers,
     executor: { run: vi.fn() },
   });
@@ -444,7 +443,7 @@ test("a handler awaiting a command reads the events it caused resolved", async (
     defineHandler({
       trigger: Reconnect,
       handler: async (_, ctx) => {
-        const outcome = await ctx.send(Connect.create({ token: "tok-5" }), { await: true });
+        const outcome = await ctx.sendCommand(Connect.create({ token: "tok-5" }), { await: true });
         caused = outcome.caused.map((e) => e.payload);
       },
     }),

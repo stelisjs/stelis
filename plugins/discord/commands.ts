@@ -21,3 +21,8 @@ export const FetchMessages = command(
     limit: z.number().int().min(1).max(100).default(100),
   }),
 );
+
+export const FetchMissedMessages = command(
+  "discord.FetchMissedMessages",
+  z.object({ since: z.number().int().nonnegative() }),
+);

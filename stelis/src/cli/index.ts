@@ -30,7 +30,7 @@ program
 
 program
   .command("start")
-  .description("run the composed server: event log, workflows, bots, HTTP API")
+  .description("run the composed server: event log, handlers, process managers, bots, HTTP API")
   .action(async () => {
     const controller = new AbortController();
     const shutdown = onSignal(controller);
@@ -58,9 +58,9 @@ function helpRequested(tokens: readonly string[]): boolean {
 
 program
   .command("runs")
-  .description("list runs, workflow steps and bot sessions, or show one in full")
+  .description("list runs, handler steps and bot sessions, or show one in full")
   .usage("[run-id] [--type <type>]")
-  .argument("[run-id]", "the run to show: status, tags, outcome, workflow")
+  .argument("[run-id]", "the run to show: status, tags, outcome, command")
   .option("--type <type>", "only runs of this type")
   .option("--server <url>", SERVER_FLAG)
   .action(async (runId: string | undefined, options: RunsOptions) => await runs(runId, options));
@@ -154,9 +154,9 @@ program
 
 program
   .command("run")
-  .description("from a bot session: call a tool and print its command outcome or workflow id")
+  .description("from a bot session: call a tool and print its command outcome or query answer")
   .usage('<tool> --input \'{"…": "…"}\'')
-  .argument("[tool]", "the command or workflow tool name")
+  .argument("[tool]", "the command or query tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")

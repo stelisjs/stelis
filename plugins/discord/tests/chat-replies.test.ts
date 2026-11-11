@@ -9,7 +9,7 @@ import { buildCommandRegistry } from "../../../stelis/src/core/events/command.js
 import { buildEventRegistry } from "../../../stelis/src/core/events/event.js";
 import { EventLog } from "../../../stelis/src/core/events/event-log.js";
 import { stelisCommands, stelisEvents } from "../../../stelis/src/core/system/stelis-events.js";
-import { WorkflowRouter } from "../../../stelis/src/core/runs/workflow-router.js";
+import { ReactionRouter } from "../../../stelis/src/core/runs/reaction-router.js";
 import { TriggerDispatcher } from "../../../stelis/src/core/triggers/trigger-dispatcher.js";
 import { createDiscordPlugin } from "../config.js";
 
@@ -48,13 +48,12 @@ test.each([undefined, "Here is the answer"])(
       session: () => ({ runId: "session", chatId, bot: "helper", lastMessageId: "" }),
       onChange: () => () => {},
     };
-    const router = new WorkflowRouter({
+    const router = new ReactionRouter({
       log,
-      workflows: {},
       handlers: [...plugin.handlers, sendBotReplyHandler(() => service)],
       executor: {
         run: async () => {
-          throw new Error("No workflow steps expected");
+          throw new Error("No steps expected");
         },
       },
     });
@@ -64,7 +63,7 @@ test.each([undefined, "Here is the answer"])(
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       sessions,
       runBoard: { get: () => undefined },
-      workflows: router,
+      router,
       attachments: new MemoryAttachmentStore(),
       sessionFinishedDelayMs: 0,
     });

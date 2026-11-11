@@ -1,4 +1,4 @@
-import { uiHandlers, type PendingCommand, type UiSend } from "stelisjs/events";
+import { uiHandlers, type PendingCommand, type UiSendCommand } from "stelisjs/events";
 import { app } from "stelisjs/testing";
 import * as commands from "../commands/commands.ts";
 import * as handlers from "../ui/reviewer/store/handlers.ts";
@@ -22,7 +22,7 @@ export async function uiDispatch(state: State, command: PendingCommand): Promise
     emit: async (event) => {
       next = reduce(next, StoreEvent.parse(event));
     },
-    send: ((sent: PendingCommand) => app().send(sent)) as unknown as UiSend,
+    sendCommand: ((sent: PendingCommand) => app().send(sent)) as unknown as UiSendCommand,
     query: (asked) => app().query(asked),
   });
   return next;

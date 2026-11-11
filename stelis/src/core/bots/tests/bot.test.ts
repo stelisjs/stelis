@@ -1,12 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { command } from "../../events/command.js";
-import { event } from "../../events/event.js";
-import { defineWorkflow } from "../../runs/workflow.js";
 import {
   botOrigin,
   defineBot,
-  isToolWorkflow,
   parseToolInput,
   renderBotPrompt,
   recentBotMessages,
@@ -14,9 +11,6 @@ import {
 } from "../bot.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string(), force: z.boolean().optional() }));
-const Ticked = event("Ticked", z.object({}));
-const rebaseFlow = defineWorkflow({ trigger: Rebase, async handler() {} });
-const tickFlow = defineWorkflow({ trigger: Ticked, async handler() {} });
 
 describe("defineBot", () => {
   test("fills in empty tools and keeps the rest", () => {
@@ -73,9 +67,7 @@ describe("defineBot", () => {
     },
   );
 
-  test("workflow tools require a command trigger", () => {
-    expect(isToolWorkflow(rebaseFlow)).toBe(true);
-    expect(isToolWorkflow(tickFlow)).toBe(false);
+  test("a bot's origin carries its id", () => {
     expect(botOrigin("helper")).toBe("bot:helper");
   });
 
@@ -120,7 +112,7 @@ describe("renderBotPrompt", () => {
       name: "helper",
       newSessionPrompt: "  You are terse.  ",
       newSession: "true",
-      mcpTools: [rebaseFlow],
+      mcpTools: [Rebase],
     });
     const prompt = renderBotPrompt(bot, "chat-1", "run-1", {});
     const [instructions, protocol, ...extra] = prompt.split("\n\n");
@@ -131,7 +123,7 @@ describe("renderBotPrompt", () => {
     expect(protocol).not.toMatch(/wait|done/);
     expect(protocol).toContain("stelis_chat_history");
     expect(extra).toEqual([]);
-    expect(prompt).not.toContain("rebaseFlow");
+    expect(prompt).not.toContain("Rebase");
     expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_RUN_ID|CLI/);
   });
 
@@ -153,12 +145,12 @@ describe("renderBotPrompt", () => {
     );
   });
 
-  test("leaves command and workflow discovery to MCP", () => {
+  test("leaves tool discovery to MCP", () => {
     const bot = defineBot({
       id: "helper",
       name: "helper",
       newSession: "true",
-      mcpTools: [Rebase, rebaseFlow],
+      mcpTools: [Rebase],
     });
     expect(renderBotPrompt(bot, "chat", "run", {})).toBe(
       renderBotPrompt({ ...bot, mcpTools: [] }, "chat", "run", {}),
@@ -179,16 +171,12 @@ describe("renderBotPrompt", () => {
 
 describe("parseToolInput", () => {
   test("returns the parsed input, or the zod issues", () => {
-    expect(parseToolInput(rebaseFlow, { branch: "main" })).toEqual({
-      success: true,
-      data: { branch: "main" },
-    });
     expect(parseToolInput(Rebase, { branch: "main" })).toEqual({
       success: true,
       data: { branch: "main" },
     });
     expect(parseToolInput(Rebase, { branch: 5 }).success).toBe(false);
-    const rejected = parseToolInput(rebaseFlow, { force: "yes" });
+    const rejected = parseToolInput(Rebase, { force: "yes" });
     expect(rejected.success).toBe(false);
     if (!rejected.success) {
       expect(rejected.issues.map((issue) => issue.path.join("."))).toEqual(["branch", "force"]);

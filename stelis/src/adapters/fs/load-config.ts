@@ -28,7 +28,7 @@ export function assertSingleStelisCopy(dir: string): void {
       `is a different one:\n` +
       `  the project's:  ${project}\n` +
       `  this command's: ${RUNNING_STELIS_ROOT}\n` +
-      `A project's workflows and the runtime that starts them have to be the ` +
+      `A project's handlers and the runtime that starts them have to be the ` +
       `same copy. Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop ` +
       `the dependency and use a global install alone.`,
   );

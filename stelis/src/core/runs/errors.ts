@@ -72,13 +72,13 @@ export class UnknownChat extends Error {
   }
 }
 
-export class UnknownWorkflow extends Error {
-  readonly workflowId: string;
+export class UnknownProcessManager extends Error {
+  readonly processManagerId: string;
 
-  constructor(workflowId: string) {
-    super(`Unknown workflow instance "${workflowId}".`);
-    this.name = "UnknownWorkflow";
-    this.workflowId = workflowId;
+  constructor(processManagerId: string) {
+    super(`Unknown process manager instance "${processManagerId}".`);
+    this.name = "UnknownProcessManager";
+    this.processManagerId = processManagerId;
   }
 }
 

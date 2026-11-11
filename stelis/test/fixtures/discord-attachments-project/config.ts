@@ -28,7 +28,7 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   uploads: { dir: process.env.STELIS_UPLOADS_DIR },
   events: {},
-  plugins: [{ ...plugin, workflows: { fetchMessages: plugin.workflows.fetchMessages! } }],
+  plugins: [{ ...plugin, processManagers: {} }],
   dynamicBotTemplates: [reader],
   seedData: [
     {

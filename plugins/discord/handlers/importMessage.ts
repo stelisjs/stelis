@@ -18,10 +18,7 @@ export function createImportMessageHandler(api: API, options: DiscordOptions) {
       const store = context.attachments;
       let attachments: Attachment[] | undefined;
       if (remoteAttachments?.length) {
-        if (!store)
-          throw new Error(
-            "Discord attachment imports require an attachment store on the workflow router.",
-          );
+        if (!store) throw new Error("Discord attachment imports require an attachment store.");
         try {
           attachments = await downloadAttachments(payload, store, context, api, options);
         } catch (error) {

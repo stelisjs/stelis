@@ -75,7 +75,7 @@ export interface ChatServiceOptions {
   botRegistry?: DynamicBotRegistry;
   sessions: ChatSessions;
   runBoard: { get(runId: string): RunState | undefined };
-  workflows?: CommandRouter;
+  router?: CommandRouter;
   queries?: Queries;
   warn?: (message: string) => void;
   foldTimeoutMs?: number;
@@ -131,7 +131,7 @@ export class ChatService {
   readonly #bots = new Map<string, BotDef>();
   readonly #sessions: ChatSessions;
   readonly #runBoard: ChatServiceOptions["runBoard"];
-  readonly #workflows: CommandRouter | undefined;
+  readonly #router: CommandRouter | undefined;
   readonly #queries: Queries | undefined;
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
@@ -147,7 +147,7 @@ export class ChatService {
     this.#board = options.board;
     this.#sessions = options.sessions;
     this.#runBoard = options.runBoard;
-    this.#workflows = options.workflows;
+    this.#router = options.router;
     this.#queries = options.queries;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
@@ -478,8 +478,7 @@ export class ChatService {
 
   /**
    * Sends a tool's command on the session's behalf and resolves with the
-   * command outcome or the workflow instance it spawned, or answers a query
-   * tool with its result. Refuses tools the bot does not list and input the
+   * command outcome, or answers a query tool with its result. Refuses tools the bot does not list and input the
    * tool's schema rejects, with the issues.
    */
   async runTool(
@@ -495,8 +494,8 @@ export class ChatService {
     const tool = bot.mcpTools.find((candidate) => nameOfTool(candidate) === toolName);
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
     const lineage = this.#sessionLineage(chat, runId);
-    const workflows = this.#workflows;
-    if (workflows === undefined) {
+    const router = this.#router;
+    if (router === undefined) {
       throw new Error("This server has no command router for bot tools.");
     }
 
@@ -526,7 +525,7 @@ export class ChatService {
       );
     try {
       const outcome = await sendTool(
-        { log: this.#log, router: workflows, queries: this.#queries },
+        { log: this.#log, router, queries: this.#queries },
         tool,
         input,
         lineage,

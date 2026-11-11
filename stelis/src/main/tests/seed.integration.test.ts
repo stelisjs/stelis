@@ -122,8 +122,7 @@ test("the cookbook initial events record Guesteau using its registered Claude te
     "expectedRevision",
   );
   expect(config.bots).toEqual([]);
-  expect(Object.keys(config.workflows ?? {})).toEqual([
-    "discord.fetchMessages",
+  expect(Object.keys(config.processManagers ?? {})).toEqual([
     "discord.listenForMessages",
     "discord.fetchMissedMessages",
   ]);

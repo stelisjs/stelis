@@ -96,17 +96,17 @@ describe("append stamping", () => {
     expect(metaOf(0).causationId).toBeUndefined();
   });
 
-  test("carries opts causation, correlation, workflowId and runId", async () => {
+  test("carries opts causation, correlation, processManagerId and runId", async () => {
     const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "workflow:x",
+      origin: "process-manager:x",
       causationId: "cause-1",
       correlationId: "corr-1",
-      workflowId: "p1",
+      processManagerId: "p1",
       runId: "t1",
     });
     expect(e!.causationId).toBe("cause-1");
     expect(e!.correlationId).toBe("corr-1");
-    expect(e!.workflowId).toBe("p1");
+    expect(e!.processManagerId).toBe("p1");
     expect(e!.runId).toBe("t1");
   });
 
@@ -151,7 +151,7 @@ describe("append stamping", () => {
     await log.append(OrderPlaced.create({ orderId: "o1", amount: 42 }), {
       origin: "cli",
       correlationId: "corr-1",
-      workflowId: "p1",
+      processManagerId: "p1",
     });
     const row = store.rows[0]!;
     expect(row.type).toBe("OrderPlaced");
@@ -160,7 +160,7 @@ describe("append stamping", () => {
     expect(meta.id).toMatch(UUID_V7);
     expect(meta.origin).toBe("cli");
     expect(meta.correlationId).toBe("corr-1");
-    expect(meta.workflowId).toBe("p1");
+    expect(meta.processManagerId).toBe("p1");
     expect(typeof meta.timestamp).toBe("string");
     expect(new Date(meta.timestamp as string).toISOString()).toBe(meta.timestamp);
   });

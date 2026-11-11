@@ -1,15 +1,24 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
 import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
-import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";
+import type {
+  CommandDef,
+  Envelope,
+  HandlerContext,
+  HandlerDef,
+  PendingCommand,
+  ProcessManagerContext,
+} from "stelisjs";
 import {
   buildEventRegistry,
+  command,
   defineHandler,
+  defineProcessManager,
   event,
   EventLog,
   Started,
   stelisEvents,
-  WorkflowRouter,
+  ReactionRouter,
 } from "stelisjs";
 import { z } from "zod";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
@@ -36,6 +45,14 @@ function message(id = "100", bot = false) {
   };
 }
 
+type Plugin = ReturnType<typeof createDiscordPlugin>;
+
+function handlerFor(plugin: Plugin, trigger: CommandDef): HandlerDef {
+  return plugin.handlers.find(
+    (def): def is HandlerDef => def.trigger.kind === "command" && def.trigger.name === trigger.name,
+  )!;
+}
+
 function setup() {
   const fetch = vi.fn<typeof globalThis.fetch>();
   vi.stubGlobal("fetch", fetch);
@@ -43,7 +60,7 @@ function setup() {
   const log = testLog();
   const events: Envelope[] = [];
   const controller = new AbortController();
-  const context: WorkflowContext = {
+  const context: HandlerContext & ProcessManagerContext = {
     getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {
@@ -51,19 +68,21 @@ function setup() {
       events.push(event);
       return event;
     },
-    send: (async (pending: PendingCommand, options?: { await?: boolean }) => {
+    sendCommand: (async (pending: PendingCommand, options?: { await?: boolean }) => {
       const command = log(pending);
       const before = events.length;
-      const handler = plugin.handlers.find((handler) => handler.trigger.name === pending.type)!;
-      const result = await handler.handler(command, context);
+      const result = await handlerFor(plugin, { name: pending.type } as CommandDef).handler(
+        command,
+        context,
+      );
       return options?.await
         ? { command, status: "done", caused: events.slice(before), result }
         : command;
-    }) as WorkflowContext["send"],
+    }) as HandlerContext["sendCommand"],
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     signal: controller.signal,
-    workflowId: "test",
+    processManagerId: "test",
   };
   return { fetch, plugin, log, events, context, controller };
 }
@@ -87,7 +106,7 @@ describe("Discord plugin", () => {
     context.getState = createLogGetState(log);
     fetch.mockImplementation(async () => Response.json(message("100", true)));
     const send = (current = plugin) =>
-      current.handlers[0].handler(
+      handlerFor(current, SendMessage).handler(
         envelope(SendMessage.create({ channelId: "42", content: "hello" })),
         context,
       );
@@ -123,7 +142,7 @@ describe("Discord plugin", () => {
     context.getState = createLogGetState(log);
     fetch.mockImplementation(async () => Response.json(message("100", true)));
 
-    await plugin.handlers[0].handler(
+    await handlerFor(plugin, SendMessage).handler(
       envelope(SendMessage.create({ channelId: "42", content: "hello" })),
       context,
     );
@@ -207,8 +226,7 @@ describe("Discord plugin", () => {
 
   const received = (id: string, channelId = "42") =>
     MessageReceived.create(toPayload({ ...message(id), channel_id: channelId }));
-  const catchUp = (plugin: ReturnType<typeof createDiscordPlugin>) =>
-    plugin.workflows.fetchMissedMessages;
+  const catchUp = (plugin: Plugin) => plugin.processManagers.fetchMissedMessages!;
 
   test("records messages people posted in each channel since the last one received before the latest start as one batch", async () => {
     const { fetch, plugin, log, events, context } = setup();
@@ -303,7 +321,7 @@ describe("Discord plugin", () => {
       ),
     );
     expect(
-      await plugin.handlers[1].handler(
+      await handlerFor(plugin, ImportMessage).handler(
         log(ImportMessage.create(toPayload(message("101")))),
         context,
       ),
@@ -316,14 +334,24 @@ describe("Discord plugin", () => {
     vi.stubGlobal("fetch", fetch);
     const plugin = createDiscordPlugin({ token: "test-token" });
     const Noted = event("Noted", z.object({ messageId: z.string() }));
+    const Note = command("Note", z.object({ messageId: z.string() }));
     const loaded = resolveConfig(
       {
         db: "postgres://localhost/test",
         events: { Noted },
+        commands: { Note },
         plugins: [plugin],
+        processManagers: {
+          noteReceived: defineProcessManager({
+            trigger: MessageReceived,
+            async handler({ payload }, { sendCommand }) {
+              await sendCommand(Note.create({ messageId: payload.messageId }));
+            },
+          }),
+        },
         handlers: [
           defineHandler({
-            trigger: MessageReceived,
+            trigger: Note,
             async handler({ payload }, { emit }) {
               await emit(Noted.create({ messageId: payload.messageId }));
             },
@@ -337,9 +365,9 @@ describe("Discord plugin", () => {
       registry: buildEventRegistry({ ...loaded.config.events, ...stelisEvents }),
       commands: loaded.commands,
     });
-    const router = new WorkflowRouter({
+    const router = new ReactionRouter({
       log,
-      workflows: loaded.config.workflows,
+      processManagers: loaded.config.processManagers,
       handlers: loaded.config.handlers,
       executor: { run: vi.fn() },
     });
@@ -372,7 +400,7 @@ describe("Discord plugin", () => {
   test("sends a reply with bot authentication and records Discord's response", async () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(Response.json(message("100", true)));
-    await plugin.handlers[0].handler(
+    await handlerFor(plugin, SendMessage).handler(
       log(SendMessage.create({ channelId: "42", content: "hello", replyTo: "99" })),
       context,
     );
@@ -400,7 +428,7 @@ describe("Discord plugin", () => {
       Response.json([message("102", true), message("101"), message("100", true)]),
     );
     const input = log(FetchMessages.create({ channelId: "42", after: "99" }));
-    await plugin.workflows.fetchMessages.handler(input, context);
+    await handlerFor(plugin, FetchMessages).handler(input, context);
     expect(fetch.mock.calls[0][0]).toBe(
       "https://discord.com/api/v10/channels/42/messages?limit=100&after=99",
     );
@@ -411,9 +439,9 @@ describe("Discord plugin", () => {
       "102",
     ]);
     const restarted = createDiscordPlugin({ token: "test-token" });
-    await restarted.workflows.fetchMessages.handler(input, context);
+    await handlerFor(restarted, FetchMessages).handler(input, context);
     expect(events).toHaveLength(4);
-    expect(plugin.workflows.fetchMessages.concurrency?.limit).toBe(1);
+    expect(handlerFor(plugin, FetchMessages).concurrency.limit).toBe(1);
   });
 
   test("keeps large snowflake IDs ordered without floating point rounding", async () => {
@@ -421,7 +449,7 @@ describe("Discord plugin", () => {
     fetch.mockResolvedValue(
       Response.json([message("999999999999999999"), message("999999999999999998")]),
     );
-    await plugin.workflows.fetchMessages.handler(
+    await handlerFor(plugin, FetchMessages).handler(
       log(FetchMessages.create({ channelId: "42" })),
       context,
     );
@@ -441,12 +469,12 @@ describe("Discord plugin", () => {
       return response.promise;
     });
 
-    const fetching = plugin.workflows.fetchMessages.handler(
+    const fetching = handlerFor(plugin, FetchMessages).handler(
       log(FetchMessages.create({ channelId: "42" })),
       context,
     );
     await requested.promise;
-    await plugin.handlers[0].handler(
+    await handlerFor(plugin, SendMessage).handler(
       log(SendMessage.create({ channelId: "42", content: "hello" })),
       context,
     );
@@ -478,12 +506,12 @@ describe("Discord plugin", () => {
         Response.json(options?.method === "POST" ? message("100", true) : [message("100", true)]),
       );
       const send = () =>
-        plugin.handlers[0].handler(
+        handlerFor(plugin, SendMessage).handler(
           log(SendMessage.create({ channelId: "42", content: "hello" })),
           context,
         );
       const receive = () =>
-        plugin.workflows.fetchMessages.handler(
+        handlerFor(plugin, FetchMessages).handler(
           log(FetchMessages.create({ channelId: "42" })),
           context,
         );
@@ -517,13 +545,13 @@ describe("Discord plugin", () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValueOnce(new Response("error", { status: 500 }));
     await expect(
-      plugin.handlers[0].handler(
+      handlerFor(plugin, SendMessage).handler(
         log(SendMessage.create({ channelId: "42", content: "hello" })),
         context,
       ),
     ).rejects.toMatchObject({ status: 500 });
     fetch.mockResolvedValueOnce(Response.json([message()]));
-    await plugin.workflows.fetchMessages.handler(
+    await handlerFor(plugin, FetchMessages).handler(
       log(FetchMessages.create({ channelId: "42" })),
       context,
     );
@@ -536,7 +564,7 @@ describe("Discord plugin", () => {
       const { fetch, plugin, log, events, context } = setup();
       fetch.mockResolvedValue(Response.json({ message: "denied", code: 50013 }, { status }));
       await expect(
-        plugin.handlers[0].handler(
+        handlerFor(plugin, SendMessage).handler(
           log(SendMessage.create({ channelId: "42", content: "hi" })),
           context,
         ),
@@ -559,7 +587,7 @@ describe("Discord plugin", () => {
         ),
       )
       .mockResolvedValueOnce(Response.json(message("100", true)));
-    await plugin.handlers[0].handler(
+    await handlerFor(plugin, SendMessage).handler(
       log(SendMessage.create({ channelId: "42", content: "hello" })),
       context,
     );
@@ -572,11 +600,13 @@ describe("Discord plugin", () => {
     const { fetch, log, context } = setup();
     const plugin = createDiscordPlugin();
     const input = log(SendMessage.create({ channelId: "42", content: "hi" }));
-    await expect(plugin.handlers[0].handler(input, context)).rejects.toThrow(/DISCORD_BOT_TOKEN/);
+    await expect(handlerFor(plugin, SendMessage).handler(input, context)).rejects.toThrow(
+      /DISCORD_BOT_TOKEN/,
+    );
     expect(fetch).not.toHaveBeenCalled();
     vi.stubEnv("DISCORD_BOT_TOKEN", "late-token");
     fetch.mockResolvedValue(Response.json(message()));
-    await plugin.handlers[0].handler(input, context);
+    await handlerFor(plugin, SendMessage).handler(input, context);
     expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ Authorization: "Bot late-token" });
   });
 
@@ -584,7 +614,7 @@ describe("Discord plugin", () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(Response.json([message(), { id: "bad" }]));
     await expect(
-      plugin.workflows.fetchMessages.handler(
+      handlerFor(plugin, FetchMessages).handler(
         log(FetchMessages.create({ channelId: "42" })),
         context,
       ),
@@ -600,7 +630,7 @@ describe("Discord plugin", () => {
       return Response.json(message());
     });
     await expect(
-      plugin.handlers[0].handler(
+      handlerFor(plugin, SendMessage).handler(
         log(SendMessage.create({ channelId: "42", content: "hi" })),
         context,
       ),

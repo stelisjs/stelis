@@ -65,7 +65,7 @@ export const monitoringLabels = {
   activityOutput: "Output",
   activityPayload: "Payload",
   eventsInRun: "Events in this run",
-  sourceWorkflow: "Workflow",
+  sourceProcessManager: "Process manager",
   sourceBot: "Bot",
   sourceTrigger: "Trigger",
   sourceHandler: "Handler",
@@ -674,8 +674,8 @@ function subtitle(item: ActivityItem, labels: ChatLabels): string | undefined {
   if (item.kind === "run") {
     const session = item.session;
     if (session?.bot !== undefined) return labels.botSession;
-    if (session?.workflow !== undefined)
-      return session.step === undefined ? labels.sourceWorkflow : `${labels.step} ${session.step}`;
+    if (session?.handler !== undefined)
+      return session.step === undefined ? labels.sourceHandler : `${labels.step} ${session.step}`;
   }
   const source = activitySource(item.entry.origin);
   return source === undefined ? undefined : sourceLabel(source, labels);
@@ -698,7 +698,7 @@ function timeAgo(at: Date, now: number, labels: ChatLabels): string {
 
 function sourceLabel(source: { kind: string; name?: string }, labels: ChatLabels): string {
   const kinds: Record<string, string> = {
-    workflow: labels.sourceWorkflow,
+    "process-manager": labels.sourceProcessManager,
     bot: labels.sourceBot,
     trigger: labels.sourceTrigger,
     handler: labels.sourceHandler,

@@ -4,7 +4,7 @@ import { PtyProcessHost } from "../pty-process-host.js";
 test("the scrollback starts with the modes its trimmed output switched", async () => {
   const host = new PtyProcessHost({
     projectRoot: process.cwd(),
-    configKey: "workflows",
+    configKey: "handlers",
     maxScrollbackBytes: 64,
   });
   const handle = host.spawn({

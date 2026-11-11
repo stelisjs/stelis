@@ -13,7 +13,11 @@ import {
   waitTimeout,
 } from "../parse.js";
 
-export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps): void {
+export function commandRoutes(router: Router, { log, reactions }: RouteDeps): void {
+  router.get("/api/commands", (_req, res) => {
+    res.json({ commands: reactions?.inFlight() ?? [] });
+  });
+
   router.post("/api/commands", async (req, res) => {
     const body: unknown = req.body;
     if (Array.isArray(body)) {
@@ -30,7 +34,7 @@ export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps
       const command = await sendExternal(log, entry, DEFAULT_ORIGIN);
       const receipt: CommandReceipt = {
         command,
-        handled: workflowRouter?.handles(command.type) ?? false,
+        handled: reactions?.handles(command.type) ?? false,
       };
       res.json(receipt);
       return;
@@ -38,7 +42,7 @@ export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const { command, metadata } = externalCommand(log, entry, DEFAULT_ORIGIN);
-    const outcome = await sendAndAwait(log, workflowRouter, command, metadata, {
+    const outcome = await sendAndAwait(log, reactions, command, metadata, {
       signal: controller.signal,
       timeoutMs,
     });

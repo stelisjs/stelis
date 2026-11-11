@@ -3,7 +3,6 @@ import {
   command,
   defineBot,
   defineHandler,
-  defineWorkflow,
   event,
   readLastEvent,
   shellQuote,
@@ -52,11 +51,11 @@ const localized = defineBot({
   },
 });
 
-const rebaseFlow = defineWorkflow({
+const rebase = defineHandler({
   trigger: Rebase,
-  async handler(rebase, { execute, emit }) {
+  async handler(sent, { execute, emit }) {
     await execute({ command: "true" });
-    await emit(Rebased.create({ branch: rebase.payload.branch }));
+    await emit(Rebased.create({ branch: sent.payload.branch }));
   },
 });
 
@@ -67,7 +66,7 @@ const echo = defineBot({
   state: ({ history }) => ({ history: history() }),
   newSession: ({ chatId, message }, { history }) =>
     `stelis say --chat ${chatId} ${shellQuote(`${history.length}: ${message.content}`)}`,
-  mcpTools: [rebaseFlow],
+  mcpTools: [Rebase],
 });
 
 const resumer = defineBot({
@@ -93,17 +92,16 @@ const runner = defineBot({
   id: "runner",
   name: "runner",
   newSession: ({ chatId, message }) =>
-    `id=$(stelis run Rebase --input ${shellQuote(message.content)}) && ` +
-    `out=$(${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/wait-workflow.mjs`)} "$id") && ` +
+    `out=$(stelis run Rebase --input ${shellQuote(message.content)}) && ` +
     `stelis say --chat ${chatId} "tool: $out"`,
-  mcpTools: [rebaseFlow],
+  mcpTools: [Rebase],
 });
 
 const sleeper = defineBot({
   id: "sleeper",
   name: "sleeper",
   newSession: "sleep 600",
-  mcpTools: [rebaseFlow, SaveBranch],
+  mcpTools: [Rebase, SaveBranch],
 });
 
 const stubborn = defineBot({
@@ -143,14 +141,13 @@ function attachmentCommand(prompt: string, history: unknown, reopened: boolean) 
 }
 
 export default {
-  mcp: { tools: [SaveBranch, rebaseFlow] },
+  mcp: { tools: [SaveBranch, Rebase] },
   uploads: { dir: process.env.STELIS_UPLOADS_DIR },
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
   commands: { Rebase, SaveBranch, ChangeLanguage },
-  handlers: [saveBranch, changeLanguage],
-  workflows: { rebaseFlow },
+  handlers: [saveBranch, changeLanguage, rebase],
   bots: [
     attachmentReader,
     directRunner,

@@ -1,24 +1,23 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import type { RunState } from "../run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "../run-service.js";
 import type { ProcessHost } from "../ports.js";
-import { WorkflowStepFailure, type Lineage, type StepRun } from "../workflow.js";
-import { WorkflowStepHost, type WorkflowStepLog } from "../workflow-step-host.js";
+import { StepCancelled, type Lineage, type StepRun } from "../reaction.js";
+import { StepHost, type StepLog } from "../step-host.js";
 import { PtyProcessHost } from "../../../adapters/pty/pty-process-host.js";
 import { plainText } from "../../../shared/plain-text.js";
 
 const STELIS_URL = "http://localhost:4242";
 
 const LINEAGE: Lineage = {
-  origin: "workflow:issueFlow",
-  workflowId: "w-1",
-  causationId: "trigger-1",
+  origin: "handler:ImplementIssue",
+  causationId: "c-1",
   correlationId: "corr-1",
 };
 
-class FakeStepLog implements WorkflowStepLog {
+class FakeStepLog implements StepLog {
   readonly starts: { runId: string; tags: Record<string, unknown> }[] = [];
   readonly outcomes = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<(outcome: RunOutcome) => void>>();
@@ -86,15 +85,11 @@ class FakeStepLog implements WorkflowStepLog {
   }
 }
 
-function stranded(
-  runId: string,
-  status: RunState["status"],
-  runType = WORKFLOW_STEP_RUN_TYPE,
-): RunState {
+function stranded(runId: string, status: RunState["status"], runType = STEP_RUN_TYPE): RunState {
   return {
     runId,
     runType,
-    tags: { workflow: "issueFlow", command: "sleep 60" },
+    tags: { commandId: "c-1", handler: "ImplementIssue", command: "sleep 60" },
     correlationId: "corr",
     startedAt: new Date(),
     startedPosition: 1,
@@ -102,8 +97,8 @@ function stranded(
   };
 }
 
-describe("WorkflowStepHost", () => {
-  let host: WorkflowStepHost | undefined;
+describe("StepHost", () => {
+  let host: StepHost | undefined;
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
   let schemas: Map<string, z.ZodObject>;
@@ -117,15 +112,15 @@ describe("WorkflowStepHost", () => {
       maxFinishedRuns?: number;
       processes?: ProcessHost;
     } = {},
-  ): Promise<WorkflowStepHost> {
+  ): Promise<StepHost> {
     stepLog = new FakeStepLog();
     output = new Map();
     schemas = new Map();
     boardRuns = options.boardRuns ?? [];
-    host = new WorkflowStepHost({
+    host = new StepHost({
       processes:
         options.processes ??
-        new PtyProcessHost({ projectRoot: process.cwd(), configKey: "workflows" }),
+        new PtyProcessHost({ projectRoot: process.cwd(), configKey: "handlers" }),
       runBoard: {
         get: (runId) => boardRuns.find((run) => run.runId === runId),
         all: () => boardRuns,
@@ -145,8 +140,8 @@ describe("WorkflowStepHost", () => {
 
   function step(overrides: Partial<StepRun> = {}): StepRun {
     return {
-      workflowId: "w-1",
-      workflow: "issueFlow",
+      commandId: "c-1",
+      handler: "ImplementIssue",
       command: "true",
       lineage: LINEAGE,
       ...overrides,
@@ -163,7 +158,9 @@ describe("WorkflowStepHost", () => {
     const { runId, outcome } = await running.run(step({ command: "true" }));
 
     expect(outcome).toEqual({ status: "succeeded", data: { exitCode: 0 } });
-    expect(stepLog.starts).toEqual([{ runId, tags: { workflow: "issueFlow", command: "true" } }]);
+    expect(stepLog.starts).toEqual([
+      { runId, tags: { commandId: "c-1", handler: "ImplementIssue", command: "true" } },
+    ]);
     expect(stepLog.starts[0]).not.toHaveProperty("tags.cwd");
     expect(stepLog.starts[0]).not.toHaveProperty("tags.reopen");
     expect(stepLog.outcomes.get(runId)).toEqual(outcome);
@@ -179,7 +176,16 @@ describe("WorkflowStepHost", () => {
     );
 
     expect(stepLog.starts).toEqual([
-      { runId, tags: { issueNum: 7, sessionId: runId, workflow: "issueFlow", command: "true" } },
+      {
+        runId,
+        tags: {
+          issueNum: 7,
+          sessionId: runId,
+          commandId: "c-1",
+          handler: "ImplementIssue",
+          command: "true",
+        },
+      },
     ]);
   });
 
@@ -255,7 +261,7 @@ describe("WorkflowStepHost", () => {
 
     const written = output.get(runId) ?? "";
     expect(plainText(written).split("\n", 1)[0]).toBe(
-      '[stelis] workflow "issueFlow" (w-1) step: echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
+      '[stelis] ImplementIssue (c-1) step: echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
     );
     expect(written).toContain(`URL=${STELIS_URL}`);
     expect(written).toContain(`ID=${runId}`);
@@ -312,7 +318,8 @@ describe("WorkflowStepHost", () => {
     expect(stepLog.starts[0]).toEqual({
       runId,
       tags: {
-        workflow: "issueFlow",
+        commandId: "c-1",
+        handler: "ImplementIssue",
         command: `echo command-${runId}`,
         reopen: `echo reopen-${runId}`,
       },
@@ -357,7 +364,7 @@ describe("WorkflowStepHost", () => {
 
     controller.abort();
     const error = await rejected;
-    expect(error).toBeInstanceOf(WorkflowStepFailure);
+    expect(error).toBeInstanceOf(StepCancelled);
     expect((error as Error).message).toMatch(/cancelled before it started/);
     command.reject(new Error("late rejection"));
     await new Promise((resolve) => setImmediate(resolve));
@@ -535,9 +542,9 @@ describe("WorkflowStepHost", () => {
     controller.abort();
 
     const error = await rejected;
-    const reason = "The workflow stopped before the step finished.";
-    expect(error).toBeInstanceOf(WorkflowStepFailure);
-    expect((error as WorkflowStepFailure).data).toEqual({ reason });
+    const reason = "The handler stopped before the step finished.";
+    expect(error).toBeInstanceOf(StepCancelled);
+    expect((error as StepCancelled).data).toEqual({ reason });
     expect(stepLog.outcomes.get(started!)).toEqual({
       status: "failed",
       data: { exitCode: 143, reason },
@@ -554,8 +561,8 @@ describe("WorkflowStepHost", () => {
 
     const error = await rejected;
     const reason = "stelis stopped before the step finished.";
-    expect(error).toBeInstanceOf(WorkflowStepFailure);
-    expect((error as WorkflowStepFailure).data).toEqual({ reason });
+    expect(error).toBeInstanceOf(StepCancelled);
+    expect((error as StepCancelled).data).toEqual({ reason });
     expect(stepLog.outcomes.get(started!)).toEqual({
       status: "failed",
       data: { exitCode: 143, reason },
@@ -582,8 +589,8 @@ describe("WorkflowStepHost", () => {
   test("the sweep closes stranded steps without the host being started", async () => {
     stepLog = new FakeStepLog();
     const runs = [stranded("left-running", "running")];
-    const unstarted = new WorkflowStepHost({
-      processes: new PtyProcessHost({ projectRoot: process.cwd(), configKey: "workflows" }),
+    const unstarted = new StepHost({
+      processes: new PtyProcessHost({ projectRoot: process.cwd(), configKey: "handlers" }),
       runBoard: {
         get: (runId) => runs.find((run) => run.runId === runId),
         all: () => runs,
@@ -671,7 +678,8 @@ describe("WorkflowStepHost", () => {
         {
           ...stranded(runId, "failed"),
           tags: {
-            workflow: "issueFlow",
+            commandId: "c-1",
+            handler: "ImplementIssue",
             command: "false",
             reopen: `echo resumed-${runId}`,
           },
@@ -702,7 +710,7 @@ describe("WorkflowStepHost", () => {
     expect(running.has(runId)).toBe(true);
     expect(running.scrollback(runId).join("")).toContain("hello-terminal");
     const health = running.snapshot().find((s) => s.runId === runId)!;
-    expect(health.runType).toBe(WORKFLOW_STEP_RUN_TYPE);
+    expect(health.runType).toBe(STEP_RUN_TYPE);
     expect(health.status).toBe("exited");
     expect(health.exitCode).toBe(0);
   });

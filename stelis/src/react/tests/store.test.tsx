@@ -135,9 +135,6 @@ function ended(commandId: string, position: number, type: string, payload: objec
   return causedBy(commandId, position, type, { commandId, command: "AddNote", ...payload });
 }
 
-const workflowEnd = (commandId: string, position: number, type: string, reason?: string) =>
-  causedBy(commandId, position, type, { workflowId: "w-1", name: "notes", reason });
-
 let renders: string[] = [];
 
 function Status() {
@@ -366,19 +363,18 @@ test("each way a command fails ends it as failed, and all but a cancellation say
 
   await failsWith(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Read-only." }));
   await failsWith(
-    workflowEnd("cmd-2", 2, "stelis.WorkflowFailed", "No disk."),
+    ended("cmd-2", 2, "stelis.CommandFailed", { reason: "No disk." }),
     ended("cmd-2", 3, "stelis.CommandRejected", { reason: "No disk." }),
   );
   await failsWith(ended("cmd-3", 4, "stelis.CommandFailed", { reason: "Index gone." }));
   await failsWith(
-    workflowEnd("cmd-4", 5, "stelis.WorkflowCancelled", "Restarted."),
-    ended("cmd-4", 6, "stelis.CommandRejected", { reason: "Restarted." }),
+    ended("cmd-4", 5, "stelis.CommandFailed", { reason: "Restarted.", cancelled: true }),
   );
 
   expect(text("failures")).toBe("Read-only.;No disk.;Index gone.");
 });
 
-test("a workflow's command stays in flight for as long as the workflow runs", async () => {
+test("a command stays in flight for as long as its handler runs", async () => {
   serverAcknowledges();
   mounted = await mount(<StatusApp />);
 
@@ -392,7 +388,7 @@ test("a workflow's command stays in flight for as long as the workflow runs", as
   }
   expect(text("status")).toBe("acknowledged,-,flying,-");
 
-  MockEventSource.last.deliver(workflowEnd("cmd-1", 1, "stelis.WorkflowSucceeded"));
+  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
 });
@@ -469,13 +465,13 @@ test("another component's send of the same command never shows, nor re-renders i
   expect(others).toBe(before);
 });
 
-test("a UI command is sending while its handler runs, and a send it awaits resolves from the log", async () => {
+test("a UI command is sending while its handler runs, and a command it awaits resolves from the log", async () => {
   const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
   const outcomes: unknown[] = [];
   const addAndSelect = defineUiHandler({
     trigger: AddAndSelect,
-    handler: async ({ payload }, { emit, send }) => {
-      const outcome = await send(AddNote.create(payload), { await: true });
+    handler: async ({ payload }, { emit, sendCommand }) => {
+      const outcome = await sendCommand(AddNote.create(payload), { await: true });
       outcomes.push(outcome);
       if (outcome.status === "done") await emit(NoteSelected.create({ noteId: "n-1" }));
     },
@@ -529,8 +525,8 @@ test("a UI command is sending while its handler runs, and a send it awaits resol
   await press("add-select");
   await settle();
   MockEventSource.last.deliver(
-    workflowEnd("cmd-2", 3, "stelis.WorkflowFailed", "No disk."),
-    ended("cmd-2", 4, "stelis.CommandRejected", { reason: "No disk." }),
+    causedBy("cmd-2", 3, "NoteAdded", { noteId: "n-2", text: "y" }),
+    ended("cmd-2", 4, "stelis.CommandFailed", { reason: "No disk." }),
   );
   await settle();
   expect(outcomes[1]).toMatchObject({ status: "failed", reason: "No disk." });

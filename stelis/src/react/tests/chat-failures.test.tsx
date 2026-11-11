@@ -82,14 +82,14 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     envelope(12, "stelis.RunFailed", { runId: "other-chat", data: {} }),
     {
       ...envelope(13, "stelis.RunStarted", {
-        runId: "workflow-step",
-        runType: "stelis.workflow.step",
+        runId: "handler-step",
+        runType: "stelis.step",
         tags: { chatId: "book" },
       }),
       correlationId: "book",
     },
     {
-      ...envelope(14, "stelis.RunFailed", { runId: "workflow-step", data: {} }),
+      ...envelope(14, "stelis.RunFailed", { runId: "handler-step", data: {} }),
       correlationId: "book",
     },
   ];

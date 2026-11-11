@@ -3,7 +3,7 @@ import { isReservedEventName, type Envelope } from "./event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
 import { namesStoredSecret } from "./secret-ref.js";
 import { AppendRefused } from "../runs/errors.js";
-import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../runs/workflow.js";
+import { HANDLER_ORIGIN_PREFIX, processManagerNameFromOrigin } from "../runs/reaction.js";
 
 export interface ExternalEntry {
   type: string;
@@ -75,10 +75,10 @@ function checked(
 
 function checkOrigin(origin: string | undefined): void {
   if (origin === undefined) return;
-  if (workflowNameFromOrigin(origin) !== undefined) {
+  if (processManagerNameFromOrigin(origin) !== undefined) {
     throw new AppendRefused(
       "reserved_origin",
-      `Origin "${origin}" is reserved for workflow instances.`,
+      `Origin "${origin}" is reserved for process manager instances.`,
     );
   }
   if (origin.startsWith(HANDLER_ORIGIN_PREFIX)) {

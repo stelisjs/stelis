@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineWorkflow, sh } from "stelisjs";
+import { defineHandler, sh } from "stelisjs";
 import { IssueRebased, WorktreeCreated } from "../events/events.ts";
 import {
   CommitIssue,
@@ -13,7 +13,7 @@ import {
   StartSession,
 } from "../commands/commands.ts";
 import { issues } from "../events/projection.ts";
-import { StepResult } from "../events/schema.ts";
+import type { StepResult } from "../events/schema.ts";
 import {
   addWorktree,
   git,
@@ -38,13 +38,12 @@ import {
 import { workshop } from "../project.config.ts";
 import { checkIfIssueIsReady, checkIfWorktreeIsReady, runAgent, worktreeOf } from "./run.ts";
 
-export const setupWorktree = defineWorkflow({
+export const setupWorktree = defineHandler({
   trigger: SetupWorktree,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -82,13 +81,12 @@ export const setupWorktree = defineWorkflow({
   },
 });
 
-export const runProjectCommand = defineWorkflow({
+export const runProjectCommand = defineHandler({
   trigger: RunProjectCommand,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, command: name } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -109,13 +107,12 @@ export const runProjectCommand = defineWorkflow({
   },
 });
 
-export const implementIssue = defineWorkflow({
+export const implementIssue = defineHandler({
   trigger: ImplementIssue,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -137,13 +134,12 @@ export const implementIssue = defineWorkflow({
   },
 });
 
-export const startSession = defineWorkflow({
+export const startSession = defineHandler({
   trigger: StartSession,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, prompt } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -165,13 +161,12 @@ export const startSession = defineWorkflow({
   },
 });
 
-export const commitIssue = defineWorkflow({
+export const commitIssue = defineHandler({
   trigger: CommitIssue,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -202,13 +197,12 @@ export const commitIssue = defineWorkflow({
   },
 });
 
-export const rebaseIssue = defineWorkflow({
+export const rebaseIssue = defineHandler({
   trigger: RebaseIssue,
   concurrency: {
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  result: StepResult,
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -250,13 +244,12 @@ export const rebaseIssue = defineWorkflow({
   },
 });
 
-export const resumeSession = defineWorkflow({
+export const resumeSession = defineHandler({
   trigger: ResumeSession,
   concurrency: {
     limit: 1,
     key: (command) => command.id,
   },
-  result: StepResult,
   handler: async ({ payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stepId, sessionId, failure } = payload;
     const { findIssue } = await ctx.getState(issues);
@@ -286,13 +279,12 @@ export const resumeSession = defineWorkflow({
   },
 });
 
-export const continueRebase = defineWorkflow({
+export const continueRebase = defineHandler({
   trigger: ContinueRebase,
   concurrency: {
     limit: 1,
     key: (command) => command.id,
   },
-  result: StepResult,
   handler: async ({ payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stepId, sessionId, onto } = payload;
     const { findIssue } = await ctx.getState(issues);

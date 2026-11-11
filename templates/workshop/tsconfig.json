@@ -28,7 +28,7 @@
     "events",
     "commands",
     "handlers",
-    "workflows",
+    "process-managers",
     "git",
     "scripts",
     "ui",

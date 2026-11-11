@@ -34,24 +34,25 @@ import { RunAlreadyTerminal } from "../core/runs/errors.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
 import {
-  WorkflowStepFailure,
+  StepCancelled,
   type StepExecution,
   type StepExecutor,
   type StepRun,
   type StepRunOptions,
-} from "../core/runs/workflow.js";
-import { WorkflowRouter } from "../core/runs/workflow-router.js";
+} from "../core/runs/reaction.js";
+import { ReactionRouter } from "../core/runs/reaction-router.js";
 import { RunStarted, stelisCommands, stelisEvents } from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
 import { MemoryAttachmentStore } from "./memory-attachment-store.js";
 import { MemoryStore, tick } from "./memory-store.js";
 
-/** A workflow step as {@link TestAppOptions.steps} sees it, with its command resolved. */
+/** A handler step as {@link TestAppOptions.steps} sees it, with its command resolved. */
 export interface TestStep {
   runId: string;
-  workflow: string;
+  commandId: string;
+  handler: string;
   command: string;
   cwd?: string;
 }
@@ -75,7 +76,7 @@ export type FakeBot = (session: FakeBotSession) => void | Promise<void>;
 
 export interface TestAppOptions {
   /**
-   * What each workflow step did. A plain step resolves with the `exitCode`
+   * What each handler step did. A plain step resolves with the `exitCode`
    * (0 when absent) and `output` returned; a step with `result` succeeds with
    * the data returned; a step with `endOn` exits with the `exitCode` before
    * its entry arrives, and ends on the entry while the script is pending. A
@@ -91,15 +92,15 @@ export interface TestAppOptions {
 export interface TestApp {
   /**
    * Appends the command, for the run `runId` names if given, and resolves with
-   * its outcome once its handler or workflow ends.
+   * its outcome once its handler ends.
    */
   send(command: PendingCommand, options?: { runId?: string }): Promise<CommandOutcome>;
   /** Appends the command as {@link send} does, and resolves with its receipt without waiting. */
   append(command: PendingCommand, options?: { runId?: string }): Promise<CommandReceipt>;
   /**
-   * Resolves once the command's handler or workflow has returned, or its
-   * workflow is queued behind another instance or in a step that ends on an
-   * entry. Gives up after 10 seconds.
+   * Resolves once the command's handler has returned, or the command is
+   * queued behind another or in a step that ends on an entry. Gives up after
+   * 10 seconds.
    */
   idle(commandId: string): Promise<void>;
   /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
@@ -140,7 +141,7 @@ const IDLE_MS = 10_000;
 const MAX_TICKS = 1_000;
 
 /**
- * A project's handlers, workflows and bots on an in-memory log, with no server,
+ * A project's handlers, process managers and bots on an in-memory log, with no server,
  * database or processes, so a test drives it with commands and reads the events:
  *
  * ```ts
@@ -198,7 +199,7 @@ export async function testApp(
     log,
     runBoard,
     successSchemaOf: (runId) => schemas.get(runId),
-    isWorkflowLive: (workflowId): boolean => router.isLive(workflowId),
+    isCommandRunning: (commandId): boolean => router.isRunning(commandId),
   });
 
   const attachments = new MemoryAttachmentStore(resolved.uploads);
@@ -269,11 +270,11 @@ export async function testApp(
     killTimeoutMs: 0,
   });
   const steps = new ScriptedSteps(log, runBoard, runService, schemas, options);
-  const router = new WorkflowRouter({
+  const router = new ReactionRouter({
     attachments,
     getState,
     log,
-    workflows: resolved.workflows,
+    processManagers: resolved.processManagers,
     handlers: [
       ...resolved.handlers,
       sendChatMessageHandler((): ChatService => chats),
@@ -292,7 +293,7 @@ export async function testApp(
     botRegistry,
     sessions: botHost,
     runBoard,
-    workflows: router,
+    router,
     queries,
     sessionFinishedDelayMs: 0,
   });
@@ -330,11 +331,11 @@ export async function testApp(
         while (
           !signal.aborted &&
           !router
-            .snapshot()
+            .inFlight()
             .some(
               (instance) =>
-                instance.triggerEventId === commandId &&
-                (instance.status === "queued" || steps.endingOnEntry.has(instance.workflowId)),
+                instance.commandId === commandId &&
+                (instance.status === "queued" || steps.endingOnEntry.has(commandId)),
             )
         )
           await tick();
@@ -392,7 +393,7 @@ export async function testApp(
         commands,
         queryRegistry,
         queries,
-        workflowRouter: router,
+        reactions: router,
         runService,
         chats,
         uploads: resolved.uploads,
@@ -445,7 +446,7 @@ class ScriptedSteps implements StepExecutor {
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
     if (step.result !== undefined) this.schemas.set(runId, step.result);
-    if (step.endOn !== undefined) this.endingOnEntry.add(step.workflowId);
+    if (step.endOn !== undefined) this.endingOnEntry.add(step.commandId);
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
@@ -453,8 +454,14 @@ class ScriptedSteps implements StepExecutor {
       await this.log.append(
         RunStarted.create({
           runId,
-          runType: WORKFLOW_STEP_RUN_TYPE,
-          tags: { ...tags, workflow: step.workflow, command, cwd: step.cwd },
+          runType: STEP_RUN_TYPE,
+          tags: {
+            ...tags,
+            commandId: step.commandId,
+            handler: step.handler,
+            command,
+            cwd: step.cwd,
+          },
         }),
         { ...step.lineage, runId },
       );
@@ -462,7 +469,7 @@ class ScriptedSteps implements StepExecutor {
       while (this.board.get(runId) === undefined) await tick();
       const scripted: Scripted = {};
       const completed = this.#complete(
-        { runId, workflow: step.workflow, command, cwd: step.cwd },
+        { runId, commandId: step.commandId, handler: step.handler, command, cwd: step.cwd },
         step,
         scripted,
       );
@@ -471,18 +478,18 @@ class ScriptedSteps implements StepExecutor {
         completed.then(() => this.service.waitForOutcome(runId, { signal: options.signal })),
       ]).catch(async (err: unknown) => {
         if (!options.signal?.aborted) throw err;
-        scripted.cancelled = "The workflow stopped before the step finished.";
+        scripted.cancelled = "The handler stopped before the step finished.";
         await this.#fail(runId, scripted.cancelled);
         return undefined;
       });
       if (scripted.cancelled !== undefined)
-        throw new WorkflowStepFailure(runId, { reason: scripted.cancelled });
+        throw new StepCancelled(runId, { reason: scripted.cancelled });
       if (outcome === undefined || outcome.status === "timeout")
         throw new Error(`Step ${runId} timed out.`);
       return { runId, outcome, output: scripted.output };
     } finally {
       this.schemas.delete(runId);
-      this.endingOnEntry.delete(step.workflowId);
+      this.endingOnEntry.delete(step.commandId);
     }
   }
 

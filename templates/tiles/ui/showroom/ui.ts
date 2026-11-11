@@ -54,10 +54,10 @@ export function pathOf(location: Location): string {
 }
 
 async function placed<Result>(
-  send: UiHandlerContext["send"],
-  command: Parameters<UiHandlerContext["send"]>[0],
+  sendCommand: UiHandlerContext["sendCommand"],
+  command: Parameters<UiHandlerContext["sendCommand"]>[0],
 ): Promise<Result> {
-  const outcome = await send(command, { await: true });
+  const outcome = await sendCommand(command, { await: true });
   if (outcome.status !== "done")
     throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
   return outcome.result as Result;
@@ -72,18 +72,18 @@ export const navigate = defineUiHandler({
 
 export const saveDraft = defineUiHandler({
   trigger: SaveDraft,
-  handler: async ({ payload }, { send, emit }) => {
+  handler: async ({ payload }, { sendCommand, emit }) => {
     await emit(Navigated.create({ location: { page: "order", enquiryId: payload.upitId } }));
     closeEnquiry();
-    await placed(send, SpremiUpit.create(payload));
+    await placed(sendCommand, SpremiUpit.create(payload));
   },
 });
 
 export const sendEnquiry = defineUiHandler({
   trigger: SendEnquiry,
-  handler: async ({ payload }, { send, emit }) => {
+  handler: async ({ payload }, { sendCommand, emit }) => {
     const { klijentId: customerId } = await placed<{ klijentId: string }>(
-      send,
+      sendCommand,
       PosaljiUpit.create(payload),
     );
     closeEnquiry();

@@ -6,7 +6,7 @@ import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, WORKFLOW_STEP_RUN_TYPE } from "../index.js";
+import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, STEP_RUN_TYPE } from "../index.js";
 
 vi.mock("../terminal.js", () => ({
   SessionTerminal: ({ runId, running }: { runId: string; running: boolean }) => (
@@ -75,11 +75,10 @@ const history = [
   {
     ...envelope(2, "stelis.RunStarted", {
       runId: "step-1",
-      runType: WORKFLOW_STEP_RUN_TYPE,
-      tags: { workflow: "noteOnTick", command: "claude -p 'write a line'" },
+      runType: STEP_RUN_TYPE,
+      tags: { commandId: "c-1", handler: "WriteNote", command: "claude -p 'write a line'" },
     }),
-    origin: "workflow:noteOnTick",
-    workflowId: "w-1",
+    origin: "handler:WriteNote",
   },
   envelope(3, "stelis.RunFailed", { runId: "step-1", data: { exitCode: 1 } }),
   {
@@ -112,7 +111,7 @@ test("lists what happened newest first, with runs summarised and lifecycle event
       flagged: false,
     },
     {
-      title: "noteOnTick",
+      title: "WriteNote",
       subtitle: "step 1",
       status: "failed",
       kind: "run",
@@ -174,19 +173,19 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
 
   expect(filterCheckbox("Logs")?.checked).toBe(false);
   expect(counts()).toEqual(["1", "0", "2"]);
-  expect(titles()).toEqual(["notes", "noteOnTick", "notes.Tick"]);
+  expect(titles()).toEqual(["notes", "WriteNote", "notes.Tick"]);
   expect(logRequests()).toBe(0);
 
   await click(filterCheckbox("Logs"));
   await vi.waitFor(() =>
-    expect(titles()).toEqual(["hello", "notes", "wrote a line", "noteOnTick", "notes.Tick"]),
+    expect(titles()).toEqual(["hello", "notes", "wrote a line", "WriteNote", "notes.Tick"]),
   );
   expect(counts()).toEqual(["1", "0", "2", "2"]);
   expect(rows()[2]?.classList.contains("log")).toBe(true);
-  expect(rowText(rows()[2]!).subtitle).toBe("noteOnTick");
+  expect(rowText(rows()[2]!).subtitle).toBe("WriteNote");
 
   await vi.waitFor(
-    () => expect(titles()).toEqual(["hello", "notes", "done", "noteOnTick", "notes.Tick"]),
+    () => expect(titles()).toEqual(["hello", "notes", "done", "WriteNote", "notes.Tick"]),
     { timeout: 3000 },
   );
   expect(counts()).toEqual(["1", "0", "2", "2"]);
@@ -201,7 +200,7 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
   ]);
 
   await click(filterCheckbox("Logs"));
-  expect(titles()).toEqual(["notes", "noteOnTick", "notes.Tick"]);
+  expect(titles()).toEqual(["notes", "WriteNote", "notes.Tick"]);
   expect(counts()).toEqual(["1", "0", "2"]);
 });
 
@@ -258,7 +257,7 @@ test("filters narrow the one timeline to events, commands and runs", async () =>
     "Nothing matches these filters.",
   );
   await click(filterCheckbox("Runs"));
-  expect(titles()).toEqual(["notes", "noteOnTick"]);
+  expect(titles()).toEqual(["notes", "WriteNote"]);
   expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("History");
   expect(counts()).toEqual(["1", "1", "2"]);
 });
@@ -290,7 +289,7 @@ test("a row opens to its facts and recorded data, and a live run offers its term
     "Run",
     "Story",
   ]);
-  expect(details()?.textContent).toContain("Workflow noteOnTick");
+  expect(details()?.textContent).toContain("Handler WriteNote");
   expect(details()?.querySelector("pre")?.textContent).toBe("$ claude -p 'write a line'");
   expect(
     [...details()!.querySelectorAll(".stelis-chat-activity-events li span")].map(
@@ -318,7 +317,7 @@ test("a run that succeeds after a rejected completion is flagged without reading
   server();
   await openMonitoring();
   await deliver(
-    envelope(1, "stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
+    envelope(1, "stelis.RunStarted", { runId: "x", runType: STEP_RUN_TYPE, tags: {} }),
     envelope(2, "stelis.RunCompletionRejected", { runId: "x", issues: [] }),
     envelope(3, "stelis.RunSucceeded", { runId: "x", data: {} }),
   );

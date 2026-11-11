@@ -1,70 +1,78 @@
 import {
+  CommandFailed,
+  CommandHandled,
+  CommandRejected,
   defineHandler,
   projection,
   RunStarted,
-  WorkflowFailed,
-  WorkflowSucceeded,
-  WORKFLOW_STEP_RUN_TYPE,
+  STEP_RUN_TYPE,
   type Envelope,
 } from "stelisjs";
-import { WorkflowStatus } from "../commands/commands.ts";
+import {
+  AddRecipe,
+  EditRecipe,
+  PictureIngredients,
+  ScanRecipe,
+  UpdatePantry,
+  WorkflowStatus,
+} from "../commands/commands.ts";
 import { cookbookProjection } from "../events/projection.ts";
 
 interface Activity {
-  workflowId: string;
-  name: string;
+  commandId: string;
+  command: string;
   runId?: string;
-  status: "unfinished" | "succeeded" | "failed";
+  status: "pending" | "done" | "rejected" | "failed";
   reason?: string;
 }
-const isCookbookWorkflow = (name: string) =>
-  ["addRecipe", "editRecipe", "scanRecipe", "updatePantry", "pictureIngredients"].includes(name);
 
-export function workflowActivity(state: Activity[], event: Envelope): Activity[] {
-  let update: Activity;
+const COOKBOOK_COMMANDS = [AddRecipe, EditRecipe, ScanRecipe, UpdatePantry, PictureIngredients];
+const isCookbookCommand = (type: string) => COOKBOOK_COMMANDS.some((def) => def.name === type);
+
+function ended(entry: Envelope): Pick<Activity, "commandId" | "status" | "reason"> | undefined {
+  if (CommandHandled.is(entry)) return { commandId: entry.payload.commandId, status: "done" };
+  if (CommandRejected.is(entry)) {
+    const { commandId, reason } = entry.payload;
+    return { commandId, status: "rejected", reason };
+  }
+  if (CommandFailed.is(entry)) {
+    const { commandId, reason } = entry.payload;
+    return { commandId, status: "failed", reason };
+  }
+  return undefined;
+}
+
+export function commandActivity(state: Activity[], entry: Envelope): Activity[] {
+  if (entry.kind === "command" && isCookbookCommand(entry.type))
+    return [...state, { commandId: entry.id, command: entry.type, status: "pending" }];
+  let update: Partial<Activity> & { commandId: string };
   if (
-    RunStarted.is(event) &&
-    event.payload.runType === WORKFLOW_STEP_RUN_TYPE &&
-    event.workflowId &&
-    typeof event.payload.tags.workflow === "string" &&
-    isCookbookWorkflow(event.payload.tags.workflow)
+    RunStarted.is(entry) &&
+    entry.payload.runType === STEP_RUN_TYPE &&
+    typeof entry.payload.tags.commandId === "string"
   ) {
-    update = {
-      workflowId: event.workflowId,
-      name: event.payload.tags.workflow,
-      runId: event.payload.runId,
-      status: "unfinished",
-    };
-  } else if (WorkflowFailed.is(event) && isCookbookWorkflow(event.payload.name)) {
-    update = {
-      workflowId: event.payload.workflowId,
-      name: event.payload.name,
-      status: "failed",
-      reason: event.payload.reason,
-    };
-  } else if (WorkflowSucceeded.is(event) && isCookbookWorkflow(event.payload.name)) {
-    update = {
-      workflowId: event.payload.workflowId,
-      name: event.payload.name,
-      status: "succeeded",
-    };
-  } else return state;
-  const previous = state.find((item) => item.workflowId === update.workflowId);
-  return previous
-    ? state.map((item) => (item === previous ? { ...item, ...update } : item))
-    : [...state, update];
+    update = { commandId: entry.payload.tags.commandId, runId: entry.payload.runId };
+  } else {
+    const end = ended(entry);
+    if (!end) return state;
+    update = end;
+  }
+  return state.map((item) => (item.commandId === update.commandId ? { ...item, ...update } : item));
 }
 
 export const workflowStatus = defineHandler({
   trigger: WorkflowStatus,
   handler: async (request, { getState }) => {
     const state = await getState(cookbookProjection);
-    const activity = projection([RunStarted, WorkflowFailed, WorkflowSucceeded], {
-      initial: (): Activity[] => [],
-      reduce: (history, event) =>
-        event.correlationId === request.correlationId ? workflowActivity(history, event) : history,
-    });
-    const workflows = await getState(activity);
+    const activity = projection(
+      [...COOKBOOK_COMMANDS, RunStarted, CommandHandled, CommandRejected, CommandFailed],
+      {
+        initial: (): Activity[] => [],
+        reduce: (history, entry) =>
+          entry.correlationId === request.correlationId ? commandActivity(history, entry) : history,
+      },
+    );
+    const commands = await getState(activity);
     return {
       language: state.language,
       recipes: state.recipes.map(({ recipeId, revision, recipe }) => ({
@@ -72,7 +80,7 @@ export const workflowStatus = defineHandler({
         revision,
         title: recipe.title,
       })),
-      workflows: workflows.slice(-20),
+      commands: commands.slice(-20),
     };
   },
 });

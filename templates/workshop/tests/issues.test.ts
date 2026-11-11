@@ -9,7 +9,6 @@ import {
   app,
   dispatch,
   expectEvent,
-  expectFailed,
   expectProjection,
   expectRejected,
   state,
@@ -54,8 +53,7 @@ import {
 import type { CheckedStep, StepName } from "../events/schema.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { mergeCommand } from "../workflows/merge.ts";
-import { previewCommand } from "../workflows/preview.ts";
+import { mergeCommand, previewCommand } from "../handlers/issues.ts";
 import {
   agentFlags,
   claude,
@@ -168,7 +166,7 @@ const endTurn = (runId: string, message?: string) =>
   dispatch(EndTurn, { session_id: runId, last_assistant_message: message }, { runId });
 
 async function merge(issueNum: number) {
-  steps((step) => (step.workflow === "merge" ? run(step) : { exitCode: 0 }));
+  steps((step) => (step.handler === MergeIssue.name ? run(step) : { exitCode: 0 }));
   await dispatch(MergeIssue, { issueNum });
   return vi.waitFor(() => {
     const merged = issue(issueNum);
@@ -328,7 +326,7 @@ describe("an issue", () => {
     steps(() => ({}));
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "Once" });
-    await expectFailed(
+    await expectRejected(
       SetupWorktree,
       { issueNum: 1, title: "Twice" },
       "The issue is already being implemented.",
@@ -343,7 +341,7 @@ describe("an issue", () => {
 
   it("is not started without a title or a description", async () => {
     await dispatch(CreateIssue, {});
-    await expectFailed(
+    await expectRejected(
       SetupWorktree,
       { issueNum: 1, title: " ", prompt: " " },
       /title or a description/,
@@ -377,7 +375,7 @@ describe("an issue", () => {
 
   it("resumes a session only on a started issue", async () => {
     await dispatch(CreateIssue, {});
-    await expectFailed(
+    await expectRejected(
       ResumeSession,
       { issueNum: 1, stepId: "unstarted", sessionId: "unstarted" },
       /not started/,
@@ -684,17 +682,17 @@ describe("a session", () => {
 
   it("starts only on an open issue", async () => {
     await dispatch(CreateIssue, {});
-    await expectFailed(StartSession, { issueNum: 1 }, /not started/);
+    await expectRejected(StartSession, { issueNum: 1 }, /not started/);
     await implemented("Merged");
     await landed(2, "merged.md", "feat: merged");
-    await expectFailed(StartSession, { issueNum: 2 }, "The issue is merged.");
+    await expectRejected(StartSession, { issueNum: 2 }, "The issue is merged.");
   });
 
   it("implements only while the issue's worktree exists", async () => {
     await implemented("Removed");
     const { worktree } = issue(1);
     await git(workshop.target, ["worktree", "remove", "--force", worktree!]);
-    await expectFailed(ImplementIssue, { issueNum: 1 }, `The worktree ${worktree} is gone.`);
+    await expectRejected(ImplementIssue, { issueNum: 1 }, `The worktree ${worktree} is gone.`);
     expect(sessionsOf(issue(1))).toHaveLength(1);
   });
 });
@@ -751,7 +749,7 @@ describe("previewing an issue", () => {
     await implemented("Busy preview");
     let stop = () => {};
     steps((step) =>
-      step.workflow === "preview"
+      step.handler === PreviewIssue.name
         ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
         : new Promise(() => {}),
     );

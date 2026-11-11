@@ -151,17 +151,12 @@ export async function seedRun(
   pool: Pool,
   runType: string,
   tags: Record<string, unknown>,
-  workflowId?: string,
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
   const runId = uuidv7();
-  await log.append(RunStarted.create({ runId, runType, tags }), {
-    origin: "test",
-    runId,
-    workflowId,
-  });
+  await log.append(RunStarted.create({ runId, runType, tags }), { origin: "test", runId });
   return runId;
 }
 

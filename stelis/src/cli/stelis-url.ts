@@ -4,7 +4,7 @@ import { trimTrailingSlash } from "../client/http.js";
 
 /**
  * Where a script sends its requests: `STELIS_URL` first, which is injected into
- * every workflow step, then the port the project's own config serves on,
+ * every handler step, then the port the project's own config serves on,
  * then the default. The same order `stelis` itself resolves in, minus the flag.
  */
 export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {

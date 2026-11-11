@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { defineWorkflow, shellQuote, WorkflowStepFailure } from "stelisjs";
+import { defineHandler, shellQuote, StepCancelled } from "stelisjs";
 import { z } from "zod";
 import { LoadDiff } from "../commands/commands.ts";
 import { DiffLoaded, DiffLoadFailed, GuidesOutdated, PullRequestRead } from "../events/events.ts";
 import { reviewProjection, type Review } from "../events/projection.ts";
 import { PartSnapshot, PullRequest } from "../events/schema.ts";
-import { readPart } from "../handlers/reviews.ts";
+import { readPart } from "./reviews.ts";
 
 export function diffCommand(review: Review, out: string): string {
   const { commit, base, head, pr } = review.refs;
@@ -25,9 +25,8 @@ export function diffCommand(review: Review, out: string): string {
   ].join(" ");
 }
 
-export const loadDiff = defineWorkflow({
+export const loadDiff = defineHandler({
   trigger: LoadDiff,
-  concurrency: { limit: 1, onOverlap: "queue" },
   handler: async ({ payload }, { getState, execute, emit }) => {
     const { reviewId } = payload;
     const review = (await getState(reviewProjection)).reviews[reviewId];
@@ -81,6 +80,6 @@ function failure(report: Record<string, unknown>): string {
 }
 
 function reason(error: unknown): string {
-  if (error instanceof WorkflowStepFailure) return error.data.reason;
+  if (error instanceof StepCancelled) return error.data.reason;
   return error instanceof Error ? error.message : String(error);
 }

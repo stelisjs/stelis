@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { defineWorkflow, event, cron, type StelisConfig } from "stelisjs";
+import { defineProcessManager, event, cron, type StelisConfig } from "stelisjs";
 
 const First = event("First", z.object({ value: z.string() }));
 const Second = event("Second", z.object({ count: z.number() }));
 
-defineWorkflow({
+defineProcessManager({
   trigger: First,
   async handler(event) {
     event.payload.value satisfies string;
@@ -13,14 +13,14 @@ defineWorkflow({
   },
 });
 
-const combined = defineWorkflow({
+const combined = defineProcessManager({
   trigger: [First, Second, cron("* * * * *")],
   concurrency: { limit: 1, onOverlap: "restart" },
   async handler(event) {
     event.payload satisfies
       | { value: string }
       | { count: number }
-      | { workflow: string; expression: string; scheduledAt: string };
+      | { processManager: string; expression: string; scheduledAt: string };
     // @ts-expect-error An array must infer a payload union rather than any.
     event.payload satisfies boolean;
     if (First.is(event)) {
@@ -32,5 +32,5 @@ const combined = defineWorkflow({
 export default {
   db: "postgres://localhost/stelis",
   events: { First, Second },
-  workflows: { combined },
+  processManagers: { combined },
 } satisfies StelisConfig;

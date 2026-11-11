@@ -88,7 +88,7 @@ function pullRequestOf({ pullRequest }: Review) {
 
 export const requestGuide = defineHandler({
   trigger: RequestGuide,
-  handler: async ({ payload }, { getState, send, emit }) => {
+  handler: async ({ payload }, { getState, sendCommand, emit }) => {
     const { reviewId } = payload;
     const instructions = payload.instructions?.trim() || undefined;
     const { review, snapshot } = await loadedReview(getState, reviewId);
@@ -100,7 +100,7 @@ export const requestGuide = defineHandler({
       files: snapshot.parts.flatMap(({ part, files }) => files.map((file) => ({ part, ...file }))),
       instructions,
     });
-    const { chatId, messageId } = await messageBot(DEBUGGER_BOT, content, send);
+    const { chatId, messageId } = await messageBot(DEBUGGER_BOT, content, sendCommand);
     await emit(
       GuideRequested.create({
         reviewId,

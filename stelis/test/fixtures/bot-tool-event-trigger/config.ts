@@ -1,12 +1,20 @@
 import { z } from "zod";
-import { defineBot, defineWorkflow, event, type StelisConfig } from "stelisjs";
+import { defineBot, defineProcessManager, event, type StelisConfig } from "stelisjs";
 
 const Ticked = event("Ticked", z.object({}));
-const onTick = defineWorkflow({ trigger: Ticked, async handler() {} });
+const onTick = defineProcessManager({ trigger: Ticked, async handler() {} });
 
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Ticked },
-  workflows: { onTick },
-  bots: [defineBot({ id: "helper", name: "helper", newSession: "true", mcpTools: [onTick] })],
+  processManagers: { onTick },
+  bots: [
+    defineBot({
+      id: "helper",
+      name: "helper",
+      newSession: "true",
+      // @ts-expect-error A process manager is not a tool.
+      mcpTools: [onTick],
+    }),
+  ],
 } satisfies StelisConfig;

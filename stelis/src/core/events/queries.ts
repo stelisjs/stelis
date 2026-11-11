@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { reason } from "../../shared/reason.js";
 import { QueryRefused, QueryRejected } from "../runs/errors.js";
-import { isQueryHandler, type HandlerDef, type QueryHandlerDef } from "../runs/workflow.js";
+import { isQueryHandler, type HandlerDef, type QueryHandlerDef } from "../runs/reaction.js";
 import type { PendingQuery, QueryRegistry } from "./command.js";
 import type { GetState } from "./projection.js";
 import { COMMAND_WAIT_MS } from "./send-command.js";

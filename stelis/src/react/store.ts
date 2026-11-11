@@ -25,7 +25,7 @@ import {
   type UiHandlerContext,
   type UiHandlerDef,
   uiHandlers,
-  type UiSend,
+  type UiSendCommand,
 } from "../core/events/ui-handler.js";
 import { commandEnd, isHandlerEnd, type CommandEnd } from "../core/system/command-end.js";
 import { pageBridge, type PageDispatch, type PageStore } from "../shared/page-bridge.js";
@@ -222,7 +222,10 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     const reported = (end: CommandEnd) => {
       if (end.status !== "done" && !end.cancelled) fail(end.reason);
     };
-    const send: UiSend = (async (pending: PendingCommand, options?: { await?: boolean }) => {
+    const sendCommand: UiSendCommand = (async (
+      pending: PendingCommand,
+      options?: { await?: boolean },
+    ) => {
       let ending: Promise<CommandEnd> | undefined;
       const { command } = await post(pending, ({ command, handled }) => {
         if (!handled) return;
@@ -238,10 +241,10 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       if (end.status === "done") return { command, ...end, caused };
       if (end.status === "rejected") return { command, ...end, caused: [] };
       return { command, status: "failed", reason: end.reason, caused };
-    }) as UiSend;
+    }) as UiSendCommand;
     const context: UiHandlerContext = {
       emit: async (event) => apply(events.parse(event)),
-      send,
+      sendCommand,
       query: (pending) => client.query(pending),
     };
     const dispatch = async (command: PendingCommand, owner?: Owner): Promise<PageDispatch> => {

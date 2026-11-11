@@ -33,7 +33,7 @@ export interface AppendOptions {
   origin: string;
   causationId?: string;
   correlationId?: string;
-  workflowId?: string;
+  processManagerId?: string;
   runId?: string;
   streamId?: string;
   expectedVersion?: ExpectedVersion;
@@ -64,7 +64,7 @@ interface EnvelopeMetadata {
   origin: string;
   causationId?: string;
   correlationId: string;
-  workflowId?: string;
+  processManagerId?: string;
   runId?: string;
   timestamp: string;
 }
@@ -78,7 +78,7 @@ function rowToEnvelope(row: StoredEventRow): Envelope {
     payload: row.payload,
     causationId: meta.causationId,
     correlationId: meta.correlationId,
-    workflowId: meta.workflowId,
+    processManagerId: meta.processManagerId,
     runId: meta.runId,
     origin: meta.origin,
     timestamp: new Date(meta.timestamp),
@@ -208,7 +208,7 @@ export class EventLog {
         payload: payloads[i],
         causationId,
         correlationId,
-        workflowId: opts.workflowId,
+        processManagerId: opts.processManagerId,
         runId: opts.runId,
         origin: opts.origin,
         timestamp: now,
@@ -226,7 +226,7 @@ export class EventLog {
         origin: e.origin,
         causationId: e.causationId,
         correlationId: e.correlationId,
-        workflowId: e.workflowId,
+        processManagerId: e.processManagerId,
         runId: e.runId,
         timestamp: e.timestamp.toISOString(),
       } satisfies EnvelopeMetadata,

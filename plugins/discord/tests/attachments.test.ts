@@ -7,8 +7,10 @@ import {
   buildCommandRegistry,
   EventLog,
   stelisEvents,
-  WorkflowRouter,
+  ReactionRouter,
+  type CommandDef,
   type HandlerContext,
+  type HandlerDef,
   type Envelope,
 } from "stelisjs";
 import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
@@ -32,7 +34,9 @@ let controller: AbortController;
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 const envelope = testLog();
 const plugin = createDiscordPlugin({ token: "secret-token" });
-const handler = plugin.handlers[1];
+const handlerFor = (trigger: CommandDef) =>
+  plugin.handlers.find((def): def is HandlerDef => def.trigger.name === trigger.name)!;
+const handler = handlerFor(ImportMessage);
 const message = (id = "100", files = [remote()]) => ({
   id,
   channel_id: "42",
@@ -53,7 +57,8 @@ beforeEach(async () => {
   context = {
     attachments,
     signal: controller.signal,
-    send: vi.fn(),
+    sendCommand: vi.fn(),
+    execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     getState: testGetState(events),
     log: () => {},
@@ -244,7 +249,7 @@ test("append failure removes completed files; text works without a store", async
 
 test("send retains its text contract even if Discord returns attachments", async () => {
   fetchMock.mockResolvedValueOnce(Response.json(message()));
-  await plugin.handlers[0].handler(
+  await handlerFor(SendMessage).handler(
     envelope(SendMessage.create({ channelId: "42", content: "hello" })),
     context,
   );
@@ -261,11 +266,10 @@ test("concurrent imports store one batch and replayed duplicates do no I/O", asy
     commands: buildCommandRegistry(plugin.commands),
   });
   const router = () =>
-    new WorkflowRouter({
+    new ReactionRouter({
       log,
       attachments,
       handlers: plugin.handlers,
-      workflows: {},
       executor: { run: vi.fn() },
     });
   let running = router();
@@ -354,17 +358,13 @@ test("history records failed imports beside received messages", async () => {
   fetchMock.mockResolvedValueOnce(
     Response.json([message("101"), message("100", [remote("90", { size: 99 })])]),
   );
-  context.send = (async (pending: any) => ({
+  context.sendCommand = (async (pending: any) => ({
     status: "done" as const,
     result: await handler.handler(envelope(pending), context),
-  })) as unknown as HandlerContext["send"];
-  await plugin.workflows.fetchMessages.handler(
+  })) as unknown as HandlerContext["sendCommand"];
+  await handlerFor(FetchMessages).handler(
     envelope(FetchMessages.create({ channelId: "42" })),
-    {
-      ...context,
-      execute: vi.fn(),
-      workflowId: "history",
-    },
+    context,
   );
   expect(events.filter(MessageReceived.is).map((event) => event.payload.messageId)).toEqual([
     "101",

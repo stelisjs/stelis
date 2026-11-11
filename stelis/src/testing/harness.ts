@@ -91,7 +91,7 @@ export function app(): TestApp {
 }
 
 /**
- * What each workflow step does from now on: a script resolves a plain step with
+ * What each handler step does from now on: a script resolves a plain step with
  * the `exitCode` and `output` it returns, and a step with `result` with the data.
  * A throw stands for a cancelled step.
  */
@@ -129,7 +129,7 @@ interface Outcome {
 }
 
 /**
- * Dispatches the command, waits until its handler or workflow returns or can
+ * Dispatches the command, waits until its handler returns or can
  * go no further (see {@link TestApp.idle}) and the log has gone quiet, and reads how the
  * command ended from the log. A command that is rejected or fails throws its
  * reason, one a handler took returns its result, and one still in flight returns.

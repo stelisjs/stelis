@@ -1,7 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { defineWorkflow, event, Started, type StelisConfig } from "stelisjs";
+import {
+  command,
+  defineHandler,
+  defineProcessManager,
+  event,
+  Started,
+  type StelisConfig,
+} from "stelisjs";
 import { z } from "zod";
 
+const Listen = command("Listen", z.object({}));
 const ListenerReady = event("ListenerReady", z.object({}));
 const ListenerClosed = event("ListenerClosed", z.object({}));
 
@@ -9,9 +17,10 @@ export default {
   db: process.env.DATABASE_URL!,
   port: Number(process.env.STELIS_PORT ?? 0),
   events: { ListenerReady, ListenerClosed },
-  workflows: {
-    listener: defineWorkflow({
-      trigger: Started,
+  commands: { Listen },
+  handlers: [
+    defineHandler({
+      trigger: Listen,
       async handler(_, { signal, emit }) {
         const aborted = new Promise<void>((resolve) => {
           if (signal.aborted) resolve();
@@ -25,6 +34,14 @@ export default {
           await delay(50);
           await emit(ListenerClosed.create({}));
         }
+      },
+    }),
+  ],
+  processManagers: {
+    listener: defineProcessManager({
+      trigger: Started,
+      async handler(_, { sendCommand }) {
+        await sendCommand(Listen.create({}), { await: true });
       },
     }),
   },

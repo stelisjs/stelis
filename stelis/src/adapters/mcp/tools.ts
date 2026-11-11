@@ -15,13 +15,13 @@ import {
   UnknownChat,
   UnknownRun,
   UnknownTool,
-  UnknownWorkflow,
+  UnknownProcessManager,
 } from "../../core/runs/errors.js";
-import { toolName, toolTrigger } from "../../core/bots/bot.js";
+import { toolName } from "../../core/bots/bot.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import { sendTool, type CommandRouter } from "../../core/events/send-command.js";
-import { isCommandDef, isQueryDef } from "../../core/events/command.js";
+import { isQueryDef } from "../../core/events/command.js";
 import type { Queries } from "../../core/events/queries.js";
 import type { McpTool, StelisMcpConfig } from "../../core/config/mcp-tools.js";
 import { inspectInputSchema } from "../../core/runs/schema-inspection.js";
@@ -76,7 +76,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools to inspect workflow outcomes.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
     },
   );
 
@@ -178,7 +178,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_run_tool",
     {
       description:
-        "Call one of the bot's tools from the session identified by runId, validating input against its schema. Query tools return their answer as result and save nothing. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools. Invalid input comes back as an error with the issues to correct.",
+        "Call one of the bot's tools from the session identified by runId, validating input against its schema. Query tools return their answer as result and save nothing. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is still running; check saved state before retrying a change. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput.extend(sessionIds),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -203,11 +203,10 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
     if (allowed !== undefined && !allowed.includes(tool)) continue;
-    const command = toolTrigger(tool);
     server.registerTool(
       toolName(tool),
       {
-        description: command.schema.description ?? defaultDescription(tool),
+        description: tool.schema.description ?? defaultDescription(tool),
         inputSchema: mcpToolInput(tool),
         outputSchema: runToolOutput,
         annotations: isQueryDef(tool)
@@ -256,9 +255,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
 
 function defaultDescription(tool: McpTool): string {
   if (isQueryDef(tool)) return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
-  if (isCommandDef(tool))
-    return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`;
-  return `Start ${toolName(tool)}. Returns a workflowId. Inspect the outcome through project status tools.`;
+  return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; a pending command is still running, so check saved state before retrying it.`;
 }
 
 function bindSessionId(schema: z.ZodString, id: string | undefined) {
@@ -316,7 +313,8 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
   if (error instanceof UnknownChatMessage) {
     return { code: "unknown_chat_message", message: error.message };
   }
-  if (error instanceof UnknownWorkflow) return { code: "unknown_workflow", message: error.message };
+  if (error instanceof UnknownProcessManager)
+    return { code: "unknown_process_manager", message: error.message };
   if (error instanceof UnknownTool) return { code: "unknown_tool", message: error.message };
   if (error instanceof NotAChatSession) return { code: "not_a_session", message: error.message };
   if (error instanceof QueryRefused) {
@@ -347,8 +345,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {
-  const command = toolTrigger(tool);
-  const { schema } = inspectInputSchema(command.schema);
+  const { schema } = inspectInputSchema(tool.schema);
   const deferToCommandValidation = (value: unknown) => ({ value });
   return {
     "~standard": {

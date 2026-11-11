@@ -103,16 +103,16 @@ describe("stelis say", () => {
 });
 
 describe("stelis run", () => {
-  test("sends the tool with its input and prints the workflow id", async () => {
-    stub.reply({ status: 202, body: { commandId: "cmd-1", workflowId: "wf-1" } });
-    await run("rebaseFlow", {
+  test("sends the tool with its input and prints the reply", async () => {
+    stub.reply({ status: 202, body: { commandId: "cmd-1", status: "pending" } });
+    await run("Rebase", {
       input: '{"branch":"main"}',
       chat: "c1",
       run: "s1",
       server: stub.url,
     });
     expect(stub.requests).toEqual(["POST /api/chats/c1/tools"]);
-    expect(logged).toEqual(["wf-1"]);
+    expect(logged).toEqual(['{"commandId":"cmd-1","status":"pending"}']);
   });
 
   test("prints the zod issues behind rejected input", async () => {
@@ -121,19 +121,19 @@ describe("stelis run", () => {
       body: {
         error: {
           code: "invalid_tool_input",
-          message: 'Input for tool "rebaseFlow" is invalid.',
+          message: 'Input for tool "Rebase" is invalid.',
           details: [{ path: ["branch"], message: "Invalid input: expected string" }],
         },
       },
     });
     await expect(
-      run("rebaseFlow", { input: "{}", chat: "c1", run: "s1", server: stub.url }),
-    ).rejects.toThrow(/rebaseFlow" is invalid\.\n {2}branch: Invalid input: expected string/);
+      run("Rebase", { input: "{}", chat: "c1", run: "s1", server: stub.url }),
+    ).rejects.toThrow(/Rebase" is invalid\.\n {2}branch: Invalid input: expected string/);
   });
 
-  test("needs a workflow name and a session", async () => {
+  test("needs a tool name and a session", async () => {
     await expect(run(undefined, { server: stub.url })).rejects.toThrow(/Usage/);
-    await expect(run("rebaseFlow", { server: stub.url })).rejects.toThrow(
+    await expect(run("Rebase", { server: stub.url })).rejects.toThrow(
       /STELIS_CHAT_ID and STELIS_RUN_ID/,
     );
   });

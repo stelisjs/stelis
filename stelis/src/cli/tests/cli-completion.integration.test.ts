@@ -81,10 +81,7 @@ describe("integration: stelis success / stelis fail", () => {
     const types = await eventTypes();
     expect(types).toContain("stelis.RunCompletionRejected");
     const at = types.indexOf("stelis.RunSucceeded");
-    expect(types.slice(at, at + 2)).toEqual([
-      "stelis.RunSucceeded",
-      "stelis.WorkflowStepSucceeded",
-    ]);
+    expect(types.slice(at, at + 2)).toEqual(["stelis.RunSucceeded", "stelis.StepSucceeded"]);
   });
 
   test("reports --data that is not JSON, without touching the run", async () => {
@@ -114,7 +111,7 @@ describe("integration: stelis success / stelis fail", () => {
     expect(failed.code).toBe(0);
     const types = await eventTypes();
     const at = types.indexOf("stelis.RunFailed");
-    expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.WorkflowStepFailed"]);
+    expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.StepFailed"]);
 
     const doubleCompletion = await stelis([
       "success",

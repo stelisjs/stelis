@@ -7,7 +7,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  WorkflowFailed,
+  ProcessManagerFailed,
 } from "../core/system/stelis-events.js";
 import { sessionFromRun, type ChatSession } from "./run-session.js";
 
@@ -50,7 +50,9 @@ export interface MonitoringSnapshot {
 }
 
 const FAILURE_EVENT_TYPES: ReadonlySet<string> = new Set(
-  [RunCompletionRejected, CommandRejected, CommandFailed, WorkflowFailed].map((def) => def.name),
+  [RunCompletionRejected, CommandRejected, CommandFailed, ProcessManagerFailed].map(
+    (def) => def.name,
+  ),
 );
 
 const HIDDEN_EVENT_TYPES: ReadonlySet<string> = new Set(
@@ -83,7 +85,7 @@ export function createMonitoring(): MonitoringFold {
         status: "running",
         failure: false,
         run,
-        session: sessionFromRun(run, event.origin, steps),
+        session: sessionFromRun(run, steps),
         events: own,
         eventCount: 1,
       });
@@ -153,7 +155,7 @@ export function mergeFeed(
 
 export function activityTitle(item: ActivityItem): string {
   if (item.run === undefined) return item.entry.type;
-  return item.session?.bot ?? item.session?.workflow ?? item.run.runType;
+  return item.session?.bot ?? item.session?.handler ?? item.run.runType;
 }
 
 export function activityRunId(item: ActivityItem): string | undefined {

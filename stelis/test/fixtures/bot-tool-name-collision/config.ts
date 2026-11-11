@@ -1,13 +1,15 @@
 import { z } from "zod";
-import { command, defineBot, defineWorkflow } from "stelisjs";
+import { command, defineBot, defineHandler } from "stelisjs";
 
 const Read = command("Read", z.object({}));
-const flow = defineWorkflow({ trigger: Read, handler: async () => {} });
+const ReadAgain = command("Read", z.object({ page: z.number().optional() }));
 
 export default {
   db: "postgres://localhost/stelis",
   events: {},
   commands: { Read },
-  workflows: { Read: flow },
-  bots: [defineBot({ id: "reader", name: "reader", newSession: "true", mcpTools: [Read, flow] })],
+  handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
+  bots: [
+    defineBot({ id: "reader", name: "reader", newSession: "true", mcpTools: [Read, ReadAgain] }),
+  ],
 };

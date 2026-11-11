@@ -1,25 +1,15 @@
-import {
-  isCommandDef,
-  isQueryDef,
-  commandReply,
-  type CommandOutcome,
-  type PendingCommand,
-} from "./command.js";
+import { isQueryDef, commandReply, type CommandOutcome, type PendingCommand } from "./command.js";
 import type { Envelope } from "./event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
 import type { Queries } from "./queries.js";
-import { parseToolInput, toolName, toolTrigger, type BotTool } from "../bots/bot.js";
+import { parseToolInput, toolName, type BotTool } from "../bots/bot.js";
 import { ToolInputError } from "../runs/errors.js";
 
-export const COMMAND_WAIT_MS = 25_000;
+export const COMMAND_WAIT_MS = 2_000;
 
 export interface CommandRouter {
   handles(command: string): boolean;
   awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome>;
-  instanceFor(
-    triggerEventId: string,
-    signal: AbortSignal,
-  ): Promise<{ workflowId: string } | undefined>;
 }
 
 export interface SendAndAwaitOptions {
@@ -28,7 +18,6 @@ export interface SendAndAwaitOptions {
 }
 
 export type BotToolResult =
-  | { commandId: string; workflowId: string }
   | ({ commandId: string } & Omit<CommandOutcome, "command">)
   | { commandId?: undefined; result: Record<string, unknown> };
 
@@ -73,17 +62,9 @@ export async function sendTool(
   }
   if (router === undefined)
     throw new Error(`This server has no command router, so not "${toolName(tool)}".`);
-  const command: PendingCommand = { kind: "command", type: toolTrigger(tool).name, payload: input };
-  if (isCommandDef(tool)) {
-    const outcome = await sendAndAwait(log, router, command, metadata, { signal });
-    return commandReply(outcome.command.id, outcome);
-  }
-  const [envelope] = await log.append(command, metadata);
-  const instance = await bounded({ signal }, (bound) => router.instanceFor(envelope!.id, bound));
-  if (instance === undefined) {
-    throw new Error(`Workflow tool "${toolName(tool)}" did not start for command ${envelope!.id}.`);
-  }
-  return { commandId: envelope!.id, workflowId: instance.workflowId };
+  const command: PendingCommand = { kind: "command", type: tool.name, payload: input };
+  const outcome = await sendAndAwait(log, router, command, metadata, { signal });
+  return commandReply(outcome.command.id, outcome);
 }
 
 async function bounded<T>(

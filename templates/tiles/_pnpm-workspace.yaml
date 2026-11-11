@@ -1,7 +1,7 @@
 packages:
   - "."
 # pnpm runs an install script only for a dependency named here: `node-pty` is the
-# PTY a workflow step or bot session runs in, `esbuild` is what vitest transforms a test with.
+# PTY a step or bot session runs in, `esbuild` is what vitest transforms a test with.
 allowBuilds:
   esbuild: true
   node-pty: true

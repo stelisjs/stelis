@@ -16,8 +16,6 @@ import {
   writeIssue,
 } from "./handlers/issues.ts";
 import { setSidebarOptions } from "./handlers/sidebar.ts";
-import { merge } from "./workflows/merge.ts";
-import { preview } from "./workflows/preview.ts";
 import {
   commitIssue,
   continueRebase,
@@ -27,8 +25,9 @@ import {
   runProjectCommand,
   setupWorktree,
   startSession,
-} from "./workflows/step.ts";
-import { watchTrunk } from "./workflows/trunk.ts";
+} from "./handlers/steps.ts";
+import { checkTrunk } from "./handlers/trunk.ts";
+import { watchTrunk } from "./process-managers/trunk.ts";
 import { workshop } from "./project.config.ts";
 
 export default {
@@ -49,8 +48,6 @@ export default {
     readMergeCheck,
     stopRuns,
     setSidebarOptions,
-  ],
-  workflows: {
     setupWorktree,
     runProjectCommand,
     implementIssue,
@@ -59,10 +56,9 @@ export default {
     rebaseIssue,
     resumeSession,
     continueRebase,
-    preview,
-    merge,
-    watchTrunk,
-  },
+    checkTrunk,
+  ],
+  processManagers: { watchTrunk },
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: TOOLS },
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],

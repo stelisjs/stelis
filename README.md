@@ -1,21 +1,25 @@
 # Stelis
 
-Stelis is a TypeScript framework for coordinating workflows, scripts, and AI agents.
+Stelis is a TypeScript framework for coordinating scripts and AI agents.
 It records what happens in Postgres and uses that history to drive work and update UIs.
 
 ## How it works
 
-- **Define your project in `config.ts`.** Register events, commands, handlers,
-  workflows, and any bots or UIs you need.
-- **Send a command to request work.** One handler or workflow receives it, reads
-  the history it needs, and decides what to do.
-- **Record facts as events.** Events and commands go into one append-only log.
-  For example, `AddNote` requests a change; `NoteAdded` records it. Each
-  entry's envelope `timestamp` is when it was appended
-- **Use workflows for multiple steps.** A workflow starts from a command, an
-  event, or a schedule. Its steps can run shell commands or agent sessions. A
-  step resolves with what the command did, such as its exit code and output,
-  and throws only when stelis cancelled it.
+- **Define your project in `config.ts`.** Register events, commands, command
+  handlers, process managers, and any bots or UIs you need.
+- **Send a command to request work.** Exactly one command handler receives it,
+  reads the history it needs, and decides what to do. The log records how the
+  command ended: handled, rejected, or failed.
+- **Record facts as events.** Events and commands go into one append-only log,
+  and a command handler appends every event your project defines. For example,
+  `AddNote` requests a change; `NoteAdded` records it. Each entry's envelope
+  `timestamp` is when it was appended.
+- **Run long work inside the handler.** A handler's steps can run shell
+  commands or agent sessions. A step resolves with what the command did, such
+  as its exit code and output, and throws only when stelis cancelled it.
+- **React to events and schedules with process managers.** A process manager
+  starts from an event or a cron schedule and reacts by sending commands. It
+  never appends events itself.
 - **Build screens from events.** UIs replay events to calculate their current
   state, then receive live updates. This derived state is called a projection.
   A UI changes state only by sending commands; the server refuses events
@@ -24,9 +28,30 @@ It records what happens in Postgres and uses that history to drive work and upda
 For example: click “Add note” → send a command → the handler records `NoteAdded`
 → the UI receives the event and displays the note.
 
+A process manager on a cron sends a command, and that command's handler decides
+whether anything happened:
+
+```ts
+export const watchTrunk = defineProcessManager({
+  trigger: cron("* * * * *"),
+  concurrency: { onOverlap: "ignore" },
+  handler: async (_, { sendCommand }) => {
+    await sendCommand(CheckTrunk.create({}));
+  },
+});
+
+export const checkTrunk = defineHandler({
+  trigger: CheckTrunk,
+  handler: async (_, { getState, emit }) => {
+    const sha = await revParse("main");
+    if ((await getState(repo)).trunk !== sha) await emit(TrunkMoved.create({ sha }));
+  },
+});
+```
+
 ## What runs
 
-- One Node process hosts the API, event delivery, handlers, and workflows.
+- One Node process hosts the API, event delivery, command handlers, and process managers.
 - Postgres stores the event history and run output.
 - Your UIs connect through HTTP and live event streams.
 - Optional bots run external agent sessions and use tools through MCP. Plugins add integrations such as Discord.
@@ -50,7 +75,7 @@ Open the starter's cookbook app at [localhost:1236](http://localhost:1236).
 ## Limitations
 
 - The API has no authentication and is intended for local use.
-- Events and run history survive restarts. In-flight workflows do not resume.
+- Events and run history survive restarts. Commands and process managers in flight when the server stops do not resume.
 - Event schema versioning and migration tooling are not built in.
 
 MIT license.

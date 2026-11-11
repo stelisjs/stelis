@@ -12,7 +12,6 @@ export interface RunState {
   runId: string;
   runType: string;
   tags: Record<string, unknown>;
-  workflowId?: string;
   correlationId: string;
   startedAt: Date;
   startedPosition: number;
@@ -58,7 +57,6 @@ export function foldRunState(
       runId: event.payload.runId,
       runType: event.payload.runType,
       tags: event.payload.tags,
-      workflowId: event.workflowId,
       correlationId: event.correlationId,
       startedAt: event.timestamp,
       startedPosition: event.position,

@@ -18,8 +18,8 @@ const selectNote = defineUiHandler({
 
 const clearSelection = defineUiHandler({
   trigger: ClearSelection,
-  handler: async (_, { send }) => {
-    await send(SummarizeNotes.create({ scope: "none" }));
+  handler: async (_, { sendCommand }) => {
+    await sendCommand(SummarizeNotes.create({ scope: "none" }));
   },
 });
 
@@ -32,10 +32,10 @@ function context(): UiHandlerContext & { emitted: unknown[]; sent: unknown[] } {
     emit: async (event) => {
       emitted.push(event);
     },
-    send: vi.fn(async (command: unknown) => {
+    sendCommand: vi.fn(async (command: unknown) => {
       sent.push(command);
       return {} as never;
-    }) as unknown as UiHandlerContext["send"],
+    }) as unknown as UiHandlerContext["sendCommand"],
     query: vi.fn(),
   };
 }

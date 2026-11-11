@@ -60,7 +60,7 @@ docker run --rm --network "$network" \
     grep -q "stelis server" /tmp/start.log || { echo "the server never came up"; exit 1; }
 
     # A `Tick` starts the loop, as the notes UI button does: `noteOnTick` runs a
-    # workflow step.
+    # handler step.
     node --input-type=module -e "
       const res = await fetch(\"http://localhost:1234/api/events\", {
         method: \"POST\",
@@ -71,7 +71,7 @@ docker run --rm --network "$network" \
     "
 
     for _ in $(seq 1 30); do
-      ./node_modules/.bin/stelis runs --type stelis.workflow.step | grep -q noteOnTick && exit 0
+      ./node_modules/.bin/stelis runs --type stelis.step | grep -q noteOnTick && exit 0
       sleep 1
     done
     echo "no noteOnTick step ever started"

@@ -5,7 +5,7 @@ import { resolveConfig, ConfigError } from "../config.js";
 import { definePlugin, type StelisPlugin } from "../plugin.js";
 import { event } from "../../events/event.js";
 import { command } from "../../events/command.js";
-import { defineHandler, defineWorkflow, type HandlerDef } from "../../runs/workflow.js";
+import { defineHandler, defineProcessManager, type HandlerDef } from "../../runs/reaction.js";
 import { defineBot } from "../../bots/bot.js";
 import { testGetState, testLog } from "../../../testing/index.js";
 
@@ -45,7 +45,10 @@ describe("plugins", () => {
           emitted.push(pending);
           return log(pending);
         },
-        send: async () => {
+        execute: async () => {
+          throw new Error("Unexpected step");
+        },
+        sendCommand: async () => {
           throw new Error("Unexpected command");
         },
         getState: testGetState([]),
@@ -63,21 +66,22 @@ describe("plugins", () => {
   test("merges every participant and validates tools against the combined registry", () => {
     const base = plugin();
     const Work = command("demo.Work", shape);
-    const workflow = defineWorkflow({ trigger: Work, async handler() {} });
+    const work = defineHandler({ trigger: Work, async handler() {} });
     const bot = defineBot({
       id: "demo.bot",
       name: "Demo",
       newSession: "true",
-      mcpTools: [workflow],
+      mcpTools: [Work],
     });
-    const scheduled = defineWorkflow({
+    const scheduled = defineProcessManager({
       trigger: cron("* * * * *"),
       async handler() {},
     });
     const spec: StelisPlugin = {
       ...base,
       commands: { ...base.commands, Work },
-      workflows: { work: workflow, tick: scheduled },
+      handlers: [...base.handlers, work],
+      processManagers: { tick: scheduled },
       bots: [bot],
       dynamicBotTemplates: [
         {
@@ -100,7 +104,7 @@ describe("plugins", () => {
           },
         },
       ],
-      mcp: { tools: [workflow, base.commands.Act] },
+      mcp: { tools: [Work, base.commands.Act] },
       ui: [{ port: 5000, entrypoint: "/plugin/ui.html" }],
       seedData: [base.events.Happened.create({ value: "seed" })],
     };
@@ -111,11 +115,12 @@ describe("plugins", () => {
       mcpTools: [base.commands.Act],
     });
     const loaded = resolve([spec], { bots: [hostBot], port: 4321 });
-    expect(loaded.config.workflows).toEqual({ "demo.work": workflow, "demo.tick": scheduled });
+    expect(loaded.config.processManagers).toEqual({ "demo.tick": scheduled });
+    expect(loaded.config.handlers).toEqual([...base.handlers, work]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
     expect(loaded.config.triggerTemplates).toEqual(spec.triggerTemplates);
-    expect(loaded.config.mcp.tools).toEqual([workflow, base.commands.Act]);
+    expect(loaded.config.mcp.tools).toEqual([Work, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
@@ -276,15 +281,17 @@ describe("plugins", () => {
     );
   });
 
-  test("rejects conflicting workflow keys and bot IDs", () => {
+  test("rejects conflicting process manager keys and bot IDs", () => {
     const spec = plugin();
-    const flow = defineWorkflow({
+    const flow = defineProcessManager({
       trigger: spec.events.Happened,
       async handler() {},
     });
     expect(() =>
-      resolve([{ ...spec, workflows: { flow } }], { workflows: { "demo.flow": flow } }),
-    ).toThrow('Plugin "demo" duplicates workflows entry "demo.flow".');
+      resolve([{ ...spec, processManagers: { flow } }], {
+        processManagers: { "demo.flow": flow },
+      }),
+    ).toThrow('Plugin "demo" duplicates processManagers entry "demo.flow".');
     const bot = defineBot({ id: "bot", name: "Bot", newSession: "true" });
     expect(() => resolve([{ ...spec, bots: [bot] }], { bots: [bot] })).toThrow(
       /Bot "bot".*defined twice/,

@@ -16,7 +16,7 @@ import {
   stelisEvents,
 } from "../../system/stelis-events.js";
 import type { RunService } from "../../runs/run-service.js";
-import { WorkflowRouter } from "../../runs/workflow-router.js";
+import { ReactionRouter } from "../../runs/reaction-router.js";
 import { ChatBoard } from "../chat-board.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 import { defineDynamicBotTemplate } from "../dynamic-bot.js";
@@ -40,7 +40,7 @@ let log: EventLog;
 let board: ChatBoard;
 let registry: DynamicBotRegistry;
 let service: ChatService;
-let router: WorkflowRouter;
+let router: ReactionRouter;
 let warn: Mock<(message: string) => void>;
 let appended: Envelope[];
 
@@ -67,17 +67,15 @@ beforeEach(async () => {
     botRegistry: registry,
     sessions,
     runBoard: { get: () => undefined },
-    workflows: {
+    router: {
       awaitCommand: (...args) => router.awaitCommand(...args),
-      instanceFor: (...args) => router.instanceFor(...args),
       handles: (...args) => router.handles(...args),
     },
     warn,
     sessionFinishedDelayMs: 0,
   });
-  router = new WorkflowRouter({
+  router = new ReactionRouter({
     log,
-    workflows: {},
     handlers: [sendChatMessageHandler(() => service, warn), sendBotReplyHandler(() => service)],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
     warn,
@@ -242,7 +240,7 @@ test("the bot's replies carry its id beside the chat's", async () => {
     botRegistry: registry,
     sessions: sessionsWithRun as unknown as ChatSessions,
     runBoard: { get: () => undefined },
-    workflows: router,
+    router,
     warn,
   });
   service.start();
@@ -263,7 +261,7 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
     log,
     events: buildEventRegistry(stelisEvents),
     commands: buildCommandRegistry(stelisCommands),
-    workflowRouter: router,
+    reactions: router,
     runService: {} as RunService,
   });
   const port = await server.listen(0);

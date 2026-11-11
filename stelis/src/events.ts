@@ -10,7 +10,7 @@ export { defineUiHandler, uiHandlers } from "./core/events/ui-handler.js";
 export type {
   PendingUiEvent,
   UiEmit,
-  UiSend,
+  UiSendCommand,
   UiHandlerContext,
   UiQuery,
   UiHandlerDef,

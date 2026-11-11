@@ -1,7 +1,7 @@
 import { createLogGetState } from "../events/get-state.js";
 import { pluginTree, type StelisPlugin } from "../config/plugin.js";
 import type { EventLog } from "../events/event-log.js";
-import type { GetState } from "../runs/workflow.js";
+import type { GetState } from "../runs/reaction.js";
 import { UnknownFieldOptions } from "../runs/errors.js";
 
 export interface FieldOption {

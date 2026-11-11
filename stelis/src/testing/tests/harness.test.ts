@@ -3,7 +3,7 @@ import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { projection } from "../../core/events/projection.js";
-import { defineHandler, defineWorkflow } from "../../core/runs/workflow.js";
+import { defineHandler } from "../../core/runs/reaction.js";
 import {
   appended,
   dispatch,
@@ -83,9 +83,7 @@ setupApp(
           throw new Error("after appending");
         },
       }),
-    ],
-    workflows: {
-      plan: defineWorkflow({
+      defineHandler({
         trigger: Plan,
         handler: async ({ payload }, { execute, emit }) => {
           const planned = await execute({
@@ -95,13 +93,13 @@ setupApp(
           if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
         },
       }),
-      stall: defineWorkflow({
+      defineHandler({
         trigger: Stall,
         handler: async (_, { execute }) => {
           await execute({ command: "stall", endOn: Planned });
         },
       }),
-    },
+    ],
   },
   { beforeEach, afterEach },
 );
@@ -142,7 +140,7 @@ test("a rejection, a failure and a missing handler each throw from dispatch", as
   );
 });
 
-test("a command whose workflow never returns is still in flight when dispatch returns", async () => {
+test("a command whose handler never returns is still in flight when dispatch returns", async () => {
   steps(() => new Promise(() => {}));
   expect(await dispatch(Stall, {})).toEqual({});
   expectTypes(Stall, "stelis.RunStarted");
@@ -151,7 +149,7 @@ test("a command whose workflow never returns is still in flight when dispatch re
   );
 });
 
-test("workflow steps run the script given to `steps`, and an emit settles like a dispatch", async () => {
+test("handler steps run the script given to `steps`, and an emit settles like a dispatch", async () => {
   steps(({ command }) => ({ plan: command.toUpperCase() }));
   await dispatch(Plan, { topic: "lunch" });
   expectEvent(Planned, { plan: "PLAN LUNCH" });

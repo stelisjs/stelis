@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
-import { isCommandDef, isQueryDef, type CommandDef, type QueryDef } from "../events/command.js";
-import { workflowTriggers, type WorkflowDef } from "../runs/workflow.js";
+import type { CommandDef, QueryDef } from "../events/command.js";
 
 export interface ChatMessage {
   messageId: string;
@@ -46,7 +45,7 @@ export type BotCli<State = Record<string, unknown>, Config = BotConfig<{}>> =
   | string
   | ((session: BotSession, state: State, config: Config) => string);
 
-export type BotTool = CommandDef | QueryDef | WorkflowDef;
+export type BotTool = CommandDef | QueryDef;
 
 export interface BotSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
@@ -241,21 +240,8 @@ export function isBotDef(value: unknown): value is BotDef {
   );
 }
 
-export function isToolWorkflow(def: WorkflowDef): boolean {
-  const triggers = workflowTriggers(def);
-  return triggers.length === 1 && isCommandDef(triggers[0]);
-}
-
-export function toolTrigger(tool: BotTool): CommandDef | QueryDef {
-  if (isCommandDef(tool) || isQueryDef(tool)) return tool;
-  const triggers = workflowTriggers(tool);
-  if (triggers.length !== 1 || !isCommandDef(triggers[0]))
-    throw new TypeError("Workflow tools need exactly one command trigger.");
-  return triggers[0];
-}
-
 export function toolName(tool: BotTool): string {
-  return toolTrigger(tool).name;
+  return tool.name;
 }
 
 /** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
@@ -289,7 +275,7 @@ export function parseToolInput(
   tool: BotTool,
   input: unknown,
 ): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
-  const parsed = toolTrigger(tool).schema.safeParse(input);
+  const parsed = tool.schema.safeParse(input);
   return parsed.success
     ? { success: true, data: parsed.data }
     : { success: false, issues: parsed.error.issues };

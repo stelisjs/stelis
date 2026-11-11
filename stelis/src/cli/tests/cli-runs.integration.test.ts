@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   killSpawned,
   runCli,
@@ -56,8 +56,9 @@ afterAll(async () => {
 
 describe("integration: stelis runs", () => {
   test("lists every run, and narrows on --type", async () => {
-    const stepId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
-      workflow: "rebase",
+    const stepId = await seedRun(pool, STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
       command: "git rebase main",
     });
     const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {
@@ -72,7 +73,7 @@ describe("integration: stelis runs", () => {
     expect(all.output).toContain("RUN");
     expect(all.output).toMatch(
       new RegExp(
-        `${stepId}\\s+${WORKFLOW_STEP_RUN_TYPE}\\s+failed\\s+\\{ command: "git rebase main", workflow: "rebase" \\}`,
+        `${stepId}\\s+${STEP_RUN_TYPE}\\s+failed\\s+\\{ command: "git rebase main", handler: "Rebase", commandId: "cmd-1" \\}`,
       ),
     );
     expect(all.output).toContain(sessionId);
@@ -88,8 +89,9 @@ describe("integration: stelis runs", () => {
   });
 
   test("a restart fails every run the last process left running", async () => {
-    const stepId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
-      workflow: "rebase",
+    const stepId = await seedRun(pool, STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
       command: "sleep 600",
     });
     const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {

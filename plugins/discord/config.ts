@@ -7,9 +7,10 @@ import * as commands from "./commands.js";
 import type { DiscordOptions } from "./options.js";
 import { createImportMessageHandler } from "./handlers/importMessage.js";
 import { createSendMessageHandler } from "./handlers/sendMessage.js";
-import { createFetchMessagesWorkflow } from "./workflows/fetchMessages.js";
-import { createFetchMissedMessagesWorkflow } from "./workflows/fetchMissedMessages.js";
-import { createMessageListenerWorkflow } from "./workflows/listenForMessages.js";
+import { createFetchMessagesHandler } from "./handlers/fetchMessages.js";
+import { createFetchMissedMessagesHandler } from "./handlers/fetchMissedMessages.js";
+import { createMissedMessagesFetcher } from "./process-managers/fetchMissedMessages.js";
+import { createMessageListener } from "./process-managers/listenForMessages.js";
 
 export * from "./events.js";
 export * from "./commands.js";
@@ -86,11 +87,15 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
         },
       },
     ],
-    handlers: [createSendMessageHandler(api, options), createImportMessageHandler(api, options)],
-    workflows: {
-      fetchMessages: createFetchMessagesWorkflow(api, options),
-      listenForMessages: createMessageListenerWorkflow(api, options),
-      fetchMissedMessages: createFetchMissedMessagesWorkflow(api, options),
+    handlers: [
+      createSendMessageHandler(api, options),
+      createImportMessageHandler(api, options),
+      createFetchMessagesHandler(api, options),
+      createFetchMissedMessagesHandler(api, options),
+    ],
+    processManagers: {
+      listenForMessages: createMessageListener(api, options),
+      fetchMissedMessages: createMissedMessagesFetcher(),
     },
   });
 }

@@ -4,8 +4,8 @@ import { EventLog } from "../../events/event-log.js";
 import { DEFAULT_STREAM } from "../../events/event.js";
 import type { ReadOptions, StoredEventRow } from "../../events/ports.js";
 import {
-  WorkflowStepFailed,
-  WorkflowStepSucceeded,
+  StepFailed,
+  StepSucceeded,
   runLifecycleEvents,
   RUN_LIFECYCLE_EVENT_TYPES,
 } from "../../system/stelis-events.js";
@@ -41,8 +41,8 @@ const start = (runId: string, overrides: Partial<Envelope> = {}) =>
   enveloped(
     RunStarted.create({
       runId,
-      runType: "stelis.workflow.step",
-      tags: { workflow: "rebase", command: "git rebase main" },
+      runType: "stelis.step",
+      tags: { commandId: "c-1", handler: "Rebase", command: "git rebase main" },
     }),
     overrides,
   );
@@ -53,7 +53,7 @@ function fold(events: Envelope[], warn?: (m: string) => void): RunMap {
 
 describe("foldRun lifecycle", () => {
   test("a run is running from its start and succeeds with the completion's data", () => {
-    const started = fold([start("t-1", { workflowId: "p1" })]);
+    const started = fold([start("t-1")]);
     expect(started.get("t-1")!.status).toBe("running");
 
     const run = foldRun(
@@ -61,22 +61,21 @@ describe("foldRun lifecycle", () => {
       enveloped(RunSucceeded.create({ runId: "t-1", data: { summary: "done" } })),
     ).get("t-1")!;
     expect(run.status).toBe("succeeded");
-    expect(run.runType).toBe("stelis.workflow.step");
-    expect(run.tags).toEqual({ workflow: "rebase", command: "git rebase main" });
-    expect(run.workflowId).toBe("p1");
+    expect(run.runType).toBe("stelis.step");
+    expect(run.tags).toEqual({ commandId: "c-1", handler: "Rebase", command: "git rebase main" });
     expect(run.correlationId).toBe("corr-1");
     expect(run.startedAt).toEqual(new Date(1000));
     expect(run.startedPosition).toBe(1);
     expect(run.data).toEqual({ summary: "done" });
   });
 
-  test("a workflow step's outcome events are not lifecycle events, so the board ignores them", () => {
-    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepSucceeded.name);
-    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepFailed.name);
+  test("a step's outcome events are not lifecycle events, so the board ignores them", () => {
+    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(StepSucceeded.name);
+    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(StepFailed.name);
 
     const warn = vi.fn();
     const state = fold([start("t-1")]);
-    const completed = enveloped(WorkflowStepSucceeded.create({ sha: "abc123" }));
+    const completed = enveloped(StepSucceeded.create({ sha: "abc123" }));
     expect(foldRun(state, completed, warn)).toBe(state);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -164,7 +163,7 @@ describe("RunBoard", () => {
   const append = (pending: PendingEvent, runId: string) =>
     log.append(pending, { origin: "test", runId });
 
-  const started = (runId: string, runType = "stelis.workflow.step") =>
+  const started = (runId: string, runType = "stelis.step") =>
     RunStarted.create({ runId, runType, tags: { command: "true" } });
 
   test("folds live events from the log tail once started", async () => {

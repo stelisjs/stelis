@@ -56,11 +56,7 @@ export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string() }));
 
 export const MergeStarted = event(
   "MergeStarted",
-  z.object({
-    issueNum: IssueNum,
-    into: z.string(),
-    checkout: z.string(),
-  }),
+  z.object({ issueNum: IssueNum, into: z.string() }),
 );
 
 export const IssueMerged = event(

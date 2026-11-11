@@ -15,7 +15,7 @@ import type { TerminalRun } from "./client.js";
 const none: ReadonlyMap<string, TerminalRun> = new Map();
 
 export function describeSession(session: ChatSession, labels: ChatLabels): string {
-  return `${session.workflow ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
+  return `${session.handler ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
 }
 
 export function TerminalIcon() {

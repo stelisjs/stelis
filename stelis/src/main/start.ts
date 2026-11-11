@@ -14,8 +14,9 @@ import { buildCommandRegistry, type CommandRegistry } from "../core/events/comma
 import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import { WorkflowStepHost } from "../core/runs/workflow-step-host.js";
-import { WorkflowRouter } from "../core/runs/workflow-router.js";
+import { StepHost } from "../core/runs/step-host.js";
+import { ReactionRouter } from "../core/runs/reaction-router.js";
+import { isQueryHandler } from "../core/runs/reaction.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
 import {
   createStelisMcpEndpoint,
@@ -30,7 +31,7 @@ import {
   stelisEvents,
   Started,
 } from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
 import { UiHost, type ServedUi } from "../adapters/http/ui-host.js";
@@ -129,11 +130,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       log,
       runBoard,
       successSchemaOf: (runId) => stepResultSchemas.get(runId),
-      isWorkflowLive: (workflowId): boolean => workflowRouter.isLive(workflowId),
+      isCommandRunning: (commandId): boolean => reactions.isRunning(commandId),
     });
 
-    const stepHost = new WorkflowStepHost({
-      processes: new PtyProcessHost({ projectRoot: cwd, configKey: "workflows" }),
+    const stepHost = new StepHost({
+      processes: new PtyProcessHost({ projectRoot: cwd, configKey: "handlers" }),
       runBoard,
       schemas: stepResultSchemas,
       stepLog: {
@@ -141,7 +142,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
           await log.append(
             RunStarted.create({
               runId,
-              runType: WORKFLOW_STEP_RUN_TYPE,
+              runType: STEP_RUN_TYPE,
               tags: { ...tags },
             }),
             {
@@ -149,7 +150,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
               runId,
               causationId: lineage.causationId,
               correlationId: lineage.correlationId,
-              workflowId: lineage.workflowId,
             },
           );
         },
@@ -159,7 +159,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
             runId,
             causationId: lineage.causationId,
             correlationId: lineage.correlationId,
-            workflowId: lineage.workflowId,
           });
         },
         succeeded: async (runId, data) => {
@@ -184,10 +183,10 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
           sendBotReplyHandler((): ChatService => chats),
         ]
       : config.handlers;
-    const workflowRouter = new WorkflowRouter({
+    const reactions = new ReactionRouter({
       attachments,
       log,
-      workflows: config.workflows,
+      processManagers: config.processManagers,
       handlers,
       executor: stepHost,
       runs: runService,
@@ -255,7 +254,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       botRegistry,
       sessions: botHost,
       runBoard,
-      workflows: workflowRouter,
+      router: reactions,
       queries,
       warn,
     });
@@ -275,7 +274,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         queries,
         triggerTemplates: config.triggerTemplates,
         triggers: triggerRegistry,
-        workflowRouter,
+        reactions,
         runService,
         sessions: combineTerminals([stepHost, botHost]),
         reopens: {
@@ -293,7 +292,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         mcpMount({
           mcp: config.mcp,
           log,
-          router: workflowRouter,
+          router: reactions,
           queries,
           runService,
           chats: hasBots ? chats : undefined,
@@ -305,15 +304,15 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     attachmentUrls.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
-    if (Object.keys(config.workflows).length > 0) {
+    if (config.handlers.some((def) => !isQueryHandler(def))) {
       await stepHost.start(`http://localhost:${port}`);
       started.push(async () => await stepHost.stop());
     } else {
       await stepHost.sweep();
     }
-    if (Object.keys(config.workflows).length > 0 || handlers.length > 0) {
-      await workflowRouter.start();
-      started.push(() => workflowRouter.stop());
+    if (Object.keys(config.processManagers).length > 0 || handlers.length > 0) {
+      await reactions.start();
+      started.push(() => reactions.stop());
     }
 
     if (hasBots) {

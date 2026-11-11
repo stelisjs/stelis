@@ -13,7 +13,6 @@ interface RunDetail {
   runType: string;
   status: RunStatus;
   tags: Record<string, unknown>;
-  workflowId?: string;
   correlationId: string;
   startedAt: string;
   startedPosition: number;
@@ -55,7 +54,7 @@ function printDetail(detail: RunDetail): void {
     ["started", detail.startedAt],
     ["correlation", detail.correlationId],
   ];
-  if (detail.workflowId !== undefined) rows.push(["workflow", detail.workflowId]);
+  if (typeof detail.tags.commandId === "string") rows.push(["command", detail.tags.commandId]);
   for (const line of formatRows(rows)) console.log(line);
 
   printJson("tags", detail.tags);

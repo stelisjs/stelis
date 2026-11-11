@@ -1,12 +1,12 @@
 import type { EventLog } from "../events/event-log.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
 import { CronTriggered } from "../system/stelis-events.js";
-import { workflowTriggers, type RegisteredWorkflow } from "./workflow.js";
+import { processManagerTriggers, type RegisteredProcessManager } from "./reaction.js";
 import { reason } from "../../shared/reason.js";
 
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
-interface ScheduledWorkflow {
+interface ScheduledProcessManager {
   name: string;
   expression: string;
   schedule: CronSchedule;
@@ -14,21 +14,21 @@ interface ScheduledWorkflow {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export class WorkflowScheduler {
-  readonly #entries: ScheduledWorkflow[];
+export class CronScheduler {
+  readonly #entries: ScheduledProcessManager[];
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
   readonly #pending = new Set<Promise<void>>();
 
   constructor(
     log: EventLog,
-    workflows: readonly RegisteredWorkflow[],
+    processManagers: readonly RegisteredProcessManager[],
     warn: (message: string) => void,
   ) {
     this.#log = log;
     this.#warn = warn;
-    this.#entries = workflows.flatMap((def) =>
-      workflowTriggers(def).flatMap((trigger) =>
+    this.#entries = processManagers.flatMap((def) =>
+      processManagerTriggers(def).flatMap((trigger) =>
         trigger.kind === "cron"
           ? [
               {
@@ -69,7 +69,7 @@ export class WorkflowScheduler {
       ?.nextAt;
   }
 
-  #arm(entry: ScheduledWorkflow, signal: AbortSignal): void {
+  #arm(entry: ScheduledProcessManager, signal: AbortSignal): void {
     if (signal.aborted || entry.nextAt === undefined) return;
     entry.timer = setTimeout(
       () => {
@@ -82,7 +82,7 @@ export class WorkflowScheduler {
         const pending = this.#log
           .append(
             CronTriggered.create({
-              workflow: entry.name,
+              processManager: entry.name,
               expression: entry.expression,
               scheduledAt,
             }),
@@ -92,7 +92,7 @@ export class WorkflowScheduler {
             () => {},
             (err: unknown) => {
               this.#warn(
-                `Workflow "${entry.name}" could not record its scheduled trigger: ${reason(err)}`,
+                `Process manager "${entry.name}" could not record its scheduled trigger: ${reason(err)}`,
               );
             },
           )

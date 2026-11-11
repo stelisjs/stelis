@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
 import type { Envelope } from "../../core/events/event.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   killSpawned,
   runCli,
@@ -75,7 +75,7 @@ describe("integration: stelis events", () => {
     expect(all.output).toContain("POSITION");
     expect(all.output).toContain("stelis.RunStarted");
     expect(all.output).toContain("stelis.RunSucceeded");
-    expect(all.output).toContain("stelis.WorkflowStepSucceeded");
+    expect(all.output).toContain("stelis.StepSucceeded");
 
     const filtered = await stelis([
       "events",
@@ -90,14 +90,14 @@ describe("integration: stelis events", () => {
     expect(envelopes).toHaveLength(1);
     expect(envelopes[0]!.payload).toMatchObject({
       runId: rebaseId,
-      runType: WORKFLOW_STEP_RUN_TYPE,
+      runType: STEP_RUN_TYPE,
     });
   });
 
   test("--last keeps only the end of the log", async () => {
-    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "one" });
-    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "two" });
-    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "three" });
+    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "one" });
+    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "two" });
+    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "three" });
     await startWithServer();
 
     const everything = JSON.parse((await stelis(["events", "--from", "0", "--json"])).output);
@@ -127,18 +127,16 @@ describe("integration: stelis runs <run-id>", () => {
     expect(finished.output).toContain(`stelis logs ${rebaseId}`);
   });
 
-  test("names the workflow instance that started the run", async () => {
-    const runId = await seedRun(
-      pool,
-      WORKFLOW_STEP_RUN_TYPE,
-      { workflow: "flow", command: "true" },
-      "flow-1",
-    );
+  test("names the command whose handler started the run", async () => {
+    const runId = await seedRun(pool, STEP_RUN_TYPE, {
+      commandId: "cmd-7",
+      handler: "Rebase",
+      command: "true",
+    });
     await startWithServer();
 
     const detail = await stelis(["runs", runId]);
-    expect(detail.output).toContain("workflow");
-    expect(detail.output).toContain("flow-1");
+    expect(detail.output).toMatch(/command\s+cmd-7/);
   });
 
   test("is the only way to show one run", async () => {

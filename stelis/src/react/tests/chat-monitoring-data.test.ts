@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vite-plus/test";
 import type { Envelope } from "../../core/events/event.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   activitySource,
   activityTitle,
@@ -42,12 +42,17 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
       "stelis.RunStarted",
       {
         runId: "step-1",
-        runType: WORKFLOW_STEP_RUN_TYPE,
-        tags: { workflow: "noteOnTick", command: "claude -p 'write a line'", cwd: "/work" },
+        runType: STEP_RUN_TYPE,
+        tags: {
+          commandId: "c-1",
+          handler: "WriteNote",
+          command: "claude -p 'write a line'",
+          cwd: "/work",
+        },
       },
-      { origin: "workflow:noteOnTick", workflowId: "w-1" },
+      { origin: "handler:WriteNote" },
     ),
-    event("notes.LineWritten", { line: "hi" }, { runId: "step-1", origin: "workflow:noteOnTick" }),
+    event("notes.LineWritten", { line: "hi" }, { runId: "step-1", origin: "handler:WriteNote" }),
     event("stelis.RunSucceeded", { runId: "step-1", data: { exitCode: 0 } }),
   ]);
   expect(items.map(summary)).toEqual([
@@ -55,9 +60,10 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
     ["event-e-2", "recorded", false],
   ]);
   const run = items[0]!;
-  expect(activityTitle(run)).toBe("noteOnTick");
+  expect(activityTitle(run)).toBe("WriteNote");
   expect(run.session).toMatchObject({
-    workflow: "noteOnTick",
+    handler: "WriteNote",
+    commandId: "c-1",
     step: 1,
     command: "claude -p 'write a line'",
     cwd: "/work",
@@ -73,22 +79,22 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
   expect(run.run?.data).toEqual({ exitCode: 0 });
 });
 
-test("steps are numbered per workflow instance and bot sessions name their bot", () => {
+test("steps are numbered per command and bot sessions name their bot", () => {
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
-      { origin: "workflow:tick", workflowId: "w-1" },
+      { runId: "a", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "b", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
-      { origin: "workflow:tick", workflowId: "w-1" },
+      { runId: "b", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "c", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
-      { origin: "workflow:tick", workflowId: "w-2" },
+      { runId: "c", runType: STEP_RUN_TYPE, tags: { commandId: "c-2", handler: "Tick" } },
+      { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
@@ -100,10 +106,10 @@ test("steps are numbered per workflow instance and bot sessions name their bot",
       { origin: "bot:notes" },
     ),
   ]);
-  expect(items.map(({ session }) => [session?.workflow, session?.step, session?.bot])).toEqual([
-    ["tick", 1, undefined],
-    ["tick", 2, undefined],
-    ["tick", 1, undefined],
+  expect(items.map(({ session }) => [session?.handler, session?.step, session?.bot])).toEqual([
+    ["Tick", 1, undefined],
+    ["Tick", 2, undefined],
+    ["Tick", 1, undefined],
     [undefined, undefined, "notes"],
   ]);
   expect(activityTitle(items[3]!)).toBe("notes");
@@ -112,13 +118,13 @@ test("steps are numbered per workflow instance and bot sessions name their bot",
 
 test("a failed run and failure events are flagged; a run's own failure events flag the run, not their row", () => {
   const items = feed([
-    event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
+    event("stelis.RunStarted", { runId: "x", runType: STEP_RUN_TYPE, tags: {} }),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.RunStarted", { runId: "y", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
+    event("stelis.RunStarted", { runId: "y", runType: STEP_RUN_TYPE, tags: {} }),
     event("stelis.RunSucceeded", { runId: "y", data: {} }),
     event("stelis.RunCompletionRejected", { runId: "y", issues: [] }),
     event("stelis.CommandRejected", { commandId: "c", command: "Do", reason: "no" }),
-    event("stelis.WorkflowFailed", { workflowId: "w", name: "tick", reason: "boom" }),
+    event("stelis.ProcessManagerFailed", { processManagerId: "p", name: "tick", reason: "boom" }),
   ]);
   expect(items.map(summary)).toEqual([
     ["run-x", "failed", true],
@@ -135,11 +141,11 @@ test("the counts follow the rows, one per kind", () => {
   for (const entry of [
     event(
       "stelis.RunStarted",
-      { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
-      { workflowId: "w-1" },
+      { runId: "x", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      { origin: "handler:Tick" },
     ),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.WorkflowStepFailed", { exitCode: 1 }, { runId: "x", workflowId: "w-1" }),
+    event("stelis.StepFailed", { exitCode: 1 }, { runId: "x", origin: "handler:Tick" }),
     event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, tags: {} }),
     event("notes.Write", {}, { kind: "command" }),
   ])
@@ -155,28 +161,28 @@ test("the counts follow the rows, one per kind", () => {
   expect(running).toBe(1);
 });
 
-test("steps count workflow steps only, numbered as the chat's terminals number them", () => {
+test("steps count handler steps only, numbered as the chat's terminals number them", () => {
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "s", runType: BOT_SESSION_RUN_TYPE, tags: { bot: "notes" } },
-      { origin: "workflow:tick", workflowId: "w-1" },
+      { runId: "s", runType: BOT_SESSION_RUN_TYPE, tags: { bot: "notes", commandId: "c-1" } },
+      { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
-      { origin: "workflow:tick", workflowId: "w-1" },
+      { runId: "a", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      { origin: "handler:Tick" },
     ),
   ]);
   expect(items.map((item) => [item.session?.step, activityTitle(item)])).toEqual([
     [undefined, "notes"],
-    [1, "tick"],
+    [1, "Tick"],
   ]);
 });
 
 test("a row that changes is replaced, leaving earlier snapshots as they were", () => {
   const fold = createMonitoring();
-  fold.fold(event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }));
+  fold.fold(event("stelis.RunStarted", { runId: "x", runType: STEP_RUN_TYPE, tags: {} }));
   const [before] = fold.snapshot().items;
   fold.fold(event("stelis.RunSucceeded", { runId: "x", data: {} }));
   const [after] = fold.snapshot().items;
@@ -200,7 +206,10 @@ test("commands are rows of their own and snapshots are fresh arrays over a share
 });
 
 test("sources split the origin into who and which; internal writers have none", () => {
-  expect(activitySource("workflow:tick")).toEqual({ kind: "workflow", name: "tick" });
+  expect(activitySource("process-manager:tick")).toEqual({
+    kind: "process-manager",
+    name: "tick",
+  });
   expect(activitySource("bot:notes")).toEqual({ kind: "bot", name: "notes" });
   expect(activitySource("ui")).toEqual({ kind: "ui" });
   expect(activitySource("server")).toBeUndefined();

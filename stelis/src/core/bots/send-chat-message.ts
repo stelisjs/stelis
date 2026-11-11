@@ -1,6 +1,6 @@
 import { attachmentSchema } from "./attachment.js";
 import type { ChatService } from "./chat-service.js";
-import { defineHandler, type HandlerDef } from "../runs/workflow.js";
+import { defineHandler, type HandlerDef } from "../runs/reaction.js";
 import { SendChatMessage, SendBotReply } from "../system/stelis-events.js";
 
 const attachmentsSchema = attachmentSchema.array();

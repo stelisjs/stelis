@@ -20,14 +20,14 @@ import {
 } from "../events/command.js";
 import {
   isQueryHandler,
-  validateWorkflow,
-  workflowTriggers,
+  validateHandler,
+  validateProcessManager,
   type HandlerDef,
+  type ProcessManagerDef,
+  type ProcessManagerRecord,
   type QueryHandlerDef,
-  type WorkflowDef,
-  type WorkflowRecord,
-} from "../runs/workflow.js";
-import { isBotDef, isToolWorkflow, toolName, type BotDef } from "../bots/bot.js";
+} from "../runs/reaction.js";
+import { isBotDef, toolName, type BotDef } from "../bots/bot.js";
 import {
   defineDynamicBotTemplate,
   type DynamicBotTemplateSpec,
@@ -62,7 +62,7 @@ export interface StelisConfig {
   seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef | UiEventDef>;
   commands?: CommandRecord;
-  workflows?: WorkflowRecord;
+  processManagers?: ProcessManagerRecord;
   handlers?: (HandlerDef | QueryHandlerDef)[];
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
@@ -114,7 +114,7 @@ const configSchema = z.object({
     error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
   }),
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
-  workflows: z.record(z.string(), z.custom<WorkflowDef>()).default({}),
+  processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
@@ -233,9 +233,12 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateQueries(queries, events, configPath);
   validateTriggerTemplates(resolved.triggerTemplates, events, commands, configPath);
 
-  for (const [name, def] of Object.entries(resolved.workflows)) {
-    inSection("workflows", configPath, () => validateWorkflow(def, name));
+  for (const [name, def] of Object.entries(resolved.processManagers)) {
+    inSection("processManagers", configPath, () => validateProcessManager(def, name));
   }
+  inSection("handlers", configPath, () => {
+    for (const def of resolved.handlers) validateHandler(def);
+  });
 
   try {
     assertOneHandlerPerCommand(resolved, commands);
@@ -250,11 +253,8 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     validateMcpTools(resolved.mcp.tools);
     const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
     for (const tool of resolved.mcp.tools) {
-      const entry = isCommandDef(tool) || isQueryDef(tool);
-      if (entry ? !sendable.includes(tool) : !Object.values(resolved.workflows).includes(tool)) {
-        throw new TypeError(
-          `MCP tool "${toolName(tool)}" must be registered in ${entry ? "commands" : "workflows"}.`,
-        );
+      if (!sendable.includes(tool)) {
+        throw new TypeError(`MCP tool "${toolName(tool)}" must be registered in commands.`);
       }
     }
     for (const bot of [...resolved.bots, ...resolved.dynamicBotTemplates]) {
@@ -282,7 +282,6 @@ function validateBots(
   collection: "bots" | "dynamicBotTemplates" = "bots",
 ): void {
   const names = new Set<string>();
-  const declared = new Set(Object.values(config.workflows));
   const commands = new Set<CommandDef | QueryDef>([
     ...Object.values(config.commands).filter((def) => isCommandDef(def) || isQueryDef(def)),
     ...Object.values(stelisCommands),
@@ -300,7 +299,7 @@ function validateBots(
       );
     }
     names.add(identity);
-    validateBotTools(bot, configPath, commands, declared);
+    validateBotTools(bot, configPath, commands);
   }
 }
 
@@ -308,14 +307,12 @@ function validateBotTools(
   bot: BotDef | DynamicBotTemplateDef,
   configPath: string,
   commands: Set<CommandDef | QueryDef>,
-  declared: Set<WorkflowDef>,
 ): void {
   const toolNames = new Set<string>();
   for (const tool of bot.mcpTools) {
-    const entry = isCommandDef(tool) || isQueryDef(tool);
-    if (!entry && !isToolWorkflow(tool)) {
+    if (!isCommandDef(tool) && !isQueryDef(tool)) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" lists a workflow tool without exactly one command trigger.`,
+        `Bot "${bot.name}" in config at "${configPath}" lists a tool that is not a command or a query.`,
       );
     }
     const name = toolName(tool);
@@ -325,50 +322,39 @@ function validateBotTools(
       );
     }
     toolNames.add(name);
-    if (entry ? !commands.has(tool) : !declared.has(tool)) {
+    if (!commands.has(tool)) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" lists tool "${name}", which is not in \`${entry ? "commands" : "workflows"}\`.`,
+        `Bot "${bot.name}" in config at "${configPath}" lists tool "${name}", which is not in \`commands\`.`,
       );
     }
   }
 }
 
 export function assertOneHandlerPerCommand(
-  declared: Pick<ResolvedStelisConfig, "workflows" | "handlers">,
+  declared: Pick<ResolvedStelisConfig, "handlers">,
   commands: CommandRegistry,
 ): void {
-  const handlers = new Map<string, string>();
-  const handledBy = [
-    ...Object.entries(declared.workflows).map(([name, def]) => ({
-      def,
-      label: `workflow "${name}"`,
-    })),
-    ...declared.handlers
-      .filter((def): def is HandlerDef => !isQueryHandler(def))
-      .map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
-  ];
-  for (const { trigger, label } of handledBy.flatMap(({ def, label }) =>
-    workflowTriggers(def).map((trigger) => ({ trigger, label })),
-  )) {
-    if (trigger.kind !== "command") continue;
-    const name = trigger.name;
+  const handled = new Set<string>();
+  for (const def of declared.handlers) {
+    if (isQueryHandler(def)) continue;
+    const name = def.trigger.name;
     if (!commands.has(name)) {
-      throw new Error(`${label} triggers on command "${name}", which is not in \`commands\`.`);
-    }
-    const first = handlers.get(name);
-    if (first !== undefined) {
       throw new Error(
-        `Command "${name}" has two handlers: ${first} and ${label}. ` +
-          `A command is handled by exactly one handler or workflow.`,
+        `Handler for "${name}" triggers on command "${name}", which is not in \`commands\`.`,
       );
     }
-    handlers.set(name, label);
+    if (handled.has(name)) {
+      throw new Error(
+        `Command "${name}" has two handlers. A command is handled by exactly one handler.`,
+      );
+    }
+    handled.add(name);
   }
   for (const name of commands.keys()) {
-    if (!handlers.has(name)) {
+    if (!handled.has(name)) {
       throw new Error(
         `Command "${name}" has no handler. Every command in \`commands\` is the ` +
-          `trigger of exactly one handler or workflow.`,
+          `trigger of exactly one handler.`,
       );
     }
   }

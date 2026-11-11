@@ -19,15 +19,5 @@
     "skipLibCheck": true,
     "noUncheckedSideEffectImports": false
   },
-  "include": [
-    "config.ts",
-    "events",
-    "commands",
-    "handlers",
-    "workflows",
-    "bots",
-    "scripts",
-    "ui",
-    "tests"
-  ]
+  "include": ["config.ts", "events", "commands", "handlers", "bots", "scripts", "ui", "tests"]
 }

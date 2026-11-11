@@ -105,8 +105,11 @@ const REPO_KEY = "reviewer.repo";
 const WIDTH_KEY = "reviewer.sidebarWidth";
 const prefKey = (key: string) => `reviewer.${key}`;
 
-async function ask(send: UiHandlerContext["send"], command: PendingCommand): Promise<Outcome> {
-  return send(command, { await: true }).catch((error: unknown) => ({
+async function ask(
+  sendCommand: UiHandlerContext["sendCommand"],
+  command: PendingCommand,
+): Promise<Outcome> {
+  return sendCommand(command, { await: true }).catch((error: unknown) => ({
     status: "failed" as const,
     reason: reason(error),
   }));
@@ -117,9 +120,9 @@ async function select(reviewId: string | undefined, { emit }: UiHandlerContext) 
   await emit(ReviewSelected.create({ reviewId }));
 }
 
-async function reload(reviewId: string, { emit, send }: UiHandlerContext) {
+async function reload(reviewId: string, { emit, sendCommand }: UiHandlerContext) {
   await emit(LoadRequested.create({ reviewId }));
-  const outcome = await ask(send, LoadDiff.create({ reviewId }));
+  const outcome = await ask(sendCommand, LoadDiff.create({ reviewId }));
   if (outcome.status === "rejected" || outcome.status === "failed")
     await emit(
       LoadRejected.create({ reviewId, reason: outcome.reason ?? "The diff did not load." }),
@@ -174,8 +177,8 @@ export const reloadDiff = defineUiHandler({
 
 export const checkForCommits = defineUiHandler({
   trigger: CheckForCommits,
-  handler: async ({ payload }, { emit, send }) => {
-    const outcome = await ask(send, CheckPullRequest.create(payload));
+  handler: async ({ payload }, { emit, sendCommand }) => {
+    const outcome = await ask(sendCommand, CheckPullRequest.create(payload));
     const head = outcome.result?.["head"];
     if (outcome.status === "done" && typeof head === "string")
       await emit(PullRequestChecked.create({ reviewId: payload.reviewId, head }));
@@ -205,10 +208,10 @@ export const chooseMode = defineUiHandler({
 
 export const listRepoRefs = defineUiHandler({
   trigger: ListRepoRefs,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const { repo } = payload;
     if (!gitHubRepo(repo)) return;
-    const outcome = await ask(send, ListRefs.create({ repo }));
+    const outcome = await ask(sendCommand, ListRefs.create({ repo }));
     await emit(
       outcome.status === "done"
         ? RefsListed.create({ refs: outcome.result as RepoRefs })
@@ -224,7 +227,7 @@ export const startReview = defineUiHandler({
   handler: async ({ payload }, context) => {
     localStorage.setItem(REPO_KEY, payload.repo);
     await context.emit(ReviewRequested.create({ repo: payload.repo }));
-    const outcome = await ask(context.send, OpenReview.create(payload));
+    const outcome = await ask(context.sendCommand, OpenReview.create(payload));
     const reviewId = outcome.result?.["reviewId"];
     if (outcome.status !== "done" || typeof reviewId !== "string") {
       await context.emit(
@@ -313,9 +316,9 @@ export const clearSelection = defineUiHandler({
 
 export const sortLines = defineUiHandler({
   trigger: SortLines,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     await emit(SortRequested.create({}));
-    const outcome = await ask(send, CreateChunk.create(payload));
+    const outcome = await ask(sendCommand, CreateChunk.create(payload));
     await emit(
       outcome.status === "done"
         ? LinesSorted.create({})
@@ -326,9 +329,9 @@ export const sortLines = defineUiHandler({
 
 export const unsortLines = defineUiHandler({
   trigger: UnsortLines,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     await emit(SortRequested.create({}));
-    const outcome = await ask(send, ReturnLines.create(payload));
+    const outcome = await ask(sendCommand, ReturnLines.create(payload));
     await emit(
       outcome.status === "done"
         ? LinesSorted.create({})
@@ -339,13 +342,16 @@ export const unsortLines = defineUiHandler({
 
 export const readPatches = defineUiHandler({
   trigger: ReadPatches,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const { reviewId, snapshotId, parts } = payload;
     await emit(PatchesRequested.create({ snapshotId }));
     try {
       const patches = await Promise.all(
         parts.map(async (part) => {
-          const outcome = await ask(send, ReadReviewPatch.create({ reviewId, snapshotId, part }));
+          const outcome = await ask(
+            sendCommand,
+            ReadReviewPatch.create({ reviewId, snapshotId, part }),
+          );
           if (outcome.status !== "done")
             throw new Error(outcome.reason ?? `Could not read the ${part} patch.`);
           const { patch = "" } = (outcome.result ?? {}) as { patch?: string };
@@ -361,10 +367,10 @@ export const readPatches = defineUiHandler({
 
 export const readSource = defineUiHandler({
   trigger: ReadSource,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const { snapshotId, path } = payload;
     await emit(SourceRequested.create({ snapshotId, path }));
-    const outcome = await ask(send, ReadReviewFile.create(payload));
+    const outcome = await ask(sendCommand, ReadReviewFile.create(payload));
     const text = outcome.result?.["text"];
     await emit(
       outcome.status === "done" && typeof text === "string"
@@ -380,11 +386,11 @@ export const readSource = defineUiHandler({
 
 export const goToDefinition = defineUiHandler({
   trigger: GoToDefinition,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const id = crypto.randomUUID();
     await emit(DefinitionRequested.create({ id, lookup: payload }));
     const { word, ...lookup } = payload;
-    const outcome = await ask(send, FindDefinitions.create(lookup));
+    const outcome = await ask(sendCommand, FindDefinitions.create(lookup));
     const { targets = [], files = {} } = (outcome.result ?? {}) as {
       targets?: DefinitionTarget[];
       files?: Record<string, string>;
@@ -424,9 +430,9 @@ export const closeDefinitions = defineUiHandler({
 
 export const askForGuide = defineUiHandler({
   trigger: AskForGuide,
-  handler: async ({ payload }, { emit, send }) => {
+  handler: async ({ payload }, { emit, sendCommand }) => {
     await emit(AskingForGuide.create({}));
-    const outcome = await ask(send, RequestGuide.create(payload));
+    const outcome = await ask(sendCommand, RequestGuide.create(payload));
     await emit(
       outcome.status === "done"
         ? AskedForGuide.create({})

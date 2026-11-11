@@ -18,5 +18,5 @@ test("configures the dynamic cookbook bot and its command handlers", () => {
     expect(Object.values(config.commands)).toContain(tool);
     expect(config.handlers.some((handler) => handler.trigger === tool)).toBe(true);
   }
-  expect(config).not.toHaveProperty("workflows");
+  expect(config).not.toHaveProperty("processManagers");
 });

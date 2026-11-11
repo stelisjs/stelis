@@ -99,29 +99,30 @@ export type {
 } from "./core/events/event-log.js";
 export type { EventLogStore } from "./core/events/ports.js";
 export {
-  defineWorkflow,
+  defineProcessManager,
   defineHandler,
-  workflowOrigin,
-  workflowNameFromOrigin,
+  processManagerOrigin,
+  processManagerNameFromOrigin,
   handlerOrigin,
-  WorkflowStepFailure,
-  WORKFLOW_ORIGIN_PREFIX,
+  StepCancelled,
+  PROCESS_MANAGER_ORIGIN_PREFIX,
   HANDLER_ORIGIN_PREFIX,
-} from "./core/runs/workflow.js";
+} from "./core/runs/reaction.js";
 export type {
-  WorkflowDef,
-  WorkflowRecord,
-  WorkflowTrigger,
-  WorkflowSpec,
-  WorkflowConcurrency,
-  WorkflowTriggers,
-  WorkflowContext,
-  WorkflowEmit,
-  WorkflowSend,
+  Concurrency,
+  ProcessManagerDef,
+  ProcessManagerRecord,
+  ProcessManagerTrigger,
+  ProcessManagerTriggers,
+  ProcessManagerSpec,
+  ProcessManagerContext,
+  Emit,
+  SendCommand,
   GetState,
   HandlerDef,
   HandlerSpec,
   HandlerContext,
+  HandlerResult,
   RunCompletion,
   QueryContext,
   QueryHandlerDef,
@@ -140,22 +141,17 @@ export type {
   StepRunOptions,
   StepExecution,
   StepExecutor,
-} from "./core/runs/workflow.js";
-export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./core/runs/workflow-router.js";
+} from "./core/runs/reaction.js";
+export { ReactionRouter, UNKNOWN_PROCESS_MANAGER_NAME } from "./core/runs/reaction-router.js";
 export type {
-  WorkflowRouterOptions,
-  WorkflowInstance,
-  WorkflowStatus,
-  OrphanedOutcome,
-} from "./core/runs/workflow-router.js";
-export { WorkflowStepHost } from "./core/runs/workflow-step-host.js";
-export type {
-  WorkflowStepHostOptions,
-  WorkflowStepLog,
-  WorkflowStepBoard,
-} from "./core/runs/workflow-step-host.js";
-export type { HandlerResult } from "./core/runs/workflow.js";
-export type { WorkflowOutcome } from "./core/runs/workflow-router.js";
+  ReactionRouterOptions,
+  ProcessManagerInstance,
+  ProcessManagerStatus,
+  ProcessManagerOutcome,
+  CommandInstance,
+} from "./core/runs/reaction-router.js";
+export { StepHost } from "./core/runs/step-host.js";
+export type { StepHostOptions, StepLog, StepBoard } from "./core/runs/step-host.js";
 export {
   defineBot,
   botOrigin,
@@ -251,7 +247,7 @@ export {
   CompletionValidationError,
   UnknownBot,
   UnknownChat,
-  UnknownWorkflow,
+  UnknownProcessManager,
   UnknownTool,
   NotAChatSession,
   ToolInputError,

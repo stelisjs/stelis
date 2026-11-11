@@ -2,10 +2,9 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { event } from "../../events/event.js";
 import { assertOneHandlerPerCommand } from "../config.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
-import { defineHandler, defineWorkflow, type WorkflowTrigger } from "../../runs/workflow.js";
+import { defineHandler, type ProcessManagerTrigger } from "../../runs/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
@@ -26,11 +25,11 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing workflows", async () => {
+  test("defaults missing process managers", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.seedData).toEqual([]);
-    expect(loaded.config.workflows).toEqual({});
+    expect(loaded.config.processManagers).toEqual({});
     expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.port).toBe(DEFAULT_PORT);
@@ -42,12 +41,12 @@ describe("loadConfig", () => {
     );
   });
 
-  test("loads bots with their registered workflow tools", async () => {
+  test("loads bots with their registered command tools", async () => {
     const loaded = await loadConfig(fixture("bot-valid"));
     const fixtureModule = await import("../../../../test/fixtures/bot-valid/config.ts");
 
     expect(loaded.config.bots).toEqual([fixtureModule.helper]);
-    expect(loaded.config.bots[0]!.mcpTools).toEqual([fixtureModule.rebaseFlow]);
+    expect(loaded.config.bots[0]!.mcpTools).toEqual([fixtureModule.Rebase]);
   });
 
   test("loads dynamic bot helpers and inline templates with empty tool defaults", async () => {
@@ -68,10 +67,9 @@ describe("loadConfig", () => {
     await expect(loadConfig(fixture(name))).rejects.toThrow(message);
   });
 
-  test("loads a bot with a registered command tool handled without a workflow", async () => {
+  test("loads a bot with a registered command tool", async () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
     expect(loaded.config.bots[0]!.mcpTools[0]).toBe(loaded.commands.get("Read"));
-    expect(loaded.config.workflows).toEqual({});
     expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
   });
 
@@ -89,7 +87,7 @@ describe("loadConfig", () => {
     );
   });
 
-  test("rejects ambiguous names between command and workflow tools", async () => {
+  test("rejects two tools sharing a name", async () => {
     await expect(loadConfig(fixture("bot-tool-name-collision"))).rejects.toThrow(
       /tool name "Read" twice/,
     );
@@ -101,15 +99,9 @@ describe("loadConfig", () => {
     );
   });
 
-  test("rejects a bot tool whose workflow is triggered by an event", async () => {
+  test("rejects a bot tool that is a process manager", async () => {
     await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
-      /Bot "helper".*workflow tool without exactly one command trigger/,
-    );
-  });
-
-  test("rejects a bot tool that is not in `workflows`", async () => {
-    await expect(loadConfig(fixture("bot-tool-undeclared"))).rejects.toThrow(
-      /tool "Rebase", which is not in `workflows`/,
+      /Bot "helper".*lists a tool that is not a command or a query/,
     );
   });
 
@@ -121,7 +113,7 @@ describe("loadConfig", () => {
 
   test("rejects a config still declaring the removed `pipelines` key", async () => {
     await expect(loadConfig(fixture("removed-pipelines-key"))).rejects.toThrow(
-      /declares "pipelines".*`workflows`.*`handlers`/s,
+      /declares "pipelines".*`handlers`.*`processManagers`/s,
     );
   });
 
@@ -143,20 +135,26 @@ describe("loadConfig", () => {
     );
   });
 
-  test("reports an invalid workflow as a config error", async () => {
-    const loading = loadConfig(fixture("invalid-workflow"));
-    await expect(loading).rejects.toThrow(ConfigError);
-    await expect(loading).rejects.toThrow(
-      /Invalid "workflows" in config at ".*config\.ts": Workflow "unscheduled" needs at least one trigger/,
+  test("rejects the removed `workflows` key, naming handlers and process managers", async () => {
+    await expect(loadConfig(fixture("removed-workflows-key"))).rejects.toThrow(
+      /declares "workflows".*`handlers`.*`defineHandler`.*`processManagers`.*`defineProcessManager`/s,
     );
   });
 
-  test("loads workflows with cron triggers", async () => {
+  test("reports an invalid process manager as a config error", async () => {
+    const loading = loadConfig(fixture("invalid-process-manager"));
+    await expect(loading).rejects.toThrow(ConfigError);
+    await expect(loading).rejects.toThrow(
+      /Invalid "processManagers" in config at ".*config\.ts": Process manager "unscheduled" needs at least one trigger/,
+    );
+  });
+
+  test("loads process managers with cron triggers", async () => {
     const loaded = await loadConfig(fixture("cron-project"));
     expect(
-      Object.entries(loaded.config.workflows).map(([name, { trigger }]) => [
+      Object.entries(loaded.config.processManagers).map(([name, { trigger }]) => [
         name,
-        (trigger as WorkflowTrigger).kind,
+        (trigger as ProcessManagerTrigger).kind,
       ]),
     ).toEqual([
       ["refreshFeed", "cron"],
@@ -202,15 +200,15 @@ describe("loadConfig", () => {
   });
 
   test("loads commands as a registry of their own", async () => {
-    const loaded = await loadConfig(fixture("workflow-project"));
+    const loaded = await loadConfig(fixture("step-project"));
 
     expect([...loaded.commands.keys()]).toEqual(["SlowRequested", "AssignIssue"]);
     expect(loaded.events.has("SlowRequested")).toBe(false);
   });
 
-  test("rejects a command with two handlers, naming both", async () => {
+  test("rejects a command with two handlers", async () => {
     await expect(loadConfig(fixture("duplicate-command-handler"))).rejects.toThrow(
-      /Command "Summarize" has two handlers: workflow "first" and workflow "second"/,
+      /Command "Summarize" has two handlers\. A command is handled by exactly one handler\./,
     );
   });
 
@@ -219,9 +217,11 @@ describe("loadConfig", () => {
     expect(loaded.config.handlers.map((def) => def.trigger.name)).toEqual(["Hide"]);
   });
 
-  test("rejects a command with both a workflow and a handler", async () => {
-    await expect(loadConfig(fixture("handler-and-workflow"))).rejects.toThrow(
-      /Command "Summarize" has two handlers: workflow "flow" and handler for "Summarize"/,
+  test("rejects a handler triggered by an event, naming defineProcessManager", async () => {
+    const loading = loadConfig(fixture("handler-on-event"));
+    await expect(loading).rejects.toThrow(ConfigError);
+    await expect(loading).rejects.toThrow(
+      /Invalid "handlers" in config at ".*config\.ts": A handler triggers on event "Summarized".*defineProcessManager/,
     );
   });
 
@@ -258,30 +258,33 @@ describe("loadConfig", () => {
   });
 });
 
-test("command ownership checks every trigger in a workflow", () => {
+test("command ownership checks every handler against the commands", () => {
   const First = command("First", z.object({}));
   const Second = command("Second", z.object({}));
-  const Changed = event("Changed", z.object({}));
-  const workflow = defineWorkflow({
-    trigger: [Changed, First, Second],
-    async handler() {},
-  });
+  const handleFirst = defineHandler({ trigger: First, async handler() {} });
+  const handleSecond = defineHandler({ trigger: Second, async handler() {} });
   const commands = buildCommandRegistry({ First, Second });
   expect(() =>
-    assertOneHandlerPerCommand({ workflows: { both: workflow }, handlers: [] }, commands),
+    assertOneHandlerPerCommand({ handlers: [handleFirst, handleSecond] }, commands),
   ).not.toThrow();
   expect(() =>
     assertOneHandlerPerCommand(
       {
-        workflows: { both: workflow },
-        handlers: [defineHandler({ trigger: Second, async handler() {} })],
+        handlers: [
+          handleFirst,
+          handleSecond,
+          defineHandler({ trigger: Second, async handler() {} }),
+        ],
       },
       commands,
     ),
   ).toThrow(/Second.*two handlers/);
+  expect(() => assertOneHandlerPerCommand({ handlers: [handleFirst] }, commands)).toThrow(
+    /Command "Second" has no handler/,
+  );
   expect(() =>
     assertOneHandlerPerCommand(
-      { workflows: { both: workflow }, handlers: [] },
+      { handlers: [handleFirst, handleSecond] },
       buildCommandRegistry({ First }),
     ),
   ).toThrow(/Second.*not in/);

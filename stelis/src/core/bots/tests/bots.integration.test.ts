@@ -248,13 +248,25 @@ test("messages queue while a session runs, and stopping it starts the next with 
   expect(runs.runs.find((t) => t.runId === firstRun)?.status).toBe("failed");
 }, 45_000);
 
-test("a tool call returns a workflow id whose outcome reports success", async () => {
+test("a tool whose handler runs a step answers with its command id, and the command ends in the log", async () => {
   await startBots();
   const chatId = await openChat("runner");
 
   const reply = await nextBotMessage(chatId, await send(chatId, '{"branch":"main"}'));
-  expect(reply.content).toContain('"name": "rebaseFlow"');
-  expect(reply.content).toContain('"status": "succeeded"');
+  const { commandId, status } = JSON.parse(reply.content.slice("tool: ".length)) as {
+    commandId: string;
+    status: string;
+  };
+  expect(["done", "pending"]).toContain(status);
+  await expect
+    .poll(
+      async () =>
+        (await api<{ events: Envelope[] }>(`/api/events?causationId=${commandId}`)).events.map(
+          (event) => event.type,
+        ),
+      { timeout: 15_000 },
+    )
+    .toEqual(expect.arrayContaining(["Rebased", "stelis.CommandHandled"]));
 }, 45_000);
 
 test("invalid tool input is refused with the zod issues", async () => {
@@ -330,7 +342,7 @@ test("a scripted bot gets a command handler result directly from the CLI", async
     result: { branch: "main", saved: true },
     caused: [expect.objectContaining({ type: "Rebased", origin: "handler:SaveBranch" })],
   });
-  expect(await api("/api/workflows")).toMatchObject({ workflows: {} });
+  await expect.poll(() => api("/api/commands")).toEqual({ commands: [] });
 });
 
 test("named MCP tools discover schemas and preserve bot session lineage and permissions", async () => {

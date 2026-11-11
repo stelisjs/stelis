@@ -1,12 +1,12 @@
-import { defineWorkflow, Started } from "stelisjs";
+import { defineProcessManager, Started } from "stelisjs";
 import type { API } from "@discordjs/core";
 import { discordToken, type DiscordOptions } from "../options.js";
 import { SettingsChanged } from "../events.js";
 import { ImportMessage } from "../commands.js";
 import { listenForMessages } from "../message-listener.js";
 
-export function createMessageListenerWorkflow(api: API, options: DiscordOptions) {
-  return defineWorkflow({
+export function createMessageListener(api: API, options: DiscordOptions) {
+  return defineProcessManager({
     trigger: [Started, SettingsChanged],
     concurrency: { limit: 1, onOverlap: "restart" },
     async handler(_, context) {
@@ -19,7 +19,7 @@ export function createMessageListenerWorkflow(api: API, options: DiscordOptions)
       }
       api.rest.setToken(token);
       await listenForMessages(api.rest, token, context.signal, async (message) => {
-        const outcome = await context.send(ImportMessage.create(message), { await: true });
+        const outcome = await context.sendCommand(ImportMessage.create(message), { await: true });
         if (outcome.status !== "done") {
           throw new Error(outcome.reason ?? `Discord message import ${outcome.status}.`);
         }

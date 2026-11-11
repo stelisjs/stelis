@@ -51,7 +51,7 @@ function printSummary({ port, uis, config }: RunningStelis): void {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
   const sections: readonly (readonly [string, readonly string[]])[] = [
-    ["workflows", Object.keys(config.workflows)],
+    ["process managers", Object.keys(config.processManagers)],
     ["handlers", config.handlers.map((def) => def.trigger.name)],
     ["bots", config.bots.map((bot) => bot.name)],
     ["bot templates", config.dynamicBotTemplates.map((template) => template.name)],

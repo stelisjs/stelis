@@ -16,7 +16,7 @@ export interface PendingUiEvent<Payload = unknown, Name extends string = string>
 
 export type UiEmit = (event: PendingUiEvent) => Promise<void>;
 
-export interface UiSend {
+export interface UiSendCommand {
   (command: PendingCommand, options?: { await?: false }): Promise<Envelope>;
   (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
 }
@@ -26,7 +26,7 @@ export type UiQuery = <Result>(query: PendingQuery<unknown, Result>) => Promise<
 
 export interface UiHandlerContext {
   emit: UiEmit;
-  send: UiSend;
+  sendCommand: UiSendCommand;
   query: UiQuery;
 }
 

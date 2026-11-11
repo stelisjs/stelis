@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { command, defineWorkflow, event, type StelisConfig } from "stelisjs";
+import { command, defineHandler, event, type StelisConfig } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ repo: z.string(), branch: z.string() }));
 const BranchRebased = event(
@@ -9,7 +9,7 @@ const BranchRebased = event(
 
 const RunSucceeded = event("RunSucceeded", z.object({ note: z.string() }));
 
-const rebase = defineWorkflow({
+const rebase = defineHandler({
   trigger: Rebase,
   handler: async (requested, { execute, emit }) => {
     const rebased = await execute({ command: "sleep 600", result: { sha: z.string() } });
@@ -23,5 +23,5 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { BranchRebased, RunSucceeded },
   commands: { Rebase },
-  workflows: { rebase },
+  handlers: [rebase],
 } satisfies StelisConfig;

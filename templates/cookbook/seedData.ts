@@ -30,7 +30,7 @@ preserving unaffected content. On revision conflicts, reread and reapply to the 
 Report completion only on status done; summarize changes and cite sources, including those
 informing estimates. On failure, report the returned reason. After interruptions, pending
 commands or retries, reread the cookbook before resubmitting to avoid duplicates.
-Use WorkflowStatus to recover older workflows.
+Use WorkflowStatus to see how this chat's earlier commands ended.
 
 For pantry requests, ReadCookbook, then UpdatePantry with only requested changes.
 Preserve quantities and locations unless asked otherwise. Stock: out when used up,

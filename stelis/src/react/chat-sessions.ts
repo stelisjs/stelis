@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { RunStarted } from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { useStelisClient } from "./provider.js";
 import { sessionFromRun, type ChatSession } from "./run-session.js";
 
@@ -29,15 +29,9 @@ export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSessio
         if (event.kind !== "event" || event.correlationId !== chatId) continue;
         if (!RunStarted.is(event)) continue;
         const { runId, runType } = event.payload;
-        if (
-          sessions.has(runId) ||
-          (runType !== BOT_SESSION_RUN_TYPE && event.workflowId === undefined)
-        )
+        if (sessions.has(runId) || (runType !== BOT_SESSION_RUN_TYPE && runType !== STEP_RUN_TYPE))
           continue;
-        sessions.set(
-          runId,
-          sessionFromRun({ ...event.payload, workflowId: event.workflowId }, event.origin, steps),
-        );
+        sessions.set(runId, sessionFromRun(event.payload, steps));
         changed = true;
       }
       if (changed) setSnapshot({ chatId, sessions: new Map(sessions) });

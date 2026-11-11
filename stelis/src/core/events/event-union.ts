@@ -31,7 +31,7 @@ function isEventUnion(member: Member): member is Composed {
  * The discriminated union of the members' `{ type, payload }` shapes. A member
  * may itself be an `eventUnion`, which contributes every event it was built from.
  * A command member is read from the log like an event, so a reducer can fold
- * the command next to what its handler or workflow appended.
+ * the command next to what its handler appended.
  */
 export function eventUnion<const Defs extends readonly [Member, ...Member[]]>(...defs: Defs) {
   const members = defs.map((def) =>

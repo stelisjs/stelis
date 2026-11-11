@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   killSpawned,
   runCli,
@@ -89,7 +89,7 @@ describe("integration: stelis start", () => {
     expect(await stopCli(cli)).toBe(0);
   });
 
-  test("emits Started on every boot and keeps the log open for listener cleanup", async () => {
+  test("emits Started on every boot and keeps the log open while a handler cleans up at shutdown", async () => {
     const cwd = fileURLToPath(new URL("../../../test/fixtures/startup-project", import.meta.url));
     for (let boot = 1; boot <= 2; boot++) {
       const cli = await startServer(serverEnv(), cwd);
@@ -101,8 +101,10 @@ describe("integration: stelis start", () => {
       expect(rows.map((row) => row.type)).toEqual(
         Array.from({ length: boot }, () => [
           "stelis.Started",
+          "Listen",
           "ListenerReady",
           "ListenerClosed",
+          "stelis.CommandFailed",
         ]).flat(),
       );
     }
@@ -123,8 +125,9 @@ describe("integration: stelis start", () => {
   });
 
   test("a restart reuses the schema and fails the step the last process left running", async () => {
-    const runId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
-      workflow: "rebase",
+    const runId = await seedRun(pool, STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
       command: "sleep 600",
     });
 
@@ -138,7 +141,7 @@ describe("integration: stelis start", () => {
     expect(rows.map((row) => row.type)).toEqual([
       "stelis.RunStarted",
       "stelis.RunFailed",
-      "stelis.WorkflowStepFailed",
+      "stelis.StepFailed",
     ]);
     const response = await fetch(`http://localhost:${second.port}/api/runs/${runId}`);
     expect(((await response.json()) as { run: { status: string } }).run.status).toBe("failed");

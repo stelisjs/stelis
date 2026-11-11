@@ -2,14 +2,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-pl
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import { buildEventRegistry, event } from "../../events/event.js";
+import { buildEventRegistry } from "../../events/event.js";
+import { buildCommandRegistry, command } from "../../events/command.js";
 import { EventStore } from "../../../adapters/postgres/event-store.js";
 import { EventLog } from "../../events/event-log.js";
-import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
-import { defineWorkflow } from "../workflow.js";
+import { ReactionRouter } from "../reaction-router.js";
+import { defineHandler } from "../reaction.js";
 import { createStelisServer, type StelisServer } from "../../../adapters/http/app.js";
 import { RunStarted, stelisEvents } from "../../system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import { RunBoard, type RunState } from "../run-board.js";
 import { RunService } from "../run-service.js";
 
@@ -18,12 +19,13 @@ const connectionString =
 
 const pool = new Pool({ connectionString });
 
-const Started = event("Started", z.object({}));
+const Watch = command("Watch", z.object({}));
 
-const registry = buildEventRegistry({ ...stelisEvents, Started });
+const registry = buildEventRegistry(stelisEvents);
+const commands = buildCommandRegistry({ Watch });
 
-const watched = defineWorkflow({
-  trigger: Started,
+const watched = defineHandler({
+  trigger: Watch,
   handler: (_, { signal }) =>
     new Promise<void>((resolve) => {
       signal.addEventListener("abort", () => resolve(), { once: true });
@@ -34,7 +36,7 @@ let schema: string;
 let log: EventLog;
 let runBoard: RunBoard;
 let runService: RunService;
-let workflowRouter: WorkflowRouter;
+let reactions: ReactionRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -45,33 +47,33 @@ beforeEach(async () => {
   await pool.query(`drop schema if exists "${schema}" cascade`);
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
-  log = new EventLog({ store, registry });
+  log = new EventLog({ store, registry, commands });
   runBoard = new RunBoard({ log });
   await runBoard.start();
-  workflowRouter = new WorkflowRouter({
+  reactions = new ReactionRouter({
     log,
-    workflows: { watched },
+    handlers: [watched],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
-  await workflowRouter.start();
+  await reactions.start();
   stepSchemas = new Map();
   runService = new RunService({
     log,
     runBoard,
     successSchemaOf: (runId) => stepSchemas.get(runId),
-    isWorkflowLive: (workflowId) => workflowRouter.isLive(workflowId),
+    isCommandRunning: (commandId) => reactions.isRunning(commandId),
   });
   server = createStelisServer({
     log,
     events: registry,
-    workflowRouter,
+    reactions,
     runService,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
 });
 
 afterEach(async () => {
-  await workflowRouter.stop();
+  await reactions.stop();
   runBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -104,18 +106,22 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
 }
 
 async function started(
-  options: { workflowId?: string; runType?: string; tags?: Record<string, unknown> } = {},
+  options: { commandId?: string; runType?: string; tags?: Record<string, unknown> } = {},
 ): Promise<string> {
   const runId = uuidv7();
-  const runType = options.runType ?? WORKFLOW_STEP_RUN_TYPE;
-  if (runType === WORKFLOW_STEP_RUN_TYPE) stepSchemas.set(runId, z.object({ sha: z.string() }));
+  const runType = options.runType ?? STEP_RUN_TYPE;
+  if (runType === STEP_RUN_TYPE) stepSchemas.set(runId, z.object({ sha: z.string() }));
   await log.append(
     RunStarted.create({
       runId,
       runType,
-      tags: options.tags ?? { workflow: "rebase", command: "git rebase main" },
+      tags: options.tags ?? {
+        commandId: options.commandId ?? uuidv7(),
+        handler: "Rebase",
+        command: "git rebase main",
+      },
     }),
-    { origin: "test", runId, workflowId: options.workflowId },
+    { origin: "test", runId },
   );
   await until(() => runBoard.get(runId) !== undefined, `run ${runId} to fold`);
   return runId;
@@ -131,16 +137,10 @@ async function polling(
   return { response };
 }
 
-async function liveWorkflowId(): Promise<string> {
-  await log.append(Started.create({}), { origin: "test" });
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const res = await fetch(`${base}/api/workflows`);
-    const { workflows } = (await res.json()) as { workflows: WorkflowInstance[] };
-    const running = workflows.find((w) => w.status === "running");
-    if (running) return running.workflowId;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error("no running workflow instance appeared");
+async function runningCommandId(): Promise<string> {
+  const [sent] = await log.append(Watch.create({}), { origin: "test" });
+  await until(() => reactions.isRunning(sent!.id), "the command to run");
+  return sent!.id;
 }
 
 test("the removed Ask endpoint returns 404", async () => {
@@ -225,16 +225,16 @@ describe("completion endpoints", () => {
     expect((await errorOf(res)).code).toBe("unknown_run");
   });
 
-  test("reports orphaned when the run's workflow instance is no longer live", async () => {
-    const runId = await started({ workflowId: "01900000-0000-7000-8000-000000000000" });
+  test("reports orphaned when the command that ran the step is no longer running", async () => {
+    const runId = await started({ commandId: "01900000-0000-7000-8000-000000000000" });
 
     const res = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ orphaned: true });
   });
 
-  test("reports not orphaned when the instance is still running", async () => {
-    const runId = await started({ workflowId: await liveWorkflowId() });
+  test("reports not orphaned when the command is still running", async () => {
+    const runId = await started({ commandId: await runningCommandId() });
 
     const res = await post(`/api/runs/${runId}/fail`, { data: { reason: "no upstream" } });
     expect(res.status).toBe(200);
@@ -250,7 +250,7 @@ describe("GET /api/runs", () => {
   };
 
   test("returns folded snapshots in start order", async () => {
-    const first = await started({ tags: { workflow: "rebase", command: "true" } });
+    const first = await started({ tags: { handler: "Rebase", command: "true" } });
     const second = await started();
     await post(`/api/runs/${first}/success`, { data: { sha: "abc123" } });
     await until(() => runBoard.get(first)!.status === "succeeded", "the completion to fold");
@@ -258,7 +258,7 @@ describe("GET /api/runs", () => {
     const runs = await list();
     expect(runs.map((t) => t.runId)).toEqual([first, second]);
     expect(runs[0]!.status).toBe("succeeded");
-    expect(runs[0]!.tags).toEqual({ workflow: "rebase", command: "true" });
+    expect(runs[0]!.tags).toEqual({ handler: "Rebase", command: "true" });
     expect(runs[1]!.status).toBe("running");
   });
 
@@ -266,6 +266,6 @@ describe("GET /api/runs", () => {
     const step = await started();
     await started({ runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
 
-    expect((await list(`?type=${WORKFLOW_STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([step]);
+    expect((await list(`?type=${STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([step]);
   });
 });

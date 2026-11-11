@@ -45,11 +45,11 @@ import {
 } from "./handlers/employees.ts";
 import { readStudio } from "./handlers/studio.ts";
 import {
+  endVisualiserSession,
   generateImage,
   requestVisualisation,
-  visualiserFailed,
-  visualiserSucceeded,
 } from "./handlers/visualiser.ts";
+import { visualiserSessionEnded } from "./process-managers/visualiser.ts";
 import { fileSecret } from "./secrets.ts";
 import { seedData } from "./seedData.ts";
 import { demoData } from "./demoData.ts";
@@ -102,9 +102,9 @@ export default {
     shipOrder,
     requestVisualisation,
     generateImage,
-    visualiserSucceeded,
-    visualiserFailed,
+    endVisualiserSession,
   ],
+  processManagers: { visualiserSessionEnded },
   bots: [assistant, visualiser],
   mcp: { tools: [...TOOLS, ...VISUALISER_TOOLS] },
   ui: [

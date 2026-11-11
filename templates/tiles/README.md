@@ -17,34 +17,35 @@ The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shap
 
 ## Where things live
 
-| Piece                             | File                            |
-| --------------------------------- | ------------------------------- |
-| Events                            | `events/events.ts`              |
-| Commands                          | `commands/commands.ts`          |
-| Tile types, tiles and stock       | `projections/catalogue.ts`      |
-| Clients, notes and samples        | `projections/clients.ts`        |
-| Enquiries and quotes              | `projections/sales.ts`          |
-| Orders, runs and the bisque shelf | `projections/production.ts`     |
-| Crew skills and leave             | `projections/employees.ts`      |
-| Room visualisations               | `projections/visualisations.ts` |
-| Production plan, mocked           | `ui/studio/productionMock.ts`   |
-| Plan view                         | `ui/studio/Plan.tsx`            |
-| Enquiry stages                    | `domain/stage.ts`               |
-| Prices, yield and lead times      | `domain/estimate.ts`            |
-| Bisque per tile type and needs    | `domain/stock.ts`               |
-| The colour chart                  | `domain/colourChart.ts`         |
-| Tile shapes and layouts           | `domain/shapes.ts`              |
-| Croatian names for statuses       | `domain/labels.ts`              |
-| Money and date formatting         | `utils/format.ts`               |
-| Tile drawings for both pages      | `ui/TileDrawing.tsx`            |
-| Server handlers                   | `handlers/`                     |
-| Studio assistant                  | `bots/assistant.ts`             |
-| Room visualiser                   | `bots/visualiser.ts`            |
-| Image generation                  | `handlers/visualiser.ts`        |
-| Studio page                       | `ui/studio/`                    |
-| Showroom page                     | `ui/showroom/`                  |
+| Piece                             | File                             |
+| --------------------------------- | -------------------------------- |
+| Events                            | `events/events.ts`               |
+| Commands                          | `commands/commands.ts`           |
+| Tile types, tiles and stock       | `projections/catalogue.ts`       |
+| Clients, notes and samples        | `projections/clients.ts`         |
+| Enquiries and quotes              | `projections/sales.ts`           |
+| Orders, runs and the bisque shelf | `projections/production.ts`      |
+| Crew skills and leave             | `projections/employees.ts`       |
+| Room visualisations               | `projections/visualisations.ts`  |
+| Production plan, mocked           | `ui/studio/productionMock.ts`    |
+| Plan view                         | `ui/studio/Plan.tsx`             |
+| Enquiry stages                    | `domain/stage.ts`                |
+| Prices, yield and lead times      | `domain/estimate.ts`             |
+| Bisque per tile type and needs    | `domain/stock.ts`                |
+| The colour chart                  | `domain/colourChart.ts`          |
+| Tile shapes and layouts           | `domain/shapes.ts`               |
+| Croatian names for statuses       | `domain/labels.ts`               |
+| Money and date formatting         | `utils/format.ts`                |
+| Tile drawings for both pages      | `ui/TileDrawing.tsx`             |
+| Server handlers                   | `handlers/`                      |
+| Studio assistant                  | `bots/assistant.ts`              |
+| Room visualiser                   | `bots/visualiser.ts`             |
+| Image generation                  | `handlers/visualiser.ts`         |
+| Visualiser sessions that end      | `process-managers/visualiser.ts` |
+| Studio page                       | `ui/studio/`                     |
+| Showroom page                     | `ui/showroom/`                   |
 
-Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors, the studio calendar's filters, the studio's Plan settings (the orders' priority, the steps each one goes through and how many days each takes, and the day it may start), the studio's Postavke (the colour the plan and calendar derive their order colours from) and, in the showroom, the order submission that moves the client to their page afterwards. The order form's room visualising, the photo, the chat with the bot and the pictures that come back, lives in `ui/showroom/useVisualiser.ts`. The enquiry's id is made in the browser when the client opens the order form and kept in local storage until they send it, so the pictures they ask for before sending already belong to it. The browser uploads the photo first, then sends one `RequestVisualisation`, whose handler records a `VisualisationRequested` event, carrying that id and the client's id, kept in the `plocica_client` cookie, and only then hands the message and photo to the bot; `VisualisationRendered` or `VisualisationFailed` closes it. The order form shows every picture of its enquiry from those events, and the time a pending one has taken since it was asked for, so both survive a reload. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the six projection reducers. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
+Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors, the studio calendar's filters, the studio's Plan settings (the orders' priority, the steps each one goes through and how many days each takes, and the day it may start), the studio's Postavke (the colour the plan and calendar derive their order colours from) and, in the showroom, the order submission that moves the client to their page afterwards. The order form's room visualising, the photo, the chat with the bot and the pictures that come back, lives in `ui/showroom/useVisualiser.ts`. The enquiry's id is made in the browser when the client opens the order form and kept in local storage until they send it, so the pictures they ask for before sending already belong to it. The browser uploads the photo first, then sends one `RequestVisualisation`, whose handler records a `VisualisationRequested` event, carrying that id and the client's id, kept in the `plocica_client` cookie, and only then hands the message and photo to the bot; `VisualisationRendered` or `VisualisationFailed` closes it. When the bot's session ends before `GenerateImage` starts, the `visualiserSessionEnded` process manager sends `EndVisualiserSession`, whose handler records `VisualisationFailed`. The order form shows every picture of its enquiry from those events, and the time a pending one has taken since it was asked for, so both survive a reload. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the six projection reducers. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
 
 The Plan view works on the mocked plan in `ui/studio/productionMock.ts`. Each order goes through its steps in turn, forming, cutting, drying, bisque firing, glazing or painting, glaze firing and shipping. Hand work goes to the first qualified person free at the station, skipping weekends and that person's godišnji, so leave stretches the step and everything after it waits. Godišnji is recorded in the log: Novo, Godišnji in the Kalendar opens a dialog that lists every order with the ship date and the days of delay the chosen span would cost it, and Spremi sends `OdobriGodisnji`, whose handler refuses a span that ends before it starts or overlaps that person's other leave and records `GodisnjiOdobren`; `OtkaziGodisnji` records `GodisnjiOtkazan`. Who does what is recorded the same way: the Postavke, Zaposlenici grid sends `DodijeliVjestinu` and `OduzmiVjestinu`, whose handlers record `VjestinaDodijeljena` and `VjestinaOduzeta` and refuse a skill the person already has or lacks. The `zaposlenici` projection folds skills and leave, and the Kalendar, the Gantt chart, the Plan table and the plan itself all read it. Orders take the stations in priority order. A step's days default from the order's size and tile. The owner can change them, drop or add a step, move the start, drag a row to another priority (or press the arrow keys on its grip), and the Gantt chart below the table shows the resulting days per station or per person. The Kalendar reads the same settings.
 

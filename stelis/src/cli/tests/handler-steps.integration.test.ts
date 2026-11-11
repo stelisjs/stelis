@@ -15,15 +15,13 @@ import {
 } from "../../../test/helpers/cli.js";
 import type { CommandReceipt } from "../../core/events/command.js";
 import type { Envelope } from "../../core/events/event.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import type { RunState } from "../../core/runs/run-board.js";
-import type { WorkflowInstance } from "../../core/runs/workflow-router.js";
+import type { CommandInstance } from "../../core/runs/reaction-router.js";
 
-const { name: testDb, url: testUrl } = testDatabase("workflow_cli_test");
+const { name: testDb, url: testUrl } = testDatabase("handler_steps_cli_test");
 
-const projectDir = fileURLToPath(
-  new URL("../../../test/fixtures/workflow-project", import.meta.url),
-);
+const projectDir = fileURLToPath(new URL("../../../test/fixtures/step-project", import.meta.url));
 
 let pool!: Pool;
 let binDir!: string;
@@ -32,7 +30,7 @@ let server: StartedCli | undefined;
 beforeAll(async () => {
   await withAdmin(`create database ${testDb}`);
   pool = new Pool({ connectionString: testUrl });
-  binDir = await mkdtemp(join(tmpdir(), "stelis-workflow-bin-"));
+  binDir = await mkdtemp(join(tmpdir(), "stelis-steps-bin-"));
   const shim = join(binDir, "stelis");
   await writeFile(shim, `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`);
   await chmod(shim, 0o755);
@@ -53,7 +51,7 @@ afterEach(async () => {
   killSpawned();
 });
 
-async function startWorkflows(): Promise<StartedCli> {
+async function startProject(): Promise<StartedCli> {
   server = await startServer(
     {
       DATABASE_URL: testUrl,
@@ -65,9 +63,15 @@ async function startWorkflows(): Promise<StartedCli> {
   return server;
 }
 
-async function workflows(): Promise<WorkflowInstance[]> {
-  const response = await fetch(`http://localhost:${server!.port}/api/workflows`);
-  return ((await response.json()) as { workflows: WorkflowInstance[] }).workflows;
+async function inFlight(): Promise<CommandInstance[]> {
+  const response = await fetch(`http://localhost:${server!.port}/api/commands`);
+  return ((await response.json()) as { commands: CommandInstance[] }).commands;
+}
+
+async function commandEnd(command: Envelope): Promise<Envelope | undefined> {
+  return (await loggedEvents()).find(
+    (e) => e.type.startsWith("stelis.Command") && e.causationId === command.id,
+  );
 }
 
 async function send(type: string, payload: Record<string, unknown>): Promise<Envelope> {
@@ -95,24 +99,20 @@ async function loggedEvents(query = ""): Promise<Envelope[]> {
   return ((await response.json()) as { events: Envelope[] }).events;
 }
 
-test("a trigger runs the workflow's steps to done, result flowing between them", async () => {
-  await startWorkflows();
-  await send("AssignIssue", { url: "https://issues/7" });
+test("a command runs its handler's steps to done, result flowing between them", async () => {
+  await startProject();
+  const assigned = await send("AssignIssue", { url: "https://issues/7" });
 
   await expect
-    .poll(async () => (await workflows()).find((w) => w.name === "issueFlow")?.status, {
-      timeout: 30_000,
-    })
-    .toBe("done");
+    .poll(async () => (await commandEnd(assigned))?.type, { timeout: 30_000 })
+    .toBe("stelis.CommandHandled");
+  expect(await inFlight()).toEqual([]);
 
-  const instance = (await workflows()).find((w) => w.name === "issueFlow")!;
-  expect(instance.stepsCompleted).toBe(3);
-  expect(instance.orphanedOutcomes).toEqual([]);
-
-  const steps = (await runs()).filter((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
+  const steps = (await runs()).filter((t) => t.runType === STEP_RUN_TYPE);
   expect(steps).toHaveLength(3);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
-  expect(steps.every((t) => t.workflowId === instance.workflowId)).toBe(true);
+  expect(steps.every((t) => t.tags["commandId"] === assigned.id)).toBe(true);
+  expect(steps.every((t) => t.tags["handler"] === "AssignIssue")).toBe(true);
 
   const planStep = steps.find(
     (t) =>
@@ -135,22 +135,25 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
     const own = events.filter((e) => e.runId === step.runId).map((e) => e.type);
     expect(
       own.filter((type) => type !== "stelis.RunCompletionRejected" && type !== "stelis.StepExited"),
-    ).toEqual(["stelis.RunStarted", "stelis.RunSucceeded", "stelis.WorkflowStepSucceeded"]);
+    ).toEqual(["stelis.RunStarted", "stelis.RunSucceeded", "stelis.StepSucceeded"]);
     expect(own.filter((type) => type === "stelis.StepExited")).toHaveLength(1);
   }
 }, 60_000);
 
-test("a restart abandons the in-flight instance and closes its step", async () => {
-  await startWorkflows();
+test("shutdown cancels the running command and a restart closes its step", async () => {
+  await startProject();
   const requested = await send("SlowRequested", {});
 
   await expect
     .poll(
-      async () =>
-        (await workflows()).find((w) => w.name === "slowFlow")?.currentStepRunId !== undefined,
+      async () => (await inFlight()).find((c) => c.commandId === requested.id)?.runIds.length ?? 0,
       { timeout: 30_000 },
     )
-    .toBe(true);
+    .toBe(1);
+  expect((await inFlight()).find((c) => c.commandId === requested.id)).toMatchObject({
+    command: "SlowRequested",
+    status: "running",
+  });
 
   const eventsAndCommands = await loggedEvents("?kinds=event&kinds=command");
   const at = eventsAndCommands.findIndex((e) => e.id === requested.id);
@@ -163,11 +166,13 @@ test("a restart abandons the in-flight instance and closes its step", async () =
   expect((await loggedEvents()).some((e) => e.id === requested.id)).toBe(false);
 
   await stopCli(server!);
-  await startWorkflows();
+  await startProject();
 
-  const abandoned = (await workflows()).find((w) => w.name === "slowFlow");
-  expect(abandoned?.status).toBe("abandoned");
-
-  const step = (await runs()).find((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
+  expect(await inFlight()).toEqual([]);
+  expect(await commandEnd(requested)).toMatchObject({
+    type: "stelis.CommandFailed",
+    payload: { commandId: requested.id, cancelled: true },
+  });
+  const step = (await runs()).find((t) => t.runType === STEP_RUN_TYPE);
   expect(step?.status).toBe("failed");
 }, 60_000);

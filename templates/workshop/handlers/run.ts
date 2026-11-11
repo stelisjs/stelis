@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { StepTags, WorkflowContext } from "stelisjs";
+import type { HandlerContext, StepTags } from "stelisjs";
 import { EndTurn } from "../commands/commands.ts";
 import type { Issue } from "../events/projection.ts";
 import { workshop } from "../project.config.ts";
@@ -33,7 +33,7 @@ export interface AgentEnd {
 }
 
 export async function runAgent(
-  ctx: WorkflowContext,
+  ctx: HandlerContext,
   issue: Issue,
   { flags, tags, prompt, resume }: AgentRun,
 ): Promise<AgentEnd> {

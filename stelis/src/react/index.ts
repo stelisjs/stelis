@@ -37,7 +37,7 @@ export { foldRun, isTerminal } from "../core/runs/run-fold.js";
 export type { RunMap, RunState, RunStatus, WarningHook } from "../core/runs/run-fold.js";
 export { plainText } from "../shared/plain-text.js";
 export type { RunView } from "../core/runs/run-view.js";
-export { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+export { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 export * from "../core/system/stelis-events.js";
 
 export type { Attachment, BotAttachment } from "../core/bots/attachment.js";

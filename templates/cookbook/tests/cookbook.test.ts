@@ -1,11 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import { testGetState, testLog } from "stelisjs/testing";
 import {
+  CommandFailed,
+  CommandHandled,
+  CommandRejected,
   RunStarted,
-  WorkflowFailed,
-  WorkflowSucceeded,
-  WORKFLOW_STEP_RUN_TYPE,
-  type WorkflowContext,
+  STEP_RUN_TYPE,
+  type HandlerContext,
 } from "stelisjs";
 import type { Envelope } from "stelisjs/events";
 import {
@@ -44,7 +45,7 @@ function kitchen() {
   const worker = vi
     .fn()
     .mockRejectedValue(new Error("Cookbook commands must not launch another agent."));
-  const context: WorkflowContext = {
+  const context: HandlerContext = {
     getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {
@@ -52,13 +53,12 @@ function kitchen() {
       events.push(event);
       return event;
     },
-    send: async () => {
+    sendCommand: async () => {
       throw new Error("Unexpected command");
     },
     execute: worker,
     runs: { succeed: vi.fn(), fail: vi.fn() },
     signal: new AbortController().signal,
-    workflowId: "test",
   };
   const seedRecipe = () => events.push(log(RecipeSaved.create({ recipeId, recipe, revision: 1 })));
   return { events, log, context, worker, seedRecipe };
@@ -167,34 +167,34 @@ describe("recipe command handlers", () => {
 });
 
 describe("recipe status", () => {
-  test("recovers worker IDs and failure reasons for this chat without assuming unfinished work is live", async () => {
+  test("recovers this chat's commands, their step runs and failure reasons without assuming pending ones are live", async () => {
     const { log, events, context } = kitchen();
+    const added = log(AddRecipe.create({ recipe }), { correlationId: "chat-1" });
+    const edited = log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe }), {
+      correlationId: "chat-1",
+    });
+    const elsewhere = log(AddRecipe.create({ recipe }), { correlationId: "chat-2" });
     events.push(
+      added,
       log(
         RunStarted.create({
-          runId: "worker-1",
-          runType: WORKFLOW_STEP_RUN_TYPE,
-          tags: { workflow: "addRecipe" },
-        }),
-        { workflowId: "wf-1", correlationId: "chat-1" },
-      ),
-      log(
-        WorkflowFailed.create({
-          workflowId: "wf-1",
-          name: "addRecipe",
-          reason: "Missing Claude CLI",
+          runId: "step-1",
+          runType: STEP_RUN_TYPE,
+          tags: { commandId: added.id, handler: "AddRecipe" },
         }),
         { correlationId: "chat-1" },
       ),
       log(
-        RunStarted.create({
-          runId: "worker-2",
-          runType: WORKFLOW_STEP_RUN_TYPE,
-          tags: { workflow: "editRecipe" },
+        CommandFailed.create({
+          commandId: added.id,
+          command: "AddRecipe",
+          reason: "Missing Claude CLI",
         }),
-        { workflowId: "wf-2", correlationId: "chat-1" },
+        { correlationId: "chat-1" },
       ),
-      log(WorkflowSucceeded.create({ workflowId: "other", name: "addRecipe" }), {
+      edited,
+      elsewhere,
+      log(CommandHandled.create({ commandId: elsewhere.id, command: "AddRecipe" }), {
         correlationId: "chat-2",
       }),
     );
@@ -202,15 +202,15 @@ describe("recipe status", () => {
       log(WorkflowStatus.create({}), { correlationId: "chat-1" }),
       context,
     );
-    expect(status!.workflows).toEqual([
+    expect(status!.commands).toEqual([
       {
-        workflowId: "wf-1",
-        name: "addRecipe",
-        runId: "worker-1",
+        commandId: added.id,
+        command: "AddRecipe",
+        runId: "step-1",
         status: "failed",
         reason: "Missing Claude CLI",
       },
-      { workflowId: "wf-2", name: "editRecipe", runId: "worker-2", status: "unfinished" },
+      { commandId: edited.id, command: "EditRecipe", status: "pending" },
     ]);
   });
 });
@@ -412,11 +412,13 @@ describe("ingredient catalog and pantry scans", () => {
   });
   test("includes pantry scan failures in the assistant's status", async () => {
     const { log, events, context } = kitchen();
+    const scan = log(ScanRecipe.create({ recipeId }), { correlationId: "c" });
     events.push(
+      scan,
       log(
-        WorkflowFailed.create({
-          workflowId: "scan",
-          name: "scanRecipe",
+        CommandRejected.create({
+          commandId: scan.id,
+          command: "ScanRecipe",
           reason: "Recipe not found",
         }),
         { correlationId: "c" },
@@ -426,8 +428,8 @@ describe("ingredient catalog and pantry scans", () => {
       log(WorkflowStatus.create({}), { correlationId: "c" }),
       context,
     );
-    expect(status!.workflows).toEqual([
-      { workflowId: "scan", name: "scanRecipe", status: "failed", reason: "Recipe not found" },
+    expect(status!.commands).toEqual([
+      { commandId: scan.id, command: "ScanRecipe", status: "rejected", reason: "Recipe not found" },
     ]);
   });
 });

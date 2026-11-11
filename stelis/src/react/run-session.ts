@@ -1,12 +1,11 @@
 import type { RunState } from "../core/runs/run-fold.js";
-import { workflowNameFromOrigin } from "../core/runs/workflow.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 
 export interface ChatSession {
   runId: string;
-  workflow?: string;
+  handler?: string;
   bot?: string;
-  workflowId?: string;
+  commandId?: string;
   step?: number;
   command?: string;
   cwd?: string;
@@ -14,27 +13,28 @@ export interface ChatSession {
 }
 
 export function sessionFromRun(
-  run: Pick<RunState, "runId" | "runType" | "tags" | "workflowId">,
-  origin: string,
+  run: Pick<RunState, "runId" | "runType" | "tags">,
   steps: Map<string, number>,
 ): ChatSession {
-  const { runId, runType, tags, workflowId } = run;
+  const { runId, runType, tags } = run;
+  const commandId =
+    runType === STEP_RUN_TYPE && typeof tags.commandId === "string" ? tags.commandId : undefined;
   let step: number | undefined;
-  if (runType === WORKFLOW_STEP_RUN_TYPE && workflowId !== undefined) {
-    step = (steps.get(workflowId) ?? 0) + 1;
-    steps.set(workflowId, step);
+  if (commandId !== undefined) {
+    step = (steps.get(commandId) ?? 0) + 1;
+    steps.set(commandId, step);
   }
   return {
     runId,
-    workflowId,
+    commandId,
     step,
     bot: runType === BOT_SESSION_RUN_TYPE && typeof tags.bot === "string" ? tags.bot : undefined,
-    workflow:
-      workflowId === undefined
+    handler:
+      commandId === undefined
         ? undefined
-        : typeof tags.workflow === "string"
-          ? tags.workflow
-          : (workflowNameFromOrigin(origin) ?? runType),
+        : typeof tags.handler === "string"
+          ? tags.handler
+          : runType,
     command: typeof tags.command === "string" ? tags.command : undefined,
     cwd: typeof tags.cwd === "string" ? tags.cwd : undefined,
     reopenable: typeof tags.reopenTerminal === "string" || typeof tags.reopen === "string",

@@ -29,9 +29,9 @@ function question(prompt: string | undefined): string {
 export async function messageBot(
   bot: string,
   content: string,
-  send: HandlerContext["send"],
+  sendCommand: HandlerContext["sendCommand"],
 ): Promise<{ chatId: string; messageId: string }> {
-  const outcome = await send(SendChatMessage.create({ bot, content }), { await: true });
+  const outcome = await sendCommand(SendChatMessage.create({ bot, content }), { await: true });
   const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
   if (outcome.status !== "done" || !chatId || !messageId)
     throw new Error(outcome.reason ?? `The ${bot} bot did not take the message.`);
@@ -42,11 +42,11 @@ export async function askAbout(
   review: Review,
   { chunkId, ranges }: { chunkId: string; ranges: Range[] },
   prompt: string,
-  { send, emit }: Pick<HandlerContext, "send" | "emit">,
+  { sendCommand, emit }: Pick<HandlerContext, "sendCommand" | "emit">,
 ): Promise<{ requestId: string }> {
   const requestId = randomUUID();
   const content = JSON.stringify({ chunkId, requestId, repo: review.dir, prompt, ranges });
-  const { chatId, messageId } = await messageBot(BOT, content, send);
+  const { chatId, messageId } = await messageBot(BOT, content, sendCommand);
   await emit(
     AgentAsked.create({
       reviewId: review.reviewId,

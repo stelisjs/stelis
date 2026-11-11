@@ -163,8 +163,7 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
       controller.signal,
     );
     if (res.closed) return;
-    const accepted =
-      "workflowId" in started || ("status" in started && started.status === "pending");
-    res.status(accepted ? 202 : 200).json(started);
+    const pending = "status" in started && started.status === "pending";
+    res.status(pending ? 202 : 200).json(started);
   });
 }

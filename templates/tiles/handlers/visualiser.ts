@@ -2,21 +2,19 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { defineHandler, type HandlerContext, type HandlerSpec } from "stelisjs";
+import { defineHandler, type GetState, type HandlerSpec } from "stelisjs";
 import {
   BOT_SESSION_RUN_TYPE,
   ChatMessageReceived,
   ChatOpened,
   ChatToolStarted,
   projection,
-  RunFailed,
   RunStarted,
-  RunSucceeded,
   SendBotReply,
   SendChatMessage,
   type Attachment,
 } from "stelisjs/events";
-import { GenerateImage, RequestVisualisation } from "../commands/commands.ts";
+import { EndVisualiserSession, GenerateImage, RequestVisualisation } from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../domain/colourChart.ts";
 import {
   VisualisationFailed,
@@ -93,7 +91,7 @@ const failed = ({ visualisationId, enquiryId, clientId }: Asked, reason: string)
 
 export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
-  handler: async ({ payload }, { getState, emit, send }) => {
+  handler: async ({ payload }, { getState, emit, sendCommand }) => {
     const { message, photo, ...asked } = payload;
     if (!(await getState(visualiserChats)).has(asked.chatId))
       throw new Error("This chat is not with the visualiser.");
@@ -105,7 +103,7 @@ export const requestVisualisation = defineHandler({
       throw new Error("Send a photo of the room, not another kind of file.");
     const visualisation = { visualisationId: randomUUID(), ...asked };
     await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
-    const delivered = await send(
+    const delivered = await sendCommand(
       SendChatMessage.create({
         bot: VISUALISER,
         chatId: asked.chatId,
@@ -122,19 +120,20 @@ export const requestVisualisation = defineHandler({
   },
 });
 
-const sessionEnded = async (
-  { payload }: { payload: { runId: string } },
-  { getState, emit }: HandlerContext,
-) => {
+export const abandonedBy = async (getState: GetState, runId: string) => {
   const ended = [...(await getState(attempts)).pending].find(
-    ([, attempt]) => attempt.runs.includes(payload.runId) && !attempt.generating,
+    ([, attempt]) => attempt.runs.includes(runId) && !attempt.generating,
   );
-  const visualisation = ended && (await getState(visualisations))[ended[0]];
-  if (visualisation) await emit(failed(visualisation, VISUALISATION_FAILED));
+  return ended && (await getState(visualisations))[ended[0]];
 };
 
-export const visualiserSucceeded = defineHandler({ trigger: RunSucceeded, handler: sessionEnded });
-export const visualiserFailed = defineHandler({ trigger: RunFailed, handler: sessionEnded });
+export const endVisualiserSession = defineHandler({
+  trigger: EndVisualiserSession,
+  handler: async ({ payload }, { getState, emit }) => {
+    const visualisation = await abandonedBy(getState, payload.runId);
+    if (visualisation) await emit(failed(visualisation, VISUALISATION_FAILED));
+  },
+});
 
 class Refusal extends Error {}
 
@@ -189,7 +188,7 @@ const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${gla
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
-  { getState, attachments, log, send, emit, signal },
+  { getState, attachments, log, sendCommand, emit, signal },
 ) => {
   const upload = (await getState(uploads)).get(`${chatId}/${payload.photoId}`);
   if (runId === undefined || !upload) throw new Error("That photo was not sent in this chat.");
@@ -249,7 +248,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     signal,
   );
   try {
-    await send(
+    await sendCommand(
       SendBotReply.create({
         chatId,
         runId,
@@ -289,7 +288,7 @@ export const generateImage = defineHandler({
       const visualisation = pendingIn(await context.getState(visualisations), chatId);
       if (visualisation) await context.emit(failed(visualisation, reason));
       if (runId !== undefined && !context.signal.aborted)
-        await context.send(
+        await context.sendCommand(
           SendBotReply.create({
             chatId,
             runId,

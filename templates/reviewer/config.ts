@@ -1,7 +1,7 @@
 import type { StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
-import { loadDiff } from "./workflows/load-diff.ts";
+import { loadDiff } from "./handlers/load-diff.ts";
 import {
   checkPullRequest,
   listRefs,
@@ -28,8 +28,8 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   commands,
-  workflows: { loadDiff },
   handlers: [
+    loadDiff,
     openReview(reviewsDir),
     listRefs,
     readReviewPatch,
