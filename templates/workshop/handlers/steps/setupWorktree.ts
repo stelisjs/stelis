@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
-import { WorktreeCreated } from "../../events/events.ts";
+import { WorktreeCreated, WorktreeSetUp } from "../../events/events.ts";
 import { issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
@@ -39,14 +39,16 @@ export default defineHandler({
       }),
     );
 
-    if (!workshop.setup) return { outcome: "skipped" };
+    if (workshop.setup) {
+      const { exitCode, output } = await ctx.execute({
+        cwd: worktree,
+        tags: { issueNum, stepId },
+        command: workshop.setup,
+      });
+      if (exitCode !== 0) return { outcome: "failed", output: output.trim() };
+    }
 
-    const { exitCode, output } = await ctx.execute({
-      cwd: worktree,
-      tags: { issueNum, stepId },
-      command: workshop.setup,
-    });
-
-    return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
+    await ctx.emit(WorktreeSetUp.create({ issueNum, stepId }));
+    return { outcome: workshop.setup ? "done" : "skipped" };
   },
 });

@@ -23,6 +23,7 @@ import resumeSession from "./handlers/steps/resumeSession.ts";
 import runProjectCommand from "./handlers/steps/runProjectCommand.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import startSession from "./handlers/steps/startSession.ts";
+import { startNextStep } from "./process-managers/steps.ts";
 import { watchTrunk } from "./process-managers/trunk.ts";
 import { workshop } from "./project.config.ts";
 
@@ -54,7 +55,7 @@ export default {
     continueRebase,
     checkTrunk,
   ],
-  processManagers: { watchTrunk },
+  processManagers: { startNextStep, watchTrunk },
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: TOOLS },
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],

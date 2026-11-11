@@ -1,9 +1,21 @@
-import { defineHandler } from "stelisjs";
+import { defineHandler, type HandlerContext } from "stelisjs";
 import { RunProjectCommand } from "../../commands/commands.ts";
+import { IssueFormatted, LintFailed, LintSucceeded } from "../../events/events.ts";
 import { issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { workshop } from "../../project.config.ts";
 import { checkIfIssueIsReady, worktreeOf } from "../../workshop.ts";
+
+async function runIn(
+  ctx: HandlerContext,
+  cwd: string,
+  tags: { issueNum: number; stepId: string },
+  command: string | undefined,
+): Promise<StepResult> {
+  if (!command) return { outcome: "skipped" };
+  const { exitCode, output } = await ctx.execute({ cwd, tags, command });
+  return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
+}
 
 export default defineHandler({
   trigger: RunProjectCommand,
@@ -18,15 +30,16 @@ export default defineHandler({
     checkIfIssueIsReady(issue);
     const cwd = worktreeOf(issue);
 
-    const command = workshop[name];
-    if (!command) return { outcome: "skipped" };
+    const result = await runIn(ctx, cwd, { issueNum, stepId }, workshop[name]);
 
-    const { exitCode, output } = await ctx.execute({
-      cwd,
-      tags: { issueNum, stepId },
-      command,
-    });
-
-    return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
+    const passed = result.outcome !== "failed";
+    if (name === "format" && passed) await ctx.emit(IssueFormatted.create({ issueNum, stepId }));
+    if (name === "lint")
+      await ctx.emit(
+        passed
+          ? LintSucceeded.create({ issueNum, stepId })
+          : LintFailed.create({ issueNum, stepId, output: result.output ?? "" }),
+      );
+    return result;
   },
 });

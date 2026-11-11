@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { ResumeSession } from "../../commands/commands.ts";
+import { IssueImplemented } from "../../events/events.ts";
 import { issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import {
@@ -41,9 +42,10 @@ export default defineHandler({
       resume: sessionId,
     });
     if (outcome === "stopped") return;
+    if (outcome === "failed") return { outcome, output: "Claude exited before its turn ended." };
 
-    return outcome === "done"
-      ? { outcome }
-      : { outcome, output: "Claude exited before its turn ended." };
+    if (issue.steps.find((step) => step.stepId === stepId)?.step === "implement")
+      await ctx.emit(IssueImplemented.create({ issueNum, stepId }));
+    return { outcome };
   },
 });
