@@ -1,5 +1,6 @@
 import { expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
+import { buildCommandRegistry, command } from "../command.js";
 import { buildEventRegistry, event, uiEvent } from "../event.js";
 import { EventLog } from "../event-log.js";
 import { eventUnion } from "../event-union.js";
@@ -80,4 +81,26 @@ test("a projection over a union with UI events reads only the log's types", () =
     reduce: (count) => count + 1,
   });
   expect(parsed.types).toEqual([Added]);
+});
+
+test("a projection over a union with a command folds the command beside the events", async () => {
+  const Add = command("Add", z.object({ item: z.string() }));
+  const log = new EventLog({
+    store: new MemoryStore(),
+    registry: buildEventRegistry({ Added, Noted }),
+    commands: buildCommandRegistry({ Add }),
+  });
+  await log.append(Add.create({ item: "a" }), { origin: "test" });
+  await log.append(Added.create({ item: "a" }), { origin: "test" });
+  await log.append(Noted.create({ text: "skipped" }), { origin: "test" });
+  const asked = projection(eventUnion(Add, Added), {
+    initial: () => [] as string[],
+    reduce: (list, e, envelope) => [...list, `${envelope.kind}:${e.type}`],
+  });
+
+  expect(asked.types).toEqual([Add, Added]);
+  expect(await createLogGetState(log)(asked)).toEqual(["command:Add", "event:Added"]);
+  const entries = [];
+  for await (const entry of log.read({ kinds: ["event", "command"] })) entries.push(entry);
+  expect(await testGetState(entries)(asked)).toEqual(["command:Add", "event:Added"]);
 });

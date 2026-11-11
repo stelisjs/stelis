@@ -546,9 +546,23 @@ export class WorkflowRouter {
       lineage: this.#lineage(workflowOrigin(def.name), trigger, instance.workflowId),
       after: Promise.resolve(),
       call: (resolved) => def.handler(resolved, ctx),
-      succeeded: () => {
+      result: (returned) => {
+        if (def.result === undefined || returned === undefined) return undefined;
+        const parsed = def.result.safeParse(returned);
+        if (!parsed.success) {
+          throw new Error(
+            `Workflow "${def.name}" returned no valid result: ${z.prettifyError(parsed.error)}`,
+          );
+        }
+        return parsed.data;
+      },
+      succeeded: (result) => {
         this.#finish(instance);
-        return WorkflowSucceeded.create({ workflowId: instance.workflowId, name: def.name });
+        return WorkflowSucceeded.create({
+          workflowId: instance.workflowId,
+          name: def.name,
+          ...(result ? { result } : {}),
+        });
       },
       failed: (why) => {
         this.#fail(instance, why);

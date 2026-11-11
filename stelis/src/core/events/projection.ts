@@ -1,4 +1,4 @@
-import type { EntryDef } from "./command.js";
+import { isCommandDef, type EntryDef } from "./command.js";
 import type { EventUnion } from "./event-union.js";
 import { type Envelope, type EventKind, isEventDef } from "./event.js";
 
@@ -78,7 +78,7 @@ export function projection(
   if (isEventUnion(source)) {
     const reduceEvent = reduce as UnionProjectionSpec<unknown, unknown>["reduce"];
     return {
-      types: source.events.filter(isEventDef),
+      types: source.events.filter((def) => isEventDef(def) || isCommandDef(def)),
       initial,
       reduce: (state, event) => reduceEvent(state, source.parse(event), event),
       getters,
@@ -116,7 +116,11 @@ export type StateRead = <State>(
 
 export function getStateFrom(read: StateRead): GetState {
   return async <State, Getters>(source: Projection<State, Getters>, options?: GetStateOptions) => {
-    const state = await read(source.reduce, source.initial(), { types: source.types, ...options });
+    const state = await read(source.reduce, source.initial(), {
+      types: source.types,
+      kinds: kindsOf(source.types),
+      ...options,
+    });
     return bindGetters(source, state);
   };
 }
@@ -129,6 +133,10 @@ function bindGetters<State, Getters>(
   if (getters.length === 0) return state as State & Bound<Getters>;
   const bound = Object.fromEntries(getters.map(([name, getter]) => [name, getter(state)]));
   return { ...state, ...bound } as State & Bound<Getters>;
+}
+
+export function kindsOf(types: readonly (EntryDef | string)[]): EventKind[] {
+  return types.some(isCommandDef) ? ["event", "command"] : ["event"];
 }
 
 export function typeNames(types: ReadOptions["types"]): string[] | undefined {

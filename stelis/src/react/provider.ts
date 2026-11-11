@@ -21,7 +21,8 @@ export interface StelisProviderProps {
 
 /**
  * Carries the server connection every hook uses. One `EventSource` per
- * provider, shared by every store mounted under it.
+ * provider, shared by every store mounted under it, streaming commands as well
+ * as events so a store can fold the commands in its union.
  */
 export function StelisProvider(props: StelisProviderProps) {
   const { url = defaultUrl(), app } = props;
@@ -34,7 +35,7 @@ export function StelisProvider(props: StelisProviderProps) {
 }
 
 function connect(url: string, app: string | undefined) {
-  return new StelisClient({ url, app });
+  return new StelisClient({ url, app, kinds: ["event", "command"] });
 }
 
 export function useStelisClient(): StelisClient {

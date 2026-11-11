@@ -25,6 +25,7 @@ import {
   WorkflowCancelled,
   WorkflowSucceeded,
 } from "../../system/stelis-events.js";
+import { commandEnd } from "../../system/command-end.js";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import { RunBoard } from "../run-board.js";
 import { RunService } from "../run-service.js";
@@ -1417,6 +1418,62 @@ describe("WorkflowRouter", () => {
       expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow" });
       expect(ended.workflowId).toBe(instance.workflowId);
       expect(ended.origin).toBe("workflow:issueFlow");
+    });
+
+    test("a finished instance records the result it returned on WorkflowSucceeded", async () => {
+      const flow = defineWorkflow({
+        trigger: IssueAssigned,
+        result: z.object({ outcome: z.enum(["done", "skipped"]) }),
+        handler: async () => ({ outcome: "skipped" as const }),
+      });
+      await startRouter({ issueFlow: flow });
+      const instance = await triggerIssue();
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
+        "the outcome",
+      );
+
+      const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
+      expect(ended.payload).toEqual({
+        workflowId: instance.workflowId,
+        name: "issueFlow",
+        result: { outcome: "skipped" },
+      });
+      expect(commandEnd(ended)?.end).toEqual({ status: "done", result: { outcome: "skipped" } });
+    });
+
+    test("an instance that returns nothing records no result", async () => {
+      const flow = defineWorkflow({
+        trigger: IssueAssigned,
+        result: z.object({ outcome: z.enum(["done"]) }),
+        handler: async () => {},
+      });
+      await startRouter({ issueFlow: flow });
+      const instance = await triggerIssue();
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
+        "the outcome",
+      );
+
+      const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
+      expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow" });
+    });
+
+    test("a result that does not parse fails the instance", async () => {
+      const flow = defineWorkflow({
+        trigger: IssueAssigned,
+        result: z.object({ outcome: z.enum(["done"]) }),
+        handler: async () => ({ outcome: "nope" }) as never,
+      });
+      await startRouter({ issueFlow: flow });
+      await triggerIssue();
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)),
+        "the outcome",
+      );
+
+      const ended = (await loggedEvents()).find((e) => WorkflowFailed.is(e))!;
+      expect(ended.payload).toMatchObject({ reason: expect.stringMatching(/no valid result/) });
     });
 
     test("a failed instance records WorkflowFailed with the reason", async () => {

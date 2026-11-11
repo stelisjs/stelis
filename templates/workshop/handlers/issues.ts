@@ -16,7 +16,6 @@ import {
 import {
   IssueCreated,
   IssueDeleted,
-  IssueStepEnded,
   IssueWritten,
   MergeStarted,
   PreviewStarted,
@@ -66,20 +65,12 @@ export const writeIssue = defineHandler({
 
 export const abortRebase = defineHandler({
   trigger: AbortRebase,
-  handler: async ({ payload }, { getState, emit }) => {
-    const { issueNum, stepId } = payload;
+  handler: async ({ payload }, { getState }) => {
     const { findIssue } = await getState(issues);
-    const worktree = worktreeOf(findIssue(issueNum));
+    const worktree = worktreeOf(findIssue(payload.issueNum));
     if (!(await rebaseInProgress(worktree))) throw new Error("No rebase is in progress.");
     await git(worktree, ["rebase", "--abort"]);
-    await emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome: "failed",
-        output: "The rebase was aborted.",
-      }),
-    );
+    return { outcome: "failed" as const, output: "The rebase was aborted." };
   },
 });
 

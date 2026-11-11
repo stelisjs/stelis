@@ -34,7 +34,10 @@ export function workflowTriggers(def: { trigger: WorkflowTriggers }): readonly W
 }
 
 export function validateWorkflow(
-  def: Pick<WorkflowDef, "trigger"> & { concurrency?: WorkflowConcurrency<never> },
+  def: Pick<WorkflowDef, "trigger"> & {
+    concurrency?: WorkflowConcurrency<never>;
+    result?: z.ZodType;
+  },
   name?: string,
 ): void {
   const label = name === undefined ? "Workflow" : `Workflow "${name}"`;
@@ -64,6 +67,11 @@ export function validateWorkflow(
   const key = def.concurrency?.key;
   if (key !== undefined && typeof key !== "function")
     throw new TypeError(`${label} concurrency.key must be a function.`);
+  if (
+    def.result !== undefined &&
+    !(typeof def.result?.safeParse === "function" && "shape" in def.result)
+  )
+    throw new TypeError(`${label} result must be a zod object schema.`);
 }
 
 export interface Lineage {
@@ -185,32 +193,39 @@ export interface WorkflowContext extends HandlerContext {
   workflowId: string;
 }
 
-export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
+export interface WorkflowSpec<Trigger extends WorkflowTriggers, Result = void> {
   trigger: Trigger;
   /** Declined triggers spawn nothing and append nothing. */
   where?: (event: Envelope<TriggerPayload<Trigger>>) => boolean;
   concurrency?: WorkflowConcurrency<Envelope<TriggerPayload<Trigger>>>;
-  handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: WorkflowContext) => Promise<void>;
+  /** What the handler returns, recorded on its `stelis.WorkflowSucceeded`; a return that does not parse fails the workflow, and returning nothing records none. */
+  result?: z.ZodType<unknown, Result>;
+  handler: (
+    event: Envelope<TriggerPayload<Trigger>>,
+    ctx: WorkflowContext,
+  ) => Promise<Result | void>;
 }
 
 export interface WorkflowDef {
   readonly trigger: WorkflowTriggers;
   readonly where?: (event: Envelope) => boolean;
   readonly concurrency?: WorkflowConcurrency;
-  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
+  readonly result?: z.ZodObject;
+  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<unknown>;
 }
 
 /**
  * Instances are memory-only: a restart abandons whatever was awaiting, and a
  * human re-triggers.
  */
-export function defineWorkflow<Trigger extends WorkflowTriggers>(
-  spec: WorkflowSpec<Trigger>,
+export function defineWorkflow<Trigger extends WorkflowTriggers, Result = void>(
+  spec: WorkflowSpec<Trigger, Result>,
 ): WorkflowDef {
   validateWorkflow(spec);
   return {
     trigger: spec.trigger,
     ...(spec.where ? { where: spec.where as WorkflowDef["where"] } : {}),
+    ...(spec.result ? { result: spec.result as z.ZodObject } : {}),
     concurrency: {
       limit: spec.concurrency?.limit ?? 1,
       onOverlap: spec.concurrency?.onOverlap ?? "queue",

@@ -22,6 +22,7 @@ import { EventLog } from "../core/events/event-log.js";
 import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
 import {
+  kindsOf,
   typeNames,
   type GetState,
   type GetStateOptions,
@@ -359,9 +360,11 @@ export async function testApp(
     state(projection) {
       const seed = seeds.get(projection as Projection<unknown>);
       const types = typeNames(projection.types);
+      const kinds = kindsOf(projection.types);
       return entries
         .filter(
-          (entry) => entry.kind === "event" && (types === undefined || types.includes(entry.type)),
+          (entry) =>
+            kinds.includes(entry.kind) && (types === undefined || types.includes(entry.type)),
         )
         .filter((entry) => seed === undefined || entry.position > seed.from)
         .reduce(

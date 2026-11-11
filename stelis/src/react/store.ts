@@ -328,7 +328,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
             for (const event of snapshot.events.slice(folded)) {
               const ending = commandEnd(event);
               if (ending !== undefined) ends.push(ending);
-              if (event.kind !== "event" || !known.has(event.type)) continue;
+              if (!known.has(event.type)) continue;
               const parsed = events.safeParse(event);
               if (parsed.success) next = spec.reduce(next, parsed.data, event);
             }

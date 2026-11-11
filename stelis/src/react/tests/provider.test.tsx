@@ -116,7 +116,9 @@ test("a page served by the UI host connects to the server it was served against"
         <Listener />
       </StelisProvider>,
     );
-    expect(MockEventSource.last.url).toBe("http://served.test/api/events/stream");
+    expect(MockEventSource.last.url).toBe(
+      "http://served.test/api/events/stream?kinds=event&kinds=command",
+    );
   } finally {
     delete host[SERVED_UI];
   }

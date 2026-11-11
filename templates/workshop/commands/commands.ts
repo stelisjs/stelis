@@ -12,6 +12,7 @@ import {
   Repository,
   SidebarOptions,
   StepId,
+  StepResult,
 } from "../events/schema.ts";
 
 export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
@@ -77,7 +78,11 @@ export const ContinueRebase = command(
   }),
 );
 
-export const AbortRebase = command("AbortRebase", z.object({ issueNum: IssueNum, stepId: StepId }));
+export const AbortRebase = command(
+  "AbortRebase",
+  z.object({ issueNum: IssueNum, stepId: StepId }),
+  { result: StepResult },
+);
 
 export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string()) }));
 

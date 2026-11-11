@@ -1,7 +1,8 @@
 import { z } from "zod";
+import type { CommandDef } from "./command.js";
 import type { EventDef, UiEventDef } from "./event.js";
 
-type UnionDef = EventDef | UiEventDef;
+type UnionDef = EventDef | UiEventDef | CommandDef;
 
 type Composed = z.core.$ZodTypeDiscriminable<"type"> & EventUnion;
 
@@ -29,6 +30,8 @@ function isEventUnion(member: Member): member is Composed {
 /**
  * The discriminated union of the members' `{ type, payload }` shapes. A member
  * may itself be an `eventUnion`, which contributes every event it was built from.
+ * A command member is read from the log like an event, so a reducer can fold
+ * the command next to what its handler or workflow appended.
  */
 export function eventUnion<const Defs extends readonly [Member, ...Member[]]>(...defs: Defs) {
   const members = defs.map((def) =>

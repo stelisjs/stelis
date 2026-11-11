@@ -77,6 +77,13 @@ export type CheckedStep = z.infer<typeof CheckedStep>;
 
 export const StepId = z.string().min(1);
 
+export const StepResult = z.object({
+  outcome: z.enum(["done", "failed", "skipped"]),
+  output: z.string().optional(),
+  sha: z.string().optional(),
+});
+export type StepResult = z.infer<typeof StepResult>;
+
 export const Page = z.enum([
   "issue",
   "setup",

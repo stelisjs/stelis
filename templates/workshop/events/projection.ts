@@ -1,16 +1,34 @@
 import {
+  CommandFailed,
+  CommandHandled,
+  CommandRejected,
   eventUnion,
   projection,
   RunFailed,
   RunStarted,
   RunSucceeded,
+  WorkflowCancelled,
+  WorkflowFailed,
+  WorkflowSucceeded,
   type Envelope,
 } from "stelisjs/events";
 import { z } from "zod";
 import {
+  AbortRebase,
+  CommitIssue,
+  ContinueRebase,
+  ImplementIssue,
+  RebaseIssue,
+  ResumeSession,
+  RunProjectCommand,
+  SetupWorktree,
+  StartSession,
+} from "../commands/commands.ts";
+import {
   IssueNum,
   SessionStep,
   StepId,
+  StepResult,
   type ClaudeOptions,
   type MergeCheck,
   type StepName,
@@ -24,9 +42,6 @@ import {
   IssueWritten,
   MergeFailed,
   MergeStarted,
-  IssueStepEnded,
-  IssueStepResumed,
-  IssueStepStarted,
   PreviewStarted,
   TrunkMoved,
 } from "./events.ts";
@@ -35,9 +50,21 @@ export const IssueEvent = eventUnion(
   IssueCreated,
   IssueWritten,
   WorktreeCreated,
-  IssueStepStarted,
-  IssueStepResumed,
-  IssueStepEnded,
+  SetupWorktree,
+  RunProjectCommand,
+  ImplementIssue,
+  StartSession,
+  CommitIssue,
+  RebaseIssue,
+  ResumeSession,
+  ContinueRebase,
+  AbortRebase,
+  CommandHandled,
+  CommandFailed,
+  CommandRejected,
+  WorkflowSucceeded,
+  WorkflowFailed,
+  WorkflowCancelled,
   IssueRebased,
   PreviewStarted,
   TrunkMoved,
@@ -134,13 +161,21 @@ export interface Issue {
   merge?: Merge;
 }
 
+interface StepCommand {
+  issueNum: number;
+  stepId: string;
+  draft?: IssueStep;
+  resuming?: boolean;
+}
+
 export interface Issues {
   issues: Record<number, Issue>;
   last: number;
   trunk?: string;
+  commands: Record<string, StepCommand>;
 }
 
-export const initial = (): Issues => ({ issues: {}, last: 0 });
+export const initial = (): Issues => ({ issues: {}, last: 0, commands: {} });
 
 function update(state: Issues, issueNum: number, change: (issue: Issue) => Issue): Issues {
   const issue = state.issues[issueNum];
@@ -252,6 +287,71 @@ function exited(issue: Issue, runId: string, exit: Exit): Issue {
   };
 }
 
+function starts(
+  state: Issues,
+  envelope: Envelope,
+  issueNum: number,
+  step: StepName,
+  details: { prompt?: string; claude?: ClaudeOptions } = {},
+): Issues {
+  if (!state.issues[issueNum]) return state;
+  const stepId = envelope.id;
+  const draft: IssueStep = {
+    stepId,
+    step,
+    status: "running",
+    startedAt: envelope.timestamp.toISOString(),
+    ...details,
+  };
+  return { ...state, commands: { ...state.commands, [stepId]: { issueNum, stepId, draft } } };
+}
+
+function acts(state: Issues, commandId: string, command: StepCommand): Issues {
+  return { ...state, commands: { ...state.commands, [commandId]: command } };
+}
+
+function activated(state: Issues, commandId: string | undefined): Issues {
+  const command = commandId === undefined ? undefined : state.commands[commandId];
+  if (command === undefined || commandId === undefined) return state;
+  const { issueNum, stepId, draft, resuming } = command;
+  const settled = acts(state, commandId, { issueNum, stepId });
+  if (draft)
+    return update(settled, issueNum, (issue) => ({
+      ...resetAfter(issue, phaseOf(draft.step)),
+      steps: [...resetAfter(issue, phaseOf(draft.step)).steps, draft],
+      agent: isSession(draft.step) ? stepId : issue.agent,
+    }));
+  if (resuming)
+    return update(
+      updateStep(settled, command, (step) => ({ ...step, status: "running", output: undefined })),
+      issueNum,
+      (issue) => ({ ...resetAfter(issue, "agent"), agent: stepId }),
+    );
+  return state;
+}
+
+function ended(
+  state: Issues,
+  commandId: string | undefined,
+  end: { rejected: true } | { result?: unknown } | { reason: string },
+): Issues {
+  const command = commandId === undefined ? undefined : state.commands[commandId];
+  if (command === undefined || commandId === undefined) return state;
+  const { [commandId]: _, ...commands } = state.commands;
+  if ("rejected" in end || ("reason" in end && command.draft)) return { ...state, commands };
+  const next = { ...activated(state, commandId), commands };
+  if ("reason" in end)
+    return updateStep(next, command, (step) => ({
+      ...step,
+      status: "failed",
+      output: end.reason,
+    }));
+  const result = StepResult.safeParse(end.result);
+  if (!result.success) return next;
+  const { outcome, output, sha } = result.data;
+  return updateStep(next, command, (step) => ({ ...step, status: outcome, output, sha }));
+}
+
 function started(state: Issues, runId: string, raw: Record<string, unknown>): Issues {
   const parsed = RunTags.safeParse(raw);
   if (!parsed.success) return state;
@@ -262,6 +362,7 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
       status: "running",
       runId,
       exit: undefined,
+      output: undefined,
       sessionId: tags.sessionId ?? step.sessionId,
       onto: tags.onto ?? step.onto,
     }));
@@ -278,7 +379,19 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   }
 }
 
+const FAILURES = new Set<string>([
+  WorkflowFailed.name,
+  WorkflowCancelled.name,
+  CommandFailed.name,
+  CommandRejected.name,
+]);
+
 export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
+  const next = FAILURES.has(event.type) ? state : activated(state, envelope.causationId);
+  return reduceEntry(next, event, envelope);
+}
+
+function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
   switch (event.type) {
     case "IssueCreated": {
       const issue: Issue = {
@@ -303,40 +416,51 @@ export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelop
       const { issueNum, ...started } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "open" }));
     }
-    case "IssueStepStarted": {
-      const { issueNum, ...started } = event.payload;
-      const step: IssueStep = {
-        ...started,
-        startedAt: envelope.timestamp.toISOString(),
-        status: "running",
-      };
-      return update(state, issueNum, (issue) => ({
-        ...issue,
-        steps: [...resetAfter(issue, phaseOf(step.step)).steps, step],
-        agent: isSession(step.step) ? step.stepId : issue.agent,
-      }));
+    case "SetupWorktree":
+      return starts(state, envelope, event.payload.issueNum, "setup");
+    case "RunProjectCommand":
+      return starts(state, envelope, event.payload.issueNum, event.payload.command);
+    case "ImplementIssue": {
+      const { issueNum, claude } = event.payload;
+      return starts(state, envelope, issueNum, "implement", {
+        claude: claude ?? state.issues[issueNum]?.claude ?? {},
+      });
     }
-    case "IssueStepResumed": {
+    case "StartSession": {
+      const { issueNum, prompt, claude } = event.payload;
+      return starts(state, envelope, issueNum, "empty", {
+        prompt,
+        claude: claude ?? state.issues[issueNum]?.claude ?? {},
+      });
+    }
+    case "CommitIssue":
+      return starts(state, envelope, event.payload.issueNum, "commit");
+    case "RebaseIssue": {
+      const { issueNum } = event.payload;
+      return starts(state, envelope, issueNum, "rebase", {
+        claude: state.issues[issueNum]?.claude ?? {},
+      });
+    }
+    case "ResumeSession":
+    case "ContinueRebase": {
       const { issueNum, stepId } = event.payload;
-      return update(
-        updateStep(state, event.payload, (step) => ({
-          ...step,
-          status: "running",
-          output: undefined,
-        })),
-        issueNum,
-        (issue) => ({ ...resetAfter(issue, "agent"), agent: stepId }),
-      );
+      return acts(state, envelope.id, { issueNum, stepId, resuming: true });
     }
-    case "IssueStepEnded": {
-      const { outcome, output, sha } = event.payload;
-      return updateStep(state, event.payload, (step) => ({
-        ...step,
-        status: outcome,
-        output,
-        sha,
-      }));
+    case "AbortRebase": {
+      const { issueNum, stepId } = event.payload;
+      return acts(state, envelope.id, { issueNum, stepId });
     }
+    case "stelis.CommandHandled":
+      return ended(state, event.payload.commandId, { result: event.payload.result });
+    case "stelis.CommandFailed":
+      return ended(state, event.payload.commandId, { reason: event.payload.reason });
+    case "stelis.CommandRejected":
+      return ended(state, event.payload.commandId, { rejected: true });
+    case "stelis.WorkflowSucceeded":
+      return ended(state, envelope.causationId, { result: event.payload.result });
+    case "stelis.WorkflowFailed":
+    case "stelis.WorkflowCancelled":
+      return ended(state, envelope.causationId, { reason: event.payload.reason });
     case "IssueRebased": {
       const { issueNum, base } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, base }));

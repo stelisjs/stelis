@@ -16,7 +16,7 @@ react/store.ts                       finds no UI handler for the command
   → adapters/postgres/event-store.ts INSERT … (the adapter)
 ```
 
-The reply is a receipt: the appended command and whether a handler or workflow takes it. The store keeps the command's id and reads how the command ends from the event stream it already follows. `core/runs/workflow-router.ts` records that end: `stelis.CommandHandled` or `stelis.CommandFailed` for a handler, `stelis.WorkflowSucceeded`, `WorkflowFailed` or `WorkflowCancelled` for a workflow, and `stelis.CommandRejected` for either when it throws before it appends. `core/system/command-end.ts` reads an entry as the end of the command it names.
+The reply is a receipt: the appended command and whether a handler or workflow takes it. The store keeps the command's id and reads how the command ends from the event stream it already follows. `core/runs/workflow-router.ts` records that end: `stelis.CommandHandled` or `stelis.CommandFailed` for a handler, `stelis.WorkflowSucceeded`, `WorkflowFailed` or `WorkflowCancelled` for a workflow, and `stelis.CommandRejected` for either when it throws before it appends. `stelis.CommandHandled` and `stelis.WorkflowSucceeded` carry what the handler or workflow returned. `core/system/command-end.ts` reads an entry as the end of the command it names.
 
 A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event.
 

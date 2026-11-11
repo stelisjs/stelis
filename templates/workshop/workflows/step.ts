@@ -1,13 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineWorkflow, sh } from "stelisjs";
-import {
-  WorktreeCreated,
-  IssueRebased,
-  IssueStepEnded,
-  IssueStepResumed,
-  IssueStepStarted,
-} from "../events/events.ts";
+import { IssueRebased, WorktreeCreated } from "../events/events.ts";
 import {
   CommitIssue,
   ContinueRebase,
@@ -19,6 +13,7 @@ import {
   StartSession,
 } from "../commands/commands.ts";
 import { issues } from "../events/projection.ts";
+import { StepResult } from "../events/schema.ts";
 import {
   addWorktree,
   git,
@@ -49,9 +44,9 @@ export const setupWorktree = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     if (issue.status !== "new") throw new Error("The issue is already being implemented.");
@@ -75,12 +70,7 @@ export const setupWorktree = defineWorkflow({
       }),
     );
 
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: "setup" }));
-
-    if (!workshop.setup) {
-      await ctx.emit(IssueStepEnded.create({ issueNum, stepId, outcome: "skipped" }));
-      return;
-    }
+    if (!workshop.setup) return { outcome: "skipped" };
 
     const { exitCode, output } = await ctx.execute({
       cwd: worktree,
@@ -88,14 +78,7 @@ export const setupWorktree = defineWorkflow({
       command: workshop.setup,
     });
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome: exitCode === 0 ? "done" : "failed",
-        output: exitCode === 0 ? undefined : output.trim(),
-      }),
-    );
+    return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
   },
 });
 
@@ -105,21 +88,16 @@ export const runProjectCommand = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, command: name } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const cwd = worktreeOf(issue);
 
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: name }));
-
     const command = workshop[name];
-    if (!command) {
-      await ctx.emit(IssueStepEnded.create({ issueNum, stepId, outcome: "skipped" }));
-      return;
-    }
+    if (!command) return { outcome: "skipped" };
 
     const { exitCode, output } = await ctx.execute({
       cwd,
@@ -127,14 +105,7 @@ export const runProjectCommand = defineWorkflow({
       command,
     });
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome: exitCode === 0 ? "done" : "failed",
-        output: exitCode === 0 ? undefined : output.trim(),
-      }),
-    );
+    return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
   },
 });
 
@@ -144,16 +115,14 @@ export const implementIssue = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
     const claude = payload.claude ?? issue.claude ?? {};
-
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: "implement", claude }));
 
     const { outcome } = await runAgent(ctx, issue, {
       flags: agentFlags(claude),
@@ -162,14 +131,9 @@ export const implementIssue = defineWorkflow({
     });
     if (outcome === "stopped") return;
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome,
-        output: outcome === "failed" ? "Claude exited before its turn ended." : undefined,
-      }),
-    );
+    return outcome === "done"
+      ? { outcome }
+      : { outcome, output: "Claude exited before its turn ended." };
   },
 });
 
@@ -179,16 +143,14 @@ export const startSession = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, prompt } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
     const claude = payload.claude ?? issue.claude ?? {};
-
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: "empty", prompt, claude }));
 
     const { outcome } = await runAgent(ctx, issue, {
       flags: agentFlags(claude),
@@ -197,14 +159,9 @@ export const startSession = defineWorkflow({
     });
     if (outcome === "stopped") return;
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome,
-        output: outcome === "failed" ? "Claude exited before its turn ended." : undefined,
-      }),
-    );
+    return outcome === "done"
+      ? { outcome }
+      : { outcome, output: "Claude exited before its turn ended." };
   },
 });
 
@@ -214,20 +171,15 @@ export const commitIssue = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const worktree = worktreeOf(issue);
 
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: "commit" }));
-
-    if (await isClean(worktree)) {
-      await ctx.emit(IssueStepEnded.create({ issueNum, stepId, outcome: "skipped" }));
-      return;
-    }
+    if (await isClean(worktree)) return { outcome: "skipped" };
 
     await git(worktree, ["add", "-A"]);
     const { outcome, message } = await runAgent(ctx, issue, {
@@ -237,38 +189,16 @@ export const commitIssue = defineWorkflow({
     });
     if (outcome === "stopped") return;
 
-    if (outcome === "failed") {
-      await ctx.emit(
-        IssueStepEnded.create({
-          issueNum,
-          stepId,
-          outcome: "failed",
-          output: "Claude exited before committing.",
-        }),
-      );
-      return;
-    }
+    if (outcome === "failed")
+      return { outcome: "failed", output: "Claude exited before committing." };
 
-    if (!(await isClean(worktree))) {
-      await ctx.emit(
-        IssueStepEnded.create({
-          issueNum,
-          stepId,
-          outcome: "failed",
-          output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
-        }),
-      );
-      return;
-    }
+    if (!(await isClean(worktree)))
+      return {
+        outcome: "failed",
+        output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
+      };
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome: "done",
-        sha: await revParse(worktree, "HEAD"),
-      }),
-    );
+    return { outcome: "done", sha: await revParse(worktree, "HEAD") };
   },
 });
 
@@ -278,17 +208,15 @@ export const rebaseIssue = defineWorkflow({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
-    const stepId = ctx.workflowId;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const worktree = worktreeOf(issue);
     const claude = issue.claude ?? {};
     const trunk = workshop.mainBranch;
-
-    await ctx.emit(IssueStepStarted.create({ issueNum, stepId, step: "rebase", claude }));
 
     const { exitCode } = await ctx.execute({
       cwd: worktree,
@@ -298,17 +226,7 @@ export const rebaseIssue = defineWorkflow({
 
     const onto = exitCode === 0 ? undefined : await rebaseOnto(worktree);
     if (exitCode !== 0) {
-      if (!onto) {
-        await ctx.emit(
-          IssueStepEnded.create({
-            issueNum,
-            stepId,
-            outcome: "failed",
-            output: "The rebase failed.",
-          }),
-        );
-        return;
-      }
+      if (!onto) return { outcome: "failed", output: "The rebase failed." };
       const { outcome } = await runAgent(ctx, issue, {
         flags: agentFlags(claude),
         tags: ({ runId }) => ({ issueNum, stepId, sessionId: runId, onto }),
@@ -321,20 +239,14 @@ export const rebaseIssue = defineWorkflow({
     const target = await rebaseTarget(worktree, trunk);
     const base = onto ?? (await revParse(worktree, target));
     const sha = await revParse(worktree, "HEAD");
-    if (!(await isAncestor(worktree, base, sha))) {
-      await ctx.emit(
-        IssueStepEnded.create({
-          issueNum,
-          stepId,
-          outcome: "failed",
-          output: `The rebase was aborted; the branch is not on ${target}.`,
-        }),
-      );
-      return;
-    }
+    if (!(await isAncestor(worktree, base, sha)))
+      return {
+        outcome: "failed",
+        output: `The rebase was aborted; the branch is not on ${target}.`,
+      };
 
     await ctx.emit(IssueRebased.create({ issueNum, onto: target, base, sha }));
-    await ctx.emit(IssueStepEnded.create({ issueNum, stepId, outcome: "done" }));
+    return { outcome: "done" };
   },
 });
 
@@ -344,7 +256,8 @@ export const resumeSession = defineWorkflow({
     limit: 1,
     key: (command) => command.id,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stepId, sessionId, failure } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
@@ -359,8 +272,6 @@ export const resumeSession = defineWorkflow({
       prompt = failurePrompt(failure.step, failure.output, log);
     }
 
-    await ctx.emit(IssueStepResumed.create({ issueNum, stepId, prompt }));
-
     const { outcome } = await runAgent(ctx, issue, {
       flags: agentFlags(payload.claude ?? {}),
       tags: { issueNum, stepId, sessionId },
@@ -369,14 +280,9 @@ export const resumeSession = defineWorkflow({
     });
     if (outcome === "stopped") return;
 
-    await ctx.emit(
-      IssueStepEnded.create({
-        issueNum,
-        stepId,
-        outcome,
-        output: outcome === "failed" ? "Claude exited before its turn ended." : undefined,
-      }),
-    );
+    return outcome === "done"
+      ? { outcome }
+      : { outcome, output: "Claude exited before its turn ended." };
   },
 });
 
@@ -386,15 +292,14 @@ export const continueRebase = defineWorkflow({
     limit: 1,
     key: (command) => command.id,
   },
-  handler: async ({ payload }, ctx) => {
+  result: StepResult,
+  handler: async ({ payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stepId, sessionId, onto } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const worktree = worktreeOf(issue);
     if (!(await rebaseInProgress(worktree))) throw new Error("No rebase is in progress.");
-
-    await ctx.emit(IssueStepResumed.create({ issueNum, stepId }));
 
     const { outcome } = await runAgent(ctx, issue, {
       flags: agentFlags(payload.claude ?? {}),
@@ -406,19 +311,13 @@ export const continueRebase = defineWorkflow({
     if (await rebaseInProgress(worktree)) return;
     const target = await rebaseTarget(worktree, workshop.mainBranch);
     const sha = await revParse(worktree, "HEAD");
-    if (!(await isAncestor(worktree, onto, sha))) {
-      await ctx.emit(
-        IssueStepEnded.create({
-          issueNum,
-          stepId,
-          outcome: "failed",
-          output: `The rebase was aborted; the branch is not on ${target}.`,
-        }),
-      );
-      return;
-    }
+    if (!(await isAncestor(worktree, onto, sha)))
+      return {
+        outcome: "failed",
+        output: `The rebase was aborted; the branch is not on ${target}.`,
+      };
 
     await ctx.emit(IssueRebased.create({ issueNum, onto: target, base: onto, sha }));
-    await ctx.emit(IssueStepEnded.create({ issueNum, stepId, outcome: "done" }));
+    return { outcome: "done" };
   },
 });

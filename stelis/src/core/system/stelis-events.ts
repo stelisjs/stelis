@@ -242,7 +242,7 @@ export const BotSettingsUpdated = systemEvent(
 
 export const WorkflowSucceeded = systemEvent(
   "stelis.WorkflowSucceeded",
-  z.object({ workflowId: z.string(), name: z.string() }),
+  z.object({ workflowId: z.string(), name: z.string(), result: inputObject.optional() }),
 );
 
 export const WorkflowFailed = systemEvent(

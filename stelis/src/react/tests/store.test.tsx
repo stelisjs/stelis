@@ -191,6 +191,36 @@ test("folds the server's events of the union's types through the reducer", async
   expect(text("notes")).toBe("a,b");
 });
 
+test("folds a command of the union's types as the log records it, and streams commands", async () => {
+  const kinds: string[] = [];
+  const asked = createStore({
+    commands: { AddNote },
+    handlers: [],
+    events: eventUnion(AddNote, NoteAdded),
+    initial: [] as string[],
+    reduce: (list, e, envelope) => [...list, `${envelope?.kind}:${e.type}`],
+  });
+  function Asked() {
+    kinds.push(asked.useStore().join(","));
+    return null;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <asked.StoreProvider>
+        <Asked />
+      </asked.StoreProvider>
+    </StelisProvider>,
+  );
+  MockEventSource.last.deliver(
+    { ...envelope(1, "AddNote", { text: "a" }), kind: "command" },
+    envelope(2, "NoteAdded", { noteId: "n-1", text: "a" }),
+  );
+  await settle();
+
+  expect(kinds.at(-1)).toBe("command:AddNote,event:NoteAdded");
+  expect(MockEventSource.last.url).toContain("kinds=event&kinds=command");
+});
+
 test("a server event reaches the reducer with its envelope, a UI event without one", async () => {
   const envelopes: (string | undefined)[] = [];
   const logged = createStore({

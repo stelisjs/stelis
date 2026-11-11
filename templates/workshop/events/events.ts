@@ -9,7 +9,6 @@ import {
   Repository,
   SidebarOptions,
   StepId,
-  StepName,
 } from "./schema.ts";
 
 export const IssueCreated = event(
@@ -38,37 +37,6 @@ export const WorktreeCreated = event(
     worktree: z.string(),
     base: z.string(),
     claude: ClaudeOptions,
-  }),
-);
-
-export const IssueStepStarted = event(
-  "IssueStepStarted",
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    step: StepName,
-    prompt: z.string().optional(),
-    claude: ClaudeOptions.optional(),
-  }),
-);
-
-export const IssueStepResumed = event(
-  "IssueStepResumed",
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    prompt: z.string().optional(),
-  }),
-);
-
-export const IssueStepEnded = event(
-  "IssueStepEnded",
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    outcome: z.enum(["done", "failed", "skipped"]),
-    output: z.string().optional(),
-    sha: z.string().optional(),
   }),
 );
 

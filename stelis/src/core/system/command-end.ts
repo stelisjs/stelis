@@ -24,7 +24,10 @@ export function commandEnd(entry: Envelope): { commandId: string; end: CommandEn
   }
   const commandId = entry.causationId;
   if (commandId === undefined) return undefined;
-  if (WorkflowSucceeded.is(entry)) return { commandId, end: { status: "done" } };
+  if (WorkflowSucceeded.is(entry)) {
+    const { result } = entry.payload;
+    return { commandId, end: { status: "done", ...(result ? { result } : {}) } };
+  }
   if (WorkflowFailed.is(entry)) {
     return { commandId, end: { status: "failed", reason: entry.payload.reason } };
   }
