@@ -31,6 +31,7 @@ export const claude = (url: string, runId: string, ...args: string[]) =>
         { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/commands/${EndTurn.name}` }] },
       ],
     },
+    sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   })} ${args}`;
 
 export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): string[] => [
