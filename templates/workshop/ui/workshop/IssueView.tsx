@@ -781,7 +781,7 @@ function mergeMessage(issue: Issue, into: string, mergeCheck: MergeCheck | undef
 function unmergeable(issue: Issue, mergeCheck: MergeCheck | undefined): string | undefined {
   if (issue.status === "merged" || issue.merge?.running) return undefined;
   if (needsRebase(issue, mergeCheck)) return "Rebase the branch first.";
-  if (!committed(issue)) return "Commit the work first.";
+  if (mergeCheck?.head === issue.base) return "Commit the work first.";
   return undefined;
 }
 
