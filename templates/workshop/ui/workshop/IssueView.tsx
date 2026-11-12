@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { LoaderIcon, PlusIcon, XIcon } from "lucide-react";
+import { LoaderIcon, PlayIcon, PlusIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -35,7 +35,7 @@ import type {
   Model,
   Page,
   PermissionMode,
-  ProjectCommand,
+  RunnableStep,
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -55,7 +55,7 @@ import { DOT, type Shade } from "./Graph.tsx";
 import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { exitMessage, statusLabel, vscodeUrl } from "./view.ts";
+import { statusLabel, vscodeUrl } from "./view.ts";
 
 type Section = Exclude<Page, "issue"> | "sessions";
 
@@ -65,6 +65,7 @@ const SECTIONS: readonly Section[] = [
   "format",
   "lint",
   "test",
+  "preview",
   "review",
   "commit",
   "rebase",
@@ -78,13 +79,14 @@ const LABELS: Record<Page | "sessions", string> = {
   format: "Format",
   lint: "Lint",
   test: "Tests",
+  preview: "Preview",
   review: "Review",
   commit: "Commit",
   rebase: "Rebase",
   merge: "Merge",
 };
 
-type StepPage = ProjectCommand | "commit";
+type StepPage = RunnableStep;
 
 const STEP_PAGES: readonly Page[] = ["setup", "format", "lint", "test", "commit"];
 
@@ -224,14 +226,6 @@ function Prompt({ issue }: { issue: Issue }) {
     },
     [issueNum],
   );
-  if (issue.status !== "new")
-    return issue.prompt.trim() ? (
-      <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
-        {issue.prompt}
-      </pre>
-    ) : (
-      <p className="text-muted-foreground">No description.</p>
-    );
   const written = parseIssueMarkdown(markdown);
   const ready = isWritten(written);
   const submit = (event: FormEvent) => {
@@ -304,53 +298,166 @@ function Prompt({ issue }: { issue: Issue }) {
   );
 }
 
-function IssueTitle({ issue }: { issue: Issue }) {
+function Shell({
+  label,
+  controls,
+  runId,
+  footer,
+  children,
+}: {
+  label: string;
+  controls?: ReactNode;
+  runId?: string;
+  footer?: ReactNode;
+  children?: ReactNode;
+}) {
+  const command = useStore((state) => (runId ? state.runs[runId]?.command : undefined));
   return (
-    <h2
-      className={cn("mt-0 mb-3 text-base font-semibold", !issue.title && "text-muted-foreground")}
-    >
-      {issue.title || "Issue"}
-    </h2>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={label}>
+      <div className="flex min-h-8 items-center gap-2 pr-6 empty:hidden">
+        {controls}
+        {command && (
+          <code
+            className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+            title={command}
+          >
+            {command}
+          </code>
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
+      <div className="flex justify-end gap-2 empty:hidden">{footer}</div>
+    </section>
   );
 }
 
-function Card({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border bg-card px-4 py-3">{children}</div>;
+function IssuePage({ issue }: { issue: Issue }) {
+  return (
+    <Shell label={LABELS.issue}>
+      {issue.status === "new" ? (
+        <Prompt key={issue.issueNum} issue={issue} />
+      ) : (
+        <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
+          {issueMarkdown(issue).trimEnd()}
+        </pre>
+      )}
+    </Shell>
+  );
 }
 
-function Terminal({ runId }: { runId: string }) {
-  const run = useStore((state) => state.runs[runId]);
-  if (!run) return <p className="text-muted-foreground">Starting…</p>;
+function Terminal({
+  runId,
+  start,
+  starting = false,
+  blocked,
+  label = "Start",
+}: {
+  runId: string | undefined;
+  start?: () => void;
+  starting?: boolean;
+  blocked?: string;
+  label?: string;
+}) {
+  const run = useStore((state) => (runId ? state.runs[runId] : undefined));
   return (
-    <div className="h-[calc(100vh-180px)] min-h-80 overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.terminal]:h-full">
-      <SessionTerminal runId={runId} running={run === "running"} />
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.xterm]:h-full [&>.terminal]:min-h-0 [&>.terminal]:flex-1">
+      {runId && run ? (
+        <SessionTerminal runId={runId} running={run.running} />
+      ) : (
+        <div className="flex flex-1 items-center justify-center">
+          {start && (
+            <button
+              type="button"
+              className="rounded-full p-4 text-white/50 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50"
+              aria-label={label}
+              title={blocked ?? label}
+              disabled={starting || Boolean(blocked)}
+              onClick={start}
+            >
+              {starting ? (
+                <LoaderIcon className="size-16 animate-spin" />
+              ) : (
+                <PlayIcon className="size-16" />
+              )}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 function Output({ output }: { output: string }) {
   return (
-    <pre className="m-0 mt-3 max-h-60 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+    <pre className="m-0 max-h-40 shrink-0 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
       {output}
     </pre>
   );
 }
 
-function Actions({ children }: { children: ReactNode }) {
-  return <div className="mt-3 flex gap-2 empty:hidden">{children}</div>;
-}
-
 function Action({
   busy,
   disabled,
+  icon,
   children,
   ...props
-}: ComponentProps<typeof Button> & { busy: boolean }) {
+}: ComponentProps<typeof Button> & { busy: boolean; icon?: ReactNode }) {
   return (
     <Button disabled={disabled || busy} {...props}>
-      {busy && <LoaderIcon className="animate-spin" />}
+      {busy ? <LoaderIcon className="animate-spin" /> : icon}
       {children}
     </Button>
+  );
+}
+
+function Controls({
+  runId,
+  start,
+  restart,
+  starting,
+  restarting = false,
+  blocked,
+  prominent = true,
+}: {
+  runId: string | undefined;
+  start?: () => void;
+  restart?: () => void;
+  starting: boolean;
+  restarting?: boolean;
+  blocked?: string;
+  prominent?: boolean;
+}) {
+  const { StopRuns } = useCommands();
+  if (runId)
+    return (
+      <>
+        <Action
+          variant="outline"
+          icon={<SquareIcon />}
+          busy={StopRuns.isInFlight}
+          onClick={() => StopRuns({ runIds: [runId] })}
+        >
+          Stop
+        </Action>
+        {restart && (
+          <Action variant="outline" icon={<RotateCwIcon />} busy={restarting} onClick={restart}>
+            Restart
+          </Action>
+        )}
+      </>
+    );
+  if (!start) return null;
+  return (
+    <Action
+      variant={prominent ? "default" : "outline"}
+      icon={<PlayIcon />}
+      busy={starting || restarting}
+      disabled={Boolean(blocked)}
+      title={blocked}
+      onClick={start}
+    >
+      Start
+    </Action>
   );
 }
 
@@ -409,7 +516,7 @@ function sendBlockedBy(
 function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
   const { ResumeSession } = useCommands();
   const failed = stepOf(issue, name);
-  if (failed?.status !== "failed") return null;
+  if (failed?.status !== "failed" || failed.exit?.stopped) return null;
   const session = claudeSessionOf(issue);
   const unsent = sendBlockedBy(issue, failed, session);
   return (
@@ -434,51 +541,8 @@ function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
   );
 }
 
-function RunButton({ issue, name }: { issue: Issue; name: StepPage }) {
-  const { RunProjectCommand, CommitIssue } = useCommands();
-  const step = stepOf(issue, name);
-  if (step?.status === "running") return null;
-  const blocked = blockedBy(issue);
-  const { issueNum } = issue;
-  return (
-    <Action
-      variant={statusOf(step) === "pending" ? "default" : "outline"}
-      busy={name === "commit" ? CommitIssue.isInFlight : RunProjectCommand.isInFlight}
-      disabled={Boolean(blocked)}
-      title={blocked}
-      onClick={() =>
-        name === "commit"
-          ? CommitIssue({ issueNum })
-          : RunProjectCommand({ issueNum, command: name })
-      }
-    >
-      {step ? "Run again" : `Run ${LABELS[name].toLowerCase()}`}
-    </Action>
-  );
-}
-
-function sessionMessage(session: IssueStep): string {
-  const open = openClaude(session) !== undefined;
-  switch (session.status) {
-    case "pending":
-    case "skipped":
-      return "Not started.";
-    case "running":
-      if (session.step !== "rebase") return open ? "Claude is working." : "Starting…";
-      if (!session.sessionId) return "Rebasing the branch.";
-      return open
-        ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the session ends when its turn ends with no rebase in progress."
-        : "The rebase is still stopped on conflicts. Resume Claude to finish it, or abort the rebase.";
-    case "done":
-      if (session.step === "rebase") return "Rebased.";
-      return "Claude finished its turn. Resume it to ask for more.";
-    case "failed":
-      return session.output ?? exitMessage(session);
-  }
-}
-
 function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
-  const { ResumeSession, ContinueRebase, CancelRebase } = useCommands();
+  const { ResumeSession, ContinueRebase, CancelRebase, RestartSession } = useCommands();
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, onto, claude } = session;
   const open = openClaude(session);
@@ -491,22 +555,23 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
     if (!rebase) ResumeSession({ ...ref, sessionId, claude });
     else if (onto) ContinueRebase({ ...ref, sessionId, onto, claude });
   };
+  const restart = () => {
+    if (sessionId && open) RestartSession({ ...ref, sessionId, claude, onto, runIds: [open] });
+  };
   const done = session.status === "done";
   return (
-    <div className="flex flex-col gap-3">
-      <Card>
-        <p className="m-0 text-muted-foreground">{sessionMessage(session)}</p>
-        <Actions>
-          {done && <Next issue={issue} phase="agent" session={session} />}
-          {resumable && (
-            <Action
-              variant={done ? "outline" : "default"}
-              busy={rebase ? ContinueRebase.isInFlight : ResumeSession.isInFlight}
-              onClick={resume}
-            >
-              Resume Claude
-            </Action>
-          )}
+    <Shell
+      label={sessionName(issue, session)}
+      controls={
+        <>
+          <Controls
+            runId={sessionId && open}
+            start={resumable ? resume : undefined}
+            restart={restart}
+            starting={rebase ? ContinueRebase.isInFlight : ResumeSession.isInFlight}
+            restarting={RestartSession.isInFlight}
+            prominent={!done}
+          />
           {abortable && (
             <Action
               variant="outline"
@@ -516,133 +581,74 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
               Abort rebase
             </Action>
           )}
-        </Actions>
-      </Card>
-      {session.runId && <Terminal runId={session.runId} />}
-    </div>
+        </>
+      }
+      runId={session.runId}
+      footer={done && <Next issue={issue} phase="agent" session={session} />}
+    >
+      {!session.runId && <Failure step={session} />}
+      <Terminal runId={session.runId} />
+    </Shell>
   );
 }
 
 const statusOf = (step: IssueStep | undefined): StepStatus => step?.status ?? "pending";
-
-function fixing(step: IssueStep | undefined): string | undefined {
-  return step?.status === "pending" && step.output
-    ? "Failed last time; the agent was sent back. Run it again once its turn ends."
-    : undefined;
-}
 
 function Failure({ step }: { step: IssueStep | undefined }) {
   if (!step?.output || (step.status !== "failed" && step.status !== "pending")) return null;
   return <Output output={step.output} />;
 }
 
-function setupMessage(step: IssueStep | undefined, command: string | undefined): ReactNode {
-  switch (statusOf(step)) {
-    case "pending":
-      return "Not started.";
-    case "running":
-      return command ? `Running ${command}.` : "Setting up the worktree.";
-    case "done":
-      return "The worktree is set up.";
-    case "skipped":
-      return "Skipped: project.config.ts sets no setup command.";
-    case "failed":
-      return "Failed.";
-  }
-}
-
-function checkMessage(
-  name: "format" | "lint" | "test",
-  step: IssueStep | undefined,
-  command: string | undefined,
-): ReactNode {
-  const script = command ?? `pnpm ${name}`;
-  switch (statusOf(step)) {
-    case "pending":
-      return fixing(step) ?? `Runs ${script} in the worktree when you start it.`;
-    case "running":
-      return `Running ${script}.`;
-    case "done":
-      return "Passed.";
-    case "skipped":
-      return `Skipped: the worktree's package.json has no ${name} script and project.config.ts sets no ${name} command.`;
-    case "failed":
-      return "Failed.";
-  }
-}
-
-function commitMessage(step: IssueStep | undefined): ReactNode {
-  switch (statusOf(step)) {
-    case "pending":
-      return (
-        fixing(step) ??
-        "Stages the worktree's changes and has a Sonnet Claude commit them, hooks included."
-      );
-    case "running":
-      return "Claude is committing.";
-    case "skipped":
-      return "Nothing to commit.";
-    case "done":
-      return (
-        <>
-          Committed as <code className="font-mono text-xs">{step?.sha?.slice(0, 7)}</code>.
-        </>
-      );
-    case "failed":
-      return "The commit failed.";
-  }
-}
-
 function StepPanel({ issue, name }: { issue: Issue; name: StepPage }) {
-  const repository = useStore((state) => state.repository);
+  const { RunProjectCommand, CommitIssue, RestartStep } = useCommands();
   const step = stepOf(issue, name);
-  const message =
-    name === "setup"
-      ? setupMessage(step, repository?.setup)
-      : name === "commit"
-        ? commitMessage(step)
-        : checkMessage(name, step, repository?.[name]);
+  const { issueNum } = issue;
+  const open = openClaude(step);
+  const start = () =>
+    name === "commit" ? CommitIssue({ issueNum }) : RunProjectCommand({ issueNum, command: name });
+  const sending = name === "commit" ? CommitIssue.isInFlight : RunProjectCommand.isInFlight;
+  const starting = sending || step?.status === "running";
+  const blocked = blockedBy(issue);
   return (
-    <div className="flex flex-col gap-3">
-      <Card>
-        <p className="m-0 text-muted-foreground">{message}</p>
-        <Failure step={step} />
-        <Actions>
+    <Shell
+      label={LABELS[name]}
+      controls={
+        <Controls
+          runId={open}
+          start={start}
+          restart={() => open && RestartStep({ issueNum, step: name, runIds: [open] })}
+          starting={starting}
+          restarting={RestartStep.isInFlight}
+          blocked={blocked}
+          prominent={statusOf(step) === "pending"}
+        />
+      }
+      runId={step?.runId}
+      footer={
+        <>
           {name !== "setup" && <SendToClaude issue={issue} name={name} />}
           <Next issue={issue} phase={name} />
-          <RunButton issue={issue} name={name} />
-        </Actions>
-      </Card>
-      {step?.runId && <Terminal runId={step.runId} />}
-    </div>
+        </>
+      }
+    >
+      {(name === "commit" || !step?.runId) && <Failure step={step} />}
+      <Terminal runId={step?.runId} start={start} starting={starting} blocked={blocked} />
+    </Shell>
   );
 }
 
-function Worktree({
-  issue,
-  children,
-}: {
-  issue: Issue;
-  children: (worktree: string) => ReactNode;
-}) {
+function useMissingWorktree(issue: Issue): ReactNode {
   const worktrees = useStore((state) => state.repository?.worktrees);
   const { worktree } = issue;
-  if (!worktree) return <p className="text-muted-foreground">Start the issue first.</p>;
+  if (!worktree) return <p className="m-0 text-muted-foreground">Start the issue first.</p>;
   if (worktrees && !worktrees.includes(worktree))
     return (
-      <p className="text-muted-foreground">
+      <p className="m-0 text-muted-foreground">
         The worktree <code className="font-mono text-xs">{worktree}</code> is gone.
       </p>
     );
-  return children(worktree);
+  return undefined;
 }
-
-const previewMessage = ({ running, finished, exitCode, reason }: Preview) =>
-  running
-    ? "The preview is running."
-    : finished
-      ? "The preview finished."
-      : `The preview exited: ${reason ?? exitCode}.`;
 
 function DiffStat({ issueNum }: { issueNum: number }) {
   const diff = useStore((state) => state.diffs[issueNum]);
@@ -670,112 +676,100 @@ function RefreshDiff({ issueNum }: { issueNum: number }) {
   );
 }
 
+function PreviewPage({ issue }: { issue: Issue }) {
+  const { PreviewIssue, SelectIssue } = useCommands();
+  const missing = useMissingWorktree(issue);
+  const { issueNum, preview } = issue;
+  if (missing) return <Shell label={LABELS.preview}>{missing}</Shell>;
+  const start = () => PreviewIssue({ issueNum });
+  const starting = PreviewIssue.isSending || Boolean(preview?.running);
+  return (
+    <Shell
+      label={LABELS.preview}
+      controls={
+        <Controls
+          runId={preview?.running ? preview.runId : undefined}
+          start={start}
+          restart={start}
+          starting={starting}
+          prominent={!preview}
+        />
+      }
+      runId={preview?.runId}
+      footer={
+        <Button onClick={() => SelectIssue({ issueNum, page: "review" })}>
+          Next: {LABELS.review}
+        </Button>
+      }
+    >
+      <Terminal runId={preview?.runId} start={start} starting={starting} />
+    </Shell>
+  );
+}
+
 function Review({ issue }: { issue: Issue }) {
-  const { PreviewIssue, CommitIssue, LoadDiff } = useCommands();
-  const command = useStore((state) => state.repository?.preview);
-  const { issueNum, worktree, preview } = issue;
+  const { CommitIssue, LoadDiff } = useCommands();
+  const missing = useMissingWorktree(issue);
+  const { issueNum, worktree } = issue;
   const blocked = blockedBy(issue);
   useEffect(() => {
     if (worktree) LoadDiff({ issueNum });
   }, [LoadDiff, issueNum, worktree]);
+  if (missing || !worktree) return <Shell label={LABELS.review}>{missing}</Shell>;
   return (
-    <Worktree issue={issue}>
-      {(worktree) => (
-        <div className="flex flex-col gap-3">
-          <Card>
-            <p className="m-0 mb-3 text-muted-foreground">
-              The worktree is at <code className="font-mono text-xs">{worktree}</code>.
-            </p>
-            <Actions>
-              {nextPhase(issue) === "commit" && (
-                <Action
-                  busy={CommitIssue.isInFlight}
-                  disabled={Boolean(blocked)}
-                  title={blocked}
-                  onClick={() => CommitIssue({ issueNum: issue.issueNum })}
-                >
-                  Next: Commit
-                </Action>
-              )}
-              <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
-                Open in VS Code
-              </Button>
-            </Actions>
-          </Card>
-          <Card>
-            <p className="m-0 mb-3 text-muted-foreground">
-              {preview ? (
-                previewMessage(preview)
-              ) : (
-                <>
-                  Preview runs <code className="font-mono text-xs">{command}</code> in the worktree
-                  with an empty database. A preview already running is stopped first.
-                </>
-              )}
-            </p>
-            <Action
-              variant="outline"
-              busy={PreviewIssue.isInFlight}
-              onClick={() => PreviewIssue({ issueNum: issue.issueNum })}
-            >
-              {preview?.running ? "Restart preview" : preview ? "Preview again" : "Preview"}
-            </Action>
-          </Card>
-          {preview?.runId ? (
-            <Terminal runId={preview.runId} />
-          ) : (
-            preview?.running && <p className="text-muted-foreground">Starting…</p>
-          )}
-        </div>
-      )}
-    </Worktree>
+    <Shell
+      label={LABELS.review}
+      controls={
+        <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
+          Open in VS Code
+        </Button>
+      }
+      footer={
+        nextPhase(issue) === "commit" && (
+          <Action
+            busy={CommitIssue.isInFlight}
+            disabled={Boolean(blocked)}
+            title={blocked}
+            onClick={() => CommitIssue({ issueNum })}
+          >
+            Next: Commit
+          </Action>
+        )
+      }
+    >
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <code className="min-w-0 truncate font-mono text-xs">{worktree}</code>
+        <DiffStat issueNum={issueNum} />
+        <RefreshDiff issueNum={issueNum} />
+      </div>
+    </Shell>
   );
 }
 
 function RebasePage({ issue }: { issue: Issue }) {
   const { RebaseIssue } = useCommands();
   const mergeCheck = useMergeCheck(issue.issueNum);
+  const missing = useMissingWorktree(issue);
   useLoadMergeCheck(issue);
-  const rebase = needsRebase(issue, mergeCheck);
-  const onto = mergeCheck?.onto ?? "the trunk";
   const blocked = blockedBy(issue);
+  if (missing) return <Shell label={LABELS.rebase}>{missing}</Shell>;
   return (
-    <Worktree issue={issue}>
-      {() => (
-        <Card>
-          <p className="m-0 text-muted-foreground">
-            {rebase
-              ? `The branch conflicts with ${onto}. A rebase session rebases it onto ${onto} and has Claude resolve the conflicts.`
-              : `The branch merges into ${onto} without a rebase.`}
-          </p>
-          <Actions>
-            {rebase && (
-              <Action
-                busy={RebaseIssue.isInFlight}
-                onClick={() => RebaseIssue({ issueNum: issue.issueNum })}
-                disabled={Boolean(blocked)}
-                title={blocked}
-              >
-                Rebase
-              </Action>
-            )}
-          </Actions>
-        </Card>
-      )}
-    </Worktree>
+    <Shell
+      label={LABELS.rebase}
+      controls={
+        needsRebase(issue, mergeCheck) && (
+          <Action
+            busy={RebaseIssue.isInFlight}
+            onClick={() => RebaseIssue({ issueNum: issue.issueNum })}
+            disabled={Boolean(blocked)}
+            title={blocked}
+          >
+            Rebase
+          </Action>
+        )
+      }
+    />
   );
-}
-
-function mergeMessage(issue: Issue, into: string, mergeCheck: MergeCheck | undefined): ReactNode {
-  const { merge } = issue;
-  if (merge?.running) return `Merging into ${into}.`;
-  if (merge?.reason) return merge.reason;
-  if (merge?.exit) return `The merge exited: ${merge.exit.reason ?? merge.exit.exitCode}.`;
-  if (mergeCheck && !mergeCheck.mergeable)
-    return `The branch conflicts with ${mergeCheck.onto}. Rebase it to merge.`;
-  if (mergeCheck)
-    return `The branch merges cleanly into ${mergeCheck.onto} at ${mergeCheck.sha.slice(0, 7)}.`;
-  return `Merges the branch into ${into} with git merge.`;
 }
 
 function unmergeable(issue: Issue, mergeCheck: MergeCheck | undefined): string | undefined {
@@ -787,53 +781,40 @@ function unmergeable(issue: Issue, mergeCheck: MergeCheck | undefined): string |
 
 function MergePage({ issue }: { issue: Issue }) {
   const { MergeIssue } = useCommands();
-  const target = useStore((state) => state.repository?.mainBranch ?? "main");
   const mergeCheck = useMergeCheck(issue.issueNum);
+  const missing = useMissingWorktree(issue);
   useLoadMergeCheck(issue);
   const { merge } = issue;
-  const into = merge?.into ?? target;
   const blocked = unmergeable(issue, mergeCheck);
-  if (issue.status === "merged")
-    return (
-      <div className="flex flex-col gap-3">
-        <Card>
-          <p className="m-0 text-muted-foreground">
-            Merged into {into}
-            {merge?.sha && (
-              <>
-                {" "}
-                at <code className="font-mono text-xs">{merge.sha.slice(0, 7)}</code>
-              </>
-            )}
-            .
-          </p>
-        </Card>
-        {merge?.runId && <Terminal runId={merge.runId} />}
-      </div>
-    );
+  const merged = issue.status === "merged";
+  if (!merged && missing) return <Shell label={LABELS.merge}>{missing}</Shell>;
+  const start = () => MergeIssue({ issueNum: issue.issueNum });
+  const startable = !merged && !merge?.running;
   return (
-    <Worktree issue={issue}>
-      {() => (
-        <div className="flex flex-col gap-3">
-          <Card>
-            <p className="m-0 text-muted-foreground">{mergeMessage(issue, into, mergeCheck)}</p>
-            {!merge?.running && (
-              <Actions>
-                <Action
-                  busy={MergeIssue.isInFlight}
-                  onClick={() => MergeIssue({ issueNum: issue.issueNum })}
-                  disabled={Boolean(blocked)}
-                  title={blocked}
-                >
-                  {merge ? "Merge again" : "Merge"}
-                </Action>
-              </Actions>
-            )}
-          </Card>
-          {merge?.runId && <Terminal runId={merge.runId} />}
-        </div>
-      )}
-    </Worktree>
+    <Shell
+      label={LABELS.merge}
+      controls={
+        startable && (
+          <Action
+            busy={MergeIssue.isInFlight}
+            onClick={start}
+            disabled={Boolean(blocked)}
+            title={blocked}
+          >
+            {merge ? "Merge again" : "Merge"}
+          </Action>
+        )
+      }
+      runId={merge?.runId}
+    >
+      <Terminal
+        runId={merge?.runId}
+        start={startable ? start : undefined}
+        starting={MergeIssue.isInFlight}
+        blocked={blocked}
+        label="Merge"
+      />
+    </Shell>
   );
 }
 
@@ -895,10 +876,18 @@ const STATUS_SHADE: Record<StepStatus, Shade> = {
   skipped: "commit",
 };
 
+function previewShade(preview: Preview | undefined): Shade {
+  if (!preview) return "planned";
+  if (preview.running) return "active";
+  return preview.finished || preview.stopped ? "done" : "failed";
+}
+
 function pageShade(issue: Issue, page: Page): Shade {
   switch (page) {
     case "issue":
       return issue.status === "new" ? "planned" : "done";
+    case "preview":
+      return previewShade(issue.preview);
     case "review":
       return committed(issue) ? "done" : "planned";
     case "rebase": {
@@ -1054,46 +1043,45 @@ function Nav({
     : sessions.length;
   return (
     <nav
-      className="relative sticky top-4 flex w-48 shrink-0 flex-col self-start font-system text-[13px]"
+      className="no-scrollbar w-48 shrink-0 overflow-y-auto font-system text-[13px]"
       aria-label="Steps"
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute top-4 bottom-4 z-10 w-px bg-border"
-        style={{ left: DOT_X }}
-      />
-      <PageRow {...at} page="issue" dim={false} />
-      {sections.map((section, index) =>
-        section === "sessions" ? (
-          <div key={section} className="flex flex-col">
-            <div
-              className="group flex h-8 items-center gap-2 pr-1 text-xs font-medium text-muted-foreground"
-              style={{ paddingLeft: TEXT }}
-            >
-              <span className="flex-1">{LABELS.sessions}</span>
-              <NewSession issue={issue} />
+      <div className="relative flex flex-col">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-4 bottom-4 z-10 w-px bg-border"
+          style={{ left: DOT_X }}
+        />
+        <PageRow {...at} page="issue" dim={false} />
+        {sections.map((section, index) =>
+          section === "sessions" ? (
+            <div key={section} className="flex flex-col">
+              <div
+                className="group flex h-8 items-center gap-2 pr-1 text-xs font-medium text-muted-foreground"
+                style={{ paddingLeft: TEXT }}
+              >
+                <span className="flex-1">{LABELS.sessions}</span>
+                <NewSession issue={issue} />
+              </div>
+              {sessions.map((session, position) => (
+                <SessionRow
+                  key={session.stepId}
+                  issue={issue}
+                  session={session}
+                  active={position === reachedSession}
+                  dim={index > reached || (index === reached && position > reachedSession)}
+                  onPick={onPick}
+                />
+              ))}
             </div>
-            {sessions.map((session, position) => (
-              <SessionRow
-                key={session.stepId}
-                issue={issue}
-                session={session}
-                active={position === reachedSession}
-                dim={index > reached || (index === reached && position > reachedSession)}
-                onPick={onPick}
-              />
-            ))}
-          </div>
-        ) : (
-          <PageRow key={section} {...at} page={section} dim={index > reached} />
-        ),
-      )}
+          ) : (
+            <PageRow key={section} {...at} page={section} dim={index > reached} />
+          ),
+        )}
+      </div>
     </nav>
   );
 }
-
-const heading = (issue: Issue, picked: Picked) =>
-  picked.page ? LABELS[picked.page] : sessionName(issue, picked.session);
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
@@ -1117,10 +1105,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   if (!issue) return null;
   const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
   const picked: Picked = page ? { page } : session ? { session } : defaultPick(issue, mergeCheck);
-  const editing = picked.page === "issue" && issue.status === "new";
   return (
     <article
-      className={cn("relative px-5 py-4", editing && "h-full")}
+      className="relative flex h-full gap-5 px-5 py-4"
       aria-label={issue.title || "New issue"}
     >
       <Button
@@ -1132,36 +1119,23 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       >
         <XIcon />
       </Button>
-      <div className={cn("flex gap-5", editing && "h-full")}>
-        <Nav
-          key={issue.issueNum}
-          issue={issue}
-          picked={picked}
-          onPick={(next) => SelectIssue({ issueNum, ...next })}
-        />
-        <section
-          className={cn("min-w-0 flex-1", editing && "flex flex-col")}
-          aria-label={heading(issue, picked)}
-        >
-          {editing ? null : picked.page === "issue" ? (
-            <IssueTitle issue={issue} />
-          ) : (
-            <h2 className="mt-0 mb-3 flex items-baseline gap-2 text-base font-semibold">
-              {heading(issue, picked)}
-              {picked.page === "review" && <DiffStat issueNum={issue.issueNum} />}
-              {picked.page === "review" && issue.worktree && (
-                <RefreshDiff issueNum={issue.issueNum} />
-              )}
-            </h2>
-          )}
-          {picked.page === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
-          {picked.page && isStepPage(picked.page) && <StepPanel issue={issue} name={picked.page} />}
-          {picked.page === "review" && <Review issue={issue} />}
-          {picked.page === "rebase" && <RebasePage issue={issue} />}
-          {picked.page === "merge" && <MergePage issue={issue} />}
-          {picked.session && <SessionPanel issue={issue} session={picked.session} />}
-        </section>
-      </div>
+      <Nav
+        key={issue.issueNum}
+        issue={issue}
+        picked={picked}
+        onPick={(next) => SelectIssue({ issueNum, ...next })}
+      />
+      {picked.page === "issue" && <IssuePage issue={issue} />}
+      {picked.page && isStepPage(picked.page) && (
+        <StepPanel key={picked.page} issue={issue} name={picked.page} />
+      )}
+      {picked.page === "preview" && <PreviewPage issue={issue} />}
+      {picked.page === "review" && <Review issue={issue} />}
+      {picked.page === "rebase" && <RebasePage issue={issue} />}
+      {picked.page === "merge" && <MergePage issue={issue} />}
+      {picked.session && (
+        <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
+      )}
     </article>
   );
 }

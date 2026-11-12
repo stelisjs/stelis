@@ -3,6 +3,8 @@ import {
   AbortRebase,
   CancelRebase,
   CloseIssueView,
+  CommitIssue,
+  ContinueRebase,
   CreateIssue,
   DeleteIssue,
   DiscardIssue,
@@ -14,6 +16,10 @@ import {
   ReadDiff,
   ReadMergeCheck,
   ReadRepository,
+  RestartSession,
+  RestartStep,
+  ResumeSession,
+  RunProjectCommand,
   SelectIssue,
   StopRuns,
 } from "../../commands/commands.ts";
@@ -87,6 +93,32 @@ export const cancelRebase = defineUiHandler({
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
     await sendCommand(AbortRebase.create(ref));
+  },
+});
+
+export const restartSession = defineUiHandler({
+  trigger: RestartSession,
+  handler: async ({ payload: { runIds, onto, ...session } }, { sendCommand }) => {
+    const stopped = await sendCommand(StopRuns.create({ runIds }));
+    if (stopped.status !== "done") return;
+    await sendCommand(
+      onto ? ContinueRebase.create({ ...session, onto }) : ResumeSession.create(session),
+      { await: false },
+    );
+  },
+});
+
+export const restartStep = defineUiHandler({
+  trigger: RestartStep,
+  handler: async ({ payload: { runIds, issueNum, step } }, { sendCommand }) => {
+    const stopped = await sendCommand(StopRuns.create({ runIds }));
+    if (stopped.status !== "done") return;
+    await sendCommand(
+      step === "commit"
+        ? CommitIssue.create({ issueNum })
+        : RunProjectCommand.create({ issueNum, command: step }),
+      { await: false },
+    );
   },
 });
 

@@ -34,7 +34,7 @@ export default defineHandler({
       tags: { issueNum, stepId },
       prompt: commitPrompt(issueText(issue), workshop.mainBranch),
     });
-    if (outcome === "stopped") return;
+    if (outcome === "stopped") return { outcome: "failed" };
 
     if (outcome === "failed")
       return { outcome: "failed", output: "Claude exited before committing." };

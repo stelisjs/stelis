@@ -897,6 +897,28 @@ describe("formatting, linting and testing", () => {
     });
   });
 
+  it("fails a stopped lint without sending it to claude", async () => {
+    workshop.lint = "pnpm lint";
+    const { sessionId } = await implementing("Stop lint");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await endTurn(sessionId);
+    const runId = await claudeRun(1, "lint");
+
+    await dispatch(StopRuns, { runIds: [runId] });
+
+    await vi.waitFor(
+      () => expect(latest(1, "lint")).toMatchObject({ status: "failed", exit: { stopped: true } }),
+      WAIT,
+    );
+    await app().settled();
+    expect(ran.map((step) => step.command)).toEqual(["pnpm lint"]);
+    expect(statuses(1)).toMatchObject({ agent: "done", lint: "failed", test: "pending" });
+  });
+
   it("runs a failed check again, and goes on past it when told to", async () => {
     workshop.test = "echo failing; exit 1";
     const { sessionId } = await implementing("Skip past");
@@ -1064,6 +1086,19 @@ describe("committing", () => {
       sha: await revParse(worktree, "HEAD"),
     });
     expect(attempts(1, "commit")).toBe(3);
+  });
+
+  it("fails when its claude is stopped", async () => {
+    await changed("Stop the commit");
+    const runId = await committing();
+
+    await dispatch(StopRuns, { runIds: [runId] });
+
+    await vi.waitFor(
+      () =>
+        expect(latest(1, "commit")).toMatchObject({ status: "failed", exit: { stopped: true } }),
+      WAIT,
+    );
   });
 
   it("is skipped when the worktree is clean", async () => {

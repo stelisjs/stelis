@@ -10,6 +10,7 @@ import {
   Page,
   ProjectCommand,
   Repository,
+  RunnableStep,
   SidebarOptions,
   StepId,
   StepResult,
@@ -135,5 +136,20 @@ export const DiscardIssue = uiCommand(
 export const CancelRebase = uiCommand(
   "CancelRebase",
   z.object({ issueNum: IssueNum, stepId: StepId, runIds: z.array(z.string()) }),
+);
+export const RestartSession = uiCommand(
+  "RestartSession",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    sessionId: z.string().min(1),
+    claude: ClaudeOptions.optional(),
+    onto: z.string().min(1).optional(),
+    runIds: z.array(z.string()),
+  }),
+);
+export const RestartStep = uiCommand(
+  "RestartStep",
+  z.object({ issueNum: IssueNum, step: RunnableStep, runIds: z.array(z.string()) }),
 );
 export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

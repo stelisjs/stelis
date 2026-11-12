@@ -5,7 +5,6 @@ import {
   agentOf,
   type Issue,
   type Phase,
-  type Run,
 } from "../../events/projection.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
@@ -75,8 +74,3 @@ export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
 
 export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;
-
-export const exitMessage = (run: Run) =>
-  run.exit?.finished
-    ? "Claude finished."
-    : `Claude exited: ${run.exit?.reason ?? run.exit?.exitCode}.`;

@@ -38,7 +38,10 @@ export const StoreEvent = eventUnion(
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
-export type RunStatus = "running" | "exited";
+export interface RunView {
+  running: boolean;
+  command?: string;
+}
 
 export interface Notice {
   id: string;
@@ -47,7 +50,7 @@ export interface Notice {
 }
 
 export interface State extends Issues {
-  runs: Record<string, RunStatus>;
+  runs: Record<string, RunView>;
   repository?: Repository;
   diffs: Record<number, DiffStat>;
   mergeChecks: Record<number, MergeCheck>;
@@ -92,13 +95,17 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return event.payload.issueNum === state.selected
         ? notify({ ...next, ...CLOSED }, "info", `Issue #${event.payload.issueNum} was deleted.`)
         : next;
-    case "stelis.RunStarted":
-      return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
+    case "stelis.RunStarted": {
+      const { runId, tags } = event.payload;
+      const command = typeof tags["command"] === "string" ? tags["command"] : undefined;
+      return { ...next, runs: { ...next.runs, [runId]: { running: true, command } } };
+    }
     case "stelis.RunSucceeded":
-    case "stelis.RunFailed":
-      return next.runs[event.payload.runId]
-        ? { ...next, runs: { ...next.runs, [event.payload.runId]: "exited" } }
-        : next;
+    case "stelis.RunFailed": {
+      const { runId } = event.payload;
+      const run = next.runs[runId];
+      return run ? { ...next, runs: { ...next.runs, [runId]: { ...run, running: false } } } : next;
+    }
     case "RepositoryRead":
       return { ...state, repository: event.payload };
     case "DiffRead": {

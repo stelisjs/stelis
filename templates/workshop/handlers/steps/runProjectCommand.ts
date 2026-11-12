@@ -17,6 +17,11 @@ async function runIn(
   return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
 }
 
+async function wasStopped(ctx: HandlerContext, issueNum: number, stepId: string) {
+  const { findIssue } = await ctx.getState(issues);
+  return findIssue(issueNum).steps.find((step) => step.stepId === stepId)?.exit?.stopped;
+}
+
 export default defineHandler({
   trigger: RunProjectCommand,
   concurrency: {
@@ -34,12 +39,9 @@ export default defineHandler({
 
     const passed = result.outcome !== "failed";
     if (name === "format" && passed) await ctx.emit(IssueFormatted.create({ issueNum, stepId }));
-    if (name === "lint")
-      await ctx.emit(
-        passed
-          ? LintSucceeded.create({ issueNum, stepId })
-          : LintFailed.create({ issueNum, stepId, output: result.output ?? "" }),
-      );
+    if (name === "lint" && passed) await ctx.emit(LintSucceeded.create({ issueNum, stepId }));
+    if (name === "lint" && !passed && !(await wasStopped(ctx, issueNum, stepId)))
+      await ctx.emit(LintFailed.create({ issueNum, stepId, output: result.output ?? "" }));
     return result;
   },
 });

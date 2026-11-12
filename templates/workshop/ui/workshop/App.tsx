@@ -172,7 +172,7 @@ export function App() {
         />
         <div className="flex min-w-0 flex-1 flex-col">
           {selected !== undefined && (
-            <main className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
+            <main className="min-h-0 flex-1 overflow-hidden rounded-xl border bg-card">
               <IssueView issueNum={selected} />
             </main>
           )}

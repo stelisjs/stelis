@@ -99,6 +99,7 @@ export interface Exit {
   finished?: boolean;
   exitCode?: number;
   reason?: string;
+  stopped?: boolean;
 }
 
 export interface Run {
@@ -489,6 +490,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         finished: exitCode === undefined ? event.type === "stelis.RunSucceeded" : exitCode === 0,
         exitCode,
         reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
+        ...(data["stopped"] === true ? { stopped: true } : {}),
       };
       const owner = Object.values(state.issues).find((issue) => runsOf(issue).includes(runId));
       return owner ? update(state, owner.issueNum, (issue) => exited(issue, runId, exit)) : state;

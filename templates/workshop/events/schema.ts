@@ -75,6 +75,9 @@ export type ProjectCommand = z.infer<typeof ProjectCommand>;
 export const CheckedStep = StepName.extract(["format", "lint", "test", "commit"]);
 export type CheckedStep = z.infer<typeof CheckedStep>;
 
+export const RunnableStep = StepName.extract(["setup", "format", "lint", "test", "commit"]);
+export type RunnableStep = z.infer<typeof RunnableStep>;
+
 export const StepId = z.string().min(1);
 
 export const StepResult = z.object({
@@ -90,6 +93,7 @@ export const Page = z.enum([
   "format",
   "lint",
   "test",
+  "preview",
   "review",
   "commit",
   "rebase",

@@ -6,7 +6,7 @@ export default defineHandler({
   handler: async ({ payload }, { runs }) => {
     for (const runId of payload.runIds) {
       try {
-        await runs.fail(runId, { reason: "Stopped." });
+        await runs.fail(runId, { reason: "Stopped.", stopped: true });
       } catch (err) {
         if (!(err instanceof RunAlreadyTerminal)) throw err;
       }
