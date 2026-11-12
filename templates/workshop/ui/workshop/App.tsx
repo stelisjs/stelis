@@ -138,45 +138,51 @@ export function App() {
   useLocationSync();
   useNoticeToasts();
   return (
-    <div className="flex h-screen overflow-hidden p-4">
-      <aside
-        className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card font-system"
-        style={{ width }}
-      >
-        <div className="flex items-center justify-end py-2 pr-2 pl-4">
-          <div className="flex items-center gap-1">
-            <SidebarOptionsMenu />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="New issue"
-              title="New issue"
-              disabled={NewIssue.isInFlight}
-              onClick={() => NewIssue()}
-            >
-              {NewIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <PlusIcon />}
-            </Button>
+    <div className="flex h-screen flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 px-4 pt-4">
+        <aside
+          className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card font-system"
+          style={{ width }}
+        >
+          <div className="flex items-center justify-end py-2 pr-2 pl-4">
+            <div className="flex items-center gap-1">
+              <SidebarOptionsMenu />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="New issue"
+                title="New issue"
+                disabled={NewIssue.isInFlight}
+                onClick={() => NewIssue()}
+              >
+                {NewIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <PlusIcon />}
+              </Button>
+            </div>
           </div>
+          <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+            <Timeline selected={selected} />
+          </div>
+        </aside>
+        <div
+          className="flex w-4 shrink-0 cursor-col-resize touch-none justify-center after:w-px after:bg-transparent after:transition-colors hover:after:bg-ring"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          onPointerDown={resize}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {selected !== undefined && (
+            <main className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
+              <IssueView issueNum={selected} />
+            </main>
+          )}
         </div>
-        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-          <Timeline selected={selected} />
-        </div>
-      </aside>
-      <div
-        className="flex w-4 shrink-0 cursor-col-resize touch-none justify-center after:w-px after:bg-transparent after:transition-colors hover:after:bg-ring"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        onPointerDown={resize}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        {selected !== undefined && (
-          <main className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
-            <IssueView issueNum={selected} />
-          </main>
-        )}
       </div>
-      <Chat dynamicBots emptyMessage="Describe a change and the bot writes it up as an issue." />
+      <Chat
+        dynamicBots
+        launcher="bar"
+        emptyMessage="Describe a change and the bot writes it up as an issue."
+      />
     </div>
   );
 }

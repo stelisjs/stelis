@@ -140,13 +140,13 @@ Two checks enforce this, and both run in `pnpm lint`:
 
 ## `shared/`
 
-| File             | What it holds                                                                |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `reason.ts`      | `reason(err)`: a readable message from any thrown value                      |
-| `sse.ts`         | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream |
-| `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output        |
-| `served-ui.ts`   | `servedUi()`: the server URL the UI host hands a page it serves              |
-| `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page   |
+| File             | What it holds                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `reason.ts`      | `reason(err)`: a readable message from any thrown value                              |
+| `sse.ts`         | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream         |
+| `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output                |
+| `served-ui.ts`   | `servedUi()`: the server URL and status bar style the UI host hands a page it serves |
+| `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page           |
 
 ## `core/`
 

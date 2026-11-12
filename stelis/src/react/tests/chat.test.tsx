@@ -14,6 +14,7 @@ import {
   type,
   type Mounted,
 } from "../../../test/helpers/react.js";
+import { SERVED_UI } from "../../shared/served-ui.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;
@@ -507,6 +508,37 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
   await settle(1);
   expect(chatRoot().activeElement).toBe(launcher);
   expect(launcher.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("the bar launcher renders where the chat is placed, beside the stelis version", async () => {
+  const container = await render({ launcher: "bar" });
+  expect(mounted!.container.contains(document.querySelector("stelis-chat"))).toBe(true);
+  expect(container.querySelector(".stelis-chat-version")?.textContent).toMatch(/^stelis v\d/);
+  await click(container.querySelector(".stelis-chat-bar .stelis-chat-launcher"));
+  expect(container.querySelector('[role="dialog"]')?.hasAttribute("data-open")).toBe(true);
+});
+
+test("the bar takes its look from the status bar style of the served UI", async () => {
+  const host = globalThis as unknown as Record<string, unknown>;
+  host[SERVED_UI] = {
+    url: "http://stelis.test",
+    statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
+  };
+  try {
+    const container = await render({ launcher: "bar" });
+    const bar = container.querySelector<HTMLElement>(".stelis-chat-bar")!;
+    expect(bar.style.background).toBe("none");
+    expect(bar.style.borderTop).toContain("none");
+    expect(container.querySelector<HTMLElement>(".stelis-chat-version")!.style.opacity).toBe("0.5");
+  } finally {
+    delete host[SERVED_UI];
+  }
+});
+
+test("the button launcher keeps the chat out of the app's own layout", async () => {
+  const container = await render();
+  expect(document.querySelector("stelis-chat")?.parentElement).toBe(document.body);
+  expect(container.querySelector(".stelis-chat-bar")).toBeNull();
 });
 
 test("puts the toolbar over the conversation, with no sessions panel", async () => {

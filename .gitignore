@@ -14,6 +14,6 @@ dist/
 /issues/
 .DS_Store
 .enjoy
-# Chat styles embedded by the package build.
+# Chat styles and the package version embedded by the package build.
 /stelis/src/react/generated/
 .vitest/

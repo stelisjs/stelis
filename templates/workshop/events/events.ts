@@ -41,9 +41,15 @@ export const IssueFormatted = event("IssueFormatted", StepRef);
 
 export const LintSucceeded = event("LintSucceeded", StepRef);
 
-export const LintFailed = event("LintFailed", StepRef.extend({ output: z.string() }));
+export const LintFailed = event(
+  "LintFailed",
+  z.object({ issueNum: IssueNum, stepId: StepId, output: z.string() }),
+);
 
-export const RebaseFailed = event("RebaseFailed", StepRef.extend({ reason: z.string() }));
+export const RebaseFailed = event(
+  "RebaseFailed",
+  z.object({ issueNum: IssueNum, stepId: StepId, reason: z.string() }),
+);
 
 export const IssueRebased = event(
   "IssueRebased",

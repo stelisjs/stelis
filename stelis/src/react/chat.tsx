@@ -28,6 +28,7 @@ import {
 import type { Attachment } from "../core/bots/attachment.js";
 import { ChatAttachment } from "./chat-attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
+import { stelisVersion } from "./generated/stelis-version.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.js";
 import { Button } from "./ui/button.js";
@@ -54,6 +55,7 @@ import {
 } from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { reason } from "../shared/reason.js";
+import { servedUi } from "../shared/served-ui.js";
 
 export interface ChatToolCall {
   name: string;
@@ -398,6 +400,12 @@ export interface ChatWidgetProps {
   sendError?: string;
   open?: boolean;
   onOpenChange?(open: boolean): void;
+  /**
+   * `button` floats the launcher over the bottom-right corner. `bar` renders a status bar where
+   * the chat is placed, with the stelis version on the left and the launcher on the right; the
+   * `statusBar` of the UI's entry in `config.ui` sets its look. Defaults to `button`.
+   */
+  launcher?: "button" | "bar";
   labels?: Partial<ChatLabels>;
 }
 
@@ -411,7 +419,7 @@ type SettingsSection = "plugins";
 /** Chat includes its own styles and isolates all content in a shadow root. */
 export function Chat(props: ChatProps) {
   return (
-    <ChatShadow>
+    <ChatShadow inline={props.launcher === "bar"}>
       <ChatWidget {...props} />
     </ChatShadow>
   );
@@ -511,6 +519,26 @@ function ChatWidget(props: ChatProps) {
   }, [open, activeBot, creating, editing, configured, screen, workspace]);
 
   const title = panelTitle(screen, screens, labels, active);
+  const bar = props.launcher === "bar";
+  const barStyle = servedUi()?.statusBar;
+  const trigger = (
+    <DialogTrigger
+      ref={launcher}
+      className="stelis-chat-launcher"
+      aria-label={launcherLabel(labels, open, unread)}
+      aria-expanded={open}
+    >
+      <Icon
+        icon={filterVintageIcon}
+        ssr
+        width={bar ? 18 : 28}
+        height={bar ? 18 : 28}
+        aria-hidden="true"
+        focusable="false"
+      />
+      {open ? null : <UnreadBadge className="stelis-chat-badge" unread={unread} />}
+    </DialogTrigger>
+  );
 
   return (
     <TooltipProvider>
@@ -624,22 +652,19 @@ function ChatWidget(props: ChatProps) {
             />
           ) : null}
         </DialogContent>
-        <DialogTrigger
-          ref={launcher}
-          className="stelis-chat-launcher"
-          aria-label={launcherLabel(labels, open, unread)}
-          aria-expanded={open}
-        >
-          <Icon
-            icon={filterVintageIcon}
-            ssr
-            width={28}
-            height={28}
-            aria-hidden="true"
-            focusable="false"
-          />
-          {open ? null : <UnreadBadge className="stelis-chat-badge" unread={unread} />}
-        </DialogTrigger>
+        {bar ? (
+          <div
+            className="stelis-chat-bar"
+            style={{ background: barStyle?.background, borderTop: barStyle?.border }}
+          >
+            <span className="stelis-chat-version" style={{ opacity: barStyle?.versionOpacity }}>
+              stelis v{stelisVersion}
+            </span>
+            {trigger}
+          </div>
+        ) : (
+          trigger
+        )}
         {bots.map((bot) => (
           <BotChat
             key={bot.bot}
