@@ -95,6 +95,17 @@ const sectionsOf = (issue: Issue, mergeCheck: MergeCheck | undefined): Section[]
 
 const useMergeCheck = (issueNum: number) => useStore((state) => state.mergeChecks[issueNum]);
 
+function useLoadMergeCheck(issue: Issue) {
+  const { LoadMergeCheck } = useCommands();
+  const trunk = useStore((state) => state.trunk);
+  const { issueNum } = issue;
+  const checkable = issue.status === "open" && Boolean(issue.branch);
+  const label = statusLabel(issue);
+  useEffect(() => {
+    if (checkable) LoadMergeCheck({ issueNum });
+  }, [LoadMergeCheck, issueNum, checkable, label, trunk]);
+}
+
 type Picked = { page: Page; session?: undefined } | { page?: undefined; session: IssueStep };
 
 function defaultPick(issue: Issue, mergeCheck: MergeCheck | undefined): Picked {
@@ -644,11 +655,29 @@ function DiffStat({ issueNum }: { issueNum: number }) {
   );
 }
 
+function RefreshDiff({ issueNum }: { issueNum: number }) {
+  const { LoadDiff } = useCommands();
+  return (
+    <Button
+      variant="link"
+      size="xs"
+      className="h-auto p-0 font-normal text-muted-foreground"
+      disabled={LoadDiff.isInFlight}
+      onClick={() => LoadDiff({ issueNum })}
+    >
+      Refresh
+    </Button>
+  );
+}
+
 function Review({ issue }: { issue: Issue }) {
-  const { PreviewIssue, CommitIssue } = useCommands();
+  const { PreviewIssue, CommitIssue, LoadDiff } = useCommands();
   const command = useStore((state) => state.repository?.preview);
-  const { preview } = issue;
+  const { issueNum, worktree, preview } = issue;
   const blocked = blockedBy(issue);
+  useEffect(() => {
+    if (worktree) LoadDiff({ issueNum });
+  }, [LoadDiff, issueNum, worktree]);
   return (
     <Worktree issue={issue}>
       {(worktree) => (
@@ -706,6 +735,7 @@ function Review({ issue }: { issue: Issue }) {
 function RebasePage({ issue }: { issue: Issue }) {
   const { RebaseIssue } = useCommands();
   const mergeCheck = useMergeCheck(issue.issueNum);
+  useLoadMergeCheck(issue);
   const rebase = needsRebase(issue, mergeCheck);
   const onto = mergeCheck?.onto ?? "the trunk";
   const blocked = blockedBy(issue);
@@ -759,6 +789,7 @@ function MergePage({ issue }: { issue: Issue }) {
   const { MergeIssue } = useCommands();
   const target = useStore((state) => state.repository?.mainBranch ?? "main");
   const mergeCheck = useMergeCheck(issue.issueNum);
+  useLoadMergeCheck(issue);
   const { merge } = issue;
   const into = merge?.into ?? target;
   const blocked = unmergeable(issue, mergeCheck);
@@ -1068,21 +1099,14 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
   const page = useStore((state) => state.page);
   const stepId = useStore((state) => state.stepId);
-  const trunk = useStore((state) => state.trunk);
   const mergeCheck = useMergeCheck(issueNum);
-  const { LoadRepository, LoadDiff, LoadMergeCheck, SelectIssue, CloseIssueView } = useCommands();
+  const { LoadRepository, SelectIssue, CloseIssueView } = useCommands();
   const worktree = issue?.worktree;
   const label = issue ? statusLabel(issue) : undefined;
   const seen = useRef({ issueNum, label });
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);
-  useEffect(() => {
-    if (worktree) LoadDiff({ issueNum });
-  }, [LoadDiff, issueNum, worktree, issue]);
-  useEffect(() => {
-    if (issue?.status === "open" && issue.branch) LoadMergeCheck({ issueNum });
-  }, [LoadMergeCheck, issueNum, issue, trunk]);
   const pinned = page !== undefined || stepId !== undefined;
   useEffect(() => {
     const before = seen.current;
@@ -1125,6 +1149,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
             <h2 className="mt-0 mb-3 flex items-baseline gap-2 text-base font-semibold">
               {heading(issue, picked)}
               {picked.page === "review" && <DiffStat issueNum={issue.issueNum} />}
+              {picked.page === "review" && issue.worktree && (
+                <RefreshDiff issueNum={issue.issueNum} />
+              )}
             </h2>
           )}
           {picked.page === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
