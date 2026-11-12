@@ -35,16 +35,9 @@ const StepRef = z.object({ issueNum: IssueNum, stepId: StepId });
 
 export const WorktreeSetUp = event("WorktreeSetUp", StepRef);
 
-export const IssueImplemented = event("IssueImplemented", StepRef);
-
 export const IssueFormatted = event("IssueFormatted", StepRef);
 
 export const LintSucceeded = event("LintSucceeded", StepRef);
-
-export const LintFailed = event(
-  "LintFailed",
-  z.object({ issueNum: IssueNum, stepId: StepId, output: z.string() }),
-);
 
 export const RebaseFailed = event(
   "RebaseFailed",

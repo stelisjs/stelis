@@ -18,7 +18,6 @@ import {
 import {
   AbortRebase,
   CommitIssue,
-  ContinueRebase,
   CreateIssue,
   DeleteIssue,
   EndTurn,
@@ -29,6 +28,7 @@ import {
   ReadMergeCheck,
   ReadRepository,
   RebaseIssue,
+  ResolveRebase,
   ResumeSession,
   RunProjectCommand,
   SetupWorktree,
@@ -38,6 +38,7 @@ import {
 } from "../commands/commands.ts";
 import { RunFailed, RunSucceeded } from "stelisjs/events";
 import {
+  conflicted as conflictedRebase,
   issues,
   nextPhase,
   openClaude,
@@ -111,11 +112,6 @@ const resumed = (issueNum: number, nth = 1) => {
   const { stepId, sessionId, claude } = session(issueNum, nth);
   return { issueNum, stepId, sessionId: sessionId!, claude };
 };
-
-const continued = (issueNum: number, nth = 1) => ({
-  ...resumed(issueNum, nth),
-  onto: session(issueNum, nth).onto!,
-});
 
 const fixing = (issueNum: number, step: CheckedStep) => ({
   ...resumed(issueNum),
@@ -600,12 +596,12 @@ describe("a session", () => {
     expect(session(1, 2).status).toBe("running");
   });
 
-  it("runs the checks once the agent's turn ends, and does not block a new session", async () => {
+  it("waits for format once the agent's turn ends, and does not block a new session", async () => {
     const { sessionId } = await implementing("Idle");
     await endTurn(sessionId);
     await settled(1);
     expect(progress(issue(1))).toBe("waiting");
-    expect(nextPhase(issue(1))).toBe("commit");
+    expect(nextPhase(issue(1))).toBe("format");
 
     await dispatch(StartSession, { issueNum: 1 });
     expect(issue(1).agent).toBe(session(1, 2).stepId);
@@ -781,7 +777,7 @@ describe("formatting, linting and testing", () => {
     expect(statuses(1)).toMatchObject({ format: "skipped", lint: "skipped", test: "skipped" });
   });
 
-  it("runs format, lint and then test once the agent's turn ends, and nothing before", async () => {
+  it("runs format, lint and then test when told to after the agent's turn ends, and nothing before", async () => {
     workshop.lint = "pnpm lint";
     workshop.test = "pnpm test";
     const { worktree, sessionId } = await implementing("Scripted");
@@ -796,6 +792,12 @@ describe("formatting, linting and testing", () => {
     expect(ran).toEqual([]);
 
     await endTurn(sessionId);
+    await settled(1);
+    await app().settled();
+    expect(ran).toEqual([]);
+    expect(nextPhase(issue(1))).toBe("format");
+
+    await next(1);
     await settled(1);
     expect(statuses(1)).toEqual({
       setup: "skipped",
@@ -813,7 +815,7 @@ describe("formatting, linting and testing", () => {
     expect(ran).toHaveLength(2);
 
     await next(1);
-    await claudeRun(1, "commit");
+    await claudeRun(1, "agent", 2);
     expect(statuses(1)).toEqual({
       setup: "skipped",
       agent: "done",
@@ -854,7 +856,7 @@ describe("formatting, linting and testing", () => {
     expect((await dispatch(ReadRepository, {})).format).toBe("make format");
   });
 
-  it("sends a failed lint back to claude, and runs the checks again once its turn ends", async () => {
+  it("waits with a failed lint until it is sent to a session, and runs the checks again once its turn ends", async () => {
     workshop.lint = "echo 'src/a.ts: unused variable' >&2; exit 1";
     const { worktree, sessionId } = await implementing("Lint me");
     const ran: TestStep[] = [];
@@ -863,11 +865,19 @@ describe("formatting, linting and testing", () => {
       return isClaude(step) ? new Promise(() => {}) : run(step);
     });
     await endTurn(sessionId);
+    await next(1);
+    await settled(1);
+    await app().settled();
 
     const output = "src/a.ts: unused variable";
+    expect(ran).toHaveLength(1);
+    expect(ran[0]?.cwd).toBe(worktree);
+    expect(statuses(1)).toMatchObject({ agent: "done", lint: "failed", test: "pending" });
+    expect(progress(issue(1))).toBe("failed");
+
+    await dispatch(ResumeSession, fixing(1, "lint"));
     const log = join(LOG_DIR, "1-lint.log");
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
-    expect(ran[0]?.cwd).toBe(worktree);
     expect(ran[1]?.command).toBe(
       agent(ran[1]?.runId, "--resume", sessionId, failurePrompt("lint", output, log)),
     );
@@ -883,6 +893,9 @@ describe("formatting, linting and testing", () => {
     workshop.lint = "true";
     await endTurn(ran[1]!.runId);
     await settled(1);
+    expect(ran).toHaveLength(2);
+    await next(1);
+    await settled(1);
     expect(ran).toHaveLength(3);
     expect(latest(1, "lint")).toMatchObject({ status: "done", output: undefined });
     expect(attempts(1, "lint")).toBe(2);
@@ -897,7 +910,7 @@ describe("formatting, linting and testing", () => {
     });
   });
 
-  it("fails a stopped lint without sending it to claude", async () => {
+  it("fails a stopped lint", async () => {
     workshop.lint = "pnpm lint";
     const { sessionId } = await implementing("Stop lint");
     const ran: TestStep[] = [];
@@ -906,6 +919,7 @@ describe("formatting, linting and testing", () => {
       return new Promise(() => {});
     });
     await endTurn(sessionId);
+    await next(1);
     const runId = await claudeRun(1, "lint");
 
     await dispatch(StopRuns, { runIds: [runId] });
@@ -924,6 +938,7 @@ describe("formatting, linting and testing", () => {
     const { sessionId } = await implementing("Skip past");
     steps((step) => run(step));
     await endTurn(sessionId);
+    await next(1);
     await settled(1);
     expect(progress(issue(1))).toBe("failed");
 
@@ -945,6 +960,29 @@ describe("formatting, linting and testing", () => {
     expect(progress(issue(1))).toBe("done");
   });
 
+  it("sends a failed check to a new session when told to", async () => {
+    workshop.test = "echo failing; exit 1";
+    const { sessionId } = await implementing("Fresh eyes");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? new Promise(() => {}) : run(step);
+    });
+    await endTurn(sessionId);
+    await next(1);
+    await settled(1);
+
+    await dispatch(StartSession, { issueNum: 1, failure: { step: "test", output: "failing" } });
+
+    const fixer = await claudeRun(1, "agent", 2);
+    const log = join(LOG_DIR, "1-test.log");
+    expect(ran.at(-1)?.command).toBe(
+      agent(fixer, "--session-id", fixer, failurePrompt("test", "failing", log)),
+    );
+    expect(issue(1).agent).toBe(session(1, 2).stepId);
+    expect(statuses(1)).toMatchObject({ agent: "running", test: "pending" });
+  });
+
   it("names the full output when it is longer than the prompt holds", async () => {
     workshop.lint =
       'for i in $(seq 1 3000); do echo "warning $i"; done; echo \'error: the one that matters\'; for i in $(seq 1 3000); do echo "warning after $i"; done; exit 1';
@@ -956,6 +994,9 @@ describe("formatting, linting and testing", () => {
     });
 
     await endTurn(sessionId);
+    await next(1);
+    await settled(1);
+    await dispatch(ResumeSession, fixing(1, "lint"));
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
     const log = join(LOG_DIR, "1-lint.log");
@@ -976,14 +1017,16 @@ const changed = async (title: string) => {
 const staged = async (worktree: string) =>
   (await git(worktree, ["diff", "--cached", "--name-only"])).trim().split("\n");
 
-async function committing() {
+async function committing(session?: string, nth = 2) {
   await endTurn(await claudeRun(1, "agent"));
   await next(1);
-  return claudeRun(1, "commit");
+  await settled(1);
+  await dispatch(CommitIssue, { issueNum: 1, session });
+  return claudeRun(1, "agent", session === undefined ? nth : 1);
 }
 
 describe("committing", () => {
-  it("stages the worktree's changes and has claude commit them when started", async () => {
+  it("stages the worktree's changes and has claude commit them in a new session", async () => {
     const { worktree, base } = await changed("Add a footer bar");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -995,19 +1038,13 @@ describe("committing", () => {
 
     const [step] = ran;
     expect(step?.command).toBe(
-      claude(
-        workshop.url,
-        committer,
-        "--model",
-        "sonnet",
-        "--session-id",
-        committer,
-        commitPrompt("Add a footer bar", "main"),
-      ),
+      agent(committer, "--session-id", committer, commitPrompt("Add a footer bar", "main")),
     );
     expect(step?.cwd).toBe(worktree);
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["changed.md"]);
+    expect(session(1, 2)).toMatchObject({ step: "empty", status: "running", runId: committer });
+    expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1, 2).stepId });
     expect(statuses(1)).toEqual({
       setup: "skipped",
       agent: "done",
@@ -1024,15 +1061,49 @@ describe("committing", () => {
     expect(progress(issue(1))).toBe("done");
     expect(latest(1, "commit")).toMatchObject({
       status: "done",
-      runId: step?.runId,
       sha: await revParse(worktree, "HEAD"),
-      exit: { finished: true },
     });
+    expect(session(1, 2)).toMatchObject({ status: "done", exit: { finished: true } });
     expect(await revParse(worktree, "HEAD~1")).toBe(base);
-    expect(openClaude(session(1))).toBeUndefined();
+    expect(issue(1).agent).toBe(session(1).stepId);
   });
 
-  it("ends on a failed commit, then commits again or sends the failure to the agent when told to", async () => {
+  it("commits in the session it is sent to, without running the checks again", async () => {
+    const { worktree, sessionId } = await changed("Same session");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+
+    const committer = await committing(session(1).stepId);
+
+    expect(ran[0]?.command).toBe(
+      agent(committer, "--resume", sessionId, commitPrompt("Same session", "main")),
+    );
+    expect(sessionsOf(issue(1))).toHaveLength(1);
+    expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1).stepId });
+
+    await git(worktree, ["commit", "--quiet", "-m", "feat: same session"]);
+    await endTurn(committer);
+    await settled(1);
+
+    expect(latest(1, "commit").status).toBe("done");
+    expect(session(1).status).toBe("done");
+    expect(attempts(1, "lint")).toBe(1);
+    expect(statuses(1)).toMatchObject({ lint: "skipped", test: "skipped", commit: "done" });
+  });
+
+  it("commits only in a session whose claude is idle", async () => {
+    await changed("Busy committer");
+    await expectRejected(
+      CommitIssue,
+      { issueNum: 1, session: session(1).stepId },
+      "Claude is still working in Implement.",
+    );
+  });
+
+  it("ends on a failed commit, then commits again or sends the failure to a session when told to", async () => {
     const { worktree, sessionId, base } = await changed("Hooked");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -1049,16 +1120,13 @@ describe("committing", () => {
     expect(ran).toHaveLength(1);
     expectEvent(RunSucceeded, { runId: ran[0]?.runId });
     expect(progress(issue(1))).toBe("failed");
-    expect(latest(1, "commit")).toMatchObject({
-      status: "failed",
-      output: reported,
-      exit: { finished: true },
-    });
+    expect(latest(1, "commit")).toMatchObject({ status: "failed", output: reported });
     expect(attempts(1, "commit")).toBe(1);
 
-    await dispatch(CommitIssue, { issueNum: 1 });
-    const second = await claudeRun(1, "commit");
-    expect(second).not.toBe(first);
+    await dispatch(CommitIssue, { issueNum: 1, session: session(1, 2).stepId });
+    await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
+    const second = await claudeRun(1, "agent", 2);
+    expect(ran[1]?.command).toBe(agent(second, "--resume", first, commitPrompt("Hooked", "main")));
     await endTurn(second, reported);
     await settled(1);
     expect(latest(1, "commit")).toMatchObject({ status: "failed" });
@@ -1073,7 +1141,7 @@ describe("committing", () => {
     expect(statuses(1)).toMatchObject({ agent: "running", commit: "pending" });
 
     writeFileSync(join(worktree, "changed.md"), "Linted\n");
-    const third = await committing();
+    const third = await committing(undefined, 3);
 
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["changed.md"]);
@@ -1096,7 +1164,10 @@ describe("committing", () => {
 
     await vi.waitFor(
       () =>
-        expect(latest(1, "commit")).toMatchObject({ status: "failed", exit: { stopped: true } }),
+        expect(latest(1, "commit")).toMatchObject({
+          status: "failed",
+          output: "Claude was stopped before committing.",
+        }),
       WAIT,
     );
   });
@@ -1127,11 +1198,18 @@ async function conflicted(title: string) {
   const tip = await revParse(worktree, "HEAD");
   const ran = rebaseSteps();
   await dispatch(RebaseIssue, { issueNum });
-  const sessionId = await claudeRun(issueNum, "agent", 2);
-  return { issueNum, ran, worktree, file, tip, sessionId };
+  await vi.waitFor(() => expect(conflictedRebase(issue(issueNum))).toBeDefined(), WAIT);
+  const { stepId } = latest(issueNum, "rebase");
+  return { issueNum, ran, worktree, file, tip, stepId };
 }
 
-describe("a rebase session", () => {
+async function resolve(worktree: string, file: string) {
+  writeFileSync(join(worktree, file), "both\n");
+  await git(worktree, ["add", file]);
+  await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
+}
+
+describe("rebasing", () => {
   it("fetches and rebases the branch onto main, then runs the checks when told to", async () => {
     await implemented("Rebase onto trunk");
     const { worktree = "" } = issue(1);
@@ -1149,7 +1227,8 @@ describe("a rebase session", () => {
     expect(ran).toHaveLength(1);
     expect(await revParse(worktree, "HEAD~1")).toBe(main);
     expect(issue(1).base).toBe(main);
-    expect(session(1, 2).step).toBe("rebase");
+    expect(sessionsOf(issue(1))).toHaveLength(1);
+    expect(latest(1, "rebase")).toMatchObject({ status: "done", exit: { finished: true } });
     expect(statuses(1)).toMatchObject({ agent: "done", lint: "pending" });
 
     await through(1);
@@ -1162,100 +1241,89 @@ describe("a rebase session", () => {
       test: "skipped",
       commit: "skipped",
     });
-    expect(session(1, 2)).toMatchObject({ status: "done", exit: { finished: true } });
     expect(await revParse(worktree, "HEAD")).toBe(head);
   });
 
-  it("hands conflicts to claude, keeps the rebase running across its turns, and finishes once no rebase is in progress", async () => {
-    const { ran, worktree, file, sessionId } = await conflicted("Clash");
-    const resolver = ran[1]!;
-    expect(resolver.cwd).toBe(worktree);
-    expect(resolver.command).toBe(
-      agent(resolver.runId, "--session-id", resolver.runId, resolvePrompt("Clash", "main")),
+  it("waits on conflicts until they are sent to a session, and finishes once no rebase is in progress", async () => {
+    const { ran, worktree, file, stepId } = await conflicted("Clash");
+    expect(ran).toHaveLength(1);
+    expect(sessionsOf(issue(1))).toHaveLength(1);
+    expect(statuses(1).agent).toBe("running");
+    const { sessionId } = session(1);
+
+    await dispatch(ResolveRebase, { issueNum: 1, stepId, session: session(1).stepId });
+    const resolver = await claudeRun(1, "agent");
+    expect(ran[1]?.cwd).toBe(worktree);
+    expect(ran[1]?.command).toBe(
+      agent(resolver, "--resume", sessionId!, resolvePrompt("Clash", "main")),
     );
-    expect(statuses(1).agent).toBe("running");
-    await expectRejected(MergeIssue, { issueNum: 1 }, /Rebase is still running/);
+    expect(latest(1, "rebase").session).toBe(session(1).stepId);
+    expect(conflictedRebase(issue(1))).toBeUndefined();
 
-    await endTurn(sessionId);
-    await vi.waitFor(() => expect(session(1, 2).exit).toMatchObject({ finished: true }));
-    await app().settled();
+    await endTurn(resolver);
+    await vi.waitFor(() => expect(conflictedRebase(issue(1))).toBeDefined(), WAIT);
     expect(await rebaseInProgress(worktree)).toBe(true);
+    expect(session(1).status).toBe("done");
     expect(statuses(1).agent).toBe("running");
-    await expectRejected(MergeIssue, { issueNum: 1 }, /Rebase is still running/);
 
-    await dispatch(ContinueRebase, continued(1, 2));
-    await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
-    expect(ran[2]?.command).toBe(agent(ran[2]?.runId, "--resume", sessionId));
-    await claudeRun(1, "agent", 2);
-    writeFileSync(join(worktree, file), "both\n");
-    await git(worktree, ["add", file]);
-    await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
-    await endTurn(ran[2]!.runId);
+    await dispatch(ResolveRebase, { issueNum: 1, stepId, session: session(1).stepId });
+    const second = await claudeRun(1, "agent");
+    expect(second).not.toBe(resolver);
+    await resolve(worktree, file);
+    await endTurn(second);
     await settled(1);
 
     expect(await revParse(worktree, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
-    expect(session(1, 2)).toMatchObject({
-      status: "done",
-      exit: { finished: true },
-    });
+    expect(latest(1, "rebase").status).toBe("done");
+    expect(session(1).status).toBe("done");
     expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
     expect(await dispatch(ReadMergeCheck, { issueNum: 1 })).toMatchObject({ mergeable: true });
   });
 
-  it("finishes on the commit it rebased onto when the trunk moves meanwhile", async () => {
-    const { worktree, file, sessionId } = await conflicted("Moving trunk");
+  it("resolves conflicts in a new session, and finishes on the commit it rebased onto when the trunk moves meanwhile", async () => {
+    const { worktree, file, stepId } = await conflicted("Moving trunk");
     const onto = await revParse(workshop.target, "main");
-    await commitIn(workshop.target, "meanwhile.md", "feat: main moved meanwhile");
 
-    writeFileSync(join(worktree, file), "both\n");
-    await git(worktree, ["add", file]);
-    await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
-    await endTurn(sessionId);
+    await dispatch(ResolveRebase, { issueNum: 1, stepId });
+    const resolver = await claudeRun(1, "agent", 2);
+    expect(session(1, 2).step).toBe("empty");
+    await commitIn(workshop.target, "meanwhile.md", "feat: main moved meanwhile");
+    await resolve(worktree, file);
+    await endTurn(resolver);
     await settled(1);
 
     expect(statuses(1).agent).toBe("done");
+    expect(issue(1).agent).toBe(stepId);
     expect(issue(1).base).toBe(onto);
   });
 
   it("aborts a rebase stopped on conflicts", async () => {
-    const { worktree, tip } = await conflicted("Abort clash");
+    const { worktree, tip, stepId } = await conflicted("Abort clash");
+    const ref = { issueNum: 1, stepId };
 
-    const ref = { issueNum: 1, stepId: session(1, 2).stepId };
-
-    await stopped(1);
     await dispatch(AbortRebase, ref);
 
-    expect(session(1, 2)).toMatchObject({
+    expect(latest(1, "rebase")).toMatchObject({
       status: "failed",
       output: "The rebase was aborted.",
-      exit: { reason: "Stopped." },
     });
     expect(await rebaseInProgress(worktree)).toBe(false);
     expect(await revParse(worktree, "HEAD")).toBe(tip);
     await expectRejected(AbortRebase, ref, /No rebase is in progress/);
   });
 
-  it("keeps the rebase running when the resolver exits, and resumes it", async () => {
-    const exits = [() => Promise.resolve({ exitCode: 1 }), () => new Promise(() => {})];
-    await implemented("Resolve twice");
-    const { worktree = "" } = issue(1);
-    await commitIn(worktree, "changed.md", "feat: twice on the branch");
-    await commitIn(workshop.target, "changed.md", "feat: twice on main");
-    const ran = rebaseSteps(() => exits.shift()!() as Promise<Record<string, unknown>>);
-    await dispatch(RebaseIssue, { issueNum: 1 });
-    await vi.waitFor(() => {
-      expect(ran).toHaveLength(2);
-      expect(session(1, 2)).toMatchObject({
-        status: "running",
-        runId: ran[1]!.runId,
-        exit: { exitCode: 1 },
-      });
-    }, WAIT);
+  it("leaves the session it resolved in resumable once the rebase is over", async () => {
+    const { ran, stepId } = await conflicted("Resolve and resume");
+    await dispatch(ResolveRebase, { issueNum: 1, stepId });
+    const resolver = await claudeRun(1, "agent", 2);
 
-    await dispatch(ContinueRebase, continued(1, 2));
+    await stopped(1);
+    await dispatch(AbortRebase, { issueNum: 1, stepId });
+    await vi.waitFor(() => expect(latest(1, "rebase").status).toBe("failed"), WAIT);
 
-    await vi.waitFor(() => expect(ran).toHaveLength(3));
-    expect(ran[2]?.command).toBe(agent(ran[2]?.runId, "--resume", ran[1]?.runId ?? ""));
+    await dispatch(ResumeSession, resumed(1, 2));
+    await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
+    expect(ran[2]?.command).toBe(agent(ran[2]?.runId, "--resume", resolver));
     expect(session(1, 2)).toMatchObject({ status: "running", runId: ran[2]!.runId });
   });
 
@@ -1390,12 +1458,9 @@ describe("checking whether a branch merges", () => {
 
     await dispatch(RebaseIssue, { issueNum: 1 });
 
-    await claudeRun(1, "agent", 2);
-    expect(session(1, 2).step).toBe("rebase");
-    expect(ran[0]?.command).toBe(rebaseCommand("main"));
-    expect(ran[1]?.command).toBe(
-      agent(ran[1]?.runId, "--session-id", ran[1]?.runId ?? "", resolvePrompt("Clashes", "main")),
-    );
+    await vi.waitFor(() => expect(conflictedRebase(issue(1))).toBeDefined(), WAIT);
+    expect(ran.map((step) => step.command)).toEqual([rebaseCommand("main")]);
+    expect(sessionsOf(issue(1))).toHaveLength(1);
   });
 
   it("needs a started issue", async () => {

@@ -1,10 +1,18 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sh, type HandlerContext, type StepTags } from "stelisjs";
-import { EndTurn } from "./commands/commands.ts";
-import type { Issue } from "./events/projection.ts";
-import type { CheckedStep, ClaudeOptions } from "./events/schema.ts";
+import { EndTurn, ResumeSession, StartSession } from "./commands/commands.ts";
+import { IssueRebased, RebaseFailed } from "./events/events.ts";
+import {
+  isSession,
+  openClaude,
+  sessionName,
+  type Issue,
+  type IssueStep,
+} from "./events/projection.ts";
+import { StepResult, type CheckedStep, type ClaudeOptions } from "./events/schema.ts";
+import { isAncestor, rebaseInProgress, rebaseTarget, revParse } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 
 export interface Workshop {
@@ -85,6 +93,22 @@ export const failurePrompt = (step: CheckedStep, output: string, log: string) =>
     excerpt(output),
     "```",
   ].join("\n");
+
+export interface Failure {
+  step: CheckedStep;
+  output: string;
+}
+
+export function sessionPrompt(
+  issueNum: number,
+  { prompt, failure }: { prompt?: string; failure?: Failure },
+): string | undefined {
+  if (prompt !== undefined || !failure) return prompt;
+  const log = join(LOG_DIR, `${issueNum}-${failure.step}.log`);
+  mkdirSync(LOG_DIR, { recursive: true });
+  writeFileSync(log, failure.output);
+  return failurePrompt(failure.step, failure.output, log);
+}
 
 export const resolvePrompt = (issue: string, onto: string) =>
   [
@@ -169,4 +193,67 @@ export async function runAgent(
     return { outcome: "done", message: run.entry?.payload.last_assistant_message };
   if (run.exitCode === undefined) return { outcome: "stopped" };
   return { outcome: run.exitCode === 0 ? "done" : "failed" };
+}
+
+export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep | undefined {
+  if (stepId === undefined) return undefined;
+  const session = issue.steps.find((step) => step.stepId === stepId);
+  if (!session || !isSession(session.step)) throw new Error("There is no such session.");
+  if (!session.sessionId) throw new Error(`${sessionName(issue, session)} has not started Claude.`);
+  if (openClaude(session))
+    throw new Error(`Claude is still working in ${sessionName(issue, session)}.`);
+  return session;
+}
+
+export interface Turn {
+  issue: Issue;
+  session: IssueStep | undefined;
+  forStep: string;
+  prompt: string;
+}
+
+export async function takeTurn(
+  ctx: HandlerContext,
+  { issue, session, forStep, prompt }: Turn,
+): Promise<StepResult | undefined> {
+  const { issueNum } = issue;
+  const outcome = await ctx.sendCommand(
+    session?.sessionId
+      ? ResumeSession.create({
+          issueNum,
+          stepId: session.stepId,
+          sessionId: session.sessionId,
+          claude: session.claude,
+          prompt,
+          forStep,
+        })
+      : StartSession.create({ issueNum, prompt, forStep }),
+  );
+  if (outcome.status !== "done") throw new Error(outcome.reason ?? "The session did not start.");
+  const result = StepResult.safeParse(outcome.result);
+  return result.success ? result.data : undefined;
+}
+
+export interface Rebase {
+  issueNum: number;
+  stepId: string;
+  worktree: string;
+  base?: string;
+}
+
+export async function finishRebase(
+  ctx: HandlerContext,
+  { issueNum, stepId, worktree, base }: Rebase,
+): Promise<StepResult | void> {
+  if (await rebaseInProgress(worktree)) return;
+  const target = await rebaseTarget(worktree, workshop.mainBranch);
+  const onto = base ?? (await revParse(worktree, target));
+  const sha = await revParse(worktree, "HEAD");
+  if (!(await isAncestor(worktree, onto, sha))) {
+    const reason = `The rebase was aborted; the branch is not on ${target}.`;
+    await ctx.emit(RebaseFailed.create({ issueNum, stepId, reason }));
+    return { outcome: "failed", output: reason };
+  }
+  await ctx.emit(IssueRebased.create({ issueNum, onto: target, base: onto, sha }));
+  return { outcome: "done" };
 }

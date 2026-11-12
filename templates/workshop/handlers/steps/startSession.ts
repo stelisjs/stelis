@@ -7,31 +7,32 @@ import {
   checkIfIssueIsReady,
   checkIfWorktreeIsReady,
   runAgent,
+  sessionPrompt,
 } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: StartSession,
   concurrency: {
     limit: 1,
-    key: (command) => command.payload.issueNum,
+    key: (command) => command.id,
   },
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
-    const { issueNum, prompt } = payload;
+    const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
     const claude = payload.claude ?? issue.claude ?? {};
 
-    const { outcome } = await runAgent(ctx, issue, {
+    const { outcome, message } = await runAgent(ctx, issue, {
       flags: agentFlags(claude),
       tags: ({ runId }) => ({ issueNum, stepId, sessionId: runId }),
-      prompt,
+      prompt: sessionPrompt(issueNum, payload),
     });
     if (outcome === "stopped") return;
 
     return outcome === "done"
-      ? { outcome }
+      ? { outcome, message }
       : { outcome, output: "Claude exited before its turn ended." };
   },
 });

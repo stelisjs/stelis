@@ -1,5 +1,13 @@
 import { cn } from "cn";
-import { LoaderIcon, PlayIcon, PlusIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  LoaderIcon,
+  PlayIcon,
+  PlusIcon,
+  RotateCwIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -11,13 +19,14 @@ import {
 import { SessionTerminal } from "stelisjs/react";
 import {
   agentOf,
-  claudeSessionOf,
   committed,
+  conflicted,
   currentPhase,
   needsRebase,
   nextPhase,
   openClaude,
   progress,
+  sessionFor,
   sessionName,
   sessionsOf,
   stepOf,
@@ -35,13 +44,14 @@ import type {
   Model,
   Page,
   PermissionMode,
-  RunnableStep,
+  ProjectCommand,
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
 import {
@@ -86,14 +96,17 @@ const LABELS: Record<Page | "sessions", string> = {
   merge: "Merge",
 };
 
-type StepPage = RunnableStep;
+const STEP_PAGES: readonly Page[] = ["setup", "format", "lint", "test"];
 
-const STEP_PAGES: readonly Page[] = ["setup", "format", "lint", "test", "commit"];
-
-const isStepPage = (page: Page): page is StepPage => STEP_PAGES.includes(page);
+const isStepPage = (page: Page): page is ProjectCommand => STEP_PAGES.includes(page);
 
 const sectionsOf = (issue: Issue, mergeCheck: MergeCheck | undefined): Section[] =>
-  SECTIONS.filter((section) => section !== "rebase" || needsRebase(issue, mergeCheck));
+  SECTIONS.filter(
+    (section) =>
+      section !== "rebase" ||
+      needsRebase(issue, mergeCheck) ||
+      stepOf(issue, "rebase")?.status === "running",
+  );
 
 const useMergeCheck = (issueNum: number) => useStore((state) => state.mergeChecks[issueNum]);
 
@@ -117,9 +130,12 @@ function defaultPick(issue: Issue, mergeCheck: MergeCheck | undefined): Picked {
   if (status === "done") return { page: needsRebase(issue, mergeCheck) ? "rebase" : "merge" };
   if (status === "waiting" && nextPhase(issue) === "commit") return { page: "review" };
   const { phase } = currentPhase(issue);
+  const step = phase === "agent" ? agentOf(issue) : stepOf(issue, phase);
+  const serving = step?.status === "running" ? sessionFor(issue, step) : undefined;
+  if (serving && !conflicted(issue)) return { session: serving };
   if (phase !== "agent") return { page: phase };
-  const session = agentOf(issue);
-  return session ? { session } : { page: "setup" };
+  if (step?.step === "rebase") return { page: "rebase" };
+  return step ? { session: step } : { page: "setup" };
 }
 
 const MODELS: Record<Model, string> = {
@@ -502,86 +518,127 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
   );
 }
 
-function sendBlockedBy(
-  issue: Issue,
-  failed: IssueStep,
-  session: IssueStep | undefined,
-): string | undefined {
-  if (failed.output === undefined) return "The step has no output to send.";
-  if (!session?.sessionId) return "No session has started Claude.";
-  if (openClaude(session)) return "Claude is still working in the session.";
-  return blockedBy(issue);
+function SessionMenu({
+  issue,
+  label,
+  busy,
+  blocked,
+  prominent = true,
+  onPick,
+}: {
+  issue: Issue;
+  label: string;
+  busy: boolean;
+  blocked?: string;
+  prominent?: boolean;
+  onPick: (session: IssueStep | undefined) => void;
+}) {
+  const sessions = sessionsOf(issue);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant={prominent ? "default" : "outline"}
+            disabled={busy || Boolean(blocked)}
+            title={blocked}
+          />
+        }
+      >
+        {busy && <LoaderIcon className="animate-spin" />}
+        {label}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {sessions.map((session) => {
+          const unavailable = !session.sessionId
+            ? "Claude has not started in this session."
+            : openClaude(session)
+              ? "Claude is still working in this session."
+              : undefined;
+          return (
+            <DropdownMenuItem
+              key={session.stepId}
+              disabled={Boolean(unavailable)}
+              title={unavailable}
+              onClick={() => onPick(session)}
+            >
+              {sessionName(issue, session)}
+            </DropdownMenuItem>
+          );
+        })}
+        {sessions.length > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuItem onClick={() => onPick(undefined)}>New session</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
-  const { ResumeSession } = useCommands();
+  const { ResumeSession, StartSession } = useCommands();
   const failed = stepOf(issue, name);
-  if (failed?.status !== "failed" || failed.exit?.stopped) return null;
-  const session = claudeSessionOf(issue);
-  const unsent = sendBlockedBy(issue, failed, session);
+  if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined)
+    return null;
+  const { issueNum } = issue;
+  const failure = { step: name, output: failed.output };
+  const send = (session: IssueStep | undefined) => {
+    if (!session?.sessionId) return StartSession({ issueNum, failure });
+    const { stepId, sessionId, claude } = session;
+    ResumeSession({ issueNum, stepId, sessionId, claude, failure });
+  };
   return (
-    <Action
-      busy={ResumeSession.isInFlight}
-      disabled={Boolean(unsent)}
-      title={unsent}
-      onClick={() =>
-        session?.sessionId &&
-        failed.output !== undefined &&
-        ResumeSession({
-          issueNum: issue.issueNum,
-          stepId: session.stepId,
-          sessionId: session.sessionId,
-          claude: session.claude,
-          failure: { step: name, output: failed.output },
-        })
-      }
+    <SessionMenu
+      issue={issue}
+      label="Fix in session"
+      busy={ResumeSession.isInFlight || StartSession.isInFlight}
+      blocked={blockedBy(issue)}
+      onPick={send}
+    />
+  );
+}
+
+function GoToSession({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
+  const { SelectIssue } = useCommands();
+  const session = sessionFor(issue, step);
+  if (!session) return null;
+  return (
+    <Button
+      variant="link"
+      size="xs"
+      className="h-auto p-0 font-normal text-muted-foreground"
+      onClick={() => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })}
     >
-      Send to Claude
-    </Action>
+      {sessionName(issue, session)}
+    </Button>
   );
 }
 
 function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
-  const { ResumeSession, ContinueRebase, CancelRebase, RestartSession } = useCommands();
+  const { ResumeSession, RestartSession } = useCommands();
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
-  const { sessionId, onto, claude } = session;
+  const { sessionId, claude } = session;
   const open = openClaude(session);
   const busy = blockedBy(issue) !== undefined && session.status !== "running";
   const resumable = sessionId !== undefined && !open && !busy;
-  const rebase = session.step === "rebase";
-  const abortable = rebase && session.status === "running" && sessionId;
   const resume = () => {
-    if (!sessionId) return;
-    if (!rebase) ResumeSession({ ...ref, sessionId, claude });
-    else if (onto) ContinueRebase({ ...ref, sessionId, onto, claude });
+    if (sessionId) ResumeSession({ ...ref, sessionId, claude });
   };
   const restart = () => {
-    if (sessionId && open) RestartSession({ ...ref, sessionId, claude, onto, runIds: [open] });
+    if (sessionId && open) RestartSession({ ...ref, sessionId, claude, runIds: [open] });
   };
   const done = session.status === "done";
   return (
     <Shell
       label={sessionName(issue, session)}
       controls={
-        <>
-          <Controls
-            runId={sessionId && open}
-            start={resumable ? resume : undefined}
-            restart={restart}
-            starting={rebase ? ContinueRebase.isInFlight : ResumeSession.isInFlight}
-            restarting={RestartSession.isInFlight}
-            prominent={!done}
-          />
-          {abortable && (
-            <Action
-              variant="outline"
-              busy={CancelRebase.isInFlight}
-              onClick={() => CancelRebase({ ...ref, runIds: open ? [open] : [] })}
-            >
-              Abort rebase
-            </Action>
-          )}
-        </>
+        <Controls
+          runId={sessionId && open}
+          start={resumable ? resume : undefined}
+          restart={restart}
+          starting={ResumeSession.isInFlight}
+          restarting={RestartSession.isInFlight}
+          prominent={!done}
+        />
       }
       runId={session.runId}
       footer={done && <Next issue={issue} phase="agent" session={session} />}
@@ -599,15 +656,13 @@ function Failure({ step }: { step: IssueStep | undefined }) {
   return <Output output={step.output} />;
 }
 
-function StepPanel({ issue, name }: { issue: Issue; name: StepPage }) {
-  const { RunProjectCommand, CommitIssue, RestartStep } = useCommands();
+function StepPanel({ issue, name }: { issue: Issue; name: ProjectCommand }) {
+  const { RunProjectCommand, RestartStep } = useCommands();
   const step = stepOf(issue, name);
   const { issueNum } = issue;
   const open = openClaude(step);
-  const start = () =>
-    name === "commit" ? CommitIssue({ issueNum }) : RunProjectCommand({ issueNum, command: name });
-  const sending = name === "commit" ? CommitIssue.isInFlight : RunProjectCommand.isInFlight;
-  const starting = sending || step?.status === "running";
+  const start = () => RunProjectCommand({ issueNum, command: name });
+  const starting = RunProjectCommand.isInFlight || step?.status === "running";
   const blocked = blockedBy(issue);
   return (
     <Shell
@@ -631,8 +686,51 @@ function StepPanel({ issue, name }: { issue: Issue; name: StepPage }) {
         </>
       }
     >
-      {(name === "commit" || !step?.runId) && <Failure step={step} />}
+      {!step?.runId && <Failure step={step} />}
       <Terminal runId={step?.runId} start={start} starting={starting} blocked={blocked} />
+    </Shell>
+  );
+}
+
+function CommitPage({ issue }: { issue: Issue }) {
+  const { CommitIssue } = useCommands();
+  const step = stepOf(issue, "commit");
+  const { issueNum } = issue;
+  const running = step?.status === "running";
+  return (
+    <Shell
+      label={LABELS.commit}
+      controls={
+        <>
+          {!running && (
+            <SessionMenu
+              issue={issue}
+              label="Commit"
+              busy={CommitIssue.isInFlight}
+              blocked={blockedBy(issue)}
+              prominent={statusOf(step) === "pending"}
+              onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
+            />
+          )}
+          <GoToSession issue={issue} step={step} />
+        </>
+      }
+      footer={
+        <>
+          <SendToClaude issue={issue} name="commit" />
+          <Next issue={issue} phase="commit" />
+        </>
+      }
+    >
+      {step?.status === "skipped" && (
+        <p className="m-0 text-muted-foreground">There was nothing to commit.</p>
+      )}
+      {step?.sha && (
+        <p className="m-0 text-muted-foreground">
+          Committed <code className="font-mono text-xs">{step.sha.slice(0, 7)}</code>
+        </p>
+      )}
+      <Failure step={step} />
     </Shell>
   );
 }
@@ -726,14 +824,13 @@ function Review({ issue }: { issue: Issue }) {
       }
       footer={
         nextPhase(issue) === "commit" && (
-          <Action
+          <SessionMenu
+            issue={issue}
+            label="Next: Commit"
             busy={CommitIssue.isInFlight}
-            disabled={Boolean(blocked)}
-            title={blocked}
-            onClick={() => CommitIssue({ issueNum })}
-          >
-            Next: Commit
-          </Action>
+            blocked={blocked}
+            onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
+          />
         )
       }
     >
@@ -747,28 +844,58 @@ function Review({ issue }: { issue: Issue }) {
 }
 
 function RebasePage({ issue }: { issue: Issue }) {
-  const { RebaseIssue } = useCommands();
+  const { RebaseIssue, ResolveRebase, CancelRebase } = useCommands();
   const mergeCheck = useMergeCheck(issue.issueNum);
   const missing = useMissingWorktree(issue);
   useLoadMergeCheck(issue);
   const blocked = blockedBy(issue);
   if (missing) return <Shell label={LABELS.rebase}>{missing}</Shell>;
+  const { issueNum } = issue;
+  const step = stepOf(issue, "rebase");
+  const waiting = conflicted(issue);
+  const resolver = openClaude(sessionFor(issue, step));
+  const abort = () =>
+    step && CancelRebase({ issueNum, stepId: step.stepId, runIds: resolver ? [resolver] : [] });
   return (
     <Shell
       label={LABELS.rebase}
       controls={
-        needsRebase(issue, mergeCheck) && (
-          <Action
-            busy={RebaseIssue.isInFlight}
-            onClick={() => RebaseIssue({ issueNum: issue.issueNum })}
-            disabled={Boolean(blocked)}
-            title={blocked}
-          >
-            Rebase
-          </Action>
-        )
+        <>
+          {step?.status !== "running" && needsRebase(issue, mergeCheck) && (
+            <Action
+              busy={RebaseIssue.isInFlight}
+              onClick={() => RebaseIssue({ issueNum })}
+              disabled={Boolean(blocked)}
+              title={blocked}
+            >
+              Rebase
+            </Action>
+          )}
+          {waiting && (
+            <SessionMenu
+              issue={issue}
+              label="Resolve conflicts"
+              busy={ResolveRebase.isInFlight}
+              blocked={blocked}
+              onPick={(session) =>
+                ResolveRebase({ issueNum, stepId: waiting.stepId, session: session?.stepId })
+              }
+            />
+          )}
+          {step?.status === "running" && !openClaude(step) && (
+            <Action variant="outline" busy={CancelRebase.isInFlight} onClick={abort}>
+              Abort rebase
+            </Action>
+          )}
+          <GoToSession issue={issue} step={step} />
+        </>
       }
-    />
+      runId={step?.runId}
+    >
+      {waiting && <p className="m-0 text-muted-foreground">The rebase stopped on conflicts.</p>}
+      <Failure step={step} />
+      <Terminal runId={step?.runId} />
+    </Shell>
   );
 }
 
@@ -1129,6 +1256,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       {picked.page && isStepPage(picked.page) && (
         <StepPanel key={picked.page} issue={issue} name={picked.page} />
       )}
+      {picked.page === "commit" && <CommitPage issue={issue} />}
       {picked.page === "preview" && <PreviewPage issue={issue} />}
       {picked.page === "review" && <Review issue={issue} />}
       {picked.page === "rebase" && <RebasePage issue={issue} />}

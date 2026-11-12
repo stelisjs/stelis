@@ -6,10 +6,10 @@ import { git, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import {
   checkIfIssueIsReady,
-  claudeFlags,
   commitPrompt,
   issueText,
-  runAgent,
+  sessionOf,
+  takeTurn,
   worktreeOf,
 } from "../../workshop.ts";
 
@@ -25,24 +25,26 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const worktree = worktreeOf(issue);
+    const session = sessionOf(issue, payload.session);
 
     if (await isClean(worktree)) return { outcome: "skipped" };
 
     await git(worktree, ["add", "-A"]);
-    const { outcome, message } = await runAgent(ctx, issue, {
-      flags: claudeFlags({ ...issue.claude, model: "sonnet" }),
-      tags: { issueNum, stepId },
+    const turn = await takeTurn(ctx, {
+      issue,
+      session,
+      forStep: stepId,
       prompt: commitPrompt(issueText(issue), workshop.mainBranch),
     });
-    if (outcome === "stopped") return { outcome: "failed" };
+    if (!turn) return { outcome: "failed", output: "Claude was stopped before committing." };
 
-    if (outcome === "failed")
+    if (turn.outcome === "failed")
       return { outcome: "failed", output: "Claude exited before committing." };
 
     if (!(await isClean(worktree)))
       return {
         outcome: "failed",
-        output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
+        output: turn.message ?? "Claude ended its turn with uncommitted changes in the worktree.",
       };
 
     return { outcome: "done", sha: await revParse(worktree, "HEAD") };

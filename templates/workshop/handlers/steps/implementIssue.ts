@@ -1,6 +1,5 @@
 import { defineHandler } from "stelisjs";
 import { ImplementIssue } from "../../commands/commands.ts";
-import { IssueImplemented } from "../../events/events.ts";
 import { issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import {
@@ -33,8 +32,6 @@ export default defineHandler({
     });
     if (outcome === "stopped") return;
     if (outcome === "failed") return { outcome, output: "Claude exited before its turn ended." };
-
-    await ctx.emit(IssueImplemented.create({ issueNum, stepId }));
     return { outcome };
   },
 });

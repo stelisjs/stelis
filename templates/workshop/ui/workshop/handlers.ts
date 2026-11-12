@@ -3,8 +3,6 @@ import {
   AbortRebase,
   CancelRebase,
   CloseIssueView,
-  CommitIssue,
-  ContinueRebase,
   CreateIssue,
   DeleteIssue,
   DiscardIssue,
@@ -98,13 +96,10 @@ export const cancelRebase = defineUiHandler({
 
 export const restartSession = defineUiHandler({
   trigger: RestartSession,
-  handler: async ({ payload: { runIds, onto, ...session } }, { sendCommand }) => {
+  handler: async ({ payload: { runIds, ...session } }, { sendCommand }) => {
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
-    await sendCommand(
-      onto ? ContinueRebase.create({ ...session, onto }) : ResumeSession.create(session),
-      { await: false },
-    );
+    await sendCommand(ResumeSession.create(session), { await: false });
   },
 });
 
@@ -113,12 +108,7 @@ export const restartStep = defineUiHandler({
   handler: async ({ payload: { runIds, issueNum, step } }, { sendCommand }) => {
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
-    await sendCommand(
-      step === "commit"
-        ? CommitIssue.create({ issueNum })
-        : RunProjectCommand.create({ issueNum, command: step }),
-      { await: false },
-    );
+    await sendCommand(RunProjectCommand.create({ issueNum, command: step }), { await: false });
   },
 });
 

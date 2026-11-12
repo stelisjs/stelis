@@ -1,4 +1,5 @@
 import {
+  conflicted,
   currentPhase,
   nextPhase,
   progress,
@@ -60,7 +61,8 @@ export function statusLabel(issue: Issue): string {
   const rebasing = phase === "agent" && agentOf(issue)?.step === "rebase";
   switch (progress(issue)) {
     case "running":
-      return rebasing ? "rebasing" : RUNNING[phase];
+      if (rebasing) return conflicted(issue) ? "rebase conflicts" : "rebasing";
+      return RUNNING[phase];
     case "failed":
       return rebasing ? "rebase failed" : `${PHASE_LABELS[phase].toLowerCase()} failed`;
     case "waiting":

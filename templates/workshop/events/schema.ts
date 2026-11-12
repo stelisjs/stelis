@@ -66,7 +66,7 @@ export const StepName = z.enum([
 ]);
 export type StepName = z.infer<typeof StepName>;
 
-export const SessionStep = StepName.extract(["implement", "empty", "rebase"]);
+export const SessionStep = StepName.extract(["implement", "empty"]);
 export type SessionStep = z.infer<typeof SessionStep>;
 
 export const ProjectCommand = StepName.extract(["setup", "format", "lint", "test"]);
@@ -75,15 +75,13 @@ export type ProjectCommand = z.infer<typeof ProjectCommand>;
 export const CheckedStep = StepName.extract(["format", "lint", "test", "commit"]);
 export type CheckedStep = z.infer<typeof CheckedStep>;
 
-export const RunnableStep = StepName.extract(["setup", "format", "lint", "test", "commit"]);
-export type RunnableStep = z.infer<typeof RunnableStep>;
-
 export const StepId = z.string().min(1);
 
 export const StepResult = z.object({
   outcome: z.enum(["done", "failed", "skipped"]),
   output: z.string().optional(),
   sha: z.string().optional(),
+  message: z.string().optional(),
 });
 export type StepResult = z.infer<typeof StepResult>;
 

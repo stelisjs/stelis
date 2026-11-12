@@ -16,9 +16,9 @@ import endTurn from "./handlers/runs/endTurn.ts";
 import stopRuns from "./handlers/runs/stopRuns.ts";
 import setSidebarOptions from "./handlers/setSidebarOptions.ts";
 import commitIssue from "./handlers/steps/commitIssue.ts";
-import continueRebase from "./handlers/steps/continueRebase.ts";
 import implementIssue from "./handlers/steps/implementIssue.ts";
 import rebaseIssue from "./handlers/steps/rebaseIssue.ts";
+import resolveRebase from "./handlers/steps/resolveRebase.ts";
 import resumeSession from "./handlers/steps/resumeSession.ts";
 import runProjectCommand from "./handlers/steps/runProjectCommand.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
@@ -52,7 +52,7 @@ export default {
     commitIssue,
     rebaseIssue,
     resumeSession,
-    continueRebase,
+    resolveRebase,
     checkTrunk,
   ],
   processManagers: { startNextStep, watchTrunk },

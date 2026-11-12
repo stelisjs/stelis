@@ -10,7 +10,6 @@ import {
   Page,
   ProjectCommand,
   Repository,
-  RunnableStep,
   SidebarOptions,
   StepId,
   StepResult,
@@ -46,12 +45,16 @@ export const ImplementIssue = command(
   { result: StepResult },
 );
 
+const Failure = z.object({ step: CheckedStep, output: z.string() });
+
 export const StartSession = command(
   "StartSession",
   z.object({
     issueNum: IssueNum,
     prompt: z.string().optional(),
     claude: ClaudeOptions.optional(),
+    failure: Failure.optional(),
+    forStep: StepId.optional(),
   }),
   { result: StepResult },
 );
@@ -64,28 +67,25 @@ export const ResumeSession = command(
     sessionId: z.string().min(1),
     claude: ClaudeOptions.optional(),
     prompt: z.string().trim().min(1).optional(),
-    failure: z.object({ step: CheckedStep, output: z.string() }).optional(),
+    failure: Failure.optional(),
+    forStep: StepId.optional(),
   }),
   { result: StepResult },
 );
 
-export const CommitIssue = command("CommitIssue", z.object({ issueNum: IssueNum }), {
-  result: StepResult,
-});
+export const CommitIssue = command(
+  "CommitIssue",
+  z.object({ issueNum: IssueNum, session: StepId.optional() }),
+  { result: StepResult },
+);
 
 export const RebaseIssue = command("RebaseIssue", z.object({ issueNum: IssueNum }), {
   result: StepResult,
 });
 
-export const ContinueRebase = command(
-  "ContinueRebase",
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    sessionId: z.string().min(1),
-    onto: z.string().min(1),
-    claude: ClaudeOptions.optional(),
-  }),
+export const ResolveRebase = command(
+  "ResolveRebase",
+  z.object({ issueNum: IssueNum, stepId: StepId, session: StepId.optional() }),
   { result: StepResult },
 );
 
@@ -144,12 +144,11 @@ export const RestartSession = uiCommand(
     stepId: StepId,
     sessionId: z.string().min(1),
     claude: ClaudeOptions.optional(),
-    onto: z.string().min(1).optional(),
     runIds: z.array(z.string()),
   }),
 );
 export const RestartStep = uiCommand(
   "RestartStep",
-  z.object({ issueNum: IssueNum, step: RunnableStep, runIds: z.array(z.string()) }),
+  z.object({ issueNum: IssueNum, step: ProjectCommand, runIds: z.array(z.string()) }),
 );
 export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

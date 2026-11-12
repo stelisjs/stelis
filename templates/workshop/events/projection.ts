@@ -13,11 +13,11 @@ import { z } from "zod";
 import {
   AbortRebase,
   CommitIssue,
-  ContinueRebase,
   ImplementIssue,
   MergeIssue,
   PreviewIssue,
   RebaseIssue,
+  ResolveRebase,
   ResumeSession,
   RunProjectCommand,
   SetupWorktree,
@@ -56,7 +56,7 @@ export const IssueEvent = eventUnion(
   CommitIssue,
   RebaseIssue,
   ResumeSession,
-  ContinueRebase,
+  ResolveRebase,
   AbortRebase,
   CommandHandled,
   CommandFailed,
@@ -79,19 +79,18 @@ const RunTags = z.union([
     issueNum: IssueNum,
     stepId: StepId,
     sessionId: z.string().optional(),
-    onto: z.string().optional(),
   }),
   z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
 ]);
 
-export type Phase = Exclude<StepName, SessionStep> | "agent";
+export type Phase = "setup" | "agent" | "format" | "lint" | "test" | "commit";
 
 export const PHASES: readonly Phase[] = ["setup", "agent", "format", "lint", "test", "commit"];
 
 export const isSession = (step: StepName): step is SessionStep =>
   SessionStep.safeParse(step).success;
 
-const phaseOf = (step: StepName): Phase => (isSession(step) ? "agent" : step);
+const phaseOf = (step: StepName): Phase => (isSession(step) || step === "rebase" ? "agent" : step);
 
 export type IssueStatus = "new" | "open" | "merged";
 
@@ -122,7 +121,7 @@ export interface IssueStep extends Run {
   prompt?: string;
   claude?: ClaudeOptions;
   sessionId?: string;
-  onto?: string;
+  session?: string;
   output?: string;
   sha?: string;
 }
@@ -163,6 +162,7 @@ interface StepCommand {
   stepId: string;
   draft?: IssueStep;
   resuming?: boolean;
+  serving?: boolean;
 }
 
 export interface Issues {
@@ -195,7 +195,9 @@ function resetAfter(issue: Issue, phase: Phase): Issue {
   return {
     ...issue,
     steps: issue.steps.map((step) =>
-      !isSession(step.step) && PHASES.indexOf(step.step) > at && step.status !== "running"
+      phaseOf(step.step) !== "agent" &&
+      PHASES.indexOf(phaseOf(step.step)) > at &&
+      step.status !== "running"
         ? { ...step, status: "pending" as const, sha: undefined }
         : step,
     ),
@@ -214,7 +216,6 @@ export const sessionsOf = (issue: Issue): IssueStep[] =>
 const SESSION_NAMES: Record<SessionStep, string> = {
   implement: "Implement",
   empty: "Session",
-  rebase: "Rebase",
 };
 
 export function sessionName(issue: Issue, session: IssueStep): string {
@@ -228,8 +229,16 @@ export function sessionName(issue: Issue, session: IssueStep): string {
 export const agentOf = (issue: Issue): IssueStep | undefined =>
   issue.steps.find((step) => step.stepId === issue.agent);
 
-export const claudeSessionOf = (issue: Issue): IssueStep | undefined =>
-  [agentOf(issue), ...sessionsOf(issue).reverse()].find((session) => session?.sessionId);
+export const sessionFor = (issue: Issue, step: IssueStep | undefined): IssueStep | undefined =>
+  step?.session === undefined
+    ? undefined
+    : issue.steps.find((session) => session.stepId === step.session);
+
+export function conflicted(issue: Issue): IssueStep | undefined {
+  const rebase = stepOf(issue, "rebase");
+  if (rebase?.status !== "running" || openClaude(rebase)) return undefined;
+  return openClaude(sessionFor(issue, rebase)) ? undefined : rebase;
+}
 
 export function positions(issue: Issue): Position[] {
   return PHASES.map((phase): Position => {
@@ -240,7 +249,7 @@ export function positions(issue: Issue): Position[] {
 
 function locate(issue: Issue) {
   const all = positions(issue);
-  const running = all.find((position) => position.status === "running");
+  const running = all.findLast((position) => position.status === "running");
   const current = running ?? all.findLast((position) => position.status !== "pending") ?? all[0]!;
   return { current, running, next: running ? undefined : all[all.indexOf(current) + 1]?.phase };
 }
@@ -290,6 +299,7 @@ function starts(
   issueNum: number,
   step: StepName,
   details: { prompt?: string; claude?: ClaudeOptions } = {},
+  serving = false,
 ): Issues {
   if (!state.issues[issueNum]) return state;
   const stepId = envelope.id;
@@ -300,31 +310,40 @@ function starts(
     startedAt: envelope.timestamp.toISOString(),
     ...details,
   };
-  return { ...state, commands: { ...state.commands, [stepId]: { issueNum, stepId, draft } } };
+  return acts(state, stepId, { issueNum, stepId, draft, serving });
 }
 
 function acts(state: Issues, commandId: string, command: StepCommand): Issues {
   return { ...state, commands: { ...state.commands, [commandId]: command } };
 }
 
+function serves(state: Issues, issueNum: number, forStep: string | undefined, session: string) {
+  if (forStep === undefined) return state;
+  return updateStep(state, { issueNum, stepId: forStep }, (step) => ({ ...step, session }));
+}
+
 function activated(state: Issues, commandId: string | undefined): Issues {
   const command = commandId === undefined ? undefined : state.commands[commandId];
   if (command === undefined || commandId === undefined) return state;
-  const { issueNum, stepId, draft, resuming } = command;
+  const { issueNum, stepId, draft, resuming, serving } = command;
   const settled = acts(state, commandId, { issueNum, stepId });
   if (draft)
-    return update(settled, issueNum, (issue) => ({
-      ...resetAfter(issue, phaseOf(draft.step)),
-      steps: [...resetAfter(issue, phaseOf(draft.step)).steps, draft],
-      agent: isSession(draft.step) ? stepId : issue.agent,
-    }));
-  if (resuming)
-    return update(
-      updateStep(settled, command, (step) => ({ ...step, status: "running", output: undefined })),
-      issueNum,
-      (issue) => ({ ...resetAfter(issue, "agent"), agent: stepId }),
-    );
-  return state;
+    return update(settled, issueNum, (issue) => {
+      if (serving) return { ...issue, steps: [...issue.steps, draft] };
+      const phase = phaseOf(draft.step);
+      const reset = resetAfter(issue, phase);
+      const agent = phase === "agent" ? stepId : issue.agent;
+      return { ...reset, steps: [...reset.steps, draft], agent };
+    });
+  if (!resuming) return state;
+  const resumed = updateStep(settled, command, (step) => ({
+    ...step,
+    status: "running",
+    output: undefined,
+  }));
+  return serving
+    ? resumed
+    : update(resumed, issueNum, (issue) => ({ ...resetAfter(issue, "agent"), agent: stepId }));
 }
 
 function ended(
@@ -361,7 +380,6 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
       exit: undefined,
       output: undefined,
       sessionId: tags.sessionId ?? step.sessionId,
-      onto: tags.onto ?? step.onto,
     }));
   switch (tags.handler) {
     case MergeIssue.name:
@@ -419,25 +437,27 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       });
     }
     case "StartSession": {
-      const { issueNum, prompt, claude } = event.payload;
-      return starts(state, envelope, issueNum, "empty", {
-        prompt,
-        claude: claude ?? state.issues[issueNum]?.claude ?? {},
-      });
+      const { issueNum, prompt, claude, forStep } = event.payload;
+      const details = { prompt, claude: claude ?? state.issues[issueNum]?.claude ?? {} };
+      const serving = forStep !== undefined;
+      const started = starts(state, envelope, issueNum, "empty", details, serving);
+      return serves(started, issueNum, forStep, envelope.id);
     }
     case "CommitIssue":
       return starts(state, envelope, event.payload.issueNum, "commit");
-    case "RebaseIssue": {
-      const { issueNum } = event.payload;
-      return starts(state, envelope, issueNum, "rebase", {
-        claude: state.issues[issueNum]?.claude ?? {},
-      });
+    case "RebaseIssue":
+      return starts(state, envelope, event.payload.issueNum, "rebase");
+    case "ResumeSession": {
+      const { issueNum, stepId, forStep } = event.payload;
+      const serving = forStep !== undefined;
+      return serves(
+        acts(state, envelope.id, { issueNum, stepId, resuming: true, serving }),
+        issueNum,
+        forStep,
+        stepId,
+      );
     }
-    case "ResumeSession":
-    case "ContinueRebase": {
-      const { issueNum, stepId } = event.payload;
-      return acts(state, envelope.id, { issueNum, stepId, resuming: true });
-    }
+    case "ResolveRebase":
     case "AbortRebase": {
       const { issueNum, stepId } = event.payload;
       return acts(state, envelope.id, { issueNum, stepId });
