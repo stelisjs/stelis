@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -34,17 +34,6 @@ export function repositoryRoot(path: string): string {
   }
 }
 
-export function inLinkedWorktree(path: string): boolean {
-  const [gitDir, commonDir] = execFileSync(
-    "git",
-    ["-C", path, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  )
-    .trim()
-    .split("\n");
-  return gitDir !== commonDir;
-}
-
 export function checkedOutBranch(path: string): string {
   return execFileSync("git", ["-C", path, "symbolic-ref", "--short", "HEAD"], {
     encoding: "utf8",
@@ -72,33 +61,8 @@ export const isAncestor = (cwd: string, ancestor: string, ref: string) =>
 export const isClean = async (cwd: string) =>
   (await git(cwd, ["status", "--porcelain"])).trim() === "";
 
-async function upstreamOf(cwd: string, branch: string): Promise<string | undefined> {
-  try {
-    return (await git(cwd, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`])).trim();
-  } catch {
-    return undefined;
-  }
-}
-
-export async function rebaseTarget(cwd: string, branch: string): Promise<string> {
-  const upstream = await upstreamOf(cwd, branch);
-  return upstream && (await isAncestor(cwd, branch, upstream)) ? upstream : branch;
-}
-
-export async function rebaseInProgress(cwd: string): Promise<boolean> {
-  for (const dir of ["rebase-merge", "rebase-apply"])
-    if (existsSync(resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", dir])).trim())))
-      return true;
-  return false;
-}
-
-export async function rebaseOnto(cwd: string): Promise<string | undefined> {
-  for (const dir of ["rebase-merge", "rebase-apply"]) {
-    const file = resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", `${dir}/onto`])).trim());
-    if (existsSync(file)) return readFileSync(file, "utf8").trim();
-  }
-  return undefined;
-}
+export const mergeBase = async (cwd: string, branch: string) =>
+  (await git(cwd, ["merge-base", "HEAD", branch])).trim();
 
 export async function addWorktree(
   target: string,
@@ -153,10 +117,6 @@ export async function log(cwd: string, ref: string, count: number): Promise<Comm
       return { sha, subject, at };
     });
 }
-
-export const canMerge = async (cwd: string, onto: string, head: string) =>
-  (await isAncestor(cwd, head, onto)) ||
-  (await succeeds(cwd, ["merge-tree", "--write-tree", onto, head]));
 
 function lines(path: string): number {
   try {

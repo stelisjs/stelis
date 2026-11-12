@@ -1,14 +1,23 @@
 import { defineProcessManager } from "stelisjs";
-import { ImplementIssue, RunProjectCommand } from "../commands/commands.ts";
-import { IssueFormatted, LintSucceeded, WorktreeSetUp } from "../events/events.ts";
+import { RunProjectCommand, RunStage } from "../commands/commands.ts";
+import { IssueFormatted, LintSucceeded, StageFinished, WorktreeSetUp } from "../events/events.ts";
+import { issues, stagesOf } from "../events/projection.ts";
 
 export const startNextStep = defineProcessManager({
-  trigger: [WorktreeSetUp, IssueFormatted, LintSucceeded],
-  handler: async (event, { sendCommand }) => {
+  trigger: [WorktreeSetUp, StageFinished, IssueFormatted, LintSucceeded],
+  handler: async (event, { getState, sendCommand }) => {
     const { issueNum } = event.payload;
 
     if (WorktreeSetUp.is(event)) {
-      await sendCommand(ImplementIssue.create({ issueNum }), { await: false });
+      await sendCommand(RunStage.create({ issueNum, stage: 0 }), { await: false });
+    }
+
+    if (StageFinished.is(event)) {
+      const stage = event.payload.stage + 1;
+      const { findIssue } = await getState(issues);
+      const next = stagesOf(findIssue(issueNum))[stage];
+      if (next && next.kind !== "approval")
+        await sendCommand(RunStage.create({ issueNum, stage }), { await: false });
     }
 
     if (IssueFormatted.is(event)) {

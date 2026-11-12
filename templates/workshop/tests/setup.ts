@@ -28,8 +28,14 @@ function targetRepository(): string {
 
 vi.mock("../project.config.ts", () => {
   const target = targetRepository();
+  const root = resolve(fileURLToPath(import.meta.url), "../..");
+  const merge = {
+    kind: "merge",
+    command: `node ${join(root, "scripts/merge.ts")} {{branch}}`,
+    prompt: "rebasePrompt",
+  } as const;
   const workshop: Workshop = {
-    root: resolve(fileURLToPath(import.meta.url), "../.."),
+    root,
     target,
     mainBranch: "main",
     worktreeRoot: `${target}.worktrees`,
@@ -37,12 +43,36 @@ vi.mock("../project.config.ts", () => {
     uiPort: 4236,
     url: "http://localhost:4234",
     db: "postgres://stelis:stelis@localhost:5433/workshop",
-    previewDatabase: "postgres://stelis:stelis@localhost:5433/preview",
-    preview: "pnpm install && pnpm start",
-    setup: undefined,
-    format: undefined,
-    lint: undefined,
-    test: undefined,
+    workflows: [
+      {
+        name: "Implement",
+        stages: [
+          { kind: "implement", prompt: "implementPrompt" },
+          { kind: "commit", prompt: "commitPrompt" },
+          merge,
+        ],
+      },
+      {
+        name: "Implement, review",
+        stages: [
+          { kind: "implement", model: "opus", prompt: "implementPrompt" },
+          { kind: "review", model: "opus", prompt: "reviewPrompt" },
+          { kind: "commit", prompt: "commitPrompt" },
+          merge,
+        ],
+      },
+      {
+        name: "Plan, approve, implement, review",
+        stages: [
+          { kind: "plan", model: "fable", prompt: "planPrompt" },
+          { kind: "approval" },
+          { kind: "implement", model: "opus", prompt: "implementPlanPrompt" },
+          { kind: "review", model: "fable", prompt: "reviewPlanPrompt" },
+          { kind: "commit", prompt: "commitPrompt" },
+          merge,
+        ],
+      },
+    ],
   };
   return { workshop };
 });

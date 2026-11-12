@@ -1,9 +1,8 @@
 import { defineHandler, type HandlerContext } from "stelisjs";
 import { RunProjectCommand } from "../../commands/commands.ts";
 import { IssueFormatted, LintSucceeded } from "../../events/events.ts";
-import { issues } from "../../events/projection.ts";
+import { commandOf, issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
-import { workshop } from "../../project.config.ts";
 import { checkIfIssueIsReady, worktreeOf } from "../../workshop.ts";
 
 async function runIn(
@@ -30,7 +29,7 @@ export default defineHandler({
     checkIfIssueIsReady(issue);
     const cwd = worktreeOf(issue);
 
-    const result = await runIn(ctx, cwd, { issueNum, stepId }, workshop[name]);
+    const result = await runIn(ctx, cwd, { issueNum, stepId }, commandOf(issue, name));
 
     const passed = result.outcome !== "failed";
     if (name === "format" && passed) await ctx.emit(IssueFormatted.create({ issueNum, stepId }));

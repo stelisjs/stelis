@@ -1,6 +1,15 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, IssueNum, Page, Repository, SidebarOptions, StepId } from "./schema.ts";
+import {
+  ClaudeOptions,
+  IssueNum,
+  Page,
+  Repository,
+  SidebarOptions,
+  StageIndex,
+  StepId,
+  Workflow,
+} from "./schema.ts";
 
 export const IssueCreated = event(
   "IssueCreated",
@@ -28,6 +37,7 @@ export const WorktreeCreated = event(
     worktree: z.string(),
     base: z.string(),
     claude: ClaudeOptions,
+    workflow: Workflow,
   }),
 );
 
@@ -39,24 +49,17 @@ export const IssueFormatted = event("IssueFormatted", StepRef);
 
 export const LintSucceeded = event("LintSucceeded", StepRef);
 
-export const RebaseFailed = event(
-  "RebaseFailed",
-  z.object({ issueNum: IssueNum, stepId: StepId, reason: z.string() }),
+export const StageFinished = event(
+  "StageFinished",
+  z.object({ issueNum: IssueNum, stage: StageIndex }),
 );
 
 export const IssueRebased = event(
   "IssueRebased",
-  z.object({
-    issueNum: IssueNum,
-    onto: z.string(),
-    base: z.string(),
-    sha: z.string(),
-  }),
+  z.object({ issueNum: IssueNum, base: z.string() }),
 );
 
 export const PreviewStarted = event("PreviewStarted", z.object({ issueNum: IssueNum }));
-
-export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string() }));
 
 export const MergeStarted = event(
   "MergeStarted",
@@ -87,19 +90,14 @@ export const DiffRead = uiEvent(
   "DiffRead",
   z.object({ added: z.number().int(), removed: z.number().int(), issueNum: IssueNum }),
 );
-export const MergeCheckRead = uiEvent(
-  "MergeCheckRead",
-  z.object({
-    onto: z.string(),
-    sha: z.string(),
-    head: z.string(),
-    mergeable: z.boolean(),
-    issueNum: IssueNum,
-  }),
-);
 export const IssueSelected = uiEvent(
   "IssueSelected",
-  z.object({ issueNum: IssueNum, page: Page.optional(), stepId: StepId.optional() }),
+  z.object({
+    issueNum: IssueNum,
+    page: Page.optional(),
+    stage: StageIndex.optional(),
+    stepId: StepId.optional(),
+  }),
 );
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));

@@ -6,11 +6,11 @@ import {
   DiffStat,
   IssueNum,
   IssueRef,
-  MergeCheck,
   Page,
   ProjectCommand,
   Repository,
   SidebarOptions,
+  StageIndex,
   StepId,
   StepResult,
 } from "../events/schema.ts";
@@ -29,6 +29,7 @@ export const SetupWorktree = command(
     title: z.string().trim().optional(),
     prompt: z.string().default(""),
     claude: ClaudeOptions.default({}),
+    workflow: z.string().optional(),
   }),
   { result: StepResult },
 );
@@ -39,9 +40,13 @@ export const RunProjectCommand = command(
   { result: StepResult },
 );
 
-export const ImplementIssue = command(
-  "ImplementIssue",
-  z.object({ issueNum: IssueNum, claude: ClaudeOptions.optional() }),
+export const RunStage = command("RunStage", z.object({ issueNum: IssueNum, stage: StageIndex }), {
+  result: StepResult,
+});
+
+export const ApproveStage = command(
+  "ApproveStage",
+  z.object({ issueNum: IssueNum, stage: StageIndex }),
   { result: StepResult },
 );
 
@@ -79,29 +84,11 @@ export const CommitIssue = command(
   { result: StepResult },
 );
 
-export const RebaseIssue = command("RebaseIssue", z.object({ issueNum: IssueNum }), {
-  result: StepResult,
-});
-
-export const ResolveRebase = command(
-  "ResolveRebase",
-  z.object({ issueNum: IssueNum, stepId: StepId, session: StepId.optional() }),
-  { result: StepResult },
-);
-
-export const AbortRebase = command(
-  "AbortRebase",
-  z.object({ issueNum: IssueNum, stepId: StepId }),
-  { result: StepResult },
-);
-
 export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string()) }));
 
 export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));
 
 export const MergeIssue = command("MergeIssue", z.object({ issueNum: IssueNum }));
-
-export const CheckTrunk = command("CheckTrunk", z.object({}));
 
 export const EndTurn = command(
   "EndTurn",
@@ -116,26 +103,22 @@ export const ReadRepository = query("ReadRepository", z.object({}), { result: Re
 
 export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), { result: DiffStat });
 
-export const ReadMergeCheck = query("ReadMergeCheck", z.object({ issueNum: IssueNum }), {
-  result: MergeCheck,
-});
-
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand(
   "SelectIssue",
-  z.object({ issueNum: IssueNum, page: Page.optional(), stepId: StepId.optional() }),
+  z.object({
+    issueNum: IssueNum,
+    page: Page.optional(),
+    stage: StageIndex.optional(),
+    stepId: StepId.optional(),
+  }),
 );
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
 export const LoadDiff = uiCommand("LoadDiff", z.object({ issueNum: IssueNum }));
-export const LoadMergeCheck = uiCommand("LoadMergeCheck", z.object({ issueNum: IssueNum }));
 export const DiscardIssue = uiCommand(
   "DiscardIssue",
   z.object({ issueNum: IssueNum, runIds: z.array(z.string()) }),
-);
-export const CancelRebase = uiCommand(
-  "CancelRebase",
-  z.object({ issueNum: IssueNum, stepId: StepId, runIds: z.array(z.string()) }),
 );
 export const RestartSession = uiCommand(
   "RestartSession",

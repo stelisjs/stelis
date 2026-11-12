@@ -1,11 +1,13 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
 import { WorktreeCreated, WorktreeSetUp } from "../../events/events.ts";
 import { issues } from "../../events/projection.ts";
-import type { StepResult } from "../../events/schema.ts";
+import { isCommandStage, Workflow, type StepResult } from "../../events/schema.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
+import { promptFile } from "../../prompts.ts";
 import { slugOf } from "../../workshop.ts";
 
 export default defineHandler({
@@ -22,6 +24,18 @@ export default defineHandler({
     const title = payload.title ?? issue.title;
     if (!title && !payload.prompt.trim())
       throw new Error("Give the issue a title or a description.");
+    const named = payload.workflow;
+    const chosen = workshop.workflows.find(({ name }) => named === undefined || name === named);
+    if (!chosen)
+      throw new Error(
+        named ? `There is no workflow "${named}".` : "The config lists no workflows.",
+      );
+    const workflow = Workflow.safeParse(chosen);
+    if (!workflow.success) throw new Error(`${chosen.name}: ${workflow.error.issues[0]?.message}`);
+    const missing = workflow.data.stages
+      .flatMap((stage) => ("prompt" in stage ? [promptFile(stage.prompt)] : []))
+      .find((file) => !existsSync(file));
+    if (missing) throw new Error(`${chosen.name}: there is no prompt ${missing}.`);
 
     const slug = slugOf(issueNum, title);
     const branch = `issue/${slug}`;
@@ -36,19 +50,21 @@ export default defineHandler({
         worktree,
         base: await revParse(workshop.target, workshop.mainBranch),
         claude: payload.claude,
+        workflow: workflow.data,
       }),
     );
 
-    if (workshop.setup) {
+    const setup = workflow.data.stages.filter(isCommandStage).find(({ kind }) => kind === "setup");
+    if (setup) {
       const { exitCode, output } = await ctx.execute({
         cwd: worktree,
         tags: { issueNum, stepId },
-        command: workshop.setup,
+        command: setup.command,
       });
       if (exitCode !== 0) return { outcome: "failed", output: output.trim() };
     }
 
     await ctx.emit(WorktreeSetUp.create({ issueNum, stepId }));
-    return { outcome: workshop.setup ? "done" : "skipped" };
+    return { outcome: setup ? "done" : "skipped" };
   },
 });

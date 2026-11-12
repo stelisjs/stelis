@@ -1,18 +1,14 @@
 import { defineUiHandler } from "stelisjs/events";
 import {
-  AbortRebase,
-  CancelRebase,
   CloseIssueView,
   CreateIssue,
   DeleteIssue,
   DiscardIssue,
   DismissNotice,
   LoadDiff,
-  LoadMergeCheck,
   LoadRepository,
   NewIssue,
   ReadDiff,
-  ReadMergeCheck,
   ReadRepository,
   RestartSession,
   RestartStep,
@@ -24,7 +20,6 @@ import {
 import { IssueRef } from "../../events/schema.ts";
 import {
   DiffRead,
-  MergeCheckRead,
   NoticeDismissed,
   RepositoryRead,
   IssueSelected,
@@ -68,29 +63,12 @@ export const loadDiff = defineUiHandler({
   },
 });
 
-export const loadMergeCheck = defineUiHandler({
-  trigger: LoadMergeCheck,
-  handler: async ({ payload }, { emit, query }) => {
-    const check = await query(ReadMergeCheck.create(payload));
-    await emit(MergeCheckRead.create({ ...payload, ...check }));
-  },
-});
-
 export const discardIssue = defineUiHandler({
   trigger: DiscardIssue,
   handler: async ({ payload: { issueNum, runIds } }, { sendCommand }) => {
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
     await sendCommand(DeleteIssue.create({ issueNum }));
-  },
-});
-
-export const cancelRebase = defineUiHandler({
-  trigger: CancelRebase,
-  handler: async ({ payload: { runIds, ...ref } }, { sendCommand }) => {
-    const stopped = await sendCommand(StopRuns.create({ runIds }));
-    if (stopped.status !== "done") return;
-    await sendCommand(AbortRebase.create(ref));
   },
 });
 

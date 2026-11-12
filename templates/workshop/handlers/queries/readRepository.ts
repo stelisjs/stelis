@@ -8,11 +8,7 @@ export default defineHandler({
   handler: async () => ({
     path: workshop.target,
     mainBranch: workshop.mainBranch,
-    preview: workshop.preview,
-    setup: workshop.setup,
-    format: workshop.format,
-    lint: workshop.lint,
-    test: workshop.test,
+    workflows: workshop.workflows,
     worktrees: await worktrees(workshop.target),
     commits: await log(workshop.target, workshop.mainBranch, 40),
   }),

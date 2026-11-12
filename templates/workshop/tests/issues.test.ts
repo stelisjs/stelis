@@ -16,21 +16,18 @@ import {
   type TestStep,
 } from "stelisjs/testing";
 import {
-  AbortRebase,
+  ApproveStage,
   CommitIssue,
   CreateIssue,
   DeleteIssue,
   EndTurn,
-  ImplementIssue,
   MergeIssue,
   PreviewIssue,
   ReadDiff,
-  ReadMergeCheck,
   ReadRepository,
-  RebaseIssue,
-  ResolveRebase,
   ResumeSession,
   RunProjectCommand,
+  RunStage,
   SetupWorktree,
   StartSession,
   StopRuns,
@@ -38,10 +35,10 @@ import {
 } from "../commands/commands.ts";
 import { RunFailed, RunSucceeded } from "stelisjs/events";
 import {
-  conflicted as conflictedRebase,
   issues,
   nextPhase,
   openClaude,
+  pendingStage,
   positions,
   progress,
   runsOf,
@@ -52,32 +49,44 @@ import {
   type Phase,
   type StepStatus,
 } from "../events/projection.ts";
-import type { CheckedStep, StepName } from "../events/schema.ts";
-import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
-import { workshop } from "../project.config.ts";
 import {
-  agentFlags,
-  claude,
-  commitPrompt,
-  failurePrompt,
-  implementPrompt,
-  LOG_DIR,
-  mergeCommand,
-  previewCommand,
-  resolvePrompt,
-  slugOf,
-} from "../workshop.ts";
+  isCommandStage,
+  type CheckedStep,
+  type ClaudeOptions,
+  type CommandStage,
+  type StepName,
+  type WorkflowStage,
+} from "../events/schema.ts";
+import { git, isClean, revParse } from "../git/git.ts";
+import { workshop } from "../project.config.ts";
+import { promptFile, readPrompt } from "../prompts.ts";
+import { agentFlags, claude, LOG_DIR } from "../workshop.ts";
 
 const shell = promisify(execFile);
 
 const WAIT = { timeout: 10_000 };
 
-beforeEach(() => {
-  workshop.setup = undefined;
-  workshop.format = undefined;
-  workshop.lint = undefined;
-  workshop.test = undefined;
-});
+function commands(named: Partial<Record<CommandStage["kind"], string>>) {
+  const stage = (kind: CommandStage["kind"]): WorkflowStage[] => {
+    const command = named[kind];
+    return command ? [{ kind, command }] : [];
+  };
+  for (const workflow of workshop.workflows) {
+    const kept = workflow.stages.filter((existing) => !isCommandStage(existing));
+    workflow.stages = [
+      ...stage("setup"),
+      ...kept.filter(({ kind }) => kind !== "commit" && kind !== "merge"),
+      ...stage("format"),
+      ...stage("lint"),
+      ...stage("test"),
+      ...stage("preview"),
+      ...kept.filter(({ kind }) => kind === "commit"),
+      ...kept.filter(({ kind }) => kind === "merge"),
+    ];
+  }
+}
+
+beforeEach(() => commands({}));
 
 async function run(step: TestStep) {
   try {
@@ -97,15 +106,40 @@ async function run(step: TestStep) {
   }
 }
 
-const isClaude = (step: TestStep) => step.command.startsWith("claude ");
+const planPrompt = (issue: string) => readPrompt("planPrompt", { issue });
 
-const rebaseCommand = (onto: string) =>
-  sh`node ${join(workshop.root, "scripts/rebase.ts")} ${onto}`;
+const implementPrompt = (issue: string, plan?: string) =>
+  plan === undefined
+    ? readPrompt("implementPrompt", { issue })
+    : readPrompt("implementPlanPrompt", { issue, plan });
+
+const reviewPrompt = (issue: string, plan?: string) =>
+  plan === undefined
+    ? readPrompt("reviewPrompt", { issue })
+    : readPrompt("reviewPlanPrompt", { issue, plan });
+
+const commitPrompt = (issue: string, mainBranch: string) =>
+  readPrompt("commitPrompt", { issue, mainBranch });
+
+const failurePrompt = (step: CheckedStep, output: string, log: string) =>
+  readPrompt("failurePrompt", { step, output, log });
+
+const isClaude = (step: TestStep) => step.command.startsWith("claude ");
 
 const agent = (runId: string | undefined, ...args: string[]) =>
   claude(workshop.url, runId ?? "", ...agentFlags({}), ...args);
 
 const issue = (issueNum: number) => state(issues).issues[issueNum]!;
+
+const sessionStart = (step: TestStep | undefined, options: ClaudeOptions, prompt: string) =>
+  claude(
+    workshop.url,
+    step?.runId ?? "",
+    ...agentFlags(options),
+    "--session-id",
+    step?.runId ?? "",
+    prompt,
+  );
 
 const session = (issueNum: number, nth = 1): IssueStep => sessionsOf(issue(issueNum))[nth - 1]!;
 
@@ -141,7 +175,8 @@ async function next(issueNum: number) {
   await settled(issueNum);
   const phase = nextPhase(issue(issueNum));
   if (!phase) throw new Error(`#${issueNum} has no next phase.`);
-  if (phase === "agent") await dispatch(ImplementIssue, { issueNum });
+  if (phase === "agent")
+    await dispatch(RunStage, { issueNum, stage: pendingStage(issue(issueNum)) ?? 0 });
   else if (phase === "commit") await dispatch(CommitIssue, { issueNum });
   else await dispatch(RunProjectCommand, { issueNum, command: phase });
 }
@@ -462,9 +497,179 @@ describe("an issue", () => {
   });
 });
 
+describe("a workflow", () => {
+  it("runs its agent stages one after another, each in a session of its own with the stage's options", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Review me",
+      claude: { effort: "high" },
+      workflow: "Implement, review",
+    });
+
+    await endTurn(await claudeRun(1, "agent"), "Implemented.");
+    await endTurn(await claudeRun(1, "agent", 2), "Fixed a typo.");
+    await settled(1);
+
+    const options = { model: "opus", effort: "high" } as const;
+    expect(ran.map((step) => step.command)).toEqual([
+      sessionStart(ran[0], options, implementPrompt("Review me")),
+      sessionStart(ran[1], options, reviewPrompt("Review me")),
+    ]);
+    expect(
+      sessionsOf(issue(1)).map(({ step, stage, message }) => ({ step, stage, message })),
+    ).toEqual([
+      { step: "implement", stage: 0, message: "Implemented." },
+      { step: "review", stage: 1, message: "Fixed a typo." },
+    ]);
+    expect(pendingStage(issue(1))).toBeUndefined();
+    expect(nextPhase(issue(1))).toBe("format");
+  });
+
+  it("waits for approval of the plan, revises it in the plan's session, then implements and reviews it", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Plan me",
+      workflow: "Plan, approve, implement, review",
+    });
+
+    const planner = await claudeRun(1, "agent");
+    await endTurn(planner, "Step 1.");
+    await settled(1);
+    expect(progress(issue(1))).toBe("waiting");
+    expect(nextPhase(issue(1))).toBe("agent");
+    expect(pendingStage(issue(1))).toBe(1);
+
+    await dispatch(ResumeSession, { ...resumed(1), prompt: "Add step 2." });
+    await vi.waitFor(() => expect(ran).toHaveLength(2));
+    await endTurn(ran[1]!.runId, "Step 1. Step 2.");
+    await settled(1);
+    expect(sessionsOf(issue(1))).toHaveLength(1);
+    expect(pendingStage(issue(1))).toBe(1);
+
+    await dispatch(ApproveStage, { issueNum: 1, stage: 1 });
+    await endTurn(await claudeRun(1, "agent", 2), "Implemented.");
+    await endTurn(await claudeRun(1, "agent", 3), "Reviewed.");
+    await settled(1);
+
+    const plan = "Step 1. Step 2.";
+    expect(ran.map((step) => step.command)).toEqual([
+      sessionStart(ran[0], { model: "fable" }, planPrompt("Plan me")),
+      claude(
+        workshop.url,
+        ran[1]!.runId,
+        ...agentFlags({ model: "fable" }),
+        "--resume",
+        planner,
+        "Add step 2.",
+      ),
+      sessionStart(ran[2], { model: "opus" }, implementPrompt("Plan me", plan)),
+      sessionStart(ran[3], { model: "fable" }, reviewPrompt("Plan me", plan)),
+    ]);
+    expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["plan", "implement", "review"]);
+    expect(latest(1, "approval")).toMatchObject({ stage: 1, status: "done" });
+    expect(pendingStage(issue(1))).toBeUndefined();
+  });
+
+  it("approves only a finished stage, and only once", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Wait",
+      workflow: "Plan, approve, implement, review",
+    });
+    const planner = await claudeRun(1, "agent");
+
+    await expectRejected(ApproveStage, { issueNum: 1, stage: 0 }, "There is no such approval.");
+    await expectRejected(
+      ApproveStage,
+      { issueNum: 1, stage: 1 },
+      "The stage to approve has not finished.",
+    );
+
+    await endTurn(planner, "Plan.");
+    await settled(1);
+    await dispatch(ApproveStage, { issueNum: 1, stage: 1 });
+    await expectRejected(ApproveStage, { issueNum: 1, stage: 1 }, "The stage is already approved.");
+  });
+
+  it("starts only a workflow the config lists, with its stages in the order they run", async () => {
+    const [workflow] = workshop.workflows;
+    workflow!.stages = [{ kind: "lint", command: "pnpm lint" }, ...workflow!.stages];
+    await dispatch(CreateIssue, {});
+
+    await expectRejected(
+      SetupWorktree,
+      { issueNum: 1, title: "Out of order" },
+      "Implement: Stages run in the order setup, agents, format, lint, test, preview, commit, merge.",
+    );
+    await expectRejected(
+      SetupWorktree,
+      { issueNum: 1, title: "Unknown", workflow: "Nope" },
+      'There is no workflow "Nope".',
+    );
+    workshop.workflows.push({
+      name: "Missing",
+      stages: [{ kind: "implement", prompt: "missingPrompt" }],
+    });
+    try {
+      await expectRejected(
+        SetupWorktree,
+        { issueNum: 1, title: "Missing", workflow: "Missing" },
+        `Missing: there is no prompt ${promptFile("missingPrompt")}.`,
+      );
+    } finally {
+      workshop.workflows.pop();
+    }
+    expectProjection(issues, { issues: { 1: { status: "new" } } });
+  });
+
+  it("goes on from a stage that runs again", async () => {
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Again", workflow: "Implement, review" });
+    await settled(1);
+
+    await dispatch(RunStage, { issueNum: 1, stage: 0 });
+    await settled(1);
+
+    expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual([
+      "implement",
+      "review",
+      "implement",
+      "review",
+    ]);
+  });
+
+  it("does not run the stages after a session that only fixes a failed check", async () => {
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Fix", workflow: "Implement, review" });
+    await settled(1);
+
+    await dispatch(ResumeSession, { ...resumed(1), prompt: "Fix the lint." });
+    await settled(1);
+
+    expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["implement", "review"]);
+    expect(pendingStage(issue(1))).toBeUndefined();
+  });
+});
+
 describe("setting up the worktree", () => {
-  it("runs the config's setup command in the worktree as its own step, then implements the issue", async () => {
-    workshop.setup = "echo ready > setup.txt";
+  it("runs the workflow's setup command in the worktree as its own step, then implements the issue", async () => {
+    commands({ setup: "echo ready > setup.txt" });
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -489,7 +694,7 @@ describe("setting up the worktree", () => {
   });
 
   it("fails the setup step without starting claude, and implements on that worktree when told to", async () => {
-    workshop.setup = "echo 'no lockfile' >&2; exit 1";
+    commands({ setup: "echo 'no lockfile' >&2; exit 1" });
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -521,7 +726,7 @@ describe("setting up the worktree", () => {
   });
 
   it("runs once per issue, and starts no session when run again", async () => {
-    workshop.setup = "echo ready >> setup.txt";
+    commands({ setup: "echo ready >> setup.txt" });
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -681,6 +886,18 @@ describe("a session", () => {
     expect(nextPhase(issue(1))).toBe("commit");
   });
 
+  it("moves the issue's base to the commit a session rebased the branch onto", async () => {
+    const { worktree, sessionId, base } = await implementing("Rebased");
+    await commitIn(workshop.target, "elsewhere.md", "feat: elsewhere");
+    await git(worktree, ["rebase", "main"]);
+
+    await endTurn(sessionId);
+    await settled(1);
+
+    expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
+    expect(issue(1).base).not.toBe(base);
+  });
+
   it("starts only on an open issue", async () => {
     await dispatch(CreateIssue, {});
     await expectRejected(StartSession, { issueNum: 1 }, /not started/);
@@ -693,13 +910,15 @@ describe("a session", () => {
     await implemented("Removed");
     const { worktree } = issue(1);
     await git(workshop.target, ["worktree", "remove", "--force", worktree!]);
-    await expectRejected(ImplementIssue, { issueNum: 1 }, `The worktree ${worktree} is gone.`);
+    await expectRejected(RunStage, { issueNum: 1, stage: 0 }, `The worktree ${worktree} is gone.`);
     expect(sessionsOf(issue(1))).toHaveLength(1);
   });
 });
 
 describe("previewing an issue", () => {
-  it("runs the start command in the worktree", async () => {
+  beforeEach(() => commands({ preview: "pnpm install && pnpm start" }));
+
+  it("runs the command of the workflow's preview stage in the worktree", async () => {
     await implemented("Preview me");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -709,8 +928,7 @@ describe("previewing an issue", () => {
     await dispatch(PreviewIssue, { issueNum: 1 });
 
     const [step] = ran;
-    expect(step?.command).toBe(previewCommand());
-    expect(step?.command).toMatch(/scripts\/preview\.ts .*\/preview 'pnpm install && pnpm start'$/);
+    expect(step?.command).toBe("pnpm install && pnpm start");
     expect(step?.cwd).toBe(issue(1).worktree);
     expectProjection(issues, {
       issues: {
@@ -733,6 +951,17 @@ describe("previewing an issue", () => {
   it("previews only an issue with a worktree", async () => {
     await dispatch(CreateIssue, {});
     await expectRejected(PreviewIssue, { issueNum: 1 }, /no worktree/);
+  });
+
+  it("previews only a workflow with a preview stage", async () => {
+    commands({});
+    await implemented("No preview");
+    await expectRejected(
+      PreviewIssue,
+      { issueNum: 1 },
+      "The issue's workflow has no preview stage.",
+    );
+    expect(issue(1).preview).toBeUndefined();
   });
 
   it("previews while claude is still implementing", async () => {
@@ -782,14 +1011,13 @@ describe("previewing an issue", () => {
 });
 
 describe("formatting, linting and testing", () => {
-  it("skips format, lint and test when the config names no commands", async () => {
+  it("skips format, lint and test when the workflow has no such stages", async () => {
     await implemented("Nothing to check");
     expect(statuses(1)).toMatchObject({ format: "skipped", lint: "skipped", test: "skipped" });
   });
 
   it("runs format, lint and then test when told to after the agent's turn ends, and nothing before", async () => {
-    workshop.lint = "pnpm lint";
-    workshop.test = "pnpm test";
+    commands({ lint: "pnpm lint", test: "pnpm test" });
     const { worktree, sessionId } = await implementing("Scripted");
     writeFileSync(join(worktree, "changed.md"), "Scripted\n");
     const ran: TestStep[] = [];
@@ -836,9 +1064,8 @@ describe("formatting, linting and testing", () => {
     });
   });
 
-  it("runs the lint and test commands the config names instead", async () => {
-    workshop.lint = "make lint";
-    workshop.test = "make check";
+  it("runs the lint and test commands of the workflow's stages", async () => {
+    commands({ lint: "make lint", test: "make check" });
     const { sessionId } = await implementing("Configured");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -848,12 +1075,10 @@ describe("formatting, linting and testing", () => {
     await endTurn(sessionId);
     await through(1);
     expect(ran.map((step) => step.command)).toEqual(["make lint", "make check"]);
-    expect((await dispatch(ReadRepository, {})).lint).toBe("make lint");
   });
 
   it("runs the format command before lint", async () => {
-    workshop.format = "make format";
-    workshop.lint = "make lint";
+    commands({ format: "make format", lint: "make lint" });
     const { sessionId } = await implementing("Formatted");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -863,11 +1088,11 @@ describe("formatting, linting and testing", () => {
     await endTurn(sessionId);
     await through(1);
     expect(ran.map((step) => step.command)).toEqual(["make format", "make lint"]);
-    expect((await dispatch(ReadRepository, {})).format).toBe("make format");
   });
 
   it("waits with a failed lint until it is sent to a session, and runs the checks again once its turn ends", async () => {
-    workshop.lint = "echo 'src/a.ts: unused variable' >&2; exit 1";
+    const fixed = join(mkdtempSync(join(tmpdir(), "lint-")), "fixed");
+    commands({ lint: `test -f ${fixed} || { echo 'src/a.ts: unused variable' >&2; exit 1; }` });
     const { worktree, sessionId } = await implementing("Lint me");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -911,7 +1136,7 @@ describe("formatting, linting and testing", () => {
     });
     expect(attempts(1, "lint")).toBe(1);
 
-    workshop.lint = "true";
+    writeFileSync(fixed, "");
     await endTurn(ran[1]!.runId);
     await settled(1);
     expect(ran).toHaveLength(2);
@@ -932,7 +1157,7 @@ describe("formatting, linting and testing", () => {
   });
 
   it("fails a stopped lint", async () => {
-    workshop.lint = "pnpm lint";
+    commands({ lint: "pnpm lint" });
     const { sessionId } = await implementing("Stop lint");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -955,7 +1180,7 @@ describe("formatting, linting and testing", () => {
   });
 
   it("runs a failed check again, and goes on past it when told to", async () => {
-    workshop.test = "echo failing; exit 1";
+    commands({ test: "echo failing; exit 1" });
     const { sessionId } = await implementing("Skip past");
     steps((step) => run(step));
     await endTurn(sessionId);
@@ -982,7 +1207,7 @@ describe("formatting, linting and testing", () => {
   });
 
   it("sends a failed check to a new session when told to", async () => {
-    workshop.test = "echo failing; exit 1";
+    commands({ test: "echo failing; exit 1" });
     const { sessionId } = await implementing("Fresh eyes");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -1005,8 +1230,9 @@ describe("formatting, linting and testing", () => {
   });
 
   it("names the full output when it is longer than the prompt holds", async () => {
-    workshop.lint =
-      'for i in $(seq 1 3000); do echo "warning $i"; done; echo \'error: the one that matters\'; for i in $(seq 1 3000); do echo "warning after $i"; done; exit 1';
+    commands({
+      lint: 'for i in $(seq 1 3000); do echo "warning $i"; done; echo \'error: the one that matters\'; for i in $(seq 1 3000); do echo "warning after $i"; done; exit 1',
+    });
     const { sessionId } = await implementing("Noisy");
     const ran: TestStep[] = [];
     steps((step) => {
@@ -1209,172 +1435,32 @@ describe("committing", () => {
     await implemented("Nothing to commit");
     expect(statuses(1).commit).toBe("skipped");
   });
-});
 
-function rebaseSteps(
-  resolver: (step: TestStep) => Promise<Record<string, unknown>> = () => new Promise(() => {}),
-): TestStep[] {
-  const ran: TestStep[] = [];
-  steps(async (step) => {
-    ran.push(step);
-    return isClaude(step) ? resolver(step) : run(step);
-  });
-  return ran;
-}
-
-async function conflicted(title: string) {
-  const issueNum = await implemented(title);
-  const { worktree = "" } = issue(issueNum);
-  const file = `${slugOf(issueNum, title)}.md`;
-  await commitIn(worktree, file, `feat: #${issueNum} on the branch`);
-  await commitIn(workshop.target, file, `feat: #${issueNum} on main`);
-  const tip = await revParse(worktree, "HEAD");
-  const ran = rebaseSteps();
-  await dispatch(RebaseIssue, { issueNum });
-  await vi.waitFor(() => expect(conflictedRebase(issue(issueNum))).toBeDefined(), WAIT);
-  const { stepId } = latest(issueNum, "rebase");
-  return { issueNum, ran, worktree, file, tip, stepId };
-}
-
-async function resolve(worktree: string, file: string) {
-  writeFileSync(join(worktree, file), "both\n");
-  await git(worktree, ["add", file]);
-  await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
-}
-
-describe("rebasing", () => {
-  it("fetches and rebases the branch onto main, then runs the checks when told to", async () => {
-    await implemented("Rebase onto trunk");
-    const { worktree = "" } = issue(1);
-    await commitIn(worktree, "rebase-branch.md", "feat: rebase branch");
-    await commitIn(workshop.target, "rebase-main.md", "feat: rebase main");
-    const ran = rebaseSteps();
-
-    await dispatch(RebaseIssue, { issueNum: 1 });
-    await settled(1);
-
-    const main = await revParse(workshop.target, "main");
-    const head = await revParse(worktree, "HEAD");
-    expect(ran[0]?.command).toBe(rebaseCommand("main"));
-    expect(ran[0]?.cwd).toBe(worktree);
-    expect(ran).toHaveLength(1);
-    expect(await revParse(worktree, "HEAD~1")).toBe(main);
-    expect(issue(1).base).toBe(main);
-    expect(sessionsOf(issue(1))).toHaveLength(1);
-    expect(latest(1, "rebase")).toMatchObject({ status: "done", exit: { finished: true } });
-    expect(statuses(1)).toMatchObject({ agent: "done", lint: "pending" });
-
-    await through(1);
-    expect(ran).toHaveLength(1);
-    expect(statuses(1)).toEqual({
-      setup: "skipped",
-      agent: "done",
-      format: "skipped",
-      lint: "skipped",
-      test: "skipped",
-      commit: "skipped",
+  it("is skipped when the workflow has no commit stage, leaving the changes in the worktree", async () => {
+    workshop.workflows.push({
+      name: "By hand",
+      stages: [{ kind: "implement", prompt: "implementPrompt" }],
     });
-    expect(await revParse(worktree, "HEAD")).toBe(head);
-  });
+    try {
+      const ran: TestStep[] = [];
+      steps((step) => {
+        ran.push(step);
+        return { exitCode: 0 };
+      });
+      await dispatch(CreateIssue, {});
+      await dispatch(SetupWorktree, { issueNum: 1, title: "By hand", workflow: "By hand" });
+      await settled(1);
+      const worktree = issue(1).worktree!;
+      writeFileSync(join(worktree, "changed.md"), "By hand\n");
 
-  it("waits on conflicts until they are sent to a session, and finishes once no rebase is in progress", async () => {
-    const { ran, worktree, file, stepId } = await conflicted("Clash");
-    expect(ran).toHaveLength(1);
-    expect(sessionsOf(issue(1))).toHaveLength(1);
-    expect(statuses(1).agent).toBe("running");
-    const { sessionId } = session(1);
+      await dispatch(CommitIssue, { issueNum: 1 });
 
-    await dispatch(ResolveRebase, { issueNum: 1, stepId, session: session(1).stepId });
-    const resolver = await claudeRun(1, "agent");
-    expect(ran[1]?.cwd).toBe(worktree);
-    expect(ran[1]?.command).toBe(
-      agent(resolver, "--resume", sessionId!, resolvePrompt("Clash", "main")),
-    );
-    expect(latest(1, "rebase").session).toBe(session(1).stepId);
-    expect(conflictedRebase(issue(1))).toBeUndefined();
-    expect(turnsOf(issue(1), "rebase")).toMatchObject([
-      { session: session(1).stepId, runId: resolver, prompt: resolvePrompt("Clash", "main") },
-    ]);
-    expect(turnsOf(issue(1), "implement").at(-1)?.runId).toBe(resolver);
-
-    await endTurn(resolver);
-    await vi.waitFor(() => expect(conflictedRebase(issue(1))).toBeDefined(), WAIT);
-    expect(await rebaseInProgress(worktree)).toBe(true);
-    expect(session(1).status).toBe("done");
-    expect(statuses(1).agent).toBe("running");
-
-    await dispatch(ResolveRebase, { issueNum: 1, stepId, session: session(1).stepId });
-    const second = await claudeRun(1, "agent");
-    expect(second).not.toBe(resolver);
-    await resolve(worktree, file);
-    await endTurn(second);
-    await settled(1);
-
-    expect(await revParse(worktree, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
-    expect(latest(1, "rebase").status).toBe("done");
-    expect(session(1).status).toBe("done");
-    expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
-    expect(await dispatch(ReadMergeCheck, { issueNum: 1 })).toMatchObject({ mergeable: true });
-  });
-
-  it("resolves conflicts in a new session, and finishes on the commit it rebased onto when the trunk moves meanwhile", async () => {
-    const { worktree, file, stepId } = await conflicted("Moving trunk");
-    const onto = await revParse(workshop.target, "main");
-
-    await dispatch(ResolveRebase, { issueNum: 1, stepId });
-    const resolver = await claudeRun(1, "agent", 2);
-    expect(session(1, 2).step).toBe("empty");
-    await commitIn(workshop.target, "meanwhile.md", "feat: main moved meanwhile");
-    await resolve(worktree, file);
-    await endTurn(resolver);
-    await settled(1);
-
-    expect(statuses(1).agent).toBe("done");
-    expect(issue(1).agent).toBe(stepId);
-    expect(issue(1).base).toBe(onto);
-  });
-
-  it("aborts a rebase stopped on conflicts", async () => {
-    const { worktree, tip, stepId } = await conflicted("Abort clash");
-    const ref = { issueNum: 1, stepId };
-
-    await dispatch(AbortRebase, ref);
-
-    expect(latest(1, "rebase")).toMatchObject({
-      status: "failed",
-      output: "The rebase was aborted.",
-    });
-    expect(await rebaseInProgress(worktree)).toBe(false);
-    expect(await revParse(worktree, "HEAD")).toBe(tip);
-    await expectRejected(AbortRebase, ref, /No rebase is in progress/);
-  });
-
-  it("leaves the session it resolved in resumable once the rebase is over", async () => {
-    const { ran, stepId } = await conflicted("Resolve and resume");
-    await dispatch(ResolveRebase, { issueNum: 1, stepId });
-    const resolver = await claudeRun(1, "agent", 2);
-
-    await stopped(1);
-    await dispatch(AbortRebase, { issueNum: 1, stepId });
-    await vi.waitFor(() => expect(latest(1, "rebase").status).toBe("failed"), WAIT);
-
-    await dispatch(ResumeSession, resumed(1, 2));
-    await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
-    expect(ran[2]?.command).toBe(agent(ran[2]?.runId, "--resume", resolver));
-    expect(session(1, 2)).toMatchObject({ status: "running", runId: ran[2]!.runId });
-  });
-
-  it("rebases onto the trunk's upstream when it is ahead", async () => {
-    const clone = join(mkdtempSync(join(tmpdir(), "workshop-clone-")), "app");
-    await git(tmpdir(), ["clone", "--quiet", workshop.target, clone]);
-    await git(clone, ["switch", "--quiet", "-c", "work"]);
-    await commitIn(clone, "upstream-work.md", "feat: work in the clone");
-    await commitIn(workshop.target, "upstream-main.md", "feat: upstream moved on");
-
-    await shell("/bin/sh", ["-c", rebaseCommand("main")], { cwd: clone });
-
-    expect(await revParse(clone, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
-    expect(await revParse(clone, "main")).not.toBe(await revParse(workshop.target, "main"));
+      expect(latest(1, "commit").status).toBe("skipped");
+      expect(await isClean(worktree)).toBe(false);
+      expect(ran.filter(isClaude)).toHaveLength(1);
+    } finally {
+      workshop.workflows.pop();
+    }
   });
 });
 
@@ -1394,7 +1480,10 @@ describe("merging an issue", () => {
 
     await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
     expect(ran.map(({ command, cwd }) => ({ command, cwd }))).toEqual([
-      { command: mergeCommand(branch), cwd: workshop.target },
+      {
+        command: `node ${join(workshop.root, "scripts/merge.ts")} ${sh`${branch}`}`,
+        cwd: workshop.target,
+      },
     ]);
     expect(await revParse(workshop.target, "main")).toBe(head);
     expectProjection(issues, {
@@ -1404,7 +1493,6 @@ describe("merging an issue", () => {
           merge: { into: "main", running: false, runId: ran[0]!.runId, head, sha: head },
         },
       },
-      trunk: head,
     });
     const repository = await dispatch(ReadRepository, {});
     expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
@@ -1428,10 +1516,31 @@ describe("merging an issue", () => {
     );
   });
 
-  it("stays open when the merge fails", async () => {
+  it("stays open when the merge fails, and has a new session rebase the branch", async () => {
     await implemented("Conflict");
     await commitIn(workshop.target, "conflict.md", "feat: trunk version");
-    await landed(1, "conflict.md", "feat: issue version");
+    const ran: TestStep[] = [];
+    await commitIn(issue(1).worktree!, "conflict.md", "feat: issue version");
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? { exitCode: 0 } : run(step);
+    });
+    await dispatch(MergeIssue, { issueNum: 1 });
+    await vi.waitFor(() => expect(sessionsOf(issue(1))).toHaveLength(2), WAIT);
+    await settled(1);
+
+    const [merging, rebasing] = ran;
+    const prompt = session(1, 2).prompt ?? "";
+    expect(prompt).toContain("Rebase the branch onto main.");
+    expect(prompt).toContain("CONFLICT");
+    expect(prompt).toMatch(/Issue:\nConflict$/);
+    expect(merging?.cwd).toBe(workshop.target);
+    expect(rebasing?.command).toBe(
+      agent(rebasing?.runId, "--session-id", rebasing?.runId ?? "", prompt),
+    );
+    expect(rebasing?.cwd).toBe(issue(1).worktree);
+    expect(issue(1).agent).toBe(session(1, 2).stepId);
+    expect(statuses(1)).toMatchObject({ agent: "done", format: "pending", commit: "pending" });
 
     expectProjection(issues, {
       issues: {
@@ -1458,51 +1567,30 @@ describe("merging an issue", () => {
     expectProjection(issues, { issues: { 1: { status: "open", merge: undefined } } });
   });
 
+  it("merges only a workflow with a merge stage", async () => {
+    workshop.workflows.push({
+      name: "By hand",
+      stages: [{ kind: "implement", prompt: "implementPrompt" }],
+    });
+    try {
+      steps(() => ({ exitCode: 0 }));
+      await dispatch(CreateIssue, {});
+      await dispatch(SetupWorktree, { issueNum: 1, title: "By hand", workflow: "By hand" });
+      await settled(1);
+      await commitIn(issue(1).worktree!, "by-hand.md", "feat: by hand");
+      await expectRejected(MergeIssue, { issueNum: 1 }, "The issue's workflow has no merge stage.");
+      expect(issue(1).merge).toBeUndefined();
+    } finally {
+      workshop.workflows.pop();
+    }
+  });
+
   it("merges only an implemented issue with no session running", async () => {
     await dispatch(CreateIssue, {});
     await expectRejected(MergeIssue, { issueNum: 1 }, /not started/);
     const { worktree } = await implementing("Busy");
     await commitIn(worktree, "busy-session.md", "feat: busy session");
     await expectRejected(MergeIssue, { issueNum: 2 }, /Implement is still running/);
-  });
-});
-
-describe("checking whether a branch merges", () => {
-  it("reports that a branch still merges", async () => {
-    await implemented("Still fine");
-    const { worktree = "" } = issue(1);
-    await commitIn(worktree, "fine.md", "feat: fine");
-    await commitIn(workshop.target, "elsewhere.md", "feat: elsewhere");
-
-    expect(await dispatch(ReadMergeCheck, { issueNum: 1 })).toEqual({
-      onto: "main",
-      sha: await revParse(workshop.target, "main"),
-      head: await revParse(worktree, "HEAD"),
-      mergeable: true,
-    });
-  });
-
-  it("reports a branch that no longer merges, and rebases it when told to", async () => {
-    await implemented("Clashes");
-    const { worktree = "" } = issue(1);
-    await commitIn(worktree, "same.md", "feat: on the branch");
-    await commitIn(workshop.target, "same.md", "feat: on main");
-    const ran = rebaseSteps();
-
-    expect(await dispatch(ReadMergeCheck, { issueNum: 1 })).toMatchObject({ mergeable: false });
-    expect(sessionsOf(issue(1))).toHaveLength(1);
-    expect(ran).toEqual([]);
-
-    await dispatch(RebaseIssue, { issueNum: 1 });
-
-    await vi.waitFor(() => expect(conflictedRebase(issue(1))).toBeDefined(), WAIT);
-    expect(ran.map((step) => step.command)).toEqual([rebaseCommand("main")]);
-    expect(sessionsOf(issue(1))).toHaveLength(1);
-  });
-
-  it("needs a started issue", async () => {
-    await dispatch(CreateIssue, {});
-    await expect(dispatch(ReadMergeCheck, { issueNum: 1 })).rejects.toThrow(/no branch/);
   });
 });
 
@@ -1562,6 +1650,7 @@ describe("deleting an issue", () => {
   });
 
   it("deletes an issue once its claude and preview are stopped", async () => {
+    commands({ preview: "pnpm start" });
     await implementing("Preview then delete");
     await dispatch(PreviewIssue, { issueNum: 1 });
     await vi.waitFor(() => expect(issue(1).preview?.runId).toBeDefined());
@@ -1598,8 +1687,7 @@ describe("the repository", () => {
     const repository = await dispatch(ReadRepository, {});
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
-    expect(repository.preview).toBe("pnpm install && pnpm start");
-    expect(repository.lint).toBeUndefined();
+    expect(repository.workflows.map(({ name }) => name)).toContain("Implement");
     expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 

@@ -24,6 +24,7 @@
     "config.ts",
     "project.config.ts",
     "workshop.ts",
+    "prompts.ts",
     "bots",
     "events",
     "commands",

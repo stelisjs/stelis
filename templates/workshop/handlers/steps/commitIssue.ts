@@ -1,17 +1,11 @@
 import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
-import { issues } from "../../events/projection.ts";
+import { commitStage, issues } from "../../events/projection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { git, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import {
-  checkIfIssueIsReady,
-  commitPrompt,
-  issueText,
-  sessionOf,
-  takeTurn,
-  worktreeOf,
-} from "../../workshop.ts";
+import { readPrompt } from "../../prompts.ts";
+import { checkIfIssueIsReady, issueText, sessionOf, takeTurn, worktreeOf } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: CommitIssue,
@@ -26,15 +20,19 @@ export default defineHandler({
     checkIfIssueIsReady(issue);
     const worktree = worktreeOf(issue);
     const session = sessionOf(issue, payload.session);
+    const stage = commitStage(issue);
 
-    if (await isClean(worktree)) return { outcome: "skipped" };
+    if (!stage || (await isClean(worktree))) return { outcome: "skipped" };
 
     await git(worktree, ["add", "-A"]);
     const turn = await takeTurn(ctx, {
       issue,
       session,
       forStep: stepId,
-      prompt: commitPrompt(issueText(issue), workshop.mainBranch),
+      prompt: readPrompt(stage.prompt, {
+        issue: issueText(issue),
+        mainBranch: workshop.mainBranch,
+      }),
     });
     if (!turn) return { outcome: "failed", output: "Claude was stopped before committing." };
 

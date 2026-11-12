@@ -3,7 +3,6 @@ import type { z } from "zod";
 import {
   CommandFailed,
   DiffRead,
-  MergeCheckRead,
   NoticeDismissed,
   RepositoryRead,
   IssueSelected,
@@ -13,7 +12,6 @@ import {
 import type {
   ClaudeOptions,
   DiffStat,
-  MergeCheck,
   Page,
   Repository,
   SidebarOptions,
@@ -29,7 +27,6 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   RepositoryRead,
   DiffRead,
-  MergeCheckRead,
   IssueSelected,
   IssueViewClosed,
   CommandFailed,
@@ -53,13 +50,14 @@ export interface State extends Issues {
   runs: Record<string, RunView>;
   repository?: Repository;
   diffs: Record<number, DiffStat>;
-  mergeChecks: Record<number, MergeCheck>;
   selected?: number;
   page?: Page;
+  stage?: number;
   stepId?: string;
   notices: Notice[];
   noticed: number;
   claude: ClaudeOptions;
+  workflow?: string;
   sidebar: SidebarOptions;
 }
 
@@ -67,14 +65,13 @@ export const initial: State = {
   ...noIssues(),
   runs: {},
   diffs: {},
-  mergeChecks: {},
   notices: [],
   noticed: 0,
   claude: {},
   sidebar: { commits: true, grouped: false },
 };
 
-const CLOSED = { selected: undefined, page: undefined, stepId: undefined };
+const CLOSED = { selected: undefined, page: undefined, stage: undefined, stepId: undefined };
 
 function notify(state: State, type: Notice["type"], message: string): State {
   const noticed = state.noticed + 1;
@@ -89,8 +86,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
       : state;
   switch (event.type) {
-    case "WorktreeCreated":
-      return { ...next, claude: event.payload.claude };
+    case "WorktreeCreated": {
+      const { claude, workflow } = event.payload;
+      return { ...next, claude, workflow: workflow.name };
+    }
     case "IssueDeleted":
       return event.payload.issueNum === state.selected
         ? notify({ ...next, ...CLOSED }, "info", `Issue #${event.payload.issueNum} was deleted.`)
@@ -112,13 +111,9 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       const { issueNum, ...diff } = event.payload;
       return { ...state, diffs: { ...state.diffs, [issueNum]: diff } };
     }
-    case "MergeCheckRead": {
-      const { issueNum, ...check } = event.payload;
-      return { ...state, mergeChecks: { ...state.mergeChecks, [issueNum]: check } };
-    }
     case "IssueSelected": {
-      const { issueNum, page, stepId } = event.payload;
-      return { ...state, selected: issueNum, page, stepId };
+      const { issueNum, page, stage, stepId } = event.payload;
+      return { ...state, selected: issueNum, page, stage, stepId };
     }
     case "IssueViewClosed":
       return { ...state, ...CLOSED };

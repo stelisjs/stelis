@@ -4,12 +4,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-function usage(): never {
-  console.error("Usage: node scripts/preview.ts <postgres url> <command>");
-  process.exit(2);
-}
-
-const [database = usage(), command = usage()] = process.argv.slice(2);
+const database = "postgres://stelis:stelis@localhost:5433/preview";
+const port = "4334";
+const uiPort = "4336";
+const command =
+  "pnpm install && pnpm build && cd templates/workshop && node ../../stelis/dist/cli/index.js start";
 
 const pidFile = join(dirname(fileURLToPath(import.meta.url)), "..", ".stelis", "preview.pid");
 
@@ -49,7 +48,7 @@ await resetDatabase();
 const child = spawn("/bin/sh", ["-c", command], {
   stdio: "inherit",
   detached: true,
-  env: { ...process.env, DATABASE_URL: database },
+  env: { ...process.env, WORKSHOP_DB: database, WORKSHOP_PORT: port, WORKSHOP_UI_PORT: uiPort },
 });
 mkdirSync(dirname(pidFile), { recursive: true });
 writeFileSync(pidFile, String(child.pid));

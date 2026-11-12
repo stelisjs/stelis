@@ -11,15 +11,13 @@ import {
 } from "stelisjs/events";
 import { z } from "zod";
 import {
-  AbortRebase,
+  ApproveStage,
   CommitIssue,
-  ImplementIssue,
   MergeIssue,
   PreviewIssue,
-  RebaseIssue,
-  ResolveRebase,
   ResumeSession,
   RunProjectCommand,
+  RunStage,
   SetupWorktree,
   StartSession,
 } from "../commands/commands.ts";
@@ -28,9 +26,17 @@ import {
   SessionStep,
   StepId,
   StepResult,
-  type ClaudeOptions,
-  type MergeCheck,
+  ClaudeOptions,
+  isAgentStage,
+  isCommandStage,
+  type AgentStage,
+  type ApprovalStage,
+  type CommandStage,
+  type CommitStage,
+  type MergeStage,
   type StepName,
+  type Workflow,
+  type WorkflowStage,
 } from "./schema.ts";
 import {
   WorktreeCreated,
@@ -42,7 +48,6 @@ import {
   MergeFailed,
   MergeStarted,
   PreviewStarted,
-  TrunkMoved,
 } from "./events.ts";
 
 export const IssueEvent = eventUnion(
@@ -51,19 +56,16 @@ export const IssueEvent = eventUnion(
   WorktreeCreated,
   SetupWorktree,
   RunProjectCommand,
-  ImplementIssue,
+  RunStage,
+  ApproveStage,
   StartSession,
   CommitIssue,
-  RebaseIssue,
   ResumeSession,
-  ResolveRebase,
-  AbortRebase,
   CommandHandled,
   CommandFailed,
   CommandRejected,
   IssueRebased,
   PreviewStarted,
-  TrunkMoved,
   MergeStarted,
   IssueMerged,
   MergeFailed,
@@ -92,7 +94,8 @@ export const PHASES: readonly Phase[] = ["setup", "agent", "format", "lint", "te
 export const isSession = (step: StepName): step is SessionStep =>
   SessionStep.safeParse(step).success;
 
-const phaseOf = (step: StepName): Phase => (isSession(step) || step === "rebase" ? "agent" : step);
+const phaseOf = (step: StepName): Phase =>
+  isSession(step) || step === "approval" ? "agent" : step;
 
 export type IssueStatus = "new" | "open" | "merged";
 
@@ -122,9 +125,11 @@ export interface IssueStep extends Run {
   startedAt: string;
   prompt?: string;
   claude?: ClaudeOptions;
+  stage?: number;
   sessionId?: string;
   session?: string;
   output?: string;
+  message?: string;
   sha?: string;
 }
 
@@ -135,7 +140,7 @@ export interface Turn extends Run {
   prompt?: string;
 }
 
-export type Stage = "implement" | "commit" | "rebase";
+export type Stage = "implement" | "commit";
 
 export interface Position {
   phase: Phase;
@@ -162,6 +167,7 @@ export interface Issue {
   worktree?: string;
   base?: string;
   claude?: ClaudeOptions;
+  workflow?: Workflow;
   steps: IssueStep[];
   turns: Turn[];
   agent?: string;
@@ -180,7 +186,6 @@ interface StepCommand {
 export interface Issues {
   issues: Record<number, Issue>;
   last: number;
-  trunk?: string;
   commands: Record<string, StepCommand>;
 }
 
@@ -226,7 +231,9 @@ export const sessionsOf = (issue: Issue): IssueStep[] =>
   issue.steps.filter((step) => isSession(step.step));
 
 const SESSION_NAMES: Record<SessionStep, string> = {
+  plan: "Plan",
   implement: "Implement",
+  review: "Review",
   empty: "Session",
 };
 
@@ -245,6 +252,50 @@ export function turnsOf(issue: Issue, stage: Stage): Turn[] {
   });
 }
 
+export const stageTurns = (issue: Issue, stage: number): Turn[] =>
+  issue.turns.filter(
+    (turn) =>
+      turn.forStep === undefined &&
+      issue.steps.find((step) => step.stepId === turn.session)?.stage === stage,
+  );
+
+export const stagesOf = (issue: Issue): (AgentStage | ApprovalStage)[] =>
+  (issue.workflow?.stages ?? []).filter(
+    (stage): stage is AgentStage | ApprovalStage =>
+      isAgentStage(stage) || stage.kind === "approval",
+  );
+
+export const commitStage = (issue: Issue): CommitStage | undefined =>
+  issue.workflow?.stages.find((stage): stage is CommitStage => stage.kind === "commit");
+
+export const mergeStage = (issue: Issue): MergeStage | undefined =>
+  issue.workflow?.stages.find((stage): stage is MergeStage => stage.kind === "merge");
+
+export const commandOf = (issue: Issue, name: CommandStage["kind"]): string | undefined =>
+  issue.workflow?.stages.filter(isCommandStage).find((stage) => stage.kind === name)?.command;
+
+export const stageStep = (issue: Issue, stage: number): IssueStep | undefined =>
+  issue.steps.findLast((step) => step.stage === stage);
+
+const finished = (step: IssueStep | undefined) =>
+  step?.status === "done" || step?.status === "skipped";
+
+export function pendingStage(issue: Issue): number | undefined {
+  let after = -1;
+  for (let stage = 0; stage < stagesOf(issue).length; stage++) {
+    const step = stageStep(issue, stage);
+    const at = step ? issue.steps.indexOf(step) : -1;
+    if (!finished(step) || at < after) return stage;
+    after = at;
+  }
+  return undefined;
+}
+
+export const stageOptions = (issue: Issue, stage: WorkflowStage): ClaudeOptions => ({
+  ...issue.claude,
+  ...ClaudeOptions.parse(stage),
+});
+
 export const agentOf = (issue: Issue): IssueStep | undefined =>
   issue.steps.find((step) => step.stepId === issue.agent);
 
@@ -252,12 +303,6 @@ export const sessionFor = (issue: Issue, step: IssueStep | undefined): IssueStep
   step?.session === undefined
     ? undefined
     : issue.steps.find((session) => session.stepId === step.session);
-
-export function conflicted(issue: Issue): IssueStep | undefined {
-  const rebase = stepOf(issue, "rebase");
-  if (rebase?.status !== "running" || openClaude(rebase)) return undefined;
-  return openClaude(sessionFor(issue, rebase)) ? undefined : rebase;
-}
 
 export function positions(issue: Issue): Position[] {
   return PHASES.map((phase): Position => {
@@ -270,7 +315,10 @@ function locate(issue: Issue) {
   const all = positions(issue);
   const running = all.findLast((position) => position.status === "running");
   const current = running ?? all.findLast((position) => position.status !== "pending") ?? all[0]!;
-  return { current, running, next: running ? undefined : all[all.indexOf(current) + 1]?.phase };
+  const staged =
+    current.phase === "agent" && current.status === "done" && pendingStage(issue) !== undefined;
+  const next = staged ? "agent" : all[all.indexOf(current) + 1]?.phase;
+  return { current, running, next: running ? undefined : next };
 }
 
 export const currentPhase = (issue: Issue): Position => locate(issue).current;
@@ -290,9 +338,6 @@ export function committed(issue: Issue): boolean {
   const status = stepOf(issue, "commit")?.status;
   return status === "done" || status === "skipped";
 }
-
-export const needsRebase = (issue: Issue, mergeCheck: MergeCheck | undefined) =>
-  issue.status === "open" && mergeCheck?.mergeable === false;
 
 export function runsOf(issue: Issue): string[] {
   return [
@@ -318,7 +363,7 @@ function starts(
   envelope: Envelope,
   issueNum: number,
   step: StepName,
-  details: { prompt?: string; claude?: ClaudeOptions } = {},
+  details: { prompt?: string; claude?: ClaudeOptions; stage?: number } = {},
   serving = false,
 ): Issues {
   if (!state.issues[issueNum]) return state;
@@ -384,8 +429,14 @@ function ended(
     }));
   const result = StepResult.safeParse(end.result);
   if (!result.success) return next;
-  const { outcome, output, sha } = result.data;
-  return updateStep(next, command, (step) => ({ ...step, status: outcome, output, sha }));
+  const { outcome, output, sha, message } = result.data;
+  return updateStep(next, command, (step) => ({
+    ...step,
+    status: outcome,
+    output,
+    sha,
+    message: command.serving ? step.message : message,
+  }));
 }
 
 function started(state: Issues, runId: string, raw: Record<string, unknown>): Issues {
@@ -458,11 +509,18 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return starts(state, envelope, event.payload.issueNum, "setup");
     case "RunProjectCommand":
       return starts(state, envelope, event.payload.issueNum, event.payload.command);
-    case "ImplementIssue": {
-      const { issueNum, claude } = event.payload;
-      return starts(state, envelope, issueNum, "implement", {
-        claude: claude ?? state.issues[issueNum]?.claude ?? {},
-      });
+    case "RunStage": {
+      const { issueNum, stage } = event.payload;
+      const issue = state.issues[issueNum];
+      if (!issue) return state;
+      const found = stagesOf(issue)[stage];
+      if (!found || found.kind === "approval") return state;
+      const claude = stageOptions(issue, found);
+      return starts(state, envelope, issueNum, found.kind, { claude, stage });
+    }
+    case "ApproveStage": {
+      const { issueNum, stage } = event.payload;
+      return starts(state, envelope, issueNum, "approval", { stage });
     }
     case "StartSession": {
       const { issueNum, prompt, claude, forStep } = event.payload;
@@ -473,8 +531,6 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "CommitIssue":
       return starts(state, envelope, event.payload.issueNum, "commit");
-    case "RebaseIssue":
-      return starts(state, envelope, event.payload.issueNum, "rebase");
     case "ResumeSession": {
       const { issueNum, stepId, forStep } = event.payload;
       const serving = forStep !== undefined;
@@ -484,11 +540,6 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         forStep,
         stepId,
       );
-    }
-    case "ResolveRebase":
-    case "AbortRebase": {
-      const { issueNum, stepId } = event.payload;
-      return acts(state, envelope.id, { issueNum, stepId });
     }
     case "stelis.CommandHandled":
       return ended(state, event.payload.commandId, { result: event.payload.result });
@@ -504,8 +555,6 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { issueNum } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
     }
-    case "TrunkMoved":
-      return { ...state, trunk: event.payload.sha };
     case "MergeStarted": {
       const { issueNum, into } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, merge: { into, running: true } }));
