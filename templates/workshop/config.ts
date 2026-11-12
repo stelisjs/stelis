@@ -58,5 +58,11 @@ export default {
   processManagers: { startNextStep, watchTrunk },
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: TOOLS },
-  ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
+  ui: [
+    {
+      port: workshop.uiPort,
+      entrypoint: "./ui/workshop",
+      statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
+    },
+  ],
 } satisfies StelisConfig;

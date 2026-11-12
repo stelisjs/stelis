@@ -1,28 +1,41 @@
-import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChatPortalContext } from "./chat-portal.js";
 import { chatStyles } from "./generated/chat-styles.js";
 
-export function ChatShadow({ children }: { children: ReactNode }) {
+export function ChatShadow({
+  inline = false,
+  children,
+}: {
+  inline?: boolean;
+  children: ReactNode;
+}) {
   const inBrowser = useSyncExternalStore(
     neverChanges,
     () => true,
     () => false,
   );
-  return inBrowser && <ShadowPortal>{children}</ShadowPortal>;
+  return inBrowser && <ShadowPortal inline={inline}>{children}</ShadowPortal>;
 }
 
-function ShadowPortal({ children }: { children: ReactNode }) {
+function ShadowPortal({ inline, children }: { inline: boolean; children: ReactNode }) {
   const [{ host, target }] = useState(createHost);
+  const place = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    document.body.append(host);
+    host.toggleAttribute("inline", inline);
+    (place.current ?? document.body).append(host);
     return () => {
       host.remove();
     };
-  }, [host]);
-  return createPortal(
-    <ChatPortalContext.Provider value={target}>{children}</ChatPortalContext.Provider>,
-    target,
+  }, [host, inline]);
+  return (
+    <>
+      {inline ? <div ref={place} /> : null}
+      {createPortal(
+        <ChatPortalContext.Provider value={target}>{children}</ChatPortalContext.Provider>,
+        target,
+      )}
+    </>
   );
 }
 

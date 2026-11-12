@@ -215,6 +215,7 @@ export type { BotToolResult } from "./core/events/send-command.js";
 export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui-host.js";
 export type { UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./adapters/http/ui-host.js";
 export type { UiEntry } from "./core/config/config.js";
+export type { StatusBarStyle } from "./shared/served-ui.js";
 export { cron } from "./core/runs/cron.js";
 export type { CronTrigger } from "./core/runs/cron.js";
 export { parseCron, CronSchedule, CronParseError } from "./core/runs/cron-schedule.js";

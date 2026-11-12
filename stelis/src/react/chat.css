@@ -35,6 +35,55 @@
   box-shadow: 0 0 0 2px #fff;
 }
 
+:host([inline]),
+:host([inline]) [data-stelis-chat-root] {
+  display: block;
+}
+.stelis-chat-bar {
+  height: 32px;
+  padding: 0 12px;
+  border-top: 1px solid var(--stelis-chat-border);
+  background: var(--stelis-chat-inset);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.stelis-chat-version {
+  opacity: 0.6;
+}
+.stelis-chat-bar .stelis-chat-launcher {
+  position: relative;
+  z-index: auto;
+  right: auto;
+  bottom: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+.stelis-chat-bar .stelis-chat-launcher:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--stelis-chat-text) 8%, var(--stelis-chat-inset));
+}
+.stelis-chat-bar .stelis-chat-launcher:focus-visible {
+  outline-offset: 1px;
+}
+.stelis-chat-bar .stelis-chat-badge {
+  top: -2px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font:
+    600 10px/16px system-ui,
+    sans-serif;
+  box-shadow: none;
+}
+
 .stelis-chat-panel {
   --stelis-chat-toolbar-height: 76px;
   padding: 0;

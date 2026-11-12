@@ -39,6 +39,7 @@ import { secretFields } from "../events/secret.js";
 import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
+import type { StatusBarStyle } from "../../shared/served-ui.js";
 import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
 import {
   stelisCommands,
@@ -52,6 +53,8 @@ export const DEFAULT_PORT = 1234;
 export interface UiEntry {
   port: number;
   entrypoint: string;
+  /** How the status bar of `<Chat launcher="bar">` looks on this UI. */
+  statusBar?: StatusBarStyle;
 }
 
 export interface StelisConfig {
@@ -113,6 +116,17 @@ const ui = z
     z.object({
       port: portNumber,
       entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
+      statusBar: z
+        .object({
+          background: z.string().optional(),
+          border: z.string().optional(),
+          versionOpacity: z
+            .number()
+            .min(0)
+            .max(1, { error: '"statusBar.versionOpacity" must be between 0 and 1.' })
+            .optional(),
+        })
+        .optional(),
     }),
   )
   .default([]);

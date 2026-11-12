@@ -61,6 +61,13 @@ writeFileSync(
   `export const chatStyles: string = ${JSON.stringify(compiledCss + "\n" + terminalCss)};
 `,
 );
+writeFileSync(
+  join(generated, "stelis-version.ts"),
+  `export const stelisVersion: string = ${JSON.stringify(
+    JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version,
+  )};
+`,
+);
 for (const project of ["stelis", "plugins"]) {
   for (const file of tsc(["-p", project, "--listEmittedFiles"])) emitted.add(file);
 }

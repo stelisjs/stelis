@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { assertOneHandlerPerCommand } from "../config.js";
+import { assertOneHandlerPerCommand, resolveConfig } from "../config.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
 import { defineHandler, type ProcessManagerTrigger } from "../../runs/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
@@ -293,4 +293,17 @@ test("command ownership checks every handler against the commands", () => {
       buildCommandRegistry({ First }),
     ),
   ).toThrow(/Second.*not in/);
+});
+
+test("a UI entry keeps its status bar style, with the version opacity between 0 and 1", () => {
+  const config = { db: "unused", events: {} };
+  const ui = {
+    port: 5000,
+    entrypoint: "./ui",
+    statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
+  };
+  expect(resolveConfig({ ...config, ui: [ui] }, "config.ts").config.ui).toEqual([ui]);
+  expect(() =>
+    resolveConfig({ ...config, ui: [{ ...ui, statusBar: { versionOpacity: 2 } }] }, "config.ts"),
+  ).toThrow(/versionOpacity/);
 });
