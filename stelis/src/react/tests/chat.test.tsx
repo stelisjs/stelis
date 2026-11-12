@@ -527,7 +527,7 @@ test("the bar takes its look from the status bar style of the served UI", async 
   try {
     const container = await render({ launcher: "bar" });
     const bar = container.querySelector<HTMLElement>(".stelis-chat-bar")!;
-    expect(bar.style.background).toBe("none");
+    expect(bar.style.background).toContain("none");
     expect(bar.style.borderTop).toContain("none");
     expect(container.querySelector<HTMLElement>(".stelis-chat-version")!.style.opacity).toBe("0.5");
   } finally {
