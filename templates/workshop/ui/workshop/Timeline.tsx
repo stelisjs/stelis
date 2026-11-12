@@ -112,16 +112,19 @@ function Rows({
                     <DeleteButton issueNum={issue.issueNum} />
                   </>
                 ) : (
-                  <span className="flex min-w-0 items-baseline gap-2 text-muted-foreground">
-                    {row.kind === "commit" && (
-                      <code className="shrink-0 font-mono text-xs">
-                        {row.commit.sha.slice(0, 7)}
-                      </code>
-                    )}
-                    <span className="truncate">
-                      {issue?.title || (row.kind === "commit" && row.commit.subject)}
+                  <>
+                    <span className="flex min-w-0 flex-1 items-baseline gap-2 text-muted-foreground">
+                      {row.kind === "commit" && (
+                        <code className="shrink-0 font-mono text-xs">
+                          {row.commit.sha.slice(0, 7)}
+                        </code>
+                      )}
+                      <span className="truncate">
+                        {issue?.title || (row.kind === "commit" && row.commit.subject)}
+                      </span>
                     </span>
-                  </span>
+                    {issue && <DeleteButton issueNum={issue.issueNum} />}
+                  </>
                 )}
               </div>
             )}
