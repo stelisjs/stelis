@@ -47,6 +47,7 @@ import {
   runsOf,
   sessionsOf,
   stepOf,
+  turnsOf,
   type IssueStep,
   type Phase,
   type StepStatus,
@@ -275,6 +276,14 @@ describe("an issue", () => {
       "issue/1-add-a-login-page",
     );
     expect(ran).toHaveLength(1);
+    expect(turnsOf(issue(1), "implement")).toMatchObject([
+      {
+        session: session(1).stepId,
+        runId: step?.runId,
+        prompt: implementPrompt("# Add a login page\n\nWith email."),
+      },
+    ]);
+    expect(turnsOf(issue(1), "commit")).toEqual([]);
   });
 
   it("starts claude with the chosen model, effort and permission mode", async () => {
@@ -434,6 +443,7 @@ describe("an issue", () => {
     expect(progress(issue(1))).toBe("waiting");
     await vi.waitFor(() => expect(session(1).exit).toMatchObject({ finished: true }));
     expect(openClaude(session(1))).toBeUndefined();
+    expect(turnsOf(issue(1), "implement").map(openClaude)).toEqual([undefined]);
 
     await endTurn(sessionId);
     await app().settled();
@@ -884,6 +894,17 @@ describe("formatting, linting and testing", () => {
     expect(failurePrompt("lint", output, log)).toContain(log);
     expect(readFileSync(log, "utf8")).toBe(output);
     expect(statuses(1)).toMatchObject({ agent: "running", lint: "pending", test: "pending" });
+    await vi.waitFor(() =>
+      expect(turnsOf(issue(1), "implement")).toMatchObject([
+        { session: session(1).stepId, runId: sessionId, prompt: implementPrompt("Lint me") },
+        {
+          session: session(1).stepId,
+          runId: ran[1]?.runId,
+          prompt: failurePrompt("lint", output, log),
+        },
+      ]),
+    );
+    expect(turnsOf(issue(1), "implement").map(openClaude)).toEqual([undefined, ran[1]?.runId]);
     expect(latest(1, "lint")).toMatchObject({
       output,
       exit: { finished: false, exitCode: 1 },
@@ -1045,6 +1066,14 @@ describe("committing", () => {
     expect(await staged(worktree)).toEqual(["changed.md"]);
     expect(session(1, 2)).toMatchObject({ step: "empty", status: "running", runId: committer });
     expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1, 2).stepId });
+    expect(turnsOf(issue(1), "commit")).toMatchObject([
+      {
+        session: session(1, 2).stepId,
+        runId: committer,
+        prompt: commitPrompt("Add a footer bar", "main"),
+      },
+    ]);
+    expect(turnsOf(issue(1), "implement")).toMatchObject([{ session: session(1).stepId }]);
     expect(statuses(1)).toEqual({
       setup: "skipped",
       agent: "done",
@@ -1083,6 +1112,10 @@ describe("committing", () => {
     );
     expect(sessionsOf(issue(1))).toHaveLength(1);
     expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1).stepId });
+    expect(turnsOf(issue(1), "implement")).toMatchObject([{ runId: sessionId }]);
+    expect(turnsOf(issue(1), "commit")).toMatchObject([
+      { session: session(1).stepId, runId: committer },
+    ]);
 
     await git(worktree, ["commit", "--quiet", "-m", "feat: same session"]);
     await endTurn(committer);
@@ -1259,6 +1292,10 @@ describe("rebasing", () => {
     );
     expect(latest(1, "rebase").session).toBe(session(1).stepId);
     expect(conflictedRebase(issue(1))).toBeUndefined();
+    expect(turnsOf(issue(1), "rebase")).toMatchObject([
+      { session: session(1).stepId, runId: resolver, prompt: resolvePrompt("Clash", "main") },
+    ]);
+    expect(turnsOf(issue(1), "implement").at(-1)?.runId).toBe(resolver);
 
     await endTurn(resolver);
     await vi.waitFor(() => expect(conflictedRebase(issue(1))).toBeDefined(), WAIT);

@@ -79,6 +79,8 @@ const RunTags = z.union([
     issueNum: IssueNum,
     stepId: StepId,
     sessionId: z.string().optional(),
+    forStep: StepId.optional(),
+    prompt: z.string().optional(),
   }),
   z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
 ]);
@@ -126,6 +128,15 @@ export interface IssueStep extends Run {
   sha?: string;
 }
 
+export interface Turn extends Run {
+  runId: string;
+  session: string;
+  forStep?: string;
+  prompt?: string;
+}
+
+export type Stage = "implement" | "commit" | "rebase";
+
 export interface Position {
   phase: Phase;
   status: StepStatus;
@@ -152,6 +163,7 @@ export interface Issue {
   base?: string;
   claude?: ClaudeOptions;
   steps: IssueStep[];
+  turns: Turn[];
   agent?: string;
   preview?: Preview;
   merge?: Merge;
@@ -226,6 +238,13 @@ export function sessionName(issue: Issue, session: IssueStep): string {
   return nth > 1 ? `${name} (${nth})` : name;
 }
 
+export function turnsOf(issue: Issue, stage: Stage): Turn[] {
+  return issue.turns.filter((turn) => {
+    const served = issue.steps.find((step) => step.stepId === turn.forStep)?.step;
+    return stage === "implement" ? served !== "commit" : served === stage;
+  });
+}
+
 export const agentOf = (issue: Issue): IssueStep | undefined =>
   issue.steps.find((step) => step.stepId === issue.agent);
 
@@ -290,6 +309,7 @@ function exited(issue: Issue, runId: string, exit: Exit): Issue {
   return {
     ...issue,
     steps: issue.steps.map((step) => (step.runId === runId ? { ...step, exit } : step)),
+    turns: issue.turns.map((turn) => (turn.runId === runId ? { ...turn, exit } : turn)),
   };
 }
 
@@ -372,8 +392,9 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   const parsed = RunTags.safeParse(raw);
   if (!parsed.success) return state;
   const tags = parsed.data;
-  if ("stepId" in tags)
-    return updateStep(state, tags, (step) => ({
+  if ("stepId" in tags) {
+    const { issueNum, stepId, forStep, prompt } = tags;
+    const running = updateStep(state, tags, (step) => ({
       ...step,
       status: "running",
       runId,
@@ -381,6 +402,12 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
       output: undefined,
       sessionId: tags.sessionId ?? step.sessionId,
     }));
+    return update(running, issueNum, (issue) =>
+      sessionsOf(issue).some((session) => session.stepId === stepId)
+        ? { ...issue, turns: [...issue.turns, { runId, session: stepId, forStep, prompt }] }
+        : issue,
+    );
+  }
   switch (tags.handler) {
     case MergeIssue.name:
       return update(state, tags.issueNum, (issue) =>
@@ -411,6 +438,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         title: "",
         prompt: "",
         steps: [],
+        turns: [],
       };
       return {
         ...state,

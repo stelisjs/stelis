@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import {
   ChevronDownIcon,
+  InfoIcon,
   LoaderIcon,
   PlayIcon,
   PlusIcon,
@@ -30,11 +31,14 @@ import {
   sessionName,
   sessionsOf,
   stepOf,
+  turnsOf,
   type Issue,
   type IssueStep,
   type Phase,
   type Preview,
+  type Stage,
   type StepStatus,
+  type Turn,
 } from "../../events/projection.ts";
 import type {
   CheckedStep,
@@ -48,12 +52,29 @@ import type {
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/ui/dialog.tsx";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "./components/ui/item.tsx";
 import {
   Select,
   SelectContent,
@@ -67,11 +88,11 @@ import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { statusLabel, vscodeUrl } from "./view.ts";
 
-type Section = Exclude<Page, "issue"> | "sessions";
+type Section = Exclude<Page, "issue">;
 
 const SECTIONS: readonly Section[] = [
   "setup",
-  "sessions",
+  "implement",
   "format",
   "lint",
   "test",
@@ -82,10 +103,10 @@ const SECTIONS: readonly Section[] = [
   "merge",
 ];
 
-const LABELS: Record<Page | "sessions", string> = {
+const LABELS: Record<Page, string> = {
   issue: "Issue",
   setup: "Setup",
-  sessions: "Sessions",
+  implement: "Implement",
   format: "Format",
   lint: "Lint",
   test: "Tests",
@@ -597,19 +618,146 @@ function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
   );
 }
 
-function GoToSession({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
-  const { SelectIssue } = useCommands();
-  const session = sessionFor(issue, step);
-  if (!session) return null;
+function optionsLabel({ model, effort, permissionMode }: ClaudeOptions = {}): string {
+  return [
+    model && MODELS[model],
+    effort && EFFORTS[effort],
+    `Permissions: ${permissionMode ? PERMISSION_MODES[permissionMode] : "Default"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function Excerpt({ label, children }: { label: string; children: string }) {
   return (
-    <Button
-      variant="link"
-      size="xs"
-      className="h-auto p-0 font-normal text-muted-foreground"
-      onClick={() => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })}
+    <section className="flex flex-col gap-1.5" aria-label={label}>
+      <h3 className="m-0 text-xs font-medium text-muted-foreground">{label}</h3>
+      <pre className="m-0 rounded-md bg-muted px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap">
+        {children}
+      </pre>
+    </section>
+  );
+}
+
+function TurnCommand({ name, options, turn }: { name: string; options: string; turn: Turn }) {
+  const command = useStore((state) => state.runs[turn.runId]?.command);
+  if (!command) return null;
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={<Button variant="ghost" size="xs" className="font-normal text-muted-foreground" />}
+      >
+        <InfoIcon />
+        CLI command
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{name}</DialogTitle>
+          <DialogDescription>{options}</DialogDescription>
+        </DialogHeader>
+        <div className="flex max-h-[70vh] min-w-0 flex-col gap-3 overflow-y-auto">
+          <Excerpt label="Command">{command}</Excerpt>
+          {turn.prompt && <Excerpt label="Prompt">{turn.prompt}</Excerpt>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const AGENTS_USED = "Agents used";
+
+const CLAUDE_ICON = new URL("./claude.svg", import.meta.url).href;
+
+const agentStatus = (running: boolean) => (running ? "Running" : "Idle");
+
+function AgentStatus({
+  running,
+  alt = "",
+  className,
+}: {
+  running: boolean;
+  alt?: string;
+  className?: string;
+}) {
+  return (
+    <img
+      src={CLAUDE_ICON}
+      alt={alt}
+      className={cn(running && "animate-blink motion-reduce:animate-none", className)}
+    />
+  );
+}
+
+function AgentTurns({ issue, turns }: { issue: Issue; turns: Turn[] }) {
+  const { SelectIssue } = useCommands();
+  return (
+    <ItemGroup className="gap-0 p-1" aria-label={AGENTS_USED}>
+      {turns.map((turn) => {
+        const session = issue.steps.find((step) => step.stepId === turn.session);
+        if (!session) return null;
+        const name = sessionName(issue, session);
+        const options = optionsLabel(session.claude);
+        const running = openClaude(turn) !== undefined;
+        const open = () => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId });
+        return (
+          <Item key={turn.runId} role="listitem" className="relative hover:bg-muted">
+            <ItemMedia variant="icon">
+              <AgentStatus running={running} className="size-4" />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              <ItemTitle>
+                <button
+                  type="button"
+                  className="cursor-pointer font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                  title="Open the agent session"
+                  onClick={open}
+                >
+                  {name}
+                </button>
+              </ItemTitle>
+              <ItemDescription>
+                {agentStatus(running)} · {options}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="relative z-10">
+              <TurnCommand name={name} options={options} turn={turn} />
+            </ItemActions>
+          </Item>
+        );
+      })}
+    </ItemGroup>
+  );
+}
+
+function AgentsUsed({ issue, stage }: { issue: Issue; stage: Stage }) {
+  const turns = turnsOf(issue, stage);
+  if (turns.length === 0) return null;
+  return (
+    <section className="flex shrink-0 flex-col gap-1.5">
+      <h3 className="m-0 text-xs font-medium text-muted-foreground">{AGENTS_USED}</h3>
+      <div className="rounded-lg border">
+        <AgentTurns issue={issue} turns={turns} />
+      </div>
+    </section>
+  );
+}
+
+function ImplementPage({ issue }: { issue: Issue }) {
+  const turns = turnsOf(issue, "implement");
+  return (
+    <Shell
+      label={LABELS.implement}
+      controls={<h2 className="m-0 text-sm font-medium">{AGENTS_USED}</h2>}
+      footer={<Next issue={issue} phase="agent" />}
     >
-      {sessionName(issue, session)}
-    </Button>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border">
+        {turns.length > 0 ? (
+          <AgentTurns issue={issue} turns={turns} />
+        ) : (
+          <p className="m-auto text-muted-foreground">No agent has worked on the issue yet.</p>
+        )}
+      </div>
+    </Shell>
   );
 }
 
@@ -701,19 +849,16 @@ function CommitPage({ issue }: { issue: Issue }) {
     <Shell
       label={LABELS.commit}
       controls={
-        <>
-          {!running && (
-            <SessionMenu
-              issue={issue}
-              label="Commit"
-              busy={CommitIssue.isInFlight}
-              blocked={blockedBy(issue)}
-              prominent={statusOf(step) === "pending"}
-              onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
-            />
-          )}
-          <GoToSession issue={issue} step={step} />
-        </>
+        !running && (
+          <SessionMenu
+            issue={issue}
+            label="Commit"
+            busy={CommitIssue.isInFlight}
+            blocked={blockedBy(issue)}
+            prominent={statusOf(step) === "pending"}
+            onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
+          />
+        )
       }
       footer={
         <>
@@ -731,6 +876,7 @@ function CommitPage({ issue }: { issue: Issue }) {
         </p>
       )}
       <Failure step={step} />
+      <AgentsUsed issue={issue} stage="commit" />
     </Shell>
   );
 }
@@ -887,13 +1033,13 @@ function RebasePage({ issue }: { issue: Issue }) {
               Abort rebase
             </Action>
           )}
-          <GoToSession issue={issue} step={step} />
         </>
       }
       runId={step?.runId}
     >
       {waiting && <p className="m-0 text-muted-foreground">The rebase stopped on conflicts.</p>}
       <Failure step={step} />
+      <AgentsUsed issue={issue} stage="rebase" />
       <Terminal runId={step?.runId} />
     </Shell>
   );
@@ -993,7 +1139,14 @@ function NewSession({ issue }: { issue: Issue }) {
 type Pick = { page?: Page; stepId?: string };
 
 const DOT_X = 12;
+const DOT_EDGE = DOT_X - 3;
 const TEXT = 24;
+
+function implementShade(issue: Issue): Shade {
+  const latest = turnsOf(issue, "implement").at(-1);
+  if (!latest) return "planned";
+  return openClaude(latest) ? "active" : "done";
+}
 
 const STATUS_SHADE: Record<StepStatus, Shade> = {
   pending: "planned",
@@ -1013,6 +1166,8 @@ function pageShade(issue: Issue, page: Page): Shade {
   switch (page) {
     case "issue":
       return issue.status === "new" ? "planned" : "done";
+    case "implement":
+      return implementShade(issue);
     case "preview":
       return previewShade(issue.preview);
     case "review":
@@ -1030,14 +1185,13 @@ function pageShade(issue: Issue, page: Page): Shade {
   }
 }
 
+const MARKER = "pointer-events-none absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2";
+
 function Dot({ shade }: { shade: Shade }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        "pointer-events-none absolute top-1/2 z-20 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
-        DOT[shade],
-      )}
+      className={cn(MARKER, "size-1.5 rounded-full", DOT[shade])}
       style={{ left: DOT_X }}
     />
   );
@@ -1045,26 +1199,24 @@ function Dot({ shade }: { shade: Shade }) {
 
 function Row({
   label,
-  shade,
+  marker,
   current,
   dim,
   blocked,
-  nested,
   onPick,
   children,
 }: {
   label: string;
-  shade: Shade;
+  marker: ReactNode;
   current: boolean;
   dim: boolean;
   blocked?: string;
-  nested?: boolean;
   onPick: () => void;
   children?: ReactNode;
 }) {
   return (
     <div className="relative flex h-8 items-center">
-      <Dot shade={shade} />
+      {marker}
       <button
         type="button"
         className={cn(
@@ -1072,7 +1224,7 @@ function Row({
           current && "bg-muted enabled:hover:bg-muted",
           dim && "text-muted-foreground/50",
         )}
-        style={{ paddingLeft: nested ? TEXT + 12 : TEXT }}
+        style={{ paddingLeft: TEXT }}
         aria-current={current ? "step" : undefined}
         aria-label={label}
         disabled={Boolean(blocked)}
@@ -1113,7 +1265,7 @@ function PageRow({
   return (
     <Row
       label={LABELS[page]}
-      shade={pageShade(issue, page)}
+      marker={<Dot shade={pageShade(issue, page)} />}
       current={picked.page === page}
       dim={dim}
       blocked={blockedPage(issue, page, mergeCheck)}
@@ -1124,29 +1276,9 @@ function PageRow({
   );
 }
 
-function SessionRow({
-  issue,
-  session,
-  active,
-  dim,
-  onPick,
-}: {
-  issue: Issue;
-  session: IssueStep;
-  active: boolean;
-  dim: boolean;
-  onPick: (next: Pick) => void;
-}) {
-  return (
-    <Row
-      nested
-      label={sessionName(issue, session)}
-      shade={STATUS_SHADE[session.status]}
-      current={active}
-      dim={dim}
-      onPick={() => onPick({ stepId: session.stepId })}
-    />
-  );
+function pageOf(issue: Issue, session: IssueStep): Section {
+  const latest = issue.turns.findLast((turn) => turn.session === session.stepId);
+  return latest && turnsOf(issue, "commit").includes(latest) ? "commit" : "implement";
 }
 
 function Nav({
@@ -1160,53 +1292,48 @@ function Nav({
 }) {
   const at = { issue, picked, onPick };
   const sections = sectionsOf(issue, useMergeCheck(issue.issueNum));
-  const sessions = sessionsOf(issue);
-  const pickedSession = picked.session;
-  const reached = pickedSession
-    ? sections.indexOf("sessions")
-    : sections.findIndex((section) => section === picked.page);
-  const reachedSession = pickedSession
-    ? sessions.findIndex((session) => session.stepId === pickedSession.stepId)
-    : sessions.length;
+  const page = picked.session ? pageOf(issue, picked.session) : picked.page;
+  const reached = sections.findIndex((section) => section === page);
   return (
-    <nav
-      className="no-scrollbar w-48 shrink-0 overflow-y-auto font-system text-[13px]"
-      aria-label="Steps"
-    >
-      <div className="relative flex flex-col">
+    <div className="no-scrollbar flex w-48 shrink-0 flex-col gap-3 overflow-y-auto font-system text-[13px]">
+      <nav className="relative flex flex-col" aria-label="Steps">
         <span
           aria-hidden
           className="pointer-events-none absolute top-4 bottom-4 z-10 w-px bg-border"
           style={{ left: DOT_X }}
         />
         <PageRow {...at} page="issue" dim={false} />
-        {sections.map((section, index) =>
-          section === "sessions" ? (
-            <div key={section} className="flex flex-col">
-              <div
-                className="group flex h-8 items-center gap-2 pr-1 text-xs font-medium text-muted-foreground"
-                style={{ paddingLeft: TEXT }}
-              >
-                <span className="flex-1">{LABELS.sessions}</span>
-                <NewSession issue={issue} />
-              </div>
-              {sessions.map((session, position) => (
-                <SessionRow
-                  key={session.stepId}
-                  issue={issue}
-                  session={session}
-                  active={position === reachedSession}
-                  dim={index > reached || (index === reached && position > reachedSession)}
-                  onPick={onPick}
-                />
-              ))}
-            </div>
-          ) : (
-            <PageRow key={section} {...at} page={section} dim={index > reached} />
-          ),
-        )}
-      </div>
-    </nav>
+        {sections.map((section, index) => (
+          <PageRow key={section} {...at} page={section} dim={index > reached} />
+        ))}
+      </nav>
+      <nav className="flex flex-col" aria-label="Agents">
+        <div
+          className="group flex h-8 items-center gap-2 pr-1 text-xs font-medium text-muted-foreground"
+          style={{ paddingLeft: DOT_EDGE }}
+        >
+          <span className="flex-1">Agents</span>
+          <NewSession issue={issue} />
+        </div>
+        {sessionsOf(issue).map((session) => {
+          const running = openClaude(session) !== undefined;
+          return (
+            <Row
+              key={session.stepId}
+              label={sessionName(issue, session)}
+              marker={
+                <span className={MARKER} style={{ left: DOT_X }}>
+                  <AgentStatus running={running} alt={agentStatus(running)} className="size-3" />
+                </span>
+              }
+              current={picked.session?.stepId === session.stepId}
+              dim={false}
+              onPick={() => onPick({ stepId: session.stepId })}
+            />
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 
@@ -1256,6 +1383,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       {picked.page && isStepPage(picked.page) && (
         <StepPanel key={picked.page} issue={issue} name={picked.page} />
       )}
+      {picked.page === "implement" && <ImplementPage issue={issue} />}
       {picked.page === "commit" && <CommitPage issue={issue} />}
       {picked.page === "preview" && <PreviewPage issue={issue} />}
       {picked.page === "review" && <Review issue={issue} />}

@@ -26,7 +26,7 @@ export default defineHandler({
 
     const { outcome, message } = await runAgent(ctx, issue, {
       flags: agentFlags(claude),
-      tags: ({ runId }) => ({ issueNum, stepId, sessionId: runId }),
+      tags: { issueNum, stepId, forStep: payload.forStep },
       prompt: sessionPrompt(issueNum, payload),
     });
     if (outcome === "stopped") return;

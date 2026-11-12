@@ -25,7 +25,7 @@ export default defineHandler({
 
     const { outcome, message } = await runAgent(ctx, issue, {
       flags: agentFlags(payload.claude ?? {}),
-      tags: { issueNum, stepId, sessionId },
+      tags: { issueNum, stepId, forStep: payload.forStep },
       prompt: sessionPrompt(issueNum, payload),
       resume: sessionId,
     });

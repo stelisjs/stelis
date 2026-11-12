@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sh, type HandlerContext, type StepTags } from "stelisjs";
+import { sh, type HandlerContext } from "stelisjs";
 import { EndTurn, ResumeSession, StartSession } from "./commands/commands.ts";
 import { IssueRebased, RebaseFailed } from "./events/events.ts";
 import {
@@ -160,7 +160,7 @@ export function checkIfWorktreeIsReady(issue: Issue): void {
 
 export interface AgentRun {
   flags: string[];
-  tags: StepTags;
+  tags: { issueNum: number; stepId: string; forStep?: string };
   prompt?: string;
   resume?: string;
 }
@@ -178,7 +178,7 @@ export async function runAgent(
   const args = prompt === undefined ? [] : [prompt];
   const run = await ctx.execute({
     cwd: worktreeOf(issue),
-    tags,
+    tags: ({ runId }) => ({ ...tags, sessionId: resume ?? runId, prompt }),
     command: ({ runId }) =>
       claude(
         workshop.url,

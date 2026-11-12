@@ -9,6 +9,7 @@ const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   title: `#${issueNum}`,
   prompt: "",
   steps: [],
+  turns: [],
   ...extra,
 });
 

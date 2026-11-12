@@ -88,6 +88,7 @@ export type StepResult = z.infer<typeof StepResult>;
 export const Page = z.enum([
   "issue",
   "setup",
+  "implement",
   "format",
   "lint",
   "test",
