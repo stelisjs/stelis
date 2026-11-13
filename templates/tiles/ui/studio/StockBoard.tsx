@@ -264,7 +264,9 @@ function Allocation({ demand, stock }: { demand: number; stock: number }) {
   const filled = Math.min(1, share);
   const over = demand > stock;
   useEffect(() => {
-    if (!canvas.current) return;
+    if (!canvas.current) {
+      return;
+    }
     const chart = new Chart(canvas.current, {
       type: "doughnut",
       data: {
@@ -305,7 +307,9 @@ function DeliveryInput({
   const [draft, setDraft] = useState("");
   const receive = () => {
     const received = Number(draft);
-    if (draft.trim() === "" || !Number.isFinite(received) || received <= 0) return;
+    if (draft.trim() === "" || !Number.isFinite(received) || received <= 0) {
+      return;
+    }
     onReceive(received);
     setDraft("");
   };
@@ -321,8 +325,12 @@ function DeliveryInput({
         className="text-right tabular-nums"
         onChange={(event) => setDraft(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") receive();
-          if (event.key === "Escape") setDraft("");
+          if (event.key === "Enter") {
+            receive();
+          }
+          if (event.key === "Escape") {
+            setDraft("");
+          }
         }}
       />
       <InputGroupAddon align="inline-end">

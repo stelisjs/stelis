@@ -13,7 +13,9 @@ const USAGE = "stelis run <tool> --input '{...}' [--chat <id>]";
 
 export async function run(toolName: string | undefined, options: RunOptions = {}): Promise<void> {
   const tool = toolName?.trim();
-  if (tool === undefined || tool === "") throw new CliError(`Usage: ${USAGE}`);
+  if (tool === undefined || tool === "") {
+    throw new CliError(`Usage: ${USAGE}`);
+  }
   const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
   if (chatId === undefined || runId === undefined) {
@@ -37,7 +39,9 @@ export async function run(toolName: string | undefined, options: RunOptions = {}
     }
     throw err;
   }
-  if (started === undefined) throw new CliError("The server returned no tool result.");
+  if (started === undefined) {
+    throw new CliError("The server returned no tool result.");
+  }
 
   console.log(JSON.stringify(started));
 }

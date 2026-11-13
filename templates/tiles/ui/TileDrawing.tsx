@@ -5,8 +5,12 @@ import { cm } from "../utils/format.ts";
 
 function transform(shape: Shape, tile: Placed): string {
   const steps = [`translate(${tile.x} ${tile.y})`];
-  if (tile.rotate) steps.push(`rotate(${tile.rotate} ${shape.width / 2} ${shape.height / 2})`);
-  if (tile.mirror) steps.push(`translate(${shape.width} 0) scale(-1 1)`);
+  if (tile.rotate) {
+    steps.push(`rotate(${tile.rotate} ${shape.width / 2} ${shape.height / 2})`);
+  }
+  if (tile.mirror) {
+    steps.push(`translate(${shape.width} 0) scale(-1 1)`);
+  }
   return steps.join(" ");
 }
 

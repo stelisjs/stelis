@@ -20,13 +20,16 @@ export function createFetchMissedMessagesHandler(api: API, options: DiscordOptio
       const lastRead = await context.getState(latestMessageIds, {
         until: { position: payload.since },
       });
-      if (lastRead.size === 0) return;
+      if (lastRead.size === 0) {
+        return;
+      }
       await authenticate(api.rest, options, context.getState);
 
       for (const [channelId, after] of lastRead) {
         const missed = await fetchMissed(channelId, after, context, api, options);
-        if (missed?.length)
+        if (missed?.length) {
           await context.emit(MissedMessagesReceived.create(batch(channelId, missed)));
+        }
       }
     },
   });
@@ -48,7 +51,9 @@ async function fetchMissed(
     );
     for (const message of fromPeople) {
       const downloaded = await withAttachments(message, context, api, options);
-      if (downloaded) messages.push(downloaded);
+      if (downloaded) {
+        messages.push(downloaded);
+      }
     }
     return messages;
   } catch (error) {
@@ -67,7 +72,9 @@ async function fetchSince(
   signal: AbortSignal,
 ): Promise<z.infer<typeof importPayload>[]> {
   const page = await fetchChannelMessages(api, channelId, { after, limit: PAGE_SIZE }, signal);
-  if (page.length < PAGE_SIZE) return page;
+  if (page.length < PAGE_SIZE) {
+    return page;
+  }
   return [...page, ...(await fetchSince(api, channelId, page.at(-1)!.messageId, signal))];
 }
 
@@ -77,9 +84,13 @@ async function withAttachments(
   api: API,
   options: DiscordOptions,
 ): Promise<Received | undefined> {
-  if (!remoteAttachments?.length) return message;
+  if (!remoteAttachments?.length) {
+    return message;
+  }
   const store = context.attachments;
-  if (!store) throw new Error("Discord attachment imports require an attachment store.");
+  if (!store) {
+    throw new Error("Discord attachment imports require an attachment store.");
+  }
   try {
     const attachments = await downloadAttachments(
       { ...message, remoteAttachments },
@@ -91,7 +102,9 @@ async function withAttachments(
     return { ...message, attachments };
   } catch (error) {
     context.signal.throwIfAborted();
-    if (!(error instanceof AttachmentImportError)) throw error;
+    if (!(error instanceof AttachmentImportError)) {
+      throw error;
+    }
     await context.emit(
       MessageImportFailed.create({
         messageId: message.messageId,
@@ -119,5 +132,7 @@ async function discard(
   messages: readonly Received[],
 ): Promise<void> {
   const attachments = messages.flatMap((message) => message.attachments ?? []);
-  if (store && attachments.length) await store.remove(attachments);
+  if (store && attachments.length) {
+    await store.remove(attachments);
+  }
 }

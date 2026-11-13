@@ -34,7 +34,9 @@ afterAll(async () => {
 function drain(iter: AsyncGenerator<StoredEventRow>): Promise<StoredEventRow[]> {
   return (async () => {
     const rows: StoredEventRow[] = [];
-    for await (const row of iter) rows.push(row);
+    for await (const row of iter) {
+      rows.push(row);
+    }
     return rows;
   })();
 }
@@ -384,7 +386,9 @@ describe("read", () => {
     const total = 25;
     const small = new EventStore(pool, { schema, batchSize });
     const rows: NewEventRow[] = [];
-    for (let n = 0; n < total; n++) rows.push(newRow("e", n));
+    for (let n = 0; n < total; n++) {
+      rows.push(newRow("e", n));
+    }
     await small.append({ events: rows });
 
     const read = await drain(small.read());
@@ -402,7 +406,9 @@ describe("read", () => {
     const total = 20;
     const exact = new EventStore(pool, { schema, batchSize });
     const rows: NewEventRow[] = [];
-    for (let n = 0; n < total; n++) rows.push(newRow("e", n));
+    for (let n = 0; n < total; n++) {
+      rows.push(newRow("e", n));
+    }
     await exact.append({ events: rows });
 
     const read = await drain(exact.read());

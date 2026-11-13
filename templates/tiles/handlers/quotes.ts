@@ -20,9 +20,12 @@ import type { StatusPonude } from "../events/schema.ts";
 
 function quoteIn(state: Prodaja, quoteId: string, status: StatusPonude): Ponuda {
   const quote = state.ponude[quoteId];
-  if (!quote) throw new Error("Ponuda not found.");
-  if (quote.status !== status)
+  if (!quote) {
+    throw new Error("Ponuda not found.");
+  }
+  if (quote.status !== status) {
     throw new Error(`Ponuda must be ${status}, but it is ${quote.status}.`);
+  }
   return quote;
 }
 
@@ -30,8 +33,12 @@ export const draftQuote = defineHandler({
   trigger: SastaviPonudu,
   handler: async ({ payload }, { getState, emit }) => {
     const enquiry = (await getState(sales)).upiti[payload.upitId];
-    if (!enquiry) throw new Error("Upit not found.");
-    if (enquiry.ponudaId) throw new Error("Upit already has a ponuda.");
+    if (!enquiry) {
+      throw new Error("Upit not found.");
+    }
+    if (enquiry.ponudaId) {
+      throw new Error("Upit already has a ponuda.");
+    }
     const quoteId = randomUUID();
     await emit(PonudaSastavljena.create({ ponudaId: quoteId, ...payload }));
     return { ponudaId: quoteId };
@@ -65,7 +72,9 @@ export const acceptQuote = defineHandler({
     const state = await getState(sales);
     const quote = quoteIn(state, payload.ponudaId, "poslana");
     const enquiry = state.upiti[quote.upitId];
-    if (!enquiry) throw new Error("Upit of this ponuda not found.");
+    if (!enquiry) {
+      throw new Error("Upit of this ponuda not found.");
+    }
     const at = new Date().toISOString();
     await emit(PonudaPrihvacena.create({ ponudaId: quote.ponudaId, timestamp: at }));
     const orderId = randomUUID();

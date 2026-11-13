@@ -62,8 +62,11 @@ export function guideState(session: BotSessionContext) {
   const asked: string[] = [];
   for (const { content } of session.getPendingMessages()) {
     const request = parseRequest(content);
-    if (request) requests.push(request);
-    else asked.push(content);
+    if (request) {
+      requests.push(request);
+    } else {
+      asked.push(content);
+    }
   }
   const repos = [...new Set(requests.map((request) => request.repo))];
   return { requests, asked, repos: existsSync(reviewsDir) ? [reviewsDir, ...repos] : repos };

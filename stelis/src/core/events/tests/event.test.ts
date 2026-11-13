@@ -221,6 +221,8 @@ describe("the events entry point", () => {
     const imports = source.match(/^import .*$/gm) ?? [];
 
     expect(imports).not.toEqual([]);
-    for (const line of imports) expect(line).toMatch(/^import type /);
+    for (const line of imports) {
+      expect(line).toMatch(/^import type /);
+    }
   });
 });

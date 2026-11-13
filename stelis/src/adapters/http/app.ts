@@ -115,7 +115,9 @@ export function createStelisServer(
     res.json({ ok: true, version });
   });
 
-  for (const routes of ROUTES) routes(app, routeDeps);
+  for (const routes of ROUTES) {
+    routes(app, routeDeps);
+  }
 
   app.use((req: Request, res: Response) => {
     sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
@@ -151,7 +153,9 @@ export function createStelisServer(
 
     async close() {
       streams.closeAll();
-      for (const mount of mounts) await mount.close();
+      for (const mount of mounts) {
+        await mount.close();
+      }
       terminals.close();
       const closed = new Promise<void>((resolve, reject) => {
         server.close((err) => {

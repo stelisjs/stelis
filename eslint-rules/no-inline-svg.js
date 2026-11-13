@@ -12,8 +12,9 @@ export default defineRule({
   create(context) {
     return {
       JSXOpeningElement(node) {
-        if (node.name.type === "JSXIdentifier" && node.name.name === "svg")
+        if (node.name.type === "JSXIdentifier" && node.name.name === "svg") {
           context.report({ node, messageId: "inlineSvg" });
+        }
       },
     };
   },

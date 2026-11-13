@@ -60,7 +60,9 @@ export function reduceSales(state: Prodaja, event: DomainEvent): Prodaja {
   switch (event.type) {
     case "UpitSpremljen": {
       const { timestamp: at, ...draft } = event.payload;
-      if (state.upiti[draft.upitId]) return state;
+      if (state.upiti[draft.upitId]) {
+        return state;
+      }
       return {
         ...state,
         nacrti: { ...state.nacrti, [draft.upitId]: { ...draft, spremljen: at } },

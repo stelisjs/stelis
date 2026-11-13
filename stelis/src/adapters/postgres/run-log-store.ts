@@ -42,7 +42,9 @@ export class RunLogStore implements RunLogSink {
   }
 
   async append(runId: string, chunks: readonly string[]): Promise<void> {
-    if (chunks.length === 0) return;
+    if (chunks.length === 0) {
+      return;
+    }
     const params: unknown[] = [runId];
     const values = chunks.map((chunk) => {
       params.push(stripNulBytes(chunk));

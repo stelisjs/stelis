@@ -48,7 +48,9 @@ export function optionalEnum<T extends z.ZodEnum>(
   name: string,
 ): z.infer<T> | undefined {
   const value = single(raw);
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     throw new HttpError(
@@ -62,7 +64,9 @@ export function optionalEnum<T extends z.ZodEnum>(
 
 export function kindsOf(raw: unknown): EventKind[] | undefined {
   const values = many(raw);
-  if (values.length === 0) return undefined;
+  if (values.length === 0) {
+    return undefined;
+  }
   for (const value of values) {
     if (!EVENT_KINDS.includes(value as EventKind)) {
       throw new HttpError(
@@ -76,7 +80,9 @@ export function kindsOf(raw: unknown): EventKind[] | undefined {
 }
 
 export function single(value: unknown): string | undefined {
-  if (Array.isArray(value)) return single(value.at(-1));
+  if (Array.isArray(value)) {
+    return single(value.at(-1));
+  }
   return typeof value === "string" ? value : undefined;
 }
 
@@ -90,13 +96,19 @@ export function many(value: unknown): string[] {
 
 export function awaitFlag(value: unknown): boolean {
   const flag = single(value);
-  if (flag === undefined) return false;
-  if (flag === "1" || flag === "true") return true;
+  if (flag === undefined) {
+    return false;
+  }
+  if (flag === "1" || flag === "true") {
+    return true;
+  }
   throw new HttpError(400, "invalid_await", "Query parameter `await` is `1` or `true`.");
 }
 
 export function waitTimeout(value: unknown): number {
-  if (value === undefined) return DEFAULT_WAIT_TIMEOUT_MS;
+  if (value === undefined) {
+    return DEFAULT_WAIT_TIMEOUT_MS;
+  }
   const parsed = position(single(value));
   if (parsed === undefined) {
     throw new HttpError(
@@ -109,7 +121,9 @@ export function waitTimeout(value: unknown): number {
 }
 
 export function fromQuery(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const parsed = position(value);
   if (parsed === undefined) {
     throw new HttpError(400, "invalid_from", "Query parameter `from` must be a log position.");
@@ -118,7 +132,9 @@ export function fromQuery(value: unknown): number | undefined {
 }
 
 export function position(value: unknown): number | undefined {
-  if (typeof value !== "string" || value === "") return undefined;
+  if (typeof value !== "string" || value === "") {
+    return undefined;
+  }
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }

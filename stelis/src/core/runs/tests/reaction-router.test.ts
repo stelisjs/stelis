@@ -111,7 +111,9 @@ test("execute infers the report from the shape, or the exit code and output with
     >();
   const reported = async (execute: Execute) => {
     const plan = await execute({ command: "x", result: { planMarkdown: z.string() } });
-    if (plan.status === "succeeded") expectTypeOf(plan.planMarkdown).toEqualTypeOf<string>();
+    if (plan.status === "succeeded") {
+      expectTypeOf(plan.planMarkdown).toEqualTypeOf<string>();
+    }
   };
   expect(reported).toBeTypeOf("function");
   expectTypeOf(calls)
@@ -240,7 +242,9 @@ class ScriptedExecutor implements StepExecutor {
   async run(step: StepRun, options: StepRunOptions = {}) {
     const runId = `step-${++this.#counter}`;
     this.steps.push(step);
-    if (step.result !== undefined) this.deps.schemas.set(runId, step.result);
+    if (step.result !== undefined) {
+      this.deps.schemas.set(runId, step.result);
+    }
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
@@ -260,11 +264,15 @@ class ScriptedExecutor implements StepExecutor {
         },
       );
       options.onStarted?.(runId);
-      if (this.cancel !== undefined) throw new StepCancelled(runId, { reason: this.cancel });
+      if (this.cancel !== undefined) {
+        throw new StepCancelled(runId, { reason: this.cancel });
+      }
       const outcome = await this.deps.service.waitForOutcome(runId, {
         signal: options.signal,
       });
-      if (outcome.status === "timeout") throw new Error("waitForOutcome timed out");
+      if (outcome.status === "timeout") {
+        throw new Error("waitForOutcome timed out");
+      }
       return { runId, outcome, output: this.outputs.get(runId) };
     } finally {
       this.deps.schemas.delete(runId);
@@ -284,7 +292,9 @@ describe("ReactionRouter", () => {
 
   async function until(predicate: () => boolean | Promise<boolean>, what: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
-      if (await predicate()) return;
+      if (await predicate()) {
+        return;
+      }
       await tick();
     }
     throw new Error(`Timed out waiting for ${what}.`);
@@ -292,7 +302,9 @@ describe("ReactionRouter", () => {
 
   async function loggedEvents(): Promise<Envelope[]> {
     const out: Envelope[] = [];
-    for await (const e of log.read()) out.push(e);
+    for await (const e of log.read()) {
+      out.push(e);
+    }
     return out;
   }
 
@@ -371,7 +383,9 @@ describe("ReactionRouter", () => {
             command: ({ runId }) => `plan ${runId} ${sent.payload.url}`,
             result: { planMarkdown: z.string() },
           });
-          if (plan.status === "failed") return;
+          if (plan.status === "failed") {
+            return;
+          }
           seen.push(plan.planMarkdown);
           await execute({ command: `implement ${plan.planMarkdown}` });
         },
@@ -656,7 +670,9 @@ describe("ReactionRouter", () => {
         await until(() => board.get("step-1") !== undefined, "the step on the board");
 
         await log.append(NoteAdded.create({ note: "someone else" }), { origin: "test" });
-        for (let i = 0; i < 10; i++) await tick();
+        for (let i = 0; i < 10; i++) {
+          await tick();
+        }
         expect(finished).toBe(false);
         expect(board.get("step-1")?.status).toBe("running");
 
@@ -685,7 +701,9 @@ describe("ReactionRouter", () => {
         await until(() => board.get("step-1") !== undefined, "the step on the board");
 
         await log.append(RunNoted.create({ runId: "step-2", note: "other" }), { origin: "test" });
-        for (let i = 0; i < 10; i++) await tick();
+        for (let i = 0; i < 10; i++) {
+          await tick();
+        }
         expect(board.get("step-1")?.status).toBe("running");
 
         await log.append(RunNoted.create({ runId: "step-1", note: "done" }), { origin: "test" });
@@ -707,7 +725,9 @@ describe("ReactionRouter", () => {
 
         await log.append(NoteAdded.create({ note: "unowned" }), { origin: "test" });
         await log.append(NoteAdded.create({ note: "other" }), { origin: "test", runId: "step-2" });
-        for (let i = 0; i < 10; i++) await tick();
+        for (let i = 0; i < 10; i++) {
+          await tick();
+        }
         expect(board.get("step-1")?.status).toBe("running");
 
         await log.append(NoteAdded.create({ note: "done" }), { origin: "test", runId: "step-1" });
@@ -805,7 +825,9 @@ describe("ReactionRouter", () => {
         await ended(sent);
 
         await log.append(NoteAdded.create({ note: "step-1" }), { origin: "test" });
-        for (let i = 0; i < 10; i++) await tick();
+        for (let i = 0; i < 10; i++) {
+          await tick();
+        }
         expect(warn).not.toHaveBeenCalled();
       });
 
@@ -844,7 +866,9 @@ describe("ReactionRouter", () => {
         handler: async (sent, { getState, emit }) => {
           const known = await getState(urls);
           seen.push(known);
-          if (!known.includes(sent.payload.url)) throw new Error("unknown issue");
+          if (!known.includes(sent.payload.url)) {
+            throw new Error("unknown issue");
+          }
           await emit(PlanReady.create({ url: sent.payload.url }));
           await emit(NoteAdded.create({ note: sent.payload.url }));
         },
@@ -1199,7 +1223,9 @@ describe("ReactionRouter", () => {
       const sent = await send();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
 
-      for (let i = 0; i < 10; i++) await tick();
+      for (let i = 0; i < 10; i++) {
+        await tick();
+      }
       expect(awaited).toBe("waiting");
       expect(router.inFlight().map((c) => [c.command, c.status])).toEqual([
         ["Summarize", "running"],
@@ -1802,7 +1828,9 @@ describe("ReactionRouter", () => {
           await new Promise<void>((resolve) =>
             signal.addEventListener("abort", () => resolve(), { once: true }),
           );
-          if (event.payload.url === "first") await cleanup.promise;
+          if (event.payload.url === "first") {
+            await cleanup.promise;
+          }
         },
       });
       await startRouter([], { listener });
@@ -2009,7 +2037,9 @@ describe("ReactionRouter", () => {
       expect(status(second)).toBe("running");
       await completeStep("step-2", { exitCode: 0 });
       await completeStep("step-3", { exitCode: 0 });
-      for (const sent of [first, second, third]) expect((await ended(sent)).status).toBe("done");
+      for (const sent of [first, second, third]) {
+        expect((await ended(sent)).status).toBe("done");
+      }
       expect(executor.steps).toHaveLength(3);
     });
 
@@ -2031,7 +2061,9 @@ describe("ReactionRouter", () => {
       await until(() => status(again) === "running", "the queued key to start");
       expect(executor.steps.map((step) => step.commandId)).toEqual([first.id, other.id, again.id]);
       await completeStep("step-3", { exitCode: 0 });
-      for (const sent of [first, other, again]) expect((await ended(sent)).status).toBe("done");
+      for (const sent of [first, other, again]) {
+        expect((await ended(sent)).status).toBe("done");
+      }
     });
 
     test("a key that throws rejects the command", async () => {

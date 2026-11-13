@@ -83,7 +83,9 @@ class PtyProcessHandle implements ProcessHandle {
   }
 
   scrollback(): readonly string[] {
-    if (this.#trimmedModes.size === 0) return this.#chunks;
+    if (this.#trimmedModes.size === 0) {
+      return this.#chunks;
+    }
     const modes = [...this.#trimmedModes].map(([mode, state]) => `\x1b[?${mode}${state}`);
     return [modes.join(""), ...this.#chunks];
   }
@@ -106,7 +108,9 @@ class PtyProcessHandle implements ProcessHandle {
 
   kill(signal: string): void {
     const proc = this.#pty;
-    if (proc === undefined) return;
+    if (proc === undefined) {
+      return;
+    }
     try {
       process.kill(-proc.pid, signal);
     } catch {
@@ -158,7 +162,9 @@ class PtyProcessHandle implements ProcessHandle {
       this.#bytes -= Buffer.byteLength(trimmed);
       this.#keepModes(trimmed);
     }
-    for (const listener of this.#listeners) listener(chunk);
+    for (const listener of this.#listeners) {
+      listener(chunk);
+    }
   }
 
   #keepModes(trimmed: string): void {
@@ -197,7 +203,9 @@ function restoreSpawnHelperBit(require: NodeJS.Require): void {
       `${process.platform}-${process.arch}`,
       "spawn-helper",
     );
-    if ((statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755);
+    if ((statSync(helper).mode & 0o111) === 0) {
+      chmodSync(helper, 0o755);
+    }
   } catch {
     return;
   }

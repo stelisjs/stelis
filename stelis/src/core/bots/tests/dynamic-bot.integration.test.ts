@@ -18,7 +18,9 @@ beforeAll(async () => {
   await withAdmin(`create database ${name}`);
 });
 afterAll(async () => {
-  if (server) await stopCli(server);
+  if (server) {
+    await stopCli(server);
+  }
   killSpawned();
   await withAdmin(`drop database if exists ${name} with (force)`);
 });
@@ -85,7 +87,9 @@ test("a project with only dynamic templates creates, runs and reopens a persiste
 });
 
 test("startup initializes an editable bot before serving the API and preserves it after restart", async () => {
-  if (server) await stopCli(server);
+  if (server) {
+    await stopCli(server);
+  }
   server = undefined;
   const database = testDatabase("initialized_bots_test");
   await withAdmin(`create database ${database.name}`);
@@ -124,7 +128,9 @@ test("startup initializes an editable bot before serving the API and preserves i
     expect(restored).toHaveLength(1);
     expect(restored[0]).toMatchObject({ id: "seeded", name: "Edited helper", version: 2 });
   } finally {
-    if (server) await stopCli(server);
+    if (server) {
+      await stopCli(server);
+    }
     server = undefined;
     await withAdmin(`drop database if exists ${database.name} with (force)`);
   }

@@ -702,7 +702,9 @@ function panelTitle(
   labels: ChatLabels,
   active?: ChatBot,
 ) {
-  if (screen !== "chat") return screens.find(([key]) => key === screen)![1];
+  if (screen !== "chat") {
+    return screens.find(([key]) => key === screen)![1];
+  }
   return active?.title ?? active?.bot ?? labels.bots;
 }
 
@@ -713,8 +715,12 @@ function editAction(
   { edit, configure }: { edit(instance: DynamicBotInstance): void; configure(bot: string): void },
 ) {
   const instance = editable[bot];
-  if (instance) return () => edit(instance);
-  if (settings[bot]) return () => configure(bot);
+  if (instance) {
+    return () => edit(instance);
+  }
+  if (settings[bot]) {
+    return () => configure(bot);
+  }
   return undefined;
 }
 
@@ -723,13 +729,19 @@ function preparedBotOf(props: ChatProps): ChatBot | undefined {
 }
 
 function configuredBotsOf(props: ChatProps): readonly ChatBot[] {
-  if ("bots" in props) return props.bots;
-  if ("bot" in props) return [props];
+  if ("bots" in props) {
+    return props.bots;
+  }
+  if ("bot" in props) {
+    return [props];
+  }
   return [];
 }
 
 function launcherLabel(labels: ChatLabels, open: boolean, unread: number) {
-  if (open) return labels.close;
+  if (open) {
+    return labels.close;
+  }
   return unread > 0 ? `${labels.open}, ${unread} ${labels.unread}` : labels.open;
 }
 
@@ -742,7 +754,9 @@ function UnreadBadge({
   unread: number;
   label?: string;
 }) {
-  if (unread <= 0) return null;
+  if (unread <= 0) {
+    return null;
+  }
   return (
     <span className={className} aria-label={label}>
       {unread > 99 ? "99+" : unread}
@@ -959,7 +973,9 @@ function subscribeToReads(listener: () => void) {
 
 function useOpenedChat(projectedChatId: string | undefined) {
   const [opened, setOpened] = useState<string>();
-  if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
+  if (opened !== undefined && projectedChatId === opened) {
+    setOpened(undefined);
+  }
   return [opened ?? projectedChatId, setOpened] as const;
 }
 
@@ -968,9 +984,13 @@ function useReadCount(key: string | undefined, visible: boolean, arrived: number
     key === undefined ? 0 : Number(localStorage.getItem(key) ?? 0),
   );
   useEffect(() => {
-    if (!visible || key === undefined || read >= arrived) return;
+    if (!visible || key === undefined || read >= arrived) {
+      return;
+    }
     localStorage.setItem(key, String(arrived));
-    for (const listener of readListeners) listener();
+    for (const listener of readListeners) {
+      listener();
+    }
   }, [visible, arrived, key, read]);
   return read;
 }
@@ -1067,7 +1087,9 @@ function BotChat({
   }, [bot, unread, onUnreadChange]);
 
   useEffect(() => {
-    if (visible) messages.current?.scrollTo({ top: messages.current.scrollHeight });
+    if (visible) {
+      messages.current?.scrollTo({ top: messages.current.scrollHeight });
+    }
   }, [visible, workspace, entries.length, thinking]);
 
   const request = async <T,>(path: string, body?: unknown): Promise<T> => {
@@ -1078,7 +1100,9 @@ function BotChat({
       body: form ? body : JSON.stringify(body ?? {}),
     });
     const json = (await response.json()) as T & { error?: { message: string } };
-    if (!response.ok) throw new Error(json.error?.message ?? `${response.status}`);
+    if (!response.ok) {
+      throw new Error(json.error?.message ?? `${response.status}`);
+    }
     return json;
   };
 
@@ -1094,7 +1118,9 @@ function BotChat({
 
   const send = async () => {
     const content = draft.trim();
-    if ((content === "" && files.length === 0) || lock.current || catchingUp) return;
+    if ((content === "" && files.length === 0) || lock.current || catchingUp) {
+      return;
+    }
     lock.current = true;
     setSending(true);
     try {
@@ -1113,7 +1139,9 @@ function BotChat({
   };
 
   const interrupt = async () => {
-    if (chatId === undefined) return;
+    if (chatId === undefined) {
+      return;
+    }
     try {
       await request(`/api/chats/${encodeURIComponent(chatId)}/stop`);
       setError(undefined);
@@ -1171,7 +1199,9 @@ function BotChat({
       </Button>,
       sidebar,
     );
-  if (!visible || workspace === null) return row;
+  if (!visible || workspace === null) {
+    return row;
+  }
 
   return (
     <>
@@ -1285,8 +1315,9 @@ function BotChat({
               }}
               onDrop={(event) => {
                 event.preventDefault();
-                if (!lock.current)
+                if (!lock.current) {
                   setFiles((previous) => [...previous, ...Array.from(event.dataTransfer.files)]);
+                }
               }}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1376,9 +1407,15 @@ function chatStatusText(
   thinking: boolean,
   activity: string | undefined,
 ): string | undefined {
-  if (catchingUp) return labels.loading;
-  if (awaitingReply) return labels.awaitingReply;
-  if (!thinking) return undefined;
+  if (catchingUp) {
+    return labels.loading;
+  }
+  if (awaitingReply) {
+    return labels.awaitingReply;
+  }
+  if (!thinking) {
+    return undefined;
+  }
   return activity ?? labels.thinking;
 }
 
@@ -1487,7 +1524,9 @@ function PendingFiles({
   labels: ChatLabels;
   onRemove(index: number): void;
 }) {
-  if (files.length === 0) return null;
+  if (files.length === 0) {
+    return null;
+  }
   return (
     <ul className="stelis-chat-pending-files" aria-label={labels.attachFiles}>
       {files.map((file, index) => (
@@ -1511,14 +1550,20 @@ function PendingFiles({
 }
 
 function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KiB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 function messageForm(content: string, files: readonly File[]): FormData {
   const form = new FormData();
   form.append("content", content);
-  for (const file of files) form.append("files", file);
+  for (const file of files) {
+    form.append("files", file);
+  }
   return form;
 }

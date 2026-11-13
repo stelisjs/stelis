@@ -14,19 +14,24 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
     error?: string;
   }>();
   useEffect(() => {
-    if (body === null) return;
+    if (body === null) {
+      return;
+    }
     let current = true;
     const timer = setTimeout(() => {
       void requestJson<DynamicBotPreview>(client.url, "/api/bots/preview", { method: "POST", body })
         .then((result) => {
-          if (current) setSnapshot({ body, result });
+          if (current) {
+            setSnapshot({ body, result });
+          }
         })
         .catch((error: unknown) => {
-          if (current)
+          if (current) {
             setSnapshot({
               body,
               error: error instanceof Error ? error.message : labels.commandPreviewFailed,
             });
+          }
         });
     }, 250);
     return () => {

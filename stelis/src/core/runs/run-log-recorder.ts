@@ -40,15 +40,25 @@ export class RunLogRecorder {
   }
 
   record(runId: string, chunk: string): void {
-    if (this.#closed || chunk === "") return;
+    if (this.#closed || chunk === "") {
+      return;
+    }
     const chunks = this.#pendingByRunId.get(runId);
-    if (chunks === undefined) this.#pendingByRunId.set(runId, [chunk]);
-    else chunks.push(chunk);
+    if (chunks === undefined) {
+      this.#pendingByRunId.set(runId, [chunk]);
+    } else {
+      chunks.push(chunk);
+    }
     this.#bufferedBytes += byteLength(chunk);
 
-    if (this.#bufferedBytes > this.#maxBufferedBytes) this.#dropOldest();
-    if (this.#bufferedBytes >= this.#flushBytes) void this.flush();
-    else this.#schedule();
+    if (this.#bufferedBytes > this.#maxBufferedBytes) {
+      this.#dropOldest();
+    }
+    if (this.#bufferedBytes >= this.#flushBytes) {
+      void this.flush();
+    } else {
+      this.#schedule();
+    }
   }
 
   async flush(): Promise<void> {
@@ -68,12 +78,16 @@ export class RunLogRecorder {
   }
 
   #schedule(): void {
-    if (this.#timer !== undefined) return;
+    if (this.#timer !== undefined) {
+      return;
+    }
     this.#timer = setTimeout(() => void this.flush(), this.#flushMs);
   }
 
   async #drain(): Promise<void> {
-    if (this.#pendingByRunId.size === 0) return;
+    if (this.#pendingByRunId.size === 0) {
+      return;
+    }
     const batches = this.#pendingByRunId;
     this.#pendingByRunId = new Map();
     this.#bufferedBytes = 0;
@@ -98,8 +112,12 @@ export class RunLogRecorder {
         this.#bufferedBytes -= byteLength(chunk);
         dropped += 1;
       }
-      if (chunks.length === 0) this.#pendingByRunId.delete(runId);
-      if (this.#bufferedBytes <= this.#maxBufferedBytes) break;
+      if (chunks.length === 0) {
+        this.#pendingByRunId.delete(runId);
+      }
+      if (this.#bufferedBytes <= this.#maxBufferedBytes) {
+        break;
+      }
     }
     if (dropped > 0 && !this.#dropping) {
       this.#dropping = true;

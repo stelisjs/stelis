@@ -103,7 +103,9 @@ export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizv
     case "BiskvitIspecen": {
       const { serijaId, ...pecenje } = event.payload;
       const izrada = state.izrade[serijaId];
-      if (!izrada) return state;
+      if (!izrada) {
+        return state;
+      }
       return {
         ...state,
         izrade: patch(state.izrade, serijaId, { pecenje }),

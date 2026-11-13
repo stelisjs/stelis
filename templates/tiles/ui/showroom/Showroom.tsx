@@ -21,7 +21,9 @@ function Collections({
     <section id="kolekcije" className="collections">
       {COLLECTIONS.map((collection) => {
         const members = tiles.filter((tile) => tile.kolekcija === collection.id);
-        if (members.length === 0) return null;
+        if (members.length === 0) {
+          return null;
+        }
         return (
           <article key={collection.id} className="collection">
             <header>

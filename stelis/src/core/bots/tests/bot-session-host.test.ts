@@ -73,7 +73,9 @@ describe("bot session preparation", () => {
     });
     const { host, receive } = await start(bot, [message("earlier history")]);
     receive(message("first"));
-    for (let index = 1; index <= 7; index++) receive(message(`queued ${index}`));
+    for (let index = 1; index <= 7; index++) {
+      receive(message(`queued ${index}`));
+    }
     expect(contexts[0]!.getPendingMessages().map((m) => m.content)).toEqual(["first"]);
     release();
     await vi.waitFor(() => expect(contexts).toHaveLength(2));

@@ -224,7 +224,9 @@ test("preserves the draft on failure and retries against the app's shared conver
   const openChat = vi.fn().mockResolvedValue("shared");
   let rejected = false;
   const fetch = vi.fn(async (url: string) => {
-    if (!url.endsWith("/messages") || rejected) return json({});
+    if (!url.endsWith("/messages") || rejected) {
+      return json({});
+    }
     rejected = true;
     return json({ error: { message: "Rejected" } }, 500);
   });
@@ -256,7 +258,9 @@ test("blocks sends during replay and while a request is pending", async () => {
   fetch.mockImplementation(
     (url: string) =>
       new Promise((resolve) => {
-        if (url.endsWith("/messages")) finish = resolve;
+        if (url.endsWith("/messages")) {
+          finish = resolve;
+        }
       }),
   );
   const container = await render({ open: true, draft: "Send", chatId: "one" });
@@ -380,7 +384,9 @@ test.each([false, true])(
           entries: [{ id: `${bot}-last`, from: "bot" as const, text: `Latest ${bot} message` }],
         })),
       });
-      if (!initiallyOpen) await click(container.querySelector(".stelis-chat-launcher"));
+      if (!initiallyOpen) {
+        await click(container.querySelector(".stelis-chat-launcher"));
+      }
       const messages = () => container.querySelector<HTMLElement>('[role="log"]')!;
       expect(messages().scrollTop).toBe(1200);
 
@@ -445,7 +451,9 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   const fetch = vi.fn(
     (url: string) =>
       new Promise<Response>((resolve) => {
-        if (url.endsWith("/messages")) finish = resolve;
+        if (url.endsWith("/messages")) {
+          finish = resolve;
+        }
       }),
   );
   vi.stubGlobal("fetch", fetch);
@@ -624,7 +632,9 @@ test("attachment-only sends retain files after failure and clear them after succ
         ? json({ error: { message: "Upload failed" } }, 413)
         : json({ messageId: "sent" }, 202);
     }
-    if (url.endsWith("/chats")) return json({ chatId: "new" }, 201);
+    if (url.endsWith("/chats")) {
+      return json({ chatId: "new" }, 201);
+    }
     return json({ waitingForMessage: false });
   });
   vi.stubGlobal("fetch", fetch);

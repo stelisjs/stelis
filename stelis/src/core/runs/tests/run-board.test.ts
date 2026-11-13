@@ -142,8 +142,12 @@ class ReplayGatedStore extends MemoryStore {
     const types = options.types ? new Set(options.types) : undefined;
     let opened = false;
     for (const row of this.committed) {
-      if (row.globalPosition <= from) continue;
-      if (types && !types.has(row.type)) continue;
+      if (row.globalPosition <= from) {
+        continue;
+      }
+      if (types && !types.has(row.type)) {
+        continue;
+      }
       if (!opened && this.gate) {
         await this.gate;
         opened = true;

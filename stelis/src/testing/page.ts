@@ -64,7 +64,9 @@ export function setupPage(config: StelisConfig, hooks: PageHooks, options: PageO
 
 /** The page the current test drives, for what the functions here do not cover. */
 export function page(): Page {
-  if (current === undefined) throw new Error("No page is open: is setupPage() in a setup file?");
+  if (current === undefined) {
+    throw new Error("No page is open: is setupPage() in a setup file?");
+  }
   return current;
 }
 
@@ -72,7 +74,9 @@ export function page(): Page {
 export async function pageState<State>(): Promise<State> {
   return (await page().evaluate((key) => {
     const store = (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores[0];
-    if (store === undefined) throw new Error("The page has no store.");
+    if (store === undefined) {
+      throw new Error("The page has no store.");
+    }
     return store.state();
   }, PAGE_BRIDGE)) as State;
 }
@@ -89,7 +93,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
     throw new Error("setupPage() needs a UI: pass { ui } or list one under `ui` in the config.");
   }
   const { problem } = resolveUiEntrypoint(entrypoint, root);
-  if (problem !== undefined) throw new Error(problem);
+  if (problem !== undefined) {
+    throw new Error(problem);
+  }
 
   const served = await app().serve();
   const host = new UiHost({
@@ -100,16 +106,21 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
   });
   closing.push(() => host.stop());
   const [ui] = await host.start();
-  if (ui === undefined) throw new Error(`The "${entrypoint}" UI did not start.`);
+  if (ui === undefined) {
+    throw new Error(`The "${entrypoint}" UI did not start.`);
+  }
 
-  if (browser === undefined)
+  if (browser === undefined) {
     throw new Error("No browser is running: is setupPage() in a setup file?");
+  }
   const opened = await browser.newPage();
   closing.push(() => opened.close());
   const errors: Error[] = [];
   opened.on("pageerror", (error) => errors.push(error));
   const check = () => {
-    if (errors.length > 0) throw errors[0];
+    if (errors.length > 0) {
+      throw errors[0];
+    }
   };
   current = opened;
   const driver: Driver = {
@@ -120,7 +131,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
           const stores =
             (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores ?? [];
           const store = stores.find((candidate) => candidate.commands.includes(type));
-          if (store === undefined) throw new Error(`No store on the page has a command "${type}".`);
+          if (store === undefined) {
+            throw new Error(`No store on the page has a command "${type}".`);
+          }
           return store.dispatch(type, input);
         },
         [PAGE_BRIDGE, def.name, payload] as const,
@@ -148,7 +161,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
 
 async function close(): Promise<void> {
   current = undefined;
-  while (closing.length > 0) await closing.pop()!();
+  while (closing.length > 0) {
+    await closing.pop()!();
+  }
 }
 
 async function launch(): Promise<Browser> {

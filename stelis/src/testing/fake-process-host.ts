@@ -32,7 +32,9 @@ export class FakeProcess {
   }
 
   exit(code: number): void {
-    if (!this.#running) return;
+    if (!this.#running) {
+      return;
+    }
     this.#running = false;
     this.#exit(code);
   }
@@ -52,7 +54,9 @@ class FakeProcessHandle implements ProcessHandle {
   }
 
   respawn(spec: ProcessSpec): Promise<number> {
-    if (this.#current.running) throw new Error(`Process "${spec.label}" is still running.`);
+    if (this.#current.running) {
+      throw new Error(`Process "${spec.label}" is still running.`);
+    }
     this.#current = this.#start(spec);
     return this.#current.exited;
   }
@@ -76,14 +80,18 @@ class FakeProcessHandle implements ProcessHandle {
 
   record(chunk: string): void {
     this.#chunks.push(chunk);
-    for (const listener of this.#listeners) listener(chunk);
+    for (const listener of this.#listeners) {
+      listener(chunk);
+    }
   }
 
   #start(spec: ProcessSpec): FakeProcess {
     const exitCode = this.#host.script(spec);
     const process = new FakeProcess(spec, this);
     this.#host.processes.push(process);
-    if (exitCode !== undefined) queueMicrotask(() => process.exit(exitCode));
+    if (exitCode !== undefined) {
+      queueMicrotask(() => process.exit(exitCode));
+    }
     return process;
   }
 }

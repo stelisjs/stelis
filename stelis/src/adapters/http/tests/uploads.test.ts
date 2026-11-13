@@ -77,7 +77,9 @@ afterEach(async () => {
 function form(names = ["note.txt"], bytes = "hello") {
   const body = new FormData();
   body.append("content", "");
-  for (const name of names) body.append("files", new Blob([bytes], { type: "text/plain" }), name);
+  for (const name of names) {
+    body.append("files", new Blob([bytes], { type: "text/plain" }), name);
+  }
   return body;
 }
 const upload = (body: BodyInit, headers?: HeadersInit) =>

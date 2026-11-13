@@ -11,8 +11,12 @@ const importOutsideReactFromDist: Plugin = {
   apply: "build",
   enforce: "pre",
   resolveId(source, importer) {
-    if (!importer || !source.startsWith(".")) return null;
-    if (resolve(dirname(importer), source).startsWith(`${reactSource}/`)) return null;
+    if (!importer || !source.startsWith(".")) {
+      return null;
+    }
+    if (resolve(dirname(importer), source).startsWith(`${reactSource}/`)) {
+      return null;
+    }
     return { id: source, external: "absolute" };
   },
 };

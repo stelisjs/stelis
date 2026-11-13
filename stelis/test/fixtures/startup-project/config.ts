@@ -23,8 +23,11 @@ export default {
       trigger: Listen,
       async handler(_, { signal, emit }) {
         const aborted = new Promise<void>((resolve) => {
-          if (signal.aborted) resolve();
-          else signal.addEventListener("abort", () => resolve(), { once: true });
+          if (signal.aborted) {
+            resolve();
+          } else {
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          }
         });
         try {
           await emit(ListenerReady.create({}));

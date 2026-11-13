@@ -14,9 +14,15 @@ import {
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
 export function tone(issue: Issue): Tone {
-  if (issue.status === "new") return "planned";
-  if (issue.status === "merged") return "merged";
-  if (issue.merge?.running) return "active";
+  if (issue.status === "new") {
+    return "planned";
+  }
+  if (issue.status === "merged") {
+    return "merged";
+  }
+  if (issue.merge?.running) {
+    return "active";
+  }
   switch (progress(issue)) {
     case "running":
       return "active";

@@ -69,8 +69,9 @@ class Connection {
     this.child = child;
     child.stdout.on("data", (chunk: Buffer) => this.receive(chunk));
     child.on("exit", () => {
-      for (const waiting of this.pending.values())
+      for (const waiting of this.pending.values()) {
         waiting.reject(new Error("The language server exited."));
+      }
       this.pending.clear();
     });
   }
@@ -89,7 +90,9 @@ class Connection {
 
   sync(uri: string, languageId: string, text: string): void {
     const open = this.documents.get(uri);
-    if (open?.text === text) return;
+    if (open?.text === text) {
+      return;
+    }
     const version = (open?.version ?? 0) + 1;
     this.documents.set(uri, { version, text });
     if (open) {
@@ -115,11 +118,15 @@ class Connection {
     this.buffer = Buffer.concat([this.buffer, chunk]);
     for (;;) {
       const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd === -1) return;
+      if (headerEnd === -1) {
+        return;
+      }
       const header = this.buffer.subarray(0, headerEnd).toString();
       const length = Number(/Content-Length: *(\d+)/i.exec(header)?.[1]);
       const start = headerEnd + 4;
-      if (this.buffer.length < start + length) return;
+      if (this.buffer.length < start + length) {
+        return;
+      }
       const message = JSON.parse(this.buffer.subarray(start, start + length).toString()) as Message;
       this.buffer = this.buffer.subarray(start + length);
       this.handle(message);
@@ -130,11 +137,16 @@ class Connection {
     if (message.method === undefined) {
       const waiting = this.pending.get(Number(message.id));
       this.pending.delete(Number(message.id));
-      if (message.error) waiting?.reject(new Error(message.error.message));
-      else waiting?.resolve(message.result);
+      if (message.error) {
+        waiting?.reject(new Error(message.error.message));
+      } else {
+        waiting?.resolve(message.result);
+      }
       return;
     }
-    if (message.id === undefined) return;
+    if (message.id === undefined) {
+      return;
+    }
     if (message.method !== "workspace/configuration") {
       this.write({ id: message.id, result: null });
       return;
@@ -196,8 +208,9 @@ export async function definitionsAt(
   position: Position,
 ): Promise<Target[]> {
   const server = serverFor(path);
-  if (!server)
+  if (!server) {
     throw new Error(`No language server reads ${extname(path) || basename(path)} files.`);
+  }
   const connection = await connect(repo, server);
   const uri = pathToFileURL(resolve(repo, path)).href;
   connection.sync(uri, server.languages[extname(path).toLowerCase()]!, text);
@@ -215,6 +228,9 @@ export async function definitionsAt(
 export async function stopLanguageServers(): Promise<void> {
   const running = [...connections.values()];
   connections.clear();
-  for (const connection of await Promise.allSettled(running))
-    if (connection.status === "fulfilled") connection.value.stop();
+  for (const connection of await Promise.allSettled(running)) {
+    if (connection.status === "fulfilled") {
+      connection.value.stop();
+    }
+  }
 }

@@ -19,7 +19,9 @@ export const scanRecipe = defineHandler({
   handler: async ({ payload }, { getState }) => {
     const state = await getState(cookbookProjection);
     const saved = state.recipes.find((item) => item.recipeId === payload.recipeId);
-    if (!saved) throw new Error("Recipe not found. Read the cookbook again.");
+    if (!saved) {
+      throw new Error("Recipe not found. Read the cookbook again.");
+    }
     return {
       recipeId: saved.recipeId,
       revision: saved.revision,

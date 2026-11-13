@@ -22,8 +22,12 @@ class FakeStore implements RunLogSink {
   }
 
   async append(runId: string, chunks: readonly string[]): Promise<void> {
-    if (this.#blocked !== undefined) await this.#blocked.held;
-    if (this.fail !== undefined) throw new Error(this.fail);
+    if (this.#blocked !== undefined) {
+      await this.#blocked.held;
+    }
+    if (this.fail !== undefined) {
+      throw new Error(this.fail);
+    }
     this.appends.push({ runId, chunks: [...chunks] });
   }
 
@@ -123,7 +127,9 @@ describe("a failing store", () => {
 
   test("drops the oldest output rather than buffering without bound", async () => {
     const log = recorder({ flushBytes: 1_000, maxBufferedBytes: 8 });
-    for (const chunk of ["1111", "2222", "3333"]) log.record("t1", chunk);
+    for (const chunk of ["1111", "2222", "3333"]) {
+      log.record("t1", chunk);
+    }
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Session output is being dropped");
 
@@ -133,7 +139,9 @@ describe("a failing store", () => {
 
   test("warns once per episode, not once per chunk", async () => {
     const log = recorder({ flushBytes: 1_000, maxBufferedBytes: 4 });
-    for (const chunk of ["1111", "2222", "3333"]) log.record("t1", chunk);
+    for (const chunk of ["1111", "2222", "3333"]) {
+      log.record("t1", chunk);
+    }
     expect(warnings).toHaveLength(1);
   });
 });

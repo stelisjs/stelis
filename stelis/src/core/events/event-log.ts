@@ -155,7 +155,9 @@ export class EventLog {
   #preparePayloads(events: Pending[], external: boolean): unknown[] | Promise<unknown[]> {
     const schemas = events.map(({ kind = "event", type, payload }, i) => {
       const def = this.definition(kind, type);
-      if (!def) throw new Error(`Unknown ${kind} type: "${type}".`);
+      if (!def) {
+        throw new Error(`Unknown ${kind} type: "${type}".`);
+      }
       if (external && storedSecrets(def.schema, payload).length > 0) {
         throw new Error(
           `${kind === "command" ? "Command" : "Event"} "${type}" at index ${i} names a stored secret. ` +
@@ -165,7 +167,9 @@ export class EventLog {
       return def.schema;
     });
     const valid = (i: number, parsed: z.ZodSafeParseResult<unknown>) => {
-      if (parsed.success) return parsed.data;
+      if (parsed.success) {
+        return parsed.data;
+      }
       const { kind = "event", type } = events[i]!;
       throw new Error(
         `Invalid payload for ${kind} "${type}" at index ${i}: ${reason(parsed.error)}`,
@@ -176,11 +180,13 @@ export class EventLog {
     }
     return (async () => {
       const parsed: unknown[] = [];
-      for (const [i, e] of events.entries())
+      for (const [i, e] of events.entries()) {
         parsed.push(valid(i, await this.parsePayload(schemas[i]!, e.payload)));
+      }
       const stored: unknown[] = [];
-      for (const [i, payload] of parsed.entries())
+      for (const [i, payload] of parsed.entries()) {
         stored.push(await storeSecrets(schemas[i]!, payload, this.#secrets));
+      }
       return stored;
     })();
   }
@@ -190,7 +196,9 @@ export class EventLog {
     payloads: unknown[],
     opts: AppendOptions,
   ): Promise<Envelope[]> {
-    if (events.length === 0) return [];
+    if (events.length === 0) {
+      return [];
+    }
 
     const streamId = opts.streamId ?? DEFAULT_STREAM;
     const now = new Date();
@@ -243,7 +251,9 @@ export class EventLog {
     }
 
     for (const envelope of envelopes) {
-      for (const handler of this.#subscribers) notifyIgnoringFailure(handler, envelope);
+      for (const handler of this.#subscribers) {
+        notifyIgnoringFailure(handler, envelope);
+      }
     }
 
     return envelopes;
@@ -262,7 +272,9 @@ export class EventLog {
 
   resolveSecrets(envelope: Envelope, memo?: SecretMemo): Envelope | Promise<Envelope> {
     const def = this.definition(envelope.kind, envelope.type);
-    if (def === undefined) return envelope;
+    if (def === undefined) {
+      return envelope;
+    }
     const resolved = resolveSecrets(def.schema, envelope.payload, this.#secrets, memo);
     return resolved instanceof Promise
       ? resolved.then((payload) => ({ ...envelope, payload }))
@@ -291,7 +303,9 @@ export class EventLog {
   }
 
   async *readThenLive(options: ReadThenLiveOptions = {}): AsyncGenerator<Envelope> {
-    if (options.signal?.aborted) return;
+    if (options.signal?.aborted) {
+      return;
+    }
 
     const { fromPosition, types, streamId, signal } = options;
     const kinds = options.kinds ?? DEFAULT_KINDS;
@@ -304,7 +318,9 @@ export class EventLog {
     let wake: (() => void) | undefined;
 
     const unsubscribe = this.subscribe((event) => {
-      if (!matches(event)) return;
+      if (!matches(event)) {
+        return;
+      }
       if (buffer.length >= liveBufferLimit) {
         overflowed = true;
       } else {
@@ -329,8 +345,12 @@ export class EventLog {
         kinds,
         streamId,
       })) {
-        if (signal?.aborted) return;
-        if (overflowed) throw new Error("readThenLive live buffer overflowed");
+        if (signal?.aborted) {
+          return;
+        }
+        if (overflowed) {
+          throw new Error("readThenLive live buffer overflowed");
+        }
         const envelope = rowToEnvelope(row);
         lastPosition = envelope.position;
         yield envelope;
@@ -339,12 +359,18 @@ export class EventLog {
       options.onCaughtUp?.();
 
       while (true) {
-        if (signal?.aborted) return;
-        if (overflowed) throw new Error("readThenLive live buffer overflowed");
+        if (signal?.aborted) {
+          return;
+        }
+        if (overflowed) {
+          throw new Error("readThenLive live buffer overflowed");
+        }
         if (buffer.length === 0) {
           await new Promise<void>((resolve) => {
             wake = resolve;
-            if (signal?.aborted) resolve();
+            if (signal?.aborted) {
+              resolve();
+            }
           });
           wake = undefined;
           continue;

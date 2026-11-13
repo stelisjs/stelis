@@ -22,7 +22,9 @@ const chatStatus = z.enum(["idle", "running"]);
 
 export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void {
   function chatService(): ChatService {
-    if (chats === undefined) throw new HttpError(404, "no_bots", "This server hosts no bots.");
+    if (chats === undefined) {
+      throw new HttpError(404, "no_bots", "This server hosts no bots.");
+    }
     return chats;
   }
 
@@ -88,8 +90,9 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
   });
 
   router.post("/api/attachments", async (req, res) => {
-    if (!req.is("multipart/form-data"))
+    if (!req.is("multipart/form-data")) {
       throw new HttpError(400, "invalid_body", "Expected a multipart/form-data body of files.");
+    }
     const attachments = await chatService().upload(readMultipart(req, uploads).files);
     res.status(201).json({ attachments });
   });
@@ -99,12 +102,13 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Type", attachment.mediaType);
     res.download(attachment.path, attachment.filename, { dotfiles: "allow" }, (error) => {
-      if (error)
+      if (error) {
         next(
           (error as NodeJS.ErrnoException).code === "ENOENT"
             ? new HttpError(404, "unknown_attachment", "Attachment file is missing.")
             : error,
         );
+      }
     });
   });
 
@@ -121,7 +125,9 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
       signal: controller.signal,
       timeoutMs: waitTimeout(req.query.timeoutMs),
     });
-    if (res.closed) return;
+    if (res.closed) {
+      return;
+    }
     res.json(
       runId !== undefined && "message" in result
         ? { ...result, message: service.forBot(result.message) }
@@ -162,7 +168,9 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
       input,
       controller.signal,
     );
-    if (res.closed) return;
+    if (res.closed) {
+      return;
+    }
     const pending = "status" in started && started.status === "pending";
     res.status(pending ? 202 : 200).json(started);
   });

@@ -18,13 +18,19 @@ export function priceFrom(tile: Pick<Plocica, "cijene" | "kolekcija">): string {
 }
 
 export function tierLabel(colours: number, upTo: number): string {
-  if (upTo === 1) return "jednobojne";
-  if (upTo > colours) return `${colours} do ${upTo} ${boja(upTo)}`;
+  if (upTo === 1) {
+    return "jednobojne";
+  }
+  if (upTo > colours) {
+    return `${colours} do ${upTo} ${boja(upTo)}`;
+  }
   return `${colours} ${boja(colours)}`;
 }
 
 export function colourRange(least: number, most: number): string {
-  if (least === most) return least === 1 ? "jedna boja" : `${least} ${boja(least)}`;
+  if (least === most) {
+    return least === 1 ? "jedna boja" : `${least} ${boja(least)}`;
+  }
   return `od ${least} do ${most} ${boja(most)}`;
 }
 export const moment = (at: string) =>

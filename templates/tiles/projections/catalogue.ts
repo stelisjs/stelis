@@ -104,7 +104,9 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
       };
     case "ZalihaZaprimljena": {
       const material = state.materijali[event.payload.materijalId];
-      if (!material) return state;
+      if (!material) {
+        return state;
+      }
       return {
         ...state,
         materijali: patch(state.materijali, event.payload.materijalId, {
@@ -114,7 +116,9 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     }
     case "ZalihaRezervirana": {
       const material = state.materijali[event.payload.materijalId];
-      if (!material) return state;
+      if (!material) {
+        return state;
+      }
       return {
         ...state,
         materijali: patch(state.materijali, event.payload.materijalId, {
@@ -128,7 +132,9 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     }
     case "ZalihaOslobodena": {
       const material = state.materijali[event.payload.materijalId];
-      if (!material) return state;
+      if (!material) {
+        return state;
+      }
       const { [event.payload.serijaId]: _freed, ...reserved } = material.rezervirano;
       return {
         ...state,
@@ -140,7 +146,9 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     }
     case "ZalihaPotrosena": {
       const material = state.materijali[event.payload.materijalId];
-      if (!material) return state;
+      if (!material) {
+        return state;
+      }
       const { [event.payload.serijaId]: _used, ...reserved } = material.rezervirano;
       return {
         ...state,

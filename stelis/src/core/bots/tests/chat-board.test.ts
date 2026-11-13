@@ -38,7 +38,9 @@ describe("foldChat", () => {
     );
 
     let state: ChatMap = new Map();
-    for (const event of [opened!, received!, sent!]) state = foldChat(state, event);
+    for (const event of [opened!, received!, sent!]) {
+      state = foldChat(state, event);
+    }
 
     const chat = state.get("c1")!;
     expect(chat.bot).toBe("helper");

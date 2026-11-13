@@ -154,25 +154,35 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     let posting = 0;
 
     const notify = () => {
-      for (const listener of listeners) listener();
+      for (const listener of listeners) {
+        listener();
+      }
     };
     const publish = (next: State) => {
-      if (next === state) return;
+      if (next === state) {
+        return;
+      }
       state = next;
       notify();
     };
     const apply = (event: Event) => publish(spec.reduce(state, event));
     const fail = (text: string) => {
-      if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
-      else console.error(text);
+      if (spec.failed) {
+        apply(events.parse(spec.failed.create({ reason: text })));
+      } else {
+        console.error(text);
+      }
     };
     const moved = () => {
-      for (const listener of flightListeners) listener();
+      for (const listener of flightListeners) {
+        listener();
+      }
     };
     const begin = (type: string, owner: Owner | undefined): Send => {
       for (const send of sends) {
-        if (send.owner === owner && send.type === type && !inFlight(send.status))
+        if (send.owner === owner && send.type === type && !inFlight(send.status)) {
           sends.delete(send);
+        }
       }
       const send: Send = { type, owner, status: "sending" };
       sends.add(send);
@@ -181,14 +191,18 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     };
     const move = (send: Send, status: SendStatus) => {
       send.status = status;
-      if (send.owner === undefined && !inFlight(status)) sends.delete(send);
+      if (send.owner === undefined && !inFlight(status)) {
+        sends.delete(send);
+      }
       moved();
     };
     const statusOf = (owner: Owner, type: string): CommandStatus => {
       let status: SendStatus = "idle";
       let flying = false;
       for (const send of sends) {
-        if (send.owner !== owner || send.type !== type) continue;
+        if (send.owner !== owner || send.type !== type) {
+          continue;
+        }
         status = send.status;
         flying ||= inFlight(send.status);
       }
@@ -199,12 +213,17 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       if (follower !== undefined) {
         following.delete(commandId);
         follower(end);
-      } else if (posting > 0 && !early.has(commandId)) early.set(commandId, end);
+      } else if (posting > 0 && !early.has(commandId)) {
+        early.set(commandId, end);
+      }
     };
     const follow = (commandId: string, follower: (end: CommandEnd) => void) => {
       const end = early.get(commandId);
-      if (end === undefined) following.set(commandId, follower);
-      else follower(end);
+      if (end === undefined) {
+        following.set(commandId, follower);
+      } else {
+        follower(end);
+      }
     };
     const post = async (
       command: PendingCommand,
@@ -216,11 +235,15 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         received(receipt);
         return receipt;
       } finally {
-        if (--posting === 0) early.clear();
+        if (--posting === 0) {
+          early.clear();
+        }
       }
     };
     const reported = (end: CommandEnd) => {
-      if (end.status !== "done" && !end.cancelled) fail(end.reason);
+      if (end.status !== "done" && !end.cancelled) {
+        fail(end.reason);
+      }
     };
     const sendCommand: UiSendCommand = (async (
       pending: PendingCommand,
@@ -228,18 +251,31 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     ) => {
       let ending: Promise<CommandEnd> | undefined;
       const { command } = await post(pending, ({ command, handled }) => {
-        if (!handled) return;
-        if (options?.await === false) follow(command.id, reported);
-        else ending = new Promise((resolve) => follow(command.id, resolve));
+        if (!handled) {
+          return;
+        }
+        if (options?.await === false) {
+          follow(command.id, reported);
+        } else {
+          ending = new Promise((resolve) => follow(command.id, resolve));
+        }
       });
-      if (options?.await === false) return command;
-      if (ending === undefined) return { command, status: "pending", caused: [] };
+      if (options?.await === false) {
+        return command;
+      }
+      if (ending === undefined) {
+        return { command, status: "pending", caused: [] };
+      }
       const end = await ending;
       const caused = history.filter(
         (entry) => entry.causationId === command.id && !isHandlerEnd(entry),
       );
-      if (end.status === "done") return { command, ...end, caused };
-      if (end.status === "rejected") return { command, ...end, caused: [] };
+      if (end.status === "done") {
+        return { command, ...end, caused };
+      }
+      if (end.status === "rejected") {
+        return { command, ...end, caused: [] };
+      }
       return { command, status: "failed", reason: end.reason, caused };
     }) as UiSendCommand;
     const context: UiHandlerContext = {
@@ -256,7 +292,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         }
         const { command: sent, handled } = await post(command, (receipt) => {
           move(sending, "acknowledged");
-          if (!receipt.handled) return;
+          if (!receipt.handled) {
+            return;
+          }
           follow(receipt.command.id, (end) => {
             move(sending, end.status === "done" ? "succeeded" : "failed");
             reported(end);
@@ -271,7 +309,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       }
     };
     const get = () => {
-      if (broken) throw broken.error;
+      if (broken) {
+        throw broken.error;
+      }
       return state;
     };
     const defs = new Map(sendable(spec.commands).map(([, def]) => [def.name, def]));
@@ -300,7 +340,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         commands: [...defs.keys()],
         dispatch(type, payload) {
           const def = defs.get(type);
-          if (def === undefined) throw new Error(`The store has no command "${type}".`);
+          if (def === undefined) {
+            throw new Error(`The store has no command "${type}".`);
+          }
           return dispatch(def.create(payload as never));
         },
         state: get,
@@ -324,16 +366,24 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       },
       connect: () =>
         client.subscribe((snapshot) => {
-          if (broken) return;
+          if (broken) {
+            return;
+          }
           let next = state;
           const ends: { commandId: string; end: CommandEnd }[] = [];
           try {
             for (const event of snapshot.events.slice(folded)) {
               const ending = commandEnd(event);
-              if (ending !== undefined) ends.push(ending);
-              if (!known.has(event.type)) continue;
+              if (ending !== undefined) {
+                ends.push(ending);
+              }
+              if (!known.has(event.type)) {
+                continue;
+              }
               const parsed = events.safeParse(event);
-              if (parsed.success) next = spec.reduce(next, parsed.data, event);
+              if (parsed.success) {
+                next = spec.reduce(next, parsed.data, event);
+              }
             }
           } catch (error) {
             broken = { error };
@@ -344,7 +394,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
           history = snapshot.events;
           position = snapshot.events.at(-1)?.position ?? position;
           publish(next);
-          for (const { commandId, end } of ends) ended(commandId, end);
+          for (const { commandId, end } of ends) {
+            ended(commandId, end);
+          }
         }),
     };
   }
@@ -352,7 +404,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
   function StoreProvider({ children }: { children?: ReactNode }) {
     const client = useStelisClient();
     const [opened, reopen] = useState(() => open(client));
-    if (opened.client !== client) reopen(open(client));
+    if (opened.client !== client) {
+      reopen(open(client));
+    }
 
     useEffect(() => {
       const disconnect = opened.connect();
@@ -369,7 +423,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
 
   function useOpened(hook: string): Opened<State, Defs> {
     const opened = useContext(StoreContext);
-    if (!opened) throw new Error(`${hook} must be used inside its StoreProvider.`);
+    if (!opened) {
+      throw new Error(`${hook} must be used inside its StoreProvider.`);
+    }
     return opened;
   }
 
@@ -387,7 +443,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
   function useCommands(): StoreCommands<Defs> {
     const opened = useOpened("useCommands");
     const [bound, rebind] = useState(() => ({ opened, commands: opened.bind() }));
-    if (bound.opened !== opened) rebind({ opened, commands: opened.bind() });
+    if (bound.opened !== opened) {
+      rebind({ opened, commands: opened.bind() });
+    }
     useSyncExternalStore(
       opened.subscribeFlights,
       () => opened.flights(bound.commands),
@@ -417,7 +475,9 @@ export function useShallow<Input, Selected>(
   const previous = useRef<Selected>(undefined);
   return (input) => {
     const next = select(input);
-    if (shallow(previous.current, next)) return previous.current as Selected;
+    if (shallow(previous.current, next)) {
+      return previous.current as Selected;
+    }
     previous.current = next;
     return next;
   };
@@ -430,7 +490,9 @@ function selection<Whole, Selected>(
   let last: { whole: Whole; selected: Selected } | undefined;
   return () => {
     const whole = get();
-    if (last?.whole !== whole) last = { whole, selected: select(whole) };
+    if (last?.whole !== whole) {
+      last = { whole, selected: select(whole) };
+    }
     return last.selected;
   };
 }

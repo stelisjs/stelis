@@ -28,16 +28,22 @@ function useLocationSync() {
     const path = pathOf({ selected, page, stage, stepId });
     if (path !== location.pathname) {
       const unpinned = shown.current === selected && page === undefined && stepId === undefined;
-      if (unpinned) history.replaceState(null, "", path);
-      else history.pushState(null, "", path);
+      if (unpinned) {
+        history.replaceState(null, "", path);
+      } else {
+        history.pushState(null, "", path);
+      }
     }
     shown.current = selected;
   }, [selected, page, stage, stepId]);
   useEffect(() => {
     const follow = () => {
       const { selected, ...route } = routeOf(location.pathname);
-      if (selected === undefined) CloseIssueView();
-      else SelectIssue({ issueNum: selected, ...route });
+      if (selected === undefined) {
+        CloseIssueView();
+      } else {
+        SelectIssue({ issueNum: selected, ...route });
+      }
     };
     addEventListener("popstate", follow);
     return () => removeEventListener("popstate", follow);
@@ -50,7 +56,9 @@ function useNoticeToasts() {
   const shown = useRef(new WeakSet<Notice>());
   useEffect(() => {
     for (const notice of notices) {
-      if (shown.current.has(notice)) continue;
+      if (shown.current.has(notice)) {
+        continue;
+      }
       shown.current.add(notice);
       const { id, type, message } = notice;
       toast.add({

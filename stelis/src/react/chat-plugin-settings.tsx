@@ -61,17 +61,25 @@ export function usePluginList(open: boolean): PluginList {
   const [request, setRequest] = useState({ client, open, revision });
   if (request.client !== client || request.open !== open || request.revision !== revision) {
     setRequest({ client, open, revision });
-    if (open) setError("");
+    if (open) {
+      setError("");
+    }
   }
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     let current = true;
     requestJson<{ plugins: PluginView[] }>(client.url, "/api/plugins")
       .then(({ plugins }) => {
-        if (current) setPlugins(plugins);
+        if (current) {
+          setPlugins(plugins);
+        }
       })
       .catch((error) => {
-        if (current) setError(reason(error));
+        if (current) {
+          setError(reason(error));
+        }
       });
     return () => {
       current = false;
@@ -214,12 +222,13 @@ function PluginForm({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  if (!plugin.schema)
+  if (!plugin.schema) {
     return (
       <div className="stelis-chat-plugin-scroll">
         <p>{labels.noPluginSettings}</p>
       </div>
     );
+  }
   const properties = plugin.schema.properties ?? {};
   const required = plugin.schema.required ?? [];
   return (
@@ -228,15 +237,20 @@ function PluginForm({
       className="stelis-chat-plugin-form"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (saving) return;
+        if (saving) {
+          return;
+        }
         const parsed = parseConfigFields(properties, required, values, labels.invalidConfigJson);
         setIssues(parsed.issues);
         setError("");
         setSaved(false);
-        if (Object.keys(parsed.issues).length) return;
+        if (Object.keys(parsed.issues).length) {
+          return;
+        }
         for (const name of Object.keys(plugin.savedSecrets)) {
-          if ([SECRET_MASK, "", undefined].includes(parsed.config[name] as string | undefined))
+          if ([SECRET_MASK, "", undefined].includes(parsed.config[name] as string | undefined)) {
             delete parsed.config[name];
+          }
         }
         setSaving(true);
         try {

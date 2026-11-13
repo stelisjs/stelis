@@ -41,8 +41,12 @@ export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): Stel
 }
 
 function parsedJsonBody(body: unknown): unknown {
-  if (!Buffer.isBuffer(body)) return body;
-  if (body.length === 0) return undefined;
+  if (!Buffer.isBuffer(body)) {
+    return body;
+  }
+  if (body.length === 0) {
+    return undefined;
+  }
   try {
     return JSON.parse(body.toString("utf8"));
   } catch {

@@ -109,11 +109,15 @@ export function ChatCreateBot({
     setIssues({});
   };
   const submit = async () => {
-    if (submitting.current || !template) return;
+    if (submitting.current || !template) {
+      return;
+    }
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
-    if (reuse.invalid) invalid.withinMs = labels.invalidReuseMinutes;
+    if (reuse.invalid) {
+      invalid.withinMs = labels.invalidReuseMinutes;
+    }
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));
@@ -131,20 +135,28 @@ export function ChatCreateBot({
     try {
       onSaved(await saveBot(client.url, settings, instance));
     } catch (failure) {
-      if (mounted.current) rejected(failure);
+      if (mounted.current) {
+        rejected(failure);
+      }
     } finally {
       submitting.current = false;
-      if (mounted.current) setSaving(false);
+      if (mounted.current) {
+        setSaving(false);
+      }
     }
   };
   const rejected = (failure: unknown) => {
     const fallback = instance ? labels.editBotFailed : labels.createBotFailed;
     setError(failure instanceof Error ? failure.message : fallback);
-    if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) return;
+    if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) {
+      return;
+    }
     const invalid = detailIssues(failure.details);
     setIssues(invalid);
     const first = Object.keys(invalid)[0];
-    if (first !== undefined) setTab(tabFor(first));
+    if (first !== undefined) {
+      setTab(tabFor(first));
+    }
   };
   return (
     <>

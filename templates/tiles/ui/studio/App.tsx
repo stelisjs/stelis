@@ -59,7 +59,9 @@ export function App() {
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
     const state = search.get("state");
-    if (state === null) return;
+    if (state === null) {
+      return;
+    }
     window.history.replaceState(null, "", window.location.pathname);
     FinishGoogleConnect({
       state,
@@ -70,18 +72,24 @@ export function App() {
 
   useEffect(() => {
     const follow = () => Navigate({ location: parseHash(window.location.hash) });
-    if (window.location.hash) follow();
+    if (window.location.hash) {
+      follow();
+    }
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, [Navigate]);
 
   useEffect(() => {
-    if (window.location.hash !== hashOf(location)) window.location.hash = hashOf(location);
+    if (window.location.hash !== hashOf(location)) {
+      window.location.hash = hashOf(location);
+    }
   }, [location]);
 
   useEffect(() => {
     const root = document.documentElement.style;
-    for (const [name, value] of Object.entries(variablesOf(colour))) root.setProperty(name, value);
+    for (const [name, value] of Object.entries(variablesOf(colour))) {
+      root.setProperty(name, value);
+    }
   }, [colour]);
 
   return (

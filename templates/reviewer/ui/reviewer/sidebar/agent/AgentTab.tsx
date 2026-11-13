@@ -26,7 +26,9 @@ function askedAt(view: ChunkView): string {
 export function AgentTab() {
   const { chunks } = useStore(agentTab);
   const openChunkId = useStore((state) => state.main.openChunkId);
-  if (!chunks.length) return <p className="empty">Nothing has been asked yet.</p>;
+  if (!chunks.length) {
+    return <p className="empty">Nothing has been asked yet.</p>;
+  }
   return (
     <ul className="chunk-list">
       {chunks.map((view) => (

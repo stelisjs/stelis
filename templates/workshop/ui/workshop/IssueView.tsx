@@ -236,7 +236,9 @@ function Prompt({ issue }: { issue: Issue }) {
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const field = sourceRef.current;
-    if (!source || !field) return;
+    if (!source || !field) {
+      return;
+    }
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, [source]);
@@ -245,14 +247,18 @@ function Prompt({ issue }: { issue: Issue }) {
   const { issueNum } = issue;
   const save = (written: string) => WriteIssue({ issueNum, ...parseIssueMarkdown(written) });
   const cancel = () => {
-    if (unsaved.current) clearTimeout(unsaved.current.timer);
+    if (unsaved.current) {
+      clearTimeout(unsaved.current.timer);
+    }
     unsaved.current = undefined;
   };
   const change = (next: string) => {
     setMarkdown(next);
     const before = parseIssueMarkdown(markdown);
     const after = parseIssueMarkdown(next);
-    if (before.title === after.title && before.prompt === after.prompt) return;
+    if (before.title === after.title && before.prompt === after.prompt) {
+      return;
+    }
     cancel();
     unsaved.current = {
       markdown: next,
@@ -264,7 +270,9 @@ function Prompt({ issue }: { issue: Issue }) {
   };
   useEffect(
     () => () => {
-      if (unsaved.current) save(unsaved.current.markdown);
+      if (unsaved.current) {
+        save(unsaved.current.markdown);
+      }
       cancel();
     },
     [issueNum],
@@ -273,7 +281,9 @@ function Prompt({ issue }: { issue: Issue }) {
   const ready = isWritten(written);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     cancel();
     SetupWorktree({ issueNum, ...written, claude, workflow: workflow?.id });
   };
@@ -484,7 +494,7 @@ function Controls({
   prominent?: boolean;
 }) {
   const { StopRuns } = useCommands();
-  if (runId)
+  if (runId) {
     return (
       <>
         <Action
@@ -502,7 +512,10 @@ function Controls({
         )}
       </>
     );
-  if (!start) return null;
+  }
+  if (!start) {
+    return null;
+  }
   return (
     <Action
       variant={prominent ? "default" : "outline"}
@@ -633,12 +646,15 @@ function SessionMenu({
 function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
   const { ResumeSession, StartSession } = useCommands();
   const failed = stepOf(issue, name);
-  if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined)
+  if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined) {
     return null;
+  }
   const { issueNum } = issue;
   const failure = { step: name, output: failed.output };
   const send = (session: IssueStep | undefined) => {
-    if (!session?.sessionId) return StartSession({ issueNum, failure });
+    if (!session?.sessionId) {
+      return StartSession({ issueNum, failure });
+    }
     const { stepId, sessionId, claude } = session;
     ResumeSession({ issueNum, stepId, sessionId, claude, failure });
   };
@@ -676,7 +692,9 @@ function Excerpt({ label, children }: { label: string; children: string }) {
 
 function TurnCommand({ name, options, turn }: { name: string; options: string; turn: Turn }) {
   const command = useStore((state) => state.runs[turn.runId]?.command);
-  if (!command) return null;
+  if (!command) {
+    return null;
+  }
   return (
     <Dialog>
       <DialogTrigger
@@ -729,7 +747,9 @@ function AgentTurns({ issue, turns }: { issue: Issue; turns: Turn[] }) {
     <ItemGroup className="gap-0 p-1" aria-label={AGENTS_USED}>
       {turns.map((turn) => {
         const session = issue.steps.find((step) => step.stepId === turn.session);
-        if (!session) return null;
+        if (!session) {
+          return null;
+        }
         const name = sessionName(issue, session);
         const options = optionsLabel(session.claude);
         const running = openClaude(turn) !== undefined;
@@ -765,7 +785,9 @@ function AgentTurns({ issue, turns }: { issue: Issue; turns: Turn[] }) {
 }
 
 function AgentsUsed({ issue, turns }: { issue: Issue; turns: Turn[] }) {
-  if (turns.length === 0) return null;
+  if (turns.length === 0) {
+    return null;
+  }
   return (
     <section className="flex shrink-0 flex-col gap-1.5">
       <h3 className="m-0 text-xs font-medium text-muted-foreground">{AGENTS_USED}</h3>
@@ -836,8 +858,12 @@ function LastMessage({
   label: string;
   working: boolean;
 }) {
-  if (reviewed?.message) return <Message label={label}>{reviewed.message}</Message>;
-  if (reviewed?.status === "done" || reviewed?.status === "skipped") return null;
+  if (reviewed?.message) {
+    return <Message label={label}>{reviewed.message}</Message>;
+  }
+  if (reviewed?.status === "done" || reviewed?.status === "skipped") {
+    return null;
+  }
   return (
     <p className="m-0 text-muted-foreground">
       {working
@@ -864,7 +890,9 @@ function Feedback({
   const send = (event: FormEvent) => {
     event.preventDefault();
     const prompt = feedback.trim();
-    if (!reviewed.sessionId || !prompt) return;
+    if (!reviewed.sessionId || !prompt) {
+      return;
+    }
     const { stepId, sessionId, claude } = reviewed;
     ResumeSession({ issueNum, stepId, sessionId, claude, prompt });
     setFeedback("");
@@ -897,9 +925,13 @@ function ReviewDetails({ issue }: { issue: Issue }) {
   const { issueNum, worktree } = issue;
   const sha = stepOf(issue, "commit")?.sha;
   useEffect(() => {
-    if (worktree) LoadDiff({ issueNum });
+    if (worktree) {
+      LoadDiff({ issueNum });
+    }
   }, [LoadDiff, issueNum, worktree]);
-  if (missing || !worktree) return missing;
+  if (missing || !worktree) {
+    return missing;
+  }
   return (
     <>
       <div className="flex items-center gap-2 text-muted-foreground">
@@ -1011,10 +1043,14 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
   const busy = blockedBy(issue) !== undefined && session.status !== "running";
   const resumable = sessionId !== undefined && !open && !busy;
   const resume = () => {
-    if (sessionId) ResumeSession({ ...ref, sessionId, claude });
+    if (sessionId) {
+      ResumeSession({ ...ref, sessionId, claude });
+    }
   };
   const restart = () => {
-    if (sessionId && open) RestartSession({ ...ref, sessionId, claude, runIds: [open] });
+    if (sessionId && open) {
+      RestartSession({ ...ref, sessionId, claude, runIds: [open] });
+    }
   };
   const done = session.status === "done";
   return (
@@ -1042,7 +1078,9 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
 const statusOf = (step: IssueStep | undefined): StepStatus => step?.status ?? "pending";
 
 function Failure({ step }: { step: IssueStep | undefined }) {
-  if (!step?.output || (step.status !== "failed" && step.status !== "pending")) return null;
+  if (!step?.output || (step.status !== "failed" && step.status !== "pending")) {
+    return null;
+  }
   return <Output output={step.output} />;
 }
 
@@ -1126,19 +1164,24 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
 function useMissingWorktree(issue: Issue): ReactNode {
   const worktrees = useStore((state) => state.repository?.worktrees);
   const { worktree } = issue;
-  if (!worktree) return <p className="m-0 text-muted-foreground">Start the issue first.</p>;
-  if (worktrees && !worktrees.includes(worktree))
+  if (!worktree) {
+    return <p className="m-0 text-muted-foreground">Start the issue first.</p>;
+  }
+  if (worktrees && !worktrees.includes(worktree)) {
     return (
       <p className="m-0 text-muted-foreground">
         The worktree <code className="font-mono text-xs">{worktree}</code> is gone.
       </p>
     );
+  }
   return undefined;
 }
 
 function DiffStat({ issueNum }: { issueNum: number }) {
   const diff = useStore((state) => state.diffs[issueNum]);
-  if (!diff) return null;
+  if (!diff) {
+    return null;
+  }
   return (
     <span className="font-mono text-xs tabular-nums">
       <span className="text-done">+{diff.added}</span>{" "}
@@ -1166,7 +1209,9 @@ function PreviewPanel({ issue }: { issue: Issue }) {
   const { PreviewIssue } = useCommands();
   const missing = useMissingWorktree(issue);
   const { issueNum, preview } = issue;
-  if (missing) return null;
+  if (missing) {
+    return null;
+  }
   const start = () => PreviewIssue({ issueNum });
   const starting = PreviewIssue.isSending || Boolean(preview?.running);
   return (
@@ -1494,9 +1539,13 @@ export function IssueView({ issueNum }: { issueNum: number }) {
     const before = seen.current;
     seen.current = { issueNum, label };
     const advanced = before.issueNum === issueNum && before.label && label !== before.label;
-    if (pinned && label && advanced) SelectIssue({ issueNum });
+    if (pinned && label && advanced) {
+      SelectIssue({ issueNum });
+    }
   }, [SelectIssue, issueNum, label, pinned]);
-  if (!issue) return null;
+  if (!issue) {
+    return null;
+  }
   const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
   const staged =
     page !== "stage" || (stage !== undefined && stageNamed(issue, stage) !== undefined);

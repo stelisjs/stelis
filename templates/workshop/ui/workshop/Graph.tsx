@@ -147,12 +147,18 @@ export function useGraph() {
     ? groupedRows(issues, commits, options).filter(({ rows }) => rows.length > 0)
     : [{ rows: graphRows(issues, commits, options) }];
   const open = (rows: readonly Row[], row: Row) => {
-    if (row.issue) return SelectIssue({ issueNum: row.issue.issueNum });
+    if (row.issue) {
+      return SelectIssue({ issueNum: row.issue.issueNum });
+    }
     const key = foldKey(rows, row);
-    if (!key) return;
+    if (!key) {
+      return;
+    }
     setExpanded((before) => {
       const next = new Set(before);
-      if (!next.delete(key)) next.add(key);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
       return next;
     });
   };

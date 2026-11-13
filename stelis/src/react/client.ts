@@ -76,7 +76,9 @@ export class StelisClient {
     this.#connectTerminals();
     return () => {
       this.#terminalListeners.delete(listener);
-      if (this.#terminalListeners.size > 0) return;
+      if (this.#terminalListeners.size > 0) {
+        return;
+      }
       this.#terminalSource?.close();
       this.#terminalSource = undefined;
       this.#terminals = [];
@@ -131,7 +133,9 @@ export class StelisClient {
   }
 
   #connectTerminals(): void {
-    if (this.#terminalSource !== undefined) return;
+    if (this.#terminalSource !== undefined) {
+      return;
+    }
     const source = new EventSource(`${this.url}/api/terminals/stream`);
     source.addEventListener("message", (message) => {
       this.#publishTerminals(
@@ -144,13 +148,19 @@ export class StelisClient {
 
   #publishTerminals(terminals: readonly TerminalRun[]): void {
     this.#terminals = terminals;
-    for (const listener of this.#terminalListeners) deliver(listener, terminals);
+    for (const listener of this.#terminalListeners) {
+      deliver(listener, terminals);
+    }
   }
 
   #connect(): void {
-    if (this.#source !== undefined) return;
+    if (this.#source !== undefined) {
+      return;
+    }
     const query = new URLSearchParams();
-    for (const kind of this.#kinds ?? []) query.append("kinds", kind);
+    for (const kind of this.#kinds ?? []) {
+      query.append("kinds", kind);
+    }
     const suffix = query.size === 0 ? "" : `?${query.toString()}`;
     const source = new EventSource(`${this.url}/api/events/stream${suffix}`);
     source.addEventListener("message", (message) => this.#receive(message.data as string));
@@ -163,19 +173,25 @@ export class StelisClient {
 
   #receive(data: string): void {
     const event = reviveEnvelope(JSON.parse(data) as Envelope);
-    if (event.position <= this.#lastPosition) return;
+    if (event.position <= this.#lastPosition) {
+      return;
+    }
     this.#lastPosition = event.position;
     this.#events.push(event);
     this.#schedule();
   }
 
   #schedule(): void {
-    if (this.#flushing) return;
+    if (this.#flushing) {
+      return;
+    }
     this.#flushing = true;
     onNextFrame(() => {
       this.#flushing = false;
       const snapshot = this.#snapshot();
-      for (const listener of this.#listeners) deliver(listener, snapshot);
+      for (const listener of this.#listeners) {
+        deliver(listener, snapshot);
+      }
     });
   }
 
@@ -185,8 +201,11 @@ export class StelisClient {
 }
 
 function onNextFrame(fn: () => void): void {
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => fn());
-  else queueMicrotask(fn);
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => fn());
+  } else {
+    queueMicrotask(fn);
+  }
 }
 
 function deliver<Value>(listener: (value: Value) => void, value: Value): void {

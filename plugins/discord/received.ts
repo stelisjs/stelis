@@ -2,8 +2,12 @@ import { projection, type Envelope } from "stelisjs";
 import { MessageReceived, MissedMessagesReceived } from "./events.js";
 
 function recorded(event: Envelope): { channelId: string; messageId: string }[] {
-  if (MessageReceived.is(event)) return [event.payload];
-  if (MissedMessagesReceived.is(event)) return event.payload.messages;
+  if (MessageReceived.is(event)) {
+    return [event.payload];
+  }
+  if (MissedMessagesReceived.is(event)) {
+    return event.payload.messages;
+  }
   return [];
 }
 

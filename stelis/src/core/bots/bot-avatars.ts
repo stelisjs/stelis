@@ -47,6 +47,8 @@ const ORIGINAL_AVATAR_COUNT = 20;
 
 export function defaultBotAvatar(name: string): BotAvatarId {
   let hash = 0;
-  for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  for (const char of name) {
+    hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  }
   return BOT_AVATAR_IDS[hash % ORIGINAL_AVATAR_COUNT]!;
 }

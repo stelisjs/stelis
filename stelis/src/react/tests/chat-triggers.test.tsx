@@ -116,16 +116,25 @@ const bots = [
 function mockApi(status = 200) {
   let saved = { triggers: [relay, importing] as Record<string, unknown>[], version: 3 };
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates: [plain] });
-    if (url.endsWith("/api/registry")) return json(registry);
-    if (url.endsWith("/api/bots")) return json({ bots });
-    if (url.endsWith("/api/plugins")) return json({ plugins: [] });
+    if (url.endsWith("/api/dynamic-bot-templates")) {
+      return json({ templates: [plain] });
+    }
+    if (url.endsWith("/api/registry")) {
+      return json(registry);
+    }
+    if (url.endsWith("/api/bots")) {
+      return json({ bots });
+    }
+    if (url.endsWith("/api/plugins")) {
+      return json({ plugins: [] });
+    }
     if (url.endsWith("/api/triggers") && options?.method === "PUT") {
-      if (status !== 200)
+      if (status !== 200) {
         return json(
           { error: { code: "triggers_conflict", message: "The triggers changed." } },
           status,
         );
+      }
       const input = JSON.parse(String(options.body)) as {
         triggers: Record<string, unknown>[];
         version: number;
@@ -139,7 +148,9 @@ function mockApi(status = 200) {
       };
       return json(saved);
     }
-    if (url.endsWith("/api/triggers")) return json(saved);
+    if (url.endsWith("/api/triggers")) {
+      return json(saved);
+    }
     return json({});
   });
   vi.stubGlobal("fetch", fetch);
@@ -407,10 +418,18 @@ test("shows the empty state until a type exists and hides the page without dynam
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates: [plain] });
-      if (url.endsWith("/api/registry")) return json({ events: [], commands: [] });
-      if (url.endsWith("/api/bots")) return json({ bots: [] });
-      if (url.endsWith("/api/triggers")) return json({ triggers: [], version: 0 });
+      if (url.endsWith("/api/dynamic-bot-templates")) {
+        return json({ templates: [plain] });
+      }
+      if (url.endsWith("/api/registry")) {
+        return json({ events: [], commands: [] });
+      }
+      if (url.endsWith("/api/bots")) {
+        return json({ bots: [] });
+      }
+      if (url.endsWith("/api/triggers")) {
+        return json({ triggers: [], version: 0 });
+      }
       return json({});
     }),
   );

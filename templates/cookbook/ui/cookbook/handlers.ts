@@ -33,7 +33,9 @@ import {
 const readPage = () => Number(/^#\/(\d+)$/.exec(window.location.hash)?.[1] ?? 0);
 
 async function turn(page: number, { emit }: UiHandlerContext) {
-  if (readPage() !== page) window.location.hash = page === 0 ? "" : `/${page}`;
+  if (readPage() !== page) {
+    window.location.hash = page === 0 ? "" : `/${page}`;
+  }
   await emit(PageTurned.create({ page }));
 }
 
@@ -115,8 +117,9 @@ export const chooseLanguage = defineUiHandler({
   trigger: ChooseLanguage,
   handler: async ({ payload }, { emit, sendCommand }) => {
     await emit(LanguageRequested.create({ language: payload.language }));
-    if (!(await accepted(sendCommand, ChangeLanguage.create({ language: payload.language }))))
+    if (!(await accepted(sendCommand, ChangeLanguage.create({ language: payload.language })))) {
       await emit(LanguageRejected.create({}));
+    }
   },
 });
 
@@ -125,7 +128,8 @@ export const setStock = defineUiHandler({
   handler: async ({ payload }, { emit, sendCommand }) => {
     const { id } = payload.item;
     await emit(StockRequested.create({ id }));
-    if (!(await accepted(sendCommand, UpdatePantry.create({ items: [payload.item] }))))
+    if (!(await accepted(sendCommand, UpdatePantry.create({ items: [payload.item] })))) {
       await emit(StockRejected.create({ id }));
+    }
   },
 });

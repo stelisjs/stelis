@@ -133,8 +133,12 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
             "Give content to say, wait to listen, or both.",
           );
         }
-        if (content !== undefined) await chats.say(chatId, runId, content);
-        if (wait !== true) return result({ status: "accepted" as const });
+        if (content !== undefined) {
+          await chats.say(chatId, runId, content);
+        }
+        if (wait !== true) {
+          return result({ status: "accepted" as const });
+        }
         const waited = await chats.wait(chatId, {
           runId,
           signal: context.mcpReq.signal,
@@ -199,8 +203,9 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       ? undefined
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
-    if (allowed !== undefined && !allowed.some((listed) => toolDef(listed) === toolDef(tool)))
+    if (allowed !== undefined && !allowed.some((listed) => toolDef(listed) === toolDef(tool))) {
       continue;
+    }
     server.registerTool(
       toolName(tool),
       {
@@ -215,11 +220,12 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         runTool(warn, async () => {
           const { chatId, runId } = options.session ?? {};
           if (chatId !== undefined) {
-            if (runId === undefined)
+            if (runId === undefined) {
               throw new ToolFailure(
                 "not_a_session",
                 "A bot MCP connection needs both X-Stelis-Chat-Id and X-Stelis-Run-Id.",
               );
+            }
             return result(
               await requireChats(options.chats).runTool(
                 chatId,
@@ -230,11 +236,12 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
               ),
             );
           }
-          if (options.log === undefined || (options.router === undefined && !isQueryDef(tool)))
+          if (options.log === undefined || (options.router === undefined && !isQueryDef(tool))) {
             throw new ToolFailure(
               "no_command_router",
               "This server has no command router for MCP tools.",
             );
+          }
           return result(
             await sendTool(
               { log: options.log, router: options.router, queries: options.queries },
@@ -252,12 +259,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
 }
 
 function defaultDescription(tool: McpTool): string {
-  if (isQueryDef(tool)) return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
+  if (isQueryDef(tool)) {
+    return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
+  }
   return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; a pending command is still running, so check saved state before retrying it.`;
 }
 
 function requireChats(chats: ChatService | undefined): ChatService {
-  if (chats === undefined) throw new ToolFailure("no_bots", "This server hosts no bots.");
+  if (chats === undefined) {
+    throw new ToolFailure("no_bots", "This server hosts no bots.");
+  }
   return chats;
 }
 
@@ -301,20 +312,33 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
   if (error instanceof UnknownRun) {
     return { code: "unknown_run", message: error.message };
   }
-  if (error instanceof ToolFailure) return { code: error.code, message: error.message };
-  if (error instanceof UnknownBot) return { code: "unknown_bot", message: error.message };
-  if (error instanceof UnknownChat) return { code: "unknown_chat", message: error.message };
+  if (error instanceof ToolFailure) {
+    return { code: error.code, message: error.message };
+  }
+  if (error instanceof UnknownBot) {
+    return { code: "unknown_bot", message: error.message };
+  }
+  if (error instanceof UnknownChat) {
+    return { code: "unknown_chat", message: error.message };
+  }
   if (error instanceof UnknownChatMessage) {
     return { code: "unknown_chat_message", message: error.message };
   }
-  if (error instanceof UnknownProcessManager)
+  if (error instanceof UnknownProcessManager) {
     return { code: "unknown_process_manager", message: error.message };
-  if (error instanceof UnknownTool) return { code: "unknown_tool", message: error.message };
-  if (error instanceof NotAChatSession) return { code: "not_a_session", message: error.message };
+  }
+  if (error instanceof UnknownTool) {
+    return { code: "unknown_tool", message: error.message };
+  }
+  if (error instanceof NotAChatSession) {
+    return { code: "not_a_session", message: error.message };
+  }
   if (error instanceof QueryRefused) {
     return { code: error.code, message: error.message, details: error.details };
   }
-  if (error instanceof QueryRejected) return { code: "query_rejected", message: error.message };
+  if (error instanceof QueryRejected) {
+    return { code: "query_rejected", message: error.message };
+  }
   if (error instanceof ToolInputError) {
     return { code: "invalid_tool_input", message: error.message, details: error.issues };
   }

@@ -16,14 +16,18 @@ async function readAll(): Promise<Record<string, string[]>> {
 async function readSecret(name: string, version?: number): Promise<string> {
   const versions = (await readAll())[name] ?? [];
   const value = versions[(version ?? versions.length) - 1];
-  if (value === undefined) throw new Error(`Secret "${name}" has no saved value.`);
+  if (value === undefined) {
+    throw new Error(`Secret "${name}" has no saved value.`);
+  }
   return value;
 }
 
 async function writeSecret(name: string, value: string): Promise<number> {
   const all = await readAll();
   const existing = (all[name] ?? []).indexOf(value);
-  if (existing !== -1) return existing + 1;
+  if (existing !== -1) {
+    return existing + 1;
+  }
   const versions = [...(all[name] ?? []), value];
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify({ ...all, [name]: versions }, null, 2), { mode: 0o600 });

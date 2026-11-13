@@ -72,7 +72,9 @@ export async function addWorktree(
 ): Promise<void> {
   if (existsSync(path)) {
     const current = (await git(path, ["symbolic-ref", "--short", "HEAD"])).trim();
-    if (current !== branch) throw new Error(`${path} already holds ${current}, not ${branch}.`);
+    if (current !== branch) {
+      throw new Error(`${path} already holds ${current}, not ${branch}.`);
+    }
     return;
   }
   await git(
@@ -84,12 +86,16 @@ export async function addWorktree(
 }
 
 export async function removeWorktree(target: string, path: string): Promise<void> {
-  if (existsSync(path)) await git(target, ["worktree", "remove", "--force", path]);
+  if (existsSync(path)) {
+    await git(target, ["worktree", "remove", "--force", path]);
+  }
   await git(target, ["worktree", "prune"]);
 }
 
 export async function deleteBranch(target: string, branch: string): Promise<void> {
-  if (await branchExists(target, branch)) await git(target, ["branch", "-D", branch]);
+  if (await branchExists(target, branch)) {
+    await git(target, ["branch", "-D", branch]);
+  }
 }
 
 export async function worktrees(target: string): Promise<string[]> {
@@ -121,7 +127,9 @@ export async function log(cwd: string, ref: string, count: number): Promise<Comm
 function lines(path: string): number {
   try {
     const text = readFileSync(path, "utf8");
-    if (text.includes("\0")) return 0;
+    if (text.includes("\0")) {
+      return 0;
+    }
     return text.split("\n").length - (text.endsWith("\n") || text === "" ? 1 : 0);
   } catch {
     return 0;
@@ -133,10 +141,16 @@ export async function diffStat(cwd: string, base: string) {
   let removed = 0;
   for (const line of (await git(cwd, ["diff", "--numstat", base])).split("\n")) {
     const [plus = "-", minus = "-"] = line.split("\t");
-    if (plus !== "-") added += Number(plus);
-    if (minus !== "-") removed += Number(minus);
+    if (plus !== "-") {
+      added += Number(plus);
+    }
+    if (minus !== "-") {
+      removed += Number(minus);
+    }
   }
   const untracked = await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  for (const file of untracked.split("\0").filter(Boolean)) added += lines(join(cwd, file));
+  for (const file of untracked.split("\0").filter(Boolean)) {
+    added += lines(join(cwd, file));
+  }
   return { added, removed };
 }

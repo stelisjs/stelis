@@ -95,10 +95,14 @@ export function createMonitoring(): MonitoringFold {
       row.events.push(event);
       const owner = items[row.index]!;
       const next = advanceRun(owner, event, row.events.length);
-      if (!isTerminal(owner.run!.status) && isTerminal(next.run!.status)) running--;
+      if (!isTerminal(owner.run!.status) && isTerminal(next.run!.status)) {
+        running--;
+      }
       items[row.index] = next;
     }
-    if (HIDDEN_EVENT_TYPES.has(event.type)) return;
+    if (HIDDEN_EVENT_TYPES.has(event.type)) {
+      return;
+    }
     const kind = event.kind === "command" ? "command" : "event";
     items.push({
       id: `${event.kind}-${event.id}`,
@@ -140,7 +144,9 @@ export function mergeFeed(
   activity: readonly ActivityItem[],
   logs: readonly LogItem[],
 ): readonly FeedItem[] {
-  if (logs.length === 0) return activity;
+  if (logs.length === 0) {
+    return activity;
+  }
   const merged: FeedItem[] = [];
   let a = 0;
   let l = 0;
@@ -154,7 +160,9 @@ export function mergeFeed(
 }
 
 export function activityTitle(item: ActivityItem): string {
-  if (item.run === undefined) return item.entry.type;
+  if (item.run === undefined) {
+    return item.entry.type;
+  }
   return item.session?.bot ?? item.session?.handler ?? item.run.runType;
 }
 
@@ -163,8 +171,12 @@ export function activityRunId(item: ActivityItem): string | undefined {
 }
 
 export function activitySource(origin: string): { kind: string; name?: string } | undefined {
-  if (origin === "" || origin === "server") return undefined;
+  if (origin === "" || origin === "server") {
+    return undefined;
+  }
   const colon = origin.indexOf(":");
-  if (colon === -1) return { kind: origin };
+  if (colon === -1) {
+    return { kind: origin };
+  }
   return { kind: origin.slice(0, colon), name: origin.slice(colon + 1) };
 }

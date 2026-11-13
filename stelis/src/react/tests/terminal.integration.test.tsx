@@ -37,7 +37,9 @@ class StubSessions implements SessionTerminals {
     this.resizes.push({ cols, rows });
   }
   emit(chunk: string) {
-    for (const listener of this.#listeners) listener(chunk);
+    for (const listener of this.#listeners) {
+      listener(chunk);
+    }
   }
   snapshot() {
     return [{ runId: RUN_ID, runType: "implement", status: "running" as const }];

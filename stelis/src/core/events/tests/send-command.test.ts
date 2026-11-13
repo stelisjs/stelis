@@ -15,8 +15,11 @@ const ReadNotes = query("ReadNotes", z.object({ tag: z.string() }));
 const untilAborted = (command: Envelope, signal: AbortSignal) =>
   new Promise<CommandOutcome>((resolve) => {
     const pending = () => resolve({ command, status: "pending", caused: [] });
-    if (signal.aborted) pending();
-    else signal.addEventListener("abort", pending);
+    if (signal.aborted) {
+      pending();
+    } else {
+      signal.addEventListener("abort", pending);
+    }
   });
 
 afterEach(() => {

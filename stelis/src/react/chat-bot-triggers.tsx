@@ -97,15 +97,23 @@ export function triggerIssue(
   registry: ChatRegistry,
   labels: ChatLabels,
 ): string | undefined {
-  if (blank(trigger.on.type) || blank(trigger.dispatch.type)) return labels.invalidTrigger;
-  if (invalidFilter(trigger)) return labels.invalidTriggerFilter;
-  if (invalidCommand(trigger, registry)) return labels.invalidTriggerCommand;
+  if (blank(trigger.on.type) || blank(trigger.dispatch.type)) {
+    return labels.invalidTrigger;
+  }
+  if (invalidFilter(trigger)) {
+    return labels.invalidTriggerFilter;
+  }
+  if (invalidCommand(trigger, registry)) {
+    return labels.invalidTriggerCommand;
+  }
   return undefined;
 }
 
 export function mentionsBot(trigger: Trigger, botId: string): boolean {
   const filtered = trigger.on.where?.["bot"];
-  if (Array.isArray(filtered) ? filtered.includes(botId) : filtered === botId) return true;
+  if (Array.isArray(filtered) ? filtered.includes(botId) : filtered === botId) {
+    return true;
+  }
   return (
     trigger.dispatch.type === SendChatMessage.name && trigger.dispatch.payload["bot"] === botId
   );
@@ -113,12 +121,16 @@ export function mentionsBot(trigger: Trigger, botId: string): boolean {
 
 function parseCommandField(text: string, schema: BotConfigSchema | undefined): WhereValue {
   const kind = kindOf(schema);
-  if (kind === "boolean" && (text === "true" || text === "false")) return text === "true";
+  if (kind === "boolean" && (text === "true" || text === "false")) {
+    return text === "true";
+  }
   return kind === "number" || kind === "enum" ? parseScalar(text, schema) : text;
 }
 
 function scalarText(value: unknown): string {
-  if (value === undefined) return "";
+  if (value === undefined) {
+    return "";
+  }
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
@@ -133,8 +145,9 @@ function parseScalar(text: string, schema: BotConfigSchema | undefined): WhereVa
       if (
         Array.isArray(parsed) &&
         parsed.every((item) => ["string", "number", "boolean"].includes(typeof item))
-      )
+      ) {
         return parsed as WhereValue;
+      }
     } catch {
       return text;
     }
@@ -395,7 +408,7 @@ function WhereValueControl({
   labels: ChatLabels;
   onChange(value: WhereValue): void;
 }) {
-  if (botField && !Array.isArray(value))
+  if (botField && !Array.isArray(value)) {
     return (
       <BotPicker
         id={id}
@@ -406,8 +419,9 @@ function WhereValueControl({
         onChange={onChange}
       />
     );
+  }
   const lookup = schema?.["x-stelis-options"];
-  if (lookup)
+  if (lookup) {
     return (
       <ChatFieldOptions
         id={id}
@@ -419,6 +433,7 @@ function WhereValueControl({
         onChange={(text) => onChange(parseScalar(text, schema))}
       />
     );
+  }
   const kind = kindOf(schema);
   if (kind === "enum" || kind === "boolean") {
     const choices: WhereValue[] =
@@ -474,7 +489,7 @@ function PayloadValueControl({
   labels: ChatLabels;
   onChange(text: string): void;
 }) {
-  if (botField && (value === undefined || typeof value === "string"))
+  if (botField && (value === undefined || typeof value === "string")) {
     return (
       <BotPicker
         id={id}
@@ -485,8 +500,9 @@ function PayloadValueControl({
         onChange={onChange}
       />
     );
+  }
   const lookup = schema?.["x-stelis-options"];
-  if (lookup && (value === undefined || typeof value === "string"))
+  if (lookup && (value === undefined || typeof value === "string")) {
     return (
       <ChatFieldOptions
         id={id}
@@ -498,8 +514,9 @@ function PayloadValueControl({
         onChange={onChange}
       />
     );
+  }
   const kind = kindOf(schema);
-  if (kind === "number" || (kind !== "string" && typeof value !== "string"))
+  if (kind === "number" || (kind !== "string" && typeof value !== "string")) {
     return (
       <Input
         id={id}
@@ -512,6 +529,7 @@ function PayloadValueControl({
         onChange={(event) => onChange(event.target.value)}
       />
     );
+  }
   return (
     <Textarea
       id={id}
@@ -551,7 +569,9 @@ function PayloadFields({
     ...Object.keys(properties),
     ...Object.keys(dispatch.payload).filter((name) => !(name in properties)),
   ].filter((name) => !skip?.includes(name));
-  if (fields.length === 0) return null;
+  if (fields.length === 0) {
+    return null;
+  }
   return (
     <>
       {" "}
@@ -830,8 +850,11 @@ function TriggerSentence({
         firstFilter: filterCount === 0,
       });
   const addTo = (what: string) => {
-    if (what === "where") setWhere({ ...where, "": "" });
-    else setAction(what);
+    if (what === "where") {
+      setWhere({ ...where, "": "" });
+    } else {
+      setAction(what);
+    }
   };
   const isMessage = isMessageToBot(trigger.dispatch);
   return (
@@ -1014,7 +1037,9 @@ let nextTriggerKey = 0;
 
 function keyOf(trigger: EditableTrigger) {
   let key = triggerKeys.get(trigger);
-  if (key === undefined) triggerKeys.set(trigger, (key = nextTriggerKey++));
+  if (key === undefined) {
+    triggerKeys.set(trigger, (key = nextTriggerKey++));
+  }
   return key;
 }
 
@@ -1047,10 +1072,15 @@ export function ChatTriggerList({
       : undefined;
   const setEditable = (key: number, mode: "new" | "edit" | false) =>
     setEditing((previous) => {
-      if (mode === false ? !previous.has(key) : previous.has(key)) return previous;
+      if (mode === false ? !previous.has(key) : previous.has(key)) {
+        return previous;
+      }
       const next = new Map(previous);
-      if (mode === false) next.delete(key);
-      else next.set(key, mode);
+      if (mode === false) {
+        next.delete(key);
+      } else {
+        next.set(key, mode);
+      }
       return next;
     });
   const replace = (index: number, next: Trigger) => {
@@ -1208,7 +1238,8 @@ function fromTemplate(trigger: Trigger, recipient: string | undefined): Trigger 
     recipient !== undefined &&
     copy.dispatch.type === SendChatMessage.name &&
     copy.dispatch.payload["bot"] === ""
-  )
+  ) {
     copy.dispatch.payload["bot"] = recipient;
+  }
   return copy;
 }

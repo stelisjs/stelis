@@ -281,7 +281,7 @@ function gapsOf(form: Form, tile: PlocicaUKatalogu | undefined): [StepId, string
 export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: string }) {
   const id = enquiryId ?? openEnquiry();
   const sent = useStore((state) => state.sales.upiti[id]);
-  if (sent)
+  if (sent) {
     return (
       <section className="order">
         <header>
@@ -294,6 +294,7 @@ export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: 
         </header>
       </section>
     );
+  }
   return <OrderForm key={id} enquiryId={id} tileId={tileId} />;
 }
 
@@ -341,18 +342,28 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
   const done = (id: StepId) => seen.has(id) && !missing.some(([where]) => where === id);
 
   const open = (next: StepId | undefined) => {
-    if (step) setSeen((before) => new Set(before).add(step));
+    if (step) {
+      setSeen((before) => new Set(before).add(step));
+    }
     setStep(next);
-    if (!next) return;
+    if (!next) {
+      return;
+    }
     const top = document.getElementById(`step-${next}`)?.getBoundingClientRect().top ?? 0;
-    if (top < 0) document.getElementById(`step-${next}`)?.scrollIntoView({ behavior: "smooth" });
+    if (top < 0) {
+      document.getElementById(`step-${next}`)?.scrollIntoView({ behavior: "smooth" });
+    }
   };
   const advance = (index: number) => {
-    if (panel.current?.reportValidity()) open(STEPS[index + 1]?.id);
+    if (panel.current?.reportValidity()) {
+      open(STEPS[index + 1]?.id);
+    }
   };
   const save = (next: Form) => {
     const draft = draftOf(enquiryId, next, tiles);
-    if (same(draft, saved ?? draftOf(enquiryId, blank(tileId), tiles))) return;
+    if (same(draft, saved ?? draftOf(enquiryId, blank(tileId), tiles))) {
+      return;
+    }
     setLoaded(true);
     SaveDraft(draft);
   };
@@ -380,7 +391,9 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
         className="order-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!tile || missing.length > 0) return;
+          if (!tile || missing.length > 0) {
+            return;
+          }
           SendEnquiry({
             upitId: enquiryId,
             plocicaId: tile.plocicaId,
@@ -435,7 +448,9 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                           (candidate) =>
                             !candidate.povucena && candidate.kolekcija === collection.id,
                         );
-                        if (members.length === 0) return null;
+                        if (members.length === 0) {
+                          return null;
+                        }
                         return (
                           <div key={collection.id} className="collection-group">
                             <small>{collection.title}</small>

@@ -155,7 +155,9 @@ export function Plan() {
                   <TableRow
                     key={order.orderId}
                     onDragOver={(event) => {
-                      if (dragging === null) return;
+                      if (dragging === null) {
+                        return;
+                      }
                       event.preventDefault();
                       event.dataTransfer.dropEffect = "move";
                       setOver(index);
@@ -163,7 +165,9 @@ export function Plan() {
                     onDragLeave={() => over === index && setOver(null)}
                     onDrop={(event) => {
                       event.preventDefault();
-                      if (dragging !== null && dragging !== index) move(dragging, index - dragging);
+                      if (dragging !== null && dragging !== index) {
+                        move(dragging, index - dragging);
+                      }
                       dropped();
                     }}
                     className={cn(
@@ -205,7 +209,9 @@ export function Plan() {
                           onDragEnd={dropped}
                           onKeyDown={(event) => {
                             const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-                            if (!by || index + by < 0 || index + by >= orders.length) return;
+                            if (!by || index + by < 0 || index + by >= orders.length) {
+                              return;
+                            }
                             event.preventDefault();
                             move(index, by);
                           }}

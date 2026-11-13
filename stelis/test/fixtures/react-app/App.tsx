@@ -45,7 +45,9 @@ export function ItemList() {
   const { AddItem } = useCommands();
   const catchingUp = useCatchingUp();
 
-  if (catchingUp) return <p data-testid="status">Loading…</p>;
+  if (catchingUp) {
+    return <p data-testid="status">Loading…</p>;
+  }
 
   return (
     <>

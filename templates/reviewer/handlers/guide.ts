@@ -30,11 +30,16 @@ async function readFiles(review: Review): Promise<PatchFile[]> {
 
 async function openGuide(getState: HandlerContext["getState"], guideId: string) {
   const found = findGuide(await getState(reviewProjection), guideId);
-  if (!found) throw new Error(`There is no guide ${guideId}. Use the guideId you were given.`);
+  if (!found) {
+    throw new Error(`There is no guide ${guideId}. Use the guideId you were given.`);
+  }
   const { review, guide } = found;
-  if (guide.outdated)
+  if (guide.outdated) {
     throw new Error("The code under review changed after this guide was created. Stop.");
-  if (guide.status === "done") throw new Error(`Guide ${guideId} is already finished.`);
+  }
+  if (guide.status === "done") {
+    throw new Error(`Guide ${guideId} is already finished.`);
+  }
   return { review, guide, key: { reviewId: review.reviewId, guideId } };
 }
 
@@ -48,8 +53,11 @@ function numberedHunk(hunk: PatchHunk, width: number): string[] {
   const column = (number?: number) => (number === undefined ? "" : String(number)).padStart(width);
   const shown: string[] = [];
   lines.forEach((line, index) => {
-    if (kept[index]) shown.push(`${column(line.oldNo)} ${column(line.newNo)} ${line.text}`);
-    else if (shown.at(-1) !== "…") shown.push("…");
+    if (kept[index]) {
+      shown.push(`${column(line.oldNo)} ${column(line.newNo)} ${line.text}`);
+    } else if (shown.at(-1) !== "…") {
+      shown.push("…");
+    }
   });
   return shown;
 }
@@ -68,17 +76,23 @@ function numbered(file: PatchFile): string {
 async function checkBreakpoint(review: Review, { file, line, variables }: Breakpoint) {
   const text = await readRunningFile(review, file);
   const lines = text.split("\n").length;
-  if (line > lines) throw new Error(`${file} has ${lines} lines, so there is no line ${line}.`);
-  for (const { name } of variables)
-    if (!variablePattern([name]).test(text))
+  if (line > lines) {
+    throw new Error(`${file} has ${lines} lines, so there is no line ${line}.`);
+  }
+  for (const { name } of variables) {
+    if (!variablePattern([name]).test(text)) {
       throw new Error(
         `${file} never mentions ${name}. Name variables as the code at the breakpoint writes them.`,
       );
+    }
+  }
 }
 
 async function loadedReview(getState: HandlerContext["getState"], reviewId: string) {
   const review = await findReview(getState, reviewId);
-  if (!review.snapshot) throw new Error("Load the diff before asking for a guide.");
+  if (!review.snapshot) {
+    throw new Error("Load the diff before asking for a guide.");
+  }
   return { review, snapshot: review.snapshot };
 }
 
@@ -137,7 +151,9 @@ export const listReviews = defineHandler({
 export const createGuide = defineHandler({
   trigger: CreateGuide,
   handler: async ({ payload, runId, correlationId }, { getState, emit }) => {
-    if (!runId) throw new Error("CreateGuide starts a guide for the bot session that calls it.");
+    if (!runId) {
+      throw new Error("CreateGuide starts a guide for the bot session that calls it.");
+    }
     const { reviewId, title, scenario } = payload;
     const { snapshot } = await loadedReview(getState, reviewId);
     const guideId = randomUUID();
@@ -163,7 +179,9 @@ export const readGuideDiff = defineHandler({
     const { review } = await loadedReview(getState, payload.reviewId);
     const files = await readFiles(review);
     const missing = payload.files?.filter((path) => !files.some((file) => file.path === path));
-    if (missing?.length) throw new Error(`The diff has no file ${missing.join(", ")}.`);
+    if (missing?.length) {
+      throw new Error(`The diff has no file ${missing.join(", ")}.`);
+    }
     const asked = payload.files
       ? files.filter((file) => payload.files!.includes(file.path))
       : files;
@@ -172,8 +190,9 @@ export const readGuideDiff = defineHandler({
     let size = 0;
     for (const file of asked) {
       const section = numbered(file);
-      if (sections.length && size + section.length > MAX_DIFF) omitted.push(file.path);
-      else {
+      if (sections.length && size + section.length > MAX_DIFF) {
+        omitted.push(file.path);
+      } else {
         sections.push(section);
         size += section.length;
       }
@@ -206,7 +225,9 @@ export const finishGuide = defineHandler({
   trigger: FinishGuide,
   handler: async ({ payload }, { getState, emit }) => {
     const { guide, key } = await openGuide(getState, payload.guideId);
-    if (!guide.steps.length) throw new Error("Add the guide's breakpoints before finishing it.");
+    if (!guide.steps.length) {
+      throw new Error("Add the guide's breakpoints before finishing it.");
+    }
     await emit(GuideFinished.create(key));
     return { finished: payload.guideId };
   },

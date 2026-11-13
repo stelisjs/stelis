@@ -31,7 +31,9 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
   const older = useRef(() => {});
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     const byRun = new Map<string, Entry[]>();
     const groups = new Map<string, LogItem>();
     const changed = new Set<string>();
@@ -63,20 +65,29 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
     const publish = (error?: string) => {
       for (const runId of changed) {
         const group = toItem(runId, byRun.get(runId)!);
-        if (group === undefined) groups.delete(runId);
-        else groups.set(runId, group);
+        if (group === undefined) {
+          groups.delete(runId);
+        } else {
+          groups.set(runId, group);
+        }
       }
       changed.clear();
       const items = [...groups.values()].sort((a, b) => a.at.getTime() - b.at.getTime());
-      if (!closed) setFeed({ items, hasMore, error });
+      if (!closed) {
+        setFeed({ items, hasMore, error });
+      }
     };
     const guarded = async (step: () => Promise<void>) => {
-      if (busy) return;
+      if (busy) {
+        return;
+      }
       busy = true;
       const hadMore = hasMore;
       try {
         await step();
-        if (changed.size > 0 || hasMore !== hadMore || failed) publish();
+        if (changed.size > 0 || hasMore !== hadMore || failed) {
+          publish();
+        }
         failed = false;
       } catch (failure) {
         failed = true;
@@ -109,7 +120,9 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
 
     older.current = () =>
       void guarded(async () => {
-        if (oldest === undefined || !hasMore) return;
+        if (oldest === undefined || !hasMore) {
+          return;
+        }
         const page = await read({ before: oldest });
         const entries = page.entries.toReversed();
         add(entries, "start");
@@ -132,7 +145,9 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
 
 function toItem(runId: string, entries: readonly Entry[]): LogItem | undefined {
   const text = plainText(entries.map((entry) => entry.chunk).join("")).trim();
-  if (text === "") return undefined;
+  if (text === "") {
+    return undefined;
+  }
   return {
     id: `log-${runId}`,
     kind: "log",

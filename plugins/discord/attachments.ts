@@ -28,7 +28,9 @@ export class AttachmentImportError extends Error {
 }
 
 function validate(file: RemoteAttachment, channelId: string, maxFileSize: number): void {
-  if (file.size > maxFileSize) throw new AttachmentImportError("file_too_large", file.id);
+  if (file.size > maxFileSize) {
+    throw new AttachmentImportError("file_too_large", file.id);
+  }
   let url: URL;
   let filename: string;
   const prefix = `/attachments/${channelId}/${file.id}/`;
@@ -51,8 +53,9 @@ function validate(file: RemoteAttachment, channelId: string, maxFileSize: number
     !filename ||
     filename === "." ||
     filename === ".."
-  )
+  ) {
     throw new AttachmentImportError("invalid_url", file.id);
+  }
 }
 
 function downloadBody(
@@ -79,16 +82,24 @@ function downloadBody(
 }
 
 function downloadFailure(status: number): Reason {
-  if (status >= 300 && status < 400) return "redirect";
-  if (status === 404) return "missing_file";
+  if (status >= 300 && status < 400) {
+    return "redirect";
+  }
+  if (status === 404) {
+    return "missing_file";
+  }
   return "download_failed";
 }
 
 function retryAfter(response: Response): number {
   const value = response.headers.get("retry-after");
-  if (value === null) return 1_000;
+  if (value === null) {
+    return 1_000;
+  }
   const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1_000);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1_000);
+  }
   const date = Date.parse(value);
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 1_000;
 }
@@ -101,8 +112,12 @@ export async function downloadAttachments(
   options: DiscordOptions,
 ): Promise<Attachment[]> {
   const files = payload.remoteAttachments ?? [];
-  if (files.length > store.maxFiles) throw new AttachmentImportError("too_many_files");
-  for (const file of files) validate(file, payload.channelId, store.maxFileSize);
+  if (files.length > store.maxFiles) {
+    throw new AttachmentImportError("too_many_files");
+  }
+  for (const file of files) {
+    validate(file, payload.channelId, store.maxFileSize);
+  }
 
   const budget = AbortSignal.timeout(120_000);
   const signal = AbortSignal.any([context.signal, budget]);
@@ -111,7 +126,9 @@ export async function downloadAttachments(
   const retried = new Set<string>();
 
   async function backoffOnce(id: string, ms = 1_000): Promise<boolean> {
-    if (retried.has(id)) return false;
+    if (retried.has(id)) {
+      return false;
+    }
     retried.add(id);
     await delay(ms, undefined, { signal });
     return true;
@@ -126,8 +143,9 @@ export async function downloadAttachments(
           signal,
         });
         const message = discordMessage.parse(response);
-        if (message.id !== payload.messageId || message.channel_id !== payload.channelId)
+        if (message.id !== payload.messageId || message.channel_id !== payload.channelId) {
           throw new Error("Message mismatch");
+        }
         refreshed = message.attachments ?? [];
       } catch {
         signal.throwIfAborted();
@@ -135,15 +153,21 @@ export async function downloadAttachments(
       }
     }
     const file = refreshed.find((file) => file.id === id);
-    if (!file) throw new AttachmentImportError("missing_file", id);
+    if (!file) {
+      throw new AttachmentImportError("missing_file", id);
+    }
     validate(file, payload.channelId, store.maxFileSize);
     return file;
   }
 
   async function backoffAfterFetchError(id: string, requestSignal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
-    if (requestSignal.aborted) throw new AttachmentImportError("timeout", id);
-    if (!(await backoffOnce(id))) throw new AttachmentImportError("download_failed", id);
+    if (requestSignal.aborted) {
+      throw new AttachmentImportError("timeout", id);
+    }
+    if (!(await backoffOnce(id))) {
+      throw new AttachmentImportError("download_failed", id);
+    }
   }
 
   async function open(original: RemoteAttachment): Promise<Readable> {
@@ -160,7 +184,9 @@ export async function downloadAttachments(
         await backoffAfterFetchError(file.id, requestSignal);
         continue;
       }
-      if (response.ok && response.body) return downloadBody(response.body, requestSignal, file.id);
+      if (response.ok && response.body) {
+        return downloadBody(response.body, requestSignal, file.id);
+      }
       await response.body?.cancel();
       if ([401, 403].includes(response.status) && !refreshedFile) {
         file = await refresh(file.id);
@@ -170,8 +196,9 @@ export async function downloadAttachments(
       if (
         (response.status === 429 || response.status >= 500) &&
         (await backoffOnce(file.id, Math.min(retryAfter(response), 120_000)))
-      )
+      ) {
         continue;
+      }
       throw new AttachmentImportError(downloadFailure(response.status), file.id);
     }
   }
@@ -189,11 +216,15 @@ export async function downloadAttachments(
     );
   } catch (error) {
     context.signal.throwIfAborted();
-    if (budget.aborted || (error instanceof Error && error.name === "AbortError"))
+    if (budget.aborted || (error instanceof Error && error.name === "AbortError")) {
       throw new AttachmentImportError("timeout", currentId);
-    if (error instanceof AttachmentImportError) throw error;
-    if (error instanceof UploadRefused && error.tooLarge)
+    }
+    if (error instanceof AttachmentImportError) {
+      throw error;
+    }
+    if (error instanceof UploadRefused && error.tooLarge) {
       throw new AttachmentImportError("file_too_large", currentId);
+    }
     throw new AttachmentImportError("storage_failed", currentId);
   }
 }

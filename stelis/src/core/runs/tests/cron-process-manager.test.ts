@@ -61,7 +61,9 @@ async function start(
 
 async function history() {
   const events: Envelope[] = [];
-  for await (const event of log.read({ kinds: ["event", "command"] })) events.push(event);
+  for await (const event of log.read({ kinds: ["event", "command"] })) {
+    events.push(event);
+  }
   return events;
 }
 

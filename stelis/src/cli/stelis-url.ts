@@ -8,7 +8,9 @@ import { trimTrailingSlash } from "../client/http.js";
  * then the default. The same order `stelis` itself resolves in, minus the flag.
  */
 export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {
-  if (process.env.STELIS_URL) return trimTrailingSlash(process.env.STELIS_URL);
+  if (process.env.STELIS_URL) {
+    return trimTrailingSlash(process.env.STELIS_URL);
+  }
   const port = await loadConfig(cwd).then(
     ({ config }) => config.port,
     () => DEFAULT_PORT,

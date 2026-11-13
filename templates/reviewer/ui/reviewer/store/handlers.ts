@@ -116,17 +116,20 @@ async function ask(
 }
 
 async function select(reviewId: string | undefined, { emit }: UiHandlerContext) {
-  if (reviewId && readHash() !== reviewId) window.location.hash = `/${reviewId}`;
+  if (reviewId && readHash() !== reviewId) {
+    window.location.hash = `/${reviewId}`;
+  }
   await emit(ReviewSelected.create({ reviewId }));
 }
 
 async function reload(reviewId: string, { emit, sendCommand }: UiHandlerContext) {
   await emit(LoadRequested.create({ reviewId }));
   const outcome = await ask(sendCommand, LoadDiff.create({ reviewId }));
-  if (outcome.status === "rejected" || outcome.status === "failed")
+  if (outcome.status === "rejected" || outcome.status === "failed") {
     await emit(
       LoadRejected.create({ reviewId, reason: outcome.reason ?? "The diff did not load." }),
     );
+  }
 }
 
 export const restoreView = defineUiHandler({
@@ -164,8 +167,9 @@ export const dismissNotice = defineUiHandler({
 export const changePrefs = defineUiHandler({
   trigger: ChangePrefs,
   handler: async ({ payload }, { emit }) => {
-    for (const [key, value] of Object.entries(payload.prefs))
+    for (const [key, value] of Object.entries(payload.prefs)) {
       localStorage.setItem(prefKey(key), value);
+    }
     await emit(PrefsChanged.create({ prefs: payload.prefs }));
   },
 });
@@ -180,8 +184,9 @@ export const checkForCommits = defineUiHandler({
   handler: async ({ payload }, { emit, sendCommand }) => {
     const outcome = await ask(sendCommand, CheckPullRequest.create(payload));
     const head = outcome.result?.["head"];
-    if (outcome.status === "done" && typeof head === "string")
+    if (outcome.status === "done" && typeof head === "string") {
       await emit(PullRequestChecked.create({ reviewId: payload.reviewId, head }));
+    }
   },
 });
 
@@ -210,7 +215,9 @@ export const listRepoRefs = defineUiHandler({
   trigger: ListRepoRefs,
   handler: async ({ payload }, { emit, sendCommand }) => {
     const { repo } = payload;
-    if (!gitHubRepo(repo)) return;
+    if (!gitHubRepo(repo)) {
+      return;
+    }
     const outcome = await ask(sendCommand, ListRefs.create({ repo }));
     await emit(
       outcome.status === "done"
@@ -352,8 +359,9 @@ export const readPatches = defineUiHandler({
             sendCommand,
             ReadReviewPatch.create({ reviewId, snapshotId, part }),
           );
-          if (outcome.status !== "done")
+          if (outcome.status !== "done") {
             throw new Error(outcome.reason ?? `Could not read the ${part} patch.`);
+          }
           const { patch = "" } = (outcome.result ?? {}) as { patch?: string };
           return { part, patch };
         }),

@@ -49,7 +49,9 @@ async function request<T>(url: string, path: string, options?: JsonRequestOption
   try {
     return await requestJson<T>(url, path, options);
   } catch (err) {
-    if (err instanceof StelisError) throw err;
+    if (err instanceof StelisError) {
+      throw err;
+    }
     throw new Error(
       `Cannot reach the Stelis server at ${url}. Is \`stelis start\` running? ` +
         `Point elsewhere with STELIS_URL.`,

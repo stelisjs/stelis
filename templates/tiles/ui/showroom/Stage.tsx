@@ -17,7 +17,9 @@ function useDrop(onFile: (file: File) => void) {
         event.preventDefault();
         setOver(false);
         const file = event.dataTransfer.files[0];
-        if (file) onFile(file);
+        if (file) {
+          onFile(file);
+        }
       },
     },
   };
@@ -41,7 +43,9 @@ function FileInput({
       accept={ACCEPTED.join(",")}
       onChange={(event) => {
         const file = event.target.files?.[0];
-        if (file) onFile(file);
+        if (file) {
+          onFile(file);
+        }
         event.target.value = "";
       }}
     />

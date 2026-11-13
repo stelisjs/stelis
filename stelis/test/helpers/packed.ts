@@ -9,9 +9,13 @@ export async function packStelis(destination: string): Promise<string> {
   const { code, output } = await runProcess("pnpm", ["pack", "--pack-destination", destination], {
     cwd: repoRoot,
   });
-  if (code !== 0) throw new Error(`pnpm pack failed:\n${output}`);
+  if (code !== 0) {
+    throw new Error(`pnpm pack failed:\n${output}`);
+  }
   const tarball = (await readdir(destination)).find((entry) => entry.endsWith(".tgz"));
-  if (tarball === undefined) throw new Error(`no tarball in ${destination}:\n${output}`);
+  if (tarball === undefined) {
+    throw new Error(`no tarball in ${destination}:\n${output}`);
+  }
   return join(destination, tarball);
 }
 
@@ -27,7 +31,9 @@ export async function installStelis(host: string, tarball: string): Promise<stri
   const { code, output } = await runProcess("pnpm", ["add", "--prefer-offline", tarball], {
     cwd: host,
   });
-  if (code !== 0) throw new Error(`installing ${tarball} failed:\n${output}`);
+  if (code !== 0) {
+    throw new Error(`installing ${tarball} failed:\n${output}`);
+  }
   return join(host, "node_modules", ".bin", "stelis");
 }
 
@@ -45,7 +51,9 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<string>
     ["create", options.name, "--template", options.template],
     { cwd: options.host },
   );
-  if (created.code !== 0) throw new Error(`stelis create failed:\n${created.output}`);
+  if (created.code !== 0) {
+    throw new Error(`stelis create failed:\n${created.output}`);
+  }
 
   const project = join(options.host, options.name);
   const manifestPath = join(project, "package.json");
@@ -62,6 +70,8 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<string>
   await writeFile(join(project, "pnpm-workspace.yaml"), ALLOW_BUILDS);
 
   const installed = await runProcess("pnpm", ["install", "--prefer-offline"], { cwd: project });
-  if (installed.code !== 0) throw new Error(`installing ${project} failed:\n${installed.output}`);
+  if (installed.code !== 0) {
+    throw new Error(`installing ${project} failed:\n${installed.output}`);
+  }
   return project;
 }

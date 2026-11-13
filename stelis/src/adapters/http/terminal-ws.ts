@@ -32,21 +32,30 @@ export function serveTerminals(
   });
   return {
     close() {
-      for (const client of terminals.clients) client.terminate();
+      for (const client of terminals.clients) {
+        client.terminate();
+      }
     },
   };
 }
 
 function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
-  for (const chunk of host.scrollback(name)) ws.send(chunk);
+  for (const chunk of host.scrollback(name)) {
+    ws.send(chunk);
+  }
   const unsubscribe = host.subscribe(name, (chunk) => ws.send(chunk));
   ws.on("close", unsubscribe);
   ws.on("error", () => {});
   ws.on("message", (raw) => {
     const message = parseTerminalMessage(raw);
-    if (message === undefined) return;
-    if (message.type === "input") host.input(name, message.data);
-    else host.resize(name, message.cols, message.rows);
+    if (message === undefined) {
+      return;
+    }
+    if (message.type === "input") {
+      host.input(name, message.data);
+    } else {
+      host.resize(name, message.cols, message.rows);
+    }
   });
 }
 
@@ -57,7 +66,9 @@ function refuseUpgrade(socket: Duplex, statusLine: string): void {
 
 function terminalRunId(url: string): string | undefined {
   const match = TERMINAL_PATH.exec(url);
-  if (match === null) return undefined;
+  if (match === null) {
+    return undefined;
+  }
   try {
     return decodeURIComponent(match[1]!);
   } catch {

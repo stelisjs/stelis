@@ -195,10 +195,14 @@ export function reviews(state: State, event: ReviewEvent): State {
       const { reviewId, chunkId, ranges } = event.payload;
       return withReview(state, reviewId, (review) => {
         const chunk = review.chunks[chunkId];
-        if (!chunk) return review;
+        if (!chunk) {
+          return review;
+        }
         const left = withoutLines(chunk.ranges, ranges);
         const chunks = { ...review.chunks, [chunkId]: { ...chunk, ranges: left } };
-        if (!left.length) delete chunks[chunkId];
+        if (!left.length) {
+          delete chunks[chunkId];
+        }
         return { ...review, chunks };
       });
     }
@@ -272,19 +276,25 @@ export function reviews(state: State, event: ReviewEvent): State {
     }
     case "stelis.ChatMessageReceived": {
       const { bot, chatId, messageId } = event.payload;
-      if (bot !== BOT && bot !== DEBUGGER_BOT) return state;
+      if (bot !== BOT && bot !== DEBUGGER_BOT) {
+        return state;
+      }
       const waiting = [...(state.sessions.waiting[chatId] ?? []), messageId];
       return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
     }
     case "stelis.RunStarted": {
       const { runType, runId, tags } = event.payload;
-      if (runType !== BOT_SESSION_RUN_TYPE) return state;
+      if (runType !== BOT_SESSION_RUN_TYPE) {
+        return state;
+      }
       return started(state, String(tags["chatId"]), runId);
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;
-      if (!Object.values(state.sessions.runOf).includes(runId)) return state;
+      if (!Object.values(state.sessions.runOf).includes(runId)) {
+        return state;
+      }
       return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : undefined);
     }
   }
@@ -296,17 +306,24 @@ export const reviewProjection = projection(ReviewEvent, {
 });
 
 function failure(data: Record<string, unknown>): string {
-  if (typeof data["reason"] === "string") return data["reason"];
-  if (typeof data["exitCode"] === "number")
+  if (typeof data["reason"] === "string") {
+    return data["reason"];
+  }
+  if (typeof data["exitCode"] === "number") {
     return `the session exited with code ${data["exitCode"]}`;
+  }
   return "the session failed";
 }
 
 function started(state: State, chatId: string, runId: string): State {
   const taken = state.sessions.waiting[chatId];
-  if (!taken?.length) return state;
+  if (!taken?.length) {
+    return state;
+  }
   const runOf = { ...state.sessions.runOf };
-  for (const messageId of taken) runOf[messageId] = runId;
+  for (const messageId of taken) {
+    runOf[messageId] = runId;
+  }
   const next = withSessions(state, {
     waiting: { ...state.sessions.waiting, [chatId]: [] },
     runOf,
@@ -320,11 +337,13 @@ function ended(state: State, runId: string, failure: string | undefined): State 
     .filter(([, run]) => run === runId)
     .map(([messageId]) => messageId);
   let settled = next;
-  for (const { reviewId, guides } of Object.values(next.reviews))
-    for (const { guideId } of Object.values(guides).filter((guide) => guide.runId === runId))
+  for (const { reviewId, guides } of Object.values(next.reviews)) {
+    for (const { guideId } of Object.values(guides).filter((guide) => guide.runId === runId)) {
       settled = withGuide(settled, { reviewId, guideId }, (found) =>
         settle(settled, found, UNFINISHED),
       );
+    }
+  }
   return settleMessages(settled, taken);
 }
 
@@ -332,12 +351,15 @@ function settleMessages(state: State, messageIds: readonly string[]): State {
   let next = state;
   for (const messageId of messageIds) {
     const request = next.sessions.requestOf[messageId];
-    if (request) next = withRequest(next, request, (found) => settle(next, found, UNANSWERED));
+    if (request) {
+      next = withRequest(next, request, (found) => settle(next, found, UNANSWERED));
+    }
     const guide = next.sessions.guideOf[messageId];
-    if (guide)
+    if (guide) {
       next = withGuideRequest(next, guide, (found) =>
         settleGuideRequest(next, guide.reviewId, found),
       );
+    }
   }
   return next;
 }
@@ -362,10 +384,14 @@ function settle<Asked extends Request | Guide | GuideRequest>(
   asked: Asked,
   unanswered: string,
 ): Asked {
-  if (asked.status === "done") return asked;
+  if (asked.status === "done") {
+    return asked;
+  }
   const runId =
     asked.runId ?? ("messageId" in asked ? state.sessions.runOf[asked.messageId] : undefined);
-  if (runId === undefined) return asked;
+  if (runId === undefined) {
+    return asked;
+  }
   const end = state.sessions.ended[runId];
   return end === undefined
     ? { ...asked, runId, status: "running" }
@@ -387,7 +413,9 @@ function withSessions(state: State, sessions: Partial<Sessions>): State {
 
 function withReview(state: State, reviewId: string, update: (review: Review) => Review): State {
   const review = state.reviews[reviewId];
-  if (!review) return state;
+  if (!review) {
+    return state;
+  }
   return { ...state, reviews: { ...state.reviews, [reviewId]: update(review) } };
 }
 
@@ -397,7 +425,9 @@ function withChunk(
   chunkId: string,
   update: (chunk: Chunk) => Chunk,
 ): State {
-  if (!state.reviews[reviewId]?.chunks[chunkId]) return state;
+  if (!state.reviews[reviewId]?.chunks[chunkId]) {
+    return state;
+  }
   return withReview(state, reviewId, (review) => ({
     ...review,
     chunks: { ...review.chunks, [chunkId]: update(review.chunks[chunkId]!) },
@@ -423,7 +453,9 @@ function withGuide(
   update: (guide: Guide) => Guide,
 ): State {
   const guide = state.reviews[reviewId]?.guides[guideId];
-  if (!guide) return state;
+  if (!guide) {
+    return state;
+  }
   return withReview(state, reviewId, (review) => ({
     ...review,
     guides: { ...review.guides, [guideId]: update(guide) },
@@ -453,7 +485,9 @@ export function findChunk(
 ): { review: Review; chunk: Chunk } | undefined {
   for (const review of Object.values(state.reviews)) {
     const chunk = review.chunks[chunkId];
-    if (chunk) return { review, chunk };
+    if (chunk) {
+      return { review, chunk };
+    }
   }
   return undefined;
 }
@@ -464,7 +498,9 @@ export function findGuide(
 ): { review: Review; guide: Guide } | undefined {
   for (const review of Object.values(state.reviews)) {
     const guide = review.guides[guideId];
-    if (guide) return { review, guide };
+    if (guide) {
+      return { review, guide };
+    }
   }
   return undefined;
 }

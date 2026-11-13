@@ -13,7 +13,9 @@ export function processManagerRoutes(router: Router, { reactions }: RouteDeps): 
 
   router.get("/api/process-managers/:id/wait", async (req, res) => {
     const processManagerId = req.params.id;
-    if (reactions === undefined) throw new UnknownProcessManager(processManagerId);
+    if (reactions === undefined) {
+      throw new UnknownProcessManager(processManagerId);
+    }
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const timer = setTimeout(() => controller.abort(), waitTimeout(req.query.timeoutMs));
@@ -23,7 +25,9 @@ export function processManagerRoutes(router: Router, { reactions }: RouteDeps): 
     } finally {
       clearTimeout(timer);
     }
-    if (res.closed) return;
+    if (res.closed) {
+      return;
+    }
     res.json(outcome ?? { pending: true });
   });
 }

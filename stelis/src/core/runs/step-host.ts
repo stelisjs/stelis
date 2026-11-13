@@ -105,12 +105,15 @@ export class StepHost implements StepExecutor {
     this.#stopping = true;
     this.#shutdown.abort();
     for (const run of this.#runs.values()) {
-      if (run.health.status === "running")
+      if (run.health.status === "running") {
         run.cancelled ??= "stelis stopped before the step finished.";
+      }
       run.terminal.kill("SIGTERM");
     }
     const hardKill = setTimeout(() => {
-      for (const run of this.#runs.values()) run.terminal.kill("SIGKILL");
+      for (const run of this.#runs.values()) {
+        run.terminal.kill("SIGKILL");
+      }
     }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
     while (this.#inFlight.size > 0) {
       await Promise.all([...this.#inFlight].map((p) => p.catch(() => {})));
@@ -180,7 +183,9 @@ export class StepHost implements StepExecutor {
 
   #existing(runId: string): Run {
     const run = this.#runs.get(runId);
-    if (!run) throw new Error(`No step "${runId}".`);
+    if (!run) {
+      throw new Error(`No step "${runId}".`);
+    }
     return run;
   }
 
@@ -193,14 +198,24 @@ export class StepHost implements StepExecutor {
    */
   reopen(runId: string): ReopenRefusal | undefined {
     const state = this.#options.runBoard.get(runId);
-    if (state === undefined) return "unknown-run";
+    if (state === undefined) {
+      return "unknown-run";
+    }
     let run = this.#runs.get(runId);
     const recordedReopen = state.tags["reopen"];
     const reopen = run?.reopen ?? (typeof recordedReopen === "string" ? recordedReopen : undefined);
-    if (reopen === undefined) return "not-declared";
-    if (!isTerminal(state.status)) return "not-finished";
-    if (run?.health.status === "running") return "already-open";
-    if (!this.#started || this.#stopping) return "unavailable";
+    if (reopen === undefined) {
+      return "not-declared";
+    }
+    if (!isTerminal(state.status)) {
+      return "not-finished";
+    }
+    if (run?.health.status === "running") {
+      return "already-open";
+    }
+    if (!this.#started || this.#stopping) {
+      return "unavailable";
+    }
 
     if (run === undefined) {
       const terminal = new RunTerminal(runId, this.#warn);
@@ -262,7 +277,9 @@ export class StepHost implements StepExecutor {
    */
   async sweep(): Promise<void> {
     for (const run of this.#options.runBoard.all()) {
-      if (run.runType !== STEP_RUN_TYPE || isTerminal(run.status)) continue;
+      if (run.runType !== STEP_RUN_TYPE || isTerminal(run.status)) {
+        continue;
+      }
       try {
         await this.#options.stepLog.failed(run.runId, {
           reason: "The step did not survive the last `stelis start`.",
@@ -345,7 +362,9 @@ export class StepHost implements StepExecutor {
         return { runId, outcome, output };
       }
 
-      if (plain) return await this.#ran(state, exited, tail);
+      if (plain) {
+        return await this.#ran(state, exited, tail);
+      }
       return { runId, outcome: await this.#settle(runId, state, exited) };
     } finally {
       unsubscribe();
@@ -383,7 +402,9 @@ export class StepHost implements StepExecutor {
   }
 
   #throwIfPreparationCancelled(runId: string, signal: AbortSignal | undefined): void {
-    if (this.#stopping || signal?.aborted) throw preparationCancelled(runId);
+    if (this.#stopping || signal?.aborted) {
+      throw preparationCancelled(runId);
+    }
   }
 
   async #settle(runId: string, state: Run, exited: Promise<number>): Promise<RunOutcome> {
@@ -399,12 +420,16 @@ export class StepHost implements StepExecutor {
       }
       const exitCode = await exited;
       await this.#exit(state, exitCode);
-      if (state.cancelled !== undefined) return await this.#cancel(state, exitCode);
+      if (state.cancelled !== undefined) {
+        return await this.#cancel(state, exitCode);
+      }
 
       const settled = await this.#options.waitForOutcome(runId, {
         timeoutMs: this.#options.reportGraceMs ?? DEFAULT_REPORT_GRACE_MS,
       });
-      if (settled.status !== "timeout") return settled;
+      if (settled.status !== "timeout") {
+        return settled;
+      }
       return await this.#report(runId, "failed", {
         exitCode,
         reason: `The step exited with code ${exitCode} without reporting an outcome.`,
@@ -418,7 +443,9 @@ export class StepHost implements StepExecutor {
     const { runId } = state.health;
     const exitCode = await exited;
     await this.#exit(state, exitCode);
-    if (state.cancelled !== undefined) return await this.#cancel(state, exitCode);
+    if (state.cancelled !== undefined) {
+      return await this.#cancel(state, exitCode);
+    }
     const outcome = await this.#report(runId, exitCode === 0 ? "succeeded" : "failed", {
       exitCode,
     });
@@ -438,14 +465,19 @@ export class StepHost implements StepExecutor {
     data: Record<string, unknown>,
   ): Promise<RunOutcome> {
     try {
-      if (status === "succeeded") await this.#options.stepLog.succeeded(runId, data);
-      else await this.#options.stepLog.failed(runId, data);
+      if (status === "succeeded") {
+        await this.#options.stepLog.succeeded(runId, data);
+      } else {
+        await this.#options.stepLog.failed(runId, data);
+      }
       return { status, data };
     } catch (err) {
       const settled = await this.#options
         .waitForOutcome(runId, { timeoutMs: 0 })
         .catch(() => ({ status: "timeout" }) as WaitResult);
-      if (settled.status !== "timeout") return settled;
+      if (settled.status !== "timeout") {
+        return settled;
+      }
       throw err;
     }
   }
@@ -463,10 +495,14 @@ export class StepHost implements StepExecutor {
   }
 
   async #exit(state: Run, exitCode: number): Promise<void> {
-    if (state.health.status === "exited") return;
+    if (state.health.status === "exited") {
+      return;
+    }
     this.#finish(state, exitCode);
     const { runId } = state.health;
-    if (state.lineage === undefined) return;
+    if (state.lineage === undefined) {
+      return;
+    }
     try {
       await this.#options.stepLog.exited({ runId, exitCode }, state.lineage);
     } catch (err) {
@@ -475,7 +511,9 @@ export class StepHost implements StepExecutor {
   }
 
   #finish(state: Run, exitCode: number): void {
-    if (state.health.status === "exited") return;
+    if (state.health.status === "exited") {
+      return;
+    }
     state.health.status = "exited";
     state.health.exitCode = exitCode;
     state.finishedAt = Date.now();
@@ -489,9 +527,13 @@ export class StepHost implements StepExecutor {
       .sort((a, b) => a.finishedAt! - b.finishedAt!);
     let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
 
-    if (excess <= 0) return;
+    if (excess <= 0) {
+      return;
+    }
     for (const run of finished) {
-      if (excess <= 0) break;
+      if (excess <= 0) {
+        break;
+      }
       this.#runs.delete(run.health.runId);
       excess -= 1;
     }

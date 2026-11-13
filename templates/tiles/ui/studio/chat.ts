@@ -102,7 +102,9 @@ export function reduceChat(chat: Chat, event: ChatEvent, envelope?: Envelope): C
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { runId } = event.payload;
-      if (!chat.running.includes(runId)) return chat;
+      if (!chat.running.includes(runId)) {
+        return chat;
+      }
       const ended = finishTools(
         { ...chat, running: chat.running.filter((id) => id !== runId) },
         { status: "done" },

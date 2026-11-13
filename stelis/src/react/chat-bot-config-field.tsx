@@ -7,13 +7,24 @@ import { ChatBotSelect } from "./chat-bot-select.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
 
 export function configFieldKind(schema: BotConfigSchema) {
-  if (schema.$ref || schema.anyOf || schema.oneOf) return "json";
-  if (schema.enum?.every((value) => ["string", "number", "boolean"].includes(typeof value)))
+  if (schema.$ref || schema.anyOf || schema.oneOf) {
+    return "json";
+  }
+  if (schema.enum?.every((value) => ["string", "number", "boolean"].includes(typeof value))) {
     return "enum";
-  if (schema.type === "array" && schema.items?.enum) return "multi";
-  if (schema.type === "boolean") return "boolean";
-  if (schema.type === "number" || schema.type === "integer") return "number";
-  if (schema.type === "string") return "string";
+  }
+  if (schema.type === "array" && schema.items?.enum) {
+    return "multi";
+  }
+  if (schema.type === "boolean") {
+    return "boolean";
+  }
+  if (schema.type === "number" || schema.type === "integer") {
+    return "number";
+  }
+  if (schema.type === "string") {
+    return "string";
+  }
   return "json";
 }
 
@@ -21,7 +32,7 @@ export function configDefaults(properties: Record<string, BotConfigSchema>, requ
   return Object.fromEntries(
     Object.entries(properties).flatMap(([name, schema]) => {
       const value = "default" in schema ? schema.default : schema.const;
-      if (value !== undefined)
+      if (value !== undefined) {
         return [
           [
             name,
@@ -30,8 +41,13 @@ export function configDefaults(properties: Record<string, BotConfigSchema>, requ
               : structuredClone(value),
           ],
         ];
-      if (schema.type === "boolean" && required.includes(name)) return [[name, false]];
-      if (configFieldKind(schema) === "multi" && required.includes(name)) return [[name, []]];
+      }
+      if (schema.type === "boolean" && required.includes(name)) {
+        return [[name, false]];
+      }
+      if (configFieldKind(schema) === "multi" && required.includes(name)) {
+        return [[name, []]];
+      }
       return [];
     }),
   );
@@ -58,9 +74,13 @@ export function configFormValues(
 export function detailIssues(details: readonly { path?: unknown; message?: unknown }[]) {
   const issues: Record<string, string> = {};
   for (const issue of details) {
-    if (!Array.isArray(issue.path) || typeof issue.message !== "string") continue;
+    if (!Array.isArray(issue.path) || typeof issue.message !== "string") {
+      continue;
+    }
     const key = issue.path[0] === "config" ? issue.path[1] : issue.path[0];
-    if (typeof key === "string") issues[key] = issue.message;
+    if (typeof key === "string") {
+      issues[key] = issue.message;
+    }
   }
   return issues;
 }
@@ -162,7 +182,7 @@ function ConfigControl({
   common: { "aria-describedby": string | undefined; "aria-invalid": boolean };
 }) {
   const kind = configFieldKind(schema);
-  if (kind === "enum")
+  if (kind === "enum") {
     return (
       <ChatBotSelect
         id={id}
@@ -173,7 +193,8 @@ function ConfigControl({
         {...common}
       />
     );
-  if (kind === "multi")
+  }
+  if (kind === "multi") {
     return (
       <ChatBotSelect
         id={id}
@@ -186,7 +207,8 @@ function ConfigControl({
         {...common}
       />
     );
-  if (kind === "boolean")
+  }
+  if (kind === "boolean") {
     return (
       <Checkbox
         id={id}
@@ -196,7 +218,8 @@ function ConfigControl({
         {...common}
       />
     );
-  if (kind === "json")
+  }
+  if (kind === "json") {
     return (
       <>
         <Textarea
@@ -212,6 +235,7 @@ function ConfigControl({
         <small>{jsonLabel}</small>
       </>
     );
+  }
   const secret = schema.writeOnly || schema.format === "password";
   const numeric = kind === "number";
   return (
@@ -233,7 +257,9 @@ function ConfigControl({
 }
 
 function inputValue(input: HTMLInputElement, numeric: boolean): unknown {
-  if (!numeric) return input.value;
+  if (!numeric) {
+    return input.value;
+  }
   return input.value === "" ? undefined : input.valueAsNumber;
 }
 
@@ -263,15 +289,21 @@ export function parseConfigFields(
   const issues: Record<string, string> = {};
   for (const [key, schema] of Object.entries(properties)) {
     const value = values[key];
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     if (configFieldKind(schema) === "json") {
-      if (value === "" && !required.includes(key)) continue;
+      if (value === "" && !required.includes(key)) {
+        continue;
+      }
       try {
         config[key] = JSON.parse(String(value));
       } catch {
         issues[key] = jsonError;
       }
-    } else config[key] = value;
+    } else {
+      config[key] = value;
+    }
   }
   return { config, issues };
 }

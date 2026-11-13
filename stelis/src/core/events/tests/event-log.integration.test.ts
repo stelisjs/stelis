@@ -44,7 +44,9 @@ async function take(iter: AsyncGenerator<Envelope>, n: number): Promise<Envelope
   const out: Envelope[] = [];
   for await (const e of iter) {
     out.push(e);
-    if (out.length >= n) break;
+    if (out.length >= n) {
+      break;
+    }
   }
   return out;
 }
@@ -85,7 +87,9 @@ describe("stream versioning", () => {
     expect(second[0]!.version).toBe(3);
 
     const history: Envelope[] = [];
-    for await (const e of log.read()) history.push(e);
+    for await (const e of log.read()) {
+      history.push(e);
+    }
     expect(history.map((e) => e.version)).toEqual([1, 2, 3]);
   });
 
@@ -119,7 +123,9 @@ describe("read", () => {
     });
 
     const history: Envelope[] = [];
-    for await (const e of log.read()) history.push(e);
+    for await (const e of log.read()) {
+      history.push(e);
+    }
 
     expect(history).toHaveLength(2);
     expect(history[0]!.id).toBe(appended[0]!.id);
@@ -136,7 +142,9 @@ describe("read", () => {
   test("applies the types filter", async () => {
     await log.append([counted(0), Other.create({ n: 1 }), counted(2)], { origin: "cli" });
     const kept: Envelope[] = [];
-    for await (const e of log.read({ types: ["Counted"] })) kept.push(e);
+    for await (const e of log.read({ types: ["Counted"] })) {
+      kept.push(e);
+    }
     expect(kept.map((e) => (e.payload as { n: number }).n)).toEqual([0, 2]);
   });
 });
@@ -157,7 +165,9 @@ describe("readThenLive", () => {
       if (collected.length === 5) {
         await log.append(counted(5), { origin: "cli" });
       }
-      if (collected.length >= 6) break;
+      if (collected.length >= 6) {
+        break;
+      }
     }
     controller.abort();
 

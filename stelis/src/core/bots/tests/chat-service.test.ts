@@ -46,9 +46,15 @@ const Direct = command(
 const directHandler = defineHandler({
   trigger: Direct,
   async handler({ payload }, { emit }) {
-    if (payload.action === "reject") throw new Error("cannot save");
-    if (payload.action !== "read") await emit(Rebased.create({ branch: payload.branch }));
-    if (payload.action === "partial") throw new Error("failed after save");
+    if (payload.action === "reject") {
+      throw new Error("cannot save");
+    }
+    if (payload.action !== "read") {
+      await emit(Rebased.create({ branch: payload.branch }));
+    }
+    if (payload.action === "partial") {
+      throw new Error("failed after save");
+    }
     return { branch: payload.branch };
   },
 });
@@ -87,10 +93,14 @@ class FakeSessions implements ChatSessions {
     options: { signal?: AbortSignal; timeoutMs?: number } = {},
   ) {
     const queued = this.queue.shift();
-    if (queued !== undefined) return Promise.resolve(queued);
+    if (queued !== undefined) {
+      return Promise.resolve(queued);
+    }
     return new Promise<ChatMessage | undefined>((resolve) => {
       this.waiter = resolve;
-      if (options.timeoutMs !== undefined) setTimeout(() => resolve(undefined), options.timeoutMs);
+      if (options.timeoutMs !== undefined) {
+        setTimeout(() => resolve(undefined), options.timeoutMs);
+      }
     });
   }
   stopSession(chatId: string): boolean {
@@ -105,7 +115,9 @@ class FakeSessions implements ChatSessions {
     const had = this.running !== undefined;
     this.running = undefined;
     this.shown = undefined;
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
     return had;
   }
   status(chatId: string) {
@@ -119,7 +131,9 @@ class FakeSessions implements ChatSessions {
     };
   }
   activity(chatId: string, runId: string, text: string | undefined): boolean {
-    if (this.running?.chatId !== chatId || this.running.runId !== runId) return false;
+    if (this.running?.chatId !== chatId || this.running.runId !== runId) {
+      return false;
+    }
     this.shown = text;
     return true;
   }
@@ -137,7 +151,9 @@ class FakeSessions implements ChatSessions {
     lastMessageId?: string;
   }): void {
     this.running = { ...session, lastMessageId };
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 }
 
@@ -157,13 +173,17 @@ describe("ChatService", () => {
 
   async function logged(): Promise<Envelope[]> {
     const out: Envelope[] = [];
-    for await (const e of log.read({ kinds: ["event", "command"] })) out.push(e);
+    for await (const e of log.read({ kinds: ["event", "command"] })) {
+      out.push(e);
+    }
     return out;
   }
 
   async function until(predicate: () => boolean, what: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
-      if (predicate()) return;
+      if (predicate()) {
+        return;
+      }
       await tick();
     }
     throw new Error(`Timed out waiting for ${what}.`);
@@ -630,7 +650,9 @@ describe("ChatService", () => {
     await service.say(chatId, "s1", "reply");
     const received = await waiting;
     expect(received).toMatchObject({ message: { content: "reply" } });
-    if (!("message" in received)) throw new Error("Expected the delivered reply");
+    if (!("message" in received)) {
+      throw new Error("Expected the delivered reply");
+    }
     const { messageId } = received.message;
 
     expect(
@@ -725,7 +747,9 @@ describe("ChatService", () => {
       causationId: board.eventIdOf(messageId),
       payload: { action, branch: "main" },
     });
-    if (!("caused" in outcome)) throw new Error("Expected command outcome");
+    if (!("caused" in outcome)) {
+      throw new Error("Expected command outcome");
+    }
     expect(outcome.caused.map((e) => e.type)).toEqual(action === "save" ? ["Rebased"] : []);
     expect(
       outcome.caused.every((e) => e.causationId === sent.id && e.processManagerId === undefined),
@@ -745,7 +769,9 @@ describe("ChatService", () => {
       const outcome = await service.runTool(chatId, "s1", "Direct", { action }, never);
       expect(outcome).toMatchObject({ status, reason });
       expect(outcome).not.toHaveProperty("result");
-      if (!("caused" in outcome)) throw new Error("Expected command outcome");
+      if (!("caused" in outcome)) {
+        throw new Error("Expected command outcome");
+      }
       expect(outcome.caused.map((e) => e.type)).toEqual(caused);
     },
   );

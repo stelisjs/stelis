@@ -47,7 +47,9 @@ export async function listenForMessages(
   const onAbort = () => finish();
 
   const onClosed = (code: number) => {
-    if (active.aborted) return;
+    if (active.aborted) {
+      return;
+    }
     if (
       [
         GatewayCloseCodes.AuthenticationFailed,
@@ -68,7 +70,9 @@ export async function listenForMessages(
     }
   };
   const onMessage = (event: GatewayDispatchPayload) => {
-    if (active.aborted || event.t !== GatewayDispatchEvents.MessageCreate) return;
+    if (active.aborted || event.t !== GatewayDispatchEvents.MessageCreate) {
+      return;
+    }
     const parsed = discordMessage.safeParse(event.d);
     if (!parsed.success) {
       warn("Discord message listener received an invalid MESSAGE_CREATE payload.");
@@ -83,7 +87,9 @@ export async function listenForMessages(
             await receive(message);
             return;
           } catch (error) {
-            if (active.aborted) return;
+            if (active.aborted) {
+              return;
+            }
             warn(
               `Discord message ${message.messageId} could not be recorded; retrying: ${describe(error)}`,
             );
@@ -93,7 +99,9 @@ export async function listenForMessages(
         }
       })
       .catch((error) => {
-        if (!active.aborted) warn(`Discord message listener import failed: ${describe(error)}`);
+        if (!active.aborted) {
+          warn(`Discord message listener import failed: ${describe(error)}`);
+        }
       });
   };
 
@@ -124,8 +132,9 @@ export async function listenForMessages(
     await Promise.race([Promise.all(shards.map((shard) => shard.connect())), finished]);
     await finished;
   } catch (error) {
-    if (!signal.aborted)
+    if (!signal.aborted) {
       throw new Error(`Discord message listener failed: ${describe(error)}`, { cause: error });
+    }
   } finally {
     stopped.abort();
     try {
@@ -142,7 +151,9 @@ class SingleShutdownShard extends WebSocketShard {
   #recoveries = new Set<Promise<void>>();
 
   override destroy(options: WebSocketShardDestroyOptions = {}): Promise<void> {
-    if (this.#shutdown) return this.#shutdown;
+    if (this.#shutdown) {
+      return this.#shutdown;
+    }
     if (options.recover !== undefined) {
       const recovery = super.destroy(options);
       this.#recoveries.add(recovery);

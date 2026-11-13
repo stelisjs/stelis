@@ -31,7 +31,9 @@ export class FetchEventSource extends EventTarget {
       const decoder = new TextDecoder();
       while (true) {
         const { value, done } = await reader.read();
-        if (done) return;
+        if (done) {
+          return;
+        }
         buffer += decoder.decode(value, { stream: true });
         let boundary = buffer.indexOf("\n\n");
         while (boundary !== -1) {
@@ -49,14 +51,21 @@ export class FetchEventSource extends EventTarget {
     let type = "message";
     const data: string[] = [];
     for (const line of frame.split("\n")) {
-      if (line === "" || line.startsWith(":")) continue;
+      if (line === "" || line.startsWith(":")) {
+        continue;
+      }
       const colon = line.indexOf(":");
       const field = colon === -1 ? line : line.slice(0, colon);
       const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /, "");
-      if (field === "event") type = value;
-      else if (field === "data") data.push(value);
+      if (field === "event") {
+        type = value;
+      } else if (field === "data") {
+        data.push(value);
+      }
     }
-    if (data.length === 0) return;
+    if (data.length === 0) {
+      return;
+    }
     this.dispatchEvent(new MessageEvent(type, { data: data.join("\n") }));
   }
 }

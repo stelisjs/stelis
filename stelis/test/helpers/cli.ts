@@ -82,7 +82,9 @@ export function spawnProcess(
 }
 
 export function killSpawned(): void {
-  for (const child of running.splice(0)) child.kill("SIGKILL");
+  for (const child of running.splice(0)) {
+    child.kill("SIGKILL");
+  }
 }
 
 export async function startServer(
@@ -101,7 +103,9 @@ export async function waitForOutput(cli: SpawnedCli, pattern: RegExp): Promise<R
 
   while (Date.now() < deadline) {
     const match = cli.output().match(pattern);
-    if (match) return match;
+    if (match) {
+      return match;
+    }
     if (exitCode !== undefined) {
       throw new Error(
         `stelis exited with ${exitCode} before matching ${pattern}:\n${cli.output()}`,
@@ -167,13 +171,17 @@ export async function startRebase(port: number): Promise<string> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ type: "Rebase", payload: { repo: "web", branch: "feature-x" } }),
   });
-  if (!sent.ok) throw new Error(`Rebase was refused: ${await sent.text()}`);
+  if (!sent.ok) {
+    throw new Error(`Rebase was refused: ${await sent.text()}`);
+  }
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const response = await fetch(`${base}/api/runs`);
     const { runs } = (await response.json()) as { runs: { runId: string; status: string }[] };
     const running = runs.find((run) => run.status === "running");
-    if (running !== undefined) return running.runId;
+    if (running !== undefined) {
+      return running.runId;
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error("The Rebase step never started.");

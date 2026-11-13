@@ -26,7 +26,9 @@ const cache = new WeakMap<StelisClient, Map<string, Promise<FieldOption[]>>>();
 
 function fetchOptions(client: StelisClient, path: string, refresh: boolean) {
   let byPath = cache.get(client);
-  if (!byPath) cache.set(client, (byPath = new Map()));
+  if (!byPath) {
+    cache.set(client, (byPath = new Map()));
+  }
   let pending = byPath.get(path);
   if (!pending || refresh) {
     pending = requestJson<{ options: FieldOption[] }>(client.url, path).then(

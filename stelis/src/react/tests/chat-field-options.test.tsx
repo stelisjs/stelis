@@ -52,7 +52,9 @@ async function choose(search: string, option: string) {
 }
 function mockApi(options = [general, news, help]) {
   const fetch = vi.fn(async (url: string) => {
-    if (url.endsWith("/api/plugins/discord/options/channels")) return Response.json({ options });
+    if (url.endsWith("/api/plugins/discord/options/channels")) {
+      return Response.json({ options });
+    }
     throw new Error(`Unexpected request ${url}`);
   });
   vi.stubGlobal("fetch", fetch);

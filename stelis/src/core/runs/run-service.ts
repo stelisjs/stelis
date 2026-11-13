@@ -91,13 +91,17 @@ export class RunService {
    */
   get(runId: string): RunState {
     const run = this.#board.get(runId);
-    if (run === undefined) throw new UnknownRun(runId);
+    if (run === undefined) {
+      throw new UnknownRun(runId);
+    }
     return run;
   }
 
   get waiterCount(): number {
     let count = 0;
-    for (const waiters of this.#waiters.values()) count += waiters.size;
+    for (const waiters of this.#waiters.values()) {
+      count += waiters.size;
+    }
     return count;
   }
 
@@ -130,11 +134,17 @@ export class RunService {
     const { signal, timeoutMs } = options;
     this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
-    if (run === undefined) throw new UnknownRun(runId);
+    if (run === undefined) {
+      throw new UnknownRun(runId);
+    }
 
     const outcome = this.#outcomeOf(run);
-    if (outcome !== undefined) return outcome;
-    if (signal?.aborted) throw signal.reason;
+    if (outcome !== undefined) {
+      return outcome;
+    }
+    if (signal?.aborted) {
+      throw signal.reason;
+    }
 
     return new Promise<WaitResult>((resolve, reject) => {
       const waiters = this.#waitersFor(runId);
@@ -142,8 +152,12 @@ export class RunService {
 
       const cleanup = () => {
         waiters.delete(waiter);
-        if (waiters.size === 0) this.#waiters.delete(runId);
-        if (timer !== undefined) clearTimeout(timer);
+        if (waiters.size === 0) {
+          this.#waiters.delete(runId);
+        }
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
         signal?.removeEventListener("abort", onAbort);
       };
       const onAbort = () => {
@@ -196,10 +210,16 @@ export class RunService {
   ): Promise<CompletionResult> {
     this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
-    if (run === undefined) throw new UnknownRun(runId);
+    if (run === undefined) {
+      throw new UnknownRun(runId);
+    }
     const inFlight = this.#completedAheadOfFold.get(runId);
-    if (inFlight !== undefined) throw new RunAlreadyTerminal(runId, inFlight.status);
-    if (isTerminal(run.status)) throw new RunAlreadyTerminal(runId, run.status);
+    if (inFlight !== undefined) {
+      throw new RunAlreadyTerminal(runId, inFlight.status);
+    }
+    if (isTerminal(run.status)) {
+      throw new RunAlreadyTerminal(runId, run.status);
+    }
 
     const { outcomeDef, runSchema } = this.#completionContract(run, kind);
     const parsed = (runSchema ?? outcomeDef.schema).safeParse(
@@ -238,14 +258,20 @@ export class RunService {
 
   #outcomeOf(run: RunState): RunOutcome | undefined {
     const completing = this.#completedAheadOfFold.get(run.runId);
-    if (completing !== undefined) return completing;
-    if (!isTerminal(run.status)) return undefined;
+    if (completing !== undefined) {
+      return completing;
+    }
+    if (!isTerminal(run.status)) {
+      return undefined;
+    }
     return { status: run.status, data: run.data ?? {} };
   }
 
   #outcomeEvent(run: RunState, outcome: "onSuccess" | "onFail") {
     const def = stelisRuns[run.runType];
-    if (def === undefined) throw new UnregisteredRunType(run.runType);
+    if (def === undefined) {
+      throw new UnregisteredRunType(run.runType);
+    }
     return def[outcome];
   }
 
@@ -271,7 +297,9 @@ export class RunService {
   #pruneCompletedAheadOfFold(): void {
     for (const id of this.#completedAheadOfFold.keys()) {
       const status = this.#board.get(id)?.status;
-      if (status !== undefined && isTerminal(status)) this.#completedAheadOfFold.delete(id);
+      if (status !== undefined && isTerminal(status)) {
+        this.#completedAheadOfFold.delete(id);
+      }
     }
   }
 
@@ -286,7 +314,11 @@ export class RunService {
 
   #wakeWaiters(runId: string, result: WaitResult): void {
     const waiters = this.#waiters.get(runId);
-    if (waiters === undefined) return;
-    for (const waiter of [...waiters]) waiter(result);
+    if (waiters === undefined) {
+      return;
+    }
+    for (const waiter of [...waiters]) {
+      waiter(result);
+    }
   }
 }

@@ -20,10 +20,13 @@ export default defineHandler({
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
-    if (issue.status !== "new") throw new Error("The issue is already being implemented.");
+    if (issue.status !== "new") {
+      throw new Error("The issue is already being implemented.");
+    }
     const title = payload.title ?? issue.title;
-    if (!title && !payload.prompt.trim())
+    if (!title && !payload.prompt.trim()) {
       throw new Error("Give the issue a title or a description.");
+    }
     const named = payload.workflow;
     const chosen = workshop.workflows.find(({ id }) => named === undefined || id === named);
     if (!chosen) {

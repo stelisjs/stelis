@@ -30,7 +30,9 @@ export const loadDiff = defineHandler({
   handler: async ({ payload }, { getState, execute, emit }) => {
     const { reviewId } = payload;
     const review = (await getState(reviewProjection)).reviews[reviewId];
-    if (!review) throw new Error(`There is no review ${reviewId}.`);
+    if (!review) {
+      throw new Error(`There is no review ${reviewId}.`);
+    }
     const snapshotId = randomUUID();
     try {
       const loaded = await execute({
@@ -42,14 +44,17 @@ export const loadDiff = defineHandler({
         return;
       }
       const { parts, pullRequest } = loaded;
-      if (pullRequest) await emit(PullRequestRead.create({ reviewId, pullRequest }));
+      if (pullRequest) {
+        await emit(PullRequestRead.create({ reviewId, pullRequest }));
+      }
       const loadedAt = new Date().toISOString();
       await emit(DiffLoaded.create({ reviewId, snapshotId, loadedAt, parts }));
       const guideIds = Object.values(review.guides)
         .filter((guide) => !guide.outdated)
         .map((guide) => guide.guideId);
-      if (guideIds.length && !(await samePatches(review.snapshot?.parts ?? [], parts)))
+      if (guideIds.length && !(await samePatches(review.snapshot?.parts ?? [], parts))) {
         await emit(GuidesOutdated.create({ reviewId, guideIds }));
+      }
     } catch (error) {
       await emit(DiffLoadFailed.create({ reviewId, reason: reason(error) }));
     }
@@ -60,11 +65,15 @@ async function samePatches(
   before: readonly PartSnapshot[],
   after: readonly PartSnapshot[],
 ): Promise<boolean> {
-  if (before.length !== after.length) return false;
+  if (before.length !== after.length) {
+    return false;
+  }
   try {
     for (const part of after) {
       const earlier = before.find((candidate) => candidate.part === part.part);
-      if (!earlier || (await readPart(earlier)) !== (await readPart(part))) return false;
+      if (!earlier || (await readPart(earlier)) !== (await readPart(part))) {
+        return false;
+      }
     }
     return true;
   } catch {
@@ -73,13 +82,17 @@ async function samePatches(
 }
 
 function failure(report: Record<string, unknown>): string {
-  if (typeof report["reason"] === "string") return report["reason"];
+  if (typeof report["reason"] === "string") {
+    return report["reason"];
+  }
   return typeof report["exitCode"] === "number"
     ? `The diff exited with code ${report["exitCode"]}.`
     : "The diff failed.";
 }
 
 function reason(error: unknown): string {
-  if (error instanceof StepCancelled) return error.data.reason;
+  if (error instanceof StepCancelled) {
+    return error.data.reason;
+  }
   return error instanceof Error ? error.message : String(error);
 }

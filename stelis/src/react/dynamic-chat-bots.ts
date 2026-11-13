@@ -117,7 +117,9 @@ function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | un
 
 function appendEntry(chats: Map<string, ChatEntry[]>, chatId: string, entry: ChatEntry) {
   const entries = chats.get(chatId);
-  if (entries) chats.set(chatId, [...entries, entry]);
+  if (entries) {
+    chats.set(chatId, [...entries, entry]);
+  }
 }
 
 function finishTools(
@@ -127,7 +129,9 @@ function finishTools(
   result: Partial<ChatToolCall>,
 ) {
   const entries = chats.get(chatId);
-  if (!entries) return;
+  if (!entries) {
+    return;
+  }
   chats.set(
     chatId,
     entries.map((entry) =>
@@ -155,25 +159,33 @@ function foldToolEvent(chats: Map<string, ChatEntry[]>, event: Envelope) {
 }
 
 function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
-  if (error !== undefined) return { status: "failed", output: error };
+  if (error !== undefined) {
+    return { status: "failed", output: error };
+  }
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
 function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelope) {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
-    if (!chats.has(chatId)) chats.set(chatId, []);
+    if (!chats.has(chatId)) {
+      chats.set(chatId, []);
+    }
     latest.set(bot, chatId);
   }
   const message = chatMessage(event);
-  if (message) appendEntry(chats, message.chatId, message.entry);
+  if (message) {
+    appendEntry(chats, message.chatId, message.entry);
+  }
   foldToolEvent(chats, event);
   if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
     running.set(event.payload.runId, String(event.payload.tags.chatId));
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
     const chatId = running.get(event.payload.runId);
-    if (chatId !== undefined) finishTools(chats, chatId, undefined, { status: "done" });
+    if (chatId !== undefined) {
+      finishTools(chats, chatId, undefined, { status: "done" });
+    }
     if (RunFailed.is(event) && chatId !== undefined) {
       appendEntry(chats, chatId, { id: event.id, from: "system", text: "", status: "failed" });
     }
@@ -234,7 +246,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   }
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let folded = 0;
     const saved = new Map<string, SavedTrigger>();
     let savedVersion = 0;
@@ -251,7 +265,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       let triggersChanged = false;
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
-        if (event.kind !== "event") continue;
+        if (event.kind !== "event") {
+          continue;
+        }
         if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
           const id = event.payload.id;
           projection.ids.add(id);
@@ -277,12 +293,16 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         const next = { triggers: [...saved.values()], version: savedVersion };
         setTriggers((previous) => newer(previous, next));
       }
-      if (added) setRevision((value) => value + 1);
+      if (added) {
+        setRevision((value) => value + 1);
+      }
     });
   }, [client, enabled]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let current = true;
     void Promise.all([
       requestJson<{ templates: ChatBotTemplate[] }>(client.url, "/api/dynamic-bot-templates"),
@@ -294,7 +314,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       requestJson<TriggerList>(client.url, "/api/triggers"),
     ])
       .then(([definitions, instances, declared, loaded]) => {
-        if (!current) return;
+        if (!current) {
+          return;
+        }
         setTemplates(definitions.templates);
         setRegistry({
           events: declared.events ?? [],
@@ -312,17 +334,22 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
               bot.config !== undefined &&
               typeof bot.version === "number" &&
               bot.version >= (previous[id]?.version ?? 0)
-            )
+            ) {
               next[id] = { ...bot, id } as DynamicBotInstance;
+            }
           }
           return next;
         });
       })
       .catch(() => {
-        if (current) setError(true);
+        if (current) {
+          setError(true);
+        }
       })
       .finally(() => {
-        if (current) setLoading(false);
+        if (current) {
+          setLoading(false);
+        }
       });
     return () => {
       current = false;
@@ -340,10 +367,14 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       .map((bot) => [bot.bot, bot]),
   );
   for (const id of localIds) {
-    if (!bots.has(id)) bots.set(id, { bot: id, entries: [], catchingUp });
+    if (!bots.has(id)) {
+      bots.set(id, { bot: id, entries: [], catchingUp });
+    }
   }
   for (const id of available) {
-    if (instances[id] && !bots.has(id)) bots.set(id, { bot: id, entries: [], catchingUp });
+    if (instances[id] && !bots.has(id)) {
+      bots.set(id, { bot: id, entries: [], catchingUp });
+    }
   }
   return {
     bots: enabled

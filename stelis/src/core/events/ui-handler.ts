@@ -69,7 +69,9 @@ export function uiHandlers(defs: readonly UiHandlerDef[], commands?: CommandReco
   const byName = new Map<string, UiHandlerDef>();
   for (const def of defs) {
     const { name } = def.trigger;
-    if (byName.has(name)) throw new Error(`UI command "${name}" has two handlers.`);
+    if (byName.has(name)) {
+      throw new Error(`UI command "${name}" has two handlers.`);
+    }
     byName.set(name, def);
   }
   for (const def of Object.values(commands ?? {})) {
@@ -80,7 +82,9 @@ export function uiHandlers(defs: readonly UiHandlerDef[], commands?: CommandReco
   return {
     async dispatch(command, ctx) {
       const def = byName.get(command.type);
-      if (!def) return false;
+      if (!def) {
+        return false;
+      }
       await def.handler(command, ctx);
       return true;
     },

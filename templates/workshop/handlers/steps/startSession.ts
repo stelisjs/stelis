@@ -29,7 +29,9 @@ export default defineHandler({
       tags: { issueNum, stepId, forStep: payload.forStep },
       prompt: sessionPrompt(issueNum, payload),
     });
-    if (outcome === "stopped") return;
+    if (outcome === "stopped") {
+      return;
+    }
 
     return outcome === "done"
       ? { outcome, message }

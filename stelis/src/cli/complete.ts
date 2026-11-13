@@ -42,7 +42,9 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
 }
 
 export function parseData(json: string | undefined): Record<string, unknown> {
-  if (json === undefined) return {};
+  if (json === undefined) {
+    return {};
+  }
 
   let parsed: unknown;
   try {
@@ -57,6 +59,8 @@ export function parseData(json: string | undefined): Record<string, unknown> {
 }
 
 function describe(value: unknown): string {
-  if (value === null) return "null";
+  if (value === null) {
+    return "null";
+  }
   return Array.isArray(value) ? "an array" : `a ${typeof value}`;
 }

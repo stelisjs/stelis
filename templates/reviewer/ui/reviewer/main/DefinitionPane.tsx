@@ -78,7 +78,9 @@ export function DefinitionPane({ definition }: { definition: Definition }) {
       className="definition-pane"
       aria-label={`Definition of ${word}`}
       onKeyDown={(event) => {
-        if (event.key === "Escape") GoBack();
+        if (event.key === "Escape") {
+          GoBack();
+        }
       }}
     >
       <header className="file-header">

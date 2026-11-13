@@ -30,7 +30,9 @@ function firingYield(serije: { pecenje?: { ispravnih: number; skartiranih: numbe
   let good = 0;
   let fired = 0;
   for (const { pecenje } of serije) {
-    if (!pecenje) continue;
+    if (!pecenje) {
+      continue;
+    }
     good += pecenje.ispravnih;
     fired += pecenje.ispravnih + pecenje.skartiranih;
   }
@@ -40,7 +42,9 @@ function firingYield(serije: { pecenje?: { ispravnih: number; skartiranih: numbe
 export function kilnYield(production: Proizvodnja): number {
   const bisque = firingYield(Object.values(production.izrade));
   const glaze = firingYield(Object.values(production.glaziranja));
-  if (bisque === undefined && glaze === undefined) return DEFAULT_YIELD;
+  if (bisque === undefined && glaze === undefined) {
+    return DEFAULT_YIELD;
+  }
   return (bisque ?? 1) * (glaze ?? 1);
 }
 
@@ -52,7 +56,9 @@ export function daysPerPiece(production: Proizvodnja): number {
   let days = 0;
   let pieces = 0;
   for (const order of Object.values(production.narudzbe)) {
-    if (order.isporucena === undefined) continue;
+    if (order.isporucena === undefined) {
+      continue;
+    }
     days += (Date.parse(order.isporucena) - Date.parse(order.zaprimljena)) / DAY_MS;
     pieces += order.komada;
   }

@@ -8,9 +8,12 @@ import { checkIfIssueIsReady, checkIfWorktreeIsReady } from "../../workshop.ts";
 
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch } = issue;
-  if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
-  if (await isAncestor(worktree, "HEAD", workshop.mainBranch))
+  if (!(await isClean(worktree))) {
+    throw new Error(`${worktree} has uncommitted changes.`);
+  }
+  if (await isAncestor(worktree, "HEAD", workshop.mainBranch)) {
     throw new Error(`Nothing was committed on ${branch}.`);
+  }
   return issue;
 }
 
@@ -24,10 +27,11 @@ export default defineHandler({
     const issue = await mergeable(found);
     const { mainBranch, target } = workshop;
     const current = checkedOutBranch(target);
-    if (current !== mainBranch)
+    if (current !== mainBranch) {
       throw new Error(
         `${target} has ${current} checked out, so ${issue.branch} cannot merge into ${mainBranch}.`,
       );
+    }
     const { issueNum, branch = "" } = issue;
     const { stage } = payload;
     const ended = async (outcome: "done" | "failed", output?: string) => {

@@ -41,7 +41,9 @@ function PullRequestItem() {
   const pullRequest = useStore((state) => currentReview(state)?.pullRequest);
   const open = useStore((state) => state.sidebar.pullRequest);
   const { OpenPullRequest } = useCommands();
-  if (!pullRequest) return null;
+  if (!pullRequest) {
+    return null;
+  }
   return (
     <button
       className={open ? "pull-request-item active" : "pull-request-item"}

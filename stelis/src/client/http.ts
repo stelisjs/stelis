@@ -53,7 +53,9 @@ export function reviveEnvelope<Payload>(event: Envelope<Payload>): Envelope<Payl
 
 export function reviveOutcome(outcome: CommandOutcome): CommandOutcome {
   reviveEnvelope(outcome.command);
-  for (const envelope of outcome.caused) reviveEnvelope(envelope);
+  for (const envelope of outcome.caused) {
+    reviveEnvelope(envelope);
+  }
   return outcome;
 }
 

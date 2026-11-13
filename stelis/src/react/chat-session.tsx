@@ -31,7 +31,9 @@ export function useRuns(enabled: boolean): ReadonlyMap<string, TerminalRun> {
     setRuns(none);
   }
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     return client.subscribeTerminals((terminals) =>
       setRuns(new Map(terminals.map((run) => [run.runId, run]))),
     );

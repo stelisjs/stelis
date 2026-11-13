@@ -45,7 +45,9 @@ function ChunkFile({
   const { GoToDefinition } = useCommands();
   const { part, file: path } = ranges[0]!;
   const whole = stale ? undefined : findFile(files, part, path);
-  if (!whole) return <PatchFiles patch={rangesPatch(ranges)} theme={theme} />;
+  if (!whole) {
+    return <PatchFiles patch={rangesPatch(ranges)} theme={theme} />;
+  }
   return (
     <figure className="patch-file">
       <figcaption className="file-path">{path}</figcaption>
@@ -73,9 +75,13 @@ function RequestBody({
   theme: ResolvedTheme;
   onRetry?: () => void;
 }) {
-  if (request.status === "requested") return <p className="muted">Waiting for the agent…</p>;
-  if (request.status === "running") return <p className="muted">The agent is reading the code…</p>;
-  if (request.status === "failed")
+  if (request.status === "requested") {
+    return <p className="muted">Waiting for the agent…</p>;
+  }
+  if (request.status === "running") {
+    return <p className="muted">The agent is reading the code…</p>;
+  }
+  if (request.status === "failed") {
     return (
       <div className="request-failed">
         <p role="alert">{request.reason ?? "The session failed."}</p>
@@ -86,6 +92,7 @@ function RequestBody({
         )}
       </div>
     );
+  }
   return (
     <>
       {request.body && <Markdown text={request.body} />}

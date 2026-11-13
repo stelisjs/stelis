@@ -179,7 +179,9 @@ export async function testApp(
   const logGetState = createLogGetState(log);
   const getState = ((source: Projection<unknown>, options?: GetStateOptions) => {
     const seed = seeds.get(source);
-    if (seed === undefined) return logGetState(source, options);
+    if (seed === undefined) {
+      return logGetState(source, options);
+    }
     return logGetState(
       {
         ...source,
@@ -220,7 +222,9 @@ export async function testApp(
     const runId = vars["STELIS_RUN_ID"]!;
     const chatId = vars["STELIS_CHAT_ID"]!;
     const bot = options.bots?.[chatBoard.get(chatId)?.bot ?? ""];
-    if (bot === undefined) return;
+    if (bot === undefined) {
+      return;
+    }
     const session: FakeBotSession = {
       runId,
       chatId,
@@ -307,15 +311,18 @@ export async function testApp(
 
   const read = async () => {
     const out: Envelope[] = [];
-    for await (const entry of log.read({ kinds: ["event", "command"] })) out.push(entry);
+    for await (const entry of log.read({ kinds: ["event", "command"] })) {
+      out.push(entry);
+    }
     return out;
   };
 
   return {
     async send(command, { runId } = {}) {
       const [envelope] = await log.append(command, { origin: ORIGIN, runId });
-      if (!router.handles(command.type))
+      if (!router.handles(command.type)) {
         return { command: envelope!, status: "pending", caused: [] };
+      }
       return await router.awaitCommand(envelope!, AbortSignal.timeout(10_000));
     },
     async append(command, { runId } = {}) {
@@ -324,7 +331,9 @@ export async function testApp(
     },
     async idle(commandId) {
       const command = entries.find((entry) => entry.id === commandId);
-      if (command === undefined || !router.handles(command.type)) return;
+      if (command === undefined || !router.handles(command.type)) {
+        return;
+      }
       const done = new AbortController();
       const signal = AbortSignal.any([done.signal, AbortSignal.timeout(IDLE_MS)]);
       const queuedOrEndingOnEntry = async () => {
@@ -337,8 +346,9 @@ export async function testApp(
                 instance.commandId === commandId &&
                 (instance.status === "queued" || steps.endingOnEntry.has(commandId)),
             )
-        )
+        ) {
           await tick();
+        }
       };
       try {
         await Promise.race([router.awaitCommand(command, signal), queuedOrEndingOnEntry()]);
@@ -410,7 +420,9 @@ export async function testApp(
       };
     },
     async stop() {
-      while (started.length > 0) await started.pop()!();
+      while (started.length > 0) {
+        await started.pop()!();
+      }
     },
   };
 }
@@ -445,8 +457,12 @@ class ScriptedSteps implements StepExecutor {
 
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
-    if (step.result !== undefined) this.schemas.set(runId, step.result);
-    if (step.endOn !== undefined) this.endingOnEntry.add(step.commandId);
+    if (step.result !== undefined) {
+      this.schemas.set(runId, step.result);
+    }
+    if (step.endOn !== undefined) {
+      this.endingOnEntry.add(step.commandId);
+    }
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
@@ -466,7 +482,9 @@ class ScriptedSteps implements StepExecutor {
         { ...step.lineage, runId },
       );
       options.onStarted?.(runId);
-      while (this.board.get(runId) === undefined) await tick();
+      while (this.board.get(runId) === undefined) {
+        await tick();
+      }
       const scripted: Scripted = {};
       const completed = this.#complete(
         { runId, commandId: step.commandId, handler: step.handler, command, cwd: step.cwd },
@@ -477,15 +495,19 @@ class ScriptedSteps implements StepExecutor {
         this.service.waitForOutcome(runId, { signal: options.signal }),
         completed.then(() => this.service.waitForOutcome(runId, { signal: options.signal })),
       ]).catch(async (err: unknown) => {
-        if (!options.signal?.aborted) throw err;
+        if (!options.signal?.aborted) {
+          throw err;
+        }
         scripted.cancelled = "The handler stopped before the step finished.";
         await this.#fail(runId, scripted.cancelled);
         return undefined;
       });
-      if (scripted.cancelled !== undefined)
+      if (scripted.cancelled !== undefined) {
         throw new StepCancelled(runId, { reason: scripted.cancelled });
-      if (outcome === undefined || outcome.status === "timeout")
+      }
+      if (outcome === undefined || outcome.status === "timeout") {
         throw new Error(`Step ${runId} timed out.`);
+      }
       return { runId, outcome, output: scripted.output };
     } finally {
       this.schemas.delete(runId);
@@ -496,7 +518,9 @@ class ScriptedSteps implements StepExecutor {
   async #complete(step: TestStep, spec: StepRun, scripted: Scripted): Promise<void> {
     try {
       const script = this.options.steps;
-      if (!script) throw new Error("testApp was given no `steps` to run.");
+      if (!script) {
+        throw new Error("testApp was given no `steps` to run.");
+      }
       const data = await script(step);
       if (spec.result !== undefined) {
         await this.service.succeed(step.runId, data);
@@ -504,11 +528,15 @@ class ScriptedSteps implements StepExecutor {
       }
       const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
       scripted.output = typeof data["output"] === "string" ? data["output"] : "";
-      if (spec.endOn !== undefined || exitCode !== 0)
+      if (spec.endOn !== undefined || exitCode !== 0) {
         await this.service.fail(step.runId, { exitCode });
-      else await this.service.succeed(step.runId, { exitCode });
+      } else {
+        await this.service.succeed(step.runId, { exitCode });
+      }
     } catch (err) {
-      if (err instanceof RunAlreadyTerminal) return;
+      if (err instanceof RunAlreadyTerminal) {
+        return;
+      }
       scripted.cancelled = reason(err);
       await this.#fail(step.runId, scripted.cancelled);
     }
@@ -516,7 +544,9 @@ class ScriptedSteps implements StepExecutor {
 
   async #fail(runId: string, why: string): Promise<void> {
     await this.service.fail(runId, { reason: why }).catch((failure: unknown) => {
-      if (!(failure instanceof RunAlreadyTerminal)) throw failure;
+      if (!(failure instanceof RunAlreadyTerminal)) {
+        throw failure;
+      }
     });
   }
 }

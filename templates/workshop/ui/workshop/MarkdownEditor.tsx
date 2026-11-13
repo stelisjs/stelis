@@ -27,13 +27,16 @@ function Surface({ value, onChange }: MarkdownEditorProps) {
   const placed = useRef<Editor>(undefined);
   useEffect(() => {
     const editor = get();
-    if (loading || !editor || placed.current === editor) return;
+    if (loading || !editor || placed.current === editor) {
+      return;
+    }
     placed.current = editor;
     editor.action((ctx) => {
       const view = ctx.get(editorViewCtx);
       const { doc, schema, tr } = view.state;
-      if (doc.lastChild?.type.name !== "paragraph")
+      if (doc.lastChild?.type.name !== "paragraph") {
         tr.insert(doc.content.size, schema.nodes.paragraph!.create());
+      }
       view.dispatch(tr.setSelection(Selection.atEnd(tr.doc)));
       view.focus();
     });

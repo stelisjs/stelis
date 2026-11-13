@@ -26,16 +26,22 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   const baseUrl = await resolveBaseUrl(options.server);
 
   if (options.stop) {
-    if (options.chat === undefined) throw new CliError("`--stop` needs the chat: --chat <id>.");
+    if (options.chat === undefined) {
+      throw new CliError("`--stop` needs the chat: --chat <id>.");
+    }
     await stopChat(baseUrl, options.chat);
     return;
   }
 
   const chatId = options.chat ?? (await openChat(baseUrl, bot));
   const summary = await request<ChatSummary>(baseUrl, `/api/chats/${encodeURIComponent(chatId)}`);
-  if (summary === undefined) throw new CliError(`No chat "${chatId}".`);
+  if (summary === undefined) {
+    throw new CliError(`No chat "${chatId}".`);
+  }
   const messages = await history(baseUrl, chatId);
-  for (const message of messages) console.log(formatMessage(message));
+  for (const message of messages) {
+    console.log(formatMessage(message));
+  }
   console.log(`[${summary.status}${summary.queued > 0 ? `, ${summary.queued} queued` : ""}]`);
   const lastPrinted = messages.at(-1)?.messageId ?? summary.lastMessageId;
 
@@ -51,8 +57,12 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
     controller.signal,
   );
   for await (const line of stdin) {
-    if (controller.signal.aborted) break;
-    if (line.trim() === "") continue;
+    if (controller.signal.aborted) {
+      break;
+    }
+    if (line.trim() === "") {
+      continue;
+    }
     await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/messages`, {
       method: "POST",
       body: { content: line },
@@ -77,13 +87,17 @@ async function stopChat(baseUrl: string, chatId: string): Promise<void> {
 
 async function openChat(baseUrl: string, bot: string | undefined): Promise<string> {
   const name = bot?.trim();
-  if (name === undefined || name === "") throw new CliError(`Usage: ${USAGE}`);
+  if (name === undefined || name === "") {
+    throw new CliError(`Usage: ${USAGE}`);
+  }
   const opened = await request<{ chatId: string }>(
     baseUrl,
     `/api/bots/${encodeURIComponent(name)}/chats`,
     { method: "POST" },
   );
-  if (opened === undefined) throw new CliError("The server opened the chat without an id.");
+  if (opened === undefined) {
+    throw new CliError("The server opened the chat without an id.");
+  }
   const chatId = opened.chatId;
   console.log(
     `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
@@ -101,7 +115,9 @@ async function followChat(
   let status = summary.status;
   while (!signal.aborted) {
     const result = await waitForChat(baseUrl, chatId, status, after, signal);
-    if (result === undefined || "pending" in result) continue;
+    if (result === undefined || "pending" in result) {
+      continue;
+    }
     if ("message" in result) {
       after = result.message.messageId;
       console.log(formatMessage(result.message));
@@ -120,7 +136,9 @@ async function waitForChat(
   signal: AbortSignal,
 ): Promise<WaitResult | undefined> {
   const query = new URLSearchParams({ from: "bot", status });
-  if (after !== undefined) query.set("after", after);
+  if (after !== undefined) {
+    query.set("after", after);
+  }
   try {
     return await request<WaitResult>(
       baseUrl,
@@ -128,7 +146,9 @@ async function waitForChat(
       { signal },
     );
   } catch (err) {
-    if (signal.aborted) return undefined;
+    if (signal.aborted) {
+      return undefined;
+    }
     throw err;
   }
 }
@@ -138,14 +158,18 @@ export async function chatHistory(
   options: { server?: string } = {},
 ): Promise<void> {
   const id = chatId?.trim();
-  if (id === undefined || id === "") throw new CliError("Usage: stelis chat history <chat-id>");
+  if (id === undefined || id === "") {
+    throw new CliError("Usage: stelis chat history <chat-id>");
+  }
   const baseUrl = await resolveBaseUrl(options.server);
   const messages = await history(baseUrl, id);
   if (messages.length === 0) {
     console.log("no messages yet.");
     return;
   }
-  for (const message of messages) console.log(formatMessage(message));
+  for (const message of messages) {
+    console.log(formatMessage(message));
+  }
 }
 
 async function history(baseUrl: string, chatId: string): Promise<ChatMessage[]> {

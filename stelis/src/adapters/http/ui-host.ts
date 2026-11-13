@@ -43,11 +43,15 @@ export class UiHost {
   }
 
   async start(): Promise<ServedUi[]> {
-    if (this.#options.uis.length === 0) return [];
+    if (this.#options.uis.length === 0) {
+      return [];
+    }
 
     for (const [index, entry] of this.#options.uis.entries()) {
       const ui = await this.#startUi(entry, index);
-      if (ui) this.#running.push(ui);
+      if (ui) {
+        this.#running.push(ui);
+      }
     }
     return this.#running.map(({ appName, port }) => ({ appName, port }));
   }
@@ -69,7 +73,9 @@ export class UiHost {
       entry.entrypoint,
       this.#options.projectRoot,
     );
-    if (problem) this.#warn(`UI "${appName}" is unavailable: ${problem}`);
+    if (problem) {
+      this.#warn(`UI "${appName}" is unavailable: ${problem}`);
+    }
 
     const server = createHttpServer((req, res) => {
       void creating.then((vite) => {
@@ -220,14 +226,20 @@ function appNameOf(entrypoint: string): string {
 
 function resolvePackageDir(specifier: string, from: string): string | undefined {
   const exported = exportedUiRoot(specifier, from);
-  if (exported !== undefined) return exported;
+  if (exported !== undefined) {
+    return exported;
+  }
 
   let dir = resolve(from);
   while (true) {
     const candidate = join(dir, "node_modules", specifier);
-    if (isDirectory(candidate)) return candidate;
+    if (isDirectory(candidate)) {
+      return candidate;
+    }
     const parent = dirname(dir);
-    if (parent === dir) return undefined;
+    if (parent === dir) {
+      return undefined;
+    }
     dir = parent;
   }
 }
@@ -251,7 +263,9 @@ function isDirectory(path: string): boolean {
 }
 
 function sendUnavailable(res: ServerResponse, appName: string, problem?: string): void {
-  if (res.headersSent) return;
+  if (res.headersSent) {
+    return;
+  }
   res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
   res.end(
     `The "${appName}" UI is not available.\n${problem ?? "See the stelis output for why."}\n`,
@@ -272,8 +286,11 @@ async function listen(server: Server, port: number): Promise<number> {
 async function closeHttp(server: Server): Promise<void> {
   const closed = new Promise<void>((done, fail) => {
     server.close((err) => {
-      if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") fail(err);
-      else done();
+      if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+        fail(err);
+      } else {
+        done();
+      }
     });
   });
   server.closeAllConnections();

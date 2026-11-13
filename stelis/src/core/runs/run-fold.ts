@@ -31,14 +31,18 @@ export function isTerminal(status: RunStatus): status is "succeeded" | "failed" 
 
 export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop): RunMap {
   const runId = lifecycleRunId(event);
-  if (runId === undefined) return state;
+  if (runId === undefined) {
+    return state;
+  }
   const run = state.get(runId);
   const next = foldRunState(run, event, warn);
   return next === run || next === undefined ? state : replace(state, next);
 }
 
 export function lifecycleRunId(event: Envelope): string | undefined {
-  if (!RUN_LIFECYCLE_EVENT_TYPES.includes(event.type)) return undefined;
+  if (!RUN_LIFECYCLE_EVENT_TYPES.includes(event.type)) {
+    return undefined;
+  }
   const runId = (event.payload as { runId?: unknown } | null)?.runId;
   return typeof runId === "string" ? runId : undefined;
 }

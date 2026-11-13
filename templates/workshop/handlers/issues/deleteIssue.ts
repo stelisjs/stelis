@@ -10,8 +10,12 @@ export default defineHandler({
   handler: async ({ payload }, { getState, emit }) => {
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
-    if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
-    if (issue.branch) await deleteBranch(workshop.target, issue.branch);
+    if (issue.worktree) {
+      await removeWorktree(workshop.target, issue.worktree);
+    }
+    if (issue.branch) {
+      await deleteBranch(workshop.target, issue.branch);
+    }
     await emit(IssueDeleted.create({ issueNum: issue.issueNum }));
   },
 });

@@ -41,12 +41,18 @@ export class TriggerDispatcher {
   }
 
   start(): void {
-    if (this.#unsubscribe) throw new Error("TriggerDispatcher is already started.");
+    if (this.#unsubscribe) {
+      throw new Error("TriggerDispatcher is already started.");
+    }
     this.#unsubscribe = this.#log.subscribe((entry) => {
       const hops = this.#count(entry);
-      if (entry.origin.startsWith(TRIGGER_ORIGIN_PREFIX)) return;
+      if (entry.origin.startsWith(TRIGGER_ORIGIN_PREFIX)) {
+        return;
+      }
       const matching = this.#triggers.list().filter((trigger) => matchesTrigger(trigger, entry));
-      if (matching.length === 0) return;
+      if (matching.length === 0) {
+        return;
+      }
       if (hops >= TRIGGER_HOP_LIMIT) {
         for (const trigger of matching) {
           this.#warn(
@@ -84,7 +90,9 @@ export class TriggerDispatcher {
         entry,
         this.#log.definition("command", trigger.dispatch.type)?.schema,
       );
-      if (this.#unavailableBot(trigger, payload)) continue;
+      if (this.#unavailableBot(trigger, payload)) {
+        continue;
+      }
       try {
         await this.#log.append(
           { kind: "command", type: trigger.dispatch.type, payload },
@@ -105,9 +113,13 @@ export class TriggerDispatcher {
   }
 
   #unavailableBot(trigger: SavedTrigger, payload: unknown): boolean {
-    if (trigger.dispatch.type !== SendChatMessage.name || this.#bots === undefined) return false;
+    if (trigger.dispatch.type !== SendChatMessage.name || this.#bots === undefined) {
+      return false;
+    }
     const bot = (payload as { bot?: unknown } | undefined)?.bot;
-    if (typeof bot !== "string" || this.#bots.get(bot) !== undefined) return false;
+    if (typeof bot !== "string" || this.#bots.get(bot) !== undefined) {
+      return false;
+    }
     this.#warn(`Trigger "${trigger.id}" was skipped: bot "${bot}" is unavailable.`);
     return true;
   }
@@ -117,10 +129,12 @@ export function unknownTriggerType(
   trigger: Trigger,
   known: (kind: EventKind, type: string) => boolean,
 ): string | undefined {
-  if (!known(trigger.on.kind, trigger.on.type))
+  if (!known(trigger.on.kind, trigger.on.type)) {
     return `names unknown ${trigger.on.kind} "${trigger.on.type}"`;
-  if (!known("command", trigger.dispatch.type))
+  }
+  if (!known("command", trigger.dispatch.type)) {
     return `dispatches unknown command "${trigger.dispatch.type}"`;
+  }
   return undefined;
 }
 
@@ -129,7 +143,9 @@ const MISSING = Symbol("missing");
 function readPath(root: unknown, path: string): unknown {
   let value = root;
   for (const key of path.split(".")) {
-    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) return MISSING;
+    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) {
+      return MISSING;
+    }
     value = (value as Record<string, unknown>)[key];
   }
   return value;
@@ -137,7 +153,9 @@ function readPath(root: unknown, path: string): unknown {
 
 export function matchesTrigger(trigger: Trigger, entry: Envelope): boolean {
   const { on } = trigger;
-  if (on.kind !== entry.kind || on.type !== entry.type) return false;
+  if (on.kind !== entry.kind || on.type !== entry.type) {
+    return false;
+  }
   return Object.entries(on.where ?? {}).every(([path, expected]) => {
     const actual = readPath(entry.payload, path);
     return Array.isArray(expected) ? (expected as unknown[]).includes(actual) : actual === expected;
@@ -157,7 +175,9 @@ const holdsPlaceholder = (value: unknown): boolean =>
 const stringFields = new WeakMap<z.ZodType, ReadonlySet<string>>();
 
 function stringFieldsOf(schema: z.ZodType | undefined): ReadonlySet<string> {
-  if (schema === undefined) return new Set();
+  if (schema === undefined) {
+    return new Set();
+  }
   let fields = stringFields.get(schema);
   if (fields === undefined) {
     const properties = inspectInputSchema(schema).schema["properties"] as
@@ -180,13 +200,19 @@ export function checkDispatchPayload(
   const inspected = inspectInputSchema(schema).schema;
   const required = (inspected["required"] as string[] | undefined) ?? [];
   const missing = required.find((field) => !(field in payload));
-  if (missing !== undefined) return `never sets its required field "${missing}"`;
-  if (!(schema instanceof z.ZodObject)) return undefined;
+  if (missing !== undefined) {
+    return `never sets its required field "${missing}"`;
+  }
+  if (!(schema instanceof z.ZodObject)) {
+    return undefined;
+  }
   const literal = Object.fromEntries(
     Object.entries(payload).filter(([, value]) => !holdsPlaceholder(value)),
   );
   const parsed = schema.partial().safeParse(literal);
-  if (parsed.success) return undefined;
+  if (parsed.success) {
+    return undefined;
+  }
   const issue = parsed.error.issues[0]!;
   return `sets "${issue.path.join(".")}" to a value the command refuses: ${issue.message}`;
 }
@@ -213,9 +239,13 @@ export function renderTriggerPayload(
 }
 
 function renderText(value: unknown, entry: Envelope): unknown {
-  if (typeof value !== "string") return value;
+  if (typeof value !== "string") {
+    return value;
+  }
   const whole = WHOLE_PLACEHOLDER.exec(value);
-  if (whole === null) return renderTriggerText(value, entry);
+  if (whole === null) {
+    return renderTriggerText(value, entry);
+  }
   const resolved = readPath(entry, whole[1]!);
   return resolved === MISSING || resolved === undefined ? OMITTED : renderTriggerText(value, entry);
 }
@@ -223,19 +253,25 @@ function renderText(value: unknown, entry: Envelope): unknown {
 function render(value: unknown, entry: Envelope): unknown {
   if (typeof value === "string") {
     const whole = WHOLE_PLACEHOLDER.exec(value);
-    if (whole === null) return renderTriggerText(value, entry);
+    if (whole === null) {
+      return renderTriggerText(value, entry);
+    }
     const resolved = readPath(entry, whole[1]!);
-    if (resolved === MISSING || resolved === undefined) return OMITTED;
+    if (resolved === MISSING || resolved === undefined) {
+      return OMITTED;
+    }
     return resolved instanceof Date ? resolved.toISOString() : resolved;
   }
-  if (Array.isArray(value))
+  if (Array.isArray(value)) {
     return value.map((item) => render(item, entry)).filter((item) => item !== OMITTED);
-  if (value !== null && typeof value === "object")
+  }
+  if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .map(([key, item]) => [key, render(item, entry)])
         .filter(([, item]) => item !== OMITTED),
     );
+  }
   return value;
 }
 
@@ -243,10 +279,18 @@ function render(value: unknown, entry: Envelope): unknown {
 export function renderTriggerText(template: string, entry: Envelope): string {
   return template.replace(PLACEHOLDER, (placeholder, path: string) => {
     const value = readPath(entry, path);
-    if (value === MISSING || value === undefined) return placeholder;
-    if (value === null) return "";
-    if (typeof value === "string") return value;
-    if (value instanceof Date) return value.toISOString();
+    if (value === MISSING || value === undefined) {
+      return placeholder;
+    }
+    if (value === null) {
+      return "";
+    }
+    if (typeof value === "string") {
+      return value;
+    }
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
     return typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
   });
 }

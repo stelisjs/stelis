@@ -13,7 +13,9 @@ export default defineHandler({
     const issue = findIssue(payload.issueNum);
     const worktree = worktreeOf(issue);
     const command = previewOf(issue);
-    if (!command) throw new Error("The issue's workflow has no preview.");
+    if (!command) {
+      throw new Error("The issue's workflow has no preview.");
+    }
     const { issueNum } = issue;
     await emit(PreviewStarted.create({ issueNum }));
     await execute({ cwd: worktree, tags: { issueNum }, command });

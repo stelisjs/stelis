@@ -60,7 +60,9 @@ async function get(url: string): Promise<Response> {
       last = err.message;
       return undefined;
     });
-    if (response?.ok) return response;
+    if (response?.ok) {
+      return response;
+    }
     last = response ? `${response.status} ${await response.text()}` : last;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }

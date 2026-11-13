@@ -42,7 +42,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (server !== undefined) await stopCli(server).catch(() => {});
+  if (server !== undefined) {
+    await stopCli(server).catch(() => {});
+  }
   server = undefined;
   killSpawned();
   await rm(uploadsDir, { recursive: true, force: true });
@@ -85,11 +87,15 @@ async function send(chatId: string, content: string): Promise<string> {
 
 async function nextBotMessage(chatId: string, after?: string): Promise<ChatMessage> {
   const query = new URLSearchParams({ from: "bot" });
-  if (after !== undefined) query.set("after", after);
+  if (after !== undefined) {
+    query.set("after", after);
+  }
   for (let attempt = 0; attempt < 40; attempt++) {
     const response = await fetch(url(`/api/chats/${chatId}/wait?${query}`));
     const body = (await response.json()) as { message?: ChatMessage; pending?: true };
-    if (body.message !== undefined) return body.message;
+    if (body.message !== undefined) {
+      return body.message;
+    }
   }
   throw new Error("No bot message arrived.");
 }
@@ -352,7 +358,9 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
   let runId: string | undefined;
   for (let i = 0; i < 200 && !runId; i++) {
     runId = (await chat(chatId)).running;
-    if (!runId) await new Promise((resolve) => setTimeout(resolve, 10));
+    if (!runId) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   }
   expect(runId).toBeDefined();
   const client = new Client(

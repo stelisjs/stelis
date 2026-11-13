@@ -45,10 +45,12 @@ const button = (text: string) =>
 
 test("edits a configured bot's settings from its conversation header", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/api/bots"))
+    if (url.endsWith("/api/bots")) {
       return json({ bots: [{ id: "agent", name: "Agent", settings }, { id: "plain" }] });
-    if (url.endsWith("/api/bots/agent/settings"))
+    }
+    if (url.endsWith("/api/bots/agent/settings")) {
       return json({ ...settings, ...JSON.parse(String(init!.body)), version: 3 });
+    }
     return json({ plugins: [] });
   });
   vi.stubGlobal("fetch", fetch);

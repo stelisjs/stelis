@@ -37,16 +37,20 @@ async function commit(
       mainBranch: workshop.mainBranch,
     }),
   });
-  if (!turn) return { outcome: "failed", output: "Claude was stopped before committing." };
+  if (!turn) {
+    return { outcome: "failed", output: "Claude was stopped before committing." };
+  }
 
-  if (turn.outcome === "failed")
+  if (turn.outcome === "failed") {
     return { outcome: "failed", output: "Claude exited before committing." };
+  }
 
-  if (!(await isClean(worktree)))
+  if (!(await isClean(worktree))) {
     return {
       outcome: "failed",
       output: turn.message ?? "Claude ended its turn with uncommitted changes in the worktree.",
     };
+  }
 
   return { outcome: "done", sha: await revParse(worktree, "HEAD") };
 }

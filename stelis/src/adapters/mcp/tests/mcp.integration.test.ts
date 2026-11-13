@@ -121,7 +121,9 @@ async function startStep(owner = "acme", commandId = "cmd-running"): Promise<str
 
 async function until(predicate: () => boolean, description: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`Timed out waiting for ${description}.`);

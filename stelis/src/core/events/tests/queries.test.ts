@@ -42,7 +42,9 @@ const handlers = [
   defineHandler({
     trigger: ReadBroken,
     handler: async ({ payload }) => {
-      if (payload.mode === "throw") throw new Error("The calendar is unreachable.");
+      if (payload.mode === "throw") {
+        throw new Error("The calendar is unreachable.");
+      }
       return { notes: "not a list" } as never;
     },
   }),

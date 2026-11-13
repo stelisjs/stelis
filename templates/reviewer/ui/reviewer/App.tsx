@@ -29,17 +29,20 @@ export function App() {
     document.documentElement.dataset["theme"] = resolved;
   }, [resolved]);
   useEffect(() => {
-    if (!reviewId || !snapshot) return;
+    if (!reviewId || !snapshot) {
+      return;
+    }
     const { snapshotId, parts } = snapshot;
     ReadPatches({ reviewId, snapshotId, parts: parts.map(({ part }) => part) });
   }, [ReadPatches, reviewId, snapshot]);
 
-  if (catchingUp)
+  if (catchingUp) {
     return (
       <p className="loading" role="status">
         Loading reviews…
       </p>
     );
+  }
   return (
     <div className="app">
       <TopBar />

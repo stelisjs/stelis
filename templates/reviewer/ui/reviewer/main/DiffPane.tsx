@@ -49,7 +49,9 @@ function QuestionBox({
       onSubmit={(event) => {
         event.preventDefault();
         const prompt = text.current?.value.trim();
-        if (prompt) onSend(prompt);
+        if (prompt) {
+          onSend(prompt);
+        }
       }}
     >
       <header>
@@ -68,7 +70,9 @@ function QuestionBox({
               value={preset.id}
               defaultChecked={index === 0}
               onChange={() => {
-                if (!text.current) return;
+                if (!text.current) {
+                  return;
+                }
                 text.current.value = preset.prompt;
                 text.current.focus();
               }}
@@ -84,9 +88,12 @@ function QuestionBox({
         autoFocus
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+          if (event.key === "Escape") {
+            onClose();
+          }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.currentTarget.form?.requestSubmit();
+          }
         }}
       />
       <footer>
@@ -128,15 +135,20 @@ export function DiffPane({ diff }: { diff: Diff }) {
     return { undone: changed(left) > 0, done: changed(left) < changed(ranges) };
   };
   const run = (action: GutterAction, lines: LineSelection[]) => {
-    if (!reviewId || !snapshotId) return;
+    if (!reviewId || !snapshotId) {
+      return;
+    }
     const { ranges, left } = sorted(lines);
     switch (action) {
       case "done":
-        if (!sorting)
+        if (!sorting) {
           SortLines({ reviewId, snapshotId, category: "done", ranges: [...selection, ...left] });
+        }
         return;
       case "return":
-        if (!sorting) UnsortLines({ reviewId, snapshotId, ranges });
+        if (!sorting) {
+          UnsortLines({ reviewId, snapshotId, ranges });
+        }
         return;
       case "ask":
         OpenQuestion({ snapshotId, ranges });
@@ -146,7 +158,7 @@ export function DiffPane({ diff }: { diff: Diff }) {
     }
   };
   const ask = (prompt: string) => {
-    if (reviewId && snapshotId && question && !sorting)
+    if (reviewId && snapshotId && question && !sorting) {
       SortLines({
         reviewId,
         snapshotId,
@@ -154,14 +166,16 @@ export function DiffPane({ diff }: { diff: Diff }) {
         ranges: [...selection, ...question.ranges],
         prompt,
       });
+    }
   };
 
-  if (!file)
+  if (!file) {
     return (
       <section className="diff-pane">
         <p className="empty">This file is no longer in the diff.</p>
       </section>
     );
+  }
   return (
     <section className="diff-pane">
       <header className="file-header">

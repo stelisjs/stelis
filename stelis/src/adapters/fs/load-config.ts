@@ -21,7 +21,9 @@ const RUNNING_STELIS_ROOT = resolve(fileURLToPath(new URL("../../../../", import
 
 export function assertSingleStelisCopy(dir: string): void {
   const project = projectStelisRoot(dir);
-  if (project === undefined || project === realpathSync(RUNNING_STELIS_ROOT)) return;
+  if (project === undefined || project === realpathSync(RUNNING_STELIS_ROOT)) {
+    return;
+  }
 
   throw new ConfigError(
     `This project imports its own copy of stelis, and the \`stelis\` running here ` +
@@ -38,9 +40,13 @@ function projectStelisRoot(dir: string): string | undefined {
   let at = resolve(dir);
   for (;;) {
     const candidate = join(at, "node_modules", "stelisjs");
-    if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
+    if (existsSync(join(candidate, "package.json"))) {
+      return realpathSync(candidate);
+    }
     const parent = dirname(at);
-    if (parent === at) return undefined;
+    if (parent === at) {
+      return undefined;
+    }
     at = parent;
   }
 }

@@ -16,7 +16,9 @@ export type SecretManager = Record<string, Secret>;
 export type SecretMemo = Map<string, Promise<string>>;
 
 export function isSecretRef(value: unknown): value is SecretRef {
-  if (value === null || typeof value !== "object") return false;
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
   const { secretRef, version, ...rest } = value as Record<string, unknown>;
   return (
     typeof secretRef === "string" &&
@@ -55,7 +57,11 @@ export function namesStoredSecret(schema: z.ZodType, payload: unknown): boolean 
 export function unmanagedSecrets(schemas: Iterable<z.ZodType>, secrets: SecretManager): string[] {
   const keys = new Set<string>();
   for (const schema of schemas) {
-    for (const { key } of secretFields(schema)) if (!secretFor(secrets, key)) keys.add(key);
+    for (const { key } of secretFields(schema)) {
+      if (!secretFor(secrets, key)) {
+        keys.add(key);
+      }
+    }
   }
   return [...keys];
 }
@@ -66,7 +72,9 @@ export async function parseWithSecrets(
   secrets: SecretManager,
 ): Promise<z.ZodSafeParseResult<unknown>> {
   const located = locateSecrets(secretFields(schema), payload);
-  if (located.length === 0) return schema.safeParse(payload);
+  if (located.length === 0) {
+    return schema.safeParse(payload);
+  }
   const refs: LocatedSecret[] = [];
   for (const entry of located) {
     const { path, key, value } = entry;
@@ -75,7 +83,9 @@ export async function parseWithSecrets(
       if (value.secretRef !== key) {
         return failure(path, `This field holds secret "${key}", not "${value.secretRef}".`, value);
       }
-      if (secret === undefined) return failure(path, notInManager(key), value);
+      if (secret === undefined) {
+        return failure(path, notInManager(key), value);
+      }
       refs.push(entry);
     } else if (typeof value === "string" && secret?.set === undefined) {
       return failure(path, notStorable(key), "[redacted]");
@@ -86,9 +96,13 @@ export async function parseWithSecrets(
     input = replaceAt(input, path, await read(secrets, value as SecretRef));
   }
   const result = schema.safeParse(input);
-  if (!result.success) return result;
+  if (!result.success) {
+    return result;
+  }
   let data = result.data;
-  for (const { path, value } of refs) data = replaceAt(data, path, value);
+  for (const { path, value } of refs) {
+    data = replaceAt(data, path, value);
+  }
   return { success: true, data };
 }
 
@@ -100,7 +114,9 @@ export async function storeSecrets(
   let stored = payload;
   for (const { path, key, value } of locateSecrets(secretFields(schema), payload)) {
     const secret = secretFor(secrets, key);
-    if (typeof value !== "string" || secret?.set === undefined) continue;
+    if (typeof value !== "string" || secret?.set === undefined) {
+      continue;
+    }
     const result = await secret.set(value);
     stored = replaceAt(
       stored,
@@ -120,7 +136,9 @@ export function resolveSecrets(
   memo: SecretMemo = new Map(),
 ): unknown {
   const refs = storedSecrets(schema, payload);
-  if (refs.length === 0) return payload;
+  if (refs.length === 0) {
+    return payload;
+  }
   return Promise.all(
     refs.map(({ value, schema: field }) => readField(secrets, value, field, memo)),
   ).then((values) => {
@@ -139,13 +157,17 @@ export async function resolveHeldSecrets<T>(
   substitute(
     state,
     (node) => {
-      if (!refs.has(node)) return undefined;
+      if (!refs.has(node)) {
+        return undefined;
+      }
       held.add(node);
       return node;
     },
     new Set(),
   );
-  if (held.size === 0) return state;
+  if (held.size === 0) {
+    return state;
+  }
   const memo: SecretMemo = new Map();
   const values = new Map<object, string>();
   await Promise.all(
@@ -161,10 +183,16 @@ function substitute(
   replace: (node: object) => unknown,
   ancestors: Set<object>,
 ): unknown {
-  if (value === null || typeof value !== "object") return value;
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
   const replaced = replace(value);
-  if (replaced !== undefined) return replaced;
-  if (ancestors.has(value)) return value;
+  if (replaced !== undefined) {
+    return replaced;
+  }
+  if (ancestors.has(value)) {
+    return value;
+  }
   ancestors.add(value);
   try {
     if (Array.isArray(value)) {
@@ -178,11 +206,15 @@ function substitute(
       return entries.some(([key, item]) => item !== value.get(key)) ? new Map(entries) : value;
     }
     const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) return value;
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
     let copy: Record<string, unknown> | undefined;
     for (const [key, item] of Object.entries(value)) {
       const next = substitute(item, replace, ancestors);
-      if (next !== item) (copy ??= { ...value })[key] = next;
+      if (next !== item) {
+        (copy ??= { ...value })[key] = next;
+      }
     }
     return copy ?? value;
   } finally {
@@ -204,7 +236,9 @@ function read(secrets: SecretManager, { secretRef, version }: SecretRef, memo?: 
   let value = memo?.get(id);
   if (value === undefined) {
     const secret = secretFor(secrets, secretRef);
-    if (secret === undefined) return Promise.reject(new Error(notInManager(secretRef)));
+    if (secret === undefined) {
+      return Promise.reject(new Error(notInManager(secretRef)));
+    }
     value = secret.get({ version });
     memo?.set(id, value);
   }

@@ -9,7 +9,9 @@ async function post<T>(url: string, body?: FormData | object): Promise<T> {
     body: form ? body : body && JSON.stringify(body),
   });
   const json = (await response.json()) as T & { error?: { message: string } };
-  if (!response.ok) throw new Error(json.error?.message ?? `${response.status}`);
+  if (!response.ok) {
+    throw new Error(json.error?.message ?? `${response.status}`);
+  }
   return json;
 }
 

@@ -101,6 +101,8 @@ test("a projection over a union with a command folds the command beside the even
   expect(asked.types).toEqual([Add, Added]);
   expect(await createLogGetState(log)(asked)).toEqual(["command:Add", "event:Added"]);
   const entries = [];
-  for await (const entry of log.read({ kinds: ["event", "command"] })) entries.push(entry);
+  for await (const entry of log.read({ kinds: ["event", "command"] })) {
+    entries.push(entry);
+  }
   expect(await testGetState(entries)(asked)).toEqual(["command:Add", "event:Added"]);
 });

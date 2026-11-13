@@ -30,7 +30,9 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   }
 
   path(attachmentId: string): string {
-    if (!isAttachmentId(attachmentId)) throw new UnknownAttachment();
+    if (!isAttachmentId(attachmentId)) {
+      throw new UnknownAttachment();
+    }
     return join(this.dir, attachmentId);
   }
 
@@ -38,7 +40,9 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
     try {
       return await readFile(this.path(attachmentId));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new UnknownAttachment();
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new UnknownAttachment();
+      }
       throw error;
     }
   }
@@ -70,12 +74,16 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
     sources: Iterable<AttachmentSource> | AsyncIterable<AttachmentSource>,
     signal?: AbortSignal,
   ): Promise<Attachment[]> {
-    if (Array.isArray(sources) && sources.length > this.maxFiles) throw this.#tooMany();
+    if (Array.isArray(sources) && sources.length > this.maxFiles) {
+      throw this.#tooMany();
+    }
     await mkdir(this.dir, { recursive: true });
     const attachments: Attachment[] = [];
     try {
       for await (const source of sources) {
-        if (attachments.length === this.maxFiles) throw this.#tooMany();
+        if (attachments.length === this.maxFiles) {
+          throw this.#tooMany();
+        }
         signal?.throwIfAborted();
         attachments.push(await this.#stageWithRetries(source, signal));
       }
@@ -107,7 +115,9 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
         return await this.#stage(source, signal);
       } catch (error) {
         signal?.throwIfAborted();
-        if (!(await source.retry?.(error))) throw error;
+        if (!(await source.retry?.(error))) {
+          throw error;
+        }
       }
     }
   }

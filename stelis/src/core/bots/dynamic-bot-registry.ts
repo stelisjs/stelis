@@ -110,19 +110,30 @@ export class DynamicBotRegistry {
     this.#configSchemas = new Map(
       options.bots.filter(hasSettings).map((bot) => [bot.id, configSchema(bot.configurable)]),
     );
-    for (const bot of options.bots) this.#bots.set(bot.id, bot);
-    for (const template of options.templates) this.#templates.set(template.name, template);
+    for (const bot of options.bots) {
+      this.#bots.set(bot.id, bot);
+    }
+    for (const template of options.templates) {
+      this.#templates.set(template.name, template);
+    }
     this.#templateViews = options.templates.map(templateView);
   }
 
   async start(): Promise<void> {
-    if (this.#unsubscribe) throw new Error("DynamicBotRegistry is already started.");
+    if (this.#unsubscribe) {
+      throw new Error("DynamicBotRegistry is already started.");
+    }
     let replaying = true;
     const pending: Envelope[] = [];
     this.#unsubscribe = this.#log.subscribe((event) => {
-      if (!SETTINGS_EVENTS.some((type) => type.is(event))) return;
-      if (replaying) pending.push(event);
-      else this.#apply(event);
+      if (!SETTINGS_EVENTS.some((type) => type.is(event))) {
+        return;
+      }
+      if (replaying) {
+        pending.push(event);
+      } else {
+        this.#apply(event);
+      }
     });
     try {
       for await (const event of this.#log.read({
@@ -130,7 +141,9 @@ export class DynamicBotRegistry {
       })) {
         this.#apply(event);
       }
-      for (const event of pending) this.#apply(event);
+      for (const event of pending) {
+        this.#apply(event);
+      }
       replaying = false;
     } catch (error) {
       this.stop();
@@ -176,7 +189,9 @@ export class DynamicBotRegistry {
 
   settings(id: string): BotSettings | undefined {
     const configurable = this.#configSchemas.get(id);
-    if (!configurable) return undefined;
+    if (!configurable) {
+      return undefined;
+    }
     const bot = this.#bots.get(id)!;
     return {
       configurable,
@@ -188,22 +203,27 @@ export class DynamicBotRegistry {
 
   async updateSettings(id: string, input: unknown): Promise<BotSettings> {
     const defined = this.#defined.get(id);
-    if (!defined || !hasSettings(defined))
+    if (!defined || !hasSettings(defined)) {
       throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+    }
     const parsed = updateBotSettingsInput.safeParse(input);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new DynamicBotError(
         "invalid_bot_config",
         "Bot settings require the saved version and valid values.",
         parsed.error.issues,
       );
+    }
     const { version, ...settings } = parsed.data;
-    if (settings.withinMs !== undefined && !defined.reopenSession)
+    if (settings.withinMs !== undefined && !defined.reopenSession) {
       throw new DynamicBotError("invalid_bot_config", `Bot "${id}" does not reopen sessions.`);
+    }
     try {
       configureBot(defined, settings);
     } catch (error) {
-      if (!(error instanceof z.ZodError)) throw error;
+      if (!(error instanceof z.ZodError)) {
+        throw error;
+      }
       throw new DynamicBotError(
         "invalid_bot_config",
         `Invalid settings for bot "${id}".`,
@@ -219,11 +239,12 @@ export class DynamicBotRegistry {
       this.#apply(event!);
       return this.settings(id)!;
     } catch (error) {
-      if (error instanceof ConcurrencyError)
+      if (error instanceof ConcurrencyError) {
         throw new DynamicBotError(
           "bot_update_conflict",
           "Bot settings changed. Reopen the settings and try again.",
         );
+      }
       throw error;
     }
   }
@@ -242,18 +263,21 @@ export class DynamicBotRegistry {
 
   async update(id: string, input: unknown): Promise<DynamicBotInstance> {
     const previous = this.instance(id);
-    if (!previous)
+    if (!previous) {
       throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${id}" does not exist.`);
+    }
     const parsed = updateDynamicBotInput.safeParse(input);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new DynamicBotError(
         "invalid_bot_config",
         "Bot updates require the saved version and valid settings.",
         parsed.error.issues,
       );
+    }
     const { version, id: suppliedId, ...settings } = parsed.data;
-    if (suppliedId !== undefined && suppliedId !== id)
+    if (suppliedId !== undefined && suppliedId !== id) {
       throw new DynamicBotError("invalid_bot_config", "Bot IDs cannot be changed.");
+    }
     const { instance: prepared } = this.#prepare(settings);
     const instance = { ...prepared, id };
     instance.avatar ??= previous.avatar;
@@ -266,11 +290,12 @@ export class DynamicBotRegistry {
       this.#apply(event!);
       return { ...instance, version: version + 1 };
     } catch (error) {
-      if (error instanceof ConcurrencyError)
+      if (error instanceof ConcurrencyError) {
         throw new DynamicBotError(
           "bot_update_conflict",
           "Bot settings changed. Reopen the editor and try again.",
         );
+      }
       throw error;
     }
   }
@@ -298,23 +323,27 @@ export class DynamicBotRegistry {
     }
     const instance = parsed.data;
     const template = this.#templates.get(instance.template);
-    if (!template)
+    if (!template) {
       throw new DynamicBotError(
         "unknown_bot_template",
         `Unknown dynamic bot template "${instance.template}".`,
       );
-    if (instance.withinMs !== undefined && !template.reopenSession)
+    }
+    if (instance.withinMs !== undefined && !template.reopenSession) {
       throw new DynamicBotError(
         "invalid_bot_config",
         `Template "${template.name}" does not support reopening sessions.`,
       );
+    }
     try {
       return {
         instance,
         bot: instantiateDynamicBot(template, "preview", instance.name, instance.config, instance),
       };
     } catch (error) {
-      if (!(error instanceof z.ZodError)) throw error;
+      if (!(error instanceof z.ZodError)) {
+        throw error;
+      }
       throw new DynamicBotError(
         "invalid_bot_config",
         `Invalid configuration for template "${instance.template}".`,
@@ -330,13 +359,17 @@ export class DynamicBotRegistry {
   #applySettings(event: Envelope<z.output<typeof BotSettingsUpdated.schema>>): void {
     const { id, ...settings } = event.payload;
     const previous = this.#settings.get(id);
-    if ((previous?.position ?? -1) >= event.position) return;
+    if ((previous?.position ?? -1) >= event.position) {
+      return;
+    }
     this.#settings.set(id, {
       position: event.position,
       version: event.version ?? (previous?.version ?? 0) + 1,
     });
     const defined = this.#defined.get(id);
-    if (!defined) return this.#warn(`Saved settings name bot "${id}", which is not configured.`);
+    if (!defined) {
+      return this.#warn(`Saved settings name bot "${id}", which is not configured.`);
+    }
     try {
       this.#bots.set(id, configureBot(defined, settings));
     } catch (error) {
@@ -348,12 +381,18 @@ export class DynamicBotRegistry {
   }
 
   #apply(event: Envelope): void {
-    if (BotSettingsUpdated.is(event)) return this.#applySettings(event);
-    if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) return;
+    if (BotSettingsUpdated.is(event)) {
+      return this.#applySettings(event);
+    }
+    if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) {
+      return;
+    }
     const instance = event.payload;
     const { id } = instance;
     const previous = this.#records.get(id);
-    if ((previous?.position ?? -1) >= event.position) return;
+    if ((previous?.position ?? -1) >= event.position) {
+      return;
+    }
     const existing = previous !== undefined;
     this.#records.set(id, {
       settings: instance,
@@ -366,14 +405,20 @@ export class DynamicBotRegistry {
     });
     try {
       const template = this.#templates.get(instance.template);
-      if (!template) throw new Error(`Template "${instance.template}" is not configured.`);
-      if ((!existing && this.#bots.has(id)) || this.#defined.has(id)) throw this.#duplicate(id);
+      if (!template) {
+        throw new Error(`Template "${instance.template}" is not configured.`);
+      }
+      if ((!existing && this.#bots.has(id)) || this.#defined.has(id)) {
+        throw this.#duplicate(id);
+      }
       this.#bots.set(
         id,
         instantiateDynamicBot(template, id, instance.name, instance.config, instance),
       );
     } catch (error) {
-      if (existing && !this.#defined.has(id)) this.#bots.delete(id);
+      if (existing && !this.#defined.has(id)) {
+        this.#bots.delete(id);
+      }
       this.#warn(`Dynamic bot "${id}" is unavailable: ${reason(error)}`);
     }
   }

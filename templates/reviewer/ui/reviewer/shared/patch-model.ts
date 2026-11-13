@@ -48,8 +48,13 @@ export function parsePatch(part: Part, patch: string): PatchFile[] {
       continue;
     }
     const header = [lines[i++]!];
-    while (i < lines.length && !lines[i]!.startsWith("@@ ") && !lines[i]!.startsWith("diff --git "))
+    while (
+      i < lines.length &&
+      !lines[i]!.startsWith("@@ ") &&
+      !lines[i]!.startsWith("diff --git ")
+    ) {
       header.push(lines[i++]!);
+    }
     const hunks: PatchHunk[] = [];
     while (i < lines.length && lines[i]!.startsWith("@@ ")) {
       const parsed = parseHunk(lines, i);
@@ -69,7 +74,9 @@ interface Cursor {
 }
 
 function hunkEnds(text: string, cursor: Cursor): boolean {
-  if (text.startsWith("diff --git ") || text.startsWith("@@ ")) return true;
+  if (text.startsWith("diff --git ") || text.startsWith("@@ ")) {
+    return true;
+  }
   return cursor.oldLeft <= 0 && cursor.newLeft <= 0 && !text.startsWith("\\");
 }
 
@@ -107,14 +114,19 @@ function parseHunk(lines: string[], at: number): { hunk: PatchHunk; next: number
   for (; i < lines.length && !hunkEnds(lines[i]!, cursor); i++) {
     const text = lines[i]!;
     const last = hunk.lines.at(-1);
-    if (!text.startsWith("\\")) hunk.lines.push(nextLine(text, cursor));
-    else if (last) last.noNewline = text;
+    if (!text.startsWith("\\")) {
+      hunk.lines.push(nextLine(text, cursor));
+    } else if (last) {
+      last.noNewline = text;
+    }
   }
   return { hunk, next: i };
 }
 
 function unquote(path: string): string {
-  if (!path.startsWith('"')) return path;
+  if (!path.startsWith('"')) {
+    return path;
+  }
   return path
     .slice(1, -1)
     .replace(/\\([\\"tn])/g, (_, char: string) => ({ t: "\t", n: "\n" })[char] ?? char);
@@ -138,10 +150,13 @@ function paths(header: string[]): { path: string; previousPath?: string } {
 
 function gitLinePath(line: string): string {
   const rest = line.slice("diff --git ".length);
-  if (rest.startsWith('"')) return unquote(rest.slice(rest.lastIndexOf(' "') + 1)).slice(2);
+  if (rest.startsWith('"')) {
+    return unquote(rest.slice(rest.lastIndexOf(' "') + 1)).slice(2);
+  }
   const half = (rest.length - 1) / 2;
-  if (Number.isInteger(half) && rest.slice(0, half).slice(2) === rest.slice(half + 1).slice(2))
+  if (Number.isInteger(half) && rest.slice(0, half).slice(2) === rest.slice(half + 1).slice(2)) {
     return rest.slice(half + 3);
+  }
   return rest.slice(rest.lastIndexOf(" b/") + 3);
 }
 
@@ -153,7 +168,9 @@ export function serializePatch(files: readonly PatchFile[]): string {
       out.push(hunkHeader(hunk));
       for (const line of hunk.lines) {
         out.push(line.text);
-        if (line.noNewline) out.push(line.noNewline);
+        if (line.noNewline) {
+          out.push(line.noNewline);
+        }
       }
     }
   }
@@ -181,7 +198,9 @@ export function definitionLookup(
 }
 
 export function covers(range: Range, part: Part, path: string, line: PatchLine): boolean {
-  if (range.part !== part || range.file !== path) return false;
+  if (range.part !== part || range.file !== path) {
+    return false;
+  }
   const number = numberOn(line, range.side);
   return number !== undefined && number >= range.start && number <= range.end;
 }
@@ -205,7 +224,9 @@ export function findFile(
 
 export function isStale(files: readonly PatchFile[], range: Range): boolean {
   const file = findFile(files, range.part, range.file);
-  if (!file) return true;
+  if (!file) {
+    return true;
+  }
   const current = linesAt(file, range.side, range.start, range.end).map((line) => line.text);
   return (
     current.length !== range.lines.length ||
@@ -218,13 +239,17 @@ function splitHunks(file: PatchFile, keep: (line: PatchLine) => boolean): PatchH
   for (const hunk of file.hunks) {
     let run: PatchLine[] = [];
     const flush = () => {
-      if (run.some((line) => line.kind !== "context"))
+      if (run.some((line) => line.kind !== "context")) {
         hunks.push({ section: hunks.length ? "" : hunk.section, lines: run });
+      }
       run = [];
     };
     for (const line of hunk.lines) {
-      if (keep(line)) run.push(line);
-      else flush();
+      if (keep(line)) {
+        run.push(line);
+      } else {
+        flush();
+      }
     }
     flush();
   }
@@ -233,7 +258,9 @@ function splitHunks(file: PatchFile, keep: (line: PatchLine) => boolean): PatchH
 
 export function withoutRanges(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
   return files.flatMap((file) => {
-    if (!file.hunks.length) return [file];
+    if (!file.hunks.length) {
+      return [file];
+    }
     const hunks = splitHunks(
       file,
       (line) => !ranges.some((range) => covers(range, file.part, file.path, line)),
@@ -252,7 +279,7 @@ export function replacedBy(files: readonly PatchFile[], ranges: readonly Range[]
       const flush = () => {
         const added = run.filter((line) => line.kind === "addition");
         const removed = run.filter((line) => line.kind === "deletion" && !done(line));
-        if (added.length && added.every(done) && removed.length)
+        if (added.length && added.every(done) && removed.length) {
           replaced.push({
             part: file.part,
             file: file.path,
@@ -261,11 +288,15 @@ export function replacedBy(files: readonly PatchFile[], ranges: readonly Range[]
             end: removed.at(-1)!.oldNo!,
             lines: removed.map((line) => line.text),
           });
+        }
         run = [];
       };
       for (const line of hunk.lines) {
-        if (line.kind === "context") flush();
-        else run.push(line);
+        if (line.kind === "context") {
+          flush();
+        } else {
+          run.push(line);
+        }
       }
       flush();
     }
@@ -283,11 +314,15 @@ function rewriteChanges(
     ...file,
     hunks: file.hunks.flatMap((hunk) => {
       const first = hunk.lines[0];
-      if (!first) return [];
+      if (!first) {
+        return [];
+      }
       const cursor = { oldAt: first.oldAt, newAt: first.newAt };
       const lines = hunk.lines.flatMap((line): PatchLine[] => {
         const kept = line.kind === "context" ? "keep" : fate(file, line);
-        if (kept === "drop") return [];
+        if (kept === "drop") {
+          return [];
+        }
         const shown: PatchLine =
           kept === "unchanged"
             ? {
@@ -299,11 +334,17 @@ function rewriteChanges(
                 origin: line.origin ?? line,
               }
             : { kind: line.kind, text: line.text, oldAt: 0, newAt: 0, origin: line };
-        if (line.noNewline) shown.noNewline = line.noNewline;
+        if (line.noNewline) {
+          shown.noNewline = line.noNewline;
+        }
         shown.oldAt = cursor.oldAt;
         shown.newAt = cursor.newAt;
-        if (shown.kind !== "addition") shown.oldNo = cursor.oldAt++;
-        if (shown.kind !== "deletion") shown.newNo = cursor.newAt++;
+        if (shown.kind !== "addition") {
+          shown.oldNo = cursor.oldAt++;
+        }
+        if (shown.kind !== "deletion") {
+          shown.newNo = cursor.newAt++;
+        }
         return [shown];
       });
       return lines.length ? [{ ...hunk, lines }] : [];
@@ -313,7 +354,9 @@ function rewriteChanges(
 
 export function acceptOthers(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
   return rewriteChanges(files, (file, line) => {
-    if (ranges.some((range) => covers(range, file.part, file.path, line))) return "keep";
+    if (ranges.some((range) => covers(range, file.part, file.path, line))) {
+      return "keep";
+    }
     return line.kind === "deletion" ? "drop" : "unchanged";
   });
 }
@@ -329,8 +372,12 @@ export function diffSides(file: PatchFile): { original: DiffSide; modified: Diff
       modified.push(undefined);
     }
     for (const line of hunk.lines) {
-      if (line.kind !== "addition") original.push(line);
-      if (line.kind !== "deletion") modified.push(line);
+      if (line.kind !== "addition") {
+        original.push(line);
+      }
+      if (line.kind !== "deletion") {
+        modified.push(line);
+      }
     }
   });
   const side = (lines: (PatchLine | undefined)[]): DiffSide => ({
@@ -349,12 +396,16 @@ const gutterCache = new WeakMap<PatchFile, GutterChange[]>();
 
 export function gutterChanges(file: PatchFile): GutterChange[] {
   const cached = gutterCache.get(file);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   const changes: GutterChange[] = [];
   for (const { kind, newNo, newAt } of file.hunks.flatMap((hunk) => hunk.lines)) {
-    if (kind === "addition") changes.push({ line: newNo!, kind: "added" });
-    else if (kind === "deletion" && changes.at(-1)?.line !== newAt)
+    if (kind === "addition") {
+      changes.push({ line: newNo!, kind: "added" });
+    } else if (kind === "deletion" && changes.at(-1)?.line !== newAt) {
       changes.push({ line: newAt, kind: "deleted" });
+    }
   }
   gutterCache.set(file, changes);
   return changes;
@@ -392,8 +443,11 @@ export function changeBlocks(file: PatchFile): ChangeBlock[] {
         block = { original: emptySpan(original), modified: emptySpan(modified) };
         blocks.push(block);
       }
-      if (line.kind === "deletion") block.original.endLineNumberExclusive = ++original;
-      else block.modified.endLineNumberExclusive = ++modified;
+      if (line.kind === "deletion") {
+        block.original.endLineNumberExclusive = ++original;
+      } else {
+        block.modified.endLineNumberExclusive = ++modified;
+      }
     }
   });
   return blocks;
@@ -406,10 +460,14 @@ function selectedLines(
   const lo = Math.min(selection.start, selection.end);
   const hi = Math.max(selection.start, selection.end);
   const picked = linesAt(file, selection.side, lo, hi);
-  if (!selection.bothSides) return picked.map((line) => ({ side: selection.side, line }));
+  if (!selection.bothSides) {
+    return picked.map((line) => ({ side: selection.side, line }));
+  }
   const first = picked[0];
   const last = picked.at(-1);
-  if (!first || !last) return [];
+  if (!first || !last) {
+    return [];
+  }
   const lines = file.hunks.flatMap((hunk) => hunk.lines);
   return lines
     .slice(lines.indexOf(first), lines.indexOf(last) + 1)

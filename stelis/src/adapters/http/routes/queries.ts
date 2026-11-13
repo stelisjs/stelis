@@ -19,14 +19,18 @@ export function queryRoutes(router: Router, { queries }: RouteDeps): void {
       { kind: "query", type: req.params.name, payload: inputOf(req.query.input) },
       controller.signal,
     );
-    if (res.closed) return;
+    if (res.closed) {
+      return;
+    }
     res.json(result);
   });
 }
 
 function inputOf(raw: unknown): unknown {
   const text = single(raw);
-  if (text === undefined) return {};
+  if (text === undefined) {
+    return {};
+  }
   try {
     return JSON.parse(text);
   } catch (err) {

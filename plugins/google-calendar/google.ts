@@ -13,8 +13,9 @@ export const refreshToken = projection([Connected, Disconnected], {
 });
 
 export async function answer<Body>(response: Response, what: string): Promise<Body> {
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(`Google answered HTTP ${response.status} to ${what}: ${await response.text()}`);
+  }
   return (await response.json()) as Body;
 }
 

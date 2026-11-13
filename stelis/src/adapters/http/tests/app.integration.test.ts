@@ -54,7 +54,9 @@ const counting = defineHandler({
   trigger: Count,
   handler: async (sent, { getState, emit }) => {
     const seen = await getState(counted);
-    if (seen.includes(sent.payload.n)) throw new Error(`${sent.payload.n} already counted`);
+    if (seen.includes(sent.payload.n)) {
+      throw new Error(`${sent.payload.n} already counted`);
+    }
     await emit(Counted.create({ n: sent.payload.n }));
   },
 });
@@ -118,7 +120,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const controller of openStreams) controller.abort();
+  for (const controller of openStreams) {
+    controller.abort();
+  }
   openStreams.length = 0;
   await reactions.stop();
   runBoard.stop();
@@ -134,7 +138,9 @@ const appended = (pending: PendingEvent) => log.append(pending, { origin: "test"
 
 async function history(): Promise<Envelope[]> {
   const events: Envelope[] = [];
-  for await (const e of log.read()) events.push(e);
+  for await (const e of log.read()) {
+    events.push(e);
+  }
   return events;
 }
 
@@ -149,7 +155,9 @@ async function* frames(res: Response): AsyncGenerator<Frame> {
   let buffer = "";
   while (true) {
     const { value, done } = await reader.read();
-    if (done) return;
+    if (done) {
+      return;
+    }
     buffer += decoder.decode(value, { stream: true });
     let boundary = buffer.indexOf("\n\n");
     while (boundary !== -1) {
@@ -169,7 +177,9 @@ async function take(iter: AsyncGenerator<Frame>, n: number): Promise<Frame[]> {
   const out: Frame[] = [];
   for (let i = 0; i < n; i++) {
     const { value, done } = await iter.next();
-    if (done) break;
+    if (done) {
+      break;
+    }
     out.push(value);
   }
   return out;
@@ -183,7 +193,9 @@ async function openStream(headers: Record<string, string> = {}, query = ""): Pro
 
 async function until(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -195,7 +207,9 @@ async function processManagers(
   for (let attempt = 0; attempt < 50; attempt++) {
     const res = await fetch(`${base}/api/process-managers`);
     const body = (await res.json()) as { processManagers: ProcessManagerInstance[] };
-    if (until(body.processManagers)) return body.processManagers;
+    if (until(body.processManagers)) {
+      return body.processManagers;
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error("process manager snapshot never satisfied the condition");
@@ -286,7 +300,9 @@ describe("POST /api/commands", () => {
 
     expect((await history()).some((e) => e.id === sent.id)).toBe(false);
     const both: Envelope[] = [];
-    for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
+    for await (const e of log.read({ kinds: ["event", "command"] })) {
+      both.push(e);
+    }
     expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.CommandHandled"]);
   });
 
@@ -614,7 +630,9 @@ describe("GET /api/events/last", () => {
 describe("GET /api/runs/:id", () => {
   async function folded(runId: string): Promise<void> {
     await vi.waitFor(() => {
-      if (runBoard.get(runId) === undefined) throw new Error(`run "${runId}" not folded`);
+      if (runBoard.get(runId) === undefined) {
+        throw new Error(`run "${runId}" not folded`);
+      }
     });
   }
 
@@ -843,7 +861,9 @@ describe("GET /api/events/stream", () => {
     let written = "";
     while (!written.includes(`event: ${SSE_CAUGHT_UP}`)) {
       const { value, done } = await reader.read();
-      if (done) throw new Error("the stream ended before the marker");
+      if (done) {
+        throw new Error("the stream ended before the marker");
+      }
       written += decoder.decode(value, { stream: true });
     }
 
@@ -866,7 +886,9 @@ describe("SSE lifecycle", () => {
     let written = "";
     while (!written.includes("\n: ping")) {
       const { value, done } = await reader.read();
-      if (done) throw new Error("the stream ended before a heartbeat");
+      if (done) {
+        throw new Error("the stream ended before a heartbeat");
+      }
       written += decoder.decode(value, { stream: true });
     }
     expect(written).toContain(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`);

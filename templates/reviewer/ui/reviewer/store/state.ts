@@ -257,7 +257,9 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       };
     }
     case "ReviewSelected":
-      if (event.payload.reviewId === state.app.reviewId) return state;
+      if (event.payload.reviewId === state.app.reviewId) {
+        return state;
+      }
       return {
         ...state,
         app: { ...state.app, reviewId: event.payload.reviewId },
@@ -365,13 +367,17 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       };
     case "PatchesRead": {
       const { snapshotId, patches } = event.payload;
-      if (snapshotId !== state.patches.snapshotId) return state;
+      if (snapshotId !== state.patches.snapshotId) {
+        return state;
+      }
       const files = patches.flatMap(({ part, patch }) => parsePatch(part, patch));
       return { ...state, patches: { ...state.patches, status: "read", files } };
     }
     case "PatchesFailed": {
       const { snapshotId, reason } = event.payload;
-      if (snapshotId !== state.patches.snapshotId) return state;
+      if (snapshotId !== state.patches.snapshotId) {
+        return state;
+      }
       return { ...state, patches: { ...state.patches, status: "failed", error: reason } };
     }
 
@@ -480,7 +486,9 @@ function withGuide(state: State, guide: Partial<GuideState>): State {
 
 function guideChosen(state: State, guideId: string): State {
   const guide = currentReview(state)?.guides[guideId];
-  if (!guide) return state;
+  if (!guide) {
+    return state;
+  }
   const last = Math.max(0, guide.steps.length - 1);
   const index = Math.min(state.guide.steps[guideId] ?? 0, last);
   return atBreakpoint(withGuide(state, { open: false }), guideId, index);
@@ -497,7 +505,9 @@ function atBreakpoint(state: State, guideId: string, index: number): State {
 function guideStep(state: State, index: number): State {
   const open = state.main.breakpoint;
   const guide = open && currentReview(state)?.guides[open.guideId];
-  if (!guide?.steps[index]) return state;
+  if (!guide?.steps[index]) {
+    return state;
+  }
   const steps = { ...state.guide.steps, [guide.guideId]: index };
   return atBreakpoint(withGuide(state, { steps }), guide.guideId, index);
 }
@@ -515,14 +525,18 @@ function withLoad(state: State, reviewId: string, load: Load): State {
 }
 
 function loadEnded(loads: Record<string, Load>, event: ReviewEvent): Record<string, Load> {
-  if (event.type !== "DiffLoaded" && event.type !== "DiffLoadFailed") return loads;
+  if (event.type !== "DiffLoaded" && event.type !== "DiffLoadFailed") {
+    return loads;
+  }
   const { reviewId } = event.payload;
   return loads[reviewId]?.loading ? { ...loads, [reviewId]: { loading: false } } : loads;
 }
 
 function append(state: Chats, chatId: string, entry: ChatEntry): Chats {
   const entries = state.entries[chatId];
-  if (!entries) return state;
+  if (!entries) {
+    return state;
+  }
   return { ...state, entries: { ...state.entries, [chatId]: [...entries, entry] } };
 }
 
@@ -533,7 +547,9 @@ function finishTools(
   result: Partial<ChatToolCall>,
 ): Chats {
   const entries = state.entries[chatId];
-  if (!entries) return state;
+  if (!entries) {
+    return state;
+  }
   const finished = entries.map((entry) =>
     entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
       ? { ...entry, tool: { ...entry.tool, ...result } }
@@ -543,7 +559,9 @@ function finishTools(
 }
 
 function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
-  if (error !== undefined) return { status: "failed", output: error };
+  if (error !== undefined) {
+    return { status: "failed", output: error };
+  }
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
@@ -586,13 +604,17 @@ function chats(state: Chats, event: StoreEvent, envelope?: Envelope): Chats {
     }
     case "stelis.RunStarted": {
       const { runType, runId, tags } = event.payload;
-      if (runType !== BOT_SESSION_RUN_TYPE) return state;
+      if (runType !== BOT_SESSION_RUN_TYPE) {
+        return state;
+      }
       return { ...state, running: { ...state.running, [runId]: String(tags["chatId"]) } };
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { [event.payload.runId]: chatId, ...running } = state.running;
-      if (chatId === undefined) return state;
+      if (chatId === undefined) {
+        return state;
+      }
       const ended = finishTools({ ...state, running }, chatId, undefined, { status: "done" });
       return event.type === "stelis.RunFailed"
         ? append(ended, chatId, {

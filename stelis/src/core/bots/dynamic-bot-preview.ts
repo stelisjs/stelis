@@ -50,7 +50,9 @@ export async function previewDynamicBot(
     const state = await resolveBotState(bot, context);
     for (const [key, value] of Object.entries(state)) {
       stateVariables.add(key);
-      if (Object.hasOwn(stateValues, key)) continue;
+      if (Object.hasOwn(stateValues, key)) {
+        continue;
+      }
       const source = value !== null && typeof value === "object" ? sources.get(value) : undefined;
       stateValues[key] = source ?? { value: previewText(value) };
     }
@@ -60,8 +62,9 @@ export async function previewDynamicBot(
     };
     const cli = reopen ? bot.reopenSession!.command : bot.newSession;
     const result = typeof cli === "function" ? cli(session, state, bot.config) : cli;
-    if (typeof result !== "string")
+    if (typeof result !== "string") {
       throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
+    }
     return result;
   };
   return {

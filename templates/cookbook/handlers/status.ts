@@ -30,7 +30,9 @@ const COOKBOOK_COMMANDS = [AddRecipe, EditRecipe, ScanRecipe, UpdatePantry, Pict
 const isCookbookCommand = (type: string) => COOKBOOK_COMMANDS.some((def) => def.name === type);
 
 function ended(entry: Envelope): Pick<Activity, "commandId" | "status" | "reason"> | undefined {
-  if (CommandHandled.is(entry)) return { commandId: entry.payload.commandId, status: "done" };
+  if (CommandHandled.is(entry)) {
+    return { commandId: entry.payload.commandId, status: "done" };
+  }
   if (CommandRejected.is(entry)) {
     const { commandId, reason } = entry.payload;
     return { commandId, status: "rejected", reason };
@@ -43,8 +45,9 @@ function ended(entry: Envelope): Pick<Activity, "commandId" | "status" | "reason
 }
 
 export function commandActivity(state: Activity[], entry: Envelope): Activity[] {
-  if (entry.kind === "command" && isCookbookCommand(entry.type))
+  if (entry.kind === "command" && isCookbookCommand(entry.type)) {
     return [...state, { commandId: entry.id, command: entry.type, status: "pending" }];
+  }
   let update: Partial<Activity> & { commandId: string };
   if (
     RunStarted.is(entry) &&
@@ -54,7 +57,9 @@ export function commandActivity(state: Activity[], entry: Envelope): Activity[] 
     update = { commandId: entry.payload.tags.commandId, runId: entry.payload.runId };
   } else {
     const end = ended(entry);
-    if (!end) return state;
+    if (!end) {
+      return state;
+    }
     update = end;
   }
   return state.map((item) => (item.commandId === update.commandId ? { ...item, ...update } : item));

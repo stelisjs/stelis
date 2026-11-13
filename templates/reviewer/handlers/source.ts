@@ -18,29 +18,42 @@ function inRepo(repo: string, path: string): string | undefined {
 }
 
 async function readTree(repo: string, tree: Tree, path: string): Promise<string> {
-  if (tree === "worktree") return readFile(resolve(repo, path), "utf8");
+  if (tree === "worktree") {
+    return readFile(resolve(repo, path), "utf8");
+  }
   return git(repo, ["cat-file", "blob", `${tree === "index" ? "" : tree}:${path}`]);
 }
 
 async function readLookedUp(state: State, lookup: DefinitionLookup) {
   const { reviewId, snapshotId, origin } = lookup;
   const review = state.reviews[reviewId];
-  if (review?.snapshot?.snapshotId !== snapshotId)
+  if (review?.snapshot?.snapshotId !== snapshotId) {
     throw new Error("That snapshot is not the review's current one. Reload the review.");
+  }
   const repo = review.dir;
   const path = inRepo(repo, lookup.path);
-  if (!path) throw new Error(`${lookup.path} is not a path inside the repository.`);
-  if (origin === "disk") return { repo, path, text: await readTree(repo, "worktree", path) };
+  if (!path) {
+    throw new Error(`${lookup.path} is not a path inside the repository.`);
+  }
+  if (origin === "disk") {
+    return { repo, path, text: await readTree(repo, "worktree", path) };
+  }
   const loaded = review.snapshot.parts.find((candidate) => candidate.part === origin.part);
-  if (!loaded) throw new Error(`The snapshot has no ${origin.part} part.`);
+  if (!loaded) {
+    throw new Error(`The snapshot has no ${origin.part} part.`);
+  }
   return { repo, path, text: await readTree(repo, loaded.trees[origin.side], path) };
 }
 
 export async function readRunningFile(review: Review, path: string): Promise<string> {
   const part = runningPart(review.snapshot?.parts ?? []);
-  if (!part) throw new Error("Load the diff before reading the code under review.");
+  if (!part) {
+    throw new Error("Load the diff before reading the code under review.");
+  }
   const inside = inRepo(review.dir, path);
-  if (!inside) throw new Error(`${path} is not a path inside the repository.`);
+  if (!inside) {
+    throw new Error(`${path} is not a path inside the repository.`);
+  }
   try {
     return await readTree(review.dir, part.trees.additions, inside);
   } catch {
@@ -53,8 +66,9 @@ export const readReviewFile = defineHandler({
   handler: async ({ payload }, { getState }) => {
     const { reviewId, snapshotId, path } = payload;
     const review = (await getState(reviewProjection)).reviews[reviewId];
-    if (review?.snapshot?.snapshotId !== snapshotId)
+    if (review?.snapshot?.snapshotId !== snapshotId) {
       throw new Error("That snapshot is not the review's current one. Reload the review.");
+    }
     return { text: await readRunningFile(review, path) };
   },
 });

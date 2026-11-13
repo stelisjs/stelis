@@ -63,7 +63,9 @@ beforeEach(() => {
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "env-secret");
   google = vi.fn<typeof fetch>(async (input, init) => {
     const url = urlOf(input);
-    if (url.href === REVOKE) return reply({});
+    if (url.href === REVOKE) {
+      return reply({});
+    }
     if (url.href === TOKEN) {
       const grant = new URLSearchParams(init?.body as URLSearchParams).get("grant_type");
       return reply(

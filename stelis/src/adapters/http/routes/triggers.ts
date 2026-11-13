@@ -14,8 +14,9 @@ export function triggerRoutes(
   });
 
   router.put("/api/triggers", async (req, res) => {
-    if (triggers === undefined)
+    if (triggers === undefined) {
       throw new HttpError(404, "no_triggers", "This server keeps no triggers.");
+    }
     res.json(await triggers.save(req.body));
   });
 

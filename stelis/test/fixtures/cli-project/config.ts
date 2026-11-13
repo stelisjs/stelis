@@ -13,8 +13,9 @@ const rebase = defineHandler({
   trigger: Rebase,
   handler: async (requested, { execute, emit }) => {
     const rebased = await execute({ command: "sleep 600", result: { sha: z.string() } });
-    if (rebased.status === "succeeded")
+    if (rebased.status === "succeeded") {
       await emit(BranchRebased.create({ ...requested.payload, sha: rebased.sha }));
+    }
   },
 });
 

@@ -12,7 +12,9 @@ const absolute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeS
 
 export function timeAgo(at: Date, now: number): string {
   const seconds = (now - at.getTime()) / 1000;
-  if (seconds < 45) return "just now";
+  if (seconds < 45) {
+    return "just now";
+  }
   const [unit, size] = units.find(([, size, below]) => Math.round(seconds / size) < below)!;
   return relative.format(-Math.max(1, Math.round(seconds / size)), unit);
 }

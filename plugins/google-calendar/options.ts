@@ -33,9 +33,10 @@ export async function requireOAuthClient(
   getState: HandlerContext["getState"],
 ): Promise<OAuthClient> {
   const client = await oauthClient(options, getState);
-  if (!client)
+  if (!client) {
     throw new PluginNotConfigured(
       "Set the OAuth client in Settings > Plugins > google-calendar or set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET before connecting a Google calendar.",
     );
+  }
   return client;
 }

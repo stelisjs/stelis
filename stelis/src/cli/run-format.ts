@@ -5,8 +5,12 @@ export function recordSummary(record: Record<string, unknown>): string {
 }
 
 function summaryValue(value: unknown): string | undefined {
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (typeof value === "string") return summaryString(value);
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (typeof value === "string") {
+    return summaryString(value);
+  }
   return undefined;
 }
 

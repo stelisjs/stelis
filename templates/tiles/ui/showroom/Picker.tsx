@@ -10,7 +10,9 @@ import { colourOrder } from "./defaults.ts";
 
 function slotName(shape: Shape | undefined, index: number, count: number): string {
   if (shape?.motifs.length) {
-    if (index === 0) return "Podloga";
+    if (index === 0) {
+      return "Podloga";
+    }
     return count > 2 ? `Motiv ${index}` : "Motiv";
   }
   return count > 1 ? `Boja ${index + 1}` : "Boja";
@@ -107,16 +109,22 @@ export function Colours({
   const least = leastColours(tile);
 
   const pick = (code: string) => {
-    if (active === undefined) return;
+    if (active === undefined) {
+      return;
+    }
     const next = [...colours];
     const taken = next.indexOf(code);
-    if (taken >= 0) next[taken] = next[active]!;
+    if (taken >= 0) {
+      next[taken] = next[active]!;
+    }
     next[active] = code;
     onColours(next);
   };
   const add = () => {
     const code = colourOrder(tile).find((candidate) => !colours.includes(candidate));
-    if (!code) return;
+    if (!code) {
+      return;
+    }
     onColours([...colours, code]);
     setActive(colours.length);
   };

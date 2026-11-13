@@ -7,14 +7,15 @@ export const requests = (messages: readonly { content: string }[]): AgentRequest
 
 export const agent: FakeBot = async (session) => {
   for (const { chunkId, requestId, prompt } of requests(session.messages)) {
-    if (/refactor/i.test(prompt))
+    if (/refactor/i.test(prompt)) {
       await session.tool(ProposeRefactor, {
         chunkId,
         requestId,
         summary: "Inline the helper.",
         patch: "--- a/src/auth.ts\n+++ b/src/auth.ts\n",
       });
-    else
+    } else {
       await session.tool(RecordExplanation, { chunkId, requestId, body: `Explains ${chunkId}.` });
+    }
   }
 };

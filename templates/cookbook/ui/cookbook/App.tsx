@@ -47,8 +47,9 @@ export function App() {
         event.altKey ||
         (event.target instanceof Element &&
           event.target.closest("input, textarea, select, button, a, [contenteditable]"))
-      )
+      ) {
         return;
+      }
       if (["ArrowRight", "PageDown", " "].includes(event.key)) {
         event.preventDefault();
         go(current + 1);

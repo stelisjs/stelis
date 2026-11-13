@@ -68,16 +68,26 @@ export function eventsQueryString(query: EventsQuery): string {
   }
 
   const params = new URLSearchParams();
-  for (const type of query.types) params.append("types", type);
-  if (query.from !== undefined) params.set("from", String(query.from));
-  if (query.last !== undefined) params.set("limit", String(query.last));
-  for (const [field, value] of query.fields) params.set(field, value);
+  for (const type of query.types) {
+    params.append("types", type);
+  }
+  if (query.from !== undefined) {
+    params.set("from", String(query.from));
+  }
+  if (query.last !== undefined) {
+    params.set("limit", String(query.last));
+  }
+  for (const [field, value] of query.fields) {
+    params.set(field, value);
+  }
   const encoded = params.toString();
   return encoded === "" ? "" : `?${encoded}`;
 }
 
 function parseCount(value: string | undefined, flag: string, minimum: number): number | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < minimum) {
     throw new CliError(`${flag} takes an integer of at least ${minimum}, got "${value}".`);
@@ -99,7 +109,9 @@ function print(selected: readonly WireEnvelope[]): void {
       payloadSummary(event.payload),
     ]),
   ]);
-  for (const row of rows) console.log(row);
+  for (const row of rows) {
+    console.log(row);
+  }
 }
 
 function payloadSummary(payload: unknown): string {

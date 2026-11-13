@@ -20,7 +20,9 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
     );
   }
   for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
-    if (key in config) throw new TypeError(`Plugin "${config.name}" declares "${key}": ${message}`);
+    if (key in config) {
+      throw new TypeError(`Plugin "${config.name}" declares "${key}": ${message}`);
+    }
   }
   if (config.userSettings !== undefined) {
     if (!isEventDef(config.userSettings) || !(config.userSettings.schema instanceof z.ZodObject)) {
@@ -78,7 +80,9 @@ export function mergePlugins(
   const visiting = new Set<StelisPlugin>();
 
   function visit(input: StelisPlugin): void {
-    if (visiting.has(input)) throw new TypeError("Circular plugin dependency.");
+    if (visiting.has(input)) {
+      throw new TypeError("Circular plugin dependency.");
+    }
     visiting.add(input);
     const plugin = definePlugin(parse(input));
     if (names.has(plugin.name)) {
@@ -87,7 +91,9 @@ export function mergePlugins(
       );
     }
     names.add(plugin.name);
-    for (const child of plugin.plugins) visit(child);
+    for (const child of plugin.plugins) {
+      visit(child);
+    }
     for (const section of ["events", "commands", "processManagers"] as const) {
       for (const [key, value] of Object.entries(plugin[section])) {
         const targetKey = `${plugin.name}.${key}`;
@@ -118,7 +124,9 @@ export function mergePlugins(
     visiting.delete(input);
   }
 
-  for (const plugin of host.plugins) visit(plugin);
+  for (const plugin of host.plugins) {
+    visit(plugin);
+  }
   return merged;
 }
 

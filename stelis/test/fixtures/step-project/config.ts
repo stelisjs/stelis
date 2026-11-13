@@ -19,7 +19,9 @@ const assignIssue = defineHandler({
       },
       result: { plan: z.string() },
     });
-    if (planned.status === "failed") return;
+    if (planned.status === "failed") {
+      return;
+    }
     await execute({ command: `echo "consumed: ${planned.plan}"` });
     await emit(PlanShipped.create({ plan: planned.plan }));
   },

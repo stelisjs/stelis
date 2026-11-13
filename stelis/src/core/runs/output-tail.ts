@@ -24,9 +24,13 @@ export class OutputTail {
 
   text(): string {
     const bytes = encoder.encode(plainText(this.#chunks.join("")));
-    if (bytes.byteLength <= this.#limit) return decoder.decode(bytes);
+    if (bytes.byteLength <= this.#limit) {
+      return decoder.decode(bytes);
+    }
     let start = bytes.byteLength - this.#limit;
-    while (start < bytes.byteLength && (bytes[start]! & 0xc0) === 0x80) start += 1;
+    while (start < bytes.byteLength && (bytes[start]! & 0xc0) === 0x80) {
+      start += 1;
+    }
     return decoder.decode(bytes.subarray(start));
   }
 }

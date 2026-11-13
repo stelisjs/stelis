@@ -14,16 +14,19 @@ export function sendChatMessageHandler(
     handler: async (command) => {
       const { bot, content, attachments, chatId } = command.payload;
       const service = chats();
-      if (chatId !== undefined && service.get(chatId).bot !== bot)
+      if (chatId !== undefined && service.get(chatId).bot !== bot) {
         throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
+      }
       let files;
       if (attachments !== undefined) {
         const parsed = attachmentsSchema.safeParse(attachments);
-        if (parsed.success) files = parsed.data;
-        else
+        if (parsed.success) {
+          files = parsed.data;
+        } else {
           warn(
             `${SendChatMessage.name} ${command.id} has invalid attachments; delivering text only.`,
           );
+        }
       }
       if (chatId !== undefined) {
         const result = await service.receive(chatId, content, command.id, files);

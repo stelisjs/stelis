@@ -18,7 +18,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 }
 
 function explained(err: unknown): unknown {
-  if (err instanceof ConfigError) return new CliError(err.message);
+  if (err instanceof ConfigError) {
+    return new CliError(err.message);
+  }
   if (err instanceof PostgresUnreachable) {
     return new CliError(
       `Cannot connect to Postgres at ${redactUrl(err.url)}.\n` +
@@ -38,7 +40,9 @@ function explained(err: unknown): unknown {
 function redactUrl(db: string): string {
   try {
     const url = new URL(db);
-    if (url.password) url.password = "***";
+    if (url.password) {
+      url.password = "***";
+    }
     return url.toString();
   } catch {
     return db;
@@ -57,6 +61,8 @@ function printSummary({ port, uis, config }: RunningStelis): void {
     ["bot templates", config.dynamicBotTemplates.map((template) => template.name)],
   ];
   for (const [label, values] of sections) {
-    if (values.length > 0) console.log(`${label.padEnd(16)} ${values.join(", ")}`);
+    if (values.length > 0) {
+      console.log(`${label.padEnd(16)} ${values.join(", ")}`);
+    }
   }
 }

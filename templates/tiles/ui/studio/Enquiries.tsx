@@ -99,7 +99,9 @@ function EnquiryDetail({ enquiry }: { enquiry: Upit }) {
   const tile = catalogue.plocice[enquiry.plocicaId];
   const vrsta = tile && catalogue.vrste[tile.vrstaId];
   const quote = enquiry.ponudaId ? sales.ponude[enquiry.ponudaId] : undefined;
-  if (!customer || !tile || !vrsta) return null;
+  if (!customer || !tile || !vrsta) {
+    return null;
+  }
 
   const pieces = piecesFor(enquiry.povrsinaM2, vrsta);
   const days = leadTimeDays(production, pieces);
@@ -214,8 +216,11 @@ function QuoteForm({
               rokIzradeDana: Number(form.get("leadTimeDays")),
               poruka: form.get("message") as string,
             };
-            if (quote) IzmijeniPonudu({ ponudaId: quote.ponudaId, ...next });
-            else if (enquiryId) SastaviPonudu({ upitId: enquiryId, ...next });
+            if (quote) {
+              IzmijeniPonudu({ ponudaId: quote.ponudaId, ...next });
+            } else if (enquiryId) {
+              SastaviPonudu({ upitId: enquiryId, ...next });
+            }
           }}
         >
           <FieldGroup>

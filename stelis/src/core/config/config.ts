@@ -261,7 +261,9 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     inSection("processManagers", configPath, () => validateProcessManager(def, name));
   }
   inSection("handlers", configPath, () => {
-    for (const def of resolved.handlers) validateHandler(def);
+    for (const def of resolved.handlers) {
+      validateHandler(def);
+    }
   });
 
   try {
@@ -360,7 +362,9 @@ export function assertOneHandlerPerCommand(
 ): void {
   const handled = new Set<string>();
   for (const def of declared.handlers) {
-    if (isQueryHandler(def)) continue;
+    if (isQueryHandler(def)) {
+      continue;
+    }
     const name = def.trigger.name;
     if (!commands.has(name)) {
       throw new Error(
@@ -413,7 +417,9 @@ function assertOneHandlerPerQuery(
         `handler for "${name}" answers query "${name}", which is not in \`commands\`.`,
       );
     }
-    if (handled.has(name)) throw new Error(`Query "${name}" has two handlers.`);
+    if (handled.has(name)) {
+      throw new Error(`Query "${name}" has two handlers.`);
+    }
     handled.add(name);
   }
   for (const name of queries.keys()) {
@@ -447,8 +453,9 @@ function validateTriggerTemplates(
         ? events.has(type) || systemEvents.has(type)
         : commands.has(type) || systemCommands.has(type),
     );
-    if (issue)
+    if (issue) {
       throw new ConfigError(`Trigger template "${name}" in config at "${configPath}" ${issue}.`);
+    }
   }
 }
 

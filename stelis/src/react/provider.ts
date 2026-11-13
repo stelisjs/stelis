@@ -28,7 +28,9 @@ export function StelisProvider(props: StelisProviderProps) {
   const { url = defaultUrl(), app } = props;
   const key = JSON.stringify([url, app]);
   const [connection, setConnection] = useState(() => ({ key, client: connect(url, app) }));
-  if (connection.key !== key) setConnection({ key, client: connect(url, app) });
+  if (connection.key !== key) {
+    setConnection({ key, client: connect(url, app) });
+  }
   const { client } = connection;
   useEffect(() => () => client.close(), [client]);
   return createElement(StelisContext.Provider, { value: client }, props.children);

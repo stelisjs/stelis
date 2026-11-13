@@ -24,7 +24,9 @@ export async function resolveBaseUrl(
   flag: string | undefined,
   cwd = process.cwd(),
 ): Promise<string> {
-  if (flag !== undefined) return trimTrailingSlash(flag);
+  if (flag !== undefined) {
+    return trimTrailingSlash(flag);
+  }
   return await resolveStelisUrl(cwd);
 }
 
@@ -70,14 +72,18 @@ export async function request<T>(
     });
   } catch (err) {
     const callerAborted = (err as Error | undefined)?.name === "AbortError";
-    if (callerAborted) throw err;
+    if (callerAborted) {
+      throw err;
+    }
     throw new CliError(
       `Cannot reach the Stelis server at ${baseUrl}. Is \`stelis start\` running? ` +
         `Point elsewhere with --server or STELIS_URL.`,
     );
   }
 
-  if (response.status === 204) return undefined;
+  if (response.status === 204) {
+    return undefined;
+  }
 
   const parsed = (await response.json().catch(() => undefined)) as T | ErrorBody | undefined;
   if (!response.ok) {
@@ -102,7 +108,9 @@ export function exitWithError(err: unknown): never {
 }
 
 export function issueLines(details: unknown, rootLabel: string): string[] {
-  if (!Array.isArray(details)) return [];
+  if (!Array.isArray(details)) {
+    return [];
+  }
   return details.map((issue) => {
     const { path, message } = issue as { path?: unknown[]; message?: string };
     const field = Array.isArray(path) && path.length > 0 ? path.join(".") : rootLabel;

@@ -18,7 +18,9 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
     setWaiting(undefined);
   }
   useEffect(() => {
-    if (chatId === undefined || !running) return;
+    if (chatId === undefined || !running) {
+      return;
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
@@ -26,7 +28,9 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
         const response = await fetch(`${client.url}/api/chats/${encodeURIComponent(chatId)}`, {
           signal: controller.signal,
         });
-        if (!response.ok) throw new Error(`Could not read chat status: ${response.status}`);
+        if (!response.ok) {
+          throw new Error(`Could not read chat status: ${response.status}`);
+        }
         const snapshot = (await response.json()) as {
           waitingForMessage?: boolean;
           running?: string;
@@ -45,7 +49,9 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       } catch {
         return;
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(() => void load(), 1_000);
+        if (!controller.signal.aborted) {
+          timer = setTimeout(() => void load(), 1_000);
+        }
       }
     };
     void load();

@@ -26,8 +26,9 @@ function AskForm({ reviewId }: { reviewId: string }) {
         rows={3}
         placeholder="Optional: the use case to step through, such as: a user signs in with an expired token"
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.currentTarget.form?.requestSubmit();
+          }
         }}
       />
       <button type="submit" className="primary" disabled={asking}>
@@ -105,9 +106,14 @@ export function DebuggerDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    else if (!open && element.open) element.close();
+    if (!element) {
+      return;
+    }
+    if (open && !element.open) {
+      element.showModal();
+    } else if (!open && element.open) {
+      element.close();
+    }
   }, [open]);
   return (
     <dialog

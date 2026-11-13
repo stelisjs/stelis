@@ -69,7 +69,9 @@ export function sessionPrompt(
   issueNum: number,
   { prompt, failure }: { prompt?: string; failure?: Failure },
 ): string | undefined {
-  if (prompt !== undefined || !failure) return prompt;
+  if (prompt !== undefined || !failure) {
+    return prompt;
+  }
   return readPrompt("failurePrompt", failed(issueNum, failure.step, failure.output));
 }
 
@@ -99,14 +101,22 @@ export function slugOf(issueNum: number, title: string): string {
 }
 
 export function worktreeOf(issue: Issue): string {
-  if (!issue.worktree) throw new Error("The issue has no worktree yet.");
-  if (!existsSync(issue.worktree)) throw new Error(`The worktree ${issue.worktree} is gone.`);
+  if (!issue.worktree) {
+    throw new Error("The issue has no worktree yet.");
+  }
+  if (!existsSync(issue.worktree)) {
+    throw new Error(`The worktree ${issue.worktree} is gone.`);
+  }
   return issue.worktree;
 }
 
 export function checkIfIssueIsReady(issue: Issue): void {
-  if (issue.status === "new") throw new Error("The issue is not started yet.");
-  if (issue.status === "merged") throw new Error("The issue is merged.");
+  if (issue.status === "new") {
+    throw new Error("The issue is not started yet.");
+  }
+  if (issue.status === "merged") {
+    throw new Error("The issue is merged.");
+  }
 }
 
 export function checkIfWorktreeIsReady(issue: Issue): void {
@@ -141,7 +151,9 @@ async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promi
   const { issueNum, worktree } = issue;
   if (worktree && existsSync(worktree)) {
     const base = await mergeBase(worktree, workshop.mainBranch);
-    if (base !== issue.base) await ctx.emit(IssueRebased.create({ issueNum, base }));
+    if (base !== issue.base) {
+      await ctx.emit(IssueRebased.create({ issueNum, base }));
+    }
   }
   return { outcome: "done", message };
 }
@@ -165,19 +177,29 @@ export async function runAgent(
       ),
     endOn: EndTurn,
   });
-  if (run.status === "succeeded")
+  if (run.status === "succeeded") {
     return ended(ctx, issue, run.entry?.payload.last_assistant_message);
-  if (run.exitCode === undefined) return { outcome: "stopped" };
+  }
+  if (run.exitCode === undefined) {
+    return { outcome: "stopped" };
+  }
   return run.exitCode === 0 ? ended(ctx, issue) : { outcome: "failed" };
 }
 
 export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep | undefined {
-  if (stepId === undefined) return undefined;
+  if (stepId === undefined) {
+    return undefined;
+  }
   const session = issue.steps.find((step) => step.stepId === stepId);
-  if (!session || session.kind !== "agent") throw new Error("There is no such session.");
-  if (!session.sessionId) throw new Error(`${sessionName(issue, session)} has not started Claude.`);
-  if (openClaude(session))
+  if (!session || session.kind !== "agent") {
+    throw new Error("There is no such session.");
+  }
+  if (!session.sessionId) {
+    throw new Error(`${sessionName(issue, session)} has not started Claude.`);
+  }
+  if (openClaude(session)) {
     throw new Error(`Claude is still working in ${sessionName(issue, session)}.`);
+  }
   return session;
 }
 
@@ -205,7 +227,9 @@ export async function takeTurn(
         })
       : StartSession.create({ issueNum, prompt, forStep }),
   );
-  if (outcome.status !== "done") throw new Error(outcome.reason ?? "The session did not start.");
+  if (outcome.status !== "done") {
+    throw new Error(outcome.reason ?? "The session did not start.");
+  }
   const result = StepResult.safeParse(outcome.result);
   return result.success ? result.data : undefined;
 }

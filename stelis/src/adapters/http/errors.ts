@@ -73,7 +73,9 @@ const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
 };
 
 export function asHttpError(err: unknown): HttpError {
-  if (err instanceof HttpError) return err;
+  if (err instanceof HttpError) {
+    return err;
+  }
   if (err instanceof DynamicBotError) {
     return new HttpError(DYNAMIC_BOT_STATUS[err.code], err.code, err.message, err.details);
   }
@@ -104,7 +106,9 @@ export function asHttpError(err: unknown): HttpError {
 
 export function sendError(res: Response, err: HttpError): void {
   if (res.headersSent) {
-    if (!res.writableEnded) res.end();
+    if (!res.writableEnded) {
+      res.end();
+    }
     return;
   }
   res.status(err.status).json({

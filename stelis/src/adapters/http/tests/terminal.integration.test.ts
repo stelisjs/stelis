@@ -35,7 +35,9 @@ class StubSessions implements SessionTerminals {
     this.resizes.push({ cols, rows });
   }
   emit(chunk: string) {
-    for (const listener of this.listeners) listener(chunk);
+    for (const listener of this.listeners) {
+      listener(chunk);
+    }
   }
   snapshot() {
     return [{ runId: "run-1", runType: "implement", status: this.status }];
@@ -46,7 +48,9 @@ class StubSessions implements SessionTerminals {
   }
   change(status: "running" | "exited") {
     this.status = status;
-    for (const listener of this.changeListeners) listener();
+    for (const listener of this.changeListeners) {
+      listener();
+    }
   }
 }
 
@@ -90,7 +94,9 @@ function record(socket: WebSocket): () => string {
 const until = async (done: () => boolean): Promise<void> => {
   const deadline = Date.now() + 5_000;
   while (!done()) {
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 };
@@ -105,7 +111,9 @@ describe("GET /api/terminals/stream", () => {
       while ((end = buffered.indexOf("\n\n")) !== -1) {
         const frame = buffered.slice(0, end);
         buffered = buffered.slice(end + 2);
-        if (frame.startsWith("data: ")) yield JSON.parse(frame.slice("data: ".length));
+        if (frame.startsWith("data: ")) {
+          yield JSON.parse(frame.slice("data: ".length));
+        }
       }
     }
   }
@@ -148,7 +156,9 @@ class StubReopens implements SessionReopens {
   refusal: ReopenRefusal | undefined;
 
   reopen(runId: string) {
-    if (this.refusal !== undefined) return this.refusal;
+    if (this.refusal !== undefined) {
+      return this.refusal;
+    }
     this.reopened.push(runId);
     return undefined;
   }

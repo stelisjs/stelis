@@ -5,7 +5,9 @@ import { findChunk, reviewProjection } from "../events/projection.ts";
 
 async function located(getState: HandlerContext["getState"], chunkId: string) {
   const found = findChunk(await getState(reviewProjection), chunkId);
-  if (!found) throw new Error(`There is no chunk ${chunkId}. Use the chunkId from the request.`);
+  if (!found) {
+    throw new Error(`There is no chunk ${chunkId}. Use the chunkId from the request.`);
+  }
   return found;
 }
 
@@ -15,8 +17,9 @@ async function askedRequest(
   requestId: string,
 ) {
   const { review, chunk } = await located(getState, chunkId);
-  if (!chunk.requests.some((request) => request.requestId === requestId))
+  if (!chunk.requests.some((request) => request.requestId === requestId)) {
     throw new Error(`Chunk ${chunkId} has no request ${requestId}.`);
+  }
   return { reviewId: review.reviewId, chunkId, requestId };
 }
 

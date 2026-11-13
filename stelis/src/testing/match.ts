@@ -30,7 +30,9 @@ export class MatchError extends Error {
  * with an `asymmetricMatch` method, such as `expect.any(String)`, decides for itself.
  */
 export function matches(actual: unknown, expected: unknown): boolean {
-  if (isAsymmetric(expected)) return expected.asymmetricMatch(actual);
+  if (isAsymmetric(expected)) {
+    return expected.asymmetricMatch(actual);
+  }
   if (Array.isArray(expected)) {
     return (
       Array.isArray(actual) &&
@@ -38,10 +40,13 @@ export function matches(actual: unknown, expected: unknown): boolean {
       expected.every((item, index) => matches(actual[index], item))
     );
   }
-  if (expected instanceof Date)
+  if (expected instanceof Date) {
     return actual instanceof Date && actual.getTime() === expected.getTime();
+  }
   if (isPlainObject(expected)) {
-    if (!isPlainObject(actual)) return false;
+    if (!isPlainObject(actual)) {
+      return false;
+    }
     return Object.entries(expected).every(([key, value]) => matches(actual[key], value));
   }
   return Object.is(actual, expected);
@@ -49,7 +54,9 @@ export function matches(actual: unknown, expected: unknown): boolean {
 
 /** Throws a {@link MatchError} showing only the parts of `actual` that `expected` names. */
 export function assertMatches(what: string, actual: unknown, expected: unknown): void {
-  if (!matches(actual, expected)) throw new MatchError(what, prune(actual, expected), expected);
+  if (!matches(actual, expected)) {
+    throw new MatchError(what, prune(actual, expected), expected);
+  }
 }
 
 function prune(actual: unknown, expected: unknown): unknown {
@@ -75,7 +82,9 @@ function isAsymmetric(value: unknown): value is { asymmetricMatch(actual: unknow
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
   const proto: unknown = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }

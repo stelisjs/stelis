@@ -207,8 +207,9 @@ describe("the studio", () => {
     const cancel = page().getByRole("button", { name: /^Otkaži godišnji: Mihael, / });
     await cancel.waitFor();
     const heading = page().getByRole("heading", { level: 2 });
-    while (!/listopad/i.test((await heading.textContent()) ?? ""))
+    while (!/listopad/i.test((await heading.textContent()) ?? "")) {
       await page().getByRole("button", { name: "Prethodni mjesec" }).click();
+    }
     await page().getByText("Mihael · godišnji").waitFor();
 
     await dispatch(Navigate, { location: { view: "plan" } });
@@ -286,7 +287,9 @@ describe("the studio", () => {
     const local = fetch;
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
-      if (!url.hostname.endsWith("googleapis.com")) return local(input, init);
+      if (!url.hostname.endsWith("googleapis.com")) {
+        return local(input, init);
+      }
       return Response.json(
         url.pathname === "/token"
           ? { access_token: "token" }

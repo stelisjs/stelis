@@ -218,7 +218,9 @@ describe("Discord plugin", () => {
     events: Envelope[],
     pending: Parameters<ReturnType<typeof testLog>>[0][],
   ) {
-    for (const entry of pending) events.push(log(entry));
+    for (const entry of pending) {
+      events.push(log(entry));
+    }
     const started = log(Started.create({}));
     events.push(started);
     return started;
@@ -464,7 +466,9 @@ describe("Discord plugin", () => {
     const requested = Promise.withResolvers<void>();
     const response = Promise.withResolvers<Response>();
     fetch.mockImplementation(async (_, options) => {
-      if (options?.method === "POST") return Response.json(message("100", true));
+      if (options?.method === "POST") {
+        return Response.json(message("100", true));
+      }
       requested.resolve();
       return response.promise;
     });

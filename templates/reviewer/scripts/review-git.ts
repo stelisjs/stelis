@@ -52,7 +52,9 @@ export async function git(
     const pending = run("git", ["-c", "core.quotePath=false", "-C", repo, ...args], {
       maxBuffer: 512 * 1024 * 1024,
     });
-    if (progress) pending.child.stderr?.pipe(progress, { end: false });
+    if (progress) {
+      pending.child.stderr?.pipe(progress, { end: false });
+    }
     const { stdout } = await pending;
     return stdout;
   } catch (error) {
@@ -62,8 +64,9 @@ export async function git(
       stderr?: string;
       message: string;
     };
-    if (typeof failed.code === "number" && okCodes.includes(failed.code))
+    if (typeof failed.code === "number" && okCodes.includes(failed.code)) {
       return failed.stdout ?? "";
+    }
     throw new Error(failed.stderr?.trim() || failed.message, { cause: error });
   }
 }
@@ -71,7 +74,9 @@ export async function git(
 async function gh(args: string[], progress?: NodeJS.WritableStream): Promise<string> {
   try {
     const pending = run("gh", args, { maxBuffer: 64 * 1024 * 1024 });
-    if (progress) pending.child.stderr?.pipe(progress, { end: false });
+    if (progress) {
+      pending.child.stderr?.pipe(progress, { end: false });
+    }
     const { stdout } = await pending;
     return stdout;
   } catch (error) {
@@ -80,10 +85,11 @@ async function gh(args: string[], progress?: NodeJS.WritableStream): Promise<str
       stderr?: string;
       message: string;
     };
-    if (failed.code === "ENOENT")
+    if (failed.code === "ENOENT") {
       throw new Error("Reviews of GitHub repositories need the GitHub CLI `gh` on the PATH.", {
         cause: error,
       });
+    }
     throw new Error(failed.stderr?.trim() || failed.message, { cause: error });
   }
 }
@@ -98,7 +104,9 @@ export async function collectDiff(
   options: DiffOptions,
 ): Promise<{ parts: PartSnapshot[]; pullRequest?: PullRequest }> {
   const { progress } = options;
-  if (!isAbsolute(options.dir)) throw new Error(`The review directory must be absolute.`);
+  if (!isAbsolute(options.dir)) {
+    throw new Error(`The review directory must be absolute.`);
+  }
   if (options.mode === "working") {
     await git(options.dir, ["rev-parse", "--git-dir"]);
     progress?.write(`Diffing the working tree of ${options.dir}\n`);
@@ -106,7 +114,9 @@ export async function collectDiff(
   }
   const clone = await cloneOf(options.repo, options.dir, progress);
   if (options.mode === "pr") {
-    if (!options.pr) throw new Error("A pull request review needs --pr.");
+    if (!options.pr) {
+      throw new Error("A pull request review needs --pr.");
+    }
     const { pullRequest, base, head } = await fetchPullRequest(
       options.repo,
       clone,
@@ -121,7 +131,9 @@ export async function collectDiff(
     };
   }
   if (options.mode === "commit") {
-    if (!options.commit) throw new Error("A commit review needs --commit.");
+    if (!options.commit) {
+      throw new Error("A commit review needs --commit.");
+    }
     const commit = await resolve(clone, options.commit, progress);
     await checkout(clone, options.dir, commit, progress);
     const parent = await parentOf(clone, commit);
@@ -129,7 +141,9 @@ export async function collectDiff(
     const diff = await diffPart(clone, [parent, commit], { deletions: parent, additions: commit });
     return { parts: await writeParts(options, [["diff", diff]]) };
   }
-  if (!options.base || !options.head) throw new Error("A range review needs --base and --head.");
+  if (!options.base || !options.head) {
+    throw new Error("A range review needs --base and --head.");
+  }
   const base = await resolve(clone, options.base, progress);
   const head = await resolve(clone, options.head, progress);
   await checkout(clone, options.dir, head, progress);
@@ -177,7 +191,9 @@ async function resolve(
 ): Promise<string> {
   for (const name of [`refs/remotes/origin/${ref}`, ref]) {
     const sha = await git(clone, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`], [0, 1]);
-    if (sha.trim()) return sha.trim();
+    if (sha.trim()) {
+      return sha.trim();
+    }
   }
   progress?.write(`Fetching ${ref}\n`);
   await git(clone, ["fetch", "--progress", "origin", ref], [0], progress);
@@ -191,9 +207,11 @@ async function checkout(
   progress?: NodeJS.WritableStream,
 ): Promise<void> {
   progress?.write(`Checking out ${short(commit)} in ${dir}\n`);
-  if (await exists(join(dir, ".git")))
+  if (await exists(join(dir, ".git"))) {
     await git(dir, ["checkout", "--progress", "--detach", commit], [0], progress);
-  else await git(clone, ["worktree", "add", "--detach", dir, commit], [0], progress);
+  } else {
+    await git(clone, ["worktree", "add", "--detach", dir, commit], [0], progress);
+  }
 }
 
 interface PullRequestView {
@@ -276,7 +294,9 @@ async function parentOf(repo: string, commit: string): Promise<string> {
 
 async function revision(repo: string, name: string): Promise<string> {
   const sha = await git(repo, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`], [0, 1]);
-  if (sha.trim()) return sha.trim();
+  if (sha.trim()) {
+    return sha.trim();
+  }
   return (await git(repo, ["hash-object", "-t", "tree", "/dev/null"])).trim();
 }
 
@@ -353,7 +373,9 @@ function numstat(output: string): Counts[] {
   const counts: Counts[] = [];
   for (let i = 0; i < fields.length - 1;) {
     const [added = "", deleted = "", path = ""] = fields[i++]!.split("\t");
-    if (path === "") i += 2;
+    if (path === "") {
+      i += 2;
+    }
     counts.push({
       additions: Number(added) || 0,
       deletions: Number(deleted) || 0,
@@ -439,16 +461,21 @@ async function main(): Promise<void> {
     },
   });
   const [subcommand] = positionals;
-  if (!values.repo) throw new Error("Usage: review-git.ts diff|refs --repo <owner/name or path> …");
+  if (!values.repo) {
+    throw new Error("Usage: review-git.ts diff|refs --repo <owner/name or path> …");
+  }
   if (subcommand === "refs") {
     console.log(JSON.stringify(await listRefs(values.repo)));
     return;
   }
-  if (subcommand !== "diff") throw new Error(`Unknown subcommand "${subcommand}".`);
-  if (!values.dir)
+  if (subcommand !== "diff") {
+    throw new Error(`Unknown subcommand "${subcommand}".`);
+  }
+  if (!values.dir) {
     throw new Error(
       "Usage: review-git.ts diff --repo <owner/name or path> --dir <absolute path> …",
     );
+  }
   try {
     const result = await collectDiff({
       repo: values.repo,
@@ -470,4 +497,6 @@ async function main(): Promise<void> {
   }
 }
 
-if (argv[1] === fileURLToPath(import.meta.url)) await main();
+if (argv[1] === fileURLToPath(import.meta.url)) {
+  await main();
+}

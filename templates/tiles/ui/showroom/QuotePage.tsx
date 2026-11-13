@@ -16,8 +16,9 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
   const enquiry = quote && sales.upiti[quote.upitId];
   const customer = enquiry && clients.klijenti[enquiry.klijentId];
   const tile = enquiry && catalogue.plocice[enquiry.plocicaId];
-  if (!quote || !enquiry || !customer || !tile || quote.status === "nacrt")
+  if (!quote || !enquiry || !customer || !tile || quote.status === "nacrt") {
     return <p className="empty">Ta ponuda još nije spremna.</p>;
+  }
 
   const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
   const expected =

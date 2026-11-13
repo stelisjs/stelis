@@ -34,13 +34,19 @@ export function Resizer({
         drag.current = { at: at(event), size };
       }}
       onPointerMove={(event) => {
-        if (drag.current) onResize(drag.current.size + at(event) - drag.current.at);
+        if (drag.current) {
+          onResize(drag.current.size + at(event) - drag.current.at);
+        }
       }}
       onPointerUp={() => (drag.current = undefined)}
       onPointerCancel={() => (drag.current = undefined)}
       onKeyDown={(event) => {
-        if (event.key === shrink) onResize(size - 16);
-        if (event.key === grow) onResize(size + 16);
+        if (event.key === shrink) {
+          onResize(size - 16);
+        }
+        if (event.key === grow) {
+          onResize(size + 16);
+        }
       }}
     />
   );

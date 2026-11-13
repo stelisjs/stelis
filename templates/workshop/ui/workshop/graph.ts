@@ -35,7 +35,9 @@ type CommitRow = Extract<Row, { kind: "commit" }>;
 
 function foldRun(run: readonly CommitRow[], expanded: ReadonlySet<string>): Row[] {
   const [first, second] = run;
-  if (!first || !second || run.length <= FOLD_OVER || expanded.has(second.key)) return [...run];
+  if (!first || !second || run.length <= FOLD_OVER || expanded.has(second.key)) {
+    return [...run];
+  }
   return [
     first,
     { kind: "commits", key: second.key, commits: run.slice(1).map((row) => row.commit) },
@@ -62,10 +64,16 @@ function fold(rows: readonly Row[], expanded: ReadonlySet<string>): Row[] {
 }
 
 export function foldKey(rows: readonly Row[], row: Row): string | undefined {
-  if (row.kind === "commits") return row.key;
-  if (!plain(row)) return undefined;
+  if (row.kind === "commits") {
+    return row.key;
+  }
+  if (!plain(row)) {
+    return undefined;
+  }
   let head = rows.indexOf(row);
-  while (head > 0 && plain(rows[head - 1])) head--;
+  while (head > 0 && plain(rows[head - 1])) {
+    head--;
+  }
   let size = 0;
   for (let at = head; plain(rows[at]); at++) {
     const entry = rows[at]!;
@@ -85,14 +93,24 @@ function timeline(issues: Readonly<Record<number, Issue>>, commits: readonly Com
   const list = Object.values(issues).sort(byCreation);
   const rows: Row[] = [];
   const open = (issue: Issue) => rows.push(issueRow(issue));
-  for (const issue of list.toReversed()) if (!anchor(issue)) open(issue);
+  for (const issue of list.toReversed()) {
+    if (!anchor(issue)) {
+      open(issue);
+    }
+  }
   for (const commit of commits) {
     const linked = list.filter((issue) => anchor(issue) === commit.sha);
     const landed = linked.find((issue) => issue.merge?.sha);
-    for (const issue of linked) if (issue !== landed) open(issue);
+    for (const issue of linked) {
+      if (issue !== landed) {
+        open(issue);
+      }
+    }
     rows.push({ kind: "commit", key: commit.sha, commit, issue: landed });
   }
-  for (const issue of unlisted(list, commits)) open(issue);
+  for (const issue of unlisted(list, commits)) {
+    open(issue);
+  }
   return rows;
 }
 
@@ -121,7 +139,9 @@ export const GROUPS: Record<Group, string> = {
 };
 
 function groupOf({ issue }: Row): Group {
-  if (!issue || issue.status === "merged") return "done";
+  if (!issue || issue.status === "merged") {
+    return "done";
+  }
   return issue.status === "new" ? "todo" : "progress";
 }
 

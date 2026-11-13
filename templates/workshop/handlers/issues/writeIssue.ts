@@ -8,7 +8,9 @@ export default defineHandler({
   handler: async ({ payload }, { getState, emit }) => {
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
-    if (issue.status !== "new") throw new Error("The issue is already being implemented.");
+    if (issue.status !== "new") {
+      throw new Error("The issue is already being implemented.");
+    }
     await emit(
       IssueWritten.create({
         issueNum: issue.issueNum,

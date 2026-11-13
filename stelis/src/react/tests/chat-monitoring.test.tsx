@@ -27,8 +27,9 @@ afterEach(async () => {
 
 function server() {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/reopen") && init?.method === "POST")
+    if (url.endsWith("/reopen") && init?.method === "POST") {
       return Response.json({}, { status: 201 });
+    }
     return Response.json({ plugins: [] });
   });
   vi.stubGlobal("fetch", fetch);
@@ -151,7 +152,9 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
   });
   const fetch = server();
   fetch.mockImplementation(async (url: string) => {
-    if (!url.includes("/api/logs/entries")) return Response.json({ plugins: [] });
+    if (!url.includes("/api/logs/entries")) {
+      return Response.json({ plugins: [] });
+    }
     const entries = url.endsWith("after=9")
       ? [chunk(10, "step-1", "\x1b[32mdone\x1b[0m", 4600)]
       : url.includes("after=")

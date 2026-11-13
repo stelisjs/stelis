@@ -48,7 +48,9 @@ export function useVisualiser(enquiryId: string): Visualiser {
       setError("Pošaljite fotografiju u formatu JPG, PNG ili WebP.");
       return;
     }
-    if (photo.file) URL.revokeObjectURL(photo.url);
+    if (photo.file) {
+      URL.revokeObjectURL(photo.url);
+    }
     setPhoto({ file, url: URL.createObjectURL(file), sent: false });
     setSelected(undefined);
     setError(undefined);
@@ -74,7 +76,9 @@ export function useVisualiser(enquiryId: string): Visualiser {
           photo: uploading ? await upload(client.url, await fileOf(photo)) : undefined,
         }),
       );
-      if (status !== "done") throw new Error(why ?? status);
+      if (status !== "done") {
+        throw new Error(why ?? status);
+      }
       setPhoto({ ...photo, sent: true });
     } catch (err) {
       setError(reason(err));

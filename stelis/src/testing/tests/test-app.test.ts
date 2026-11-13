@@ -27,13 +27,17 @@ const config = {
           command: `plan ${payload.topic}`,
           result: { plan: z.string() },
         });
-        if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
+        if (planned.status === "succeeded") {
+          await emit(Planned.create({ plan: planned.plan }));
+        }
       },
     }),
     defineHandler({
       trigger: Ask,
       handler: async ({ payload }, { sendCommand }) => {
-        if (!payload.question) throw new Error("Ask something.");
+        if (!payload.question) {
+          throw new Error("Ask something.");
+        }
         await sendCommand(SendChatMessage.create({ bot: "helper", content: payload.question }));
       },
     }),
@@ -64,7 +68,9 @@ const types = async () => (await app.events()).map((entry) => entry.type);
 test("a handler step succeeds with what `steps` returns, or fails with what it throws", async () => {
   app = await testApp(config, {
     steps: ({ command }) => {
-      if (command === "plan nothing") throw new Error("nothing to plan");
+      if (command === "plan nothing") {
+        throw new Error("nothing to plan");
+      }
       return { plan: command };
     },
   });
@@ -82,7 +88,11 @@ test("a handler completes another handler's step that is still running", async (
   app = await testApp(config, { steps: () => new Promise(() => {}) });
   const planning = app.send(Plan.create({ topic: "dinner" }));
   const runId = await vi.waitFor(async () => {
-    for (const entry of await app.events()) if (RunStarted.is(entry)) return entry.payload.runId;
+    for (const entry of await app.events()) {
+      if (RunStarted.is(entry)) {
+        return entry.payload.runId;
+      }
+    }
     throw new Error("No step has started.");
   });
 

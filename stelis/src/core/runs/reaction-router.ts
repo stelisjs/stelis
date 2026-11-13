@@ -188,12 +188,17 @@ export class ReactionRouter {
     this.#scheduler = new CronScheduler(this.#log, this.#processManagers, this.#warn);
     for (const def of this.#processManagers) {
       for (const trigger of processManagerTriggers(def)) {
-        if (trigger.kind === "cron") this.#scheduled.set(def.name, def);
-        else appendTo(this.#byTrigger, trigger.name, def);
+        if (trigger.kind === "cron") {
+          this.#scheduled.set(def.name, def);
+        } else {
+          appendTo(this.#byTrigger, trigger.name, def);
+        }
       }
     }
     for (const def of options.handlers ?? []) {
-      if (isQueryHandler(def)) continue;
+      if (isQueryHandler(def)) {
+        continue;
+      }
       if (this.#handlers.has(def.trigger.name)) {
         throw new Error(`Command "${def.trigger.name}" has two handlers.`);
       }
@@ -207,7 +212,9 @@ export class ReactionRouter {
    * log, so every process manager id in history is recorded `abandoned`.
    */
   async start(signal?: AbortSignal): Promise<void> {
-    if (this.#stopping) await this.#stopping;
+    if (this.#stopping) {
+      await this.#stopping;
+    }
     if (this.#controller) {
       throw new Error("ReactionRouter is already started.");
     }
@@ -215,8 +222,11 @@ export class ReactionRouter {
     this.#stopping = undefined;
     this.#controller = controller;
     if (signal) {
-      if (signal.aborted) controller.abort();
-      else signal.addEventListener("abort", () => controller.abort(), { once: true });
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
     }
 
     for await (const event of this.#log.read({ kinds: ["event", "command"] })) {
@@ -236,29 +246,41 @@ export class ReactionRouter {
       kinds: ["event", "command"],
     });
     for await (const event of events) {
-      if (signal.aborted) break;
+      if (signal.aborted) {
+        break;
+      }
       this.#route(event);
     }
   }
 
   stop(): Promise<void> {
-    if (this.#stopping) return this.#stopping;
+    if (this.#stopping) {
+      return this.#stopping;
+    }
     this.#controller?.abort();
     this.#controller = undefined;
     const queued = [...this.#queued.values()].flat();
     this.#queued.clear();
-    for (const waiting of queued) waiting.supersede(STOPPED);
-    for (const { controller } of this.#live) controller.abort();
+    for (const waiting of queued) {
+      waiting.supersede(STOPPED);
+    }
+    for (const { controller } of this.#live) {
+      controller.abort();
+    }
     for (const map of [this.#waiters, this.#outcomeWaiters]) {
       for (const waiters of map.values()) {
-        for (const waiter of waiters) waiter(undefined);
+        for (const waiter of waiters) {
+          waiter(undefined);
+        }
       }
       map.clear();
     }
     this.#stopping = (async () => {
       await this.#scheduler.drain();
       await this.#following;
-      while (this.#running.size > 0) await Promise.allSettled([...this.#running]);
+      while (this.#running.size > 0) {
+        await Promise.allSettled([...this.#running]);
+      }
     })();
     return this.#stopping;
   }
@@ -272,9 +294,13 @@ export class ReactionRouter {
     signal: AbortSignal,
   ): Promise<ProcessManagerOutcome | undefined> {
     const known = this.#instances.get(processManagerId);
-    if (known === undefined) throw new UnknownProcessManager(processManagerId);
+    if (known === undefined) {
+      throw new UnknownProcessManager(processManagerId);
+    }
     const now = outcomeOf(known);
-    if (now !== undefined) return now;
+    if (now !== undefined) {
+      return now;
+    }
     return awaitKeyed(this.#outcomeWaiters, processManagerId, signal);
   }
 
@@ -298,7 +324,9 @@ export class ReactionRouter {
   async awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
     const settled =
       this.#settled.get(command.id) ?? (await awaitKeyed(this.#waiters, command.id, signal));
-    if (settled === undefined) return { command, status: "pending", caused: [] };
+    if (settled === undefined) {
+      return { command, status: "pending", caused: [] };
+    }
     return {
       command,
       ...settled,
@@ -340,7 +368,9 @@ export class ReactionRouter {
   async #causedBy(command: Envelope): Promise<Envelope[]> {
     const caused: Envelope[] = [];
     for await (const event of this.#log.read({ fromPosition: command.position })) {
-      if (event.causationId === command.id && !isHandlerEnd(event)) caused.push(event);
+      if (event.causationId === command.id && !isHandlerEnd(event)) {
+        caused.push(event);
+      }
     }
     return caused;
   }
@@ -351,13 +381,17 @@ export class ReactionRouter {
       const [oldest] = this.#settled.keys();
       this.#settled.delete(oldest!);
     }
-    for (const waiter of this.#waiters.get(command.id) ?? []) waiter(settled);
+    for (const waiter of this.#waiters.get(command.id) ?? []) {
+      waiter(settled);
+    }
   }
 
   #abandon(event: Envelope): void {
     this.#position = Math.max(this.#position, event.position);
     const { processManagerId } = event;
-    if (processManagerId === undefined) return;
+    if (processManagerId === undefined) {
+      return;
+    }
 
     let known = this.#instances.get(processManagerId);
     if (known === undefined) {
@@ -383,16 +417,24 @@ export class ReactionRouter {
   }
 
   #route(event: Envelope): void {
-    if (!this.#controller || this.#controller.signal.aborted) return;
-    if (event.position <= this.#position) return;
+    if (!this.#controller || this.#controller.signal.aborted) {
+      return;
+    }
+    if (event.position <= this.#position) {
+      return;
+    }
     this.#position = event.position;
 
     try {
       const handler = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
-      if (handler !== undefined) this.#handle(handler, event);
+      if (handler !== undefined) {
+        this.#handle(handler, event);
+      }
       const triggered = event.kind === "event" ? (this.#byTrigger.get(event.type) ?? []) : [];
       for (const def of triggered) {
-        if (this.#accepts(def, event)) this.#trigger(def, event);
+        if (this.#accepts(def, event)) {
+          this.#trigger(def, event);
+        }
       }
       if (CronTriggered.is(event)) {
         const def = this.#scheduled.get(event.payload.processManager);
@@ -414,7 +456,9 @@ export class ReactionRouter {
   }
 
   #accepts(def: RegisteredProcessManager, event: Envelope): boolean {
-    if (def.where === undefined) return true;
+    if (def.where === undefined) {
+      return true;
+    }
     try {
       return def.where(event);
     } catch (err) {
@@ -428,17 +472,23 @@ export class ReactionRouter {
   #watch(event: Envelope): void {
     if (RunStarted.is(event)) {
       const watcher = this.#watchers.get(event.payload.runId);
-      if (watcher?.matched !== undefined) this.#settleStep(event.payload.runId, watcher);
+      if (watcher?.matched !== undefined) {
+        this.#settleStep(event.payload.runId, watcher);
+      }
     }
     for (const [runId, watcher] of this.#watchers) {
-      if (watcher.matched !== undefined) continue;
+      if (watcher.matched !== undefined) {
+        continue;
+      }
       let accepted = false;
       try {
         accepted = watcher.endOn(event, { runId });
       } catch (err) {
         this.#warn(`Step ${runId} could not judge "${event.type}" as its end: ${reason(err)}`);
       }
-      if (!accepted) continue;
+      if (!accepted) {
+        continue;
+      }
       watcher.matched = event;
       this.#settleStep(runId, watcher);
     }
@@ -446,22 +496,32 @@ export class ReactionRouter {
 
   #settleStep(runId: string, watcher: StepWatcher): void {
     const { matched } = watcher;
-    if (matched === undefined || watcher.settling) return;
+    if (matched === undefined || watcher.settling) {
+      return;
+    }
     watcher.settling = true;
     void this.#runs.succeed(runId, { event: matched.type, eventId: matched.id }).catch((err) => {
       watcher.settling = false;
-      if (err instanceof UnknownRun) return;
+      if (err instanceof UnknownRun) {
+        return;
+      }
       this.#warn(`Step ${runId} matched "${matched.type}" but was not completed: ${reason(err)}`);
     });
   }
 
   #admit(slot: string, concurrency: ResolvedConcurrency): "start" | "queue" | "ignore" {
-    if ((this.#liveBySlot.get(slot)?.size ?? 0) < concurrency.limit) return "start";
-    if (concurrency.onOverlap === "ignore") return "ignore";
+    if ((this.#liveBySlot.get(slot)?.size ?? 0) < concurrency.limit) {
+      return "start";
+    }
+    if (concurrency.onOverlap === "ignore") {
+      return "ignore";
+    }
     if (concurrency.onOverlap === "restart") {
       const queued = this.#queued.get(slot) ?? [];
       this.#queued.delete(slot);
-      for (const waiting of queued) waiting.supersede("Superseded by a newer trigger.");
+      for (const waiting of queued) {
+        waiting.supersede("Superseded by a newer trigger.");
+      }
       for (const live of this.#liveBySlot.get(slot) ?? []) {
         live.cancellationReason = "Restarted by a newer trigger.";
         live.controller.abort();
@@ -487,12 +547,20 @@ export class ReactionRouter {
     this.#live.delete(live);
     const running = this.#liveBySlot.get(slot);
     running?.delete(live);
-    if (running?.size === 0) this.#liveBySlot.delete(slot);
-    if (this.#controller === undefined) return;
-    if ((this.#liveBySlot.get(slot)?.size ?? 0) >= concurrency.limit) return;
+    if (running?.size === 0) {
+      this.#liveBySlot.delete(slot);
+    }
+    if (this.#controller === undefined) {
+      return;
+    }
+    if ((this.#liveBySlot.get(slot)?.size ?? 0) >= concurrency.limit) {
+      return;
+    }
     const queue = this.#queued.get(slot);
     const next = queue?.shift();
-    if (queue?.length === 0) this.#queued.delete(slot);
+    if (queue?.length === 0) {
+      this.#queued.delete(slot);
+    }
     next?.start();
   }
 
@@ -553,8 +621,12 @@ export class ReactionRouter {
     const cancelled = (why: string) =>
       this.#end(command, lineage, { status: "failed", reason: why, cancelled: true });
     const threw = async (err: unknown) => {
-      if (signal.aborted) return cancelled(live.cancellationReason ?? STOPPED);
-      if (err instanceof StepCancelled) return cancelled(err.data.reason);
+      if (signal.aborted) {
+        return cancelled(live.cancellationReason ?? STOPPED);
+      }
+      if (err instanceof StepCancelled) {
+        return cancelled(err.data.reason);
+      }
       const why = reason(err);
       this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
       await this.#end(command, lineage, {
@@ -569,15 +641,18 @@ export class ReactionRouter {
       call: (resolved) =>
         def.handler(resolved, this.#handlerContext(def, resolved, live, instance)),
       returned: async (value) => {
-        if (signal.aborted) return cancelled(live.cancellationReason ?? STOPPED);
+        if (signal.aborted) {
+          return cancelled(live.cancellationReason ?? STOPPED);
+        }
         const result = isJsonObject(value) ? value : undefined;
         const parsed = value === undefined ? undefined : def.trigger.result?.safeParse(result);
-        if (parsed !== undefined && !parsed.success)
+        if (parsed !== undefined && !parsed.success) {
           return threw(
             new Error(
               `Handler for "${def.trigger.name}" returned no valid result: ${z.prettifyError(parsed.error)}`,
             ),
           );
+        }
         await this.#end(command, lineage, { status: "done", ...(result ? { result } : {}) });
       },
       threw,
@@ -625,7 +700,9 @@ export class ReactionRouter {
       return;
     }
     const decision = this.#admit(slot, def.concurrency);
-    if (decision === "ignore") return;
+    if (decision === "ignore") {
+      return;
+    }
     const record = this.#newRecord(def, trigger);
     const start = () => this.#spawn(def, trigger, slot, record);
     if (decision === "start") {
@@ -675,14 +752,18 @@ export class ReactionRouter {
         return def.handler(resolved, ctx);
       },
       returned: async () => {
-        if (signal.aborted) return this.#stopped(record, lineage, live);
+        if (signal.aborted) {
+          return this.#stopped(record, lineage, live);
+        }
         record.status = "done";
         record.endedAtPosition = this.#position;
         await this.#recordEnd(ProcessManagerSucceeded.create(ids), lineage);
         this.#ended(record);
       },
       threw: async (err) => {
-        if (signal.aborted) return this.#stopped(record, lineage, live);
+        if (signal.aborted) {
+          return this.#stopped(record, lineage, live);
+        }
         const why = reason(err);
         record.status = "failed";
         record.endedAtPosition = this.#position;
@@ -770,8 +851,12 @@ export class ReactionRouter {
       live.controller.signal.throwIfAborted();
       const [envelope] = await this.#log.append(command, lineage);
       live.appended = true;
-      if (options?.await === false) return envelope!;
-      if (!this.handles(command.type)) return { command: envelope!, status: "pending", caused: [] };
+      if (options?.await === false) {
+        return envelope!;
+      }
+      if (!this.handles(command.type)) {
+        return { command: envelope!, status: "pending", caused: [] };
+      }
       const outcome = await this.awaitCommand(envelope!, live.controller.signal);
       const memo: SecretMemo = new Map();
       const caused = await Promise.all(
@@ -783,10 +868,14 @@ export class ReactionRouter {
 
   #logger(key: string, source: string): HandlerContext["log"] {
     const record = this.#recordOutput;
-    if (record === undefined) return () => {};
+    if (record === undefined) {
+      return () => {};
+    }
     let started = false;
     return (...values) => {
-      if (!started) record(key, note(source));
+      if (!started) {
+        record(key, note(source));
+      }
       started = true;
       record(key, `${values.map(logText).join(" ")}\n`);
     };
@@ -819,7 +908,9 @@ export class ReactionRouter {
     const name = def.trigger.name;
     const lineage = this.#lineage(handlerOrigin(name), command);
     const execute = (async (spec: ExecuteSpec<z.ZodRawShape | undefined>) => {
-      if (signal.aborted) throw new Error(`Command ${command.id} (${name}) is cancelled.`);
+      if (signal.aborted) {
+        throw new Error(`Command ${command.id} (${name}) is cancelled.`);
+      }
       if (spec.endOn !== undefined && spec.result !== undefined) {
         throw new TypeError(
           `Handler for "${name}" step cannot both report a result and end on an entry.`,
@@ -855,15 +946,20 @@ export class ReactionRouter {
           { signal, onStarted: (runId) => instance.runIds.push(runId) },
         );
         const { status, data } = execution.outcome;
-        if (endOn === undefined)
+        if (endOn === undefined) {
           return spec.result === undefined ? stepExit(execution) : { ...data, status };
-        if (status !== "succeeded") return { ...data, status };
+        }
+        if (status !== "succeeded") {
+          return { ...data, status };
+        }
         return {
           status,
           entry: watched === undefined ? undefined : this.#watchers.get(watched)?.matched,
         };
       } finally {
-        if (watched !== undefined) this.#watchers.delete(watched);
+        if (watched !== undefined) {
+          this.#watchers.delete(watched);
+        }
       }
     }) as Execute;
 
@@ -889,8 +985,12 @@ export class ReactionRouter {
 
   #ended(record: ProcessManagerInstance): void {
     const outcome = outcomeOf(record);
-    if (outcome === undefined) return;
-    for (const waiter of this.#outcomeWaiters.get(record.processManagerId) ?? []) waiter(outcome);
+    if (outcome === undefined) {
+      return;
+    }
+    for (const waiter of this.#outcomeWaiters.get(record.processManagerId) ?? []) {
+      waiter(outcome);
+    }
   }
 }
 
@@ -903,8 +1003,11 @@ function slotOf(base: string, concurrency: Concurrency, trigger: Envelope): stri
 
 function appendTo<T>(map: Map<string, T[]>, key: string, value: T): void {
   const list = map.get(key);
-  if (list === undefined) map.set(key, [value]);
-  else list.push(value);
+  if (list === undefined) {
+    map.set(key, [value]);
+  } else {
+    list.push(value);
+  }
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -945,7 +1048,9 @@ function awaitKeyed<T>(
     waiters.set(key, set);
     const waiter = (value: T | undefined) => {
       set.delete(waiter);
-      if (set.size === 0) waiters.delete(key);
+      if (set.size === 0) {
+        waiters.delete(key);
+      }
       signal.removeEventListener("abort", onAbort);
       resolve(value);
     };
@@ -956,8 +1061,12 @@ function awaitKeyed<T>(
 }
 
 function logText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value instanceof Error) return value.stack ?? value.message;
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value instanceof Error) {
+    return value.stack ?? value.message;
+  }
   try {
     return JSON.stringify(value, null, 2) ?? String(value);
   } catch {
@@ -969,7 +1078,9 @@ function completion(runs: ReactionRouterOptions["runs"]): HandlerContext["runs"]
   const report =
     (kind: "succeed" | "fail") =>
     async (runId: string, data: Record<string, unknown> = {}): Promise<void> => {
-      if (runs === undefined) throw new Error("This app cannot complete runs from a handler.");
+      if (runs === undefined) {
+        throw new Error("This app cannot complete runs from a handler.");
+      }
       await runs[kind](runId, data);
     };
   return { succeed: report("succeed"), fail: report("fail") };
@@ -977,6 +1088,8 @@ function completion(runs: ReactionRouterOptions["runs"]): HandlerContext["runs"]
 
 function stepExit({ runId, outcome, output = "" }: StepExecution): StepExit {
   const { exitCode } = outcome.data;
-  if (typeof exitCode === "number") return { runId, exitCode, output };
+  if (typeof exitCode === "number") {
+    return { runId, exitCode, output };
+  }
   return { runId, exitCode: outcome.status === "succeeded" ? 0 : 1, output };
 }

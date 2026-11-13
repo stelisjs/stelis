@@ -43,10 +43,16 @@ function Progress({ stage }: { stage: Faza }) {
 
 function enquiryStatus(sales: Prodaja, production: Proizvodnja, enquiry: Upit) {
   const quote = enquiry.ponudaId ? sales.ponude[enquiry.ponudaId] : undefined;
-  if (!quote || quote.status === "nacrt") return <span>Pripremamo vašu ponudu.</span>;
+  if (!quote || quote.status === "nacrt") {
+    return <span>Pripremamo vašu ponudu.</span>;
+  }
   const link = <a href={`/ponude/${quote.ponudaId}`}>Pogledajte ponudu</a>;
-  if (quote.status === "poslana") return <span>Ponuda je spremna. {link}</span>;
-  if (quote.status === "odbijena") return <span>Odbili ste ponudu. {link}</span>;
+  if (quote.status === "poslana") {
+    return <span>Ponuda je spremna. {link}</span>;
+  }
+  if (quote.status === "odbijena") {
+    return <span>Odbili ste ponudu. {link}</span>;
+  }
   const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
   return (
     <span>
@@ -72,7 +78,9 @@ export function CustomerPage({
   const sales = useStore((state) => state.sales);
   const production = useStore((state) => state.production);
   const customer = clients.klijenti[customerId];
-  if (!customer) return <p className="empty">Još vas nemamo u evidenciji.</p>;
+  if (!customer) {
+    return <p className="empty">Još vas nemamo u evidenciji.</p>;
+  }
 
   const samples = Object.values(clients.uzorci).filter((s) => s.klijentId === customerId);
   const enquiries = Object.values(sales.upiti).filter((e) => e.klijentId === customerId);

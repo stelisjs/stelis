@@ -47,12 +47,13 @@ export function createDisconnectHandler() {
     trigger: Disconnect,
     async handler(_command, { emit, getState, signal }) {
       const refresh = await getState(refreshToken);
-      if (refresh)
+      if (refresh) {
         await fetch(REVOKE, {
           method: "POST",
           signal,
           body: new URLSearchParams({ token: refresh }),
         });
+      }
       await emit(Disconnected.create({}));
     },
   });

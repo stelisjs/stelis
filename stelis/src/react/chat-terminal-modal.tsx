@@ -24,13 +24,17 @@ export function ChatTerminalModal({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          onClose();
+        }
       }}
     >
       <DialogContent
         className="stelis-chat-terminal-modal"
         finalFocus={() => {
-          if (!returnFocus?.isConnected) return;
+          if (!returnFocus?.isConnected) {
+            return;
+          }
           return returnFocus.matches(":disabled")
             ? returnFocus.closest(".stelis-chat-panel")?.querySelector<HTMLElement>("textarea")
             : returnFocus;

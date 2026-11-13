@@ -35,9 +35,12 @@ export const samplePath = (file: string) =>
 const uploads = projection([ChatMessageReceived], {
   initial: () => new Map<string, Attachment>(),
   reduce: (files, event) => {
-    if (!ChatMessageReceived.is(event)) return files;
-    for (const file of event.payload.attachments ?? [])
+    if (!ChatMessageReceived.is(event)) {
+      return files;
+    }
+    for (const file of event.payload.attachments ?? []) {
       files.set(`${event.payload.chatId}/${file.attachmentId}`, file);
+    }
     return files;
   },
 });
@@ -45,7 +48,9 @@ const uploads = projection([ChatMessageReceived], {
 const visualiserChats = projection([ChatOpened], {
   initial: () => new Set<string>(),
   reduce: (chats, event) => {
-    if (ChatOpened.is(event) && event.payload.bot === VISUALISER) chats.add(event.payload.chatId);
+    if (ChatOpened.is(event) && event.payload.bot === VISUALISER) {
+      chats.add(event.payload.chatId);
+    }
     return chats;
   },
 });
@@ -71,7 +76,9 @@ const attempts = projection(
         state.pending.get(visualisationId ?? "")?.runs.push(event.payload.runId);
       } else if (ChatToolStarted.is(event) && event.payload.tool === GenerateImage.name) {
         const attempt = state.pending.get(state.chats.get(event.payload.chatId) ?? "");
-        if (attempt) attempt.generating = true;
+        if (attempt) {
+          attempt.generating = true;
+        }
       }
       return state;
     },
@@ -93,14 +100,19 @@ export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
   handler: async ({ payload }, { getState, emit, sendCommand }) => {
     const { message, photo, ...asked } = payload;
-    if (!(await getState(visualiserChats)).has(asked.chatId))
+    if (!(await getState(visualiserChats)).has(asked.chatId)) {
       throw new Error("This chat is not with the visualiser.");
-    if (pendingIn(await getState(visualisations), asked.chatId))
+    }
+    if (pendingIn(await getState(visualisations), asked.chatId)) {
       throw new Error("The previous picture is still being made.");
+    }
     const tile = (await getState(catalogue)).plocice[asked.tileId];
-    if (!tile || tile.povucena) throw new Error("Plocica is not in the catalogue.");
-    if (photo && !photo.mediaType.startsWith("image/"))
+    if (!tile || tile.povucena) {
+      throw new Error("Plocica is not in the catalogue.");
+    }
+    if (photo && !photo.mediaType.startsWith("image/")) {
       throw new Error("Send a photo of the room, not another kind of file.");
+    }
     const visualisation = { visualisationId: randomUUID(), ...asked };
     await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
     const delivered = await sendCommand(
@@ -130,7 +142,9 @@ export const endVisualiserSession = defineHandler({
   trigger: EndVisualiserSession,
   handler: async ({ payload }, { getState, emit }) => {
     const visualisation = await abandonedBy(getState, payload.runId);
-    if (visualisation) await emit(failed(visualisation, VISUALISATION_FAILED));
+    if (visualisation) {
+      await emit(failed(visualisation, VISUALISATION_FAILED));
+    }
   },
 });
 
@@ -153,7 +167,9 @@ async function render(
   log: (text: string) => void,
 ): Promise<Picture> {
   const key = process.env["OPENROUTER_API_KEY"];
-  if (!key) throw new Error("OPENROUTER_API_KEY is not set on the server.");
+  if (!key) {
+    throw new Error("OPENROUTER_API_KEY is not set on the server.");
+  }
   const response = await fetch(IMAGES, {
     method: "POST",
     signal,
@@ -190,26 +206,39 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { getState, attachments, log, sendCommand, emit, signal },
 ) => {
   const upload = (await getState(uploads)).get(`${chatId}/${payload.photoId}`);
-  if (runId === undefined || !upload) throw new Error("That photo was not sent in this chat.");
-  if (!upload.mediaType.startsWith("image/"))
+  if (runId === undefined || !upload) {
+    throw new Error("That photo was not sent in this chat.");
+  }
+  if (!upload.mediaType.startsWith("image/")) {
     throw new Refusal("Send a photo of the room, not another kind of file.");
+  }
   const tile = (await getState(catalogue)).plocice[payload.tileId];
-  if (!tile || tile.povucena) throw new Refusal("Plocica is not in the catalogue.");
+  if (!tile || tile.povucena) {
+    throw new Refusal("Plocica is not in the catalogue.");
+  }
   const known = SAMPLES[tile.plocicaId];
-  if (!known) throw new Refusal(`${tile.naziv} cannot be shown in a room yet.`);
+  if (!known) {
+    throw new Refusal(`${tile.naziv} cannot be shown in a room yet.`);
+  }
   const samples = payload.samples.map((file) => {
     const sample = known.find(
       (candidate) => candidate.file === file || samplePath(candidate.file) === file,
     );
-    if (!sample) throw new Error(`${file} is not a sample of ${tile.naziv}.`);
+    if (!sample) {
+      throw new Error(`${file} is not a sample of ${tile.naziv}.`);
+    }
     return sample;
   });
   const colours = payload.colours.map((code) => {
     const colour = chartColour(code);
-    if (!colour) throw new Refusal(`Colour ${code} is not on the colour chart.`);
+    if (!colour) {
+      throw new Refusal(`Colour ${code} is not on the colour chart.`);
+    }
     return colour;
   });
-  if (!attachments) throw new Error("The server has nowhere to store the picture.");
+  if (!attachments) {
+    throw new Error("The server has nowhere to store the picture.");
+  }
 
   const prompt = [
     payload.prompt,
@@ -286,8 +315,10 @@ export const generateImage = defineHandler({
       const { runId, correlationId: chatId } = command;
       const reason = error instanceof Refusal ? error.message : VISUALISATION_FAILED;
       const visualisation = pendingIn(await context.getState(visualisations), chatId);
-      if (visualisation) await context.emit(failed(visualisation, reason));
-      if (runId !== undefined && !context.signal.aborted)
+      if (visualisation) {
+        await context.emit(failed(visualisation, reason));
+      }
+      if (runId !== undefined && !context.signal.aborted) {
         await context.sendCommand(
           SendBotReply.create({
             chatId,
@@ -296,6 +327,7 @@ export const generateImage = defineHandler({
           }),
           { await: false },
         );
+      }
       throw error;
     }
   },

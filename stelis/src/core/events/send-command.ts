@@ -42,10 +42,13 @@ export async function sendTool(
   signal: AbortSignal,
 ): Promise<BotToolResult> {
   const parsed = parseToolInput(tool, input);
-  if (!parsed.success) throw new ToolInputError(toolName(tool), parsed.issues);
+  if (!parsed.success) {
+    throw new ToolInputError(toolName(tool), parsed.issues);
+  }
   if (isQueryDef(tool)) {
-    if (queries === undefined)
+    if (queries === undefined) {
       throw new Error(`This server answers no queries, so not "${tool.name}".`);
+    }
     return {
       result: await queries.query<Record<string, unknown>>(
         { kind: "query", type: tool.name, payload: input },
@@ -53,8 +56,9 @@ export async function sendTool(
       ),
     };
   }
-  if (router === undefined)
+  if (router === undefined) {
     throw new Error(`This server has no command router, so not "${toolName(tool)}".`);
+  }
   const command: PendingCommand = { kind: "command", type: tool.name, payload: input };
   if (!awaitsTool(tool)) {
     const [envelope] = await log.append(command, metadata);

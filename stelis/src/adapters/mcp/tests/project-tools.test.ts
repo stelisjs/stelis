@@ -96,7 +96,9 @@ test("discovers and invokes project commands without a bot or routing arguments"
   const handler = defineHandler({
     trigger: Save,
     async handler({ payload }, { emit }) {
-      if (payload.label === "reject!") throw new Error("Rejected label");
+      if (payload.label === "reject!") {
+        throw new Error("Rejected label");
+      }
       await emit(Saved.create(payload));
       return { label: payload.label };
     },

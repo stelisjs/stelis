@@ -45,7 +45,9 @@ describe("RunService", () => {
 
   async function loggedEvents(): Promise<Envelope[]> {
     const out: Envelope[] = [];
-    for await (const e of log.read()) out.push(e);
+    for await (const e of log.read()) {
+      out.push(e);
+    }
     return out;
   }
 

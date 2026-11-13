@@ -26,14 +26,18 @@ export type ResolvedConcurrency = Required<Omit<Concurrency, "key">> & Pick<Conc
 
 function validateConcurrency(concurrency: Concurrency<never> | undefined, label: string): void {
   const { limit = 1, onOverlap = "queue", key } = concurrency ?? {};
-  if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1))
+  if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1)) {
     throw new TypeError(`${label} concurrency.limit must be a positive integer or Infinity.`);
-  if (!["queue", "restart", "ignore"].includes(onOverlap))
+  }
+  if (!["queue", "restart", "ignore"].includes(onOverlap)) {
     throw new TypeError(`${label} concurrency.onOverlap must be queue, restart, or ignore.`);
-  if (onOverlap === "restart" && limit !== 1)
+  }
+  if (onOverlap === "restart" && limit !== 1) {
     throw new TypeError(`${label} restart requires concurrency.limit: 1.`);
-  if (key !== undefined && typeof key !== "function")
+  }
+  if (key !== undefined && typeof key !== "function") {
     throw new TypeError(`${label} concurrency.key must be a function.`);
+  }
 }
 
 function resolveConcurrency(concurrency: Concurrency<never> | undefined): ResolvedConcurrency {
@@ -65,22 +69,28 @@ export function validateProcessManager(
 ): void {
   const label = name === undefined ? "Process manager" : `Process manager "${name}"`;
   const triggers = processManagerTriggers(def);
-  if (triggers.length === 0) throw new TypeError(`${label} needs at least one trigger.`);
+  if (triggers.length === 0) {
+    throw new TypeError(`${label} needs at least one trigger.`);
+  }
   const missing = triggers.findIndex((trigger) => typeof trigger?.kind !== "string");
-  if (missing !== -1)
+  if (missing !== -1) {
     throw new TypeError(`${label} trigger ${missing} is not an event or cron trigger.`);
+  }
   const entry = triggers.find((trigger) => trigger.kind !== "event" && trigger.kind !== "cron") as
     | { kind: string; name: string }
     | undefined;
-  if (entry !== undefined)
+  if (entry !== undefined) {
     throw new TypeError(
       `${label} triggers on ${entry.kind} "${entry.name}". A process manager reacts to events and crons; ` +
         `handle a ${entry.kind} with defineHandler.`,
     );
+  }
   const keys = triggers.map((trigger) =>
     trigger.kind === "cron" ? `cron:${trigger.expression}` : `event:${trigger.name}`,
   );
-  if (new Set(keys).size !== keys.length) throw new TypeError(`${label} has duplicate triggers.`);
+  if (new Set(keys).size !== keys.length) {
+    throw new TypeError(`${label} has duplicate triggers.`);
+  }
   validateConcurrency(def.concurrency, label);
 }
 
@@ -324,16 +334,19 @@ export function validateHandler(def: {
   concurrency?: Concurrency<never>;
 }): void {
   const { kind, name } = def.trigger ?? {};
-  if (kind === "event" || kind === "cron")
+  if (kind === "event" || kind === "cron") {
     throw new TypeError(
       `A handler triggers on ${kind === "cron" ? "a cron" : `event "${String(name)}"`}. ` +
         `A handler answers one command or query; react to events and crons with defineProcessManager.`,
     );
-  if (kind !== "command" && kind !== "query")
+  }
+  if (kind !== "command" && kind !== "query") {
     throw new TypeError("A handler's trigger must be a command or a query.");
+  }
   const label = `Handler for "${String(name)}"`;
-  if (kind === "query" && def.concurrency !== undefined)
+  if (kind === "query" && def.concurrency !== undefined) {
     throw new TypeError(`${label} answers a query, which takes no concurrency.`);
+  }
   validateConcurrency(def.concurrency, label);
 }
 
@@ -353,8 +366,9 @@ export function defineHandler(
   spec: HandlerSpec<CommandDef> | QueryHandlerSpec<QueryDef>,
 ): HandlerDef | QueryHandlerDef {
   validateHandler(spec);
-  if (spec.trigger.kind === "query")
+  if (spec.trigger.kind === "query") {
     return { trigger: spec.trigger, handler: spec.handler } as QueryHandlerDef;
+  }
   const command = spec as HandlerSpec<CommandDef>;
   return {
     trigger: command.trigger,

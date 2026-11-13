@@ -223,7 +223,9 @@ export function buildCommandRegistry(commands: CommandRecord): CommandRegistry {
   const registry: CommandRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(commands)) {
-    if (isUiCommandDef(def)) continue;
+    if (isUiCommandDef(def)) {
+      continue;
+    }
     if (!isCommandDef(def) && !isQueryDef(def)) {
       throw new Error(
         `Export "${key}" is not a command definition. Every value in the commands ` +
@@ -237,7 +239,9 @@ export function buildCommandRegistry(commands: CommandRecord): CommandRegistry {
       );
     }
     exportedAs.set(def.name, key);
-    if (isCommandDef(def)) registry.set(def.name, def);
+    if (isCommandDef(def)) {
+      registry.set(def.name, def);
+    }
   }
   return registry;
 }

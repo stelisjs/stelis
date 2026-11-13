@@ -43,7 +43,9 @@ export class CronScheduler {
   }
 
   start(signal: AbortSignal): void {
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      return;
+    }
     signal.addEventListener(
       "abort",
       () => {
@@ -70,10 +72,14 @@ export class CronScheduler {
   }
 
   #arm(entry: ScheduledProcessManager, signal: AbortSignal): void {
-    if (signal.aborted || entry.nextAt === undefined) return;
+    if (signal.aborted || entry.nextAt === undefined) {
+      return;
+    }
     entry.timer = setTimeout(
       () => {
-        if (signal.aborted || entry.nextAt === undefined) return;
+        if (signal.aborted || entry.nextAt === undefined) {
+          return;
+        }
         if (Date.now() < entry.nextAt) {
           this.#arm(entry, signal);
           return;
@@ -98,7 +104,9 @@ export class CronScheduler {
           )
           .finally(() => {
             this.#pending.delete(pending);
-            if (signal.aborted) return;
+            if (signal.aborted) {
+              return;
+            }
             entry.nextAt = entry.schedule.next(new Date()).getTime();
             this.#arm(entry, signal);
           });

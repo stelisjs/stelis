@@ -52,25 +52,41 @@ function collect() {
 
   const visit = (node) => {
     const fileName = node.getSourceFile().fileName;
-    if (!fileName.startsWith(src)) return;
-    if (!starts.has(fileName)) starts.set(fileName, new Set());
+    if (!fileName.startsWith(src)) {
+      return;
+    }
+    if (!starts.has(fileName)) {
+      starts.set(fileName, new Set());
+    }
     starts.get(fileName).add(node.getStart());
     ts.forEachChild(node, (child) => {
-      if (ts.isBlock(child) || isPrivate(child)) return;
-      if (ts.isArrowFunction(node) && child === node.body) return;
+      if (ts.isBlock(child) || isPrivate(child)) {
+        return;
+      }
+      if (ts.isArrowFunction(node) && child === node.body) {
+        return;
+      }
       visit(child);
     });
   };
 
   const exportsOf = (moduleSymbol) => {
-    if (seen.has(moduleSymbol)) return;
+    if (seen.has(moduleSymbol)) {
+      return;
+    }
     seen.add(moduleSymbol);
     for (let symbol of checker.getExportsOfModule(moduleSymbol)) {
-      if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+      if (symbol.flags & ts.SymbolFlags.Alias) {
+        symbol = checker.getAliasedSymbol(symbol);
+      }
       for (const declaration of symbol.declarations ?? []) {
-        if (ts.isSourceFile(declaration)) exportsOf(symbol);
-        else if (ts.isVariableDeclaration(declaration)) visit(declaration.parent.parent);
-        else visit(declaration);
+        if (ts.isSourceFile(declaration)) {
+          exportsOf(symbol);
+        } else if (ts.isVariableDeclaration(declaration)) {
+          visit(declaration.parent.parent);
+        } else {
+          visit(declaration);
+        }
       }
     }
   };
@@ -78,7 +94,9 @@ function collect() {
   for (const entry of entries) {
     const sourceFile = program.getSourceFile(entry);
     const moduleSymbol = sourceFile && checker.getSymbolAtLocation(sourceFile);
-    if (moduleSymbol) exportsOf(moduleSymbol);
+    if (moduleSymbol) {
+      exportsOf(moduleSymbol);
+    }
   }
   return starts;
 }
@@ -89,7 +107,9 @@ function rebuild() {
 }
 
 function documentableStarts(fileName, text) {
-  if (!program) rebuild();
+  if (!program) {
+    rebuild();
+  }
   const current = program.getSourceFile(fileName);
   if (current && current.text !== text) {
     overrides.set(fileName, text);
@@ -114,11 +134,15 @@ export default {
         const docs = sourceCode
           .getAllComments()
           .filter((comment) => comment.type === "Block" && comment.value.startsWith("*"));
-        if (docs.length === 0) return;
+        if (docs.length === 0) {
+          return;
+        }
         const starts = documentableStarts(context.filename, sourceCode.text);
         for (const comment of docs) {
           const next = sourceCode.getTokenAfter(comment, { includeComments: false });
-          if (next && starts.has(next.range[0])) continue;
+          if (next && starts.has(next.range[0])) {
+            continue;
+          }
           context.report({ loc: comment.loc, messageId: "internal" });
         }
       },

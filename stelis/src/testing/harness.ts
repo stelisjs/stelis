@@ -86,7 +86,9 @@ export async function reset(): Promise<void> {
 
 /** The app the current test runs against, for what the functions here do not cover. */
 export function app(): TestApp {
-  if (current === undefined) throw new Error("No app is running: is setupApp() in a setup file?");
+  if (current === undefined) {
+    throw new Error("No app is running: is setupApp() in a setup file?");
+  }
   return current;
 }
 
@@ -145,7 +147,9 @@ export async function dispatch<Def extends Dispatchable>(
   options: { runId?: string } = {},
 ): Promise<Answer<Def>> {
   const outcome = await send(def, payload, options);
-  if (outcome.status === "in flight") return {} as never;
+  if (outcome.status === "in flight") {
+    return {} as never;
+  }
   if (outcome.status !== "done") {
     const why = outcome.reason === undefined ? "" : `: ${outcome.reason}`;
     throw new Error(`${def.name} was ${describe(outcome.status)}${why}`);
@@ -200,7 +204,9 @@ export function expectEvent<Def extends EventDef>(
   const payloads = app()
     .log.filter((entry) => def.is(entry))
     .map((entry) => entry.payload);
-  if (payloads.some((actual) => matches(actual, payload))) return;
+  if (payloads.some((actual) => matches(actual, payload))) {
+    return;
+  }
   throw new MatchError(`No ${def.name} event`, payloads, payload);
 }
 
@@ -261,13 +267,21 @@ async function send<Def extends Dispatchable>(
   } else {
     dispatched = await driver.dispatch(def, payload);
   }
-  if ("commandId" in dispatched) await running.idle(dispatched.commandId);
+  if ("commandId" in dispatched) {
+    await running.idle(dispatched.commandId);
+  }
   await settle(running);
-  if ("outcome" in dispatched) return dispatched.outcome;
-  if (!dispatched.handled) return { status: "unhandled" };
+  if ("outcome" in dispatched) {
+    return dispatched.outcome;
+  }
+  if (!dispatched.handled) {
+    return { status: "unhandled" };
+  }
   for (const entry of running.log) {
     const ending = commandEnd(entry);
-    if (ending?.commandId === dispatched.commandId) return ending.end;
+    if (ending?.commandId === dispatched.commandId) {
+      return ending.end;
+    }
   }
   return { status: "in flight" };
 }
@@ -298,7 +312,11 @@ async function expectOutcome<Def extends Dispatchable>(
 }
 
 function describe(status: Outcome["status"]): string {
-  if (status === "unhandled") return "left pending, as nothing handles it";
-  if (status === "in flight") return "still in flight";
+  if (status === "unhandled") {
+    return "left pending, as nothing handles it";
+  }
+  if (status === "in flight") {
+    return "still in flight";
+  }
   return status;
 }

@@ -63,7 +63,9 @@ export function ChatResizeHandle({ label }: { label: string }) {
       aria-valuemax={metrics.max}
       aria-valuenow={metrics.size}
       onPointerDown={(event) => {
-        if (event.button !== 0 || !event.isPrimary) return;
+        if (event.button !== 0 || !event.isPrimary) {
+          return;
+        }
         const current = measure();
         event.preventDefault();
         event.currentTarget.focus();
@@ -75,11 +77,15 @@ export function ChatResizeHandle({ label }: { label: string }) {
         };
       }}
       onPointerMove={(event) => {
-        if (drag.current?.pointerId !== event.pointerId) return;
+        if (drag.current?.pointerId !== event.pointerId) {
+          return;
+        }
         resize(drag.current.size + event.clientX - drag.current.start);
       }}
       onPointerUp={(event) => {
-        if (drag.current?.pointerId !== event.pointerId) return;
+        if (drag.current?.pointerId !== event.pointerId) {
+          return;
+        }
         drag.current = undefined;
         event.currentTarget.releasePointerCapture(event.pointerId);
       }}
@@ -88,7 +94,9 @@ export function ChatResizeHandle({ label }: { label: string }) {
       }}
       onKeyDown={(event) => {
         const current = measure();
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          return;
+        }
         event.preventDefault();
         const delta = (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 40 : 10);
         resize(

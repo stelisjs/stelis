@@ -19,7 +19,9 @@ export class MockEventSource extends EventTarget {
 
   static #latest(path: string): MockEventSource {
     const instance = MockEventSource.instances.findLast((source) => source.url.includes(path));
-    if (instance === undefined) throw new Error(`No EventSource was opened on ${path}.`);
+    if (instance === undefined) {
+      throw new Error(`No EventSource was opened on ${path}.`);
+    }
     return instance;
   }
 

@@ -73,7 +73,9 @@ dataCommand("events")
   .option("--last <n>", "only the last <n> matches (default 20, unless --from is given)")
   .option("--json", "print whole envelopes as JSON, for jq")
   .action(async (options: EventsOptions, command: Command) => {
-    if (helpRequested(command.args)) return command.outputHelp();
+    if (helpRequested(command.args)) {
+      return command.outputHelp();
+    }
     await events(command.args, options);
   });
 
@@ -194,7 +196,9 @@ function onSignal(controller: AbortController): (stop: () => Promise<void>) => P
   return (stop) =>
     new Promise((resolve, reject) => {
       onRequest = () => stop().then(resolve, reject);
-      if (requested) onRequest();
+      if (requested) {
+        onRequest();
+      }
     });
 }
 

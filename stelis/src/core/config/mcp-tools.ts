@@ -21,7 +21,9 @@ export function validateMcpTools(tools: readonly McpTool[]): void {
         `MCP tool name "${name}" must use 1-128 letters, digits, underscores, dots or hyphens and cannot start with "stelis_".`,
       );
     }
-    if (names.has(name)) throw new TypeError(`MCP tool name "${name}" is declared twice.`);
+    if (names.has(name)) {
+      throw new TypeError(`MCP tool name "${name}" is declared twice.`);
+    }
     names.add(name);
     const { schema } = inspectInputSchema(tool.schema);
     if (schema.type !== undefined && schema.type !== "object") {

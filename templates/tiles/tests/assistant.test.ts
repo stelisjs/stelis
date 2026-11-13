@@ -95,7 +95,9 @@ describe("the assistant", () => {
     bots({
       [ASSISTANT]: async (session) => {
         const read = await session.tool(ReadStudio, {});
-        if (!("result" in read)) throw new Error("ReadStudio returned no records.");
+        if (!("result" in read)) {
+          throw new Error("ReadStudio returned no records.");
+        }
         const { klijenti: customers } = read.result as unknown as Klijenti;
         const client = Object.values(customers).find((customer) => customer.ime === anna.ime)!;
         await session.tool(IzmijeniKlijenta, {

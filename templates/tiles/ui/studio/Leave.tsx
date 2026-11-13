@@ -206,8 +206,9 @@ export function LeaveList() {
   const sorted = Object.values(leaves).sort(
     (a, b) => a.zaposlenik.localeCompare(b.zaposlenik) || a.od.localeCompare(b.od),
   );
-  if (sorted.length === 0)
+  if (sorted.length === 0) {
     return <p className="px-2 py-1 text-xs text-muted-foreground">Nitko nije na godišnjem.</p>;
+  }
   return sorted.map((leave) => {
     const span = shortSpan(leave.od, leave.do);
     return (

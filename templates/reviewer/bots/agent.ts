@@ -25,7 +25,9 @@ function parseRequest(content: string): AgentRequest | undefined {
 
 function fenced(lines: readonly string[]): string {
   let fence = "```";
-  while (lines.some((line) => line.includes(fence))) fence += "`";
+  while (lines.some((line) => line.includes(fence))) {
+    fence += "`";
+  }
   return [`${fence}diff`, ...lines, fence].join("\n");
 }
 

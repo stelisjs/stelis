@@ -43,7 +43,9 @@ export function Tree({
     onSelectionChange: (picked) => {
       const path = picked.at(-1) ?? "";
       const file = byPath.current.get(path);
-      if (file && path !== selectedPath.current) select.current(file);
+      if (file && path !== selectedPath.current) {
+        select.current(file);
+      }
     },
   });
   const key = paths.join("\0");
@@ -57,14 +59,22 @@ export function Tree({
     );
   }, [model, doneKey]);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
     const others = model.getSelectedPaths().filter((path) => path !== selected);
-    for (const path of others) model.getItem(path)?.deselect();
+    for (const path of others) {
+      model.getItem(path)?.deselect();
+    }
     model.getItem(selected)?.select();
     model.scrollToPath(selected, { offset: "nearest" });
   }, [model, selected, key]);
   useEffect(() => {
-    if (!active) for (const path of model.getSelectedPaths()) model.getItem(path)?.deselect();
+    if (!active) {
+      for (const path of model.getSelectedPaths()) {
+        model.getItem(path)?.deselect();
+      }
+    }
   }, [model, active]);
   return <FileTree model={model} className="file-tree" style={style} />;
 }

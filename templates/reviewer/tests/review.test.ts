@@ -214,7 +214,9 @@ describe("asking the agent", () => {
     const { reviewId, snapshotId } = await openReview();
     bots({
       agent: async (session) => {
-        if (++sessions === 1) await busy;
+        if (++sessions === 1) {
+          await busy;
+        }
         await agent(session);
       },
     });

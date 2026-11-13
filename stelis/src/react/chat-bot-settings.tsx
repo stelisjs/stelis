@@ -22,11 +22,15 @@ export function useBotSettings(open: boolean) {
   const client = useStelisClient();
   const [settings, setSettings] = useState<Record<string, ChatBotSettingsView>>({});
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     let current = true;
     requestJson<{ bots: { id: string; settings?: ChatBotSettingsView }[] }>(client.url, "/api/bots")
       .then(({ bots }) => {
-        if (!current) return;
+        if (!current) {
+          return;
+        }
         setSettings(
           Object.fromEntries(
             bots.flatMap((bot) => (bot.settings ? [[bot.id, bot.settings] as const] : [])),
@@ -81,10 +85,14 @@ export function ChatBotSettings({
     };
   }, []);
   const submit = async () => {
-    if (saving) return;
+    if (saving) {
+      return;
+    }
     setError("");
     const invalid = { ...parsedConfig.issues };
-    if (reuse.invalid) invalid.withinMs = labels.invalidReuseMinutes;
+    if (reuse.invalid) {
+      invalid.withinMs = labels.invalidReuseMinutes;
+    }
     setIssues(invalid);
     if (Object.keys(invalid).length) {
       setError(labels.checkBotSettings);
@@ -107,12 +115,17 @@ export function ChatBotSettings({
         ),
       );
     } catch (failure) {
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        return;
+      }
       setError(failure instanceof Error ? failure.message : labels.editBotFailed);
-      if (failure instanceof StelisError && Array.isArray(failure.details))
+      if (failure instanceof StelisError && Array.isArray(failure.details)) {
         setIssues(detailIssues(failure.details));
+      }
     } finally {
-      if (mounted.current) setSaving(false);
+      if (mounted.current) {
+        setSaving(false);
+      }
     }
   };
   return (

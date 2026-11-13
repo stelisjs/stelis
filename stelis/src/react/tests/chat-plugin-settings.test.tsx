@@ -88,7 +88,9 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
       };
       return json(current);
     }
-    if (url.endsWith("/api/plugins")) return json({ plugins: [current] });
+    if (url.endsWith("/api/plugins")) {
+      return json({ plugins: [current] });
+    }
     return json({ bots: [], chats: [], sessions: [] });
   });
   vi.stubGlobal("fetch", fetch);
@@ -148,7 +150,7 @@ test("shows field validation without discarding the draft and recovers on retry"
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.endsWith("/settings"))
+      if (url.endsWith("/settings")) {
         return fail
           ? json(
               {
@@ -165,6 +167,7 @@ test("shows field validation without discarding the draft and recovers on retry"
               configured: true,
               savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
             });
+      }
       return json({ plugins: [demo], bots: [], sessions: [] });
     }),
   );
@@ -198,7 +201,9 @@ test("offers retry after a load failure, and handles plugins without settings an
     "fetch",
     vi.fn(async (url: string) => {
       if (url.endsWith("/api/plugins")) {
-        if (fail) throw new Error("Connection failed");
+        if (fail) {
+          throw new Error("Connection failed");
+        }
         return json({ plugins });
       }
       return json({ bots: [], sessions: [] });

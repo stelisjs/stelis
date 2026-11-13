@@ -32,7 +32,9 @@ const summary = (item: ActivityItem) => [item.id, item.status, item.failure];
 
 function feed(events: Envelope[]) {
   const fold = createMonitoring();
-  for (const entry of events) fold.fold(entry);
+  for (const entry of events) {
+    fold.fold(entry);
+  }
   return fold.snapshot().items;
 }
 
@@ -148,8 +150,9 @@ test("the counts follow the rows, one per kind", () => {
     event("stelis.StepFailed", { exitCode: 1 }, { runId: "x", origin: "handler:Tick" }),
     event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, tags: {} }),
     event("notes.Write", {}, { kind: "command" }),
-  ])
+  ]) {
     fold.fold(entry);
+  }
   const { items, counts, running } = fold.snapshot();
   expect(items.map(summary)).toEqual([
     ["run-x", "failed", true],

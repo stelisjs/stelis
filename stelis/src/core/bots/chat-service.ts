@@ -175,14 +175,16 @@ export class ChatService {
   }
 
   async updateBotSettings(id: string, input: unknown): Promise<BotSettings> {
-    if (!this.#botRegistry)
+    if (!this.#botRegistry) {
       throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+    }
     return this.#botRegistry.updateSettings(id, input);
   }
 
   async updateDynamicBot(name: string, input: unknown): Promise<DynamicBotInstance> {
-    if (!this.#botRegistry)
+    if (!this.#botRegistry) {
       throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${name}" does not exist.`);
+    }
     return this.#botRegistry.update(name, input);
   }
 
@@ -197,11 +199,12 @@ export class ChatService {
   }
 
   async previewDynamicBot(input: unknown, stelisUrl: string) {
-    if (!this.#botRegistry)
+    if (!this.#botRegistry) {
       throw new DynamicBotError(
         "unknown_bot_template",
         "This server has no dynamic bot templates.",
       );
+    }
     return this.#botRegistry.preview(input, stelisUrl);
   }
 
@@ -210,13 +213,17 @@ export class ChatService {
   }
 
   start(): void {
-    if (this.#unsubscribe) throw new Error("ChatService is already started.");
+    if (this.#unsubscribe) {
+      throw new Error("ChatService is already started.");
+    }
 
     this.#unsubscribe = this.#board.onEvent((event) => {
       if (ChatMessageReceived.is(event)) {
         const messages = this.#board.get(event.payload.chatId)?.messages ?? [];
         const message = messages[messages.length - 1];
-        if (message?.messageId === event.payload.messageId) this.#sessions.received(message);
+        if (message?.messageId === event.payload.messageId) {
+          this.#sessions.received(message);
+        }
       }
     });
   }
@@ -224,13 +231,17 @@ export class ChatService {
   stop(): void {
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
-    for (const timer of this.#pendingNotices.values()) clearTimeout(timer);
+    for (const timer of this.#pendingNotices.values()) {
+      clearTimeout(timer);
+    }
     this.#pendingNotices.clear();
   }
 
   async open(botId: string): Promise<{ chatId: string }> {
     const bot = this.#bot(botId);
-    if (bot === undefined) throw new UnknownBot(botId);
+    if (bot === undefined) {
+      throw new UnknownBot(botId);
+    }
     const chat = await this.#openChat(bot);
     return { chatId: chat.chatId };
   }
@@ -253,7 +264,9 @@ export class ChatService {
     attachments?: Attachment[],
   ): Promise<{ chatId: string; messageId: string }> {
     const bot = this.#bot(botId);
-    if (bot === undefined) throw new UnknownBot(botId);
+    if (bot === undefined) {
+      throw new UnknownBot(botId);
+    }
     const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, causationId));
     const { messageId } = await this.receive(chat.chatId, content, causationId, attachments);
     return { chatId: chat.chatId, messageId };
@@ -278,7 +291,9 @@ export class ChatService {
     const attachment = this.#chat(chatId)
       .messages.flatMap((message) => message.attachments ?? [])
       .find((file) => file.attachmentId === attachmentId);
-    if (attachment === undefined) throw new UnknownAttachment();
+    if (attachment === undefined) {
+      throw new UnknownAttachment();
+    }
     return { ...attachment, path: this.#attachments.path(attachmentId) };
   }
 
@@ -294,7 +309,9 @@ export class ChatService {
   /** Stores files a later message or command can carry, without a message of their own. */
   async upload(files: AsyncIterable<AttachmentSource>): Promise<Attachment[]> {
     const attachments = await this.#attachments.write(files);
-    if (attachments.length === 0) throw new UploadRefused("Attach at least one file.");
+    if (attachments.length === 0) {
+      throw new UploadRefused("Attach at least one file.");
+    }
     return attachments;
   }
 
@@ -302,7 +319,9 @@ export class ChatService {
     this.get(chatId);
     const attachments = await this.#attachments.write(upload.files);
     try {
-      if (attachments.length === 0) throw new UploadRefused("Attach at least one file.");
+      if (attachments.length === 0) {
+        throw new UploadRefused("Attach at least one file.");
+      }
       return await this.receive(chatId, upload.content, undefined, attachments);
     } catch (error) {
       await this.#attachments.remove(attachments);
@@ -316,9 +335,13 @@ export class ChatService {
     causationId?: string,
     attachments?: Attachment[],
   ): Promise<{ messageId: string }> {
-    if (this.#unsubscribe === undefined) throw new ChatNotReady();
+    if (this.#unsubscribe === undefined) {
+      throw new ChatNotReady();
+    }
     const chat = this.#chat(chatId);
-    if (this.#bot(chat.bot) === undefined) throw new UnknownBot(chat.bot);
+    if (this.#bot(chat.bot) === undefined) {
+      throw new UnknownBot(chat.bot);
+    }
     const messageId = uuidv7();
     await this.#log.append(
       ChatMessageReceived.create({
@@ -373,11 +396,15 @@ export class ChatService {
     const chat = this.#chat(chatId);
     const lineage = this.#sessionLineage(chat, runId);
     const running = () => this.#sessions.status(chatId).running === runId;
-    if (!running()) return { done: false };
+    if (!running()) {
+      return { done: false };
+    }
     this.#noticeIfSilent(chatId, runId, lineage);
     if (deferDone) {
       deferDone(() => {
-        if (running()) this.#sessions.done(chatId);
+        if (running()) {
+          this.#sessions.done(chatId);
+        }
       });
       return { done: true };
     }
@@ -385,13 +412,17 @@ export class ChatService {
   }
 
   #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
-    if (this.#pendingNotices.has(runId)) return;
+    if (this.#pendingNotices.has(runId)) {
+      return;
+    }
     const timer = setTimeout(() => {
       this.#pendingNotices.delete(runId);
       const replied = this.#board
         .get(chatId)
         ?.messages.some((message) => message.from === "bot" && message.runId === runId);
-      if (replied) return;
+      if (replied) {
+        return;
+      }
       this.#log
         .append(
           SendBotReply.create({
@@ -420,7 +451,9 @@ export class ChatService {
 
     if (options.runId !== undefined) {
       const running = this.#sessions.status(chatId).running;
-      if (running !== options.runId) throw new NotAChatSession(chatId, options.runId);
+      if (running !== options.runId) {
+        throw new NotAChatSession(chatId, options.runId);
+      }
       const message = await this.#sessions.nextMessage(chatId, options.runId, {
         signal,
         timeoutMs,
@@ -430,37 +463,51 @@ export class ChatService {
 
     const check = (): ChatWaitResult | undefined => {
       const [message] = this.#board.messagesAfter(chat.chatId, options.after, options.from);
-      if (message !== undefined) return { message };
+      if (message !== undefined) {
+        return { message };
+      }
       if (options.status !== undefined) {
         const { running } = this.#sessions.status(chatId);
         const status: ChatStatus = running === undefined ? "idle" : "running";
-        if (status !== options.status) return { status, running };
+        if (status !== options.status) {
+          return { status, running };
+        }
       }
       return undefined;
     };
 
     const now = check();
-    if (now !== undefined) return now;
-    if (signal?.aborted) return { pending: true };
+    if (now !== undefined) {
+      return now;
+    }
+    if (signal?.aborted) {
+      return { pending: true };
+    }
 
     return new Promise<ChatWaitResult>((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const settle = (result: ChatWaitResult) => {
         unsubscribeBoard();
         unsubscribeSessions();
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
         signal?.removeEventListener("abort", onAbort);
         resolve(result);
       };
       const recheck = () => {
         const result = check();
-        if (result !== undefined) settle(result);
+        if (result !== undefined) {
+          settle(result);
+        }
       };
       const onAbort = () => settle({ pending: true });
       const unsubscribeBoard = this.#board.onEvent(recheck);
       const unsubscribeSessions = this.#sessions.onChange(recheck);
       signal?.addEventListener("abort", onAbort, { once: true });
-      if (timeoutMs !== undefined) timer = setTimeout(() => settle({ pending: true }), timeoutMs);
+      if (timeoutMs !== undefined) {
+        timer = setTimeout(() => settle({ pending: true }), timeoutMs);
+      }
     });
   }
 
@@ -472,7 +519,9 @@ export class ChatService {
   toolsForChat(chatId: string): readonly BotTool[] {
     const chat = this.#chat(chatId);
     const bot = this.#bot(chat.bot);
-    if (bot === undefined) throw new UnknownBot(chat.bot);
+    if (bot === undefined) {
+      throw new UnknownBot(chat.bot);
+    }
     return bot.mcpTools;
   }
 
@@ -490,9 +539,13 @@ export class ChatService {
   ): Promise<BotToolResult> {
     const chat = this.#chat(chatId);
     const bot = this.#bot(chat.bot);
-    if (bot === undefined) throw new UnknownBot(chat.bot);
+    if (bot === undefined) {
+      throw new UnknownBot(chat.bot);
+    }
     const tool = bot.mcpTools.find((candidate) => nameOfTool(candidate) === toolName);
-    if (tool === undefined) throw new UnknownTool(bot.name, toolName);
+    if (tool === undefined) {
+      throw new UnknownTool(bot.name, toolName);
+    }
     const lineage = this.#sessionLineage(chat, runId);
     const router = this.#router;
     if (router === undefined) {
@@ -541,14 +594,18 @@ export class ChatService {
 
   #chat(chatId: string): ChatState {
     const chat = this.#board.get(chatId);
-    if (chat === undefined) throw new UnknownChat(chatId);
+    if (chat === undefined) {
+      throw new UnknownChat(chatId);
+    }
     return chat;
   }
 
   sessionForChat(chatId: string, runId: string): { lastMessageId?: string } {
     const chat = this.#chat(chatId);
     const running = this.#sessions.session(runId);
-    if (running !== undefined && running.chatId === chat.chatId) return running;
+    if (running !== undefined && running.chatId === chat.chatId) {
+      return running;
+    }
     const run = this.#runBoard.get(runId);
     if (run?.runType === BOT_SESSION_RUN_TYPE && run.tags["chatId"] === chat.chatId) {
       const lastUser = chat.messages.findLast((message) => message.from === "user");
@@ -593,7 +650,9 @@ export class ChatService {
   }
 
   #folded(predicate: () => boolean): Promise<void> {
-    if (predicate()) return Promise.resolve();
+    if (predicate()) {
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         unsubscribe();
@@ -601,7 +660,9 @@ export class ChatService {
         resolve();
       }, this.#foldTimeoutMs);
       const unsubscribe = this.#board.onEvent(() => {
-        if (!predicate()) return;
+        if (!predicate()) {
+          return;
+        }
         clearTimeout(timer);
         unsubscribe();
         resolve();

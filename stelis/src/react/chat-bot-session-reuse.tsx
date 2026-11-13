@@ -46,7 +46,9 @@ export function ChatBotSessionReuse({
           checked={reuse.perMessage}
           onCheckedChange={(checked) => {
             reuse.setPerMessage(checked === true);
-            if (!checked && !reuse.minutes.trim()) reuse.setMinutes(minutesLabel(defaultWithinMs));
+            if (!checked && !reuse.minutes.trim()) {
+              reuse.setMinutes(minutesLabel(defaultWithinMs));
+            }
             onPerMessageChange();
           }}
         />

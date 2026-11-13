@@ -17,8 +17,9 @@ export class PluginSettings {
     this.log = log;
     for (const plugin of pluginTree(plugins)) {
       this.plugins.set(plugin.name, plugin);
-      if (plugin.userSettings)
+      if (plugin.userSettings) {
         this.schemas.set(plugin.name, inspectInputSchema(plugin.userSettings.schema).schema);
+      }
     }
   }
 
@@ -38,9 +39,11 @@ export class PluginSettings {
       for await (const event of this.log.read({ types: [plugin.userSettings.name] })) {
         const payload = event.payload as Record<string, unknown>;
         for (const key of secrets) {
-          if (!Object.hasOwn(payload, key)) secretSavedAt.delete(key);
-          else if (!deepEqual(payload[key], values[key]))
+          if (!Object.hasOwn(payload, key)) {
+            secretSavedAt.delete(key);
+          } else if (!deepEqual(payload[key], values[key])) {
             secretSavedAt.set(key, event.timestamp.toISOString());
+          }
         }
         values = payload;
         saved = true;
@@ -69,11 +72,13 @@ export class PluginSettings {
 
   private async append(name: string, body: unknown) {
     const plugin = this.find(name);
-    if (!plugin.userSettings)
+    if (!plugin.userSettings) {
       throw new PluginSettingsRefused("no_plugin_settings", "This plugin has no settings.");
+    }
     const input = settingsBody.safeParse(body);
-    if (!input.success)
+    if (!input.success) {
       throw new PluginSettingsRefused("invalid_plugin_settings", "Expected { values: { ... } }.");
+    }
     const properties = (this.schemas.get(name)?.properties ?? {}) as Record<string, JsonSchema>;
     if (namesStoredSecret(plugin.userSettings.schema, input.data.values)) {
       throw new PluginSettingsRefused(
@@ -105,15 +110,23 @@ export class PluginSettings {
 
   private find(name: string) {
     const plugin = this.plugins.get(name);
-    if (!plugin) throw new UnknownPlugin(name);
+    if (!plugin) {
+      throw new UnknownPlugin(name);
+    }
     return plugin;
   }
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
   const left = a as Record<string, unknown>;
   const right = b as Record<string, unknown>;
   const keys = Object.keys(left);
@@ -137,8 +150,10 @@ function publicSchema(schema: JsonSchema): JsonSchema {
   const secret = containsSecret(schema);
   return Object.fromEntries(
     Object.entries(schema).flatMap(([key, value]) => {
-      if (secret && ["default", "examples", "const", "enum"].includes(key)) return [];
-      if (Array.isArray(value))
+      if (secret && ["default", "examples", "const", "enum"].includes(key)) {
+        return [];
+      }
+      if (Array.isArray(value)) {
         return [
           [
             key,
@@ -147,8 +162,10 @@ function publicSchema(schema: JsonSchema): JsonSchema {
             ),
           ],
         ];
-      if (value !== null && typeof value === "object")
+      }
+      if (value !== null && typeof value === "object") {
         return [[key, publicSchema(value as JsonSchema)]];
+      }
       return [[key, value]];
     }),
   );

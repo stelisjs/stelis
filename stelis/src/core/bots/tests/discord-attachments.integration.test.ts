@@ -22,7 +22,9 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "discord-bot-files-"));
 });
 afterAll(async () => {
-  if (server) await stopCli(server);
+  if (server) {
+    await stopCli(server);
+  }
   await withAdmin(`drop database ${db.name} with (force)`);
   await rm(dir, { recursive: true, force: true });
 });
@@ -94,10 +96,11 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   const files = messages.flatMap((message: any) => message.attachments ?? []);
   expect(files).toHaveLength(4);
   expect(files.every((file: any) => !file.path)).toBe(true);
-  for (const file of files)
+  for (const file of files) {
     expect(await readFile(join(dir, file.attachmentId), "utf8")).toBe(
       `bytes ${file.filename.slice(0, 2)}`,
     );
+  }
   await stopCli(server!);
   server = undefined;
   await boot();

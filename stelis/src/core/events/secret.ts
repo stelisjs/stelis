@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 export function secret(key: string) {
-  if (key.length === 0) throw new Error("secret() needs a non-empty key.");
+  if (key.length === 0) {
+    throw new Error("secret() needs a non-empty key.");
+  }
   return z.string().meta({ secret: key, writeOnly: true });
 }
 
@@ -74,13 +76,18 @@ function walk(
     found.push({ path, key, schema });
     return;
   }
-  if (ancestors.has(schema)) return refuseNested(schema, path, "recursive schema");
+  if (ancestors.has(schema)) {
+    return refuseNested(schema, path, "recursive schema");
+  }
   ancestors.add(schema);
   const def = defOf(schema);
   if (def.type === "object") {
-    for (const [name, child] of Object.entries(def.shape!))
+    for (const [name, child] of Object.entries(def.shape!)) {
       walk(child, [...path, name], found, ancestors);
-    if (def.catchall !== undefined) refuseNested(def.catchall, path, "catchall");
+    }
+    if (def.catchall !== undefined) {
+      refuseNested(def.catchall, path, "catchall");
+    }
   } else if (def.type === "array") {
     walk(def.element!, [...path, EACH], found, ancestors);
   } else if (def.type === "record") {
@@ -94,7 +101,9 @@ function walk(
 }
 
 function refuseNested(schema: z.ZodType, path: Step[], within: string): void {
-  if (!containsSecret(schema, new Set())) return;
+  if (!containsSecret(schema, new Set())) {
+    return;
+  }
   const at = path.length === 0 ? "the payload" : `"${path.map(describe).join(".")}"`;
   throw new Error(
     `A secret() field sits inside a ${within} at ${at}. Secret fields may be nested in ` +
@@ -103,12 +112,20 @@ function refuseNested(schema: z.ZodType, path: Step[], within: string): void {
 }
 
 function containsSecret(value: unknown, seen: Set<unknown>): boolean {
-  if (value === null || typeof value !== "object" || seen.has(value)) return false;
+  if (value === null || typeof value !== "object" || seen.has(value)) {
+    return false;
+  }
   seen.add(value);
-  if (Array.isArray(value)) return value.some((entry) => containsSecret(entry, seen));
-  if (!("_zod" in value)) return Object.values(value).some((entry) => containsSecret(entry, seen));
+  if (Array.isArray(value)) {
+    return value.some((entry) => containsSecret(entry, seen));
+  }
+  if (!("_zod" in value)) {
+    return Object.values(value).some((entry) => containsSecret(entry, seen));
+  }
   const schema = value as z.ZodType;
-  if (secretKey(schema) !== undefined) return true;
+  if (secretKey(schema) !== undefined) {
+    return true;
+  }
   const def = defOf(schema);
   return (
     (def.getter !== undefined && containsSecret(def.getter(), seen)) ||
@@ -122,7 +139,9 @@ function describe(step: Step): string {
 
 export function locateSecrets(fields: readonly SecretField[], payload: unknown): LocatedSecret[] {
   const located: LocatedSecret[] = [];
-  for (const field of fields) expand(payload, field.path, [], field, located);
+  for (const field of fields) {
+    expand(payload, field.path, [], field, located);
+  }
   return located;
 }
 
@@ -134,25 +153,32 @@ function expand(
   located: LocatedSecret[],
 ): void {
   if (rest.length === 0) {
-    if (value !== undefined && value !== null)
+    if (value !== undefined && value !== null) {
       located.push({ path: at, key: field.key, schema: field.schema, value });
+    }
     return;
   }
-  if (value === null || typeof value !== "object") return;
+  if (value === null || typeof value !== "object") {
+    return;
+  }
   const [step, ...tail] = rest;
   if (step !== EACH) {
-    if (Object.hasOwn(value, step!))
+    if (Object.hasOwn(value, step!)) {
       expand((value as Record<string, unknown>)[step!], tail, [...at, step!], field, located);
+    }
   } else if (Array.isArray(value)) {
     value.forEach((child, i) => expand(child, tail, [...at, i], field, located));
   } else {
-    for (const [name, child] of Object.entries(value))
+    for (const [name, child] of Object.entries(value)) {
       expand(child, tail, [...at, name], field, located);
+    }
   }
 }
 
 export function replaceAt(root: unknown, path: readonly PropertyKey[], value: unknown): unknown {
-  if (path.length === 0) return value;
+  if (path.length === 0) {
+    return value;
+  }
   const [step, ...rest] = path;
   const copy = (Array.isArray(root) ? [...root] : { ...(root as object) }) as Record<
     PropertyKey,

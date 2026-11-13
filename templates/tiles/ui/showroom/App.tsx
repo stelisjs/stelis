@@ -35,13 +35,16 @@ export function App() {
         event.ctrlKey ||
         event.shiftKey ||
         event.altKey
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       window.history.pushState(null, "", link.pathname);
       follow();
     };
-    if (window.location.pathname !== "/") follow();
+    if (window.location.pathname !== "/") {
+      follow();
+    }
     window.addEventListener("popstate", follow);
     document.addEventListener("click", click);
     return () => {
@@ -54,8 +57,9 @@ export function App() {
   const arrived = useRef(false);
   useEffect(() => {
     arrived.current ||= path === pathOf(parsePath(window.location.pathname));
-    if (arrived.current && window.location.pathname !== path)
+    if (arrived.current && window.location.pathname !== path) {
       window.history.pushState(null, "", path);
+    }
   }, [path]);
 
   const home = location.page === "home";

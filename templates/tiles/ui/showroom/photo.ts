@@ -11,7 +11,9 @@ export interface Photo {
 export const samplePhoto: Photo = { url: before, sent: false };
 
 export async function fileOf(photo: Photo): Promise<File> {
-  if (photo.file) return photo.file;
+  if (photo.file) {
+    return photo.file;
+  }
   const blob = await (await fetch(photo.url)).blob();
   return new File([blob], "primjer.jpg", { type: blob.type });
 }

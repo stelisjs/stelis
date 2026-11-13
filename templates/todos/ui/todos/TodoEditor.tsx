@@ -15,7 +15,9 @@ export function TodoEditor({ todo }: { todo: Todo }) {
           EditTodo({ todoId, text });
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") CancelEditing();
+          if (event.key === "Escape") {
+            CancelEditing();
+          }
         }}
       >
         <input name="text" defaultValue={todo.text} required pattern=".*\S.*" autoFocus />

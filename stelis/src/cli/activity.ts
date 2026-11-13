@@ -22,7 +22,9 @@ export async function activity(
   }
   let status: string | undefined;
   if (options.clear === true) {
-    if (text !== undefined) throw new CliError(`--clear takes no text. Usage: ${USAGE}`);
+    if (text !== undefined) {
+      throw new CliError(`--clear takes no text. Usage: ${USAGE}`);
+    }
   } else if (text === undefined || text.trim() === "") {
     throw new CliError(`Nothing to show. Usage: ${USAGE}`);
   } else {

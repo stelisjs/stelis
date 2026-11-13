@@ -67,7 +67,9 @@ export function breakpointMarks(guide: Guide, file: string): BreakpointMark[] {
   const files = marksCache.get(guide) ?? new Map<string, BreakpointMark[]>();
   marksCache.set(guide, files);
   const cached = files.get(file);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   const marks = guide.steps.flatMap(({ title, breakpoint }, index) =>
     breakpoint.file === file ? [{ index, line: breakpoint.line, title }] : [],
   );
@@ -78,12 +80,16 @@ export function breakpointMarks(guide: Guide, file: string): BreakpointMark[] {
 export function breakpointView(state: State): BreakpointView | undefined {
   const review = currentReview(state);
   const open = state.main.breakpoint;
-  if (!review || !open) return undefined;
+  if (!review || !open) {
+    return undefined;
+  }
   const guide = review.guides[open.guideId];
   const snapshot = review.snapshot;
   const part = runningPart(snapshot?.parts ?? []);
   const step = guide?.steps[open.index];
-  if (!guide || !snapshot || !part || !step) return undefined;
+  if (!guide || !snapshot || !part || !step) {
+    return undefined;
+  }
   const { breakpoint } = step;
   const patch = findFile(patchFiles(state).files, part.part, breakpoint.file);
   return {

@@ -8,7 +8,9 @@ export function afterResponse(response: ServerResponse, action: () => void): voi
     schedule();
     return;
   }
-  if (response.destroyed) return;
+  if (response.destroyed) {
+    return;
+  }
   const cleanup = () => {
     response.off("finish", finish);
     response.off("close", cleanup);

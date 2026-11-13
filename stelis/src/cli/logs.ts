@@ -14,7 +14,9 @@ interface RunLogs {
 
 export async function logs(runId: string | undefined, options: LogsOptions = {}): Promise<void> {
   const id = runId?.trim();
-  if (id === undefined || id === "") throw new CliError(`Usage: ${USAGE}`);
+  if (id === undefined || id === "") {
+    throw new CliError(`Usage: ${USAGE}`);
+  }
 
   const baseUrl = await resolveBaseUrl(options.server);
   const body = await request<RunLogs>(baseUrl, `/api/runs/${encodeURIComponent(id)}/logs`);

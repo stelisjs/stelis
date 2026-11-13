@@ -6,17 +6,20 @@ function inline(text: string): ReactNode[] {
   return text
     .split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g)
     .map((piece, index) => {
-      if (piece.startsWith("`") && piece.endsWith("`") && piece.length > 1)
+      if (piece.startsWith("`") && piece.endsWith("`") && piece.length > 1) {
         return <code key={index}>{piece.slice(1, -1)}</code>;
+      }
       const link = LINK.exec(piece);
-      if (link)
+      if (link) {
         return (
           <a key={index} href={link[2]} target="_blank" rel="noreferrer">
             {link[1]}
           </a>
         );
-      if (piece.startsWith("**") && piece.endsWith("**") && piece.length > 3)
+      }
+      if (piece.startsWith("**") && piece.endsWith("**") && piece.length > 3) {
         return <strong key={index}>{piece.slice(2, -2)}</strong>;
+      }
       return piece;
     });
 }
@@ -51,31 +54,38 @@ function nextBlock(lines: string[], at: number): { block?: Block; next: number }
     };
   }
   const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-  if (heading)
+  if (heading) {
     return {
       block: { kind: "heading", level: heading[1]!.length, text: heading[2]! },
       next: at + 1,
     };
-  if (LIST_ITEM.test(line)) return listBlock(lines, at);
-  if (!line.trim()) return { next: at + 1 };
+  }
+  if (LIST_ITEM.test(line)) {
+    return listBlock(lines, at);
+  }
+  if (!line.trim()) {
+    return { next: at + 1 };
+  }
   let i = at;
   while (
     i < lines.length &&
     lines[i]!.trim() &&
     !/^(```|#{1,6}\s)/.test(lines[i]!) &&
     !LIST_ITEM.test(lines[i]!)
-  )
+  ) {
     i++;
+  }
   return { block: { kind: "paragraph", text: lines.slice(at, i).join(" ") }, next: i };
 }
 
 function renderBlock(block: Block, key: number): ReactNode {
-  if (block.kind === "code")
+  if (block.kind === "code") {
     return (
       <pre key={key}>
         <code>{block.text}</code>
       </pre>
     );
+  }
   if (block.kind === "heading") {
     const Heading = `h${Math.min(block.level + 2, 6)}` as "h3";
     return <Heading key={key}>{inline(block.text)}</Heading>;
@@ -101,7 +111,9 @@ export function Markdown({ text }: { text: string }) {
   const blocks: Block[] = [];
   for (let i = 0; i < lines.length;) {
     const { block, next } = nextBlock(lines, i);
-    if (block) blocks.push(block);
+    if (block) {
+      blocks.push(block);
+    }
     i = next;
   }
   return <div className="markdown">{blocks.map(renderBlock)}</div>;

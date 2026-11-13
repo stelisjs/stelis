@@ -45,7 +45,9 @@ export function bucketOf(
     .sort((a, b) => a.zaprimljena.localeCompare(b.zaprimljena))
     .flatMap(({ narudzbaId: orderId, klijentId: customerId, komada: ordered }) => {
       const pieces = Math.max(0, ordered - glazed(orderId));
-      if (pieces === 0) return [];
+      if (pieces === 0) {
+        return [];
+      }
       const have = Math.min(pieces, stock);
       stock -= have;
       const fromKiln = Math.min(pieces - have, making);

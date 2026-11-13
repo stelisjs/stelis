@@ -72,7 +72,9 @@ function payloadFilters(raw: Record<string, unknown>): Record<string, string> {
   const filters: Record<string, string> = {};
   for (const [field, rawValue] of Object.entries(raw)) {
     const value = single(rawValue);
-    if (value !== undefined) filters[field] = value;
+    if (value !== undefined) {
+      filters[field] = value;
+    }
   }
   return filters;
 }

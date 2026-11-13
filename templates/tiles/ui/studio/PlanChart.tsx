@@ -64,8 +64,11 @@ const DAYS = Array.from({ length: PLAN_DAYS }, (_, i) => i + 1);
 const WEEKS = DAYS.filter((day) => day % 7 === 1);
 const MONTHS = DAYS.reduce<{ day: number; days: number }[]>((months, day) => {
   const last = months.at(-1);
-  if (last && dateOf(last.day).getUTCMonth() === dateOf(day).getUTCMonth()) last.days += 1;
-  else months.push({ day, days: 1 });
+  if (last && dateOf(last.day).getUTCMonth() === dateOf(day).getUTCMonth()) {
+    last.days += 1;
+  } else {
+    months.push({ day, days: 1 });
+  }
   return months;
 }, []);
 const HAND_STATIONS = ["form", "cut", "glaze", "paint"];
@@ -146,7 +149,9 @@ function layoutOf(view: View, plan: Plan, leaves: Leave[]): Layout {
     top += height;
   };
   if (view === "stations") {
-    for (const id of HAND_STATIONS) add(id, nameOf(id), false, plan.barsAt(id));
+    for (const id of HAND_STATIONS) {
+      add(id, nameOf(id), false, plan.barsAt(id));
+    }
   } else {
     PEOPLE_NAMES.forEach((name, person) =>
       add(
@@ -160,7 +165,9 @@ function layoutOf(view: View, plan: Plan, leaves: Leave[]): Layout {
     );
   }
   add(DRYING, nameOf(DRYING), true, plan.barsAt(DRYING), true);
-  for (const id of PASSIVE_STATIONS) add(id, nameOf(id), true, plan.barsAt(id));
+  for (const id of PASSIVE_STATIONS) {
+    add(id, nameOf(id), true, plan.barsAt(id));
+  }
   return { rows, height: top, place };
 }
 
@@ -185,11 +192,15 @@ export function PlanChart() {
 
   const fit = (days: number) => {
     const el = scroller.current;
-    if (el) setDay(clamp(Math.floor((el.clientWidth - LEFT) / days)));
+    if (el) {
+      setDay(clamp(Math.floor((el.clientWidth - LEFT) / days)));
+    }
   };
   useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollLeft = Math.max(0, (today - 1) * day - (el.clientWidth - LEFT) / 3);
+    if (el) {
+      el.scrollLeft = Math.max(0, (today - 1) * day - (el.clientWidth - LEFT) / 3);
+    }
   }, [day, today]);
 
   return (
@@ -427,7 +438,9 @@ function WeekCells({ row }: { row: ChartRow }) {
             {bars.length > 0 && bars.length}
           </div>
         );
-        if (bars.length === 0) return cell;
+        if (bars.length === 0) {
+          return cell;
+        }
         return (
           <Tooltip key={start}>
             <TooltipTrigger render={cell} />
@@ -629,13 +642,17 @@ function Path({ layout, orderId }: { layout: Layout; orderId: string }) {
   for (let i = 0; i < bars.length - 1; i++) {
     const from = bars[i]!;
     const to = bars.slice(i + 1).find((bar) => bar.start > from.start);
-    if (!to) break;
+    if (!to) {
+      break;
+    }
     const x1 = LEFT + endOf(from) * day - 2;
     const x2 = Math.max(x1, LEFT + (to.start - 1) * day + 2);
     const y1 = centre(from);
     const y2 = centre(to);
     const key = `${from.stationId}-${from.start}`;
-    if (x2 > x1) segments.push({ key: `${key}-h`, left: x1, top: y1, width: x2 - x1, height: 0 });
+    if (x2 > x1) {
+      segments.push({ key: `${key}-h`, left: x1, top: y1, width: x2 - x1, height: 0 });
+    }
     segments.push({
       key: `${key}-v`,
       left: x2,

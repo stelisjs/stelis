@@ -12,7 +12,9 @@ export function clientId(): string {
     .split("; ")
     .find((pair) => pair.startsWith(`${CLIENT}=`))
     ?.slice(CLIENT.length + 1);
-  if (valid(known)) return known;
+  if (valid(known)) {
+    return known;
+  }
   const id = uuidv7();
   document.cookie = `${CLIENT}=${id}; path=/; max-age=${YEAR}; samesite=lax`;
   return id;
@@ -20,7 +22,9 @@ export function clientId(): string {
 
 export function openEnquiry(): string {
   const known = localStorage.getItem(ENQUIRY);
-  if (valid(known)) return known;
+  if (valid(known)) {
+    return known;
+  }
   const id = uuidv7();
   localStorage.setItem(ENQUIRY, id);
   return id;

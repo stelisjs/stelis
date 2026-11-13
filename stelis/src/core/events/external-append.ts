@@ -74,7 +74,9 @@ function checked(
 }
 
 function checkOrigin(origin: string | undefined): void {
-  if (origin === undefined) return;
+  if (origin === undefined) {
+    return;
+  }
   if (processManagerNameFromOrigin(origin) !== undefined) {
     throw new AppendRefused(
       "reserved_origin",

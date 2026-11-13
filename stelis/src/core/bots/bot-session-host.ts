@@ -143,7 +143,9 @@ export class BotSessionHost {
   }
 
   async start(stelisUrl: string): Promise<void> {
-    if (this.#started) throw new Error("BotSessionHost is already started.");
+    if (this.#started) {
+      throw new Error("BotSessionHost is already started.");
+    }
     this.#started = true;
     this.#stelisUrl = stelisUrl;
     await this.sweep();
@@ -156,7 +158,9 @@ export class BotSessionHost {
       run.terminal.kill("SIGTERM");
     }
     const hardKill = setTimeout(() => {
-      for (const run of this.#runs.values()) run.terminal.kill("SIGKILL");
+      for (const run of this.#runs.values()) {
+        run.terminal.kill("SIGKILL");
+      }
     }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
     while (this.#inFlight.size > 0) {
       await Promise.all([...this.#inFlight].map((p) => p.catch(() => {})));
@@ -170,7 +174,9 @@ export class BotSessionHost {
    */
   async sweep(): Promise<void> {
     for (const run of this.#options.runBoard.all()) {
-      if (run.runType !== BOT_SESSION_RUN_TYPE || isTerminal(run.status)) continue;
+      if (run.runType !== BOT_SESSION_RUN_TYPE || isTerminal(run.status)) {
+        continue;
+      }
       try {
         await this.#options.sessionLog.failed(run.runId, {
           reason: "The session did not survive the last `stelis start`.",
@@ -239,13 +245,19 @@ export class BotSessionHost {
       session.lastMessageId = queued.messageId;
       return Promise.resolve(queued);
     }
-    if (options.signal?.aborted) return Promise.resolve(undefined);
+    if (options.signal?.aborted) {
+      return Promise.resolve(undefined);
+    }
 
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const settle = (message: ChatMessage | undefined) => {
-        if (session.waiter === settle) session.waiter = undefined;
-        if (timer !== undefined) clearTimeout(timer);
+        if (session.waiter === settle) {
+          session.waiter = undefined;
+        }
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
         options.signal?.removeEventListener("abort", onAbort);
         resolve(message);
       };
@@ -261,7 +273,9 @@ export class BotSessionHost {
 
   stopSession(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
-    if (session === undefined) return false;
+    if (session === undefined) {
+      return false;
+    }
     session.end = "stopped";
     this.#end(session);
     return true;
@@ -269,7 +283,9 @@ export class BotSessionHost {
 
   done(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
-    if (session === undefined) return false;
+    if (session === undefined) {
+      return false;
+    }
     session.end ??= "done";
     this.#end(session);
     return true;
@@ -308,7 +324,9 @@ export class BotSessionHost {
    */
   activity(chatId: string, runId: string, text: string | undefined): boolean {
     const session = this.#chats.get(chatId)?.running;
-    if (session === undefined || session.runId !== runId) return false;
+    if (session === undefined || session.runId !== runId) {
+      return false;
+    }
     session.activity = text;
     this.#notify();
     return true;
@@ -316,7 +334,9 @@ export class BotSessionHost {
 
   session(runId: string): RunningSession | undefined {
     const run = this.#runs.get(runId);
-    if (run === undefined || run.health.status !== "running" || run.reopened) return undefined;
+    if (run === undefined || run.health.status !== "running" || run.reopened) {
+      return undefined;
+    }
     return {
       runId,
       chatId: run.chatId,
@@ -353,19 +373,31 @@ export class BotSessionHost {
    */
   reopen(runId: string): ReopenRefusal | undefined {
     const state = this.#options.runBoard.get(runId);
-    if (state === undefined || state.runType !== BOT_SESSION_RUN_TYPE) return "unknown-run";
+    if (state === undefined || state.runType !== BOT_SESSION_RUN_TYPE) {
+      return "unknown-run";
+    }
     let run = this.#runs.get(runId);
     const recorded = state.tags["reopenTerminal"];
     const command = run?.reopenTerminal ?? (typeof recorded === "string" ? recorded : undefined);
-    if (command === undefined) return "not-declared";
-    if (!isTerminal(state.status)) return "not-finished";
-    if (run?.health.status === "running") return "already-open";
-    if (!this.#started || this.#stopping) return "unavailable";
+    if (command === undefined) {
+      return "not-declared";
+    }
+    if (!isTerminal(state.status)) {
+      return "not-finished";
+    }
+    if (run?.health.status === "running") {
+      return "already-open";
+    }
+    if (!this.#started || this.#stopping) {
+      return "unavailable";
+    }
 
     if (run === undefined) {
       const botId = String(state.tags["bot"]);
       const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
-      if (bot === undefined) return "unavailable";
+      if (bot === undefined) {
+        return "unavailable";
+      }
       const recordedCwd = state.tags["cwd"];
       run = {
         runId,
@@ -434,7 +466,9 @@ export class BotSessionHost {
 
   #existing(runId: string): Session {
     const run = this.#runs.get(runId);
-    if (!run) throw new Error(`No bot session "${runId}".`);
+    if (!run) {
+      throw new Error(`No bot session "${runId}".`);
+    }
     return run;
   }
 
@@ -457,9 +491,12 @@ export class BotSessionHost {
         if (run.runType !== BOT_SESSION_RUN_TYPE || run.tags["chatId"] !== chat.chatId) {
           continue;
         }
-        if (run.tags["reopen"] !== true) chat.sessions = [];
-        if (run.status === "succeeded" && run.tags["botSessionGeneration"] === generation)
+        if (run.tags["reopen"] !== true) {
+          chat.sessions = [];
+        }
+        if (run.status === "succeeded" && run.tags["botSessionGeneration"] === generation) {
           chat.sessions.push(run.runId);
+        }
       }
     }
     chat.botSessionGeneration = generation;
@@ -507,9 +544,13 @@ export class BotSessionHost {
         this.#warn(`Bot session "${runId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
       })
       .finally(() => {
-        if (chat.running === session) chat.running = undefined;
+        if (chat.running === session) {
+          chat.running = undefined;
+        }
         session.waiter?.(undefined);
-        if (session.killTimer !== undefined) clearTimeout(session.killTimer);
+        if (session.killTimer !== undefined) {
+          clearTimeout(session.killTimer);
+        }
         this.#inFlight.delete(execution);
         this.#prune();
         this.#notify();
@@ -519,7 +560,9 @@ export class BotSessionHost {
   }
 
   #next(chat: ChatRuntime): void {
-    if (this.#stopping || chat.running !== undefined || chat.queue.length === 0) return;
+    if (this.#stopping || chat.running !== undefined || chat.queue.length === 0) {
+      return;
+    }
     this.#start(chat, chat.queue.splice(0));
   }
 
@@ -532,7 +575,9 @@ export class BotSessionHost {
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
     const reopen = sessions.length > 0 && arrivedWithinReopenWindow(bot, history, messages[0]!);
     const shape = reopen ? bot.reopenSession!.command : bot.newSession;
-    if (!reopen) chat.sessions = [];
+    if (!reopen) {
+      chat.sessions = [];
+    }
     const context: BotSessionContext = {
       chatId,
       runId,
@@ -663,7 +708,9 @@ export class BotSessionHost {
   }
 
   #finish(session: Session, exitCode: number): void {
-    if (session.health.status === "exited") return;
+    if (session.health.status === "exited") {
+      return;
+    }
     session.health.status = "exited";
     session.health.exitCode = exitCode;
     session.finishedAt = Date.now();
@@ -676,7 +723,9 @@ export class BotSessionHost {
       .sort((a, b) => a.finishedAt! - b.finishedAt!);
     let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
     for (const run of finished) {
-      if (excess <= 0) break;
+      if (excess <= 0) {
+        break;
+      }
       this.#runs.delete(run.runId);
       excess -= 1;
     }
@@ -688,7 +737,9 @@ function arrivedWithinReopenWindow(
   history: readonly ChatMessage[],
   first: ChatMessage,
 ): boolean {
-  if (bot.reopenSession === undefined) return false;
+  if (bot.reopenSession === undefined) {
+    return false;
+  }
   const firstPending = history.findIndex((entry) => entry.messageId === first.messageId);
   const previous = firstPending > 0 ? history[firstPending - 1] : undefined;
   const arrivalGap = Date.parse(first.at) - Date.parse(previous?.at ?? "");

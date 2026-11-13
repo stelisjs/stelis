@@ -27,9 +27,12 @@ export default defineHandler({
     }
     const reviewed = stepBefore(issue, stage);
     const finished = reviewed?.status === "done" || reviewed?.status === "skipped";
-    if (!finished || openClaude(reviewed))
+    if (!finished || openClaude(reviewed)) {
       throw new Error("The stage to approve has not finished.");
-    if (!approvalPending(issue, stage)) throw new Error("The stage is already approved.");
+    }
+    if (!approvalPending(issue, stage)) {
+      throw new Error("The stage is already approved.");
+    }
 
     return endStage(ctx, { issueNum, stage }, { outcome: "done" });
   },

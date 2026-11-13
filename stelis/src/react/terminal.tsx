@@ -100,7 +100,9 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
         import("@xterm/addon-webgl"),
         inChatShadow ? Promise.resolve() : import("@xterm/xterm/css/xterm.css"),
       ]);
-      if (cancelled || holder.current === null) return;
+      if (cancelled || holder.current === null) {
+        return;
+      }
 
       opened = new Terminal({
         scrollback: 5_000,
@@ -125,7 +127,9 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
           !event.altKey &&
           !event.ctrlKey &&
           !event.metaKey;
-        if (!shiftEnter) return true;
+        if (!shiftEnter) {
+          return true;
+        }
         if (event.type === "keydown") {
           event.preventDefault();
           opened?.input(META_ENTER);
@@ -142,13 +146,17 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
 
       socket = new WebSocket(client.url.replace(/^http/, "ws") + path);
       const send = (message: object) => {
-        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+        if (socket?.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify(message));
+        }
       };
       socket.onmessage = (event) => opened?.write(String(event.data));
       socket.onopen = () => send({ type: "resize", cols: opened!.cols, rows: opened!.rows });
       let reportedFocus: boolean | undefined;
       const reportFocus = () => {
-        if (!opened?.modes.sendFocusMode || reportedFocus === document.hasFocus()) return;
+        if (!opened?.modes.sendFocusMode || reportedFocus === document.hasFocus()) {
+          return;
+        }
         reportedFocus = document.hasFocus();
         send({ type: "input", data: reportedFocus ? FOCUS_IN : FOCUS_OUT });
       };
@@ -156,8 +164,11 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       window.addEventListener("focus", reportFocus);
       window.addEventListener("blur", reportFocus);
       opened.onData((data) => {
-        if (data === FOCUS_IN || data === FOCUS_OUT) reportFocus();
-        else send({ type: "input", data });
+        if (data === FOCUS_IN || data === FOCUS_OUT) {
+          reportFocus();
+        } else {
+          send({ type: "input", data });
+        }
       });
       opened.onResize(({ cols, rows }) => send({ type: "resize", cols, rows }));
 
@@ -170,7 +181,9 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
 
     return () => {
       cancelled = true;
-      if (onWindowResize !== undefined) window.removeEventListener("resize", onWindowResize);
+      if (onWindowResize !== undefined) {
+        window.removeEventListener("resize", onWindowResize);
+      }
       if (onWindowFocus !== undefined) {
         window.removeEventListener("focus", onWindowFocus);
         window.removeEventListener("blur", onWindowFocus);
@@ -184,12 +197,16 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
   }, [client, path, inChatShadow]);
 
   useEffect(() => {
-    if (visible) fit.current?.fit();
+    if (visible) {
+      fit.current?.fit();
+    }
   }, [visible]);
 
   useEffect(() => {
     runningRef.current = running;
-    if (term.current !== undefined) term.current.options.disableStdin = !running;
+    if (term.current !== undefined) {
+      term.current.options.disableStdin = !running;
+    }
   }, [running]);
 
   return (

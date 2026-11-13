@@ -13,7 +13,8 @@ function run(...args: string[]): number {
 
 const status = run("merge", "--no-edit", branch);
 if (status !== 0) {
-  if (spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status === 0)
+  if (spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status === 0) {
     run("merge", "--abort");
+  }
   process.exit(status);
 }

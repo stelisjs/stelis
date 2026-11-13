@@ -8,7 +8,9 @@ export const TodoItem = memo(function TodoItem({ todo }: { todo: Todo }) {
   const editing = useStore((state) => state.editing === todoId);
   const { ArchiveTodo, CompleteTodo, ReopenTodo, StartEditing } = useCommands();
 
-  if (editing) return <TodoEditor todo={todo} />;
+  if (editing) {
+    return <TodoEditor todo={todo} />;
+  }
 
   return (
     <li className={todo.completed ? "completed" : undefined}>

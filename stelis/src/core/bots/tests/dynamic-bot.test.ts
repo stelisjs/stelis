@@ -209,7 +209,9 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       code: "unknown_dynamic_bot",
     });
     const events = [];
-    for await (const event of log.read()) events.push(event);
+    for await (const event of log.read()) {
+      events.push(event);
+    }
     expect(events.map((event) => event.type)).toEqual([
       "stelis.DynamicBotCreated",
       "stelis.DynamicBotUpdated",
@@ -410,7 +412,9 @@ test("saves prompt overrides and replays interpolation against each session's fr
   };
   const created = await bots.create(input);
   const saved = [];
-  for await (const event of log.read()) saved.push(event);
+  for await (const event of log.read()) {
+    saved.push(event);
+  }
   expect(saved).toHaveLength(1);
   expect(saved[0].payload).toMatchObject(input);
   const restored = registry(log);
@@ -452,7 +456,9 @@ test("previews validate settings, do not append events, and show absent reopen c
     reopenSession: null,
   });
   const events = [];
-  for await (const event of log.read()) events.push(event);
+  for await (const event of log.read()) {
+    events.push(event);
+  }
   expect(events).toHaveLength(0);
   await expect(
     bots.preview(
@@ -530,7 +536,9 @@ test("rejects invalid reopen windows and overrides on templates without reopenin
     bots.create({ name: "unsupported", template: "simple", withinMs: 1000 }),
   ).rejects.toMatchObject({ code: "invalid_bot_config" });
   const events = [];
-  for await (const event of log.read()) events.push(event);
+  for await (const event of log.read()) {
+    events.push(event);
+  }
   expect(events).toHaveLength(0);
 });
 
@@ -638,23 +646,33 @@ test.each([false, true])(
         avatar: "cloud",
         name: "Renamed helper",
       });
-      if (restart) await reboot();
+      if (restart) {
+        await reboot();
+      }
       await receive();
       expect(processes.specs.at(-1)!.command).toBe(`first resume ${runs[0]!.runId}`);
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
-      if (restart) await reboot();
+      if (restart) {
+        await reboot();
+      }
       await receive();
       expect(processes.specs.at(-1)!.command).toBe("second new");
-      if (restart) await reboot();
+      if (restart) {
+        await reboot();
+      }
       await receive();
       expect(processes.specs.at(-1)!.command).toBe(`second resume ${runs[2]!.runId}`);
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
-      if (restart) await reboot();
+      if (restart) {
+        await reboot();
+      }
       await receive();
       expect(processes.specs.at(-1)!.command).toBe("first new");
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
-      if (restart) await reboot();
+      if (restart) {
+        await reboot();
+      }
       await receive();
       expect(processes.specs.at(-1)!.command).toBe("first new");
     } finally {

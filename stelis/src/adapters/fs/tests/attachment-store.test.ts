@@ -59,7 +59,9 @@ test.each(["delayed", "failed", "cancelled"])(
     const gate = Promise.withResolvers<void>();
     vi.spyOn(log, "read").mockImplementation(async function* () {
       await gate.promise;
-      if (mode === "failed") throw new Error("replay failed");
+      if (mode === "failed") {
+        throw new Error("replay failed");
+      }
       yield* [];
     });
     const board = new ChatBoard({ log });
@@ -73,7 +75,9 @@ test.each(["delayed", "failed", "cancelled"])(
     try {
       expect(sweep).not.toHaveBeenCalled();
       expect(await readFile(join(store.dir, orphan), "utf8")).toBe("keep");
-      if (mode !== "failed") controller.abort();
+      if (mode !== "failed") {
+        controller.abort();
+      }
       gate.resolve();
       await settled;
       expect(sweep).not.toHaveBeenCalled();

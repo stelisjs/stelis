@@ -40,12 +40,19 @@ export function dynamicBotPromptDefaults(
 
 function interpolatePrompt(prompt: string, state: Record<string, unknown>): string {
   return prompt.replace(/\{\{\s*([\w]+)\s*\}\}/g, (placeholder, key: string) => {
-    if (!Object.hasOwn(state, key)) return placeholder;
+    if (!Object.hasOwn(state, key)) {
+      return placeholder;
+    }
     const value = state[key];
-    if (value === undefined || value === null) return "";
-    if (typeof value !== "object") return String(value);
-    if (Object.hasOwn(value, "toString") && typeof value.toString === "function")
+    if (value === undefined || value === null) {
+      return "";
+    }
+    if (typeof value !== "object") {
+      return String(value);
+    }
+    if (Object.hasOwn(value, "toString") && typeof value.toString === "function") {
       return value.toString();
+    }
     return JSON.stringify(value);
   });
 }
@@ -91,8 +98,9 @@ export function instantiateDynamicBot<
   input: z.input<z.ZodObject<Shape>>,
   options: DynamicBotInstanceOptions = {},
 ): BotDef<State> {
-  if (options.withinMs !== undefined && !template.reopenSession)
+  if (options.withinMs !== undefined && !template.reopenSession) {
     throw new TypeError(`Template "${template.name}" does not support reopening sessions.`);
+  }
   const config = z.strictObject(template.configurable).parse(input) as BotConfig<Shape>;
   const interpolate = (prompt: BotSpec<State, Shape>["newSessionPrompt"]) =>
     typeof prompt === "string"

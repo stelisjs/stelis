@@ -34,7 +34,9 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
       body: { runId, content: text },
     });
   }
-  if (options.wait !== true) return;
+  if (options.wait !== true) {
+    return;
+  }
 
   const message = await nextUserMessage(baseUrl, chatId, runId);
   console.log(message.attachments?.length ? JSON.stringify(message) : message.content);
@@ -48,6 +50,8 @@ export async function nextUserMessage(
   const path = `/api/chats/${encodeURIComponent(chatId)}/wait?from=user&runId=${encodeURIComponent(runId)}`;
   for (;;) {
     const body = await request<{ message: BotChatMessage } | { pending: true }>(baseUrl, path);
-    if (body !== undefined && "message" in body) return body.message;
+    if (body !== undefined && "message" in body) {
+      return body.message;
+    }
   }
 }

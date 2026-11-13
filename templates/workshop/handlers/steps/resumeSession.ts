@@ -29,8 +29,12 @@ export default defineHandler({
       prompt: sessionPrompt(issueNum, payload),
       resume: sessionId,
     });
-    if (outcome === "stopped") return;
-    if (outcome === "failed") return { outcome, output: "Claude exited before its turn ended." };
+    if (outcome === "stopped") {
+      return;
+    }
+    if (outcome === "failed") {
+      return { outcome, output: "Claude exited before its turn ended." };
+    }
     return { outcome, message };
   },
 });

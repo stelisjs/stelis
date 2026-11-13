@@ -27,7 +27,9 @@ import { memoryTokens, remote } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  while (cleanups.length) await cleanups.pop()!();
+  while (cleanups.length) {
+    await cleanups.pop()!();
+  }
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -58,21 +60,26 @@ async function messageServer(closeCode?: number, sendReady = true) {
     socket.on("message", (data) => {
       const packet = JSON.parse(data.toString());
       packets.push(packet);
-      if (packet.op === 1) socket.send(JSON.stringify({ op: 11, d: null }));
+      if (packet.op === 1) {
+        socket.send(JSON.stringify({ op: 11, d: null }));
+      }
       if (packet.op === 2) {
         if (closeCode) {
           socket.close(closeCode);
           return;
         }
-        if (sendReady)
+        if (sendReady) {
           dispatch("READY", { user: { id: "7" }, session_id: "session", resume_gateway_url: url });
+        }
       }
-      if (packet.op === 6) dispatch("RESUMED", {});
+      if (packet.op === 6) {
+        dispatch("RESUMED", {});
+      }
     });
   });
   const get = REST.prototype.get;
   vi.spyOn(REST.prototype, "get").mockImplementation(function (this: unknown, route, options) {
-    if (route === Routes.gatewayBot())
+    if (route === Routes.gatewayBot()) {
       return Promise.resolve({
         url,
         shards: 1,
@@ -83,10 +90,13 @@ async function messageServer(closeCode?: number, sendReady = true) {
           max_concurrency: 1,
         },
       });
+    }
     return get.call(this, route, options);
   });
   cleanups.push(async () => {
-    for (const socket of sockets) socket.terminate();
+    for (const socket of sockets) {
+      socket.terminate();
+    }
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   return {
@@ -179,7 +189,9 @@ test("saving settings closes the old connection and listens with the new token",
   const listeners = router.snapshot().filter((i) => i.name === "listenForMessages");
   expect(listeners.filter((i) => i.status === "running")).toHaveLength(1);
   expect(listeners.filter((i) => i.status === "cancelled")).toHaveLength(1);
-  for (const sweeper of sweepers) expect(sweeper).not.toHaveBeenCalled();
+  for (const sweeper of sweepers) {
+    expect(sweeper).not.toHaveBeenCalled();
+  }
   connection.dispatch("MESSAGE_CREATE", message("103"));
   await vi.waitFor(async () => expect(await received()).toHaveLength(1));
 });

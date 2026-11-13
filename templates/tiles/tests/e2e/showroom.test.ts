@@ -247,8 +247,9 @@ describe("the showroom", () => {
       [VISUALISER]: async (session) => {
         for (const message of session.messages) {
           photoId = message.attachments?.[0]?.attachmentId ?? photoId;
-          if (message.content.includes("Boje: 017"))
+          if (message.content.includes("Boje: 017")) {
             await new Promise<void>((resolve) => held.push(resolve));
+          }
           await session.tool(GenerateImage, {
             photoId: photoId!,
             tileId: arabesqueId,

@@ -39,18 +39,24 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
       written.set(attachment.attachmentId, bytes);
       attachments.push(attachment);
     }
-    for (const [attachmentId, bytes] of written) this.files.set(attachmentId, bytes);
+    for (const [attachmentId, bytes] of written) {
+      this.files.set(attachmentId, bytes);
+    }
     return attachments;
   }
 
   async read(attachmentId: string): Promise<Uint8Array> {
     const bytes = this.files.get(attachmentId);
-    if (bytes === undefined) throw new UnknownAttachment();
+    if (bytes === undefined) {
+      throw new UnknownAttachment();
+    }
     return bytes;
   }
 
   async remove(attachments: readonly Attachment[]): Promise<void> {
-    for (const { attachmentId } of attachments) this.files.delete(attachmentId);
+    for (const { attachmentId } of attachments) {
+      this.files.delete(attachmentId);
+    }
   }
 
   async sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void> {
@@ -62,18 +68,24 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
       ),
     );
     for (const attachmentId of this.files.keys()) {
-      if (!referenced.has(attachmentId)) this.files.delete(attachmentId);
+      if (!referenced.has(attachmentId)) {
+        this.files.delete(attachmentId);
+      }
     }
   }
 
   path(attachmentId: string): string {
-    if (!this.files.has(attachmentId)) throw new UnknownAttachment();
+    if (!this.files.has(attachmentId)) {
+      throw new UnknownAttachment();
+    }
     return `memory:${attachmentId}`;
   }
 
   text(attachmentId: string): string {
     const bytes = this.files.get(attachmentId);
-    if (bytes === undefined) throw new UnknownAttachment();
+    if (bytes === undefined) {
+      throw new UnknownAttachment();
+    }
     return new TextDecoder().decode(bytes);
   }
 

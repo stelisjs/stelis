@@ -6,7 +6,9 @@ const BARE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
  * `''`, which is one empty argument rather than no argument.
  */
 export function shellQuote(value: string): string {
-  if (value !== "" && BARE_SHELL_WORD.test(value)) return value;
+  if (value !== "" && BARE_SHELL_WORD.test(value)) {
+    return value;
+  }
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 

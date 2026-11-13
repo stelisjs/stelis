@@ -186,8 +186,12 @@ export const defaultStepsOf = (order: PlanOrder): StepId[] => {
 export const defaultDaysOf = (order: PlanOrder, stepId: StepId) => {
   const step = stepOf(stepId);
   const skill = skillOf(step.stationId);
-  if (skill) return daysFor(order.pieces, PIECES_PER_DAY[skill]);
-  if (step.firing) return FIRING_DAYS;
+  if (skill) {
+    return daysFor(order.pieces, PIECES_PER_DAY[skill]);
+  }
+  if (step.firing) {
+    return FIRING_DAYS;
+  }
   return stepId === "dry" ? order.dryingDays : 1;
 };
 
@@ -263,7 +267,11 @@ const isWorkday = (day: number) => !isWeekend(day);
 
 const workdays = (start: number, count: number) => {
   const days: number[] = [];
-  for (let day = start; days.length < count; day++) if (isWorkday(day)) days.push(day);
+  for (let day = start; days.length < count; day++) {
+    if (isWorkday(day)) {
+      days.push(day);
+    }
+  }
   return days;
 };
 
@@ -295,7 +303,9 @@ const bookingOf = (skills: Skills, leaves: Leave[]): Booking => {
   const free = (stationId: string, day: number) => !taken.get(stationId)?.has(day);
   const take = (stationId: string, days: number[]) => {
     const set = taken.get(stationId) ?? new Set<number>();
-    for (const day of days) set.add(day);
+    for (const day of days) {
+      set.add(day);
+    }
     taken.set(stationId, set);
   };
   const qualified = (stationId: string) =>
@@ -304,19 +314,28 @@ const bookingOf = (skills: Skills, leaves: Leave[]): Booking => {
 
   const shiftFrom = (person: number, start: number, count: number) => {
     const days: number[] = [];
-    for (let day = start; days.length < count; day++) if (present(person, day)) days.push(day);
+    for (let day = start; days.length < count; day++) {
+      if (present(person, day)) {
+        days.push(day);
+      }
+    }
     return days;
   };
 
   const handSlot = (stationId: string, from: number, count: number) => {
     const persons = qualified(stationId);
-    if (persons.length === 0) return undefined;
+    if (persons.length === 0) {
+      return undefined;
+    }
     for (let start = from; start < from + SEARCH_LIMIT; start++) {
       for (const person of persons) {
-        if (!present(person, start)) continue;
+        if (!present(person, start)) {
+          continue;
+        }
         const days = shiftFrom(person, start, count);
-        if (days.every((day) => free(stationId, day) && !busy[person]!.has(day)))
+        if (days.every((day) => free(stationId, day) && !busy[person]!.has(day))) {
           return { days, person };
+        }
       }
     }
     return undefined;
@@ -326,16 +345,22 @@ const bookingOf = (skills: Skills, leaves: Leave[]): Booking => {
     for (let start = from; ; start++) {
       const days = Array.from({ length: count }, (_, i) => start + i);
       const kiln = KILNS.find((kiln) => days.every((day) => free(kiln, day)));
-      if (kiln) return { kiln, days };
+      if (kiln) {
+        return { kiln, days };
+      }
     }
   };
 
   return {
     bookHand: (stationId, from, count) => {
       const slot = handSlot(stationId, from, count);
-      if (!slot) return undefined;
+      if (!slot) {
+        return undefined;
+      }
       take(stationId, slot.days);
-      for (const day of slot.days) busy[slot.person]!.add(day);
+      for (const day of slot.days) {
+        busy[slot.person]!.add(day);
+      }
       const start = slot.days[0]!;
       return {
         orderId: "",
@@ -355,10 +380,15 @@ const bookingOf = (skills: Skills, leaves: Leave[]): Booking => {
 };
 
 const barFor = (booking: Booking, step: Step, from: number, count: number): Bar | undefined => {
-  if (step.firing) return booking.bookKiln(step.firing, from, count);
-  if (isHandWork(step)) return booking.bookHand(step.stationId, from, count);
-  if (step.stationId === DRYING)
+  if (step.firing) {
+    return booking.bookKiln(step.firing, from, count);
+  }
+  if (isHandWork(step)) {
+    return booking.bookHand(step.stationId, from, count);
+  }
+  if (step.stationId === DRYING) {
     return { orderId: "", stationId: DRYING, start: from, days: count, people: 0 };
+  }
   const days = workdays(from, count);
   return {
     orderId: "",
@@ -437,8 +467,11 @@ export const lanesOf = (bars: Bar[]): Bar[][] => {
   const lanes: Bar[][] = [];
   for (const bar of bars) {
     const lane = lanes.find((lane) => lane.every((other) => endOf(other) < bar.start));
-    if (lane) lane.push(bar);
-    else lanes.push([bar]);
+    if (lane) {
+      lane.push(bar);
+    } else {
+      lanes.push([bar]);
+    }
   }
   return lanes;
 };

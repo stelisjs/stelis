@@ -24,7 +24,9 @@ export async function runs(runId: string | undefined, options: RunsOptions = {})
   const id = runId?.trim();
   if (id !== undefined && id !== "") {
     const body = await request<{ run: RunDetail }>(baseUrl, `/api/runs/${encodeURIComponent(id)}`);
-    if (body !== undefined) printDetail(body.run);
+    if (body !== undefined) {
+      printDetail(body.run);
+    }
     return;
   }
   const query = options.type === undefined ? "" : `?type=${encodeURIComponent(options.type)}`;
@@ -54,11 +56,17 @@ function printDetail(detail: RunDetail): void {
     ["started", detail.startedAt],
     ["correlation", detail.correlationId],
   ];
-  if (typeof detail.tags.commandId === "string") rows.push(["command", detail.tags.commandId]);
-  for (const line of formatRows(rows)) console.log(line);
+  if (typeof detail.tags.commandId === "string") {
+    rows.push(["command", detail.tags.commandId]);
+  }
+  for (const line of formatRows(rows)) {
+    console.log(line);
+  }
 
   printJson("tags", detail.tags);
-  if (detail.data !== undefined) printJson("outcome", detail.data);
+  if (detail.data !== undefined) {
+    printJson("outcome", detail.data);
+  }
 
   console.log();
   console.log(`session output: stelis logs ${detail.runId}`);

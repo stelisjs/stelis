@@ -7,7 +7,9 @@ const cliPath = fileURLToPath(new URL("../../cli/index.js", import.meta.url));
 let binDir: string | undefined | null;
 
 function stelisBinDir(): string | undefined {
-  if (binDir !== undefined) return binDir ?? undefined;
+  if (binDir !== undefined) {
+    return binDir ?? undefined;
+  }
   if (process.platform === "win32" || !existsSync(cliPath)) {
     binDir = null;
     return undefined;
@@ -26,10 +28,19 @@ function stelisBinDir(): string | undefined {
 
 export function spawnEnv(vars: Record<string, string | undefined>): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
   const bin = stelisBinDir();
-  if (bin !== undefined)
+  if (bin !== undefined) {
     env["PATH"] = env["PATH"] === undefined ? bin : `${bin}${delimiter}${env["PATH"]}`;
-  for (const [key, value] of Object.entries(vars)) if (value !== undefined) env[key] = value;
+  }
+  for (const [key, value] of Object.entries(vars)) {
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
   return env;
 }

@@ -24,12 +24,16 @@ const patchBlocks = new Map<string, ChangeBlock[]>();
 const lineEnd = (lines: string[], line: number) => lines[line - 1]!.length + 1;
 
 function wholeLine(lines: string[], line: number): Range {
-  if (line < lines.length) return new Range(line, 1, line + 1, 1);
+  if (line < lines.length) {
+    return new Range(line, 1, line + 1, 1);
+  }
   return new Range(line, 1, line, lineEnd(lines, line));
 }
 
 function pointBefore(lines: string[], line: number): Range {
-  if (line <= lines.length) return new Range(line, 1, line, 1);
+  if (line <= lines.length) {
+    return new Range(line, 1, line, 1);
+  }
   const last = lines.length;
   return new Range(last, lineEnd(lines, last), last, lineEnd(lines, last));
 }
@@ -66,16 +70,21 @@ function lineNumbers(range: LineRange): number[] {
 }
 
 function changedPart(before: string, after: string): [number, number, number] | undefined {
-  if (before === after) return undefined;
+  if (before === after) {
+    return undefined;
+  }
   let prefix = 0;
-  while (prefix < before.length && before[prefix] === after[prefix]) prefix++;
+  while (prefix < before.length && before[prefix] === after[prefix]) {
+    prefix++;
+  }
   let suffix = 0;
   while (
     suffix < before.length - prefix &&
     suffix < after.length - prefix &&
     before.at(-1 - suffix) === after.at(-1 - suffix)
-  )
+  ) {
     suffix++;
+  }
   return [prefix + 1, before.length - suffix + 1, after.length - suffix + 1];
 }
 
@@ -92,13 +101,14 @@ function blockDiff(
     const from = original.startLineNumber + i;
     const to = modified.startLineNumber + i;
     const part = changedPart(originalLines[from - 1]!, modifiedLines[to - 1]!);
-    if (part)
+    if (part) {
       inner.push(
         new RangeMapping(
           new Range(from, part[0], from, part[1]),
           new Range(to, part[0], to, part[2]),
         ),
       );
+    }
   }
   inner.push(
     ...wholeLines(
@@ -132,8 +142,9 @@ const patchDiffs = {
 const diffProviders = { createDiffProvider: () => patchDiffs };
 
 StandaloneServices.initialize({ diffProviderFactoryService: diffProviders });
-if (StandaloneServices.get(IDiffProviderFactoryService) !== diffProviders)
+if (StandaloneServices.get(IDiffProviderFactoryService) !== diffProviders) {
   throw new Error("Monaco started its services before the patch diff provider was installed.");
+}
 
 export function diffFromPatch(modified: editor.ITextModel, blocks: ChangeBlock[]): () => void {
   const key = modified.uri.toString();
@@ -262,13 +273,17 @@ export function attachGutter(
     };
   };
   const pointedSegment = () => {
-    if (overStack && pointed && segments.includes(pointed)) return pointed;
+    if (overStack && pointed && segments.includes(pointed)) {
+      return pointed;
+    }
     const position = pane.getPosition();
     const y =
       mouseY !== undefined
         ? mouseY - pane.getDomNode()!.getBoundingClientRect().top + pane.getScrollTop()
         : position && pane.getTopForLineNumber(position.lineNumber);
-    if (y === undefined || y === null) return undefined;
+    if (y === undefined || y === null) {
+      return undefined;
+    }
     return segments.find((segment) => {
       const { top, bottom } = segmentSpan(segment);
       return y >= top && y < bottom;
@@ -290,7 +305,9 @@ export function attachGutter(
   ) => {
     const scrollTop = pane.getScrollTop();
     const height = pane.getLayoutInfo().height;
-    if (bottom < scrollTop || top > scrollTop + height || !buttons.length) return [];
+    if (bottom < scrollTop || top > scrollTop + height || !buttons.length) {
+      return [];
+    }
     const node = document.createElement("div");
     node.className = active ? "gutter-buttons-item pointed" : "gutter-buttons-item";
     node.style.top = `${top - scrollTop}px`;
@@ -327,7 +344,9 @@ export function attachGutter(
         ),
     );
   const render = () => {
-    if (!layer.isConnected) root.querySelector(".monaco-diff-editor > .gutter")?.append(layer);
+    if (!layer.isConnected) {
+      root.querySelector(".monaco-diff-editor > .gutter")?.append(layer);
+    }
     const selection = pane.getSelection();
     pointed = pointedSegment();
     layer.replaceChildren(
@@ -339,12 +358,16 @@ export function attachGutter(
   const follow = (event: MouseEvent) => {
     mouseY = event.clientY;
     overStack = event.target instanceof Element && !!event.target.closest(".gutter-buttons-stack");
-    if (pointedSegment() !== pointed) render();
+    if (pointedSegment() !== pointed) {
+      render();
+    }
   };
   const leave = () => {
     mouseY = undefined;
     overStack = false;
-    if (pointedSegment() !== pointed) render();
+    if (pointedSegment() !== pointed) {
+      render();
+    }
   };
   root.addEventListener("mousemove", follow);
   root.addEventListener("mouseleave", leave);
@@ -362,7 +385,9 @@ export function attachGutter(
       render();
     },
     detach: () => {
-      for (const subscription of subscriptions) subscription.dispose();
+      for (const subscription of subscriptions) {
+        subscription.dispose();
+      }
       root.removeEventListener("mousemove", follow);
       root.removeEventListener("mouseleave", leave);
       layer.remove();
@@ -385,10 +410,13 @@ export function attachDefinitionClicks(
   const link = pane.createDecorationsCollection();
   const wordAt = ({ target, event }: editor.IEditorMouseEvent) => {
     const { position } = target;
-    if (!event[LINK_KEY] || target.type !== editor.MouseTargetType.CONTENT_TEXT || !position)
+    if (!event[LINK_KEY] || target.type !== editor.MouseTargetType.CONTENT_TEXT || !position) {
       return null;
+    }
     const found = pane.getModel()?.getWordAtPosition(position);
-    if (!found) return null;
+    if (!found) {
+      return null;
+    }
     const { lineNumber, column } = position;
     return {
       click: { word: found.word, line: lineNumber, column },
@@ -406,14 +434,18 @@ export function attachDefinitionClicks(
     pane.onKeyUp(() => link.clear()),
     pane.onMouseDown((event) => {
       const found = event.event.leftButton && wordAt(event);
-      if (!found) return;
+      if (!found) {
+        return;
+      }
       event.event.preventDefault();
       link.clear();
       open(found.click);
     }),
   ];
   return () => {
-    for (const subscription of subscriptions) subscription.dispose();
+    for (const subscription of subscriptions) {
+      subscription.dispose();
+    }
     link.clear();
   };
 }
@@ -463,7 +495,9 @@ export function breakpointDecorations(
       },
     },
   }));
-  if (!variables.length) return [paused, ...glyphs];
+  if (!variables.length) {
+    return [paused, ...glyphs];
+  }
   const pattern = variablePattern(
     variables.map((variable) => variable.name),
     "g",

@@ -26,12 +26,16 @@ export async function mount(element: ReactNode): Promise<Mounted> {
 }
 
 export async function click(target: Element | null): Promise<void> {
-  if (target === null) throw new Error("Nothing to click: no such element.");
+  if (target === null) {
+    throw new Error("Nothing to click: no such element.");
+  }
   const options = { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 };
   await act(async () => {
     target.dispatchEvent(new PointerEvent("pointerdown", { ...options, pointerType: "mouse" }));
     const focus = target.dispatchEvent(new MouseEvent("mousedown", options));
-    if (focus) (target as HTMLElement).focus();
+    if (focus) {
+      (target as HTMLElement).focus();
+    }
   });
   await act(async () => {
     target.dispatchEvent(new PointerEvent("pointerup", { ...options, pointerType: "mouse" }));
@@ -41,7 +45,9 @@ export async function click(target: Element | null): Promise<void> {
 }
 
 export async function type(target: Element | null, value: string): Promise<void> {
-  if (target === null) throw new Error("Nothing to type into: no such element.");
+  if (target === null) {
+    throw new Error("Nothing to type into: no such element.");
+  }
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value")!.set!;
   await act(async () => {
     setter.call(target, value);
@@ -54,7 +60,9 @@ export async function press(
   key: string,
   init: KeyboardEventInit = {},
 ): Promise<void> {
-  if (target === null) throw new Error("Nothing to press a key on: no such element.");
+  if (target === null) {
+    throw new Error("Nothing to press a key on: no such element.");
+  }
   await act(async () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -69,7 +77,9 @@ export async function press(
 }
 
 export async function submit(form: Element | null): Promise<void> {
-  if (form === null) throw new Error("Nothing to submit: no such form.");
+  if (form === null) {
+    throw new Error("Nothing to submit: no such form.");
+  }
   await act(async () => {
     form.dispatchEvent(new Event("submit", { bubbles: true, composed: true, cancelable: true }));
   });
@@ -86,7 +96,9 @@ export async function settle(times = 2): Promise<void> {
 export async function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error("Timed out waiting for the condition.");
+    if (Date.now() > deadline) {
+      throw new Error("Timed out waiting for the condition.");
+    }
     await settle(1);
   }
 }

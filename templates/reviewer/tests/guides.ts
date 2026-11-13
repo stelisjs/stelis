@@ -62,7 +62,9 @@ export const requests = (messages: readonly { content: string }[]) =>
   messages.map((message) => JSON.parse(message.content) as GuideRequest);
 
 export function outcome(result: BotToolResult) {
-  if (!("status" in result)) throw new Error("The tool answered a query.");
+  if (!("status" in result)) {
+    throw new Error("The tool answered a query.");
+  }
   return result;
 }
 
@@ -133,6 +135,7 @@ export async function write(session: FakeBotSession, reviewId: string, title: st
 }
 
 export const session: FakeBot = async (session) => {
-  for (const { reviewId } of requests(session.messages))
+  for (const { reviewId } of requests(session.messages)) {
     await write(session, reviewId, "Unknown email");
+  }
 };

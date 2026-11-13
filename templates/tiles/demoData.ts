@@ -41,9 +41,15 @@ const tiles = new Map<string, Plocica>();
 const vrste = new Map<string, VrstaPlocice>();
 const materials = new Map<string, Materijal>();
 for (const seeded of seedData) {
-  if (seeded.type === "PlocicaDodana") tiles.set(seeded.payload.plocicaId, seeded.payload);
-  if (seeded.type === "VrstaPlociceDodana") vrste.set(seeded.payload.vrstaId, seeded.payload);
-  if (seeded.type === "MaterijalDodan") materials.set(seeded.payload.materijalId, seeded.payload);
+  if (seeded.type === "PlocicaDodana") {
+    tiles.set(seeded.payload.plocicaId, seeded.payload);
+  }
+  if (seeded.type === "VrstaPlociceDodana") {
+    vrste.set(seeded.payload.vrstaId, seeded.payload);
+  }
+  if (seeded.type === "MaterijalDodan") {
+    materials.set(seeded.payload.materijalId, seeded.payload);
+  }
 }
 
 const pigments: Materijal = {
@@ -88,7 +94,9 @@ function order({ ime, plocicaId, komada, boje, povrsina }: Order, index: number)
   const narudzbaId = id(401 + index);
   const placed = 1 + 2 * index;
   let povrsinaM2 = round(komada / (vrsta.komadaPoM2 * 1.1));
-  while (piecesFor(povrsinaM2, vrsta) > komada) povrsinaM2 = round(povrsinaM2 - 0.001);
+  while (piecesFor(povrsinaM2, vrsta) > komada) {
+    povrsinaM2 = round(povrsinaM2 - 0.001);
+  }
   return [
     KlijentRegistriran.create({
       klijentId,

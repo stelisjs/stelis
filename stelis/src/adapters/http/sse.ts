@@ -32,7 +32,9 @@ export class SseStreams {
     const end = () => {
       clearInterval(heartbeat);
       this.#open.delete(controller);
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded) {
+        res.end();
+      }
     };
     controller.signal.addEventListener("abort", end, { once: true });
     return {
@@ -47,6 +49,8 @@ export class SseStreams {
   }
 
   closeAll(): void {
-    for (const controller of this.#open) controller.abort();
+    for (const controller of this.#open) {
+      controller.abort();
+    }
   }
 }

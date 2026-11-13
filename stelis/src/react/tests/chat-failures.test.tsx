@@ -173,7 +173,9 @@ test.each([false, true])(
     });
     await settle();
     await click(chatRoot().querySelector(".stelis-chat-bot-row"));
-    if (!replay) await act(async () => MockEventSource.last.deliver(completion));
+    if (!replay) {
+      await act(async () => MockEventSource.last.deliver(completion));
+    }
     await settle();
     expect(chatRoot().querySelectorAll(".stelis-chat-completion")).toHaveLength(1);
     expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe(

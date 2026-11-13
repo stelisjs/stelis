@@ -21,20 +21,32 @@ export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSessio
     let folded = 0;
     const sessions = new Map<string, ChatSession>();
     const steps = new Map<string, number>();
-    if (chatId === undefined) return;
+    if (chatId === undefined) {
+      return;
+    }
     return client.subscribe(({ events }) => {
       let changed = false;
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
-        if (event.kind !== "event" || event.correlationId !== chatId) continue;
-        if (!RunStarted.is(event)) continue;
-        const { runId, runType } = event.payload;
-        if (sessions.has(runId) || (runType !== BOT_SESSION_RUN_TYPE && runType !== STEP_RUN_TYPE))
+        if (event.kind !== "event" || event.correlationId !== chatId) {
           continue;
+        }
+        if (!RunStarted.is(event)) {
+          continue;
+        }
+        const { runId, runType } = event.payload;
+        if (
+          sessions.has(runId) ||
+          (runType !== BOT_SESSION_RUN_TYPE && runType !== STEP_RUN_TYPE)
+        ) {
+          continue;
+        }
         sessions.set(runId, sessionFromRun(event.payload, steps));
         changed = true;
       }
-      if (changed) setSnapshot({ chatId, sessions: new Map(sessions) });
+      if (changed) {
+        setSnapshot({ chatId, sessions: new Map(sessions) });
+      }
     });
   }, [client, chatId]);
   return snapshot.chatId === chatId ? snapshot.sessions : none;

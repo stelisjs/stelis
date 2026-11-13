@@ -15,7 +15,9 @@ const CONTROLS_EXCEPT_TAB_LF_CR = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
  */
 export function plainText(output: string): string {
   let text = output;
-  for (const escape of ESCAPES_MOST_SPECIFIC_FIRST) text = text.replace(escape, "");
+  for (const escape of ESCAPES_MOST_SPECIFIC_FIRST) {
+    text = text.replace(escape, "");
+  }
   return text
     .replaceAll("\r\n", "\n")
     .split("\n")
@@ -25,7 +27,9 @@ export function plainText(output: string): string {
 }
 
 function resolveOverwrites(line: string): string {
-  if (!line.includes("\r")) return line;
+  if (!line.includes("\r")) {
+    return line;
+  }
   let resolved = "";
   for (const segment of line.split("\r")) {
     resolved = segment + resolved.slice(segment.length);

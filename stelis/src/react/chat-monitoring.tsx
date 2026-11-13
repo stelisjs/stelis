@@ -93,8 +93,12 @@ export function useMonitoring(): Feed {
     let last: Feed | undefined;
     const unsubscribe = client.subscribe(({ events, catchingUp }) => {
       const from = folded;
-      for (; folded < events.length; folded++) fold.fold(events[folded]!);
-      if (last !== undefined && folded === from && last.catchingUp === catchingUp) return;
+      for (; folded < events.length; folded++) {
+        fold.fold(events[folded]!);
+      }
+      if (last !== undefined && folded === from && last.catchingUp === catchingUp) {
+        return;
+      }
       last = {
         snapshot: last !== undefined && folded === from ? last.snapshot : fold.snapshot(),
         catchingUp,
@@ -221,7 +225,9 @@ function ActivityFeed({
 
   const latest = () => {
     const node = scroller.current;
-    if (node) node.scrollTop = 0;
+    if (node) {
+      node.scrollTop = 0;
+    }
     setNewest(undefined);
     setLimit(ROWS_PER_PAGE);
   };
@@ -275,8 +281,11 @@ function ActivityFeed({
       ref={scroller}
       className="stelis-chat-activity"
       onScroll={(event) => {
-        if (event.currentTarget.scrollTop < 16) setNewest(undefined);
-        else if (newest === undefined && shown.length > 0) setNewest(feedTime(shown[0]!).getTime());
+        if (event.currentTarget.scrollTop < 16) {
+          setNewest(undefined);
+        } else if (newest === undefined && shown.length > 0) {
+          setNewest(feedTime(shown[0]!).getTime());
+        }
       }}
     >
       {pending > 0 ? (
@@ -356,7 +365,9 @@ function ActivityRow({
   const detailsId = `stelis-activity-${item.id}`;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (open) row.current?.scrollIntoView?.({ block: "nearest" });
+    if (open) {
+      row.current?.scrollIntoView?.({ block: "nearest" });
+    }
   }, [open]);
   return (
     <li
@@ -414,7 +425,9 @@ function LogRow({
   const runName = run === undefined ? item.text.split("\n", 1)[0] : activityTitle(run);
   const output = useRef<HTMLPreElement>(null);
   useEffect(() => {
-    if (output.current) output.current.scrollTop = output.current.scrollHeight;
+    if (output.current) {
+      output.current.scrollTop = output.current.scrollHeight;
+    }
   }, [open, item.text]);
   return (
     <li className="stelis-chat-activity-item log">
@@ -638,8 +651,11 @@ function countUntil(items: readonly FeedItem[], time: number): number {
   let high = items.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (feedTime(items[middle]!).getTime() <= time) low = middle + 1;
-    else high = middle;
+    if (feedTime(items[middle]!).getTime() <= time) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
   return low;
 }
@@ -673,9 +689,12 @@ function statusLabel(item: ActivityItem, labels: ChatLabels): string | undefined
 function subtitle(item: ActivityItem, labels: ChatLabels): string | undefined {
   if (item.kind === "run") {
     const session = item.session;
-    if (session?.bot !== undefined) return labels.botSession;
-    if (session?.handler !== undefined)
+    if (session?.bot !== undefined) {
+      return labels.botSession;
+    }
+    if (session?.handler !== undefined) {
       return session.step === undefined ? labels.sourceHandler : `${labels.step} ${session.step}`;
+    }
   }
   const source = activitySource(item.entry.origin);
   return source === undefined ? undefined : sourceLabel(source, labels);
@@ -691,7 +710,9 @@ const relativeUnits: [Intl.RelativeTimeFormatUnit, number, number][] = [
 
 function timeAgo(at: Date, now: number, labels: ChatLabels): string {
   const seconds = (now - at.getTime()) / 1000;
-  if (seconds < 45) return labels.justNow;
+  if (seconds < 45) {
+    return labels.justNow;
+  }
   const [unit, size] = relativeUnits.find(([, size, below]) => Math.round(seconds / size) < below)!;
   return relativeFormat.format(-Math.max(1, Math.round(seconds / size)), unit);
 }

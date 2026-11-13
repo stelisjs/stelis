@@ -59,19 +59,24 @@ function SourceEditor({
       glyphMargin: true,
     });
     view.createDecorationsCollection(gutterDecorations(model, changes));
-    if (highlight)
+    if (highlight) {
       view.createDecorationsCollection(breakpointDecorations(model, breakpoint, marks, language));
+    }
     view.setPosition({ lineNumber: breakpoint.line, column: 1 });
     view.revealLineInCenter(breakpoint.line);
     view.focus();
     const unlink = attachDefinitionClicks(view, (click) => open.current(click));
     const clicks = view.onMouseDown(({ target }) => {
-      if (!highlight || target.type !== editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+      if (!highlight || target.type !== editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
+        return;
+      }
       const mark = marks.find(
         (candidate) =>
           candidate.line === target.position.lineNumber && candidate.line !== breakpoint.line,
       );
-      if (mark) jump.current(mark);
+      if (mark) {
+        jump.current(mark);
+      }
     });
     return () => {
       clicks.dispose();
@@ -151,7 +156,9 @@ export function BreakpointPane({ view }: { view: BreakpointView }) {
   const { reviewId, snapshotId, part, title, breakpoint, marks, changes, outdated, source } = view;
   const { file, line } = breakpoint;
   useEffect(() => {
-    if (!source) ReadSource({ reviewId, snapshotId, path: file });
+    if (!source) {
+      ReadSource({ reviewId, snapshotId, path: file });
+    }
   }, [ReadSource, source, reviewId, snapshotId, file]);
   return (
     <section className="breakpoint-pane" aria-label={`Breakpoint: ${title}`}>

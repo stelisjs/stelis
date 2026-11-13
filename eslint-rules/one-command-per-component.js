@@ -11,9 +11,13 @@ const LOOPS = new Set([
 ]);
 
 function isUseCommands(init) {
-  if (!init || init.type !== "CallExpression") return false;
+  if (!init || init.type !== "CallExpression") {
+    return false;
+  }
   const { callee } = init;
-  if (callee.type === "Identifier") return callee.name === "useCommands";
+  if (callee.type === "Identifier") {
+    return callee.name === "useCommands";
+  }
   return (
     callee.type === "MemberExpression" &&
     !callee.computed &&
@@ -43,7 +47,9 @@ export default defineRule({
     const exitFunction = () => {
       const { commands } = functions.pop();
       for (const [name, { reads, calls }] of commands) {
-        if (reads.length === 0) continue;
+        if (reads.length === 0) {
+          continue;
+        }
         const [first] = reads;
         const data = { name, flag: first.flag, count: String(calls.length) };
         if (reads.some((read) => read.looped) || calls.some((call) => call.looped)) {
@@ -58,7 +64,9 @@ export default defineRule({
     const owner = (name) => {
       for (let i = functions.length - 1; i >= 0; i--) {
         const command = functions[i].commands.get(name);
-        if (command) return { command, looped: depth > functions[i].depth };
+        if (command) {
+          return { command, looped: depth > functions[i].depth };
+        }
       }
       return undefined;
     };
@@ -76,35 +84,57 @@ export default defineRule({
       ArrowFunctionExpression: enterFunction,
       "ArrowFunctionExpression:exit": exitFunction,
       VariableDeclarator(node) {
-        if (!isUseCommands(node.init) || node.id.type !== "ObjectPattern") return;
+        if (!isUseCommands(node.init) || node.id.type !== "ObjectPattern") {
+          return;
+        }
         const current = functions.at(-1);
-        if (!current) return;
+        if (!current) {
+          return;
+        }
         for (const property of node.id.properties) {
-          if (property.type !== "Property" || property.value.type !== "Identifier") continue;
+          if (property.type !== "Property" || property.value.type !== "Identifier") {
+            continue;
+          }
           current.commands.set(property.value.name, { reads: [], calls: [] });
         }
       },
       CallExpression(node) {
-        if (iterates(node)) depth++;
-        if (node.callee.type !== "Identifier") return;
+        if (iterates(node)) {
+          depth++;
+        }
+        if (node.callee.type !== "Identifier") {
+          return;
+        }
         const found = owner(node.callee.name);
-        if (found) found.command.calls.push({ node, looped: found.looped });
+        if (found) {
+          found.command.calls.push({ node, looped: found.looped });
+        }
       },
       "CallExpression:exit"(node) {
-        if (iterates(node)) depth--;
+        if (iterates(node)) {
+          depth--;
+        }
       },
       MemberExpression(node) {
-        if (node.object.type !== "Identifier" || node.computed) return;
-        if (node.property.type !== "Identifier" || !FLAGS.has(node.property.name)) return;
+        if (node.object.type !== "Identifier" || node.computed) {
+          return;
+        }
+        if (node.property.type !== "Identifier" || !FLAGS.has(node.property.name)) {
+          return;
+        }
         const found = owner(node.object.name);
         if (found) {
           found.command.reads.push({ node, flag: node.property.name, looped: found.looped });
         }
       },
       JSXExpressionContainer(node) {
-        if (node.expression.type !== "Identifier") return;
+        if (node.expression.type !== "Identifier") {
+          return;
+        }
         const found = owner(node.expression.name);
-        if (found) found.command.calls.push({ node, looped: found.looped });
+        if (found) {
+          found.command.calls.push({ node, looped: found.looped });
+        }
       },
     };
     for (const type of LOOPS) {

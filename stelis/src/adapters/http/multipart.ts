@@ -59,8 +59,12 @@ async function* fileParts(
     parser.destroy(failure);
   };
   parser.on("field", (name, value, nameTruncated, valueTruncated) => {
-    if (name !== "content") refuse("Only the content field is supported.", false);
-    if (valueTruncated || nameTruncated) refuse("Message content is too large.");
+    if (name !== "content") {
+      refuse("Only the content field is supported.", false);
+    }
+    if (valueTruncated || nameTruncated) {
+      refuse("Message content is too large.");
+    }
     setContent(value);
   });
   parser.on("filesLimit", () => refuse(`At most ${maxFiles} files are allowed.`));
@@ -81,33 +85,45 @@ async function* fileParts(
   parser.on("error", (error: Error) => {
     failure ??= new UploadRefused(error.message);
     request.unpipe(parser);
-    for (const stream of streams) stream.destroy(failure);
+    for (const stream of streams) {
+      stream.destroy(failure);
+    }
     request.pause();
     notify();
   });
   const onClose = () => {
-    if (!request.complete) refuse("Upload interrupted.", false);
+    if (!request.complete) {
+      refuse("Upload interrupted.", false);
+    }
   };
   request.once("close", onClose);
   request.pipe(parser);
-  if (request.destroyed) onClose();
+  if (request.destroyed) {
+    onClose();
+  }
 
   try {
     for (;;) {
-      if (failure !== undefined) throw failure;
+      if (failure !== undefined) {
+        throw failure;
+      }
       const next = queue.shift();
       if (next !== undefined) {
         yield next;
         continue;
       }
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       await new Promise<void>((resolve) => (wake = resolve));
     }
   } finally {
     request.removeListener("close", onClose);
     request.unpipe(parser);
     if (!finished) {
-      for (const stream of streams) stream.destroy();
+      for (const stream of streams) {
+        stream.destroy();
+      }
       parser.destroy();
       request.pause();
     }

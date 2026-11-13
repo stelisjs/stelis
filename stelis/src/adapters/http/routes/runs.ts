@@ -31,12 +31,17 @@ export function runRoutes(
         timeoutMs: requested,
       });
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       throw err;
     }
 
-    if (result.status === "timeout") res.status(204).end();
-    else res.json(result);
+    if (result.status === "timeout") {
+      res.status(204).end();
+    } else {
+      res.json(result);
+    }
   });
 
   for (const kind of ["success", "fail"] as const) {
@@ -53,7 +58,9 @@ export function runRoutes(
 
   router.post("/api/runs/:id/reopen", (req, res) => {
     const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runIdParam(req));
-    if (refusal !== undefined) throw refusedReopen(refusal);
+    if (refusal !== undefined) {
+      throw refusedReopen(refusal);
+    }
     res.status(201).json({});
   });
 
@@ -62,11 +69,15 @@ export function runRoutes(
     let queued = false;
     const send = () => {
       queued = false;
-      if (stream.signal.aborted) return;
+      if (stream.signal.aborted) {
+        return;
+      }
       void stream.write(`data: ${JSON.stringify({ terminals: sessions?.snapshot() ?? [] })}\n\n`);
     };
     const unsubscribe = sessions?.onChange(() => {
-      if (queued) return;
+      if (queued) {
+        return;
+      }
       queued = true;
       queueMicrotask(send);
     });

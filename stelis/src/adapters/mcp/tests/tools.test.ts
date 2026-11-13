@@ -226,7 +226,9 @@ describe("the MCP HTTP endpoint", () => {
         { type: "text", text: expect.stringContaining('"code": "unknown_chat_message"') },
       ]);
       expect((await read({ chatId: "missing" })).isError).toBe(true);
-      for (const limit of [0, 101, 1.5]) expect((await read({ limit })).isError).toBe(true);
+      for (const limit of [0, 101, 1.5]) {
+        expect((await read({ limit })).isError).toBe(true);
+      }
       expect((await read({ order: "invalid" })).isError).toBe(true);
       expect((await read({ before: "" })).isError).toBe(true);
     } finally {

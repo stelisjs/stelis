@@ -181,7 +181,9 @@ export class EventStore implements EventLogStore {
 
   async append(batch: AppendToStream): Promise<AppendResult[]> {
     const { events } = batch;
-    if (events.length === 0) return [];
+    if (events.length === 0) {
+      return [];
+    }
 
     const streamId = batch.streamId ?? DEFAULT_STREAM;
     const expectedVersion = batch.expectedVersion ?? "any";
@@ -228,7 +230,9 @@ export class EventStore implements EventLogStore {
       try {
         return await this.#insertVersioned(streamId, expectedVersion, events);
       } catch (err) {
-        if (!isUniqueViolation(err)) throw err;
+        if (!isUniqueViolation(err)) {
+          throw err;
+        }
         if (expectedVersion === "any") {
           lastError = err;
           continue;
@@ -306,7 +310,9 @@ export class EventStore implements EventLogStore {
     assertPositiveBatchSize(batchSize);
     const { types, kinds, streamId, correlationId } = options;
     const filtersMatchNothing = types?.length === 0 || kinds?.length === 0;
-    if (filtersMatchNothing) return;
+    if (filtersMatchNothing) {
+      return;
+    }
     let after = options.fromPosition ?? 0;
 
     while (true) {
@@ -327,8 +333,12 @@ export class EventStore implements EventLogStore {
         yield storedRow(row);
       }
 
-      if (result.rows.length === 0) return;
-      if (result.rows.length < batchSize) return;
+      if (result.rows.length === 0) {
+        return;
+      }
+      if (result.rows.length < batchSize) {
+        return;
+      }
       after = Number(result.rows[result.rows.length - 1]!.global_position);
     }
   }

@@ -109,8 +109,9 @@ export function defineBot<
   State extends Record<string, unknown> = Record<string, never>,
   Shape extends z.ZodRawShape = {},
 >(spec: BotSpec<State, Shape>): BotDef<State, Shape> {
-  if (typeof spec.id !== "string" || spec.id.trim().length === 0)
+  if (typeof spec.id !== "string" || spec.id.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty ID.");
+  }
   validateBotSpec(spec);
   const configurable = spec.configurable ?? ({} as Shape);
   validateConfigurable(spec.name, configurable);
@@ -174,12 +175,16 @@ export function validateBotSpec<State extends Record<string, unknown>>(
     "reopenedSessionPrompt",
     "reopenTerminal",
   ] as const) {
-    if (key !== "newSession" && spec[key] === undefined) continue;
+    if (key !== "newSession" && spec[key] === undefined) {
+      continue;
+    }
     if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
     }
   }
-  if (spec.reopenSession !== undefined) validateReopenSession(spec.name, spec.reopenSession);
+  if (spec.reopenSession !== undefined) {
+    validateReopenSession(spec.name, spec.reopenSession);
+  }
   if (spec.state !== undefined && typeof spec.state !== "function") {
     throw new TypeError(`Bot "${spec.name}" state must be a function.`);
   }
@@ -281,7 +286,9 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
     ? (bot.reopenedSessionPrompt ?? bot.newSessionPrompt)
     : bot.newSessionPrompt;
   const prompt = typeof source === "function" ? source(state, bot.config) : source;
-  if (prompt !== undefined && prompt.trim() !== "") parts.push(prompt.trim());
+  if (prompt !== undefined && prompt.trim() !== "") {
+    parts.push(prompt.trim());
+  }
 
   parts.push(
     [

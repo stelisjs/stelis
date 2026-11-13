@@ -131,7 +131,9 @@ export function buildEventRegistry(events: Record<string, EventDef | UiEventDef>
         `Export "${key}" is a command definition; it belongs in \`commands\`, not \`events\`.`,
       );
     }
-    if (isUiEventDef(def)) continue;
+    if (isUiEventDef(def)) {
+      continue;
+    }
     if (!isEventDef(def)) {
       throw new Error(
         `Export "${key}" is not an event definition. Every value in the events ` +

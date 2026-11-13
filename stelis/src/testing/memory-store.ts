@@ -8,7 +8,9 @@ import type {
 } from "../core/events/ports.js";
 
 function inStreamAndCorrelation(row: StoredEventRow, options: ReadOptions): boolean {
-  if (options.streamId !== undefined && row.streamId !== options.streamId) return false;
+  if (options.streamId !== undefined && row.streamId !== options.streamId) {
+    return false;
+  }
   return (
     options.correlationId === undefined ||
     (row.metadata as { correlationId?: string }).correlationId === options.correlationId
@@ -46,10 +48,18 @@ export class MemoryStore implements EventLogStore {
     const types = options.types ? new Set(options.types) : undefined;
     const kinds = options.kinds ? new Set(options.kinds) : undefined;
     for (const row of this.committed) {
-      if (row.globalPosition <= from) continue;
-      if (types && !types.has(row.type)) continue;
-      if (kinds && !kinds.has(row.kind)) continue;
-      if (!inStreamAndCorrelation(row, options)) continue;
+      if (row.globalPosition <= from) {
+        continue;
+      }
+      if (types && !types.has(row.type)) {
+        continue;
+      }
+      if (kinds && !kinds.has(row.kind)) {
+        continue;
+      }
+      if (!inStreamAndCorrelation(row, options)) {
+        continue;
+      }
       yield row;
     }
   }

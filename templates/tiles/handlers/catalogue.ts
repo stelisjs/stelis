@@ -26,20 +26,28 @@ import { catalogue, type Katalog } from "../projections/catalogue.ts";
 
 function requireMaterials(state: Katalog, ...materialIds: string[]) {
   for (const materialId of materialIds) {
-    if (!state.materijali[materialId]) throw new Error("Materijal not found.");
+    if (!state.materijali[materialId]) {
+      throw new Error("Materijal not found.");
+    }
   }
 }
 
 function requireVrste(state: Katalog, vrstaIds: string[]) {
   for (const vrstaId of vrstaIds) {
-    if (!state.vrste[vrstaId]) throw new Error("Vrsta not found.");
+    if (!state.vrste[vrstaId]) {
+      throw new Error("Vrsta not found.");
+    }
   }
 }
 
 function requireActiveVrsta(state: Katalog, vrstaId: string) {
   const vrsta = state.vrste[vrstaId];
-  if (!vrsta) throw new Error("Vrsta not found.");
-  if (vrsta.povucena) throw new Error("Vrsta has been retired.");
+  if (!vrsta) {
+    throw new Error("Vrsta not found.");
+  }
+  if (vrsta.povucena) {
+    throw new Error("Vrsta has been retired.");
+  }
   return vrsta;
 }
 
@@ -56,7 +64,9 @@ export const izmijeniVrstuPlocice = defineHandler({
   trigger: IzmijeniVrstuPlocice,
   handler: async ({ payload }, { getState, emit }) => {
     const added = (await getState(catalogue)).vrste[payload.vrstaId];
-    if (!added) throw new Error("Vrsta not found.");
+    if (!added) {
+      throw new Error("Vrsta not found.");
+    }
     const { povucena: _retired, ...vrsta } = { ...added, ...payload };
     await emit(VrstaPlociceIzmijenjena.create(vrsta));
   },
@@ -69,8 +79,9 @@ export const povuciVrstuPlocice = defineHandler({
     const vrsta = requireActiveVrsta(state, payload.vrstaId);
     if (
       Object.values(state.plocice).some((tile) => !tile.povucena && tile.vrstaId === vrsta.vrstaId)
-    )
+    ) {
       throw new Error("Plocice in the catalogue still use this vrsta.");
+    }
     await emit(VrstaPlocicePovucena.create({ vrstaId: vrsta.vrstaId }));
   },
 });
@@ -90,8 +101,12 @@ export const updateTile = defineHandler({
   handler: async ({ payload }, { getState, emit }) => {
     const state = await getState(catalogue);
     const listed = state.plocice[payload.plocicaId];
-    if (!listed) throw new Error("Plocica not found.");
-    if (payload.vrstaId) requireActiveVrsta(state, payload.vrstaId);
+    if (!listed) {
+      throw new Error("Plocica not found.");
+    }
+    if (payload.vrstaId) {
+      requireActiveVrsta(state, payload.vrstaId);
+    }
     const { povucena: _retired, ...tile } = { ...listed, ...payload };
     await emit(PlocicaIzmijenjena.create(tile));
   },
@@ -101,8 +116,12 @@ export const retireTile = defineHandler({
   trigger: PovuciPlocicu,
   handler: async ({ payload }, { getState, emit }) => {
     const tile = (await getState(catalogue)).plocice[payload.plocicaId];
-    if (!tile) throw new Error("Plocica not found.");
-    if (tile.povucena) throw new Error("Plocica has already been retired.");
+    if (!tile) {
+      throw new Error("Plocica not found.");
+    }
+    if (tile.povucena) {
+      throw new Error("Plocica has already been retired.");
+    }
     await emit(PlocicaPovucena.create({ plocicaId: tile.plocicaId }));
   },
 });
@@ -122,7 +141,9 @@ export const updateMaterial = defineHandler({
   handler: async ({ payload }, { getState, emit }) => {
     const state = await getState(catalogue);
     const stock = state.materijali[payload.materijalId];
-    if (!stock) throw new Error("Materijal not found.");
+    if (!stock) {
+      throw new Error("Materijal not found.");
+    }
     const { naStanju: _onHand, rezervirano: _reserved, ...material } = { ...stock, ...payload };
     requireVrste(state, Object.keys(material.poKomadu));
     await emit(MaterijalIzmijenjen.create(material));

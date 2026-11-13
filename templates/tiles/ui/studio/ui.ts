@@ -158,8 +158,9 @@ async function sent(
   command: Parameters<UiHandlerContext["sendCommand"]>[0],
 ) {
   const outcome = await sendCommand(command);
-  if (outcome.status !== "done")
+  if (outcome.status !== "done") {
     throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
+  }
 }
 
 async function readGoogle(query: UiHandlerContext["query"], emit: UiHandlerContext["emit"]) {
@@ -182,8 +183,12 @@ export const finishGoogleConnect = defineUiHandler({
   handler: async ({ payload }, { emit, sendCommand }) => {
     const expected = sessionStorage.getItem(GOOGLE_STATE);
     sessionStorage.removeItem(GOOGLE_STATE);
-    if (payload.state !== expected) throw new Error("The Google sign-in did not start here.");
-    if (!payload.code) throw new Error(`Google refused the connection: ${payload.error}.`);
+    if (payload.state !== expected) {
+      throw new Error("The Google sign-in did not start here.");
+    }
+    if (!payload.code) {
+      throw new Error(`Google refused the connection: ${payload.error}.`);
+    }
     await sent(sendCommand, Connect.create({ code: payload.code, redirectUri: redirectUri() }));
     await emit(Navigated.create({ location: { view: "calendar" } }));
   },

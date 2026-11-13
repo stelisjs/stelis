@@ -30,7 +30,9 @@ const cssBuild = spawnSync(
     maxBuffer: 64 * 1024 * 1024,
   },
 );
-if (cssBuild.status !== 0) process.exit(cssBuild.status ?? 1);
+if (cssBuild.status !== 0) {
+  process.exit(cssBuild.status ?? 1);
+}
 const stylesheet = postcss.parse(cssBuild.stdout);
 const localUnits = (value) =>
   value.replace(/(-?\d*\.?\d+)rem\b/g, (_, amount) => Number(amount) * 16 + "px");
@@ -41,15 +43,17 @@ stylesheet.walkAtRules("media", (rule) => {
   rule.params = localUnits(rule.params);
 });
 stylesheet.walkRules((rule) => {
-  if (rule.selectors.includes(":host"))
+  if (rule.selectors.includes(":host")) {
     rule.selectors = [...rule.selectors, "[data-stelis-chat-root]"];
+  }
 });
 
 const defaults = postcss.rule({ selector: "*,::before,::after" });
 stylesheet.walkAtRules("property", (rule) => {
   const declarations = Object.fromEntries(rule.nodes.map((node) => [node.prop, node.value]));
-  if (declarations.inherits !== "false")
+  if (declarations.inherits !== "false") {
     throw new Error("Unexpected inherited CSS property: " + rule.params);
+  }
   defaults.append({ prop: rule.params, value: declarations["initial-value"] ?? "initial" });
   rule.remove();
 });
@@ -69,11 +73,17 @@ writeFileSync(
 `,
 );
 for (const project of ["stelis", "plugins"]) {
-  for (const file of tsc(["-p", project, "--listEmittedFiles"])) emitted.add(file);
+  for (const file of tsc(["-p", project, "--listEmittedFiles"])) {
+    emitted.add(file);
+  }
 }
 const reactProject = ["-p", "stelis/tsconfig.react.json", "--listEmittedFiles"];
-for (const file of tsc([...reactProject, "--emitDeclarationOnly"])) emitted.add(file);
-for (const file of await buildReact()) emitted.add(file);
+for (const file of tsc([...reactProject, "--emitDeclarationOnly"])) {
+  emitted.add(file);
+}
+for (const file of await buildReact()) {
+  emitted.add(file);
+}
 const compatibilityCss = join(root, "stelis/dist/react/chat.css");
 writeFileSync(compatibilityCss, "/* Chat styles are bundled inside its shadow root. */\n");
 emitted.add(compatibilityCss);
@@ -93,10 +103,15 @@ function tsc(args) {
   });
   const files = [];
   for (const line of run.stdout.split("\n")) {
-    if (line.startsWith("TSFILE: ")) files.push(resolve(root, line.slice("TSFILE: ".length)));
-    else if (line.length > 0) console.log(line);
+    if (line.startsWith("TSFILE: ")) {
+      files.push(resolve(root, line.slice("TSFILE: ".length)));
+    } else if (line.length > 0) {
+      console.log(line);
+    }
   }
-  if (run.status !== 0) process.exit(run.status ?? 1);
+  if (run.status !== 0) {
+    process.exit(run.status ?? 1);
+  }
   return files;
 }
 
@@ -118,7 +133,9 @@ function prune(directory) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
       prune(path);
-      if (readdirSync(path).length === 0) rmSync(path, { recursive: true });
+      if (readdirSync(path).length === 0) {
+        rmSync(path, { recursive: true });
+      }
     } else if (!emitted.has(path)) {
       rmSync(path);
     }

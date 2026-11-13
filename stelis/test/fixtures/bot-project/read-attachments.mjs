@@ -21,7 +21,9 @@ await client.connect(
 );
 const call = async (name, args) => {
   const result = await client.callTool({ name, arguments: args });
-  if (result.isError) throw new Error(JSON.stringify(result));
+  if (result.isError) {
+    throw new Error(JSON.stringify(result));
+  }
   return result.structuredContent;
 };
 const read = async (entries) =>
@@ -49,7 +51,9 @@ try {
       : (await call("stelis_say", { wait: true })).message;
     await call("stelis_say", { content: JSON.stringify({ waited: await read([next]) }) });
   }
-  if (messages.some((m) => m.content === "queue")) await new Promise((r) => setTimeout(r, 2000));
+  if (messages.some((m) => m.content === "queue")) {
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 } finally {
   await client.close();
 }

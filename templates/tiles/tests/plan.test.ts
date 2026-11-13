@@ -26,7 +26,9 @@ describe("the production plan", () => {
   test("ships every order with the default settings", () => {
     const plan = planFor(ORDERS, DEFAULT_SKILLS, DEFAULT_PLAN_SETTINGS, []);
     expect(plan.unstaffed).toEqual([]);
-    for (const order of ORDERS) expect(plan.shippingOf(order)).toBeDefined();
+    for (const order of ORDERS) {
+      expect(plan.shippingOf(order)).toBeDefined();
+    }
   });
 
   test("ships an order sooner once it is first in priority", () => {

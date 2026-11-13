@@ -43,7 +43,9 @@ function setup(secrets: SecretManager) {
 
 async function readAll(log: EventLog, types: string[]): Promise<Envelope[]> {
   const out: Envelope[] = [];
-  for await (const e of log.read({ types })) out.push(e);
+  for await (const e of log.read({ types })) {
+    out.push(e);
+  }
   return out;
 }
 
@@ -321,15 +323,18 @@ test("a read fails when the resolved value breaks the schema", async () => {
 test("a read fetches no reference its state drops", async () => {
   let destroyed = false;
   const get = vi.fn(async ({ version }: { version?: number }) => {
-    if (destroyed && version === 1) throw new Error("Version 1 was destroyed.");
+    if (destroyed && version === 1) {
+      throw new Error("Version 1 was destroyed.");
+    }
     return `tok-v${version}`;
   });
   const { log } = setup({ token: { get } });
-  for (const version of [1, 2])
+  for (const version of [1, 2]) {
     await log.append(
       { type: "Connected", payload: { channel: "c", token: { secretRef: "token", version } } },
       { origin: "test" },
     );
+  }
   destroyed = true;
   get.mockClear();
 

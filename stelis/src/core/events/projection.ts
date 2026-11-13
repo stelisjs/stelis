@@ -130,7 +130,9 @@ function bindGetters<State, Getters>(
   state: State,
 ): State & Bound<Getters> {
   const getters = Object.entries(source.getters ?? {}) as [string, (state: State) => unknown][];
-  if (getters.length === 0) return state as State & Bound<Getters>;
+  if (getters.length === 0) {
+    return state as State & Bound<Getters>;
+  }
   const bound = Object.fromEntries(getters.map(([name, getter]) => [name, getter(state)]));
   return { ...state, ...bound } as State & Bound<Getters>;
 }

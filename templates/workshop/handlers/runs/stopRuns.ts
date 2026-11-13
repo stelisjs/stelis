@@ -8,7 +8,9 @@ export default defineHandler({
       try {
         await runs.fail(runId, { reason: "Stopped.", stopped: true });
       } catch (err) {
-        if (!(err instanceof RunAlreadyTerminal)) throw err;
+        if (!(err instanceof RunAlreadyTerminal)) {
+          throw err;
+        }
       }
     }
   },

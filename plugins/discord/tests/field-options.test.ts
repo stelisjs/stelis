@@ -22,13 +22,14 @@ const channel = (id: string, name: string, type = 0, parent_id?: string) => ({
 function setup() {
   const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
     const parsed = new URL(String(url));
-    if (parsed.pathname === "/api/v10/users/@me/guilds")
+    if (parsed.pathname === "/api/v10/users/@me/guilds") {
       return Response.json([
         { id: "1", name: "Alpha" },
         { id: "2", name: "Beta" },
         { id: "3", name: "Empty" },
       ]);
-    if (parsed.pathname === "/api/v10/guilds/1/channels")
+    }
+    if (parsed.pathname === "/api/v10/guilds/1/channels") {
       return Response.json([
         channel("90", "Community", 4),
         channel("10", "general"),
@@ -36,9 +37,13 @@ function setup() {
         channel("12", "voice", 2),
         channel("13", "forum", 15),
       ]);
-    if (parsed.pathname === "/api/v10/guilds/2/channels")
+    }
+    if (parsed.pathname === "/api/v10/guilds/2/channels") {
       return Response.json([channel("20", "help")]);
-    if (parsed.pathname.endsWith("/channels")) return Response.json([]);
+    }
+    if (parsed.pathname.endsWith("/channels")) {
+      return Response.json([]);
+    }
     throw new Error(`Unexpected request ${parsed.pathname}`);
   });
   vi.stubGlobal("fetch", fetch);

@@ -31,7 +31,9 @@ export interface Gutter {
 }
 
 function selectionActions({ undone, done }: { undone: boolean; done: boolean }): GutterAction[] {
-  if (done && !undone) return ["return"];
+  if (done && !undone) {
+    return ["return"];
+  }
   return [
     ...(undone ? (["done"] as const) : []),
     ...(done ? (["return"] as const) : []),
@@ -81,10 +83,13 @@ function rangeDecorations(
   options: editor.IModelDecorationOptions,
 ): editor.IModelDeltaDecoration[] {
   return side.lines.flatMap((line, index) => {
-    if (!line || line.accepted) return [];
-    const origin = line.origin ?? line;
-    if (!ranges.some((range) => range.side === on && covers(range, file.part, file.path, origin)))
+    if (!line || line.accepted) {
       return [];
+    }
+    const origin = line.origin ?? line;
+    if (!ranges.some((range) => range.side === on && covers(range, file.part, file.path, origin))) {
+      return [];
+    }
     return [
       {
         range: {
@@ -114,7 +119,9 @@ function linesOn(
   const picked = side.lines.slice(from - 1, to).filter((line) => !!line);
   const first = picked[0];
   const last = picked.at(-1);
-  if (!first || !last) return null;
+  if (!first || !last) {
+    return null;
+  }
   return { side: on, start: numberOn(first, on)!, end: numberOn(last, on)!, bothSides };
 }
 
@@ -148,11 +155,12 @@ function rowsOf({ original, modified }: ChangeBlock, sideBySide: boolean): Chang
       : emptyAt(span.endLineNumberExclusive);
   const rows = (count: number, at: (index: number) => ChangeBlock) =>
     Array.from({ length: count }, (_, index) => at(index));
-  if (sideBySide)
+  if (sideBySide) {
     return rows(Math.max(removed, added), (index) => ({
       original: row(original, index, removed),
       modified: row(modified, index, added),
     }));
+  }
   return [
     ...rows(removed, (index) => ({
       original: row(original, index, removed),
@@ -325,7 +333,9 @@ export function DiffView({
           selection: (action) => {
             const selection = current.getModifiedEditor().getSelection();
             const lines = selectedLines();
-            if (!selection || !lines) return;
+            if (!selection || !lines) {
+              return;
+            }
             actions.current?.run(action, [lines]);
             current.getModifiedEditor().setPosition(selection.getPosition());
           },
@@ -340,7 +350,9 @@ export function DiffView({
         ...changedLines(sides.original, original).map((line) => isDone(line, "deletions")),
         ...changedLines(sides.modified, modified).map((line) => isDone(line, "additions")),
       ];
-      if (!states.length) return undefined;
+      if (!states.length) {
+        return undefined;
+      }
       return states.every(Boolean) ? "done" : "undone";
     };
     const showSegments = () =>
@@ -372,15 +384,18 @@ export function DiffView({
       ];
       for (const selector of zones) {
         const nodes = pane.querySelectorAll(selector);
-        if (nodes.length !== removals.length) continue;
+        if (nodes.length !== removals.length) {
+          continue;
+        }
         removals.forEach((block, index) =>
           nodes[index]!.classList.toggle("diff-done", removedDone(block)),
         );
       }
     };
     const zoneWatch = new MutationObserver(markRemovedZones);
-    for (const container of pane.querySelectorAll(".view-zones, .margin-view-zones"))
+    for (const container of pane.querySelectorAll(".view-zones, .margin-view-zones")) {
       zoneWatch.observe(container, { childList: true });
+    }
     refreshDone.current = () => {
       showSegments();
       markRemovedZones();
@@ -395,7 +410,9 @@ export function DiffView({
           attachDefinitionClicks(pane, (click) => {
             const line = side.lines[click.line - 1];
             const number = line && numberOn(line.origin ?? line, on);
-            if (number !== undefined) definition.current?.(on, { ...click, line: number });
+            if (number !== undefined) {
+              definition.current?.(on, { ...click, line: number });
+            }
           }),
         )
       : [];
@@ -408,7 +425,9 @@ export function DiffView({
       pane.updateOptions({ lineNumbers: lineNumbers(side, on) });
       pane.createDecorationsCollection(gapDecorations(side));
       return pane.onDidContentSizeChange(() => {
-        if (!fit || !host.current) return;
+        if (!fit || !host.current) {
+          return;
+        }
         const measured = view.current.sideBySide ? panes : panes.slice(1);
         const height = Math.max(...measured.map((entry) => entry.pane.getContentHeight()));
         host.current.style.height = `${height}px`;
@@ -420,9 +439,13 @@ export function DiffView({
       zoneWatch.disconnect();
       refreshDone.current = undefined;
       gutter?.detach();
-      for (const unlink of unlinks) unlink();
+      for (const unlink of unlinks) {
+        unlink();
+      }
       forgetPatch();
-      for (const subscription of subscriptions) subscription.dispose();
+      for (const subscription of subscriptions) {
+        subscription.dispose();
+      }
       marks.current = [];
       diff.current = null;
       current.dispose();
@@ -432,7 +455,7 @@ export function DiffView({
   }, [content, fit]);
 
   useEffect(() => {
-    for (const { side, on, collection } of marks.current)
+    for (const { side, on, collection } of marks.current) {
       collection.set([
         ...rangeDecorations(shown.current, side, on, doneLines.current, {
           className: "diff-done",
@@ -442,6 +465,7 @@ export function DiffView({
           marginClassName: "diff-picked",
         }),
       ]);
+    }
     refreshDone.current?.();
   }, [pickedKey, doneKey, content, fit]);
 

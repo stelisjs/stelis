@@ -473,7 +473,9 @@ test("a UI command is sending while its handler runs, and a command it awaits re
     handler: async ({ payload }, { emit, sendCommand }) => {
       const outcome = await sendCommand(AddNote.create(payload));
       outcomes.push(outcome);
-      if (outcome.status === "done") await emit(NoteSelected.create({ noteId: "n-1" }));
+      if (outcome.status === "done") {
+        await emit(NoteSelected.create({ noteId: "n-1" }));
+      }
     },
   });
   const store = createStore({
@@ -622,7 +624,9 @@ test("a reducer's throw reaches the error boundary and leaves other stores foldi
     events: StoreEvent,
     initial,
     reduce: (state: State, e: z.infer<typeof StoreEvent>) => {
-      if (e.type === "NoteAdded" && e.payload.text === "bad") throw new Error("Cannot fold.");
+      if (e.type === "NoteAdded" && e.payload.text === "bad") {
+        throw new Error("Cannot fold.");
+      }
       return reduce(state, e);
     },
   });
@@ -632,7 +636,9 @@ test("a reducer's throw reaches the error boundary and leaves other stores foldi
       return { error };
     }
     render() {
-      if (this.state.error) return <p data-testid="caught">{this.state.error.message}</p>;
+      if (this.state.error) {
+        return <p data-testid="caught">{this.state.error.message}</p>;
+      }
       return this.props.children;
     }
   }

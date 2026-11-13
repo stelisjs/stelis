@@ -12,7 +12,9 @@ function Gallery({ tile }: { tile: PlocicaUKatalogu }) {
   const pictures = galleryOf(tile.plocicaId, tile.naziv);
   const [shown, setShown] = useState(0);
   const main = pictures[shown];
-  if (!main) return <div className="swatch large" style={{ background: tile.boja }} />;
+  if (!main) {
+    return <div className="swatch large" style={{ background: tile.boja }} />;
+  }
   return (
     <div className="gallery">
       <img src={main.src} alt={main.alt} />
@@ -98,7 +100,9 @@ export function ShapeSheet({
     <div
       className="sheet-backdrop"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
       }}
     >
       <div
@@ -107,7 +111,9 @@ export function ShapeSheet({
         aria-modal
         aria-labelledby="shape-title"
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
+          if (event.key === "Escape") {
+            onClose();
+          }
         }}
       >
         <button type="button" className="close" aria-label="Zatvori" onClick={onClose} autoFocus>

@@ -27,16 +27,22 @@ export async function queryEvents(log: EventLog, query: EventQuery = {}): Promis
     kinds: query.kinds,
     correlationId: query.correlationId,
   })) {
-    if (!matches(event)) continue;
+    if (!matches(event)) {
+      continue;
+    }
     collected.push(event);
-    if (query.limit !== undefined && collected.length > query.limit) collected.shift();
+    if (query.limit !== undefined && collected.length > query.limit) {
+      collected.shift();
+    }
   }
   return collected;
 }
 
 function matchesPayload(payload: unknown, filters: Readonly<Record<string, string>>): boolean {
   const fields = Object.entries(filters);
-  if (fields.length === 0) return true;
+  if (fields.length === 0) {
+    return true;
+  }
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     return false;
   }

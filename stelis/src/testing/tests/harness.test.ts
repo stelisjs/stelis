@@ -41,7 +41,9 @@ interface Todo {
 const todoList = projection([TodoAdded, TodoArchived], {
   initial: (): Todo[] => [],
   reduce: (todos, entry) => {
-    if (TodoAdded.is(entry)) return [...todos, { ...entry.payload, archived: false }];
+    if (TodoAdded.is(entry)) {
+      return [...todos, { ...entry.payload, archived: false }];
+    }
     if (TodoArchived.is(entry)) {
       return todos.map((todo) =>
         todo.todoId === entry.payload.todoId ? { ...todo, archived: true } : todo,
@@ -71,8 +73,12 @@ setupApp(
         trigger: ArchiveTodo,
         handler: async ({ payload }, { getState, emit }) => {
           const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
-          if (!todo) throw new Error("There is no such todo.");
-          if (todo.archived) throw new Error("The todo is already archived.");
+          if (!todo) {
+            throw new Error("There is no such todo.");
+          }
+          if (todo.archived) {
+            throw new Error("The todo is already archived.");
+          }
           await emit(TodoArchived.create({ todoId: todo.todoId }));
         },
       }),
@@ -90,7 +96,9 @@ setupApp(
             command: `plan ${payload.topic}`,
             result: { plan: z.string() },
           });
-          if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
+          if (planned.status === "succeeded") {
+            await emit(Planned.create({ plan: planned.plan }));
+          }
         },
       }),
       defineHandler({

@@ -99,10 +99,15 @@ const worksOn = (task: Task, day: number) =>
 export const stretchesOf = (task: Task) => {
   const stretches: { start: number; end: number }[] = [];
   for (let day = task.start; day <= task.end; day++) {
-    if (!worksOn(task, day)) continue;
+    if (!worksOn(task, day)) {
+      continue;
+    }
     const last = stretches.at(-1);
-    if (last && last.end === day - 1) last.end = day;
-    else stretches.push({ start: day, end: day });
+    if (last && last.end === day - 1) {
+      last.end = day;
+    } else {
+      stretches.push({ start: day, end: day });
+    }
   }
   return stretches;
 };

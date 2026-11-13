@@ -5,7 +5,9 @@ export type Route = Partial<Omit<IssueLocation, "issueNum">> & { selected?: numb
 export function routeOf(path: string): Route {
   const [, issue, num, page, detail] = path.split("/");
   const selected = IssueNum.safeParse(Number(num));
-  if (issue !== "issue" || !selected.success) return {};
+  if (issue !== "issue" || !selected.success) {
+    return {};
+  }
   if (page === "session") {
     const stepId = StepId.safeParse(detail);
     return stepId.success
@@ -23,8 +25,14 @@ export function routeOf(path: string): Route {
 }
 
 export function pathOf({ selected, page, stage, stepId }: Route): string {
-  if (selected === undefined) return "/";
-  if (stepId !== undefined) return `/issue/${selected}/session/${stepId}`;
-  if (page === "stage" && stage !== undefined) return `/issue/${selected}/stage/${stage}`;
+  if (selected === undefined) {
+    return "/";
+  }
+  if (stepId !== undefined) {
+    return `/issue/${selected}/session/${stepId}`;
+  }
+  if (page === "stage" && stage !== undefined) {
+    return `/issue/${selected}/stage/${stage}`;
+  }
   return page ? `/issue/${selected}/${page}` : `/issue/${selected}`;
 }

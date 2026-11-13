@@ -16,7 +16,9 @@ export function gitHubRepo(input: string): string | undefined {
       input.trim(),
     );
   const [, owner = "", name = ""] = match ?? [];
-  if (!match || /^\.+$/.test(owner) || /^\.+$/.test(name)) return undefined;
+  if (!match || /^\.+$/.test(owner) || /^\.+$/.test(name)) {
+    return undefined;
+  }
   return `${owner}/${name}`;
 }
 export const Part = z.enum(["staged", "unstaged", "diff"]);
@@ -86,13 +88,16 @@ export function withoutLines(ranges: readonly Range[], removed: readonly Range[]
       const number = range.start + index;
       if (
         removed.some((gone) => sameLines(gone, range) && number >= gone.start && number <= gone.end)
-      )
+      ) {
         return;
+      }
       const last = kept.at(-1);
       if (last && last.end === number - 1) {
         last.end = number;
         last.lines.push(line);
-      } else kept.push({ ...range, start: number, end: number, lines: [line] });
+      } else {
+        kept.push({ ...range, start: number, end: number, lines: [line] });
+      }
     });
     return kept.filter((piece) => piece.lines.some((line) => !line.startsWith(" ")));
   });

@@ -32,12 +32,16 @@ export function readChatHistory(
   const { before, after, limit, order } = chatHistoryOptions.parse(options);
   const position = (id: string): number => {
     const index = messages.findIndex((message) => message.messageId === id);
-    if (index < 0) throw new UnknownChatMessage(id);
+    if (index < 0) {
+      throw new UnknownChatMessage(id);
+    }
     return index;
   };
   const start = after === undefined ? 0 : position(after) + 1;
   const end = before === undefined ? messages.length : position(before);
-  if (start >= end) return { messages: [] };
+  if (start >= end) {
+    return { messages: [] };
+  }
 
   const page =
     order === "desc"

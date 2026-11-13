@@ -20,7 +20,9 @@ export const editRecipe = defineHandler({
     const { recipeId, expectedRevision, recipe } = EditRecipe.schema.parse(payload);
     const state = await getState(cookbookProjection);
     const previous = state.recipes.find((item) => item.recipeId === recipeId);
-    if (!previous) throw new Error("Recipe not found. Read the cookbook again.");
+    if (!previous) {
+      throw new Error("Recipe not found. Read the cookbook again.");
+    }
     if (previous.revision !== expectedRevision) {
       throw new Error(
         "The recipe changed. Read the cookbook again and apply the edit to the latest recipe.",

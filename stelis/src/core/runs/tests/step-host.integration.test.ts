@@ -24,7 +24,9 @@ class FakeStepLog implements StepLog {
   failStarts = false;
 
   started(step: { runId: string; tags: Record<string, unknown> }): Promise<void> {
-    if (this.failStarts) return Promise.reject(new Error("log is down"));
+    if (this.failStarts) {
+      return Promise.reject(new Error("log is down"));
+    }
     this.starts.push({ runId: step.runId, tags: { ...step.tags } });
     return Promise.resolve();
   }
@@ -49,20 +51,26 @@ class FakeStepLog implements StepLog {
       return Promise.reject(new Error(`Run "${runId}" is already terminal.`));
     }
     this.outcomes.set(runId, outcome);
-    for (const waiter of this.#waiters.get(runId) ?? []) waiter(outcome);
+    for (const waiter of this.#waiters.get(runId) ?? []) {
+      waiter(outcome);
+    }
     this.#waiters.delete(runId);
     return Promise.resolve();
   }
 
   wait(runId: string, options: WaitOptions = {}): Promise<WaitResult> {
     const settled = this.outcomes.get(runId);
-    if (settled !== undefined) return Promise.resolve(settled);
+    if (settled !== undefined) {
+      return Promise.resolve(settled);
+    }
     return new Promise<WaitResult>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const waiters = this.#waiters.get(runId) ?? new Set();
       this.#waiters.set(runId, waiters);
       const waiter = (outcome: RunOutcome) => {
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
         resolve(outcome);
       };
       waiters.add(waiter);
@@ -70,7 +78,9 @@ class FakeStepLog implements StepLog {
         "abort",
         () => {
           waiters.delete(waiter);
-          if (timer !== undefined) clearTimeout(timer);
+          if (timer !== undefined) {
+            clearTimeout(timer);
+          }
           reject(new Error("aborted"));
         },
         { once: true },

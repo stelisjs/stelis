@@ -99,7 +99,9 @@ const errorOf = async (res: Response) => ((await res.json()) as ErrorBody).error
 
 async function until(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -110,7 +112,9 @@ async function started(
 ): Promise<string> {
   const runId = uuidv7();
   const runType = options.runType ?? STEP_RUN_TYPE;
-  if (runType === STEP_RUN_TYPE) stepSchemas.set(runId, z.object({ sha: z.string() }));
+  if (runType === STEP_RUN_TYPE) {
+    stepSchemas.set(runId, z.object({ sha: z.string() }));
+  }
   await log.append(
     RunStarted.create({
       runId,

@@ -48,7 +48,9 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
         ? controller.signal
         : AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
     const outcome = await sendAndAwait(log, reactions, command, metadata, signal);
-    if (res.closed) return;
+    if (res.closed) {
+      return;
+    }
     res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
   });
 

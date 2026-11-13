@@ -57,19 +57,28 @@ export class TriggerRegistry {
   }
 
   async start(): Promise<void> {
-    if (this.#unsubscribe) throw new Error("TriggerRegistry is already started.");
+    if (this.#unsubscribe) {
+      throw new Error("TriggerRegistry is already started.");
+    }
     let replaying = true;
     const pending: Envelope[] = [];
     this.#unsubscribe = this.#log.subscribe((event) => {
-      if (event.streamId !== TRIGGERS_STREAM) return;
-      if (replaying) pending.push(event);
-      else this.#apply(event);
+      if (event.streamId !== TRIGGERS_STREAM) {
+        return;
+      }
+      if (replaying) {
+        pending.push(event);
+      } else {
+        this.#apply(event);
+      }
     });
     try {
       for await (const event of this.#log.read({ streamId: TRIGGERS_STREAM })) {
         this.#apply(event);
       }
-      for (const event of pending) this.#apply(event);
+      for (const event of pending) {
+        this.#apply(event);
+      }
       replaying = false;
     } catch (error) {
       this.stop();
@@ -102,12 +111,18 @@ export class TriggerRegistry {
       throw new InvalidTriggers("Request body must be { triggers, version }.", parsed.error.issues);
     }
     const { triggers, version } = parsed.data;
-    if (version !== this.#version) throw new TriggersConflict();
+    if (version !== this.#version) {
+      throw new TriggersConflict();
+    }
     const seen = new Set<string>();
-    for (const candidate of triggers) this.#check(candidate, seen);
+    for (const candidate of triggers) {
+      this.#check(candidate, seen);
+    }
 
     const events = this.#changes(triggers, seen);
-    if (events.length === 0) return this.snapshot();
+    if (events.length === 0) {
+      return this.snapshot();
+    }
 
     let appended: Envelope[];
     try {
@@ -117,10 +132,14 @@ export class TriggerRegistry {
         expectedVersion: version,
       });
     } catch (error) {
-      if (error instanceof ConcurrencyError) throw new TriggersConflict();
+      if (error instanceof ConcurrencyError) {
+        throw new TriggersConflict();
+      }
       throw error;
     }
-    for (const event of appended) this.#apply(event);
+    for (const event of appended) {
+      this.#apply(event);
+    }
     return this.snapshot();
   }
 
@@ -131,26 +150,35 @@ export class TriggerRegistry {
         candidate.dispatch.payload,
         this.#log.definition("command", candidate.dispatch.type)!.schema,
       );
-    if (issue) throw new InvalidTriggers(`A trigger ${issue}.`);
+    if (issue) {
+      throw new InvalidTriggers(`A trigger ${issue}.`);
+    }
     if (candidate.id !== undefined) {
-      if (!this.#triggers.has(candidate.id))
+      if (!this.#triggers.has(candidate.id)) {
         throw new InvalidTriggers(`Trigger "${candidate.id}" is not saved.`);
-      if (seen.has(candidate.id))
+      }
+      if (seen.has(candidate.id)) {
         throw new InvalidTriggers(`Trigger "${candidate.id}" is listed twice.`);
+      }
       seen.add(candidate.id);
     }
-    if (candidate.dispatch.type !== SendChatMessage.name) return;
+    if (candidate.dispatch.type !== SendChatMessage.name) {
+      return;
+    }
     const bot = candidate.dispatch.payload["bot"];
-    if (typeof bot !== "string" || !(this.#bots?.knows(bot) ?? false))
+    if (typeof bot !== "string" || !(this.#bots?.knows(bot) ?? false)) {
       throw new InvalidTriggers(
         `A trigger sends a chat message to ${typeof bot === "string" ? `unknown bot "${bot}"` : "no bot"}.`,
       );
+    }
   }
 
   #changes(triggers: Candidate[], kept: Set<string>) {
     const events = [];
     for (const id of this.#triggers.keys()) {
-      if (!kept.has(id)) events.push(TriggerRemoved.create({ id }));
+      if (!kept.has(id)) {
+        events.push(TriggerRemoved.create({ id }));
+      }
     }
     for (const candidate of triggers) {
       const { id, on, dispatch } = candidate;
@@ -158,17 +186,22 @@ export class TriggerRegistry {
         events.push(TriggerAdded.create({ id: uuidv7(), on, dispatch }));
         continue;
       }
-      if (!sameTrigger(this.#triggers.get(id)!, candidate))
+      if (!sameTrigger(this.#triggers.get(id)!, candidate)) {
         events.push(TriggerChanged.create({ id, on, dispatch }));
+      }
     }
     return events;
   }
 
   #apply(event: Envelope): void {
-    if (event.position <= this.#position) return;
+    if (event.position <= this.#position) {
+      return;
+    }
     this.#position = event.position;
     const version = foldTrigger(this.#triggers, event, this.#version);
-    if (version === undefined) return;
+    if (version === undefined) {
+      return;
+    }
     this.#version = version;
     this.#list = undefined;
   }

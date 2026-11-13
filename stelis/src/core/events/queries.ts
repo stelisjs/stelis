@@ -24,7 +24,9 @@ export class Queries {
     this.#getState = options.getState;
     this.#warn = options.warn ?? (() => {});
     for (const def of options.handlers) {
-      if (!isQueryHandler(def)) continue;
+      if (!isQueryHandler(def)) {
+        continue;
+      }
       if (this.#handlers.has(def.trigger.name)) {
         throw new Error(`Query "${def.trigger.name}" has two handlers.`);
       }
@@ -77,7 +79,9 @@ export class Queries {
 }
 
 function abortable<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  if (signal.aborted) {
+    return Promise.reject(signal.reason as Error);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason as Error);
     signal.addEventListener("abort", onAbort, { once: true });

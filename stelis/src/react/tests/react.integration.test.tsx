@@ -51,7 +51,9 @@ beforeAll(() => {
   const happyDom = (
     globalThis as { happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } } }
   ).happyDOM;
-  if (happyDom !== undefined) happyDom.settings.fetch.disableSameOriginPolicy = true;
+  if (happyDom !== undefined) {
+    happyDom.settings.fetch.disableSameOriginPolicy = true;
+  }
 });
 
 afterAll(() => {
@@ -110,14 +112,18 @@ async function readFrames(response: Response, controller: AbortController): Prom
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       lines.push(
         ...decoder
           .decode(value)
           .split("\n")
           .filter((line) => line !== ""),
       );
-      if (lines.includes(`event: ${SSE_CAUGHT_UP}`)) break;
+      if (lines.includes(`event: ${SSE_CAUGHT_UP}`)) {
+        break;
+      }
     }
   } finally {
     controller.abort();
@@ -127,7 +133,9 @@ async function readFrames(response: Response, controller: AbortController): Prom
 
 async function logged(): Promise<Envelope[]> {
   const collected: Envelope[] = [];
-  for await (const envelope of log.read({ kinds: ["event", "command"] })) collected.push(envelope);
+  for await (const envelope of log.read({ kinds: ["event", "command"] })) {
+    collected.push(envelope);
+  }
   return collected;
 }
 

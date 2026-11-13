@@ -49,7 +49,9 @@ const bots = { get: (id: string) => (id === "gone" ? undefined : { id }) };
 
 async function until(predicate: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await tick();
   }
   throw new Error("Timed out waiting for the dispatcher.");

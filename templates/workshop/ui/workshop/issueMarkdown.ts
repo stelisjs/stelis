@@ -7,8 +7,12 @@ const EDGE_EMPTY_LINES = new RegExp(`^(\\s*${EMPTY_LINE})+|(${EMPTY_LINE}\\s*)+$
 const HEADING = /^\s*#[ \t]+([^\n]*)\n?/;
 
 export function issueMarkdown({ title, prompt }: { title: string; prompt: string }): string {
-  if (!title && !prompt.trim()) return NEW_ISSUE_MARKDOWN;
-  if (!title) return prompt;
+  if (!title && !prompt.trim()) {
+    return NEW_ISSUE_MARKDOWN;
+  }
+  if (!title) {
+    return prompt;
+  }
   return prompt.trim() ? `# ${title}\n\n${prompt}` : `# ${title}\n`;
 }
 
@@ -17,7 +21,9 @@ const edgeless = (text: string) => text.replace(EDGE_EMPTY_LINES, "");
 export function parseIssueMarkdown(markdown: string): { title: string; prompt: string } {
   const text = edgeless(markdown);
   const heading = HEADING.exec(text);
-  if (!heading) return { title: "", prompt: text };
+  if (!heading) {
+    return { title: "", prompt: text };
+  }
   return {
     title: heading[1]!.trim(),
     prompt: edgeless(text.slice(heading[0].length)).replace(/^(\r?\n)+/, ""),

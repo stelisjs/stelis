@@ -30,7 +30,9 @@ export async function create(
 
   const target = resolve(cwd, name);
   const existing = await readdir(target).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") return [];
+    if (err.code === "ENOENT") {
+      return [];
+    }
     throw new CliError(`Cannot create "${target}": ${err.message}`);
   });
   if (existing.length > 0) {
@@ -60,7 +62,9 @@ export async function create(
 
   const readme = join(target, "README.md");
   const text = await readFile(readme, "utf8").catch(() => undefined);
-  if (text !== undefined) await writeFile(readme, text.replaceAll("{{name}}", projectName));
+  if (text !== undefined) {
+    await writeFile(readme, text.replaceAll("{{name}}", projectName));
+  }
 
   console.log(`Created ${projectName} from the "${template}" template.\n`);
   console.log("Next:");

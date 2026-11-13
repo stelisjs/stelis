@@ -46,7 +46,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (server !== undefined) await stopCli(server).catch(() => {});
+  if (server !== undefined) {
+    await stopCli(server).catch(() => {});
+  }
   server = undefined;
   killSpawned();
 });

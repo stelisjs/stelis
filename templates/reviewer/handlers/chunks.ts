@@ -10,19 +10,25 @@ export async function findReview(
   reviewId: string,
 ): Promise<Review> {
   const review = (await getState(reviewProjection)).reviews[reviewId];
-  if (!review) throw new Error(`There is no review ${reviewId}.`);
+  if (!review) {
+    throw new Error(`There is no review ${reviewId}.`);
+  }
   return review;
 }
 
 function findChunk(review: Review, chunkId: string): Chunk {
   const chunk = review.chunks[chunkId];
-  if (!chunk) throw new Error(`The review has no chunk ${chunkId}.`);
+  if (!chunk) {
+    throw new Error(`The review has no chunk ${chunkId}.`);
+  }
   return chunk;
 }
 
 function question(prompt: string | undefined): string {
   const asked = prompt?.trim();
-  if (!asked) throw new Error("Asking the agent needs a question.");
+  if (!asked) {
+    throw new Error("Asking the agent needs a question.");
+  }
   return asked;
 }
 
@@ -33,8 +39,9 @@ export async function messageBot(
 ): Promise<{ chatId: string; messageId: string }> {
   const outcome = await sendCommand(SendChatMessage.create({ bot, content }));
   const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
-  if (outcome.status !== "done" || !chatId || !messageId)
+  if (outcome.status !== "done" || !chatId || !messageId) {
     throw new Error(outcome.reason ?? `The ${bot} bot did not take the message.`);
+  }
   return { chatId, messageId };
 }
 
@@ -65,15 +72,22 @@ export const createChunk = defineHandler({
   trigger: CreateChunk,
   handler: async ({ payload }, context) => {
     const { reviewId, snapshotId, category, ranges, prompt } = payload;
-    if (category === "review") throw new Error("A chunk needs a category other than review.");
-    if (!ranges.length) throw new Error("A chunk needs at least one range.");
+    if (category === "review") {
+      throw new Error("A chunk needs a category other than review.");
+    }
+    if (!ranges.length) {
+      throw new Error("A chunk needs at least one range.");
+    }
     const asked = category === "agent" ? question(prompt) : undefined;
     const review = await findReview(context.getState, reviewId);
-    if (review.snapshot?.snapshotId !== snapshotId)
+    if (review.snapshot?.snapshotId !== snapshotId) {
       throw new Error("The review has loaded a newer snapshot. Select the lines again.");
+    }
     const chunkId = randomUUID();
     await context.emit(ChunkCreated.create({ reviewId, chunkId, snapshotId, category, ranges }));
-    if (asked) await askAbout(review, { chunkId, ranges }, asked, context);
+    if (asked) {
+      await askAbout(review, { chunkId, ranges }, asked, context);
+    }
     return { chunkId };
   },
 });
@@ -86,7 +100,9 @@ export const moveChunk = defineHandler({
     const review = await findReview(context.getState, reviewId);
     const chunk = findChunk(review, chunkId);
     await context.emit(ChunkMoved.create({ reviewId, chunkId, category }));
-    if (asked) await askAbout(review, chunk, asked, context);
+    if (asked) {
+      await askAbout(review, chunk, asked, context);
+    }
   },
 });
 
@@ -95,16 +111,20 @@ export const returnLines = defineHandler({
   handler: async ({ payload }, context) => {
     const { reviewId, snapshotId, ranges } = payload;
     const review = await findReview(context.getState, reviewId);
-    if (review.snapshot?.snapshotId !== snapshotId)
+    if (review.snapshot?.snapshotId !== snapshotId) {
       throw new Error("The review has loaded a newer snapshot. Select the lines again.");
+    }
     const touched = Object.values(review.chunks).filter(
       (chunk) =>
         chunk.category === "done" &&
         chunk.ranges.some((range) => ranges.some((returned) => overlaps(range, returned))),
     );
-    if (!touched.length) throw new Error("None of those lines are done.");
-    for (const { chunkId } of touched)
+    if (!touched.length) {
+      throw new Error("None of those lines are done.");
+    }
+    for (const { chunkId } of touched) {
       await context.emit(LinesReturned.create({ reviewId, chunkId, ranges }));
+    }
     return { chunkIds: touched.map(({ chunkId }) => chunkId) };
   },
 });

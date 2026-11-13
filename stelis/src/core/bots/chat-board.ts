@@ -126,12 +126,17 @@ export class ChatBoard {
   }
 
   async start(signal?: AbortSignal): Promise<void> {
-    if (this.#controller) throw new Error("ChatBoard is already started.");
+    if (this.#controller) {
+      throw new Error("ChatBoard is already started.");
+    }
     const controller = new AbortController();
     this.#controller = controller;
     if (signal) {
-      if (signal.aborted) controller.abort();
-      else signal.addEventListener("abort", () => controller.abort(), { once: true });
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
     }
 
     for await (const event of this.#log.read({ types: [...CHAT_EVENT_TYPES] })) {
@@ -164,13 +169,17 @@ export class ChatBoard {
   }
 
   #apply(event: Envelope): void {
-    if (event.position <= this.#position) return;
+    if (event.position <= this.#position) {
+      return;
+    }
     this.#position = event.position;
     this.#chats = foldChat(this.#chats, event, this.#warn);
     if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
       this.#eventIdByMessageId.set(event.payload.messageId, event.id);
     }
-    if (!this.#live) return;
+    if (!this.#live) {
+      return;
+    }
     for (const listener of this.#listeners) {
       try {
         listener(event);
@@ -203,7 +212,9 @@ export class ChatBoard {
 
   messagesAfter(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
     const chat = this.#chats.get(chatId);
-    if (chat === undefined) return [];
+    if (chat === undefined) {
+      return [];
+    }
     const index = after === undefined ? -1 : chat.messages.findIndex((m) => m.messageId === after);
     const later = chat.messages.slice(index + 1);
     return from === undefined ? later : later.filter((message) => message.from === from);

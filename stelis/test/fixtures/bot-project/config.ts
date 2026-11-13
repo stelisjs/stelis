@@ -14,7 +14,9 @@ const SaveBranch = command("SaveBranch", z.object({ branch: z.string().trim().mi
 const saveBranch = defineHandler({
   trigger: SaveBranch,
   async handler({ payload }, { emit }) {
-    if (payload.branch === "reject") throw new Error("Branch rejected");
+    if (payload.branch === "reject") {
+      throw new Error("Branch rejected");
+    }
     await emit(Rebased.create(payload));
     return { branch: payload.branch, saved: true };
   },

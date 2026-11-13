@@ -40,12 +40,17 @@ async function importGraph(entry: string): Promise<{ files: string[]; packages: 
 
   while (queue.length > 0) {
     const file = queue.pop()!;
-    if (files.includes(file)) continue;
+    if (files.includes(file)) {
+      continue;
+    }
     files.push(file);
     const source = await readFile(file, "utf8");
     for (const [, specifier] of source.matchAll(SPECIFIER)) {
-      if (specifier!.startsWith(".")) queue.push(resolve(dirname(file), specifier!));
-      else packages.add(specifier!);
+      if (specifier!.startsWith(".")) {
+        queue.push(resolve(dirname(file), specifier!));
+      } else {
+        packages.add(specifier!);
+      }
     }
   }
   return { files, packages };
@@ -56,7 +61,9 @@ test("the react entrypoint pulls in no server-only module", async () => {
 
   expect(files.length).toBeGreaterThan(1);
   expect([...packages].filter((name) => !ALLOWED_PACKAGES.has(name))).toEqual([]);
-  for (const name of packages) expect(name.startsWith("node:")).toBe(false);
+  for (const name of packages) {
+    expect(name.startsWith("node:")).toBe(false);
+  }
   for (const file of files) {
     const source = await readFile(file, "utf8");
     expect(source).not.toMatch(/require\(|["']node:/);

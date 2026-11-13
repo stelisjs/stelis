@@ -265,7 +265,9 @@ describe("subscribe", () => {
 
       async append(batch: AppendToStream): Promise<AppendResult[]> {
         const delay = this.#delays.shift() ?? 0;
-        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (delay > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
         const results = batch.events.map<AppendResult>(() => ({
           position: this.next++,
           version: null,
@@ -475,7 +477,9 @@ describe("reading by kind", () => {
 
   const types = async (iter: AsyncGenerator<Envelope>) => {
     const out: string[] = [];
-    for await (const e of iter) out.push(e.type);
+    for await (const e of iter) {
+      out.push(e.type);
+    }
     return out;
   };
 
@@ -497,7 +501,9 @@ describe("reading by kind", () => {
     const controller = new AbortController();
     const seen: string[] = [];
     const reading = (async () => {
-      for await (const e of log.readThenLive({ signal: controller.signal })) seen.push(e.type);
+      for await (const e of log.readThenLive({ signal: controller.signal })) {
+        seen.push(e.type);
+      }
     })();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await log.append(Summarize.create({}), { origin: "http" });

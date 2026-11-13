@@ -93,6 +93,8 @@ function hasCustomCheck(def: Record<string, unknown>): boolean {
 }
 
 function jsonPath(path: readonly (string | number)[]): string {
-  if (path.length === 0) return "$";
+  if (path.length === 0) {
+    return "$";
+  }
   return `$${path.map((part) => (typeof part === "number" ? `[${part}]` : `.${part}`)).join("")}`;
 }

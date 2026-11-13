@@ -203,9 +203,12 @@ function resetAfter(issue: Issue, phase: Phase): Issue {
 }
 
 function exited(issue: Issue, runId: string, exit: Exit): Issue {
-  if (issue.preview?.runId === runId)
+  if (issue.preview?.runId === runId) {
     return { ...issue, preview: { ...issue.preview, running: false, ...exit } };
-  if (issue.merge?.runId === runId) return { ...issue, merge: { ...issue.merge, exit } };
+  }
+  if (issue.merge?.runId === runId) {
+    return { ...issue, merge: { ...issue.merge, exit } };
+  }
   return {
     ...issue,
     steps: issue.steps.map((step) => (step.runId === runId ? { ...step, exit } : step)),
@@ -221,7 +224,9 @@ function starts(
   details: { prompt?: string; claude?: ClaudeOptions } = {},
   serving = false,
 ): Issues {
-  if (!state.issues[issueNum]) return state;
+  if (!state.issues[issueNum]) {
+    return state;
+  }
   const stepId = envelope.id;
   const draft: IssueStep = {
     stepId,
@@ -239,24 +244,33 @@ function acts(state: Issues, commandId: string, command: StepCommand): Issues {
 }
 
 function serves(state: Issues, issueNum: number, forStep: string | undefined, session: string) {
-  if (forStep === undefined) return state;
+  if (forStep === undefined) {
+    return state;
+  }
   return updateStep(state, { issueNum, stepId: forStep }, (step) => ({ ...step, session }));
 }
 
 function activated(state: Issues, commandId: string | undefined): Issues {
   const command = commandId === undefined ? undefined : state.commands[commandId];
-  if (command === undefined || commandId === undefined) return state;
+  if (command === undefined || commandId === undefined) {
+    return state;
+  }
   const { issueNum, stepId, draft, resuming, serving } = command;
   const settled = acts(state, commandId, { issueNum, stepId });
-  if (draft)
+  if (draft) {
     return update(settled, issueNum, (issue) => {
-      if (serving) return { ...issue, steps: [...issue.steps, draft] };
+      if (serving) {
+        return { ...issue, steps: [...issue.steps, draft] };
+      }
       const phase = phaseOf(draft);
       const reset = resetAfter(issue, phase);
       const agent = draft.kind === "agent" ? stepId : issue.agent;
       return { ...reset, steps: [...reset.steps, draft], agent };
     });
-  if (!resuming) return state;
+  }
+  if (!resuming) {
+    return state;
+  }
   const resumed = updateStep(settled, command, (step) => ({
     ...step,
     status: "running",
@@ -273,18 +287,25 @@ function ended(
   end: { rejected: true } | { result?: unknown } | { reason: string },
 ): Issues {
   const command = commandId === undefined ? undefined : state.commands[commandId];
-  if (command === undefined || commandId === undefined) return state;
+  if (command === undefined || commandId === undefined) {
+    return state;
+  }
   const { [commandId]: _, ...commands } = state.commands;
-  if ("rejected" in end || ("reason" in end && command.draft)) return { ...state, commands };
+  if ("rejected" in end || ("reason" in end && command.draft)) {
+    return { ...state, commands };
+  }
   const next = { ...activated(state, commandId), commands };
-  if ("reason" in end)
+  if ("reason" in end) {
     return updateStep(next, command, (step) => ({
       ...step,
       status: "failed",
       output: end.reason,
     }));
+  }
   const result = StepResult.safeParse(end.result);
-  if (!result.success) return next;
+  if (!result.success) {
+    return next;
+  }
   const { outcome, output, sha, message } = result.data;
   return updateStep(next, command, (step) => ({
     ...step,
@@ -297,7 +318,9 @@ function ended(
 
 function started(state: Issues, runId: string, raw: Record<string, unknown>): Issues {
   const parsed = RunTags.safeParse(raw);
-  if (!parsed.success) return state;
+  if (!parsed.success) {
+    return state;
+  }
   const tags = parsed.data;
   if ("stepId" in tags) {
     const { issueNum, stepId, forStep, prompt } = tags;

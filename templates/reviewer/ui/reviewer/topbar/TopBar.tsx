@@ -43,7 +43,9 @@ function SyncButton({ review }: { review: Review }) {
   const { CheckForCommits, ReloadDiff } = useCommands();
   const { reviewId, mode } = review;
   useEffect(() => {
-    if (mode !== "pr") return;
+    if (mode !== "pr") {
+      return;
+    }
     const check = () => CheckForCommits({ reviewId });
     check();
     const timer = setInterval(check, CHECK_EVERY_MS);
@@ -53,7 +55,9 @@ function SyncButton({ review }: { review: Review }) {
       window.removeEventListener("focus", check);
     };
   }, [CheckForCommits, reviewId, mode]);
-  if (!behind || loading) return null;
+  if (!behind || loading) {
+    return null;
+  }
   return (
     <button
       className="primary sync-button"
@@ -88,10 +92,15 @@ function newReviewShown(state: State): boolean {
 
 export function reviewLabel(review: Review): string {
   const name = review.repo.split("/").filter(Boolean).at(-1) ?? review.repo;
-  if (review.mode === "commit") return `${name} · ${review.refs.commit?.slice(0, 10)}`;
-  if (review.mode === "range") return `${name} · ${review.refs.base}...${review.refs.head}`;
-  if (review.mode === "pr")
+  if (review.mode === "commit") {
+    return `${name} · ${review.refs.commit?.slice(0, 10)}`;
+  }
+  if (review.mode === "range") {
+    return `${name} · ${review.refs.base}...${review.refs.head}`;
+  }
+  if (review.mode === "pr") {
     return [`${name} · #${review.refs.pr}`, review.pullRequest?.title].filter(Boolean).join(" ");
+  }
   return `${name} · working tree`;
 }
 

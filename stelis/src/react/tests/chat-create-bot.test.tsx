@@ -128,8 +128,9 @@ const watcherTrigger = {
 
 function preview(input: { template: string; config: { model?: string } }) {
   const command = { newSession: `claude --model ${input.config.model} {{newSessionPrompt}}` };
-  if (input.template === "plain")
+  if (input.template === "plain") {
     return { ...command, stateVariables: [], stateValues: {}, reopenSession: null };
+  }
   return {
     ...command,
     stateVariables: ["model", "pendingMessages", "recentMessages"],
@@ -148,8 +149,10 @@ function mockApi(names: string[] = []) {
     version: 3,
   };
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates });
-    if (url.endsWith("/api/registry"))
+    if (url.endsWith("/api/dynamic-bot-templates")) {
+      return json({ templates });
+    }
+    if (url.endsWith("/api/registry")) {
       return json({
         events: [
           {
@@ -209,15 +212,21 @@ function mockApi(names: string[] = []) {
           },
         ],
       });
-    if (url.endsWith("/api/bots/preview")) return json(preview(JSON.parse(String(options?.body))));
+    }
+    if (url.endsWith("/api/bots/preview")) {
+      return json(preview(JSON.parse(String(options?.body))));
+    }
     if (url.endsWith("/api/bots") && options?.method === "POST") {
       const input = JSON.parse(String(options.body));
       names.push(input.name);
       return json({ ...input, id: `bot-${input.name}`, version: 1 }, 201);
     }
-    if (url.endsWith("/api/bots"))
+    if (url.endsWith("/api/bots")) {
       return json({ bots: names.map((name) => ({ id: `bot-${name}`, name })) });
-    if (url.endsWith("/chats") && options?.method === "POST") return json({ chatId: "chat" }, 201);
+    }
+    if (url.endsWith("/chats") && options?.method === "POST") {
+      return json({ chatId: "chat" }, 201);
+    }
     if (url.endsWith("/api/triggers") && options?.method === "PUT") {
       const input = JSON.parse(String(options.body));
       triggers = {
@@ -229,7 +238,9 @@ function mockApi(names: string[] = []) {
       };
       return json(triggers);
     }
-    if (url.endsWith("/api/triggers")) return json(triggers);
+    if (url.endsWith("/api/triggers")) {
+      return json(triggers);
+    }
     return json({});
   });
   vi.stubGlobal("fetch", fetch);
@@ -479,10 +490,11 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   let first: ((value: Response) => void) | undefined;
   let previews = 0;
   fetch.mockImplementation(async (url, options) => {
-    if (url.endsWith("/preview") && ++previews === 1)
+    if (url.endsWith("/preview") && ++previews === 1) {
       return new Promise<Response>((resolve) => {
         first = resolve;
       });
+    }
     return original(url, options);
   });
   await render();
@@ -735,13 +747,17 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   let fail = true;
   fetch.mockImplementation(async (url, options) => {
     if (url.endsWith("/api/bots/bot-Saved") && options?.method === "PUT") {
-      if (fail) return json({ error: { message: "Save failed" } }, 500);
+      if (fail) {
+        return json({ error: { message: "Save failed" } }, 500);
+      }
       const input = JSON.parse(String(options.body));
       expect(input.version).toBe(saved.version);
       saved = { ...input, id: saved.id, version: saved.version + 1 };
       return json(saved);
     }
-    if (url.endsWith("/api/bots") && options?.method === "GET") return json({ bots: [saved] });
+    if (url.endsWith("/api/bots") && options?.method === "GET") {
+      return json({ bots: [saved] });
+    }
     return original(url, options);
   });
   await render();
@@ -885,16 +901,19 @@ test("saves the editor's original version and preserves input on a stale-save co
     version: 1,
   };
   fetch.mockImplementation(async (url, options) => {
-    if (url.endsWith("/api/bots") && options?.method === "GET") return json({ bots: [saved] });
+    if (url.endsWith("/api/bots") && options?.method === "GET") {
+      return json({ bots: [saved] });
+    }
     if (url.endsWith("/api/bots/bot-Saved") && options?.method === "PUT") {
       const input = JSON.parse(String(options.body));
-      if (input.version !== saved.version)
+      if (input.version !== saved.version) {
         return json(
           {
             error: { code: "bot_update_conflict", message: "Settings changed. Reopen the editor." },
           },
           409,
         );
+      }
       saved = { ...input, id: saved.id, version: saved.version + 1 };
       return json(saved);
     }
@@ -925,8 +944,9 @@ test("saves the editor's original version and preserves input on a stale-save co
   expect(saves.map(([, options]) => JSON.parse(String(options!.body)).version)).toEqual([1, 2]);
   expect(saved).toMatchObject({ avatar: "cloud", version: 3 });
   for (const [url, options] of fetch.mock.calls) {
-    if (url.endsWith("/preview"))
+    if (url.endsWith("/preview")) {
       expect(JSON.parse(String(options?.body))).not.toHaveProperty("version");
+    }
   }
 });
 
@@ -1046,7 +1066,9 @@ async function renderSaved() {
   const fetch = mockApi();
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) => {
-    if (url.endsWith("/api/bots") && options?.method !== "POST") return json({ bots: savedBots });
+    if (url.endsWith("/api/bots") && options?.method !== "POST") {
+      return json({ bots: savedBots });
+    }
     if (url.includes("/api/bots/") && options?.method === "PUT") {
       const input = JSON.parse(String(options.body));
       return json({
@@ -1171,7 +1193,9 @@ test("a bot saved after the editor was closed still joins the list", async () =>
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, options?: RequestInit) => {
-      if (url.endsWith("/api/bots") && options?.method === "POST") await held;
+      if (url.endsWith("/api/bots") && options?.method === "POST") {
+        await held;
+      }
       return api(url, options);
     }),
   );

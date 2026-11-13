@@ -73,11 +73,15 @@ function TriggerEditor({
     setError("");
   };
   const submit = async () => {
-    if (saving || !dirty) return;
+    if (saving || !dirty) {
+      return;
+    }
     setError("");
     const problem = items.map((item) => triggerIssue(item, registry, labels)).find(Boolean);
     setIssue(problem);
-    if (problem) return;
+    if (problem) {
+      return;
+    }
     setSaving(true);
     try {
       const list = await requestJson<TriggerList>(client.url, "/api/triggers", {
@@ -201,7 +205,9 @@ export function ChatBotTriggers({
         slice={(saved) => saved.filter((trigger) => mentionsBot(trigger, bot.id))}
         compose={(saved, items) => [
           ...saved.flatMap((trigger) => {
-            if (!mentionsBot(trigger, bot.id)) return [trigger];
+            if (!mentionsBot(trigger, bot.id)) {
+              return [trigger];
+            }
             const edited = items.find((item) => item.id === trigger.id);
             return edited === undefined ? [] : [edited];
           }),

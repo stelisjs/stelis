@@ -29,7 +29,9 @@ export const initial: State = {
 };
 
 export function cookbook(state: State, event: Envelope): State {
-  if (LanguageChanged.is(event)) return { ...state, language: event.payload.language };
+  if (LanguageChanged.is(event)) {
+    return { ...state, language: event.payload.language };
+  }
   if (RecipeSaved.is(event)) {
     const previous = state.recipes.find((item) => item.recipeId === event.payload.recipeId);
     const saved = {
@@ -45,12 +47,16 @@ export function cookbook(state: State, event: Envelope): State {
   }
   if (PantryUpdated.is(event)) {
     const pantry = new Map(state.pantry.map((item) => [item.id, item]));
-    for (const item of event.payload.items) pantry.set(item.id, item);
+    for (const item of event.payload.items) {
+      pantry.set(item.id, item);
+    }
     return { ...state, pantry: [...pantry.values()] };
   }
   if (IngredientImagesUpdated.is(event)) {
     const ingredientImages = { ...state.ingredientImages };
-    for (const item of event.payload.items) ingredientImages[item.id] = item.image;
+    for (const item of event.payload.items) {
+      ingredientImages[item.id] = item.image;
+    }
     return { ...state, ingredientImages };
   }
   return state;
@@ -79,7 +85,9 @@ export function scanRecipe(state: State, recipe: Recipe) {
 export function ingredientCatalog(state: State) {
   const catalog = new Map(state.pantry.map(({ id, name }) => [id, { id, name }]));
   for (const { recipe } of state.recipes) {
-    for (const { id, name } of recipe.ingredients) catalog.set(id, { id, name });
+    for (const { id, name } of recipe.ingredients) {
+      catalog.set(id, { id, name });
+    }
   }
   return [...catalog.values()].map((item) => ({
     ...item,

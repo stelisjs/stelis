@@ -61,7 +61,9 @@ async function review(mode: Mode, refs: Refs) {
   const { reviewId } = await dispatch(OpenReview, { repo: "me/app", mode, refs });
   await dispatch(LoadDiff, { reviewId });
   const { dir, snapshot, loadError } = state(reviewProjection).reviews[reviewId]!;
-  if (!snapshot) throw new Error(loadError);
+  if (!snapshot) {
+    throw new Error(loadError);
+  }
   const find = (side: Origin, path: string, line: number, column: number) =>
     dispatch(FindDefinitions, {
       reviewId,

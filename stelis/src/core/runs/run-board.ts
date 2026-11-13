@@ -31,7 +31,9 @@ export class RunBoard {
   }
 
   #apply(event: Envelope): void {
-    if (event.position <= this.#lastFoldedPosition) return;
+    if (event.position <= this.#lastFoldedPosition) {
+      return;
+    }
     this.#lastFoldedPosition = event.position;
     this.#runs = foldRun(this.#runs, event, this.#warn);
   }
@@ -51,8 +53,11 @@ export class RunBoard {
     const controller = new AbortController();
     this.#controller = controller;
     if (signal) {
-      if (signal.aborted) controller.abort();
-      else signal.addEventListener("abort", () => controller.abort(), { once: true });
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
     }
 
     for await (const event of this.#log.read({ types: [...RUN_LIFECYCLE_EVENT_TYPES] })) {

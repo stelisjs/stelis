@@ -40,7 +40,9 @@ export class RunTerminal {
     if (this.#handle === undefined) {
       const handle = host.spawn(spec);
       this.#handle = handle;
-      for (const chunk of handle.scrollback()) this.#emit(chunk);
+      for (const chunk of handle.scrollback()) {
+        this.#emit(chunk);
+      }
       handle.output((chunk) => this.#emit(chunk));
       exited = handle.exited;
     } else {
@@ -107,7 +109,9 @@ export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTer
     hosts.find((host) => host.has(name));
   const required = (name: string): SessionTerminals => {
     const host = owner(name);
-    if (host === undefined) throw new Error(`No terminal for run "${name}".`);
+    if (host === undefined) {
+      throw new Error(`No terminal for run "${name}".`);
+    }
     return host;
   };
 
