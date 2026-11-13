@@ -250,11 +250,7 @@ async function next(issueNum: number) {
   if (!stage) {
     throw new Error(`#${issueNum} has no next stage.`);
   }
-  if (!isApproval(stage)) {
-    return runStage(issueNum, stage.name);
-  }
-  await vi.waitFor(() => expect(awaitedApproval(issue(issueNum))).toBe(stage.name), WAIT);
-  await dispatch(ApproveStage, { issueNum, stage: stage.name });
+  await runStage(issueNum, isApproval(stage) ? stage.onSuccess! : stage.name);
 }
 
 async function through(issueNum: number) {
@@ -1365,6 +1361,7 @@ describe("formatting, linting and testing", () => {
     expect(attempts(1, "test")).toBe(2);
     expect(issue(1).next).toBe("approveWork");
 
+    await next(1);
     await through(1);
     expect(statuses(1)).toEqual({
       agent: "done",
