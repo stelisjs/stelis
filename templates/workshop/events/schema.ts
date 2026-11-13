@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const Commit = z.object({ sha: z.string(), subject: z.string(), at: z.string() });
-export type Commit = z.infer<typeof Commit>;
-
 export const Model = z.enum(["fable", "opus", "sonnet", "haiku"]);
 export type Model = z.infer<typeof Model>;
 
@@ -83,7 +80,6 @@ export const Repository = z.object({
   mainBranch: z.string(),
   workflows: z.array(Workflow),
   worktrees: z.array(z.string()),
-  commits: z.array(Commit),
 });
 export type Repository = z.infer<typeof Repository>;
 
@@ -116,7 +112,6 @@ export const IssueLocation = z.object({
 export type IssueLocation = z.infer<typeof IssueLocation>;
 
 export const SidebarOptions = z.object({
-  commits: z.boolean(),
   grouped: z.boolean(),
 });
 export type SidebarOptions = z.infer<typeof SidebarOptions>;

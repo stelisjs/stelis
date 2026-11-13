@@ -6,15 +6,14 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
 import { toast } from "./components/ui/toast.tsx";
 import { IssueView } from "./IssueView.tsx";
 import { pathOf, routeOf } from "./route.ts";
 import type { Notice } from "./state.ts";
+import { Sidebar } from "./Sidebar.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { Timeline } from "./Timeline.tsx";
 import "./workshop.css";
 
 function useLocationSync() {
@@ -92,13 +91,6 @@ function SidebarOptionsMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuCheckboxItem
-          checked={sidebar.commits}
-          onCheckedChange={(commits) => SetSidebarOptions({ commits })}
-        >
-          Show commits
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
           checked={sidebar.grouped}
           onCheckedChange={(grouped) => SetSidebarOptions({ grouped })}
         >
@@ -133,17 +125,11 @@ function useSidebarWidth() {
 
 export function App() {
   const selected = useStore((state) => state.selected);
-  const merged = useStore((state) =>
-    Object.values(state.issues)
-      .map((issue) => issue.merge?.sha)
-      .filter(Boolean)
-      .join(","),
-  );
   const { LoadRepository, NewIssue } = useCommands();
   const { width, resize } = useSidebarWidth();
   useEffect(() => {
     LoadRepository();
-  }, [LoadRepository, merged]);
+  }, [LoadRepository]);
   useLocationSync();
   useNoticeToasts();
   return (
@@ -169,7 +155,7 @@ export function App() {
             </div>
           </div>
           <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-            <Timeline selected={selected} />
+            <Sidebar selected={selected} />
           </div>
         </aside>
         <div

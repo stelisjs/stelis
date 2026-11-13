@@ -1,6 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { ReadRepository } from "../../commands/commands.ts";
-import { log, worktrees } from "../../git/git.ts";
+import { worktrees } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { outlineOf } from "../../workflows.ts";
 
@@ -11,6 +11,5 @@ export default defineHandler({
     mainBranch: workshop.mainBranch,
     workflows: workshop.workflows.map(outlineOf),
     worktrees: await worktrees(workshop.target),
-    commits: await log(workshop.target, workshop.mainBranch, 40),
   }),
 });

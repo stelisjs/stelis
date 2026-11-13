@@ -87,12 +87,11 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
-import { DOT, type Shade } from "./Graph.tsx";
 import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { statusLabel, vscodeUrl } from "./view.ts";
+import { DOT, statusLabel, vscodeUrl, type Shade } from "./view.ts";
 
 const LABELS: Record<Page, string> = { issue: "Issue", stage: "Stage" };
 
@@ -1292,7 +1291,7 @@ const STATUS_SHADE: Record<StepStatus, Shade> = {
   running: "active",
   done: "done",
   failed: "failed",
-  skipped: "commit",
+  skipped: "skipped",
 };
 
 function pageShade(issue: Issue, { page, stage }: NavSpot): Shade {
