@@ -90,6 +90,7 @@ import { Textarea } from "./components/ui/textarea.tsx";
 import { DOT, type Shade } from "./Graph.tsx";
 import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
+import { MarkdownView } from "./MarkdownView.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { statusLabel, vscodeUrl } from "./view.ts";
 
@@ -769,9 +770,9 @@ function Message({ label, children }: { label: string; children: string }) {
   return (
     <section className="flex shrink-0 flex-col gap-1.5" aria-label={label}>
       <h3 className="m-0 text-xs font-medium text-muted-foreground">{label}</h3>
-      <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
-        {children}
-      </pre>
+      <div className="markdown-view rounded-lg border bg-card">
+        <MarkdownView markdown={children} />
+      </div>
     </section>
   );
 }
