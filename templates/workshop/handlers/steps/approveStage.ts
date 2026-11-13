@@ -1,12 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
-import {
-  approvalPending,
-  openClaude,
-  stageNamed,
-  stepBefore,
-} from "../../projections/issuesSelectors.ts";
+import { awaitedApproval, stageNamed, stepOf } from "../../projections/issuesSelectors.ts";
 import { isApproval, type StepResult } from "../../events/schema.ts";
 import { checkIfIssueIsReady, endStage } from "../../workshop.ts";
 
@@ -25,13 +20,12 @@ export default defineHandler({
     if (!found || !isApproval(found)) {
       throw new Error("There is no such approval.");
     }
-    const reviewed = stepBefore(issue, stage);
-    const finished = reviewed?.status === "done" || reviewed?.status === "skipped";
-    if (!finished || openClaude(reviewed)) {
-      throw new Error("The stage to approve has not finished.");
-    }
-    if (!approvalPending(issue, stage)) {
-      throw new Error("The stage is already approved.");
+    if (awaitedApproval(issue) !== stage) {
+      throw new Error(
+        stepOf(issue, stage)?.status === "done"
+          ? "The stage is already approved."
+          : "The stage to approve has not finished.",
+      );
     }
 
     return endStage(ctx, { issueNum, stage }, { outcome: "done" });

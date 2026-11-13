@@ -44,21 +44,23 @@ import {
   type StepStatus,
 } from "../projections/issuesProjection.ts";
 import {
-  AGENT,
   awaitedApproval,
-  nextPhase,
   openClaude,
-  pendingStage,
-  positions,
   progress,
   runsOf,
   sessionsOf,
+  stageNamed,
   stagesOf,
   stepOf,
   turnsOf,
-  type Phase,
 } from "../projections/issuesSelectors.ts";
-import { isAgentStage, type ClaudeOptions } from "../events/schema.ts";
+import {
+  isAgentStage,
+  isApproval,
+  isCommandStage,
+  isMergeStage,
+  type ClaudeOptions,
+} from "../events/schema.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { promptFile, readPrompt } from "../prompts.ts";
@@ -220,10 +222,21 @@ const latest = (issueNum: number, name: string): IssueStep => stepOf(issue(issue
 const attempts = (issueNum: number, name: string) =>
   issue(issueNum).steps.filter((step) => step.step === name).length;
 
-const statuses = (issueNum: number): Record<Phase, StepStatus> =>
-  Object.fromEntries(
-    positions(issue(issueNum)).map(({ phase, status }) => [phase, status]),
-  ) as Record<Phase, StepStatus>;
+function statuses(issueNum: number): Record<string, StepStatus> {
+  const current = issue(issueNum);
+  const agent = current.steps.find(({ stepId }) => stepId === current.agent);
+  return Object.fromEntries(
+    stagesOf(current)
+      .filter((stage) => !isApproval(stage) && !isMergeStage(stage))
+      .map((stage) =>
+        isAgentStage(stage)
+          ? ["agent", agent?.status ?? "pending"]
+          : [stage.name, stepOf(current, stage.name)?.status ?? "pending"],
+      ),
+  );
+}
+
+const upcoming = (issueNum: number) => stageNamed(issue(issueNum), issue(issueNum).next);
 
 const settled = (issueNum: number) =>
   vi.waitFor(async () => {
@@ -233,13 +246,15 @@ const settled = (issueNum: number) =>
 
 async function next(issueNum: number) {
   await settled(issueNum);
-  const phase = nextPhase(issue(issueNum));
-  if (!phase) {
-    throw new Error(`#${issueNum} has no next phase.`);
+  const stage = upcoming(issueNum);
+  if (!stage) {
+    throw new Error(`#${issueNum} has no next stage.`);
   }
-  const firstAgent = stagesOf(issue(issueNum)).find(isAgentStage)?.name;
-  const stage = phase === AGENT ? (pendingStage(issue(issueNum)) ?? firstAgent) : phase;
-  await runStage(issueNum, stage!);
+  if (!isApproval(stage)) {
+    return runStage(issueNum, stage.name);
+  }
+  await vi.waitFor(() => expect(awaitedApproval(issue(issueNum))).toBe(stage.name), WAIT);
+  await dispatch(ApproveStage, { issueNum, stage: stage.name });
 }
 
 async function through(issueNum: number) {
@@ -252,7 +267,7 @@ async function through(issueNum: number) {
   }
 }
 
-const claudeRun = (issueNum: number, name: Phase, nth = 1) =>
+const claudeRun = (issueNum: number, name: string, nth = 1) =>
   vi.waitFor(() => {
     const current = name === "agent" ? session(issueNum, nth) : latest(issueNum, name);
     const runId = openClaude(current);
@@ -576,8 +591,7 @@ describe("a workflow", () => {
       { step: "implement", message: "Implemented." },
       { step: "review", message: "Fixed a typo." },
     ]);
-    expect(pendingStage(issue(1))).toBeUndefined();
-    expect(nextPhase(issue(1))).toBe("commit");
+    expect(issue(1).next).toBe("approveWork");
   });
 
   it("waits for approval of the plan, revises it in the plan's session, then implements and reviews it", async () => {
@@ -597,15 +611,14 @@ describe("a workflow", () => {
     await endTurn(planner, "Step 1.");
     await settled(1);
     expect(progress(issue(1))).toBe("waiting");
-    expect(nextPhase(issue(1))).toBe("agent");
-    expect(pendingStage(issue(1))).toBe("approvePlan");
+    expect(awaitedApproval(issue(1))).toBe("approvePlan");
 
     await dispatch(ResumeSession, { ...resumed(1), prompt: "Add step 2." });
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     await endTurn(ran[1]!.runId, "Step 1. Step 2.");
     await settled(1);
     expect(sessionsOf(issue(1))).toHaveLength(1);
-    expect(pendingStage(issue(1))).toBe("approvePlan");
+    expect(awaitedApproval(issue(1))).toBe("approvePlan");
 
     await dispatch(ApproveStage, { issueNum: 1, stage: "approvePlan" });
     await endTurn(await claudeRun(1, "agent", 2), "Implemented.");
@@ -628,7 +641,7 @@ describe("a workflow", () => {
     ]);
     expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["plan", "implement", "review"]);
     expect(latest(1, "approvePlan")).toMatchObject({ kind: "approval", status: "done" });
-    expect(pendingStage(issue(1))).toBeUndefined();
+    expect(issue(1).next).toBe("approveWork");
     expect(progress(issue(1))).toBe("waiting");
   });
 
@@ -676,7 +689,6 @@ describe("a workflow", () => {
     await settled(1);
     await app().settled();
     expect(ran.map((step) => step.command)).toEqual(["pnpm lint", "pnpm test"]);
-    expect(nextPhase(issue(1))).toBe("commit");
     expect(awaitedApproval(issue(1))).toBe("approveWork");
 
     await dispatch(ApproveStage, { issueNum: 1, stage: "approveWork" });
@@ -815,7 +827,7 @@ describe("a workflow", () => {
     await settled(1);
 
     expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["implement", "review"]);
-    expect(pendingStage(issue(1))).toBeUndefined();
+    expect(issue(1).next).toBe("approveWork");
   });
 });
 
@@ -861,7 +873,7 @@ describe("setting up the worktree", () => {
     expect(statuses(1)).toMatchObject({ setup: "failed", agent: "pending" });
     expect(latest(1, "setup").output).toContain("no lockfile");
     expect(sessionsOf(issue(1))).toEqual([]);
-    expect(nextPhase(issue(1))).toBe("agent");
+    expect(issue(1).next).toBe("implement");
 
     await runStage(1, "setup");
     await settled(1);
@@ -994,7 +1006,7 @@ describe("a session", () => {
       test: "pending",
       commit: "pending",
     });
-    expect(nextPhase(issue(1))).toBe("format");
+    expect(issue(1).next).toBe("format");
   });
 
   it("runs a step while a session is running", async () => {
@@ -1032,7 +1044,7 @@ describe("a session", () => {
       test: "done",
       commit: "pending",
     });
-    expect(nextPhase(issue(1))).toBe("commit");
+    expect(issue(1).next).toBe("approveWork");
   });
 
   it("moves the issue's base to the commit a session rebased the branch onto", async () => {
@@ -1351,7 +1363,7 @@ describe("formatting, linting and testing", () => {
     await settled(1);
     expect(latest(1, "test")).toMatchObject({ status: "failed", output: "failing" });
     expect(attempts(1, "test")).toBe(2);
-    expect(nextPhase(issue(1))).toBe("commit");
+    expect(issue(1).next).toBe("approveWork");
 
     await through(1);
     expect(statuses(1)).toEqual({
@@ -1420,7 +1432,7 @@ const staged = async (worktree: string) =>
 
 async function checked(issueNum: number) {
   await settled(issueNum);
-  while (nextPhase(issue(issueNum)) !== "commit") {
+  for (let stage = upcoming(issueNum); stage && isCommandStage(stage); stage = upcoming(issueNum)) {
     await next(issueNum);
     await settled(issueNum);
   }

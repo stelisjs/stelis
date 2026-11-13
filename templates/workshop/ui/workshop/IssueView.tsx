@@ -26,34 +26,23 @@ import {
   type Turn,
 } from "../../projections/issuesProjection.ts";
 import {
-  agentOf,
-  AGENT,
-  approvalPending,
+  atStep,
   awaitedApproval,
-  commitStage,
-  mergeStage,
-  currentPhase,
-  nextPhase,
+  labelOf,
   openClaude,
-  pendingStage,
   progress,
-  sessionFor,
   sessionName,
   sessionsOf,
-  stageOptions,
-  stageBefore,
   stageNamed,
-  labelOf,
   stageTurns,
   stagesOf,
-  stepBefore,
   stepOf,
   turnsOf,
-  type Phase,
 } from "../../projections/issuesSelectors.ts";
 import {
   isAgentStage,
   isApproval,
+  isCommandStage,
   isCommitStage,
   isMergeStage,
   type ApprovalType,
@@ -129,26 +118,27 @@ function defaultPick(issue: Issue): Picked {
   if (issue.status === "new") {
     return { page: "issue" };
   }
+  const merge = stagesOf(issue).find(isMergeStage)?.name;
   if (issue.status === "merged" || issue.merge?.running) {
-    return pageOf(mergeStage(issue)?.name);
+    return pageOf(merge);
   }
   const approval = awaitedApproval(issue);
   if (approval !== undefined) {
     return { page: "stage", stage: approval };
   }
   if (progress(issue) === "done") {
-    return pageOf((mergeStage(issue) ?? commitStage(issue))?.name);
+    return pageOf(merge ?? stagesOf(issue).find(isCommitStage)?.name);
   }
-  const { phase } = currentPhase(issue);
-  const step = phase === AGENT ? agentOf(issue) : stepOf(issue, phase);
-  const serving = step?.status === "running" ? sessionFor(issue, step) : undefined;
+  const at = atStep(issue);
+  const serving =
+    at?.status === "running" ? issue.steps.find(({ stepId }) => stepId === at.session) : undefined;
   if (serving) {
     return { session: serving };
   }
-  if (phase !== AGENT) {
-    return { page: "stage", stage: phase };
+  if (at?.kind === "agent") {
+    return { session: at };
   }
-  return step ? { session: step } : pageOf(pendingStage(issue));
+  return pageOf(stageNamed(issue, at?.step)?.name ?? issue.next);
 }
 
 const MODELS: Record<Model, string> = {
@@ -534,57 +524,34 @@ function blockedBy(issue: Issue): string | undefined {
   return issue.status === "merged" ? "The issue is merged." : undefined;
 }
 
-function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: IssueStep }) {
+function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
   const { RunStage, SelectIssue } = useCommands();
-  const current = currentPhase(issue);
-  if (current.phase !== phase || (session && issue.agent !== session.stepId)) {
-    return null;
-  }
-  if (current.status === "running" || current.status === "pending") {
-    return null;
-  }
-  const next = nextPhase(issue);
-  if (!next && current.status === "failed") {
+  const next = stageNamed(issue, issue.next);
+  if (!next || !step || step.stepId !== issue.at || step.status === "running") {
     return null;
   }
   const { issueNum } = issue;
-  const variant = current.status === "failed" ? "outline" : "default";
-  const open = (stage: string) => (
-    <Button variant={variant} onClick={() => SelectIssue({ issueNum, page: "stage", stage })}>
-      Next: {labelOf(stage)}
-    </Button>
-  );
-  const run = (stage: string) => {
-    const blocked = blockedBy(issue);
+  const stage = next.name;
+  const variant = step.status === "failed" ? "outline" : "default";
+  if (!isAgentStage(next) && !isCommandStage(next)) {
     return (
-      <Action
-        variant={variant}
-        busy={RunStage.isInFlight}
-        disabled={Boolean(blocked)}
-        title={blocked}
-        onClick={() => RunStage({ issueNum, stage })}
-      >
+      <Button variant={variant} onClick={() => SelectIssue({ issueNum, page: "stage", stage })}>
         Next: {labelOf(stage)}
-      </Action>
+      </Button>
     );
-  };
-  const approval = awaitedApproval(issue);
-  if (approval !== undefined) {
-    return open(approval);
   }
-  if (!next || next === commitStage(issue)?.name) {
-    const target = next ?? mergeStage(issue)?.name;
-    return target === undefined || progress(issue) === "running" ? null : open(target);
-  }
-  if (next !== AGENT) {
-    return run(next);
-  }
-  const stage = pendingStage(issue) ?? stagesOf(issue).find(isAgentStage)?.name;
-  if (stage === undefined) {
-    return null;
-  }
-  const found = stageNamed(issue, stage);
-  return found && isApproval(found) ? open(stage) : run(stage);
+  const blocked = blockedBy(issue);
+  return (
+    <Action
+      variant={variant}
+      busy={RunStage.isInFlight}
+      disabled={Boolean(blocked)}
+      title={blocked}
+      onClick={() => RunStage({ issueNum, stage })}
+    >
+      Next: {labelOf(stage)}
+    </Action>
+  );
 }
 
 function SessionMenu({
@@ -831,7 +798,7 @@ function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
           </Action>
         )
       }
-      footer={step && <Next issue={issue} phase={AGENT} session={step} />}
+      footer={<Next issue={issue} step={step} />}
     >
       {step ? (
         <AgentsUsed issue={issue} turns={stageTurns(issue, stage)} />
@@ -842,11 +809,6 @@ function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
       {step?.message && <Message label="Last message">{step.message}</Message>}
     </Shell>
   );
-}
-
-function reviewedLabel(issue: Issue, stage: string): string {
-  const before = stageBefore(issue, stage);
-  return before ? labelOf(before.name) : "previous";
 }
 
 function LastMessage({
@@ -965,10 +927,11 @@ function ApprovalPage({
   preview?: string;
 }) {
   const { ApproveStage } = useCommands();
-  const reviewed = stepBefore(issue, stage);
-  const label = reviewedLabel(issue, stage);
+  const before = stagesOf(issue).find(({ onSuccess }) => onSuccess === stage)?.name;
+  const reviewed = before === undefined ? undefined : stepOf(issue, before);
+  const label = before === undefined ? "previous" : labelOf(before);
   const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
-  const pending = approvalPending(issue, stage);
+  const pending = awaitedApproval(issue) === stage;
   const approved = !pending && stepOf(issue, stage)?.status === "done";
   const blocked =
     blockedBy(issue) ??
@@ -1067,7 +1030,7 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
         />
       }
       runId={session.runId}
-      footer={done && <Next issue={issue} phase={AGENT} session={session} />}
+      footer={<Next issue={issue} step={session} />}
     >
       {!session.runId && <Failure step={session} />}
       <Terminal runId={session.runId} />
@@ -1110,7 +1073,7 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
       footer={
         <>
           <SendToClaude issue={issue} name={name} />
-          <Next issue={issue} phase={name} />
+          <Next issue={issue} step={step} />
         </>
       }
     >
@@ -1143,7 +1106,7 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
       footer={
         <>
           <SendToClaude issue={issue} name={stage} />
-          <Next issue={issue} phase={stage} />
+          <Next issue={issue} step={step} />
         </>
       }
     >
@@ -1412,7 +1375,7 @@ function stageAgent(issue: Issue, stage: string): string | undefined {
   if (isApproval(found)) {
     return "You";
   }
-  const { model } = stageOptions(issue, found);
+  const model = found.claude?.model ?? issue.claude?.model;
   return isAgentStage(found) && model ? MODELS[model] : undefined;
 }
 
@@ -1455,7 +1418,7 @@ function reviewApproval(issue: Issue, stage: string): boolean {
 
 function spotOf(issue: Issue, session: IssueStep): Spot | undefined {
   const latest = issue.turns.findLast((turn) => turn.session === session.stepId);
-  const commit = commitStage(issue)?.name;
+  const commit = stagesOf(issue).find(isCommitStage)?.name;
   if (commit && latest && turnsOf(issue, "commit").includes(latest)) {
     return { page: "stage", stage: commit };
   }

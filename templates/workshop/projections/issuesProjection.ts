@@ -21,6 +21,7 @@ import {
   StartSession,
 } from "../commands/commands.ts";
 import {
+  isAgentStage,
   IssueNum,
   StepId,
   StepResult,
@@ -40,16 +41,12 @@ import {
   PreviewStarted,
 } from "../events/events.ts";
 import {
-  AGENT,
   findIssue,
-  gatesAgent,
-  phaseOf,
-  phasesOf,
   runsOf,
   sessionsOf,
   sessionToResume,
+  stagesOf,
   UNSTAGED_SESSION,
-  type Phase,
 } from "./issuesSelectors.ts";
 
 export const IssueEvent = eventUnion(
@@ -153,6 +150,8 @@ export interface Issue {
   steps: IssueStep[];
   turns: Turn[];
   agent?: string;
+  at?: string;
+  next?: string;
   preview?: Preview;
   merge?: Merge;
 }
@@ -160,6 +159,7 @@ export interface Issue {
 interface StepCommand {
   issueNum: number;
   stepId: string;
+  stage?: string;
   draft?: IssueStep;
   resuming?: boolean;
   serving?: boolean;
@@ -189,17 +189,36 @@ function updateStep(
   }));
 }
 
-function resetAfter(issue: Issue, phase: Phase): Issue {
-  const phases = phasesOf(issue);
-  const at = phases.indexOf(phase);
+function resetAfter(issue: Issue, index: number): Issue {
+  const later = new Set(
+    stagesOf(issue)
+      .slice(index + 1)
+      .filter((stage) => !isAgentStage(stage))
+      .map(({ name }) => name),
+  );
   return {
     ...issue,
     steps: issue.steps.map((step) =>
-      phaseOf(step) !== AGENT && phases.indexOf(phaseOf(step)) > at && step.status !== "running"
+      later.has(step.step) && step.status !== "running"
         ? { ...step, status: "pending" as const, sha: undefined }
         : step,
     ),
   };
+}
+
+function moved(issue: Issue, stepId: string, stage: string | undefined): Issue {
+  const stages = stagesOf(issue);
+  const index = stages.findIndex(({ name }) => name === stage);
+  if (index >= 0) {
+    return { ...resetAfter(issue, index), at: stepId, next: stages[index]?.onSuccess };
+  }
+  if (stage !== undefined) {
+    return { ...issue, at: stepId };
+  }
+  const agents = stages.findLastIndex(isAgentStage);
+  const waiting = stages.findIndex(({ name }) => name === issue.next);
+  const next = waiting >= 0 && waiting <= agents + 1 ? issue.next : stages[agents + 1]?.name;
+  return { ...resetAfter(issue, agents), at: stepId, next };
 }
 
 function exited(issue: Issue, runId: string, exit: Exit): Issue {
@@ -220,9 +239,8 @@ function starts(
   state: Issues,
   envelope: Envelope,
   issueNum: number,
-  { step, kind }: Pick<IssueStep, "step" | "kind">,
-  details: { prompt?: string; claude?: ClaudeOptions } = {},
-  serving = false,
+  details: Pick<IssueStep, "step" | "kind" | "prompt" | "claude">,
+  route: Pick<StepCommand, "stage" | "serving">,
 ): Issues {
   if (!state.issues[issueNum]) {
     return state;
@@ -230,13 +248,11 @@ function starts(
   const stepId = envelope.id;
   const draft: IssueStep = {
     stepId,
-    step,
-    kind,
     status: "running",
     startedAt: envelope.timestamp.toISOString(),
     ...details,
   };
-  return acts(state, stepId, { issueNum, stepId, draft, serving });
+  return acts(state, stepId, { issueNum, stepId, draft, ...route });
 }
 
 function acts(state: Issues, commandId: string, command: StepCommand): Issues {
@@ -255,30 +271,21 @@ function activated(state: Issues, commandId: string | undefined): Issues {
   if (command === undefined || commandId === undefined) {
     return state;
   }
-  const { issueNum, stepId, draft, resuming, serving } = command;
-  const settled = acts(state, commandId, { issueNum, stepId });
-  if (draft) {
-    return update(settled, issueNum, (issue) => {
-      if (serving) {
-        return { ...issue, steps: [...issue.steps, draft] };
-      }
-      const phase = phaseOf(draft);
-      const reset = resetAfter(issue, phase);
-      const agent = draft.kind === "agent" ? stepId : issue.agent;
-      return { ...reset, steps: [...reset.steps, draft], agent };
-    });
-  }
-  if (!resuming) {
+  const { issueNum, stepId, stage, draft, resuming, serving } = command;
+  if (!draft && !resuming) {
     return state;
   }
-  const resumed = updateStep(settled, command, (step) => ({
-    ...step,
-    status: "running",
-    output: undefined,
-  }));
-  return serving
-    ? resumed
-    : update(resumed, issueNum, (issue) => ({ ...resetAfter(issue, AGENT), agent: stepId }));
+  const settled = acts(state, commandId, { issueNum, stepId });
+  const running = draft
+    ? update(settled, issueNum, (issue) => ({ ...issue, steps: [...issue.steps, draft] }))
+    : updateStep(settled, command, (step) => ({ ...step, status: "running", output: undefined }));
+  if (serving) {
+    return running;
+  }
+  return update(running, issueNum, (issue) => {
+    const agent = !draft || draft.kind === "agent" ? stepId : issue.agent;
+    return { ...moved(issue, stepId, stage), agent };
+  });
 }
 
 function ended(
@@ -382,42 +389,48 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "WorktreeCreated": {
       const { issueNum, ...started } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "open" }));
+      const next = started.workflow.stages[0]?.name;
+      return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "open", next }));
     }
     case "RunProjectCommand": {
       const { issueNum, stage = "command" } = event.payload;
-      return starts(state, envelope, issueNum, { step: stage, kind: "command" });
+      return starts(state, envelope, issueNum, { step: stage, kind: "command" }, { stage });
     }
     case "RunAgentSession": {
-      const { issueNum, stage = UNSTAGED_SESSION, session } = event.payload;
+      const { issueNum, stage, session } = event.payload;
       const issue = state.issues[issueNum];
       if (!issue) {
         return state;
       }
       const resumed = sessionToResume(issue, session);
       if (resumed) {
-        return acts(state, envelope.id, { issueNum, stepId: resumed.stepId, resuming: true });
+        return acts(state, envelope.id, {
+          issueNum,
+          stepId: resumed.stepId,
+          stage,
+          resuming: true,
+        });
       }
       const claude = { ...issue.claude, ...event.payload.claude };
-      return starts(state, envelope, issueNum, { step: stage, kind: "agent" }, { claude });
+      const step = stage ?? UNSTAGED_SESSION;
+      return starts(state, envelope, issueNum, { step, kind: "agent", claude }, { stage });
     }
     case "ApproveStage": {
       const { issueNum, stage } = event.payload;
-      const issue = state.issues[issueNum];
-      const serving = issue !== undefined && !gatesAgent(issue, stage);
-      return starts(state, envelope, issueNum, { step: stage, kind: "approval" }, {}, serving);
+      return starts(state, envelope, issueNum, { step: stage, kind: "approval" }, { stage });
     }
     case "StartSession": {
-      const { issueNum, prompt, claude, forStep } = event.payload;
-      const details = { prompt, claude: claude ?? state.issues[issueNum]?.claude ?? {} };
-      const serving = forStep !== undefined;
-      const session = { step: UNSTAGED_SESSION, kind: "agent" as const };
-      const started = starts(state, envelope, issueNum, session, details, serving);
+      const { issueNum, prompt, forStep } = event.payload;
+      const claude = event.payload.claude ?? state.issues[issueNum]?.claude ?? {};
+      const session = { step: UNSTAGED_SESSION, kind: "agent" as const, prompt, claude };
+      const started = starts(state, envelope, issueNum, session, {
+        serving: forStep !== undefined,
+      });
       return serves(started, issueNum, forStep, envelope.id);
     }
     case "CommitIssue": {
       const { issueNum, stage = "commit" } = event.payload;
-      return starts(state, envelope, issueNum, { step: stage, kind: "commit" });
+      return starts(state, envelope, issueNum, { step: stage, kind: "commit" }, { stage });
     }
     case "ResumeSession": {
       const { issueNum, stepId, forStep } = event.payload;

@@ -1,15 +1,5 @@
 import type { Issue } from "../../projections/issuesProjection.ts";
-import {
-  AGENT,
-  agentOf,
-  awaitedApproval,
-  currentPhase,
-  labelOf,
-  nextPhase,
-  pendingStage,
-  progress,
-  type Phase,
-} from "../../projections/issuesSelectors.ts";
+import { atStep, awaitedApproval, labelOf, progress } from "../../projections/issuesSelectors.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
@@ -35,17 +25,7 @@ export function tone(issue: Issue): Tone {
   }
 }
 
-const WAITING_FOR_APPROVAL = "waiting for your review";
-
 const named = (name: string) => labelOf(name).toLowerCase();
-
-function waiting(issue: Issue, phase: Phase): string {
-  if (awaitedApproval(issue) !== undefined) {
-    return WAITING_FOR_APPROVAL;
-  }
-  const stage = phase === AGENT ? pendingStage(issue) : phase;
-  return stage === undefined ? "waiting for a session" : `waiting for ${named(stage)}`;
-}
 
 export function statusLabel(issue: Issue): string {
   if (issue.status === "new") {
@@ -57,18 +37,21 @@ export function statusLabel(issue: Issue): string {
   if (issue.merge?.running) {
     return "merging";
   }
-  const { phase } = currentPhase(issue);
-  const stage = phase === AGENT ? (agentOf(issue)?.step ?? phase) : phase;
-  switch (progress(issue)) {
-    case "running":
-      return `running ${named(stage)}`;
-    case "failed":
-      return `${named(stage)} failed`;
-    case "waiting":
-      return waiting(issue, nextPhase(issue) ?? phase);
-    case "done":
-      return awaitedApproval(issue) === undefined ? "done" : WAITING_FOR_APPROVAL;
+  const status = progress(issue);
+  const stage = named(atStep(issue)?.step ?? "");
+  if (status === "running") {
+    return `running ${stage}`;
   }
+  if (status === "failed") {
+    return `${stage} failed`;
+  }
+  if (awaitedApproval(issue) !== undefined) {
+    return "waiting for your review";
+  }
+  if (status === "done") {
+    return "done";
+  }
+  return issue.next === undefined ? "waiting for a session" : `waiting for ${named(issue.next)}`;
 }
 
 export const vscodeUrl = (path: string) =>

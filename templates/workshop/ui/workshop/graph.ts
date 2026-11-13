@@ -1,6 +1,5 @@
 import type { Commit } from "../../events/schema.ts";
 import type { Issue } from "../../projections/issuesProjection.ts";
-import { byCreation } from "../../projections/issuesSelectors.ts";
 
 export interface Metrics {
   issue: number;
@@ -90,7 +89,7 @@ const issueRow = (issue: Issue): Row => ({
 });
 
 function timeline(issues: Readonly<Record<number, Issue>>, commits: readonly Commit[]): Row[] {
-  const list = Object.values(issues).sort(byCreation);
+  const list = Object.values(issues).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const rows: Row[] = [];
   const open = (issue: Issue) => rows.push(issueRow(issue));
   for (const issue of list.toReversed()) {
