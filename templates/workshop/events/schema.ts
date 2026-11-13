@@ -26,112 +26,57 @@ export const ClaudeOptions = z.object({
 });
 export type ClaudeOptions = z.infer<typeof ClaudeOptions>;
 
-export const StepName = z.enum([
-  "setup",
-  "plan",
-  "implement",
-  "review",
-  "approval",
-  "empty",
-  "format",
-  "lint",
-  "test",
-  "commit",
+export const StepKind = z.enum(["agent", "command", "commit", "approval"]);
+export type StepKind = z.infer<typeof StepKind>;
+
+export const StageName = z.string().regex(/^\w+$/);
+
+export const PromptName = z.string().regex(/^\w+$/);
+
+export const StageFailure = z.object({ stage: StageName, output: z.string() });
+export type StageFailure = z.infer<typeof StageFailure>;
+
+export const ApprovalType = z.enum(["default", "plan", "review"]);
+export type ApprovalType = z.infer<typeof ApprovalType>;
+
+export const StageRuns = z.enum([
+  "RunProjectCommand",
+  "RunAgentSession",
+  "CommitIssue",
+  "RequestApproval",
+  "MergeIssue",
 ]);
-export type StepName = z.infer<typeof StepName>;
+export type StageRuns = z.infer<typeof StageRuns>;
 
-export const SessionStep = StepName.extract(["plan", "implement", "review", "empty"]);
-export type SessionStep = z.infer<typeof SessionStep>;
-
-export const ProjectCommand = StepName.extract(["setup", "format", "lint", "test"]);
-export type ProjectCommand = z.infer<typeof ProjectCommand>;
-
-export const CheckedStep = StepName.extract(["format", "lint", "test", "commit"]);
-export type CheckedStep = z.infer<typeof CheckedStep>;
-
-export const StageKind = StepName.extract(["plan", "implement", "review"]);
-export type StageKind = z.infer<typeof StageKind>;
-
-export const AgentStage = z.object({
-  kind: StageKind,
-  prompt: z.string().regex(/^\w+$/),
-  model: Model.optional(),
-  effort: Effort.optional(),
-  permissionMode: PermissionMode.optional(),
+export const WorkflowStage = z.object({
+  name: StageName,
+  runs: StageRuns,
+  approval: ApprovalType.optional(),
+  preview: z.string().min(1).optional(),
+  claude: ClaudeOptions.optional(),
+  onSuccess: StageName.optional(),
+  onFail: StageName.optional(),
 });
-export type AgentStage = z.infer<typeof AgentStage>;
-
-export const ApprovalStage = z.object({ kind: z.literal("approval") });
-export type ApprovalStage = z.infer<typeof ApprovalStage>;
-
-export const CommandStage = z.object({
-  kind: z.union([ProjectCommand, z.literal("preview")]),
-  command: z.string().min(1),
-});
-export type CommandStage = z.infer<typeof CommandStage>;
-
-export const CommitStage = z.object({
-  kind: z.literal("commit"),
-  prompt: z.string().regex(/^\w+$/),
-});
-export type CommitStage = z.infer<typeof CommitStage>;
-
-export const MergeStage = z.object({
-  kind: z.literal("merge"),
-  command: z.string().min(1),
-  prompt: z.string().regex(/^\w+$/),
-});
-export type MergeStage = z.infer<typeof MergeStage>;
-
-export const WorkflowStage = z.union([
-  AgentStage,
-  ApprovalStage,
-  CommandStage,
-  CommitStage,
-  MergeStage,
-]);
 export type WorkflowStage = z.infer<typeof WorkflowStage>;
 
-export const isAgentStage = (stage: WorkflowStage): stage is AgentStage =>
-  StageKind.safeParse(stage.kind).success;
+export const isAgentStage = (stage: WorkflowStage) => stage.runs === "RunAgentSession";
 
-export const isCommandStage = (stage: WorkflowStage): stage is CommandStage =>
-  CommandStage.shape.kind.safeParse(stage.kind).success;
+export const isCommandStage = (stage: WorkflowStage) => stage.runs === "RunProjectCommand";
 
-const approvalsFollowAgents = (stages: WorkflowStage[]) =>
-  stages.every(
-    (stage, at) => stage.kind !== "approval" || (at > 0 && isAgentStage(stages[at - 1]!)),
-  );
+export const isCommitStage = (stage: WorkflowStage) => stage.runs === "CommitIssue";
 
-const PIPELINE = ["setup", "agents", "format", "lint", "test", "preview", "commit", "merge"];
+export const isMergeStage = (stage: WorkflowStage) => stage.runs === "MergeIssue";
 
-const AGENTS = PIPELINE.indexOf("agents");
+export const isApproval = (stage: WorkflowStage) => stage.runs === "RequestApproval";
 
-function inPipelineOrder(stages: WorkflowStage[]): boolean {
-  const places = stages.map((stage) => {
-    const place = PIPELINE.indexOf(stage.kind);
-    return place < 0 ? AGENTS : place;
-  });
-  return places.every((place, at) => {
-    const before = places[at - 1] ?? -1;
-    return place > before || (place === before && place === AGENTS);
-  });
-}
+export const isAgentOrApproval = (stage: WorkflowStage) => isAgentStage(stage) || isApproval(stage);
 
 export const Workflow = z.object({
+  id: z.string().min(1),
   name: z.string(),
-  stages: z
-    .array(WorkflowStage)
-    .refine((stages) => stages.some(isAgentStage), "A workflow needs an agent stage.")
-    .refine(approvalsFollowAgents, "An approval follows an agent stage.")
-    .refine(
-      inPipelineOrder,
-      "Stages run in the order setup, agents, format, lint, test, preview, commit, merge.",
-    ),
+  stages: z.array(WorkflowStage),
 });
 export type Workflow = z.infer<typeof Workflow>;
-
-export const StageIndex = z.number().int().nonnegative();
 
 export const Repository = z.object({
   path: z.string(),
@@ -159,24 +104,13 @@ export const StepResult = z.object({
 });
 export type StepResult = z.infer<typeof StepResult>;
 
-export const Page = z.enum([
-  "issue",
-  "setup",
-  "stage",
-  "format",
-  "lint",
-  "test",
-  "preview",
-  "review",
-  "commit",
-  "merge",
-]);
+export const Page = z.enum(["issue", "stage"]);
 export type Page = z.infer<typeof Page>;
 
 export const IssueLocation = z.object({
   issueNum: IssueNum,
   page: Page.optional(),
-  stage: StageIndex.optional(),
+  stage: StageName.optional(),
   stepId: StepId.optional(),
 });
 export type IssueLocation = z.infer<typeof IssueLocation>;

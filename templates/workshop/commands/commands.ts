@@ -1,16 +1,17 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
-  CheckedStep,
+  ApprovalType,
   ClaudeOptions,
   DiffStat,
   IssueNum,
   IssueRef,
   Page,
-  ProjectCommand,
+  PromptName,
   Repository,
   SidebarOptions,
-  StageIndex,
+  StageFailure,
+  StageName,
   StepId,
   StepResult,
 } from "../events/schema.ts";
@@ -31,26 +32,49 @@ export const SetupWorktree = command(
     claude: ClaudeOptions.default({}),
     workflow: z.string().optional(),
   }),
-  { result: StepResult },
 );
 
 export const RunProjectCommand = command(
   "RunProjectCommand",
-  z.object({ issueNum: IssueNum, command: ProjectCommand }),
+  z.object({ issueNum: IssueNum, stage: StageName.optional(), command: z.string().min(1) }),
   { result: StepResult },
 );
 
-export const RunStage = command("RunStage", z.object({ issueNum: IssueNum, stage: StageIndex }), {
-  result: StepResult,
-});
+export const RunAgentSession = command(
+  "RunAgentSession",
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName.optional(),
+    promptTemplate: PromptName,
+    session: z.enum(["last", "new"]).optional(),
+    claude: ClaudeOptions.optional(),
+    failure: StageFailure.optional(),
+  }),
+  { result: StepResult },
+);
+
+export const RunStage = command(
+  "RunStage",
+  z.object({ issueNum: IssueNum, stage: StageName, session: StepId.optional() }),
+);
+
+export const RequestApproval = command(
+  "RequestApproval",
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName.optional(),
+    type: ApprovalType.default("default"),
+    preview: z.string().min(1).optional(),
+  }),
+);
 
 export const ApproveStage = command(
   "ApproveStage",
-  z.object({ issueNum: IssueNum, stage: StageIndex }),
+  z.object({ issueNum: IssueNum, stage: StageName }),
   { result: StepResult },
 );
 
-const Failure = z.object({ step: CheckedStep, output: z.string() });
+const Failure = z.object({ step: z.string(), output: z.string() });
 
 export const StartSession = command(
   "StartSession",
@@ -80,7 +104,12 @@ export const ResumeSession = command(
 
 export const CommitIssue = command(
   "CommitIssue",
-  z.object({ issueNum: IssueNum, session: StepId.optional() }),
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName.optional(),
+    promptTemplate: PromptName,
+    session: StepId.optional(),
+  }),
   { result: StepResult },
 );
 
@@ -88,7 +117,10 @@ export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string(
 
 export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));
 
-export const MergeIssue = command("MergeIssue", z.object({ issueNum: IssueNum }));
+export const MergeIssue = command(
+  "MergeIssue",
+  z.object({ issueNum: IssueNum, stage: StageName.optional(), command: z.string().min(1) }),
+);
 
 export const EndTurn = command(
   "EndTurn",
@@ -109,7 +141,7 @@ export const SelectIssue = uiCommand(
   z.object({
     issueNum: IssueNum,
     page: Page.optional(),
-    stage: StageIndex.optional(),
+    stage: StageName.optional(),
     stepId: StepId.optional(),
   }),
 );
@@ -132,6 +164,6 @@ export const RestartSession = uiCommand(
 );
 export const RestartStep = uiCommand(
   "RestartStep",
-  z.object({ issueNum: IssueNum, step: ProjectCommand, runIds: z.array(z.string()) }),
+  z.object({ issueNum: IssueNum, step: StageName, runIds: z.array(z.string()) }),
 );
 export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

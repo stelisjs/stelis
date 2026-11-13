@@ -1,6 +1,13 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sh } from "stelisjs";
+import {
+  CommitIssue,
+  MergeIssue,
+  RequestApproval,
+  RunAgentSession,
+  RunProjectCommand,
+} from "./commands/commands.ts";
 import { repositoryRoot } from "./git/git.ts";
 import type { Workshop } from "./workshop.ts";
 
@@ -22,59 +29,255 @@ export const workshop: Workshop = {
   db,
   workflows: [
     {
+      id: "implement",
       name: "Implement",
-      stages: [
-        { kind: "setup", command: "pnpm install && pnpm build" },
-        { kind: "implement", prompt: "implementPrompt" },
-        { kind: "format", command: "pnpm format" },
-        { kind: "lint", command: "pnpm lint" },
-        { kind: "test", command: "pnpm test" },
-        { kind: "preview", command: sh`node ${join(root, "scripts/preview.ts")}` },
-        { kind: "commit", prompt: "commitPrompt" },
-        {
-          kind: "merge",
-          command: sh`node ${join(root, "scripts/merge.ts")} {{branch}}`,
-          prompt: "rebasePrompt",
+      stages: {
+        setup: {
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
         },
-      ],
+        implement: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({ issueNum, promptTemplate: "implementPrompt" }),
+        },
+        format: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+        },
+        lint: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        test: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        commit: {
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+        },
+        approveChanges: {
+          command: ({ issueNum }) =>
+            RequestApproval.create({
+              issueNum,
+              type: "review",
+              preview: sh`node ${join(root, "scripts/preview.ts")}`,
+            }),
+        },
+        merge: {
+          command: ({ issueNum, branch = "" }) =>
+            MergeIssue.create({
+              issueNum,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+            }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "new",
+                promptTemplate: "rebasePrompt",
+                failure,
+              }),
+          },
+        },
+      },
     },
     {
+      id: "implement-review",
       name: "Implement, review",
-      stages: [
-        { kind: "setup", command: "pnpm install && pnpm build" },
-        { kind: "implement", model: "opus", prompt: "implementPrompt" },
-        { kind: "review", model: "opus", prompt: "reviewPrompt" },
-        { kind: "format", command: "pnpm format" },
-        { kind: "lint", command: "pnpm lint" },
-        { kind: "test", command: "pnpm test" },
-        { kind: "preview", command: sh`node ${join(root, "scripts/preview.ts")}` },
-        { kind: "commit", prompt: "commitPrompt" },
-        {
-          kind: "merge",
-          command: sh`node ${join(root, "scripts/merge.ts")} {{branch}}`,
-          prompt: "rebasePrompt",
+      stages: {
+        setup: {
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
         },
-      ],
+        implement: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({
+              issueNum,
+              promptTemplate: "implementPrompt",
+              claude: { model: "opus" },
+            }),
+        },
+        review: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({
+              issueNum,
+              promptTemplate: "reviewPrompt",
+              claude: { model: "opus" },
+            }),
+        },
+        format: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+        },
+        lint: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        test: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        commit: {
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+        },
+        approveChanges: {
+          command: ({ issueNum }) =>
+            RequestApproval.create({
+              issueNum,
+              type: "review",
+              preview: sh`node ${join(root, "scripts/preview.ts")}`,
+            }),
+        },
+        merge: {
+          command: ({ issueNum, branch = "" }) =>
+            MergeIssue.create({
+              issueNum,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+            }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "new",
+                promptTemplate: "rebasePrompt",
+                failure,
+              }),
+          },
+        },
+      },
     },
     {
+      id: "plan-implement-review",
       name: "Plan, approve, implement, review",
-      stages: [
-        { kind: "setup", command: "pnpm install && pnpm build" },
-        { kind: "plan", model: "fable", prompt: "planPrompt" },
-        { kind: "approval" },
-        { kind: "implement", model: "opus", prompt: "implementPlanPrompt" },
-        { kind: "review", model: "fable", prompt: "reviewPlanPrompt" },
-        { kind: "format", command: "pnpm format" },
-        { kind: "lint", command: "pnpm lint" },
-        { kind: "test", command: "pnpm test" },
-        { kind: "preview", command: sh`node ${join(root, "scripts/preview.ts")}` },
-        { kind: "commit", prompt: "commitPrompt" },
-        {
-          kind: "merge",
-          command: sh`node ${join(root, "scripts/merge.ts")} {{branch}}`,
-          prompt: "rebasePrompt",
+      stages: {
+        setup: {
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
         },
-      ],
+        plan: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({
+              issueNum,
+              promptTemplate: "planPrompt",
+              claude: { model: "fable" },
+            }),
+        },
+        approvePlan: {
+          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "plan" }),
+        },
+        implement: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({
+              issueNum,
+              promptTemplate: "implementPlanPrompt",
+              claude: { model: "opus" },
+            }),
+        },
+        review: {
+          command: ({ issueNum }) =>
+            RunAgentSession.create({
+              issueNum,
+              promptTemplate: "reviewPlanPrompt",
+              claude: { model: "fable" },
+            }),
+        },
+        format: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+        },
+        lint: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        test: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "last",
+                promptTemplate: "failurePrompt",
+                failure,
+              }),
+          },
+        },
+        commit: {
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+        },
+        approveChanges: {
+          command: ({ issueNum }) =>
+            RequestApproval.create({
+              issueNum,
+              type: "review",
+              preview: sh`node ${join(root, "scripts/preview.ts")}`,
+            }),
+        },
+        merge: {
+          command: ({ issueNum, branch = "" }) =>
+            MergeIssue.create({
+              issueNum,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+            }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunAgentSession.create({
+                issueNum,
+                session: "new",
+                promptTemplate: "rebasePrompt",
+                failure,
+              }),
+          },
+        },
+      },
     },
   ],
 };

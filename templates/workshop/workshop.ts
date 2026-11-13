@@ -3,23 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sh, type HandlerContext } from "stelisjs";
 import { EndTurn, ResumeSession, StartSession } from "./commands/commands.ts";
-import { IssueRebased } from "./events/events.ts";
-import {
-  isSession,
-  openClaude,
-  sessionName,
-  type Issue,
-  type IssueStep,
-} from "./events/projection.ts";
-import {
-  StepResult,
-  type CheckedStep,
-  type ClaudeOptions,
-  type Workflow,
-} from "./events/schema.ts";
+import { IssueRebased, StageEnded } from "./events/events.ts";
+import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
+import { openClaude, sessionName } from "./projections/issuesSelectors.ts";
+import { StepResult, type ClaudeOptions } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
+import type { WorkflowConfig } from "./workflows.ts";
 
 export interface Workshop {
   root: string;
@@ -30,7 +21,7 @@ export interface Workshop {
   uiPort: number;
   url: string;
   db: string;
-  workflows: Workflow[];
+  workflows: WorkflowConfig[];
 }
 
 export const claude = (url: string, runId: string, ...args: string[]) =>
@@ -63,8 +54,15 @@ const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
 export interface Failure {
-  step: CheckedStep;
+  step: string;
   output: string;
+}
+
+function failed(issueNum: number, step: string, output: string) {
+  const log = join(LOG_DIR, `${issueNum}-${step}.log`);
+  mkdirSync(LOG_DIR, { recursive: true });
+  writeFileSync(log, output);
+  return { step, log, output: excerpt(output) };
 }
 
 export function sessionPrompt(
@@ -72,10 +70,15 @@ export function sessionPrompt(
   { prompt, failure }: { prompt?: string; failure?: Failure },
 ): string | undefined {
   if (prompt !== undefined || !failure) return prompt;
-  const log = join(LOG_DIR, `${issueNum}-${failure.step}.log`);
-  mkdirSync(LOG_DIR, { recursive: true });
-  writeFileSync(log, failure.output);
-  return readPrompt("failurePrompt", { step: failure.step, log, output: excerpt(failure.output) });
+  return readPrompt("failurePrompt", failed(issueNum, failure.step, failure.output));
+}
+
+export function failurePrompt(issue: Issue, name: string, step: string, output: string): string {
+  return readPrompt(name, {
+    issue: issueText(issue),
+    mainBranch: workshop.mainBranch,
+    ...failed(issue.issueNum, step, output),
+  });
 }
 
 export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
@@ -108,6 +111,18 @@ export function checkIfIssueIsReady(issue: Issue): void {
 
 export function checkIfWorktreeIsReady(issue: Issue): void {
   worktreeOf(issue);
+}
+
+export async function endStage(
+  ctx: HandlerContext,
+  { issueNum, stage }: { issueNum: number; stage?: string },
+  result: StepResult,
+): Promise<StepResult> {
+  const { outcome, output } = result;
+  if (stage !== undefined) {
+    await ctx.emit(StageEnded.create({ issueNum, stage, outcome, output }));
+  }
+  return result;
 }
 
 export interface AgentRun {
@@ -159,7 +174,7 @@ export async function runAgent(
 export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep | undefined {
   if (stepId === undefined) return undefined;
   const session = issue.steps.find((step) => step.stepId === stepId);
-  if (!session || !isSession(session.step)) throw new Error("There is no such session.");
+  if (!session || session.kind !== "agent") throw new Error("There is no such session.");
   if (!session.sessionId) throw new Error(`${sessionName(issue, session)} has not started Claude.`);
   if (openClaude(session))
     throw new Error(`Claude is still working in ${sessionName(issue, session)}.`);

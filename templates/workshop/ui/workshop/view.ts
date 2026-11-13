@@ -1,14 +1,15 @@
+import type { Issue } from "../../projections/issuesProjection.ts";
 import {
+  AGENT,
+  agentOf,
+  awaitedApproval,
   currentPhase,
+  labelOf,
   nextPhase,
   pendingStage,
   progress,
-  agentOf,
-  stagesOf,
-  type Issue,
   type Phase,
-} from "../../events/projection.ts";
-import type { StageKind, StepName } from "../../events/schema.ts";
+} from "../../projections/issuesSelectors.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
@@ -28,74 +29,39 @@ export function tone(issue: Issue): Tone {
   }
 }
 
-const PHASE_LABELS: Record<Phase, string> = {
-  setup: "Setup",
-  agent: "Session",
-  format: "Format",
-  lint: "Lint",
-  test: "Tests",
-  commit: "Commit",
-};
+const WAITING_FOR_APPROVAL = "waiting for your review";
 
-const RUNNING: Record<Phase, string> = {
-  setup: "setting up",
-  agent: "implementing",
-  format: "formatting",
-  lint: "linting",
-  test: "testing",
-  commit: "committing",
-};
-
-const WAITING: Record<Phase, string> = {
-  setup: "waiting for setup",
-  agent: "waiting for a session",
-  format: "waiting for format",
-  lint: "waiting for lint",
-  test: "waiting for tests",
-  commit: "in review",
-};
-
-export const STAGE_LABELS: Record<StageKind | "approval", string> = {
-  plan: "Plan",
-  approval: "Approve",
-  implement: "Implement",
-  review: "Review",
-};
-
-const STAGE_RUNNING: Partial<Record<StepName, string>> = {
-  plan: "planning",
-  review: "reviewing",
-};
-
-const STAGE_WAITING: Record<StageKind | "approval", string> = {
-  plan: "waiting for a plan",
-  approval: "waiting for your review",
-  implement: "waiting for a session",
-  review: "waiting for a review",
-};
+const named = (name: string) => labelOf(name).toLowerCase();
 
 function waiting(issue: Issue, phase: Phase): string {
-  const stage = phase === "agent" ? pendingStage(issue) : undefined;
-  const kind = stage === undefined ? undefined : stagesOf(issue)[stage]?.kind;
-  return kind ? STAGE_WAITING[kind] : WAITING[phase];
+  if (awaitedApproval(issue) !== undefined) {
+    return WAITING_FOR_APPROVAL;
+  }
+  const stage = phase === AGENT ? pendingStage(issue) : phase;
+  return stage === undefined ? "waiting for a session" : `waiting for ${named(stage)}`;
 }
 
 export function statusLabel(issue: Issue): string {
-  if (issue.status === "new") return "new";
-  if (issue.status === "merged") return "merged";
-  if (issue.merge?.running) return "merging";
+  if (issue.status === "new") {
+    return "new";
+  }
+  if (issue.status === "merged") {
+    return "merged";
+  }
+  if (issue.merge?.running) {
+    return "merging";
+  }
   const { phase } = currentPhase(issue);
-  const agent = phase === "agent" ? agentOf(issue) : undefined;
-  const stage = agent?.stage === undefined ? undefined : stagesOf(issue)[agent.stage];
+  const stage = phase === AGENT ? (agentOf(issue)?.step ?? phase) : phase;
   switch (progress(issue)) {
     case "running":
-      return (agent && STAGE_RUNNING[agent.step]) ?? RUNNING[phase];
+      return `running ${named(stage)}`;
     case "failed":
-      return `${(stage ? STAGE_LABELS[stage.kind] : PHASE_LABELS[phase]).toLowerCase()} failed`;
+      return `${named(stage)} failed`;
     case "waiting":
-      return waiting(issue, nextPhase(issue)!);
+      return waiting(issue, nextPhase(issue) ?? phase);
     case "done":
-      return "committed";
+      return awaitedApproval(issue) === undefined ? "done" : WAITING_FOR_APPROVAL;
   }
 }
 

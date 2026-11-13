@@ -6,8 +6,9 @@ import {
   Page,
   Repository,
   SidebarOptions,
-  StageIndex,
+  StageName,
   StepId,
+  StepResult,
   Workflow,
 } from "./schema.ts";
 
@@ -41,17 +42,14 @@ export const WorktreeCreated = event(
   }),
 );
 
-const StepRef = z.object({ issueNum: IssueNum, stepId: StepId });
-
-export const WorktreeSetUp = event("WorktreeSetUp", StepRef);
-
-export const IssueFormatted = event("IssueFormatted", StepRef);
-
-export const LintSucceeded = event("LintSucceeded", StepRef);
-
-export const StageFinished = event(
-  "StageFinished",
-  z.object({ issueNum: IssueNum, stage: StageIndex }),
+export const StageEnded = event(
+  "StageEnded",
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName,
+    outcome: StepResult.shape.outcome,
+    output: z.string().optional(),
+  }),
 );
 
 export const IssueRebased = event(
@@ -95,7 +93,7 @@ export const IssueSelected = uiEvent(
   z.object({
     issueNum: IssueNum,
     page: Page.optional(),
-    stage: StageIndex.optional(),
+    stage: StageName.optional(),
     stepId: StepId.optional(),
   }),
 );

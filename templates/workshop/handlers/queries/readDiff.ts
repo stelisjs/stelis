@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { defineHandler } from "stelisjs";
 import { ReadDiff } from "../../commands/commands.ts";
-import { issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 import { diffStat, mergeBase } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 

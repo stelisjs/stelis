@@ -1,0 +1,118 @@
+import type {
+  CommitIssue,
+  MergeIssue,
+  RequestApproval,
+  RunAgentSession,
+  RunProjectCommand,
+} from "./commands/commands.ts";
+import type { PendingCommand } from "stelisjs/events";
+import {
+  ClaudeOptions,
+  type StageFailure,
+  type StageRuns,
+  type Workflow,
+} from "./events/schema.ts";
+import { workshop } from "./project.config.ts";
+import type { Issue } from "./projections/issuesProjection.ts";
+
+type Sent<Def extends { create: (payload: never) => { payload: unknown } }> = ReturnType<
+  Def["create"]
+>["payload"];
+
+export type StageCommand = PendingCommand<
+  | Sent<typeof RunProjectCommand>
+  | Sent<typeof RunAgentSession>
+  | Sent<typeof CommitIssue>
+  | Sent<typeof RequestApproval>
+  | Sent<typeof MergeIssue>,
+  StageRuns
+>;
+
+export interface StageConfig {
+  command: (issue: Issue) => StageCommand;
+  onSuccess?: string;
+  onFail?:
+    | string
+    | { stage: string; command: (issue: Issue, failure: StageFailure) => StageCommand };
+}
+
+export interface WorkflowConfig {
+  id: string;
+  name: string;
+  stages: Record<string, StageConfig>;
+}
+
+const SAMPLE: Issue = {
+  issueNum: 1,
+  createdAt: "",
+  status: "new",
+  title: "",
+  prompt: "",
+  steps: [],
+  turns: [],
+};
+
+export function promptsOf(config: WorkflowConfig): string[] {
+  return Object.entries(config.stages).flatMap(([name, { command, onFail }]) => {
+    const commands = [
+      command(SAMPLE),
+      typeof onFail === "object" ? onFail.command(SAMPLE, { stage: name, output: "" }) : undefined,
+    ];
+    return commands.flatMap((sent) =>
+      sent && "promptTemplate" in sent.payload ? [sent.payload.promptTemplate] : [],
+    );
+  });
+}
+
+export function outlineOf(config: WorkflowConfig): Workflow {
+  const names = Object.keys(config.stages);
+  const known = (name: string | undefined, from: string) => {
+    if (name !== undefined && !names.includes(name)) {
+      throw new Error(`${config.name}: ${from} names ${name}, which is not a stage.`);
+    }
+    return name;
+  };
+  const stages = Object.entries(config.stages).map(([name, stage], at) => {
+    const { type, payload } = stage.command(SAMPLE);
+    const onFail = typeof stage.onFail === "object" ? stage.onFail.stage : stage.onFail;
+    return {
+      name,
+      runs: type,
+      approval: "type" in payload ? payload.type : undefined,
+      preview: "preview" in payload ? payload.preview : undefined,
+      claude: "claude" in payload ? ClaudeOptions.parse(payload.claude ?? {}) : undefined,
+      onSuccess: known(stage.onSuccess, name) ?? names[at + 1],
+      onFail: known(onFail, name),
+    };
+  });
+  return { id: config.id, name: config.name, stages };
+}
+
+function configOf(issue: Issue, name: string): StageConfig {
+  const id = issue.workflow?.id;
+  const stage = workshop.workflows.find((workflow) => workflow.id === id)?.stages[name];
+  if (!stage) {
+    throw new Error(`The workflow ${id} in project.config.ts has no stage ${name}.`);
+  }
+  return stage;
+}
+
+const inStage = (command: StageCommand, stage: string): StageCommand => ({
+  ...command,
+  payload: { ...command.payload, stage },
+});
+
+export function commandForStage(issue: Issue, name: string | undefined): StageCommand | undefined {
+  if (name === undefined) {
+    return undefined;
+  }
+  return inStage(configOf(issue, name).command(issue), name);
+}
+
+export function commandAfterFailure(issue: Issue, failure: StageFailure): StageCommand | undefined {
+  const { onFail } = configOf(issue, failure.stage);
+  if (typeof onFail === "object") {
+    return inStage(onFail.command(issue, failure), onFail.stage);
+  }
+  return commandForStage(issue, onFail);
+}

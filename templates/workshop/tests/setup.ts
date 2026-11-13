@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, vi } from "vitest";
 import { setupApp } from "stelisjs/testing";
 import config from "../config.ts";
+import type { ApprovalType, ClaudeOptions } from "../events/schema.ts";
+import type { StageConfig } from "../workflows.ts";
 import type { Workshop } from "../workshop.ts";
 
 Object.assign(process.env, {
@@ -26,14 +28,37 @@ function targetRepository(): string {
   return target;
 }
 
-vi.mock("../project.config.ts", () => {
+vi.mock("../project.config.ts", async () => {
+  const { CommitIssue, MergeIssue, RequestApproval, RunAgentSession } =
+    await import("../commands/commands.ts");
   const target = targetRepository();
   const root = resolve(fileURLToPath(import.meta.url), "../..");
-  const merge = {
-    kind: "merge",
-    command: `node ${join(root, "scripts/merge.ts")} {{branch}}`,
-    prompt: "rebasePrompt",
-  } as const;
+  const agent = (promptTemplate: string, claude?: ClaudeOptions): StageConfig => ({
+    command: ({ issueNum }) => RunAgentSession.create({ issueNum, promptTemplate, claude }),
+  });
+  const approval = (type?: ApprovalType): StageConfig => ({
+    command: ({ issueNum }) => RequestApproval.create({ issueNum, type }),
+  });
+  const commit: StageConfig = {
+    command: ({ issueNum }) => CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+  };
+  const merge: StageConfig = {
+    command: ({ issueNum, branch = "" }) =>
+      MergeIssue.create({
+        issueNum,
+        command: `node ${join(root, "scripts/merge.ts")} ${branch}`,
+      }),
+    onFail: {
+      stage: "implement",
+      command: ({ issueNum }, failure) =>
+        RunAgentSession.create({
+          issueNum,
+          session: "new",
+          promptTemplate: "rebasePrompt",
+          failure,
+        }),
+    },
+  };
   const workshop: Workshop = {
     root,
     target,
@@ -45,32 +70,41 @@ vi.mock("../project.config.ts", () => {
     db: "postgres://stelis:stelis@localhost:5433/workshop",
     workflows: [
       {
+        id: "implement",
         name: "Implement",
-        stages: [
-          { kind: "implement", prompt: "implementPrompt" },
-          { kind: "commit", prompt: "commitPrompt" },
+        stages: {
+          implement: agent("implementPrompt"),
+          approveWork: approval(),
+          commit,
+          approveChanges: approval("review"),
           merge,
-        ],
+        },
       },
       {
+        id: "implement-review",
         name: "Implement, review",
-        stages: [
-          { kind: "implement", model: "opus", prompt: "implementPrompt" },
-          { kind: "review", model: "opus", prompt: "reviewPrompt" },
-          { kind: "commit", prompt: "commitPrompt" },
+        stages: {
+          implement: agent("implementPrompt", { model: "opus" }),
+          review: agent("reviewPrompt", { model: "opus" }),
+          approveWork: approval(),
+          commit,
+          approveChanges: approval("review"),
           merge,
-        ],
+        },
       },
       {
+        id: "plan-implement-review",
         name: "Plan, approve, implement, review",
-        stages: [
-          { kind: "plan", model: "fable", prompt: "planPrompt" },
-          { kind: "approval" },
-          { kind: "implement", model: "opus", prompt: "implementPlanPrompt" },
-          { kind: "review", model: "fable", prompt: "reviewPlanPrompt" },
-          { kind: "commit", prompt: "commitPrompt" },
+        stages: {
+          plan: agent("planPrompt", { model: "fable" }),
+          approvePlan: approval("plan"),
+          implement: agent("implementPlanPrompt", { model: "opus" }),
+          review: agent("reviewPlanPrompt", { model: "fable" }),
+          approveWork: approval(),
+          commit,
+          approveChanges: approval("review"),
           merge,
-        ],
+        },
       },
     ],
   };

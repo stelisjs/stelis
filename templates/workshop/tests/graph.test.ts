@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Issue } from "../events/projection.ts";
+import type { Issue } from "../projections/issuesProjection.ts";
 import { foldKey, graphRows, groupedRows, layout, LIST } from "../ui/workshop/graph.ts";
 
 const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({

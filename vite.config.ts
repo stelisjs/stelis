@@ -29,6 +29,7 @@ export default defineConfig({
     plugins: ["react", "typescript", "oxc"],
     ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/.stelis/**"],
     rules: {
+      curly: ["error", "all"],
       "react/rules-of-hooks": "error",
       "react/only-export-components": ["warn", { allowConstantExport: true }],
       "no-comments/disallowComments": [

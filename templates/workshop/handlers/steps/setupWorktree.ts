@@ -2,12 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
-import { WorktreeCreated, WorktreeSetUp } from "../../events/events.ts";
-import { issues } from "../../events/projection.ts";
-import { isCommandStage, Workflow, type StepResult } from "../../events/schema.ts";
+import { WorktreeCreated } from "../../events/events.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { promptFile } from "../../prompts.ts";
+import { outlineOf, promptsOf } from "../../workflows.ts";
 import { slugOf } from "../../workshop.ts";
 
 export default defineHandler({
@@ -16,7 +16,7 @@ export default defineHandler({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
+  handler: async ({ payload }, ctx) => {
     const { issueNum } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
@@ -25,17 +25,19 @@ export default defineHandler({
     if (!title && !payload.prompt.trim())
       throw new Error("Give the issue a title or a description.");
     const named = payload.workflow;
-    const chosen = workshop.workflows.find(({ name }) => named === undefined || name === named);
-    if (!chosen)
+    const chosen = workshop.workflows.find(({ id }) => named === undefined || id === named);
+    if (!chosen) {
       throw new Error(
         named ? `There is no workflow "${named}".` : "The config lists no workflows.",
       );
-    const workflow = Workflow.safeParse(chosen);
-    if (!workflow.success) throw new Error(`${chosen.name}: ${workflow.error.issues[0]?.message}`);
-    const missing = workflow.data.stages
-      .flatMap((stage) => ("prompt" in stage ? [promptFile(stage.prompt)] : []))
+    }
+    const workflow = outlineOf(chosen);
+    const missing = promptsOf(chosen)
+      .map(promptFile)
       .find((file) => !existsSync(file));
-    if (missing) throw new Error(`${chosen.name}: there is no prompt ${missing}.`);
+    if (missing) {
+      throw new Error(`${chosen.name}: there is no prompt ${missing}.`);
+    }
 
     const slug = slugOf(issueNum, title);
     const branch = `issue/${slug}`;
@@ -50,21 +52,8 @@ export default defineHandler({
         worktree,
         base: await revParse(workshop.target, workshop.mainBranch),
         claude: payload.claude,
-        workflow: workflow.data,
+        workflow,
       }),
     );
-
-    const setup = workflow.data.stages.filter(isCommandStage).find(({ kind }) => kind === "setup");
-    if (setup) {
-      const { exitCode, output } = await ctx.execute({
-        cwd: worktree,
-        tags: { issueNum, stepId },
-        command: setup.command,
-      });
-      if (exitCode !== 0) return { outcome: "failed", output: output.trim() };
-    }
-
-    await ctx.emit(WorktreeSetUp.create({ issueNum, stepId }));
-    return { outcome: setup ? "done" : "skipped" };
   },
 });

@@ -20,10 +20,17 @@ import {
 } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
+  type Issue,
+  type IssueStep,
+  type StepStatus,
+  type Turn,
+} from "../../projections/issuesProjection.ts";
+import {
   agentOf,
-  commandOf,
+  AGENT,
+  approvalPending,
+  awaitedApproval,
   commitStage,
-  committed,
   mergeStage,
   currentPhase,
   nextPhase,
@@ -34,28 +41,27 @@ import {
   sessionName,
   sessionsOf,
   stageOptions,
-  stageStep,
+  stageBefore,
+  stageNamed,
+  labelOf,
   stageTurns,
   stagesOf,
+  stepBefore,
   stepOf,
   turnsOf,
-  type Issue,
-  type IssueStep,
   type Phase,
-  type Preview,
-  type StepStatus,
-  type Turn,
-} from "../../events/projection.ts";
+} from "../../projections/issuesSelectors.ts";
 import {
   isAgentStage,
-  type CheckedStep,
+  isApproval,
+  isCommitStage,
+  isMergeStage,
+  type ApprovalType,
   type ClaudeOptions,
   type Effort,
   type Model,
   type Page,
   type PermissionMode,
-  type ProjectCommand,
-  type StageKind,
   type Workflow,
   type WorkflowStage,
 } from "../../events/schema.ts";
@@ -96,84 +102,53 @@ import { DOT, type Shade } from "./Graph.tsx";
 import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { STAGE_LABELS, statusLabel, vscodeUrl } from "./view.ts";
+import { statusLabel, vscodeUrl } from "./view.ts";
 
-type Section = Exclude<Page, "issue">;
-
-const SECTIONS: readonly Section[] = [
-  "setup",
-  "stage",
-  "format",
-  "lint",
-  "test",
-  "preview",
-  "review",
-  "commit",
-  "merge",
-];
-
-const LABELS: Record<Page, string> = {
-  issue: "Issue",
-  setup: "Setup",
-  stage: "Stage",
-  format: "Format",
-  lint: "Lint",
-  test: "Tests",
-  preview: "Preview",
-  review: "Review",
-  commit: "Commit",
-  merge: "Merge",
-};
-
-const STEP_PAGES: readonly Page[] = ["setup", "format", "lint", "test"];
-
-const isStepPage = (page: Page): page is ProjectCommand => STEP_PAGES.includes(page);
+const LABELS: Record<Page, string> = { issue: "Issue", stage: "Stage" };
 
 interface Spot {
-  page: Section;
-  stage?: number;
+  page: "stage";
+  stage: string;
 }
 
 type NavSpot = Spot | { page: "issue"; stage?: undefined };
 
-const sameSpot = (a: Spot | undefined, b: Spot) => a?.page === b.page && a.stage === b.stage;
-
-const previewable = (issue: Issue) => !issue.workflow || commandOf(issue, "preview") !== undefined;
-
-const mergeable = (issue: Issue) =>
-  issue.status === "merged" || !issue.workflow || mergeStage(issue) !== undefined;
+const sameSpot = (a: Spot | undefined, b: Spot) => a?.stage === b.stage;
 
 const spotsOf = (issue: Issue): Spot[] =>
-  SECTIONS.filter((section) => section !== "preview" || previewable(issue))
-    .filter((section) => section !== "merge" || mergeable(issue))
-    .flatMap((page): Spot[] =>
-      page === "stage" ? stagesOf(issue).map((_, stage) => ({ page, stage })) : [{ page }],
-    );
+  stagesOf(issue).map(({ name }): Spot => ({ page: "stage", stage: name }));
+
+const pageOf = (stage: string | undefined): { page: Page; stage?: string } =>
+  stage === undefined ? { page: "issue" } : { page: "stage", stage };
 
 type Picked =
-  | { page: Page; stage?: number; session?: undefined }
+  | { page: Page; stage?: string; session?: undefined }
   | { page?: undefined; stage?: undefined; session: IssueStep };
 
-function awaitedApproval(issue: Issue): number | undefined {
-  const stage = pendingStage(issue);
-  if (stage === undefined || stagesOf(issue)[stage]?.kind !== "approval") return undefined;
-  return progress(issue) === "waiting" && nextPhase(issue) === "agent" ? stage : undefined;
-}
-
 function defaultPick(issue: Issue): Picked {
-  if (issue.status === "new") return { page: "issue" };
-  if (issue.status === "merged" || issue.merge?.running) return { page: "merge" };
-  const status = progress(issue);
-  if (status === "done") return { page: mergeable(issue) ? "merge" : "commit" };
-  if (status === "waiting" && nextPhase(issue) === "commit") return { page: "review" };
+  if (issue.status === "new") {
+    return { page: "issue" };
+  }
+  if (issue.status === "merged" || issue.merge?.running) {
+    return pageOf(mergeStage(issue)?.name);
+  }
   const approval = awaitedApproval(issue);
-  if (approval !== undefined) return { page: "stage", stage: approval };
+  if (approval !== undefined) {
+    return { page: "stage", stage: approval };
+  }
+  if (progress(issue) === "done") {
+    return pageOf((mergeStage(issue) ?? commitStage(issue))?.name);
+  }
   const { phase } = currentPhase(issue);
-  const step = phase === "agent" ? agentOf(issue) : stepOf(issue, phase);
+  const step = phase === AGENT ? agentOf(issue) : stepOf(issue, phase);
   const serving = step?.status === "running" ? sessionFor(issue, step) : undefined;
-  if (serving) return { session: serving };
-  if (phase !== "agent") return { page: phase };
-  return step ? { session: step } : { page: "setup" };
+  if (serving) {
+    return { session: serving };
+  }
+  if (phase !== AGENT) {
+    return { page: "stage", stage: phase };
+  }
+  return step ? { session: step } : pageOf(pendingStage(issue));
 }
 
 const MODELS: Record<Model, string> = {
@@ -201,7 +176,8 @@ const PERMISSION_MODES: Record<PermissionMode, string> = {
 };
 
 const setByEveryAgent = (stages: readonly WorkflowStage[], option: "model" | "effort") =>
-  stages.length > 0 && stages.every((stage) => !isAgentStage(stage) || stage[option] !== undefined);
+  stages.length > 0 &&
+  stages.every((stage) => !isAgentStage(stage) || stage.claude?.[option] !== undefined);
 
 function Choice<T extends string>({
   name,
@@ -253,9 +229,9 @@ function Prompt({ issue }: { issue: Issue }) {
   const [markdown, setMarkdown] = useState(() => issueMarkdown(issue));
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const [picked, setPicked] = useState(lastWorkflow);
-  const workflow = workflows.find(({ name }) => name === picked) ?? workflows[0];
+  const workflow = workflows.find(({ id }) => id === picked) ?? workflows[0];
   const stages = workflow?.stages ?? [];
-  const names = Object.fromEntries(workflows.map(({ name }) => [name, name]));
+  const names = Object.fromEntries(workflows.map(({ id, name }) => [id, name]));
   const [source, setSource] = useState(false);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -299,7 +275,7 @@ function Prompt({ issue }: { issue: Issue }) {
     event.preventDefault();
     if (!ready) return;
     cancel();
-    SetupWorktree({ issueNum, ...written, claude, workflow: workflow?.name });
+    SetupWorktree({ issueNum, ...written, claude, workflow: workflow?.id });
   };
   return (
     <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
@@ -342,7 +318,7 @@ function Prompt({ issue }: { issue: Issue }) {
           <Choice
             name="Workflow"
             labels={names}
-            value={workflow.name}
+            value={workflow.id}
             optional={false}
             onChange={setPicked}
           />
@@ -546,55 +522,56 @@ function blockedBy(issue: Issue): string | undefined {
 }
 
 function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: IssueStep }) {
-  const { RunProjectCommand, RunStage, SelectIssue } = useCommands();
+  const { RunStage, SelectIssue } = useCommands();
   const current = currentPhase(issue);
-  if (current.phase !== phase || (session && issue.agent !== session.stepId)) return null;
-  if (current.status === "running" || current.status === "pending") return null;
+  if (current.phase !== phase || (session && issue.agent !== session.stepId)) {
+    return null;
+  }
+  if (current.status === "running" || current.status === "pending") {
+    return null;
+  }
   const next = nextPhase(issue);
-  if (!next && current.status === "failed") return null;
+  if (!next && current.status === "failed") {
+    return null;
+  }
   const { issueNum } = issue;
   const variant = current.status === "failed" ? "outline" : "default";
-  if (next === "commit" || !next) {
-    if (progress(issue) === "running" || (!next && !mergeable(issue))) return null;
-    const page = next ? "review" : "merge";
-    return (
-      <Button variant={variant} onClick={() => SelectIssue({ issueNum, page })}>
-        Next: {LABELS[page]}
-      </Button>
-    );
-  }
-  const blocked = blockedBy(issue);
-  if (next !== "agent")
+  const open = (stage: string) => (
+    <Button variant={variant} onClick={() => SelectIssue({ issueNum, page: "stage", stage })}>
+      Next: {labelOf(stage)}
+    </Button>
+  );
+  const run = (stage: string) => {
+    const blocked = blockedBy(issue);
     return (
       <Action
         variant={variant}
-        busy={RunProjectCommand.isInFlight}
+        busy={RunStage.isInFlight}
         disabled={Boolean(blocked)}
         title={blocked}
-        onClick={() => RunProjectCommand({ issueNum, command: next })}
+        onClick={() => RunStage({ issueNum, stage })}
       >
-        Next: {LABELS[next]}
+        Next: {labelOf(stage)}
       </Action>
     );
-  const stage = pendingStage(issue) ?? 0;
-  const kind = stagesOf(issue)[stage]?.kind ?? "implement";
-  if (kind === "approval")
-    return (
-      <Button variant={variant} onClick={() => SelectIssue({ issueNum, page: "stage", stage })}>
-        Next: {STAGE_LABELS[kind]}
-      </Button>
-    );
-  return (
-    <Action
-      variant={variant}
-      busy={RunStage.isInFlight}
-      disabled={Boolean(blocked)}
-      title={blocked}
-      onClick={() => RunStage({ issueNum, stage })}
-    >
-      Next: {STAGE_LABELS[kind]}
-    </Action>
-  );
+  };
+  const approval = awaitedApproval(issue);
+  if (approval !== undefined) {
+    return open(approval);
+  }
+  if (!next || next === commitStage(issue)?.name) {
+    const target = next ?? mergeStage(issue)?.name;
+    return target === undefined || progress(issue) === "running" ? null : open(target);
+  }
+  if (next !== AGENT) {
+    return run(next);
+  }
+  const stage = pendingStage(issue) ?? stagesOf(issue).find(isAgentStage)?.name;
+  if (stage === undefined) {
+    return null;
+  }
+  const found = stageNamed(issue, stage);
+  return found && isApproval(found) ? open(stage) : run(stage);
 }
 
 function SessionMenu({
@@ -653,7 +630,7 @@ function SessionMenu({
   );
 }
 
-function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
+function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
   const { ResumeSession, StartSession } = useCommands();
   const failed = stepOf(issue, name);
   if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined)
@@ -810,14 +787,14 @@ function Message({ label, children }: { label: string; children: string }) {
   );
 }
 
-function AgentStagePage({ issue, stage, kind }: { issue: Issue; stage: number; kind: StageKind }) {
+function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
   const { RunStage } = useCommands();
-  const step = stageStep(issue, stage);
+  const step = stepOf(issue, stage);
   const { issueNum } = issue;
   const blocked = blockedBy(issue);
   return (
     <Shell
-      label={STAGE_LABELS[kind]}
+      label={labelOf(stage)}
       controls={
         step?.status !== "running" && (
           <Action
@@ -832,7 +809,7 @@ function AgentStagePage({ issue, stage, kind }: { issue: Issue; stage: number; k
           </Action>
         )
       }
-      footer={step && <Next issue={issue} phase="agent" session={step} />}
+      footer={step && <Next issue={issue} phase={AGENT} session={step} />}
     >
       {step ? (
         <AgentsUsed issue={issue} turns={stageTurns(issue, stage)} />
@@ -845,32 +822,129 @@ function AgentStagePage({ issue, stage, kind }: { issue: Issue; stage: number; k
   );
 }
 
-function ApprovalPage({ issue, stage }: { issue: Issue; stage: number }) {
-  const { ApproveStage, ResumeSession } = useCommands();
+function reviewedLabel(issue: Issue, stage: string): string {
+  const before = stageBefore(issue, stage);
+  return before ? labelOf(before.name) : "previous";
+}
+
+function LastMessage({
+  reviewed,
+  label,
+  working,
+}: {
+  reviewed: IssueStep | undefined;
+  label: string;
+  working: boolean;
+}) {
+  if (reviewed?.message) return <Message label={label}>{reviewed.message}</Message>;
+  if (reviewed?.status === "done" || reviewed?.status === "skipped") return null;
+  return (
+    <p className="m-0 text-muted-foreground">
+      {working
+        ? `Claude is still working on the ${label.toLowerCase()}.`
+        : `The ${label.toLowerCase()} stage has not finished.`}
+    </p>
+  );
+}
+
+function Feedback({
+  issue,
+  reviewed,
+  label,
+  working,
+}: {
+  issue: Issue;
+  reviewed: IssueStep;
+  label: string;
+  working: boolean;
+}) {
+  const { ResumeSession } = useCommands();
   const [feedback, setFeedback] = useState("");
-  const reviewed = stageStep(issue, stage - 1);
-  const before = stagesOf(issue)[stage - 1];
-  const label = before ? STAGE_LABELS[before.kind] : "previous";
-  const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
-  const pending = pendingStage(issue);
-  const approved = pending === undefined || pending > stage;
-  const blocked =
-    blockedBy(issue) ??
-    (working || reviewed?.status !== "done"
-      ? `The ${label.toLowerCase()} stage has not finished.`
-      : undefined);
   const { issueNum } = issue;
   const send = (event: FormEvent) => {
     event.preventDefault();
     const prompt = feedback.trim();
-    if (!reviewed?.sessionId || !prompt) return;
+    if (!reviewed.sessionId || !prompt) return;
     const { stepId, sessionId, claude } = reviewed;
     ResumeSession({ issueNum, stepId, sessionId, claude, prompt });
     setFeedback("");
   };
   return (
+    <form aria-label="Feedback" className="flex shrink-0 flex-col gap-2" onSubmit={send}>
+      <Textarea
+        aria-label="Feedback"
+        placeholder={`What should change in the ${label.toLowerCase()}?`}
+        value={feedback}
+        onChange={(event) => setFeedback(event.target.value)}
+      />
+      <div className="flex justify-end">
+        <Action
+          type="submit"
+          variant="outline"
+          busy={ResumeSession.isInFlight}
+          disabled={working || !feedback.trim() || Boolean(blockedBy(issue))}
+        >
+          Send feedback
+        </Action>
+      </div>
+    </form>
+  );
+}
+
+function ReviewDetails({ issue }: { issue: Issue }) {
+  const { LoadDiff } = useCommands();
+  const missing = useMissingWorktree(issue);
+  const { issueNum, worktree } = issue;
+  const sha = stepOf(issue, "commit")?.sha;
+  useEffect(() => {
+    if (worktree) LoadDiff({ issueNum });
+  }, [LoadDiff, issueNum, worktree]);
+  if (missing || !worktree) return missing;
+  return (
+    <>
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <code className="min-w-0 truncate font-mono text-xs">{worktree}</code>
+        <DiffStat issueNum={issueNum} />
+        <RefreshDiff issueNum={issueNum} />
+      </div>
+      {sha && (
+        <p className="m-0 text-muted-foreground">
+          Committed <code className="font-mono text-xs">{sha.slice(0, 7)}</code>
+        </p>
+      )}
+      <div>
+        <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
+          Open in VS Code
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ApprovalPage({
+  issue,
+  stage,
+  type,
+  preview,
+}: {
+  issue: Issue;
+  stage: string;
+  type: ApprovalType;
+  preview?: string;
+}) {
+  const { ApproveStage } = useCommands();
+  const reviewed = stepBefore(issue, stage);
+  const label = reviewedLabel(issue, stage);
+  const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
+  const pending = approvalPending(issue, stage);
+  const approved = !pending && stepOf(issue, stage)?.status === "done";
+  const blocked =
+    blockedBy(issue) ??
+    (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`);
+  const { issueNum } = issue;
+  return (
     <Shell
-      label={STAGE_LABELS.approval}
+      label={labelOf(stage)}
       controls={
         approved ? (
           <p className="m-0 text-muted-foreground">Approved</p>
@@ -887,47 +961,46 @@ function ApprovalPage({ issue, stage }: { issue: Issue; stage: number }) {
         )
       }
     >
-      {reviewed?.message ? (
-        <Message label={label}>{reviewed.message}</Message>
+      {type === "review" ? (
+        <>
+          <ReviewDetails issue={issue} />
+          {preview && <PreviewPanel issue={issue} />}
+        </>
       ) : (
-        <p className="m-0 text-muted-foreground">
-          {working
-            ? `Claude is still working on the ${label.toLowerCase()}.`
-            : `The ${label.toLowerCase()} stage has not finished.`}
-        </p>
+        <LastMessage reviewed={reviewed} label={label} working={working} />
       )}
-      {!approved && reviewed?.sessionId && (
-        <form aria-label="Feedback" className="flex shrink-0 flex-col gap-2" onSubmit={send}>
-          <Textarea
-            aria-label="Feedback"
-            placeholder={`What should change in the ${label.toLowerCase()}?`}
-            value={feedback}
-            onChange={(event) => setFeedback(event.target.value)}
-          />
-          <div className="flex justify-end">
-            <Action
-              type="submit"
-              variant="outline"
-              busy={ResumeSession.isInFlight}
-              disabled={working || !feedback.trim() || Boolean(blockedBy(issue))}
-            >
-              Send feedback
-            </Action>
-          </div>
-        </form>
+      {type === "plan" && !approved && reviewed?.sessionId && (
+        <Feedback issue={issue} reviewed={reviewed} label={label} working={working} />
       )}
     </Shell>
   );
 }
 
-function StagePage({ issue, stage }: { issue: Issue; stage: number }) {
-  const found = stagesOf(issue)[stage];
-  if (!found) return null;
-  return found.kind === "approval" ? (
-    <ApprovalPage issue={issue} stage={stage} />
-  ) : (
-    <AgentStagePage issue={issue} stage={stage} kind={found.kind} />
-  );
+function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
+  const found = stageNamed(issue, stage);
+  if (!found) {
+    return null;
+  }
+  if (isApproval(found)) {
+    return (
+      <ApprovalPage
+        issue={issue}
+        stage={stage}
+        type={found.approval ?? "default"}
+        preview={found.preview}
+      />
+    );
+  }
+  if (isAgentStage(found)) {
+    return <AgentStagePage issue={issue} stage={stage} />;
+  }
+  if (isCommitStage(found)) {
+    return <CommitPage issue={issue} stage={stage} />;
+  }
+  if (isMergeStage(found)) {
+    return <MergePage issue={issue} stage={stage} />;
+  }
+  return <StepPanel issue={issue} name={stage} />;
 }
 
 function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
@@ -958,7 +1031,7 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
         />
       }
       runId={session.runId}
-      footer={done && <Next issue={issue} phase="agent" session={session} />}
+      footer={done && <Next issue={issue} phase={AGENT} session={session} />}
     >
       {!session.runId && <Failure step={session} />}
       <Terminal runId={session.runId} />
@@ -973,17 +1046,17 @@ function Failure({ step }: { step: IssueStep | undefined }) {
   return <Output output={step.output} />;
 }
 
-function StepPanel({ issue, name }: { issue: Issue; name: ProjectCommand }) {
-  const { RunProjectCommand, RestartStep } = useCommands();
+function StepPanel({ issue, name }: { issue: Issue; name: string }) {
+  const { RunStage, RestartStep } = useCommands();
   const step = stepOf(issue, name);
   const { issueNum } = issue;
   const open = openClaude(step);
-  const start = () => RunProjectCommand({ issueNum, command: name });
-  const starting = RunProjectCommand.isInFlight || step?.status === "running";
+  const start = () => RunStage({ issueNum, stage: name });
+  const starting = RunStage.isInFlight || step?.status === "running";
   const blocked = blockedBy(issue);
   return (
     <Shell
-      label={LABELS[name]}
+      label={labelOf(name)}
       controls={
         <Controls
           runId={open}
@@ -998,7 +1071,7 @@ function StepPanel({ issue, name }: { issue: Issue; name: ProjectCommand }) {
       runId={step?.runId}
       footer={
         <>
-          {name !== "setup" && <SendToClaude issue={issue} name={name} />}
+          <SendToClaude issue={issue} name={name} />
           <Next issue={issue} phase={name} />
         </>
       }
@@ -1009,39 +1082,35 @@ function StepPanel({ issue, name }: { issue: Issue; name: ProjectCommand }) {
   );
 }
 
-function CommitPage({ issue }: { issue: Issue }) {
-  const { CommitIssue } = useCommands();
-  const step = stepOf(issue, "commit");
+function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
+  const { RunStage } = useCommands();
+  const step = stepOf(issue, stage);
   const { issueNum } = issue;
   const running = step?.status === "running";
   return (
     <Shell
-      label={LABELS.commit}
+      label={labelOf(stage)}
       controls={
         !running && (
           <SessionMenu
             issue={issue}
             label="Commit"
-            busy={CommitIssue.isInFlight}
+            busy={RunStage.isInFlight}
             blocked={blockedBy(issue)}
             prominent={statusOf(step) === "pending"}
-            onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
+            onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId })}
           />
         )
       }
       footer={
         <>
-          <SendToClaude issue={issue} name="commit" />
-          <Next issue={issue} phase="commit" />
+          <SendToClaude issue={issue} name={stage} />
+          <Next issue={issue} phase={stage} />
         </>
       }
     >
       {step?.status === "skipped" && (
-        <p className="m-0 text-muted-foreground">
-          {commitStage(issue)
-            ? "There was nothing to commit."
-            : "The issue's workflow has no commit stage."}
-        </p>
+        <p className="m-0 text-muted-foreground">There was nothing to commit.</p>
       )}
       {step?.sha && (
         <p className="m-0 text-muted-foreground">
@@ -1093,95 +1162,46 @@ function RefreshDiff({ issueNum }: { issueNum: number }) {
   );
 }
 
-function PreviewPage({ issue }: { issue: Issue }) {
-  const { PreviewIssue, SelectIssue } = useCommands();
+function PreviewPanel({ issue }: { issue: Issue }) {
+  const { PreviewIssue } = useCommands();
   const missing = useMissingWorktree(issue);
   const { issueNum, preview } = issue;
-  if (missing) return <Shell label={LABELS.preview}>{missing}</Shell>;
-  if (!previewable(issue))
-    return (
-      <Shell label={LABELS.preview}>
-        <p className="m-0 text-muted-foreground">The issue's workflow has no preview stage.</p>
-      </Shell>
-    );
+  if (missing) return null;
   const start = () => PreviewIssue({ issueNum });
   const starting = PreviewIssue.isSending || Boolean(preview?.running);
   return (
-    <Shell
-      label={LABELS.preview}
-      controls={
+    <section className="flex min-h-80 flex-1 flex-col gap-2" aria-label="Preview">
+      <div className="flex items-center gap-2">
+        <h3 className="m-0 text-xs font-medium text-muted-foreground">Preview</h3>
         <Controls
           runId={preview?.running ? preview.runId : undefined}
           start={start}
           restart={start}
           starting={starting}
-          prominent={!preview}
+          prominent={false}
         />
-      }
-      runId={preview?.runId}
-      footer={
-        <Button onClick={() => SelectIssue({ issueNum, page: "review" })}>
-          Next: {LABELS.review}
-        </Button>
-      }
-    >
-      <Terminal runId={preview?.runId} start={start} starting={starting} />
-    </Shell>
-  );
-}
-
-function Review({ issue }: { issue: Issue }) {
-  const { CommitIssue, LoadDiff } = useCommands();
-  const missing = useMissingWorktree(issue);
-  const { issueNum, worktree } = issue;
-  const blocked = blockedBy(issue);
-  useEffect(() => {
-    if (worktree) LoadDiff({ issueNum });
-  }, [LoadDiff, issueNum, worktree]);
-  if (missing || !worktree) return <Shell label={LABELS.review}>{missing}</Shell>;
-  return (
-    <Shell
-      label={LABELS.review}
-      controls={
-        <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
-          Open in VS Code
-        </Button>
-      }
-      footer={
-        nextPhase(issue) === "commit" && (
-          <SessionMenu
-            issue={issue}
-            label="Next: Commit"
-            busy={CommitIssue.isInFlight}
-            blocked={blocked}
-            onPick={(session) => CommitIssue({ issueNum, session: session?.stepId })}
-          />
-        )
-      }
-    >
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <code className="min-w-0 truncate font-mono text-xs">{worktree}</code>
-        <DiffStat issueNum={issueNum} />
-        <RefreshDiff issueNum={issueNum} />
       </div>
-    </Shell>
+      <Terminal runId={preview?.runId} start={start} starting={starting} />
+    </section>
   );
 }
 
-function MergePage({ issue }: { issue: Issue }) {
-  const { MergeIssue } = useCommands();
+function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
+  const { RunStage } = useCommands();
   const missing = useMissingWorktree(issue);
   const { merge } = issue;
   const merged = issue.status === "merged";
-  if (!merged && missing) return <Shell label={LABELS.merge}>{missing}</Shell>;
-  const start = () => MergeIssue({ issueNum: issue.issueNum });
+  if (!merged && missing) {
+    return <Shell label={labelOf(stage)}>{missing}</Shell>;
+  }
+  const start = () => RunStage({ issueNum: issue.issueNum, stage });
   const startable = !merged && !merge?.running;
   return (
     <Shell
-      label={LABELS.merge}
+      label={labelOf(stage)}
       controls={
         startable && (
-          <Action busy={MergeIssue.isInFlight} onClick={start}>
+          <Action busy={RunStage.isInFlight} onClick={start}>
             {merge ? "Merge again" : "Merge"}
           </Action>
         )
@@ -1191,26 +1211,18 @@ function MergePage({ issue }: { issue: Issue }) {
       <Terminal
         runId={merge?.runId}
         start={startable ? start : undefined}
-        starting={MergeIssue.isInFlight}
+        starting={RunStage.isInFlight}
         label="Merge"
       />
     </Shell>
   );
 }
 
-function StageItem({
-  issueNum,
-  stage,
-  kind,
-}: {
-  issueNum: number;
-  stage: number;
-  kind: StageKind;
-}) {
+function StageItem({ issueNum, stage }: { issueNum: number; stage: string }) {
   const { RunStage } = useCommands();
   return (
     <DropdownMenuItem disabled={RunStage.isInFlight} onClick={() => RunStage({ issueNum, stage })}>
-      {STAGE_LABELS[kind]}
+      {labelOf(stage)}
     </DropdownMenuItem>
   );
 }
@@ -1220,12 +1232,11 @@ function NewSessionItems({ issue }: { issue: Issue }) {
   const { issueNum } = issue;
   return (
     <>
-      {stagesOf(issue).map(
-        ({ kind }, stage) =>
-          kind !== "approval" && (
-            <StageItem key={stage} issueNum={issueNum} stage={stage} kind={kind} />
-          ),
-      )}
+      {stagesOf(issue)
+        .filter(isAgentStage)
+        .map(({ name }) => (
+          <StageItem key={name} issueNum={issueNum} stage={name} />
+        ))}
       <DropdownMenuItem
         disabled={StartSession.isInFlight}
         onClick={() => StartSession({ issueNum })}
@@ -1261,7 +1272,7 @@ function NewSession({ issue }: { issue: Issue }) {
   );
 }
 
-type Pick = { page?: Page; stage?: number; stepId?: string };
+type Pick = { page?: Page; stage?: string; stepId?: string };
 
 const DOT_X = 12;
 const DOT_EDGE = DOT_X - 3;
@@ -1275,29 +1286,21 @@ const STATUS_SHADE: Record<StepStatus, Shade> = {
   skipped: "commit",
 };
 
-function previewShade(preview: Preview | undefined): Shade {
-  if (!preview) return "planned";
-  if (preview.running) return "active";
-  return preview.finished || preview.stopped ? "done" : "failed";
-}
-
 function pageShade(issue: Issue, { page, stage }: NavSpot): Shade {
-  switch (page) {
-    case "issue":
-      return issue.status === "new" ? "planned" : "done";
-    case "stage":
-      return STATUS_SHADE[statusOf(stage === undefined ? undefined : stageStep(issue, stage))];
-    case "preview":
-      return previewShade(issue.preview);
-    case "review":
-      return committed(issue) ? "done" : "planned";
-    case "merge":
-      if (issue.status === "merged") return "done";
-      if (issue.merge?.running) return "active";
-      return issue.merge ? "failed" : "planned";
-    default:
-      return STATUS_SHADE[statusOf(stepOf(issue, page))];
+  if (page === "issue") {
+    return issue.status === "new" ? "planned" : "done";
   }
+  const found = stageNamed(issue, stage);
+  if (found && isMergeStage(found)) {
+    if (issue.status === "merged") {
+      return "done";
+    }
+    if (issue.merge?.running) {
+      return "active";
+    }
+    return issue.merge ? "failed" : "planned";
+  }
+  return STATUS_SHADE[statusOf(stepOf(issue, stage))];
 }
 
 const MARKER = "pointer-events-none absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2";
@@ -1356,17 +1359,16 @@ function Row({
 const blockedPage = (issue: Issue, page: Page): string | undefined =>
   page === "issue" || issue.worktree ? undefined : "Start the issue first.";
 
-function stageLabel(issue: Issue, stage: number): string {
-  const found = stagesOf(issue)[stage];
-  return found ? STAGE_LABELS[found.kind] : LABELS.stage;
-}
-
-function stageAgent(issue: Issue, stage: number): string | undefined {
-  const found = stagesOf(issue)[stage];
-  if (!found) return undefined;
-  if (found.kind === "approval") return "You";
+function stageAgent(issue: Issue, stage: string): string | undefined {
+  const found = stageNamed(issue, stage);
+  if (!found) {
+    return undefined;
+  }
+  if (isApproval(found)) {
+    return "You";
+  }
   const { model } = stageOptions(issue, found);
-  return model && MODELS[model];
+  return isAgentStage(found) && model ? MODELS[model] : undefined;
 }
 
 function PageRow({
@@ -1386,23 +1388,33 @@ function PageRow({
   const staged = stage !== undefined;
   return (
     <Row
-      label={staged ? stageLabel(issue, stage) : LABELS[page]}
+      label={staged ? labelOf(stage) : LABELS[page]}
       marker={<Dot shade={pageShade(issue, spot)} />}
       current={picked.page === page && picked.stage === stage}
       dim={dim}
       blocked={blockedPage(issue, page)}
       onPick={() => onPick({ page, stage })}
     >
-      {page === "review" && issue.worktree && <DiffStat issueNum={issue.issueNum} />}
+      {staged && reviewApproval(issue, stage) && issue.worktree && (
+        <DiffStat issueNum={issue.issueNum} />
+      )}
       {staged && <span className="text-xs text-muted-foreground">{stageAgent(issue, stage)}</span>}
     </Row>
   );
 }
 
+function reviewApproval(issue: Issue, stage: string): boolean {
+  const found = stageNamed(issue, stage);
+  return found !== undefined && isApproval(found) && found.approval === "review";
+}
+
 function spotOf(issue: Issue, session: IssueStep): Spot | undefined {
   const latest = issue.turns.findLast((turn) => turn.session === session.stepId);
-  if (latest && turnsOf(issue, "commit").includes(latest)) return { page: "commit" };
-  return session.stage === undefined ? undefined : { page: "stage", stage: session.stage };
+  const commit = commitStage(issue)?.name;
+  if (commit && latest && turnsOf(issue, "commit").includes(latest)) {
+    return { page: "stage", stage: commit };
+  }
+  return stageNamed(issue, session.step) ? { page: "stage", stage: session.step } : undefined;
 }
 
 function Nav({
@@ -1418,7 +1430,7 @@ function Nav({
   const spots = spotsOf(issue);
   const spot = picked.session
     ? spotOf(issue, picked.session)
-    : picked.page && picked.page !== "issue"
+    : picked.page === "stage" && picked.stage !== undefined
       ? { page: picked.page, stage: picked.stage }
       : undefined;
   const reached = spots.findIndex((candidate) => sameSpot(spot, candidate));
@@ -1432,12 +1444,7 @@ function Nav({
         />
         <PageRow {...at} spot={{ page: "issue" }} dim={false} />
         {spots.map((spot, index) => (
-          <PageRow
-            key={`${spot.page}${spot.stage ?? ""}`}
-            {...at}
-            spot={spot}
-            dim={index > reached}
-          />
+          <PageRow key={spot.stage} {...at} spot={spot} dim={index > reached} />
         ))}
       </nav>
       <nav className="flex flex-col" aria-label="Agents">
@@ -1491,7 +1498,8 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   }, [SelectIssue, issueNum, label, pinned]);
   if (!issue) return null;
   const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
-  const staged = page !== "stage" || (stage !== undefined && stage < stagesOf(issue).length);
+  const staged =
+    page !== "stage" || (stage !== undefined && stageNamed(issue, stage) !== undefined);
   const picked: Picked =
     page && staged ? { page, stage } : session ? { session } : defaultPick(issue);
   return (
@@ -1515,16 +1523,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         onPick={(next) => SelectIssue({ issueNum, ...next })}
       />
       {picked.page === "issue" && <IssuePage issue={issue} />}
-      {picked.page && isStepPage(picked.page) && (
-        <StepPanel key={picked.page} issue={issue} name={picked.page} />
-      )}
       {picked.page === "stage" && picked.stage !== undefined && (
         <StagePage key={picked.stage} issue={issue} stage={picked.stage} />
       )}
-      {picked.page === "commit" && <CommitPage issue={issue} />}
-      {picked.page === "preview" && <PreviewPage issue={issue} />}
-      {picked.page === "review" && <Review issue={issue} />}
-      {picked.page === "merge" && <MergePage issue={issue} />}
       {picked.session && (
         <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
       )}

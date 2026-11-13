@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Graph, useGraph } from "./Graph.tsx";
 import { GROUPS, LIST, open as isOpen, rowHeight, type Row } from "./graph.ts";
 import { Button } from "./components/ui/button.tsx";
-import { runsOf } from "../../events/projection.ts";
+import { runsOf } from "../../projections/issuesSelectors.ts";
 import { useCommands, useStore } from "./store.ts";
 import { moreCommits, statusLabel } from "./view.ts";
 

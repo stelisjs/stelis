@@ -1,5 +1,6 @@
 import type { Commit } from "../../events/schema.ts";
-import { byCreation, type Issue } from "../../events/projection.ts";
+import type { Issue } from "../../projections/issuesProjection.ts";
+import { byCreation } from "../../projections/issuesSelectors.ts";
 
 export interface Metrics {
   issue: number;

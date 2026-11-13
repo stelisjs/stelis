@@ -1,6 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { ResumeSession } from "../../commands/commands.ts";
-import { issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import {
   agentFlags,

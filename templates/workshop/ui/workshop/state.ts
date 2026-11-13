@@ -21,7 +21,7 @@ import {
   reduceIssues,
   IssueEvent,
   type Issues,
-} from "../../events/projection.ts";
+} from "../../projections/issuesProjection.ts";
 
 export const StoreEvent = eventUnion(
   IssueEvent,
@@ -52,7 +52,7 @@ export interface State extends Issues {
   diffs: Record<number, DiffStat>;
   selected?: number;
   page?: Page;
-  stage?: number;
+  stage?: string;
   stepId?: string;
   notices: Notice[];
   noticed: number;
@@ -88,7 +88,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
   switch (event.type) {
     case "WorktreeCreated": {
       const { claude, workflow } = event.payload;
-      return { ...next, claude, workflow: workflow.name };
+      return { ...next, claude, workflow: workflow.id };
     }
     case "IssueDeleted":
       return event.payload.issueNum === state.selected

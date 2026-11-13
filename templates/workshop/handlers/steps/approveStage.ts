@@ -1,9 +1,14 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
-import { StageFinished } from "../../events/events.ts";
-import { issues, openClaude, pendingStage, stageStep, stagesOf } from "../../events/projection.ts";
-import type { StepResult } from "../../events/schema.ts";
-import { checkIfIssueIsReady } from "../../workshop.ts";
+import { issues } from "../../projections/issuesProjection.ts";
+import {
+  approvalPending,
+  openClaude,
+  stageNamed,
+  stepBefore,
+} from "../../projections/issuesSelectors.ts";
+import { isApproval, type StepResult } from "../../events/schema.ts";
+import { checkIfIssueIsReady, endStage } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: ApproveStage,
@@ -16,13 +21,16 @@ export default defineHandler({
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
-    if (stagesOf(issue)[stage]?.kind !== "approval") throw new Error("There is no such approval.");
-    const reviewed = stageStep(issue, stage - 1);
-    if (reviewed?.status !== "done" || openClaude(reviewed))
+    const found = stageNamed(issue, stage);
+    if (!found || !isApproval(found)) {
+      throw new Error("There is no such approval.");
+    }
+    const reviewed = stepBefore(issue, stage);
+    const finished = reviewed?.status === "done" || reviewed?.status === "skipped";
+    if (!finished || openClaude(reviewed))
       throw new Error("The stage to approve has not finished.");
-    if (pendingStage(issue) !== stage) throw new Error("The stage is already approved.");
+    if (!approvalPending(issue, stage)) throw new Error("The stage is already approved.");
 
-    await ctx.emit(StageFinished.create({ issueNum, stage }));
-    return { outcome: "done" };
+    return endStage(ctx, { issueNum, stage }, { outcome: "done" });
   },
 });

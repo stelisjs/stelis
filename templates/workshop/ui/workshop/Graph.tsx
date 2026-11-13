@@ -12,7 +12,7 @@ import {
   type Metrics,
   type Row,
 } from "./graph.ts";
-import type { Issue } from "../../events/projection.ts";
+import type { Issue } from "../../projections/issuesProjection.ts";
 import { useCommands, useStore } from "./store.ts";
 import { moreCommits, tone, statusLabel, type Tone } from "./view.ts";
 

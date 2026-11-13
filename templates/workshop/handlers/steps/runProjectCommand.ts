@@ -1,20 +1,8 @@
-import { defineHandler, type HandlerContext } from "stelisjs";
+import { defineHandler } from "stelisjs";
 import { RunProjectCommand } from "../../commands/commands.ts";
-import { IssueFormatted, LintSucceeded } from "../../events/events.ts";
-import { commandOf, issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
-import { checkIfIssueIsReady, worktreeOf } from "../../workshop.ts";
-
-async function runIn(
-  ctx: HandlerContext,
-  cwd: string,
-  tags: { issueNum: number; stepId: string },
-  command: string | undefined,
-): Promise<StepResult> {
-  if (!command) return { outcome: "skipped" };
-  const { exitCode, output } = await ctx.execute({ cwd, tags, command });
-  return exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() };
-}
+import { checkIfIssueIsReady, endStage, worktreeOf } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: RunProjectCommand,
@@ -22,18 +10,21 @@ export default defineHandler({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
-    const { issueNum, command: name } = payload;
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult> => {
+    const { issueNum, stage, command } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
-    const cwd = worktreeOf(issue);
 
-    const result = await runIn(ctx, cwd, { issueNum, stepId }, commandOf(issue, name));
-
-    const passed = result.outcome !== "failed";
-    if (name === "format" && passed) await ctx.emit(IssueFormatted.create({ issueNum, stepId }));
-    if (name === "lint" && passed) await ctx.emit(LintSucceeded.create({ issueNum, stepId }));
-    return result;
+    const { exitCode, output } = await ctx.execute({
+      cwd: worktreeOf(issue),
+      tags: { issueNum, stepId },
+      command,
+    });
+    return endStage(
+      ctx,
+      { issueNum, stage },
+      exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() },
+    );
   },
 });

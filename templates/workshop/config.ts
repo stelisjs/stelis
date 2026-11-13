@@ -16,10 +16,12 @@ import approveStage from "./handlers/steps/approveStage.ts";
 import commitIssue from "./handlers/steps/commitIssue.ts";
 import resumeSession from "./handlers/steps/resumeSession.ts";
 import runProjectCommand from "./handlers/steps/runProjectCommand.ts";
+import runAgentSession from "./handlers/steps/runAgentSession.ts";
+import requestApproval from "./handlers/steps/requestApproval.ts";
 import runStage from "./handlers/steps/runStage.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import startSession from "./handlers/steps/startSession.ts";
-import { startNextStep } from "./process-managers/steps.ts";
+import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { workshop } from "./project.config.ts";
 
 export default {
@@ -40,13 +42,15 @@ export default {
     setSidebarOptions,
     setupWorktree,
     runProjectCommand,
+    runAgentSession,
     runStage,
-    approveStage,
+    requestApproval,
     startSession,
     commitIssue,
+    approveStage,
     resumeSession,
   ],
-  processManagers: { startNextStep },
+  processManagers: { startFirstStage, startNextStage },
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: TOOLS },
   ui: [

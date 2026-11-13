@@ -20,30 +20,46 @@ Open http://localhost:4236. A clone of the workshop manages one project, and `pr
   stages: [
     { kind: "setup", command: "pnpm install && pnpm build" },
     { kind: "plan", model: "fable", prompt: "planPrompt" },
-    { kind: "approval" },
+    { kind: "approval", type: "plan" },
     { kind: "implement", model: "opus", prompt: "implementPlanPrompt" },
     { kind: "review", model: "fable", prompt: "reviewPlanPrompt" },
     { kind: "format", command: "pnpm format" },
-    { kind: "lint", command: "pnpm lint" },
-    { kind: "test", command: "pnpm test" },
-    { kind: "preview", command: "pnpm install && pnpm start" },
+    {
+      kind: "lint",
+      command: "pnpm lint",
+      onFail: { kind: "implement", session: "last", prompt: "failurePrompt" },
+    },
+    {
+      kind: "test",
+      command: "pnpm test",
+      onFail: { kind: "implement", session: "last", prompt: "failurePrompt" },
+    },
     { kind: "commit", prompt: "commitPrompt" },
-    { kind: "merge", command: "git merge --no-edit {{branch}}", prompt: "rebasePrompt" },
+    { kind: "approval", type: "review", preview: "pnpm install && pnpm start" },
+    {
+      kind: "merge",
+      command: "git merge --no-edit {{branch}}",
+      onFail: { kind: "implement", session: "new", prompt: "rebasePrompt" },
+    },
   ],
 }
 ```
 
-`setup`, `format`, `lint` and `test` run their `command` in the issue's worktree. A workflow can leave any of them out, and the workshop then skips that step. The stages have to be listed in the order the workshop runs them: `setup`, the agent stages and approvals, then `format`, `lint`, `test`, `preview`, `commit`, `merge`.
+`setup`, `format`, `lint` and `test` run their `command` in the issue's worktree. A workflow can leave any of them out, and the issue then goes on without that step. The stages have to be listed in the order the workshop runs them: `setup`, the agent stages, then `format`, `lint`, `test`, `commit`, `merge`. An `approval` can stand after any stage but another approval.
 
-`preview` is the command the Preview page starts in the worktree, any time after the issue starts, and stops again. Any command works: a shell line, a bash script or a node script. `scripts/preview.ts` is one such script: it stops the preview that is already running, empties its preview database, and runs its start command with `WORKSHOP_DB`, `WORKSHOP_PORT` and `WORKSHOP_UI_PORT` set, so the previewed workshop runs beside this one on its own database and ports. The database, the ports and the start command are constants at the top of the script. An issue whose workflow has no `preview` stage has no Preview page.
+A `"review"` approval can set a `preview` command. Its page starts the command in the worktree and stops it whenever you like, and neither moves the workflow on. Any command works: a shell line, a bash script or a node script. `scripts/preview.ts` is one such script: it stops the preview that is already running, empties its preview database, and runs its start command with `WORKSHOP_DB`, `WORKSHOP_PORT` and `WORKSHOP_UI_PORT` set, so the previewed workshop runs beside this one on its own database and ports. The database, the ports and the start command are constants at the top of the script. Other approval types take no `preview`.
 
-`plan`, `implement` and `review` each start Claude in a new session with the stage's `prompt`, which names a file in `prompts/`: `"planPrompt"` is `prompts/planPrompt.md`. `commit` names its prompt the same way: the workshop stages the worktree's changes and has Claude commit them with that prompt, in a session you pick. A workflow without a `commit` stage skips the commit step and leaves committing to you. The prompt the workshop sends to Claude for a failed check lives in `prompts/` too, as `failurePrompt.md`.
+`plan`, `implement` and `review` each start Claude in a new session with the stage's `prompt`, which names a file in `prompts/`: `"planPrompt"` is `prompts/planPrompt.md`. `commit` names its prompt the same way: the workshop stages the worktree's changes and has Claude commit them with that prompt, in a session you pick. A workflow without a `commit` stage skips the commit step and leaves committing to you.
 
-`merge` runs its `command` in the project's checkout of the main branch, with `{{branch}}` filled with the issue's branch. When the command fails, the workshop starts Claude in a new session in the worktree with the stage's `prompt`, which asks it to rebase the branch. That session takes the place of the agent stages, so format, lint and tests are due again before you merge once more. An issue whose workflow has no `merge` stage has no Merge page.
+`merge` runs its `command` in the project's checkout of the main branch, with `{{branch}}` filled with the issue's branch. With `onFail` as above, a failed merge has Claude rebase the branch in a new session. That session takes the place of the agent stages, so format, lint and tests are due again before you merge once more. An issue whose workflow has no `merge` stage has no Merge page.
 
-A prompt fills `{{name}}` placeholders when the workshop sends it. A stage's prompt can use `{{issue}}`, the issue's text, and `{{plan}}`, the last message of the plan stage. A commit stage's prompt gets `{{issue}}` and `{{mainBranch}}`, a merge stage's prompt gets `{{issue}}`, `{{mainBranch}}` and the merge command's `{{output}}`, and `failurePrompt.md` gets `{{step}}`, `{{log}}` and `{{output}}`. A placeholder the workshop does not set fails the step and names it, and starting an issue fails when a stage names a prompt file that does not exist.
+A prompt fills `{{name}}` placeholders when the workshop sends it. A stage's prompt can use `{{issue}}`, the issue's text, and `{{plan}}`, the last message of the plan stage. A commit stage's prompt gets `{{issue}}` and `{{mainBranch}}`. An `onFail` prompt gets `{{issue}}`, `{{mainBranch}}`, `{{step}}`, the kind of the stage that failed, `{{output}}`, the end of its output, and `{{log}}`, the file that holds all of it. A placeholder the workshop does not set fails the step and names it, and starting an issue fails when a stage names a prompt file that does not exist.
 
-A stage can set `model`, `effort` and `permissionMode`, which override the ones chosen in the form. `approval` shows the last message of the stage before it, sends your feedback to that stage's session, and holds the workflow until you approve. Agent stages follow each other without a click.
+A stage can set `model`, `effort` and `permissionMode`, which override the ones chosen in the form.
+
+An `approval` holds the workflow until you approve it on its page, and its `type` decides what that page shows. `"default"` shows the last message of the stage before it. `"plan"` also sends your feedback to that stage's session, so you can revise a plan before approving it. `"review"` shows the worktree, the lines it adds and removes since it branched from the main branch, and the commit, with a link that opens the worktree in VS Code, and the preview when it sets one. Approving a stage again is due once the stage before it runs again.
+
+Starting an issue creates its worktree and starts the first stage. Each stage after it starts on its own once the stage before it succeeds, except `approval`, which waits for you. A stage you run again by hand goes on to the stage after it the same way. `onSuccess` names the stage that runs after a success in place of the next one in the list, and `onFail` names the stage that runs after a failure; without `onFail`, the issue waits on the failure. Both take a `kind`, which picks the closest stage of that kind before this one, or else the first one after it. When `onFail` names an agent stage and sets a `prompt`, the workshop sends that prompt to a session: `session: "last"`, the default, resumes the latest session that worked on the issue, and `session: "new"` starts a new one with that stage's `model`, `effort` and `permissionMode`. Without a `prompt`, it runs the stage again.
 
 ## Tests
 

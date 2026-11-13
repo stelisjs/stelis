@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { CreateIssue } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import { issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 
 export default defineHandler({
   trigger: CreateIssue,

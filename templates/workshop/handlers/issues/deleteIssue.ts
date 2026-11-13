@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { DeleteIssue } from "../../commands/commands.ts";
 import { IssueDeleted } from "../../events/events.ts";
-import { issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
 import { deleteBranch, removeWorktree } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 

@@ -1,35 +1,35 @@
 import { defineProcessManager } from "stelisjs";
-import { RunProjectCommand, RunStage } from "../commands/commands.ts";
-import { IssueFormatted, LintSucceeded, StageFinished, WorktreeSetUp } from "../events/events.ts";
-import { issues, stagesOf } from "../events/projection.ts";
+import { StageEnded, WorktreeCreated } from "../events/events.ts";
+import { issues } from "../projections/issuesProjection.ts";
+import { stageNamed } from "../projections/issuesSelectors.ts";
+import { commandAfterFailure, commandForStage } from "../workflows.ts";
 
-export const startNextStep = defineProcessManager({
-  trigger: [WorktreeSetUp, StageFinished, IssueFormatted, LintSucceeded],
-  handler: async (event, { getState, sendCommand }) => {
-    const { issueNum } = event.payload;
+export const startFirstStage = defineProcessManager({
+  trigger: [WorktreeCreated],
+  handler: async ({ payload }, { getState, sendCommand }) => {
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
 
-    if (WorktreeSetUp.is(event)) {
-      await sendCommand(RunStage.create({ issueNum, stage: 0 }), { await: false });
+    const command = commandForStage(issue, payload.workflow.stages[0]?.name);
+    if (command) {
+      await sendCommand(command, { await: false });
     }
+  },
+});
 
-    if (StageFinished.is(event)) {
-      const stage = event.payload.stage + 1;
-      const { findIssue } = await getState(issues);
-      const next = stagesOf(findIssue(issueNum))[stage];
-      if (next && next.kind !== "approval")
-        await sendCommand(RunStage.create({ issueNum, stage }), { await: false });
-    }
+export const startNextStage = defineProcessManager({
+  trigger: [StageEnded],
+  handler: async ({ payload }, { getState, sendCommand }) => {
+    const { issueNum, stage, outcome, output = "" } = payload;
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(issueNum);
 
-    if (IssueFormatted.is(event)) {
-      await sendCommand(RunProjectCommand.create({ issueNum, command: "lint" }), {
-        await: false,
-      });
-    }
-
-    if (LintSucceeded.is(event)) {
-      await sendCommand(RunProjectCommand.create({ issueNum, command: "test" }), {
-        await: false,
-      });
+    const command =
+      outcome === "failed"
+        ? commandAfterFailure(issue, { stage, output })
+        : commandForStage(issue, stageNamed(issue, stage)?.onSuccess);
+    if (command) {
+      await sendCommand(command, { await: false });
     }
   },
 });

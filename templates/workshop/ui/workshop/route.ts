@@ -1,4 +1,4 @@
-import { IssueNum, Page, StageIndex, StepId, type IssueLocation } from "../../events/schema.ts";
+import { IssueNum, Page, StageName, StepId, type IssueLocation } from "../../events/schema.ts";
 
 export type Route = Partial<Omit<IssueLocation, "issueNum">> & { selected?: number };
 
@@ -13,7 +13,7 @@ export function routeOf(path: string): Route {
       : { selected: selected.data };
   }
   if (page === "stage") {
-    const stage = StageIndex.safeParse(Number(detail));
+    const stage = StageName.safeParse(detail);
     return stage.success
       ? { selected: selected.data, page, stage: stage.data }
       : { selected: selected.data };

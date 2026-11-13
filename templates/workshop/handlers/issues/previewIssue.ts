@@ -1,7 +1,8 @@
 import { defineHandler } from "stelisjs";
 import { PreviewIssue } from "../../commands/commands.ts";
 import { PreviewStarted } from "../../events/events.ts";
-import { commandOf, issues } from "../../events/projection.ts";
+import { issues } from "../../projections/issuesProjection.ts";
+import { previewOf } from "../../projections/issuesSelectors.ts";
 import { worktreeOf } from "../../workshop.ts";
 
 export default defineHandler({
@@ -11,8 +12,8 @@ export default defineHandler({
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
     const worktree = worktreeOf(issue);
-    const command = commandOf(issue, "preview");
-    if (!command) throw new Error("The issue's workflow has no preview stage.");
+    const command = previewOf(issue);
+    if (!command) throw new Error("The issue's workflow has no preview.");
     const { issueNum } = issue;
     await emit(PreviewStarted.create({ issueNum }));
     await execute({ cwd: worktree, tags: { issueNum }, command });

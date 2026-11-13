@@ -13,7 +13,7 @@ import {
   RestartSession,
   RestartStep,
   ResumeSession,
-  RunProjectCommand,
+  RunStage,
   SelectIssue,
   StopRuns,
 } from "../../commands/commands.ts";
@@ -86,7 +86,7 @@ export const restartStep = defineUiHandler({
   handler: async ({ payload: { runIds, issueNum, step } }, { sendCommand }) => {
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
-    await sendCommand(RunProjectCommand.create({ issueNum, command: step }), { await: false });
+    await sendCommand(RunStage.create({ issueNum, stage: step }), { await: false });
   },
 });
 

@@ -27,6 +27,7 @@
     "prompts.ts",
     "bots",
     "events",
+    "projections",
     "commands",
     "handlers",
     "process-managers",
