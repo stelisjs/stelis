@@ -32,6 +32,16 @@ describe("the graph", () => {
     expect(rows[1]).toMatchObject({ kind: "commit", issue: undefined });
   });
 
+  it("lists a merged issue without a base once, in place of its commit", () => {
+    const merged = issue(1, {
+      status: "merged",
+      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
+    });
+    const rows = graphRows({ 1: merged }, [commit("bbb", "feat: add a page")]);
+
+    expect(rows.map((row) => row.key)).toEqual(["bbb"]);
+  });
+
   it("lists an unmerged issue above its base", () => {
     const open = issue(2, { status: "open", base: "aaa" });
     const rows = graphRows({ 2: open }, [commit("aaa", "Start")]);

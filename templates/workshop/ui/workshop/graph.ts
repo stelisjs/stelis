@@ -84,7 +84,7 @@ function timeline(issues: Readonly<Record<number, Issue>>, commits: readonly Com
   const list = Object.values(issues).sort(byCreation);
   const rows: Row[] = [];
   const open = (issue: Issue) => rows.push(issueRow(issue));
-  for (const issue of list.toReversed()) if (!issue.base) open(issue);
+  for (const issue of list.toReversed()) if (!anchor(issue)) open(issue);
   for (const commit of commits) {
     const linked = list.filter((issue) => anchor(issue) === commit.sha);
     const landed = linked.find((issue) => issue.merge?.sha);
