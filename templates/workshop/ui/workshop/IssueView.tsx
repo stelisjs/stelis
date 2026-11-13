@@ -1291,7 +1291,7 @@ const STATUS_SHADE: Record<StepStatus, Shade> = {
   running: "active",
   done: "done",
   failed: "failed",
-  skipped: "commit",
+  skipped: "skipped",
 };
 
 function pageShade(issue: Issue, { page, stage }: NavSpot): Shade {

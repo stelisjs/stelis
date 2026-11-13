@@ -68,7 +68,7 @@ export const initial: State = {
   notices: [],
   noticed: 0,
   claude: {},
-  sidebar: { commits: true, grouped: false },
+  sidebar: { grouped: true },
 };
 
 const CLOSED = { selected: undefined, page: undefined, stage: undefined, stepId: undefined };

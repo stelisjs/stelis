@@ -107,23 +107,6 @@ export async function worktrees(target: string): Promise<string[]> {
     .filter((path) => existsSync(path));
 }
 
-export interface Commit {
-  sha: string;
-  subject: string;
-  at: string;
-}
-
-export async function log(cwd: string, ref: string, count: number): Promise<Commit[]> {
-  const out = await git(cwd, ["log", `-n${count}`, "--format=%H%x1f%s%x1f%aI", ref]);
-  return out
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [sha = "", subject = "", at = ""] = line.split("\x1f");
-      return { sha, subject, at };
-    });
-}
-
 function lines(path: string): number {
   try {
     const text = readFileSync(path, "utf8");

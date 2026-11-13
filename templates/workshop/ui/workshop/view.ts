@@ -56,5 +56,3 @@ export function statusLabel(issue: Issue): string {
 
 export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
-
-export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;

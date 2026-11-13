@@ -2,18 +2,19 @@ import { cn } from "cn";
 import { LoaderIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Graph, useGraph } from "./Graph.tsx";
-import { GROUPS, LIST, open as isOpen, rowHeight, type Row } from "./graph.ts";
+import { GROUPS, LIST, open as isOpen, rowHeight } from "./graph.ts";
 import { Button } from "./components/ui/button.tsx";
+import type { Issue } from "../../projections/issuesProjection.ts";
 import { runsOf } from "../../projections/issuesSelectors.ts";
 import { useCommands, useStore } from "./store.ts";
-import { moreCommits, statusLabel } from "./view.ts";
+import { statusLabel } from "./view.ts";
 
 export function Timeline({ selected }: { selected?: number }) {
   const { sections, open } = useGraph();
-  const [hovered, setHovered] = useState<string>();
+  const [hovered, setHovered] = useState<number>();
   return (
-    <section aria-label="Issues and commits">
-      {sections.map(({ group, rows }, index) => (
+    <section aria-label="Issues">
+      {sections.map(({ group, issues }, index) => (
         <div key={group ?? "all"} role={group && "group"} aria-label={group && GROUPS[group]}>
           {group && (
             <h2
@@ -29,16 +30,16 @@ export function Timeline({ selected }: { selected?: number }) {
             <Graph
               className="absolute top-0 z-10"
               left={CENTER - LIST.width / 2}
-              rows={rows}
+              issues={issues}
               metrics={LIST}
-              onSelect={(row) => open(rows, row)}
+              onSelect={open}
               onHover={setHovered}
             />
             <Rows
-              rows={rows}
+              issues={issues}
               selected={selected}
               hovered={hovered}
-              onSelect={(row) => open(rows, row)}
+              onSelect={open}
               onHover={setHovered}
             />
           </div>
@@ -55,79 +56,54 @@ const CENTER = EDGE + INSET;
 const TEXT = INSET + DOT / 2 + 10;
 
 function Rows({
-  rows,
+  issues,
   selected,
   hovered,
   onSelect,
   onHover,
 }: {
-  rows: readonly Row[];
+  issues: readonly Issue[];
   selected?: number;
-  hovered?: string;
-  onSelect: (row: Row) => void;
-  onHover: (key?: string) => void;
+  hovered?: number;
+  onSelect: (issue: Issue) => void;
+  onHover: (issueNum?: number) => void;
 }) {
   return (
     <ol className="text-[13px]">
-      {rows.map((row) => {
-        const { issue } = row;
-        const current = issue !== undefined && issue.issueNum === selected;
-        const card = isOpen(row);
+      {issues.map((issue) => {
+        const current = issue.issueNum === selected;
         return (
           <li
-            key={row.key}
+            key={issue.issueNum}
             className="group relative flex cursor-pointer items-center pr-2"
-            style={{ height: rowHeight(LIST, row), paddingLeft: EDGE }}
+            style={{ height: rowHeight(LIST, issue), paddingLeft: EDGE }}
             aria-current={current ? "true" : undefined}
-            onClick={() => onSelect(row)}
-            onPointerEnter={() => onHover(row.key)}
+            onClick={() => onSelect(issue)}
+            onPointerEnter={() => onHover(issue.issueNum)}
             onPointerLeave={() => onHover(undefined)}
           >
-            {row.kind === "commits" ? (
-              <span
-                className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60"
-                style={{ paddingLeft: TEXT - EDGE }}
-              >
-                <span className="h-px flex-1 bg-muted" />
-                {moreCommits(row.commits.length)}
-                <span className="h-px flex-1 bg-muted" />
-              </span>
-            ) : (
-              <div
-                className={cn(
-                  "flex h-[calc(100%-4px)] min-w-0 flex-1 items-center gap-2 rounded-lg pr-2",
-                  hovered === row.key && "bg-muted/60",
-                  current && "bg-muted",
-                )}
-                style={{ paddingLeft: TEXT }}
-              >
-                {issue && card ? (
-                  <>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{issue.title || "New issue"}</div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        #{issue.issueNum} · {statusLabel(issue)}
-                      </div>
-                    </div>
-                    <DeleteButton issueNum={issue.issueNum} />
-                  </>
-                ) : (
-                  <>
-                    <span className="flex min-w-0 flex-1 items-baseline gap-2 text-muted-foreground">
-                      {row.kind === "commit" && (
-                        <code className="shrink-0 font-mono text-xs">
-                          {row.commit.sha.slice(0, 7)}
-                        </code>
-                      )}
-                      <span className="truncate">
-                        {issue?.title || (row.kind === "commit" && row.commit.subject)}
-                      </span>
-                    </span>
-                    {issue && <DeleteButton issueNum={issue.issueNum} />}
-                  </>
-                )}
-              </div>
-            )}
+            <div
+              className={cn(
+                "flex h-[calc(100%-4px)] min-w-0 flex-1 items-center gap-2 rounded-lg pr-2",
+                hovered === issue.issueNum && "bg-muted/60",
+                current && "bg-muted",
+              )}
+              style={{ paddingLeft: TEXT }}
+            >
+              {isOpen(issue) ? (
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{issue.title || "New issue"}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    #{issue.issueNum} · {statusLabel(issue)}
+                  </div>
+                </div>
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                  {issue.title || "New issue"}
+                </span>
+              )}
+              <DeleteButton issueNum={issue.issueNum} />
+            </div>
           </li>
         );
       })}

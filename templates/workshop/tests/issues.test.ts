@@ -1668,8 +1668,6 @@ describe("merging an issue", () => {
         },
       },
     });
-    const repository = await dispatch(ReadRepository, {});
-    expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
   });
 
   it("merges by a merge commit when main moved on", async () => {
@@ -1878,12 +1876,11 @@ describe("deleting an issue", () => {
 });
 
 describe("the repository", () => {
-  it("lists the trunk's commits", async () => {
+  it("names its path, main branch and workflows", async () => {
     const repository = await dispatch(ReadRepository, {});
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
     expect(repository.workflows.map(({ name }) => name)).toContain("Implement");
-    expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 
   it("lists the worktrees that are still on disk", async () => {
