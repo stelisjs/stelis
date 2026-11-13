@@ -356,33 +356,28 @@ function Prompt({ issue }: { issue: Issue }) {
 
 function Shell({
   label,
-  controls,
   runId,
-  footer,
+  actions,
   children,
 }: {
   label: string;
-  controls?: ReactNode;
   runId?: string;
-  footer?: ReactNode;
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const command = useStore((state) => (runId ? state.runs[runId]?.command : undefined));
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={label}>
-      <div className="flex min-h-8 items-center gap-2 pr-6 empty:hidden">
-        {controls}
-        {command && (
-          <code
-            className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
-            title={command}
-          >
-            {command}
-          </code>
-        )}
-      </div>
+      {command && (
+        <code
+          className="mr-6 min-w-0 shrink-0 truncate font-mono text-xs text-muted-foreground"
+          title={command}
+        >
+          {command}
+        </code>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
-      <div className="flex justify-end gap-2 empty:hidden">{footer}</div>
+      <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">{actions}</div>
     </section>
   );
 }
@@ -784,21 +779,23 @@ function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
   return (
     <Shell
       label={labelOf(stage)}
-      controls={
-        step?.status !== "running" && (
-          <Action
-            variant={step ? "outline" : "default"}
-            icon={<PlayIcon />}
-            busy={RunStage.isInFlight}
-            disabled={Boolean(blocked)}
-            title={blocked}
-            onClick={() => RunStage({ issueNum, stage })}
-          >
-            {step ? "Run again" : "Start"}
-          </Action>
-        )
+      actions={
+        <>
+          {step?.status !== "running" && (
+            <Action
+              variant={step ? "outline" : "default"}
+              icon={<PlayIcon />}
+              busy={RunStage.isInFlight}
+              disabled={Boolean(blocked)}
+              title={blocked}
+              onClick={() => RunStage({ issueNum, stage })}
+            >
+              {step ? "Run again" : "Start"}
+            </Action>
+          )}
+          <Next issue={issue} step={step} />
+        </>
       }
-      footer={<Next issue={issue} step={step} />}
     >
       {step ? (
         <AgentsUsed issue={issue} turns={stageTurns(issue, stage)} />
@@ -840,11 +837,13 @@ function Feedback({
   reviewed,
   label,
   working,
+  children,
 }: {
   issue: Issue;
   reviewed: IssueStep;
   label: string;
   working: boolean;
+  children: ReactNode;
 }) {
   const { ResumeSession } = useCommands();
   const [feedback, setFeedback] = useState("");
@@ -860,14 +859,14 @@ function Feedback({
     setFeedback("");
   };
   return (
-    <form aria-label="Feedback" className="flex shrink-0 flex-col gap-2" onSubmit={send}>
+    <form aria-label="Feedback" className="flex flex-1 flex-col gap-2" onSubmit={send}>
       <Textarea
         aria-label="Feedback"
         placeholder={`What should change in the ${label.toLowerCase()}?`}
         value={feedback}
         onChange={(event) => setFeedback(event.target.value)}
       />
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
         <Action
           type="submit"
           variant="outline"
@@ -876,6 +875,7 @@ function Feedback({
         >
           Send feedback
         </Action>
+        {children}
       </div>
     </form>
   );
@@ -937,22 +937,30 @@ function ApprovalPage({
     blockedBy(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`);
   const { issueNum } = issue;
+  const approve = approved ? (
+    <p className="m-0 text-muted-foreground">Approved</p>
+  ) : (
+    <Action
+      type="button"
+      icon={<CheckIcon />}
+      busy={ApproveStage.isInFlight}
+      disabled={Boolean(blocked)}
+      title={blocked}
+      onClick={() => ApproveStage({ issueNum, stage })}
+    >
+      Approve
+    </Action>
+  );
   return (
     <Shell
       label={labelOf(stage)}
-      controls={
-        approved ? (
-          <p className="m-0 text-muted-foreground">Approved</p>
+      actions={
+        type === "plan" && !approved && reviewed?.sessionId ? (
+          <Feedback issue={issue} reviewed={reviewed} label={label} working={working}>
+            {approve}
+          </Feedback>
         ) : (
-          <Action
-            icon={<CheckIcon />}
-            busy={ApproveStage.isInFlight}
-            disabled={Boolean(blocked)}
-            title={blocked}
-            onClick={() => ApproveStage({ issueNum, stage })}
-          >
-            Approve
-          </Action>
+          approve
         )
       }
     >
@@ -963,9 +971,6 @@ function ApprovalPage({
         </>
       ) : (
         <LastMessage reviewed={reviewed} label={label} working={working} />
-      )}
-      {type === "plan" && !approved && reviewed?.sessionId && (
-        <Feedback issue={issue} reviewed={reviewed} label={label} working={working} />
       )}
     </Shell>
   );
@@ -1019,18 +1024,20 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
   return (
     <Shell
       label={sessionName(issue, session)}
-      controls={
-        <Controls
-          runId={sessionId && open}
-          start={resumable ? resume : undefined}
-          restart={restart}
-          starting={ResumeSession.isInFlight}
-          restarting={RestartSession.isInFlight}
-          prominent={!done}
-        />
-      }
       runId={session.runId}
-      footer={<Next issue={issue} step={session} />}
+      actions={
+        <>
+          <Controls
+            runId={sessionId && open}
+            start={resumable ? resume : undefined}
+            restart={restart}
+            starting={ResumeSession.isInFlight}
+            restarting={RestartSession.isInFlight}
+            prominent={!done}
+          />
+          <Next issue={issue} step={session} />
+        </>
+      }
     >
       {!session.runId && <Failure step={session} />}
       <Terminal runId={session.runId} />
@@ -1058,20 +1065,18 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
   return (
     <Shell
       label={labelOf(name)}
-      controls={
-        <Controls
-          runId={open}
-          start={start}
-          restart={() => open && RestartStep({ issueNum, step: name, runIds: [open] })}
-          starting={starting}
-          restarting={RestartStep.isInFlight}
-          blocked={blocked}
-          prominent={statusOf(step) === "pending"}
-        />
-      }
       runId={step?.runId}
-      footer={
+      actions={
         <>
+          <Controls
+            runId={open}
+            start={start}
+            restart={() => open && RestartStep({ issueNum, step: name, runIds: [open] })}
+            starting={starting}
+            restarting={RestartStep.isInFlight}
+            blocked={blocked}
+            prominent={statusOf(step) === "pending"}
+          />
           <SendToClaude issue={issue} name={name} />
           <Next issue={issue} step={step} />
         </>
@@ -1091,20 +1096,18 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
   return (
     <Shell
       label={labelOf(stage)}
-      controls={
-        !running && (
-          <SessionMenu
-            issue={issue}
-            label="Commit"
-            busy={RunStage.isInFlight}
-            blocked={blockedBy(issue)}
-            prominent={statusOf(step) === "pending"}
-            onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId })}
-          />
-        )
-      }
-      footer={
+      actions={
         <>
+          {!running && (
+            <SessionMenu
+              issue={issue}
+              label="Commit"
+              busy={RunStage.isInFlight}
+              blocked={blockedBy(issue)}
+              prominent={statusOf(step) === "pending"}
+              onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId })}
+            />
+          )}
           <SendToClaude issue={issue} name={stage} />
           <Next issue={issue} step={step} />
         </>
@@ -1207,14 +1210,14 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
   return (
     <Shell
       label={labelOf(stage)}
-      controls={
+      runId={merge?.runId}
+      actions={
         startable && (
           <Action busy={RunStage.isInFlight} onClick={start}>
             {merge ? "Merge again" : "Merge"}
           </Action>
         )
       }
-      runId={merge?.runId}
     >
       <Terminal
         runId={merge?.runId}

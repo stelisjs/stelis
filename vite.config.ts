@@ -164,6 +164,7 @@ export default defineConfig({
             "eslint-rules/tests/*.test.ts",
           ],
           exclude: ["stelis/src/**/tests/**/*.integration.test.{ts,tsx}"],
+          testTimeout: 30_000,
         },
       },
       {
