@@ -156,11 +156,14 @@
   flex-direction: column;
 }
 
-.issue-editor .milkdown {
+:is(.issue-editor, .markdown-view) .milkdown {
   --crepe-color-background: var(--card);
   --crepe-font-title: var(--font-sans);
   --crepe-font-default: var(--font-sans);
   --crepe-font-code: var(--font-mono);
+}
+
+.issue-editor .milkdown {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
@@ -171,27 +174,35 @@
   padding: 0.75rem 1rem 1.5rem 2.5rem;
 }
 
-.issue-editor .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+.markdown-view .milkdown .ProseMirror {
+  padding: 0.625rem 0.75rem;
+}
+
+.markdown-view .milkdown .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 1rem;
   font-weight: 600;
 }
 
-.issue-editor .milkdown .ProseMirror h1 {
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror h1 {
   font-size: 1.5em;
   line-height: 1.3;
 }
 
-.issue-editor .milkdown .ProseMirror h2 {
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror h2 {
   font-size: 1.25em;
   line-height: 1.35;
 }
 
-.issue-editor .milkdown .ProseMirror h3 {
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror h3 {
   font-size: 1.125em;
   line-height: 1.4;
 }
 
-.issue-editor .milkdown .ProseMirror :is(h4, h5, h6) {
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror :is(h4, h5, h6) {
   font-size: 1em;
   line-height: 1.5;
 }
