@@ -216,7 +216,7 @@ export const workshop: Workshop = {
             RunAgentSession.create({
               issueNum,
               promptTemplate: "reviewPlanPrompt",
-              claude: { model: "fable" },
+              claude: { model: "opus" },
             }),
         },
         format: {
