@@ -36,7 +36,7 @@ import {
   StopRuns,
   WriteIssue,
 } from "../commands/commands.ts";
-import { RunFailed, RunSucceeded } from "stelisjs/events";
+import { RunFailed, RunStarted, RunSucceeded, StepExited } from "stelisjs/events";
 import {
   issues,
   type Issue,
@@ -527,7 +527,7 @@ describe("an issue", () => {
     expect(session(1).status).toBe("done");
   });
 
-  it("ends the session and stops claude when its turn ends", async () => {
+  it("ends the session when its turn ends and keeps claude running", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "Stop" });
@@ -535,6 +535,7 @@ describe("an issue", () => {
 
     await endTurn(sessionId);
     await settled(1);
+    expect(app().log.filter((entry) => StepExited.is(entry))).toEqual([]);
 
     expect(statuses(1)).toEqual({ agent: "done", commit: "pending" });
     expect(progress(issue(1))).toBe("waiting");
@@ -545,6 +546,30 @@ describe("an issue", () => {
     await endTurn(sessionId);
     await app().settled();
     expect(session(1).status).toBe("done");
+  });
+
+  it("stops the claude kept after its turn before resuming the session", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Kept" });
+    const sessionId = await claudeRun(1, "agent");
+    await endTurn(sessionId);
+    await settled(1);
+
+    await dispatch(ResumeSession, { ...resumed(1, 1), prompt: "Go on" });
+
+    await vi.waitFor(() => expect(ran).toHaveLength(2));
+    const exited = app().log.findIndex((entry) => StepExited.is(entry));
+    const restarted = app().log.findIndex(
+      (entry) => RunStarted.is(entry) && entry.payload.runId === ran[1]?.runId,
+    );
+    expectEvent(StepExited, { runId: sessionId, exitCode: 143 });
+    expect(exited).toBeLessThan(restarted);
+    expect(ran[1]?.command).toBe(agent(ran[1]?.runId, "--resume", sessionId, "Go on"));
   });
 
   it("records a failed run's exit code", async () => {
@@ -1672,6 +1697,19 @@ describe("merging an issue", () => {
     expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
   });
 
+  it("stops the issue's claude once merged", async () => {
+    const { sessionId } = await implementing("Close on merge");
+    await endTurn(sessionId);
+    await settled(1);
+    steps(() => ({ exitCode: 0 }));
+    await through(1);
+
+    await landed(1, "closed.md", "feat: close on merge");
+
+    expect(issue(1).status).toBe("merged");
+    expectEvent(StepExited, { runId: sessionId });
+  });
+
   it("merges by a merge commit when main moved on", async () => {
     await implemented("Add a footer");
     await commitIn(workshop.target, "header.md", "feat: add a header");
@@ -1816,6 +1854,17 @@ describe("deleting an issue", () => {
 
     expect(await branches()).not.toContain(branch);
     expect(await revParse(workshop.target, "main")).toBe(merge?.sha);
+  });
+
+  it("stops the claude its sessions kept", async () => {
+    const { sessionId } = await implementing("Idle then delete");
+    await endTurn(sessionId);
+    await settled(1);
+
+    await dispatch(DeleteIssue, { issueNum: 1 });
+
+    expectEvent(StepExited, { runId: sessionId });
+    expect(state(issues).issues[1]).toBeUndefined();
   });
 
   it("deletes an issue that was never started", async () => {

@@ -67,6 +67,8 @@ interface Run {
   lineage?: Lineage;
   cwd?: string;
   reopen?: string;
+  keepAlive?: boolean;
+  exited?: Promise<number>;
   finishedAt?: number;
   cancelled?: string;
 }
@@ -164,6 +166,23 @@ export class StepHost implements StepExecutor {
     this.#existing(runId).terminal.resize(cols, rows);
   }
 
+  async kill(runId: string): Promise<void> {
+    const run = this.#runs.get(runId);
+    if (run?.health.status !== "running" || run.exited === undefined) {
+      return;
+    }
+    run.terminal.kill("SIGTERM");
+    const hardKill = setTimeout(
+      () => run.terminal.kill("SIGKILL"),
+      this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS,
+    );
+    try {
+      await run.exited;
+    } finally {
+      clearTimeout(hardKill);
+    }
+  }
+
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     if (!this.#started || this.#stopping) {
       throw new Error("StepHost is not running.");
@@ -250,6 +269,7 @@ export class StepHost implements StepExecutor {
         cwd: run.cwd,
         vars: { STELIS_URL: this.#stelisUrl, ...BLANK_INHERITED_RUN_ENV },
       });
+      run.exited = exited;
     } catch (err) {
       this.#warn(`Reopen for step "${runId}" could not start: ${reason(err)}`);
       this.#options.recordOutput?.(runId, note(`reopen could not start: ${reason(err)}`));
@@ -322,6 +342,7 @@ export class StepHost implements StepExecutor {
       lineage: step.lineage,
       cwd: step.cwd,
       reopen,
+      keepAlive: step.keepAlive,
       health: { runId, runType: STEP_RUN_TYPE, status: "running" },
     };
     this.#runs.set(runId, state);
@@ -354,6 +375,7 @@ export class StepHost implements StepExecutor {
             STELIS_CORRELATION_ID: step.lineage.correlationId,
           },
         });
+        state.exited = exited;
       } catch (err) {
         recordOutput?.(runId, note(`step could not start: ${reason(err)}`));
         this.#finish(state, 1);
@@ -415,7 +437,8 @@ export class StepHost implements StepExecutor {
     try {
       const reportedBeforeExit = await Promise.race([reported, exited.then(() => undefined)]);
       if (reportedBeforeExit !== undefined && reportedBeforeExit.status !== "timeout") {
-        this.#endCompleted(state, exited);
+        const kept = state.keepAlive === true && reportedBeforeExit.status === "succeeded";
+        this.#endCompleted(state, exited, kept);
         return reportedBeforeExit;
       }
       const exitCode = await exited;
@@ -482,9 +505,9 @@ export class StepHost implements StepExecutor {
     }
   }
 
-  #endCompleted(state: Run, exited: Promise<number>): void {
+  #endCompleted(state: Run, exited: Promise<number>, kept: boolean): void {
     const grace = this.#options.completionGraceMs ?? DEFAULT_COMPLETION_GRACE_MS;
-    const timer = setTimeout(() => state.terminal.kill("SIGTERM"), grace);
+    const timer = kept ? undefined : setTimeout(() => state.terminal.kill("SIGTERM"), grace);
     const settle = exited
       .then((exitCode) => {
         clearTimeout(timer);

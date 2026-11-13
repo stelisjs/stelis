@@ -239,6 +239,8 @@ class ScriptedExecutor implements StepExecutor {
     this.deps = deps;
   }
 
+  async kill(): Promise<void> {}
+
   async run(step: StepRun, options: StepRunOptions = {}) {
     const runId = `step-${++this.#counter}`;
     this.steps.push(step);

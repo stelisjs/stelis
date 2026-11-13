@@ -53,7 +53,10 @@ beforeEach(async () => {
   reactions = new ReactionRouter({
     log,
     handlers: [watched],
-    executor: { run: () => Promise.reject(new Error("no steps here")) },
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
   });
   await reactions.start();
   stepSchemas = new Map();

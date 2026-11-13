@@ -75,7 +75,7 @@ export const checkTrunk = defineHandler({
 });
 ```
 
-A handler that runs for twenty minutes is still one handler. `execute` starts a step, a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type), and resolves when the process exits, when it reports, or when the entry named in `endOn` is appended. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
+A handler that runs for twenty minutes is still one handler. `execute` starts a step, a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type), and resolves when the process exits, when it reports, or when the entry named in `endOn` is appended. A step that ends before its process exits has the process stopped after a grace period, except one that set `keepAlive` and succeeded: its process runs on, an interactive terminal, until a handler calls `kill(runId)`. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
 
 `sendCommand(command)` resolves when the other command's handler returns or throws, with no time limit. `sendCommand(command, { await: false })` resolves with the appended command instead:
 

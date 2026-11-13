@@ -81,6 +81,7 @@ function setup() {
     }) as HandlerContext["sendCommand"],
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
+    kill: vi.fn(),
     signal: controller.signal,
     processManagerId: "test",
   };
@@ -371,7 +372,7 @@ describe("Discord plugin", () => {
       log,
       processManagers: loaded.config.processManagers,
       handlers: loaded.config.handlers,
-      executor: { run: vi.fn() },
+      executor: { run: vi.fn(), kill: vi.fn() },
     });
     await router.start();
     try {

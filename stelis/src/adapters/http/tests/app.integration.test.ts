@@ -103,7 +103,10 @@ beforeEach(async () => {
     log,
     processManagers: { watched },
     handlers: [summarizer, counting, staller],
-    executor: { run: () => Promise.reject(new Error("no steps here")) },
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
   });
   await reactions.start();
   runBoard = new RunBoard({ log });

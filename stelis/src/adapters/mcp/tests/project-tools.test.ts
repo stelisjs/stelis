@@ -110,6 +110,7 @@ test("discovers and invokes project commands without a bot or routing arguments"
       run: async () => {
         throw new Error("No steps in this test");
       },
+      kill: async () => {},
     },
   });
   await router.start();

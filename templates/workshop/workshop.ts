@@ -5,7 +5,7 @@ import { sh, type HandlerContext } from "stelisjs";
 import { EndTurn, ResumeSession, StartSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
-import { openClaude, sessionName } from "./projections/issuesSelectors.ts";
+import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
 import { StepResult, type ClaudeOptions } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
@@ -164,6 +164,10 @@ export async function runAgent(
   { flags, tags, prompt, resume }: AgentRun,
 ): Promise<AgentEnd> {
   const args = prompt === undefined ? [] : [prompt];
+  const previous = resume && issue.steps.find((step) => step.sessionId === resume)?.runId;
+  if (previous) {
+    await ctx.kill(previous);
+  }
   const run = await ctx.execute({
     cwd: worktreeOf(issue),
     tags: ({ runId }) => ({ ...tags, sessionId: resume ?? runId, prompt }),
@@ -176,6 +180,7 @@ export async function runAgent(
         ...args,
       ),
     endOn: EndTurn,
+    keepAlive: true,
   });
   if (run.status === "succeeded") {
     return ended(ctx, issue, run.entry?.payload.last_assistant_message);
@@ -184,6 +189,14 @@ export async function runAgent(
     return { outcome: "stopped" };
   }
   return run.exitCode === 0 ? ended(ctx, issue) : { outcome: "failed" };
+}
+
+export async function closeSessions(ctx: HandlerContext, issue: Issue): Promise<void> {
+  for (const { runId } of sessionsOf(issue)) {
+    if (runId) {
+      await ctx.kill(runId);
+    }
+  }
 }
 
 export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep | undefined {

@@ -77,7 +77,10 @@ beforeEach(async () => {
   router = new ReactionRouter({
     log,
     handlers: [sendChatMessageHandler(() => service, warn), sendBotReplyHandler(() => service)],
-    executor: { run: () => Promise.reject(new Error("no steps here")) },
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
     warn,
   });
   await router.start();

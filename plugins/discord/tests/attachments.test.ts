@@ -60,6 +60,7 @@ beforeEach(async () => {
     sendCommand: vi.fn(),
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
+    kill: vi.fn(),
     getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {
@@ -270,7 +271,7 @@ test("concurrent imports store one batch and replayed duplicates do no I/O", asy
       log,
       attachments,
       handlers: plugin.handlers,
-      executor: { run: vi.fn() },
+      executor: { run: vi.fn(), kill: vi.fn() },
     });
   let running = router();
   await running.start();

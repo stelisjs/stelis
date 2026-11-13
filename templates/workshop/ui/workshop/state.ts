@@ -1,4 +1,4 @@
-import { eventUnion, type Envelope } from "stelisjs/events";
+import { eventUnion, StepExited, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
@@ -32,6 +32,7 @@ export const StoreEvent = eventUnion(
   CommandFailed,
   NoticeDismissed,
   SidebarOptionsChanged,
+  StepExited,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -99,7 +100,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       const command = typeof tags["command"] === "string" ? tags["command"] : undefined;
       return { ...next, runs: { ...next.runs, [runId]: { running: true, command } } };
     }
-    case "stelis.RunSucceeded":
+    case "stelis.StepExited":
     case "stelis.RunFailed": {
       const { runId } = event.payload;
       const run = next.runs[runId];

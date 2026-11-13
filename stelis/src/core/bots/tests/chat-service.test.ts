@@ -207,7 +207,10 @@ describe("ChatService", () => {
     await board.start();
     runBoard = new RunBoard({ log });
     await runBoard.start();
-    const executor: StepExecutor = { run: () => Promise.reject(new Error("no steps here")) };
+    const executor: StepExecutor = {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: () => Promise.resolve(),
+    };
     chatMessageHandler = sendBotReplyHandler(() => service);
     router = new ReactionRouter({
       log,
@@ -341,7 +344,10 @@ describe("ChatService", () => {
     const drawing = new ReactionRouter({
       log,
       handlers: [drawer],
-      executor: { run: () => Promise.reject(new Error("no steps here")) },
+      executor: {
+        run: () => Promise.reject(new Error("no steps here")),
+        kill: async () => {},
+      },
       attachments: store,
       warn,
     });

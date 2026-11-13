@@ -69,7 +69,10 @@ beforeEach(async () => {
   reactions = new ReactionRouter({
     log,
     handlers: [addItem],
-    executor: { run: () => Promise.reject(new Error("no steps here")) },
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
   });
   await reactions.start();
   server = createStelisServer({

@@ -35,13 +35,19 @@ import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
 import {
   StepCancelled,
+  type Lineage,
   type StepExecution,
   type StepExecutor,
   type StepRun,
   type StepRunOptions,
 } from "../core/runs/reaction.js";
 import { ReactionRouter } from "../core/runs/reaction-router.js";
-import { RunStarted, stelisCommands, stelisEvents } from "../core/system/stelis-events.js";
+import {
+  RunStarted,
+  StepExited,
+  stelisCommands,
+  stelisEvents,
+} from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
@@ -82,7 +88,9 @@ export interface TestAppOptions {
    * its entry arrives, and ends on the entry while the script is pending. A
    * throw stands for a cancelled step: the run fails with the error's message
    * as its `reason` and `execute` throws. A handler that completes the run
-   * through `ctx.runs` first settles it instead.
+   * through `ctx.runs` first settles it instead. `ctx.kill` appends the
+   * step's `stelis.StepExited` with code 143 while its process would still
+   * run: before its outcome, or after a `keepAlive` step succeeded.
    */
   steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
@@ -439,6 +447,7 @@ class ScriptedSteps implements StepExecutor {
   readonly schemas: Map<string, z.ZodObject>;
   readonly options: TestAppOptions;
   readonly endingOnEntry = new Set<string>();
+  readonly #alive = new Map<string, Lineage>();
   #counter = 0;
 
   constructor(
@@ -463,6 +472,7 @@ class ScriptedSteps implements StepExecutor {
     if (step.endOn !== undefined) {
       this.endingOnEntry.add(step.commandId);
     }
+    let kept = false;
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
@@ -481,6 +491,7 @@ class ScriptedSteps implements StepExecutor {
         }),
         { ...step.lineage, runId },
       );
+      this.#alive.set(runId, step.lineage);
       options.onStarted?.(runId);
       while (this.board.get(runId) === undefined) {
         await tick();
@@ -508,11 +519,27 @@ class ScriptedSteps implements StepExecutor {
       if (outcome === undefined || outcome.status === "timeout") {
         throw new Error(`Step ${runId} timed out.`);
       }
+      if (step.keepAlive === true && outcome.status === "succeeded") {
+        kept = true;
+      }
       return { runId, outcome, output: scripted.output };
     } finally {
+      if (!kept) {
+        this.#alive.delete(runId);
+      }
       this.schemas.delete(runId);
       this.endingOnEntry.delete(step.commandId);
     }
+  }
+
+  async kill(runId: string): Promise<void> {
+    const lineage = this.#alive.get(runId);
+    if (lineage === undefined) {
+      return;
+    }
+    this.#alive.delete(runId);
+    await this.log.append(StepExited.create({ runId, exitCode: 143 }), { ...lineage, runId });
+    await this.#fail(runId, "The step exited with code 143 without reporting an outcome.");
   }
 
   async #complete(step: TestStep, spec: StepRun, scripted: Scripted): Promise<void> {

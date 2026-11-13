@@ -55,6 +55,7 @@ test.each([undefined, "Here is the answer"])(
         run: async () => {
           throw new Error("No steps expected");
         },
+        kill: async () => {},
       },
     });
     const service: ChatService = new ChatService({

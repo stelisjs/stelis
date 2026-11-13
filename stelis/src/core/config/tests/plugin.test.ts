@@ -54,6 +54,7 @@ describe("plugins", () => {
         getState: testGetState([]),
         log: () => {},
         runs: { succeed: async () => {}, fail: async () => {} },
+        kill: async () => {},
         signal: new AbortController().signal,
       },
     );

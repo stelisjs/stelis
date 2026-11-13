@@ -71,7 +71,7 @@ function startRouter(log: EventLog, handlers: HandlerDef[]) {
   router = new ReactionRouter({
     log,
     handlers,
-    executor: { run: vi.fn() },
+    executor: { run: vi.fn(), kill: vi.fn() },
   });
   return router.start();
 }

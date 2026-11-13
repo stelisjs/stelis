@@ -4,7 +4,7 @@ import { IssueMerged, MergeFailed, MergeStarted, StageEnded } from "../../events
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
 import { checkedOutBranch, isAncestor, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import { checkIfIssueIsReady, checkIfWorktreeIsReady } from "../../workshop.ts";
+import { checkIfIssueIsReady, checkIfWorktreeIsReady, closeSessions } from "../../workshop.ts";
 
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch } = issue;
@@ -19,7 +19,8 @@ async function mergeable(issue: Issue): Promise<Issue> {
 
 export default defineHandler({
   trigger: MergeIssue,
-  handler: async ({ payload }, { getState, emit, execute }) => {
+  handler: async ({ payload }, ctx) => {
+    const { getState, emit, execute } = ctx;
     const { findIssue } = await getState(issues);
     const found = findIssue(payload.issueNum);
     checkIfIssueIsReady(found);
@@ -53,6 +54,7 @@ export default defineHandler({
     const head = await revParse(target, branch);
     const sha = await revParse(target, mainBranch);
     await emit(IssueMerged.create({ issueNum, head, sha }));
+    await closeSessions(ctx, issue);
     await ended("done");
   },
 });

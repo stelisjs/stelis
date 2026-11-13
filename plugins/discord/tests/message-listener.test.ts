@@ -125,7 +125,7 @@ async function system(
     log,
     processManagers: plugin.processManagers,
     handlers: plugin.handlers,
-    executor: { run: vi.fn() },
+    executor: { run: vi.fn(), kill: vi.fn() },
     warn,
   });
   cleanups.push(() => router.stop());
@@ -141,6 +141,7 @@ async function system(
       return options?.await === false ? command! : router.awaitCommand(command!, context.signal);
     }) as HandlerContext["sendCommand"],
     runs: { succeed: vi.fn(), fail: vi.fn() },
+    kill: vi.fn(),
     signal: new AbortController().signal,
     execute: vi.fn(),
   };

@@ -172,6 +172,8 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
   result?: Shape;
   reopen?: StepCommand;
   endOn?: StepEnd | EntryDef;
+  /** The process outlives a step that succeeds before it exits, until `kill` ends it. */
+  keepAlive?: boolean;
 }
 
 /**
@@ -287,6 +289,8 @@ export interface HandlerContext {
   runs: RunCompletion;
   sendCommand: SendCommand;
   signal: AbortSignal;
+  /** Ends a step's process and resolves once it exited; a step with no process left is a no-op. */
+  kill(runId: string): Promise<void>;
 }
 
 export interface HandlerSpec<Trigger extends CommandDef> {
@@ -386,6 +390,7 @@ export interface StepRun {
   result?: z.ZodObject;
   reopen?: StepCommand;
   endOn?: StepEnd;
+  keepAlive?: boolean;
   lineage: Lineage;
 }
 
@@ -404,4 +409,5 @@ export interface StepExecution {
 /** Rejects with {@link StepCancelled} when stelis cancelled the step. */
 export interface StepExecutor {
   run(step: StepRun, options?: StepRunOptions): Promise<StepExecution>;
+  kill(runId: string): Promise<void>;
 }

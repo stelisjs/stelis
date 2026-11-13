@@ -30,6 +30,7 @@ const executor = {
     runId: "step",
     outcome: { status: "succeeded" as const, data: { exitCode: 0 } },
   })),
+  kill: vi.fn(),
 };
 
 beforeEach(() => {

@@ -941,6 +941,7 @@ export class ReactionRouter {
             result: spec.result === undefined ? undefined : z.object(spec.result),
             reopen: spec.reopen,
             endOn,
+            keepAlive: spec.keepAlive,
             lineage,
           },
           { signal, onStarted: (runId) => instance.runIds.push(runId) },
@@ -972,6 +973,7 @@ export class ReactionRouter {
       runs: this.#runs,
       sendCommand: this.#sender(lineage, live),
       signal,
+      kill: (runId) => this.#executor.kill(runId),
     };
   }
 
