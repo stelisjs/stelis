@@ -206,3 +206,15 @@
   font-size: 1em;
   line-height: 1.5;
 }
+
+:is(.issue-editor, .markdown-view) .milkdown .milkdown-code-block .cm-editor {
+  font-size: 0.8125em;
+}
+
+:is(.issue-editor, .markdown-view) .milkdown .milkdown-code-block .cm-gutters {
+  display: none;
+}
+
+:is(.issue-editor, .markdown-view) .milkdown .milkdown-code-block .cm-activeLine {
+  background: transparent;
+}
