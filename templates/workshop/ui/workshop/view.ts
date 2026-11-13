@@ -3,6 +3,18 @@ import { atStep, awaitedApproval, labelOf, progress } from "../../projections/is
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
+export type Shade = Tone | "skipped" | "waiting";
+
+export const DOT: Record<Shade, string> = {
+  skipped: "bg-border",
+  planned: "border border-border bg-card",
+  waiting: "bg-progress",
+  active: "bg-progress animate-blink motion-reduce:animate-none",
+  done: "bg-done",
+  merged: "bg-border",
+  failed: "bg-destructive",
+};
+
 export function tone(issue: Issue): Tone {
   if (issue.status === "new") {
     return "planned";

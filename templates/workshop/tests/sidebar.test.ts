@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Issue } from "../projections/issuesProjection.ts";
-import { grouped, layout, listed, LIST } from "../ui/workshop/graph.ts";
+import { grouped, layout, listed, ROW } from "../ui/workshop/sidebar.ts";
 
 const issue = (issueNum: number, extra: Partial<Issue> = {}): Issue => ({
   issueNum,
@@ -40,9 +40,9 @@ describe("the sidebar", () => {
   it("gives a merged issue less height than an open one", () => {
     const rows = [issue(2, { status: "open" }), merged(1)];
 
-    expect(layout(LIST, rows)).toEqual({
-      centers: [LIST.card / 2, LIST.card + LIST.line / 2],
-      height: LIST.card + LIST.line,
+    expect(layout(rows)).toEqual({
+      centers: [ROW.card / 2, ROW.card + ROW.line / 2],
+      height: ROW.card + ROW.line,
     });
   });
 });

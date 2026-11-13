@@ -1,13 +1,5 @@
 import type { Issue } from "../../projections/issuesProjection.ts";
 
-export interface Metrics {
-  card: number;
-  line: number;
-  width: number;
-}
-
-export const LIST: Metrics = { card: 56, line: 36, width: 20 };
-
 export function listed(issues: Readonly<Record<number, Issue>>): Issue[] {
   return Object.values(issues).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -39,16 +31,15 @@ export function grouped(
 
 export const open = (issue: Issue) => issue.status !== "merged";
 
-export const rowHeight = (m: Metrics, issue: Issue) => (open(issue) ? m.card : m.line);
+export const ROW = { card: 56, line: 36 };
 
-export function layout(
-  m: Metrics,
-  issues: readonly Issue[],
-): { centers: number[]; height: number } {
+export const rowHeight = (issue: Issue) => (open(issue) ? ROW.card : ROW.line);
+
+export function layout(issues: readonly Issue[]): { centers: number[]; height: number } {
   let height = 0;
   const centers = issues.map((issue) => {
-    const center = height + rowHeight(m, issue) / 2;
-    height += rowHeight(m, issue);
+    const center = height + rowHeight(issue) / 2;
+    height += rowHeight(issue);
     return center;
   });
   return { centers, height };

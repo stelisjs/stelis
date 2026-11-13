@@ -1,17 +1,39 @@
 import { cn } from "cn";
 import { LoaderIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { Graph, useGraph } from "./Graph.tsx";
-import { GROUPS, LIST, open as isOpen, rowHeight } from "./graph.ts";
+import { useShallow } from "stelisjs/react";
+import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
+import {
+  GROUPS,
+  grouped,
+  layout,
+  listed,
+  open as isOpen,
+  rowHeight,
+  type Group,
+} from "./sidebar.ts";
 import type { Issue } from "../../projections/issuesProjection.ts";
 import { runsOf } from "../../projections/issuesSelectors.ts";
 import { useCommands, useStore } from "./store.ts";
-import { statusLabel } from "./view.ts";
+import { DOT, statusLabel, tone, type Shade } from "./view.ts";
 
-export function Timeline({ selected }: { selected?: number }) {
-  const { sections, open } = useGraph();
+function useSections() {
+  const { issues, sidebar } = useStore(
+    useShallow((state) => ({ issues: state.issues, sidebar: state.sidebar })),
+  );
+  const sections: { group?: Group; issues: Issue[] }[] = sidebar.grouped
+    ? grouped(issues).filter((section) => section.issues.length > 0)
+    : [{ issues: listed(issues) }];
+  return sections;
+}
+
+export function Sidebar({ selected }: { selected?: number }) {
+  const sections = useSections();
+  const { SelectIssue } = useCommands();
   const [hovered, setHovered] = useState<number>();
+  const open = (issue: Issue) => SelectIssue({ issueNum: issue.issueNum });
   return (
     <section aria-label="Issues">
       {sections.map(({ group, issues }, index) => (
@@ -27,14 +49,7 @@ export function Timeline({ selected }: { selected?: number }) {
             </h2>
           )}
           <div className="relative">
-            <Graph
-              className="absolute top-0 z-10"
-              left={CENTER - LIST.width / 2}
-              issues={issues}
-              metrics={LIST}
-              onSelect={open}
-              onHover={setHovered}
-            />
+            <Dots issues={issues} onSelect={open} onHover={setHovered} />
             <Rows
               issues={issues}
               selected={selected}
@@ -49,11 +64,61 @@ export function Timeline({ selected }: { selected?: number }) {
   );
 }
 
-const DOT = 6;
+const DOT_SIZE = 6;
+const DOTS_WIDTH = 20;
 const EDGE = 8;
 const INSET = 16;
 const CENTER = EDGE + INSET;
-const TEXT = INSET + DOT / 2 + 10;
+const TEXT = INSET + DOT_SIZE / 2 + 10;
+
+function shadeOf(issue: Issue): Shade {
+  const shade = tone(issue);
+  return shade === "planned" && issue.status !== "new" ? "waiting" : shade;
+}
+
+function Dots({
+  issues,
+  onSelect,
+  onHover,
+}: {
+  issues: readonly Issue[];
+  onSelect: (issue: Issue) => void;
+  onHover: (issueNum?: number) => void;
+}) {
+  const { centers, height } = layout(issues);
+  return (
+    <div
+      className="pointer-events-none absolute top-0 z-10 shrink-0"
+      style={{ left: CENTER - DOTS_WIDTH / 2, width: DOTS_WIDTH, height }}
+    >
+      {issues.map((issue, at) => {
+        const label = issue.title || "New issue";
+        return (
+          <Tooltip key={issue.issueNum}>
+            <TooltipTrigger
+              aria-label={label}
+              className={cn(
+                "pointer-events-auto absolute size-1.5 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                DOT[shadeOf(issue)],
+              )}
+              style={{ left: DOTS_WIDTH / 2, top: centers[at] ?? 0 }}
+              onClick={() => onSelect(issue)}
+              onPointerEnter={() => onHover(issue.issueNum)}
+              onPointerLeave={() => onHover(undefined)}
+            />
+            <TooltipContent side="right" className="flex-wrap">
+              <span>{label}</span>
+              <Badge variant="outline" className="border-background/30 text-background">
+                {statusLabel(issue)}
+              </Badge>
+              {issue.branch && <code className="font-mono">{issue.branch}</code>}
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
 
 function Rows({
   issues,
@@ -76,7 +141,7 @@ function Rows({
           <li
             key={issue.issueNum}
             className="group relative flex cursor-pointer items-center pr-2"
-            style={{ height: rowHeight(LIST, issue), paddingLeft: EDGE }}
+            style={{ height: rowHeight(issue), paddingLeft: EDGE }}
             aria-current={current ? "true" : undefined}
             onClick={() => onSelect(issue)}
             onPointerEnter={() => onHover(issue.issueNum)}

@@ -12,8 +12,8 @@ import { toast } from "./components/ui/toast.tsx";
 import { IssueView } from "./IssueView.tsx";
 import { pathOf, routeOf } from "./route.ts";
 import type { Notice } from "./state.ts";
+import { Sidebar } from "./Sidebar.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { Timeline } from "./Timeline.tsx";
 import "./workshop.css";
 
 function useLocationSync() {
@@ -155,7 +155,7 @@ export function App() {
             </div>
           </div>
           <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-            <Timeline selected={selected} />
+            <Sidebar selected={selected} />
           </div>
         </aside>
         <div
