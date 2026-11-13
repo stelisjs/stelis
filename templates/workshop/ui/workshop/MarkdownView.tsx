@@ -1,6 +1,6 @@
 import { Crepe } from "@milkdown/crepe";
 import "@milkdown/crepe/theme/common/style.css";
-import "@milkdown/crepe/theme/frame.css";
+import "@milkdown/crepe/theme/nord.css";
 import { Milkdown, MilkdownProvider, useEditor } from "@milkdown/react";
 
 function Surface({ markdown }: { markdown: string }) {
