@@ -169,13 +169,16 @@
   flex-direction: column;
 }
 
-.issue-editor .milkdown .ProseMirror {
-  flex: 1 0 auto;
+.markdown-view .milkdown {
+  --crepe-base-font-size: 0.875rem;
+}
+
+:is(.issue-editor, .markdown-view) .milkdown .ProseMirror {
   padding: 0.75rem 1rem 1.5rem 2.5rem;
 }
 
-.markdown-view .milkdown .ProseMirror {
-  padding: 0.625rem 0.75rem;
+.issue-editor .milkdown .ProseMirror {
+  flex: 1 0 auto;
 }
 
 .markdown-view .milkdown .ProseMirror > :first-child {
