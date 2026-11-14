@@ -159,4 +159,4 @@ export async function snapshot(cwd: string): Promise<string> {
 }
 
 export const changesBetween = async (cwd: string, from: string, to: string) =>
-  (await git(cwd, ["diff", "--stat", from, to])).trimEnd();
+  (await git(cwd, ["diff", "--stat", "--no-color", from, to])).trimEnd();
