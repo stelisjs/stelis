@@ -1,5 +1,7 @@
 import type { StelisConfig } from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
+import { stelisBot } from "./bots/stelis.ts";
+import { titleUpdater } from "./bots/titleUpdater.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
@@ -56,8 +58,9 @@ export default {
     upsertPlan,
   ],
   processManagers: { startFirstStage, startNextStage },
+  bots: [stelisBot, titleUpdater],
   dynamicBotTemplates: [claudeTemplate],
-  mcp: { tools: [...TOOLS, ...SESSION_TOOLS] },
+  mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },
   ui: [
     {
       port: workshop.uiPort,

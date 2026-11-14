@@ -165,12 +165,13 @@ function toolResult(output: string | undefined, error: string | undefined): Part
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
-function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelope) {
+function foldChatEvent({ chats, ids, latest, running }: ChatProjection, event: Envelope) {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
     if (!chats.has(chatId)) {
       chats.set(chatId, []);
     }
+    ids.add(bot);
     latest.set(bot, chatId);
   }
   const message = chatMessage(event);
@@ -212,7 +213,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const client = useStelisClient();
   const [projected, setProjected] = useState<ChatBot[]>([]);
   const [localIds, setLocalIds] = useState<string[]>([]);
-  const [available, setAvailable] = useState<string[]>([]);
+  const [available, setAvailable] = useState<Record<string, string>>({});
   const [instances, setInstances] = useState<Record<string, DynamicBotInstance>>({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
   const [registry, setRegistry] = useState<ChatRegistry>({ events: [], commands: [] });
@@ -232,7 +233,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     if (request.client !== client || request.enabled !== enabled) {
       setProjected([]);
       setLocalIds([]);
-      setAvailable([]);
+      setAvailable({});
       setInstances({});
       setTemplates([]);
       setRegistry({ events: [], commands: [] });
@@ -324,7 +325,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           triggerTemplates: declared.triggerTemplates,
         });
         setTriggers((previous) => newer(previous, loaded));
-        setAvailable(instances.bots.map((bot) => bot.id));
+        setAvailable(Object.fromEntries(instances.bots.map((bot) => [bot.id, bot.name ?? bot.id])));
         setInstances((previous) => {
           const next = { ...previous };
           for (const bot of instances.bots) {
@@ -363,7 +364,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   );
   const bots = new Map(
     projected
-      .filter((bot) => available.includes(bot.bot) || localIds.includes(bot.bot))
+      .filter((bot) => Object.hasOwn(available, bot.bot) || localIds.includes(bot.bot))
       .map((bot) => [bot.bot, bot]),
   );
   for (const id of localIds) {
@@ -371,8 +372,8 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       bots.set(id, { bot: id, entries: [], catchingUp });
     }
   }
-  for (const id of available) {
-    if (instances[id] && !bots.has(id)) {
+  for (const id of Object.keys(available)) {
+    if (!bots.has(id)) {
       bots.set(id, { bot: id, entries: [], catchingUp });
     }
   }
@@ -380,7 +381,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     bots: enabled
       ? [...bots.values()].map((bot) => ({
           ...bot,
-          title: instances[bot.bot]?.name ?? bot.bot,
+          title: instances[bot.bot]?.name ?? available[bot.bot] ?? bot.bot,
           avatar: botAvatarUrl(instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot)),
         }))
       : [],

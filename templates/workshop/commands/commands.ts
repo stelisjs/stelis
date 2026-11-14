@@ -152,7 +152,7 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read the issue this session works on: its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
+      "Read an issue: its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
     ),
   { result: IssueBrief },
 );
