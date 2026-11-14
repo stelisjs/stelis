@@ -281,12 +281,12 @@ function Prompt({ issue }: { issue: Issue }) {
   };
   return (
     <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
-      <div className="issue-editor flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border bg-card">
+      <div className="issue-editor flex min-h-0 flex-1 flex-col overflow-y-auto">
         {source ? (
           <textarea
             ref={sourceRef}
             aria-label="Markdown"
-            className="block h-full min-h-full w-full resize-none bg-transparent p-3 font-mono text-sm outline-none"
+            className="block h-full min-h-full w-full resize-none bg-transparent font-mono text-sm outline-none"
             value={markdown}
             spellCheck={false}
             onChange={(event) => change(event.target.value)}
@@ -403,7 +403,7 @@ function IssuePage({ issue }: { issue: Issue }) {
       {issue.status === "new" ? (
         <Prompt key={issue.issueNum} issue={issue} />
       ) : (
-        <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
+        <pre className="m-0 font-sans text-sm whitespace-pre-wrap">
           {issueMarkdown(issue).trimEnd()}
         </pre>
       )}
@@ -777,11 +777,8 @@ function AgentsUsed({ issue, turns }: { issue: Issue; turns: Turn[] }) {
 
 function Message({ label, children }: { label: string; children: string }) {
   return (
-    <section className="flex shrink-0 flex-col gap-1.5" aria-label={label}>
-      <h3 className="m-0 text-xs font-medium text-muted-foreground">{label}</h3>
-      <div className="markdown-view rounded-lg border bg-card">
-        <MarkdownView markdown={children} />
-      </div>
+    <section className="markdown-view shrink-0" aria-label={label}>
+      <MarkdownView markdown={children} />
     </section>
   );
 }
@@ -833,7 +830,11 @@ function LastMessage({
   working: boolean;
 }) {
   if (reviewed?.message) {
-    return <Message label={label}>{reviewed.message}</Message>;
+    return (
+      <section aria-label={label} className="markdown-view min-h-0 flex-1 overflow-y-auto">
+        <MarkdownView markdown={reviewed.message} />
+      </section>
+    );
   }
   if (reviewed?.status === "done" || reviewed?.status === "skipped") {
     return null;
@@ -1461,7 +1462,7 @@ function Nav({
       : undefined;
   const reached = spots.findIndex((candidate) => sameSpot(spot, candidate));
   return (
-    <div className="no-scrollbar flex w-48 shrink-0 flex-col gap-3 overflow-y-auto font-system text-[13px]">
+    <div className="no-scrollbar flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r p-3 font-system text-[13px]">
       <nav className="relative flex flex-col" aria-label="Steps">
         <span
           aria-hidden
@@ -1533,32 +1534,37 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const picked: Picked =
     page && staged ? { page, stage } : session ? { session } : defaultPick(issue);
   return (
-    <article
-      className="relative flex h-full gap-5 px-5 py-4"
-      aria-label={issue.title || "New issue"}
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="absolute top-2 right-2"
-        aria-label="Close"
-        onClick={CloseIssueView}
-      >
-        <XIcon />
-      </Button>
-      <Nav
-        key={issue.issueNum}
-        issue={issue}
-        picked={picked}
-        onPick={(next) => SelectIssue({ issueNum, ...next })}
-      />
-      {picked.page === "issue" && <IssuePage issue={issue} />}
-      {picked.page === "stage" && picked.stage !== undefined && (
-        <StagePage key={picked.stage} issue={issue} stage={picked.stage} />
-      )}
-      {picked.session && (
-        <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
-      )}
+    <article className="flex h-full flex-col" aria-label={issue.title || "New issue"}>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-5">
+        <h1 className="m-0 min-w-0 truncate text-base font-medium">{issue.title || "New issue"}</h1>
+        <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="ml-auto"
+          aria-label="Close"
+          onClick={CloseIssueView}
+        >
+          <XIcon />
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <Nav
+          key={issue.issueNum}
+          issue={issue}
+          picked={picked}
+          onPick={(next) => SelectIssue({ issueNum, ...next })}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
+          {picked.page === "issue" && <IssuePage issue={issue} />}
+          {picked.page === "stage" && picked.stage !== undefined && (
+            <StagePage key={picked.stage} issue={issue} stage={picked.stage} />
+          )}
+          {picked.session && (
+            <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
+          )}
+        </div>
+      </div>
     </article>
   );
 }

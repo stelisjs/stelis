@@ -181,6 +181,11 @@
   flex: 1 0 auto;
 }
 
+.markdown-view .milkdown .ProseMirror {
+  padding-inline: 0;
+  padding-top: 0;
+}
+
 .markdown-view .milkdown .ProseMirror > :first-child {
   margin-top: 0;
 }
