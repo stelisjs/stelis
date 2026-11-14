@@ -10,6 +10,13 @@ pnpm stelis start
 
 Open http://localhost:4236. A clone of the workshop manages one project, and `project.config.ts` is where its settings live: edit it before the first start. The workshop listens on port 4234, serves its UI on 4236 and keeps its events in the `workshop` database; `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DB` override those.
 
+## Bots
+
+The chat bar at the bottom of the UI talks to two bots, and their model and effort can be changed in the chat's settings:
+
+- **Stelis** creates, writes, reads and deletes issues for you. It runs Claude Fable.
+- **Title updater** reads the issues you name by number and gives each a short title, which also names the issue's branch. It runs Claude Haiku at medium effort.
+
 ## Workflows
 
 `workflows` in `project.config.ts` lists the workflows the issue form offers, and the first one is the form's default. A workflow has a `name` and a list of `stages`:
