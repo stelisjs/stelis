@@ -248,10 +248,6 @@ export const workshop: Workshop = {
               }),
           },
         },
-        commit: {
-          command: ({ issueNum }) =>
-            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
-        },
         approveChanges: {
           command: ({ issueNum }) =>
             RequestApproval.create({
@@ -259,6 +255,10 @@ export const workshop: Workshop = {
               type: "review",
               preview: sh`node ${join(root, "scripts/preview.ts")}`,
             }),
+        },
+        commit: {
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
         },
         merge: {
           command: ({ issueNum, branch = "" }) =>
