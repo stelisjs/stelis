@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sh, type HandlerContext, type StepEnd } from "stelisjs";
-import { EndTurn, ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
+import { EndTurn, GetIssue, ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
 import { IssueRebased, StageEnded, TurnEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
@@ -24,6 +24,8 @@ export interface Workshop {
   workflows: WorkflowConfig[];
 }
 
+export const SESSION_TOOLS = [GetIssue, UpsertPlan];
+
 export const claude = (url: string, runId: string, ...args: string[]) =>
   sh`claude --mcp-config ${JSON.stringify({
     mcpServers: {
@@ -35,7 +37,7 @@ export const claude = (url: string, runId: string, ...args: string[]) =>
         { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/commands/${EndTurn.name}` }] },
       ],
     },
-    permissions: { allow: [`mcp__workshop__${UpsertPlan.name}`] },
+    permissions: { allow: SESSION_TOOLS.map((tool) => `mcp__workshop__${tool.name}`) },
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   })} ${args}`;
 
@@ -77,12 +79,15 @@ export function sessionPrompt(
   if (prompt !== undefined || !failure) {
     return prompt;
   }
-  return readPrompt("failurePrompt", failed(issueNum, failure.step, failure.output));
+  return readPrompt("failurePrompt", {
+    issueNum: String(issueNum),
+    ...failed(issueNum, failure.step, failure.output),
+  });
 }
 
 export function failurePrompt(issue: Issue, name: string, step: string, output: string): string {
   return readPrompt(name, {
-    issue: issueText(issue),
+    issueNum: String(issue.issueNum),
     mainBranch: workshop.mainBranch,
     ...failed(issue.issueNum, step, output),
   });

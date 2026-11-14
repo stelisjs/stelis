@@ -9,7 +9,6 @@ import {
   checkIfWorktreeIsReady,
   endStage,
   failurePrompt,
-  issueText,
   runAgent,
 } from "../../workshop.ts";
 import { readPrompt } from "../../prompts.ts";
@@ -30,11 +29,7 @@ export default defineHandler({
     const resumed = sessionToResume(issue, payload.session);
     const prompt = failure
       ? failurePrompt(issue, promptTemplate, failure.stage, failure.output)
-      : readPrompt(promptTemplate, {
-          issue: issueText(issue),
-          issueNum: String(issueNum),
-          ...(issue.plan === undefined ? {} : { plan: issue.plan }),
-        });
+      : readPrompt(promptTemplate, { issueNum: String(issueNum) });
 
     const { outcome, message } = await runAgent(ctx, issue, {
       flags: agentFlags(resumed ? (resumed.claude ?? {}) : { ...issue.claude, ...payload.claude }),

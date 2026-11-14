@@ -115,3 +115,21 @@ export const SidebarOptions = z.object({
   grouped: z.boolean(),
 });
 export type SidebarOptions = z.infer<typeof SidebarOptions>;
+
+export const IssueUpdate = z.object({
+  time: z.string(),
+  status: z.enum([
+    "issue created",
+    "issue updated",
+    "issue started",
+    "plan created",
+    "plan updated",
+  ]),
+});
+export type IssueUpdate = z.infer<typeof IssueUpdate>;
+
+export const IssueBrief = z.object({
+  issue: z.string(),
+  plan: z.string().optional(),
+  updates: z.array(IssueUpdate),
+});

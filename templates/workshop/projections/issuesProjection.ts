@@ -23,6 +23,7 @@ import {
 import {
   isAgentStage,
   IssueNum,
+  type IssueUpdate,
   StepId,
   StepResult,
   type ClaudeOptions,
@@ -157,6 +158,7 @@ export interface Issue {
   claude?: ClaudeOptions;
   workflow?: Workflow;
   plan?: string;
+  updates: IssueUpdate[];
   steps: IssueStep[];
   turns: Turn[];
   agent?: string;
@@ -197,6 +199,12 @@ function updateStep(
     ...issue,
     steps: issue.steps.map((step) => (step.stepId === ref.stepId ? change(step) : step)),
   }));
+}
+
+function noted(issue: Issue, status: IssueUpdate["status"], envelope: Envelope): Issue {
+  const earlier =
+    issue.updates.at(-1)?.status === status ? issue.updates.slice(0, -1) : issue.updates;
+  return { ...issue, updates: [...earlier, { time: envelope.timestamp.toISOString(), status }] };
 }
 
 function resetAfter(issue: Issue, index: number): Issue {
@@ -381,12 +389,14 @@ export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelop
 function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
   switch (event.type) {
     case "IssueCreated": {
+      const createdAt = envelope.timestamp.toISOString();
       const issue: Issue = {
         ...event.payload,
-        createdAt: envelope.timestamp.toISOString(),
+        createdAt,
         status: "new",
         title: "",
         prompt: "",
+        updates: [{ time: createdAt, status: "issue created" }],
         steps: [],
         turns: [],
       };
@@ -398,12 +408,16 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "IssueWritten": {
       const { issueNum, prompt, title } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, prompt, title }));
+      return update(state, issueNum, (issue) =>
+        noted({ ...issue, prompt, title }, "issue updated", envelope),
+      );
     }
     case "WorktreeCreated": {
       const { issueNum, ...started } = event.payload;
       const next = started.workflow.stages[0]?.name;
-      return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "open", next }));
+      return update(state, issueNum, (issue) =>
+        noted({ ...issue, ...started, status: "open", next }, "issue started", envelope),
+      );
     }
     case "RunProjectCommand": {
       const { issueNum, stage = "command" } = event.payload;
@@ -466,7 +480,13 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return ended(state, event.payload.commandId, { rejected: true });
     case "PlanUpserted": {
       const { issueNum, plan } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, plan }));
+      return update(state, issueNum, (issue) =>
+        noted(
+          { ...issue, plan },
+          issue.plan === undefined ? "plan created" : "plan updated",
+          envelope,
+        ),
+      );
     }
     case "IssueRebased": {
       const { issueNum, base } = event.payload;

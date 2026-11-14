@@ -22,6 +22,7 @@ import {
   CreateIssue,
   DeleteIssue,
   EndTurn,
+  GetIssue,
   MergeIssue,
   PreviewIssue,
   ReadDiff,
@@ -170,20 +171,16 @@ async function run(step: TestStep) {
   }
 }
 
-const planPrompt = (issue: string) => readPrompt("planPrompt", { issue, issueNum: "1" });
+const planPrompt = () => readPrompt("planPrompt", { issueNum: "1" });
 
-const implementPrompt = (issue: string, plan?: string) =>
-  plan === undefined
-    ? readPrompt("implementPrompt", { issue })
-    : readPrompt("implementPlanPrompt", { issue, plan });
+const implementPrompt = (planned = false) =>
+  readPrompt(planned ? "implementPlanPrompt" : "implementPrompt", { issueNum: "1" });
 
-const reviewPrompt = (issue: string, plan?: string) =>
-  plan === undefined
-    ? readPrompt("reviewPrompt", { issue })
-    : readPrompt("reviewPlanPrompt", { issue, plan });
+const reviewPrompt = (planned = false) =>
+  readPrompt(planned ? "reviewPlanPrompt" : "reviewPrompt", { issueNum: "1" });
 
-const commitPrompt = (issue: string, mainBranch: string) =>
-  readPrompt("commitPrompt", { issue, mainBranch });
+const commitPrompt = (mainBranch: string) =>
+  readPrompt("commitPrompt", { issueNum: "1", mainBranch });
 
 const failurePrompt = (step: string, output: string, log: string) =>
   readPrompt("failurePrompt", { step, output, log });
@@ -372,12 +369,7 @@ describe("an issue", () => {
     expect(statuses(1)).toEqual({ agent: "done", commit: "skipped" });
     const [step] = ran;
     expect(step?.command).toBe(
-      agent(
-        step?.runId,
-        "--session-id",
-        step?.runId ?? "",
-        implementPrompt("# Add a login page\n\nWith email."),
-      ),
+      agent(step?.runId, "--session-id", step?.runId ?? "", implementPrompt()),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
@@ -389,7 +381,7 @@ describe("an issue", () => {
       {
         session: session(1).stepId,
         runId: step?.runId,
-        prompt: implementPrompt("# Add a login page\n\nWith email."),
+        prompt: implementPrompt(),
       },
     ]);
     expect(turnsOf(issue(1), "commit")).toEqual([]);
@@ -421,14 +413,7 @@ describe("an issue", () => {
     const [first, second] = ran;
     const sessionId = first?.runId ?? "";
     expect(first?.command).toBe(
-      claude(
-        workshop.url,
-        sessionId,
-        ...flags,
-        "--session-id",
-        sessionId,
-        implementPrompt("Choose"),
-      ),
+      claude(workshop.url, sessionId, ...flags, "--session-id", sessionId, implementPrompt()),
     );
     expect(second?.command).toBe(
       claude(workshop.url, second?.runId ?? "", ...flags, "--resume", sessionId),
@@ -610,8 +595,8 @@ describe("a workflow", () => {
 
     const options = { model: "opus", effort: "high" } as const;
     expect(ran.map((step) => step.command)).toEqual([
-      sessionStart(ran[0], options, implementPrompt("Review me")),
-      sessionStart(ran[1], options, reviewPrompt("Review me")),
+      sessionStart(ran[0], options, implementPrompt()),
+      sessionStart(ran[1], options, reviewPrompt()),
     ]);
     expect(sessionsOf(issue(1)).map(({ step, message }) => ({ step, message }))).toEqual([
       { step: "implement", message: "Implemented." },
@@ -653,9 +638,9 @@ describe("a workflow", () => {
     await endTurn(await claudeRun(1, "agent", 3), "Reviewed.");
     await settled(1);
 
-    const plan = "Step 1. Step 2.";
+    expect(issue(1).plan).toBe("Step 1. Step 2.");
     expect(ran.map((step) => step.command)).toEqual([
-      sessionStart(ran[0], { model: "fable" }, planPrompt("Plan me")),
+      sessionStart(ran[0], { model: "fable" }, planPrompt()),
       claude(
         workshop.url,
         ran[1]!.runId,
@@ -664,8 +649,8 @@ describe("a workflow", () => {
         planner,
         "Add step 2.",
       ),
-      sessionStart(ran[2], { model: "opus" }, implementPrompt("Plan me", plan)),
-      sessionStart(ran[3], { model: "fable" }, reviewPrompt("Plan me", plan)),
+      sessionStart(ran[2], { model: "opus" }, implementPrompt(true)),
+      sessionStart(ran[3], { model: "fable" }, reviewPrompt(true)),
     ]);
     expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["plan", "implement", "review"]);
     expect(latest(1, "approvePlan")).toMatchObject({ kind: "approval", status: "done" });
@@ -721,6 +706,53 @@ describe("a workflow", () => {
       { issueNum: 1, stage: "approvePlan" },
       "There is no plan to approve.",
     );
+  });
+
+  it("reads an issue with GetIssue, with its plan once one is saved", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Add a login page",
+      prompt: "With email.",
+      workflow: "plan-implement-review",
+    });
+    const planner = await claudeRun(1, "agent");
+
+    const before = await dispatch(GetIssue, { issueNum: 1 });
+    expect(before).toMatchObject({ issue: "# Add a login page\n\nWith email." });
+    expect(before).not.toHaveProperty("plan");
+
+    await upsertPlan(planner, "Step 1.");
+    expect(await dispatch(GetIssue, { issueNum: 1 })).toMatchObject({
+      issue: "# Add a login page\n\nWith email.",
+      plan: "Step 1.",
+    });
+  });
+
+  it("lists what happened to an issue in GetIssue, one row for edits in a row", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(WriteIssue, { issueNum: 1, title: "Upd" });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Updates" });
+    await dispatch(SetupWorktree, { issueNum: 1, workflow: "plan-implement-review" });
+    const planner = await claudeRun(1, "agent");
+    await upsertPlan(planner, "Step 1.");
+    await upsertPlan(planner, "Step 1. Step 2.");
+    await upsertPlan(planner, "Step 1. Step 2. Step 3.");
+
+    const { updates } = await dispatch(GetIssue, { issueNum: 1 });
+    expect(updates.map(({ status }) => status)).toEqual([
+      "issue created",
+      "issue updated",
+      "issue started",
+      "plan created",
+      "plan updated",
+    ]);
+  });
+
+  it("rejects GetIssue for an issue that does not exist", async () => {
+    await expectRejected(GetIssue, { issueNum: 9 }, "There is no issue #9.");
   });
 
   it("starts the next stage on its own up to an approval, and the stage after it once approved", async () => {
@@ -898,7 +930,7 @@ describe("setting up the worktree", () => {
     expect(setup?.cwd).toBe(worktree);
     expect(readFileSync(join(worktree, "setup.txt"), "utf8")).toBe("ready\n");
     expect(claude?.command).toBe(
-      agent(claude?.runId, "--session-id", claude?.runId ?? "", implementPrompt("Set up first")),
+      agent(claude?.runId, "--session-id", claude?.runId ?? "", implementPrompt()),
     );
     expect(latest(1, "setup")).toMatchObject({ status: "done", runId: setup?.runId });
     expect(session(1)).toMatchObject({ status: "done", sessionId: claude?.runId });
@@ -931,7 +963,7 @@ describe("setting up the worktree", () => {
     await next(1);
     await settled(1);
     expect(ran[2]?.command).toBe(
-      agent(ran[2]?.runId, "--session-id", ran[2]?.runId ?? "", implementPrompt("Broken setup")),
+      agent(ran[2]?.runId, "--session-id", ran[2]?.runId ?? "", implementPrompt()),
     );
     expect(statuses(1)).toMatchObject({ setup: "failed", agent: "done", commit: "pending" });
   });
@@ -1344,7 +1376,7 @@ describe("formatting, linting and testing", () => {
     expect(statuses(1)).toMatchObject({ agent: "running", lint: "pending" });
     await vi.waitFor(() =>
       expect(turnsOf(issue(1), "implement")).toMatchObject([
-        { session: session(1).stepId, runId: sessionId, prompt: implementPrompt("Lint me") },
+        { session: session(1).stepId, runId: sessionId, prompt: implementPrompt() },
         {
           session: session(1).stepId,
           runId: ran[1]?.runId,
@@ -1505,9 +1537,7 @@ describe("committing", () => {
     const committer = await committing();
 
     const [step] = ran;
-    expect(step?.command).toBe(
-      agent(committer, "--session-id", committer, commitPrompt("Add a footer bar", "main")),
-    );
+    expect(step?.command).toBe(agent(committer, "--session-id", committer, commitPrompt("main")));
     expect(step?.cwd).toBe(worktree);
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["changed.md"]);
@@ -1517,7 +1547,7 @@ describe("committing", () => {
       {
         session: session(1, 2).stepId,
         runId: committer,
-        prompt: commitPrompt("Add a footer bar", "main"),
+        prompt: commitPrompt("main"),
       },
     ]);
     expect(turnsOf(issue(1), "implement")).toMatchObject([{ session: session(1).stepId }]);
@@ -1548,9 +1578,7 @@ describe("committing", () => {
 
     const committer = await committing(session(1).stepId);
 
-    expect(ran[1]?.command).toBe(
-      agent(committer, "--resume", sessionId, commitPrompt("Same session", "main")),
-    );
+    expect(ran[1]?.command).toBe(agent(committer, "--resume", sessionId, commitPrompt("main")));
     expect(sessionsOf(issue(1))).toHaveLength(1);
     expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1).stepId });
     expect(turnsOf(issue(1), "implement")).toMatchObject([{ runId: sessionId }]);
@@ -1600,7 +1628,7 @@ describe("committing", () => {
     await runStage(1, "commit", { session: session(1, 2).stepId });
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
     const second = await claudeRun(1, "agent", 2);
-    expect(ran[1]?.command).toBe(agent(second, "--resume", first, commitPrompt("Hooked", "main")));
+    expect(ran[1]?.command).toBe(agent(second, "--resume", first, commitPrompt("main")));
     await endTurn(second, reported);
     await settled(1);
     expect(latest(1, "commit")).toMatchObject({ status: "failed" });
@@ -1780,7 +1808,7 @@ describe("merging an issue", () => {
     const prompt = issue(1).turns.find((turn) => turn.session === rebaser)?.prompt ?? "";
     expect(prompt).toContain("Rebase the branch onto main.");
     expect(prompt).toContain("CONFLICT");
-    expect(prompt).toMatch(/Issue:\nConflict$/);
+    expect(prompt).toContain("issue 1");
     expect(merging?.cwd).toBe(workshop.target);
     expect(rebasing?.command).toBe(
       agent(rebasing?.runId, "--session-id", rebasing?.runId ?? "", prompt),

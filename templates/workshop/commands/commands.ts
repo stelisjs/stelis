@@ -4,6 +4,7 @@ import {
   ApprovalType,
   ClaudeOptions,
   DiffStat,
+  IssueBrief,
   IssueNum,
   IssueRef,
   Page,
@@ -145,6 +146,16 @@ export const SetSidebarOptions = command("SetSidebarOptions", SidebarOptions.par
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
 export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), { result: DiffStat });
+
+export const GetIssue = query(
+  "GetIssue",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Read the issue this session works on: its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
+    ),
+  { result: IssueBrief },
+);
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand(

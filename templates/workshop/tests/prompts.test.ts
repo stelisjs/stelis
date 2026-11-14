@@ -4,16 +4,16 @@ import { readPrompt } from "../prompts.ts";
 describe("a prompt", () => {
   it("fills its variables once, leaving braces inside the values as they are", () => {
     const filled = readPrompt("rebasePrompt", {
-      issue: "Keep {{mainBranch}}",
+      issueNum: "1",
       mainBranch: "main",
-      output: "CONFLICT",
+      output: "CONFLICT in {{mainBranch}}",
     });
     expect(filled).toContain("into main failed");
-    expect(filled).toMatch(/Issue:\nKeep \{\{mainBranch\}\}$/);
+    expect(filled).toContain("CONFLICT in {{mainBranch}}");
   });
 
   it("names a variable it is not given", () => {
-    expect(() => readPrompt("commitPrompt", { issue: "Fix" })).toThrow(
+    expect(() => readPrompt("commitPrompt", { issueNum: "1" })).toThrow(
       "uses {{mainBranch}}, which is not set here.",
     );
   });

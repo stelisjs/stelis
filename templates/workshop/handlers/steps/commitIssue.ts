@@ -5,14 +5,7 @@ import type { StepResult } from "../../events/schema.ts";
 import { git, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { readPrompt } from "../../prompts.ts";
-import {
-  checkIfIssueIsReady,
-  endStage,
-  issueText,
-  sessionOf,
-  takeTurn,
-  worktreeOf,
-} from "../../workshop.ts";
+import { checkIfIssueIsReady, endStage, sessionOf, takeTurn, worktreeOf } from "../../workshop.ts";
 
 async function commit(
   ctx: HandlerContext,
@@ -33,7 +26,7 @@ async function commit(
     session,
     forStep: stepId,
     prompt: readPrompt(promptTemplate, {
-      issue: issueText(issue),
+      issueNum: String(issue.issueNum),
       mainBranch: workshop.mainBranch,
     }),
   });

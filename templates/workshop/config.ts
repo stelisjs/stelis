@@ -2,12 +2,12 @@ import type { StelisConfig } from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
-import { UpsertPlan } from "./commands/commands.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
 import deleteIssue from "./handlers/issues/deleteIssue.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
+import getIssue from "./handlers/queries/getIssue.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
 import endTurn from "./handlers/runs/endTurn.ts";
@@ -25,6 +25,7 @@ import startSession from "./handlers/steps/startSession.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { workshop } from "./project.config.ts";
+import { SESSION_TOOLS } from "./workshop.ts";
 
 export default {
   port: workshop.port,
@@ -39,6 +40,7 @@ export default {
     deleteIssue,
     readRepository,
     readDiff,
+    getIssue,
     endTurn,
     stopRuns,
     setSidebarOptions,
@@ -55,7 +57,7 @@ export default {
   ],
   processManagers: { startFirstStage, startNextStage },
   dynamicBotTemplates: [claudeTemplate],
-  mcp: { tools: [...TOOLS, UpsertPlan] },
+  mcp: { tools: [...TOOLS, ...SESSION_TOOLS] },
   ui: [
     {
       port: workshop.uiPort,
