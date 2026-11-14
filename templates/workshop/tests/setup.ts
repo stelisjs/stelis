@@ -55,6 +55,7 @@ vi.mock("../project.config.ts", async () => {
           issueNum,
           session: "new",
           promptTemplate: "rebasePrompt",
+          name: "rebase",
           failure,
         }),
     },

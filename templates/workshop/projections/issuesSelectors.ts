@@ -31,9 +31,10 @@ export function sessionName(issue: Issue, session: IssueStep): string {
   if (session.kind !== "agent") {
     return session.step;
   }
-  const alike = issue.steps.filter((step) => step.step === session.step);
+  const named = (step: IssueStep) => step.name ?? step.step;
+  const alike = sessionsOf(issue).filter((step) => named(step) === named(session));
   const nth = alike.findIndex((step) => step.stepId === session.stepId) + 1;
-  const name = session.step === UNSTAGED_SESSION ? "Session" : labelOf(session.step);
+  const name = named(session) === UNSTAGED_SESSION ? "Session" : labelOf(named(session));
   return nth > 1 ? `${name} (${nth})` : name;
 }
 
@@ -43,13 +44,6 @@ export function turnsOf(issue: Issue, stage: "implement" | "commit"): Turn[] {
     return stage === "implement" ? served !== "commit" : served === "commit";
   });
 }
-
-export const stageTurns = (issue: Issue, stage: string): Turn[] =>
-  issue.turns.filter(
-    (turn) =>
-      turn.forStep === undefined &&
-      issue.steps.find((step) => step.stepId === turn.session)?.step === stage,
-  );
 
 export function sessionToResume(
   issue: Issue,

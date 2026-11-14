@@ -39,7 +39,7 @@ Open http://localhost:4236. A clone of the workshop manages one project, and `pr
     {
       kind: "merge",
       command: "git merge --no-edit {{branch}}",
-      onFail: { kind: "implement", session: "new", prompt: "rebasePrompt" },
+      onFail: { kind: "implement", session: "new", prompt: "rebasePrompt", name: "rebase" },
     },
   ],
 }
@@ -60,6 +60,8 @@ A stage can set `model`, `effort` and `permissionMode`, which override the ones 
 An `approval` holds the workflow until you approve it on its page, and its `type` decides what that page shows. `"default"` shows the last message of the stage before it as rendered markdown, with syntax-highlighted code blocks. `"plan"` also sends your feedback to that stage's session, so you can revise a plan before approving it. `"review"` shows the worktree, the lines it adds and removes since it branched from the main branch, and the commit, with a link that opens the worktree in VS Code, and the preview when it sets one. Approving a stage again is due once the stage before it runs again.
 
 Starting an issue creates its worktree and starts the first stage. Each stage after it starts on its own once the stage before it succeeds, except `approval`, which waits for you. A stage you run again by hand goes on to the stage after it the same way. `onSuccess` names the stage that runs after a success in place of the next one in the list, and `onFail` names the stage that runs after a failure; without `onFail`, the issue waits on the failure. Both take a `kind`, which picks the closest stage of that kind before this one, or else the first one after it. When `onFail` names an agent stage and sets a `prompt`, the workshop sends that prompt to a session: `session: "last"`, the default, resumes the latest session that worked on the issue, and `session: "new"` starts a new one with that stage's `model`, `effort` and `permissionMode`. Without a `prompt`, it runs the stage again.
+
+A session is named after the stage it was started for, so a second implement session is Implement (2), and a session the commit stage starts is Commit. An `onFail` that starts a new session can give it a `name` of its own: the merge `onFail` above names its session Rebase. Each agent stage page shows its latest session, with a menu beside the CLI command to switch to an earlier one or open a new one. A session opened from that menu starts Claude with the stage's `model`, `effort` and `permissionMode` but no prompt, so you write the first one yourself; Run again sends the stage's prompt.
 
 ## Tests
 

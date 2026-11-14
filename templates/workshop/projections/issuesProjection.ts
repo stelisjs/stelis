@@ -109,6 +109,7 @@ export type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
 export interface IssueStep extends Run {
   stepId: string;
   step: string;
+  name?: string;
   kind: StepKind;
   status: StepStatus;
   startedAt: string;
@@ -239,7 +240,7 @@ function starts(
   state: Issues,
   envelope: Envelope,
   issueNum: number,
-  details: Pick<IssueStep, "step" | "kind" | "prompt" | "claude">,
+  details: Pick<IssueStep, "step" | "name" | "kind" | "prompt" | "claude">,
   route: Pick<StepCommand, "stage" | "serving">,
 ): Issues {
   if (!state.issues[issueNum]) {
@@ -397,7 +398,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return starts(state, envelope, issueNum, { step: stage, kind: "command" }, { stage });
     }
     case "RunAgentSession": {
-      const { issueNum, stage, session } = event.payload;
+      const { issueNum, stage, name, session } = event.payload;
       const issue = state.issues[issueNum];
       if (!issue) {
         return state;
@@ -413,17 +414,20 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       }
       const claude = { ...issue.claude, ...event.payload.claude };
       const step = stage ?? UNSTAGED_SESSION;
-      return starts(state, envelope, issueNum, { step, kind: "agent", claude }, { stage });
+      return starts(state, envelope, issueNum, { step, name, kind: "agent", claude }, { stage });
     }
     case "ApproveStage": {
       const { issueNum, stage } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "approval" }, { stage });
     }
     case "StartSession": {
-      const { issueNum, prompt, forStep } = event.payload;
+      const { issueNum, stage, prompt, forStep } = event.payload;
       const claude = event.payload.claude ?? state.issues[issueNum]?.claude ?? {};
-      const session = { step: UNSTAGED_SESSION, kind: "agent" as const, prompt, claude };
+      const name = state.issues[issueNum]?.steps.find(({ stepId }) => stepId === forStep)?.step;
+      const step = stage ?? UNSTAGED_SESSION;
+      const session = { step, name, kind: "agent" as const, prompt, claude };
       const started = starts(state, envelope, issueNum, session, {
+        stage,
         serving: forStep !== undefined,
       });
       return serves(started, issueNum, forStep, envelope.id);
