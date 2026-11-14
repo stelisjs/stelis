@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sh, type HandlerContext } from "stelisjs";
-import { EndTurn, ResumeSession, StartSession } from "./commands/commands.ts";
+import { sh, type HandlerContext, type StepEnd } from "stelisjs";
+import { EndTurn, ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
@@ -25,12 +25,17 @@ export interface Workshop {
 }
 
 export const claude = (url: string, runId: string, ...args: string[]) =>
-  sh`claude --settings ${JSON.stringify({
+  sh`claude --mcp-config ${JSON.stringify({
+    mcpServers: {
+      workshop: { type: "http", url: `${url}/mcp`, headers: { "X-Stelis-Run-Id": runId } },
+    },
+  })} --settings ${JSON.stringify({
     hooks: {
       Stop: [
         { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/commands/${EndTurn.name}` }] },
       ],
     },
+    permissions: { allow: [`mcp__workshop__${UpsertPlan.name}`] },
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   })} ${args}`;
 
@@ -158,6 +163,9 @@ async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promi
   return { outcome: "done", message };
 }
 
+const turnEnded: StepEnd = (entry, { runId }) =>
+  (EndTurn.is(entry) && entry.runId === runId) || (UpsertPlan.is(entry) && entry.runId === runId);
+
 export async function runAgent(
   ctx: HandlerContext,
   issue: Issue,
@@ -179,11 +187,18 @@ export async function runAgent(
         ...(resume ? ["--resume", resume] : ["--session-id", runId]),
         ...args,
       ),
-    endOn: EndTurn,
+    endOn: turnEnded,
     keepAlive: true,
   });
   if (run.status === "succeeded") {
-    return ended(ctx, issue, run.entry?.payload.last_assistant_message);
+    const { entry } = run;
+    const message =
+      entry && UpsertPlan.is(entry)
+        ? entry.payload.plan
+        : entry && EndTurn.is(entry)
+          ? entry.payload.last_assistant_message
+          : undefined;
+    return ended(ctx, issue, message);
   }
   if (run.exitCode === undefined) {
     return { outcome: "stopped" };

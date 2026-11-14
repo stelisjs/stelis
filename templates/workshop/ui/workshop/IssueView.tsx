@@ -910,23 +910,27 @@ function AgentStagePage({
 }
 
 function LastMessage({
+  markdown,
   reviewed,
   label,
   working,
+  missing,
 }: {
+  markdown: string | undefined;
   reviewed: IssueStep | undefined;
   label: string;
   working: boolean;
+  missing?: string;
 }) {
-  if (reviewed?.message) {
+  if (markdown) {
     return (
       <section aria-label={label} className="markdown-view min-h-0 flex-1 overflow-y-auto">
-        <MarkdownView markdown={reviewed.message} />
+        <MarkdownView markdown={markdown} />
       </section>
     );
   }
   if (reviewed?.status === "done" || reviewed?.status === "skipped") {
-    return null;
+    return missing ? <p className="m-0 text-muted-foreground">{missing}</p> : null;
   }
   return (
     <p className="m-0 text-muted-foreground">
@@ -1038,9 +1042,11 @@ function ApprovalPage({
   const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
   const pending = awaitedApproval(issue) === stage;
   const approved = !pending && stepOf(issue, stage)?.status === "done";
+  const plan = type === "plan";
   const disabledReason =
     disabledReasonOf(issue) ??
-    (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`);
+    (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
+    (plan && issue.plan === undefined ? "There is no plan to approve." : undefined);
   const { issueNum } = issue;
   const approve = approved ? (
     <p className="m-0 text-muted-foreground">Approved</p>
@@ -1060,7 +1066,7 @@ function ApprovalPage({
     <Shell
       label={labelOf(stage)}
       actions={
-        type === "plan" && !approved && reviewed?.sessionId ? (
+        plan && !approved && reviewed?.sessionId ? (
           <Feedback issue={issue} reviewed={reviewed} label={label} working={working}>
             {approve}
           </Feedback>
@@ -1075,7 +1081,13 @@ function ApprovalPage({
           {preview && <PreviewPanel issue={issue} />}
         </>
       ) : (
-        <LastMessage reviewed={reviewed} label={label} working={working} />
+        <LastMessage
+          markdown={plan ? issue.plan : reviewed?.message}
+          reviewed={reviewed}
+          label={label}
+          working={working}
+          missing={plan ? "Claude has not saved a plan. Ask for one below." : undefined}
+        />
       )}
     </Shell>
   );

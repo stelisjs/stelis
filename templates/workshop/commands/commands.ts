@@ -115,6 +115,15 @@ export const CommitIssue = command(
   { result: StepResult },
 );
 
+export const UpsertPlan = command(
+  "UpsertPlan",
+  z
+    .object({ issueNum: IssueNum, plan: z.string().trim().min(1) })
+    .describe(
+      "Save the whole implementation plan for the issue this session works on, replacing any earlier one. Call it again with the whole revised plan after every change.",
+    ),
+);
+
 export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string()) }));
 
 export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));

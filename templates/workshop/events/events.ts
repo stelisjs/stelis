@@ -52,6 +52,11 @@ export const StageEnded = event(
   }),
 );
 
+export const PlanUpserted = event(
+  "PlanUpserted",
+  z.object({ issueNum: IssueNum, plan: z.string() }),
+);
+
 export const IssueRebased = event(
   "IssueRebased",
   z.object({ issueNum: IssueNum, base: z.string() }),

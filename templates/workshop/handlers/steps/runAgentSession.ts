@@ -32,7 +32,8 @@ export default defineHandler({
       ? failurePrompt(issue, promptTemplate, failure.stage, failure.output)
       : readPrompt(promptTemplate, {
           issue: issueText(issue),
-          plan: issue.steps.findLast((step) => step.step === "plan")?.message ?? "",
+          issueNum: String(issueNum),
+          ...(issue.plan === undefined ? {} : { plan: issue.plan }),
         });
 
     const { outcome, message } = await runAgent(ctx, issue, {

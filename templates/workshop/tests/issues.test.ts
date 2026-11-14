@@ -34,6 +34,7 @@ import {
   SetupWorktree,
   StartSession,
   StopRuns,
+  UpsertPlan,
   WriteIssue,
 } from "../commands/commands.ts";
 import { RunFailed, RunStarted, RunSucceeded, StepExited } from "stelisjs/events";
@@ -168,7 +169,7 @@ async function run(step: TestStep) {
   }
 }
 
-const planPrompt = (issue: string) => readPrompt("planPrompt", { issue });
+const planPrompt = (issue: string) => readPrompt("planPrompt", { issue, issueNum: "1" });
 
 const implementPrompt = (issue: string, plan?: string) =>
   plan === undefined
@@ -276,6 +277,9 @@ const claudeRun = (issueNum: number, name: string, nth = 1) =>
 
 const endTurn = (runId: string, message?: string) =>
   dispatch(EndTurn, { session_id: runId, last_assistant_message: message }, { runId });
+
+const upsertPlan = (runId: string, plan: string) =>
+  dispatch(UpsertPlan, { issueNum: 1, plan }, { runId });
 
 async function merge(issueNum: number) {
   steps((step) => (step.handler === MergeIssue.name ? run(step) : { exitCode: 0 }));
@@ -615,7 +619,7 @@ describe("a workflow", () => {
     expect(issue(1).next).toBe("approveWork");
   });
 
-  it("waits for approval of the plan, revises it in the plan's session, then implements and reviews it", async () => {
+  it("waits for approval once the plan is saved, revises it in the plan's session, then implements and reviews it", async () => {
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -629,14 +633,16 @@ describe("a workflow", () => {
     });
 
     const planner = await claudeRun(1, "agent");
-    await endTurn(planner, "Step 1.");
+    await upsertPlan(planner, "Step 1.");
     await settled(1);
+    expect(issue(1).plan).toBe("Step 1.");
     expect(progress(issue(1))).toBe("waiting");
     expect(awaitedApproval(issue(1))).toBe("approvePlan");
 
     await dispatch(ResumeSession, { ...resumed(1), prompt: "Add step 2." });
     await vi.waitFor(() => expect(ran).toHaveLength(2));
-    await endTurn(ran[1]!.runId, "Step 1. Step 2.");
+    await upsertPlan(ran[1]!.runId, "Step 1. Step 2.");
+    await endTurn(ran[1]!.runId, "Added step 2.");
     await settled(1);
     expect(sessionsOf(issue(1))).toHaveLength(1);
     expect(awaitedApproval(issue(1))).toBe("approvePlan");
@@ -687,13 +693,32 @@ describe("a workflow", () => {
       "The stage to approve has not finished.",
     );
 
-    await endTurn(planner, "Plan.");
+    await upsertPlan(planner, "Plan.");
     await settled(1);
     await dispatch(ApproveStage, { issueNum: 1, stage: "approvePlan" });
     await expectRejected(
       ApproveStage,
       { issueNum: 1, stage: "approvePlan" },
       "The stage is already approved.",
+    );
+  });
+
+  it("approves a plan only once one is saved", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "No plan",
+      workflow: "plan-implement-review",
+    });
+
+    await endTurn(await claudeRun(1, "agent"), "Here is the plan.");
+    await settled(1);
+    expect(awaitedApproval(issue(1))).toBe("approvePlan");
+    await expectRejected(
+      ApproveStage,
+      { issueNum: 1, stage: "approvePlan" },
+      "There is no plan to approve.",
     );
   });
 

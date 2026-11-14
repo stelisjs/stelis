@@ -38,6 +38,7 @@ import {
   IssueWritten,
   MergeFailed,
   MergeStarted,
+  PlanUpserted,
   PreviewStarted,
 } from "../events/events.ts";
 import {
@@ -59,6 +60,7 @@ export const IssueEvent = eventUnion(
   StartSession,
   CommitIssue,
   ResumeSession,
+  PlanUpserted,
   CommandHandled,
   CommandFailed,
   CommandRejected,
@@ -148,6 +150,7 @@ export interface Issue {
   base?: string;
   claude?: ClaudeOptions;
   workflow?: Workflow;
+  plan?: string;
   steps: IssueStep[];
   turns: Turn[];
   agent?: string;
@@ -452,6 +455,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return ended(state, event.payload.commandId, { reason: event.payload.reason });
     case "stelis.CommandRejected":
       return ended(state, event.payload.commandId, { rejected: true });
+    case "PlanUpserted": {
+      const { issueNum, plan } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, plan }));
+    }
     case "IssueRebased": {
       const { issueNum, base } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, base }));

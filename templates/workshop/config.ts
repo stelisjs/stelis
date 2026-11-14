@@ -2,6 +2,7 @@ import type { StelisConfig } from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
+import { UpsertPlan } from "./commands/commands.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
 import deleteIssue from "./handlers/issues/deleteIssue.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
@@ -21,6 +22,7 @@ import requestApproval from "./handlers/steps/requestApproval.ts";
 import runStage from "./handlers/steps/runStage.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import startSession from "./handlers/steps/startSession.ts";
+import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { workshop } from "./project.config.ts";
 
@@ -49,10 +51,11 @@ export default {
     commitIssue,
     approveStage,
     resumeSession,
+    upsertPlan,
   ],
   processManagers: { startFirstStage, startNextStage },
   dynamicBotTemplates: [claudeTemplate],
-  mcp: { tools: TOOLS },
+  mcp: { tools: [...TOOLS, UpsertPlan] },
   ui: [
     {
       port: workshop.uiPort,
