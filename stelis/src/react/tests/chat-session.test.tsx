@@ -275,6 +275,39 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   expect(terminal("data-terminal")).toBe("session");
 });
 
+test("dynamic chat shows the conversation of a configured bot", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith("/api/bots")
+          ? { bots: [{ id: "keeper", name: "Keeper" }] }
+          : url.endsWith("/api/dynamic-bot-templates")
+            ? { templates: [] }
+            : { queuedMessageIds: [] },
+      ),
+    ),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat dynamicBots open />
+    </StelisProvider>,
+  );
+  await act(async () => {
+    MockEventSource.last.deliver(
+      envelope(1, "stelis.ChatOpened", { chatId: "book", bot: "keeper" }),
+      envelope(2, "stelis.ChatMessageReceived", { chatId: "book", messageId: "q", content: "Hi" }),
+      envelope(3, "stelis.ChatMessageSent", { chatId: "book", messageId: "a", content: "Yo" }),
+    );
+    MockEventSource.last.caughtUp();
+  });
+  await poll(20);
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  expect(
+    [...chatRoot().querySelectorAll(".stelis-chat-bubble")].map((bubble) => bubble.textContent),
+  ).toEqual(["Hi", "Yo"]);
+});
+
 test("a persisted completion offers reopening the completed Run", async () => {
   const fetch = server([{ runId: "done", status: "exited", reopenable: true }]);
   await render({

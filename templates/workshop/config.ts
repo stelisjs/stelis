@@ -60,7 +60,7 @@ export default {
   processManagers: { startFirstStage, startNextStage },
   bots: [stelisBot, titleUpdater],
   dynamicBotTemplates: [claudeTemplate],
-  mcp: { tools: [...TOOLS, ...SESSION_TOOLS] },
+  mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },
   ui: [
     {
       port: workshop.uiPort,

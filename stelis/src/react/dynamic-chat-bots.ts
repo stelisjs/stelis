@@ -165,12 +165,13 @@ function toolResult(output: string | undefined, error: string | undefined): Part
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
-function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelope) {
+function foldChatEvent({ chats, ids, latest, running }: ChatProjection, event: Envelope) {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
     if (!chats.has(chatId)) {
       chats.set(chatId, []);
     }
+    ids.add(bot);
     latest.set(bot, chatId);
   }
   const message = chatMessage(event);
