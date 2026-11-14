@@ -35,7 +35,6 @@ import {
   sessionName,
   sessionsOf,
   stageNamed,
-  stageTurns,
   stagesOf,
   stepOf,
   turnsOf,
@@ -68,6 +67,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
@@ -112,9 +113,24 @@ const spotsOf = (issue: Issue): Spot[] =>
 const pageOf = (stage: string | undefined): { page: Page; stage?: string } =>
   stage === undefined ? { page: "issue" } : { page: "stage", stage };
 
-type Picked =
-  | { page: Page; stage?: string; session?: undefined }
-  | { page?: undefined; stage?: undefined; session: IssueStep };
+type Picked = { page?: Page; stage?: string; session?: IssueStep };
+
+const agentStage = (issue: Issue, name: string | undefined): string | undefined => {
+  const found = stageNamed(issue, name);
+  return found && isAgentStage(found) ? found.name : undefined;
+};
+
+const stageSessions = (issue: Issue, stage: string): IssueStep[] =>
+  sessionsOf(issue).filter((session) => session.step === stage);
+
+function withAgentStage(issue: Issue, picked: Picked): Picked {
+  if (picked.session) {
+    const stage = agentStage(issue, picked.session.step);
+    return stage ? { page: "stage", stage, session: picked.session } : picked;
+  }
+  const stage = picked.page === "stage" ? agentStage(issue, picked.stage) : undefined;
+  return stage ? { ...picked, session: stageSessions(issue, stage).at(-1) } : picked;
+}
 
 function defaultPick(issue: Issue): Picked {
   if (issue.status === "new") {
@@ -359,11 +375,13 @@ function Prompt({ issue }: { issue: Issue }) {
 function Shell({
   label,
   runId,
+  tools,
   actions,
   children,
 }: {
   label: string;
   runId?: string;
+  tools?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -372,7 +390,12 @@ function Shell({
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={label}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
       <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">
-        {command && <CliCommand command={command} />}
+        {(command || tools) && (
+          <div className="mr-auto flex items-center gap-1">
+            {command && <CliCommand command={command} />}
+            {tools}
+          </div>
+        )}
         {actions}
       </div>
     </section>
@@ -383,9 +406,7 @@ function CliCommand({ command }: { command: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <Button variant="ghost" size="sm" className="mr-auto font-normal text-muted-foreground" />
-        }
+        render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground" />}
       >
         <TerminalIcon />
         CLI command
@@ -484,6 +505,7 @@ function Controls({
   restarting = false,
   blocked,
   prominent = true,
+  label = "Start",
 }: {
   runId: string | undefined;
   start?: () => void;
@@ -492,6 +514,7 @@ function Controls({
   restarting?: boolean;
   blocked?: string;
   prominent?: boolean;
+  label?: string;
 }) {
   const { StopRuns } = useCommands();
   if (runId) {
@@ -525,7 +548,7 @@ function Controls({
       title={blocked}
       onClick={start}
     >
-      Start
+      {label}
     </Action>
   );
 }
@@ -775,47 +798,91 @@ function AgentsUsed({ issue, turns }: { issue: Issue; turns: Turn[] }) {
   );
 }
 
-function Message({ label, children }: { label: string; children: string }) {
+function StageSessions({ issue, stage, shown }: { issue: Issue; stage: string; shown: IssueStep }) {
+  const { SelectIssue } = useCommands();
+  const sessions = stageSessions(issue, stage);
+  const { issueNum } = issue;
   return (
-    <section className="markdown-view shrink-0" aria-label={label}>
-      <MarkdownView markdown={children} />
-    </section>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="font-normal text-muted-foreground"
+            aria-label="Stage sessions"
+          />
+        }
+      >
+        <AgentStatus running={openClaude(shown) !== undefined} className="size-3.5" />
+        {sessionName(issue, shown)}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="min-w-56">
+        <DropdownMenuRadioGroup
+          value={shown.stepId}
+          onValueChange={(stepId: string) => SelectIssue({ issueNum, stepId })}
+        >
+          {sessions.toReversed().map((session) => {
+            const running = openClaude(session) !== undefined;
+            return (
+              <DropdownMenuRadioItem key={session.stepId} value={session.stepId}>
+                <AgentStatus running={running} className="size-3.5" />
+                <span className="flex-1">{sessionName(issue, session)}</span>
+                <span className="text-xs text-muted-foreground">{agentStatus(running)}</span>
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
+function AgentStagePage({
+  issue,
+  stage,
+  session,
+}: {
+  issue: Issue;
+  stage: string;
+  session: IssueStep | undefined;
+}) {
   const { RunStage } = useCommands();
-  const step = stepOf(issue, stage);
   const { issueNum } = issue;
   const blocked = blockedBy(issue);
+  const start = () => RunStage({ issueNum, stage });
   return (
     <Shell
       label={labelOf(stage)}
+      runId={session?.runId}
+      tools={session && <StageSessions issue={issue} stage={stage} shown={session} />}
       actions={
         <>
-          {step?.status !== "running" && (
+          {session && <SessionControls issue={issue} session={session} resumeLabel="Resume" />}
+          {session?.status !== "running" && (
             <Action
-              variant={step ? "outline" : "default"}
+              variant={session ? "outline" : "default"}
               icon={<PlayIcon />}
               busy={RunStage.isInFlight}
               disabled={Boolean(blocked)}
               title={blocked}
-              onClick={() => RunStage({ issueNum, stage })}
+              onClick={start}
             >
-              {step ? "Run again" : "Start"}
+              {session ? "Run again" : "Start"}
             </Action>
           )}
-          <Next issue={issue} step={step} />
+          <Next issue={issue} step={session} />
         </>
       }
     >
-      {step ? (
-        <AgentsUsed issue={issue} turns={stageTurns(issue, stage)} />
-      ) : (
-        <p className="m-0 text-muted-foreground">No agent has worked on this stage yet.</p>
-      )}
-      <Failure step={step} />
-      {step?.message && <Message label="Last message">{step.message}</Message>}
+      {!session?.runId && <Failure step={session} />}
+      <Terminal
+        runId={session?.runId}
+        start={session ? undefined : start}
+        starting={RunStage.isInFlight}
+        blocked={blocked}
+      />
     </Shell>
   );
 }
@@ -992,7 +1059,15 @@ function ApprovalPage({
   );
 }
 
-function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
+function StagePage({
+  issue,
+  stage,
+  session,
+}: {
+  issue: Issue;
+  stage: string;
+  session: IssueStep | undefined;
+}) {
   const found = stageNamed(issue, stage);
   if (!found) {
     return null;
@@ -1008,7 +1083,7 @@ function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
     );
   }
   if (isAgentStage(found)) {
-    return <AgentStagePage issue={issue} stage={stage} />;
+    return <AgentStagePage issue={issue} stage={stage} session={session} />;
   }
   if (isCommitStage(found)) {
     return <CommitPage issue={issue} stage={stage} />;
@@ -1019,7 +1094,15 @@ function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
   return <StepPanel issue={issue} name={stage} />;
 }
 
-function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
+function SessionControls({
+  issue,
+  session,
+  resumeLabel,
+}: {
+  issue: Issue;
+  session: IssueStep;
+  resumeLabel?: string;
+}) {
   const { ResumeSession, RestartSession } = useCommands();
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, claude } = session;
@@ -1036,21 +1119,27 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
       RestartSession({ ...ref, sessionId, claude, runIds: [open] });
     }
   };
-  const done = session.status === "done";
+  return (
+    <Controls
+      runId={sessionId && open}
+      start={resumable ? resume : undefined}
+      restart={restart}
+      starting={ResumeSession.isInFlight}
+      restarting={RestartSession.isInFlight}
+      prominent={session.status !== "done"}
+      label={resumeLabel}
+    />
+  );
+}
+
+function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
   return (
     <Shell
       label={sessionName(issue, session)}
       runId={session.runId}
       actions={
         <>
-          <Controls
-            runId={sessionId && open}
-            start={resumable ? resume : undefined}
-            restart={restart}
-            starting={ResumeSession.isInFlight}
-            restarting={RestartSession.isInFlight}
-            prominent={!done}
-          />
+          <SessionControls issue={issue} session={session} />
           <Next issue={issue} step={session} />
         </>
       }
@@ -1455,11 +1544,12 @@ function Nav({
 }) {
   const at = { issue, picked, onPick };
   const spots = spotsOf(issue);
-  const spot = picked.session
-    ? spotOf(issue, picked.session)
-    : picked.page === "stage" && picked.stage !== undefined
+  const spot =
+    picked.page === "stage" && picked.stage !== undefined
       ? { page: picked.page, stage: picked.stage }
-      : undefined;
+      : picked.session
+        ? spotOf(issue, picked.session)
+        : undefined;
   const reached = spots.findIndex((candidate) => sameSpot(spot, candidate));
   return (
     <div className="no-scrollbar flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r p-3 font-system text-[13px]">
@@ -1531,8 +1621,10 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
   const staged =
     page !== "stage" || (stage !== undefined && stageNamed(issue, stage) !== undefined);
-  const picked: Picked =
-    page && staged ? { page, stage } : session ? { session } : defaultPick(issue);
+  const picked = withAgentStage(
+    issue,
+    page && staged ? { page, stage } : session ? { session } : defaultPick(issue),
+  );
   return (
     <article className="flex h-full flex-col" aria-label={issue.title || "New issue"}>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-5">
@@ -1558,9 +1650,14 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <div className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
           {picked.page === "issue" && <IssuePage issue={issue} />}
           {picked.page === "stage" && picked.stage !== undefined && (
-            <StagePage key={picked.stage} issue={issue} stage={picked.stage} />
+            <StagePage
+              key={picked.session?.stepId ?? picked.stage}
+              issue={issue}
+              stage={picked.stage}
+              session={picked.session}
+            />
           )}
-          {picked.session && (
+          {picked.page === undefined && picked.session && (
             <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
           )}
         </div>

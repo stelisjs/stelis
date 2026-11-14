@@ -44,13 +44,6 @@ export function turnsOf(issue: Issue, stage: "implement" | "commit"): Turn[] {
   });
 }
 
-export const stageTurns = (issue: Issue, stage: string): Turn[] =>
-  issue.turns.filter(
-    (turn) =>
-      turn.forStep === undefined &&
-      issue.steps.find((step) => step.stepId === turn.session)?.step === stage,
-  );
-
 export function sessionToResume(
   issue: Issue,
   session: "last" | "new" | undefined,
