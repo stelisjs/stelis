@@ -8,6 +8,7 @@ import {
   PlusIcon,
   RotateCwIcon,
   SquareIcon,
+  TerminalIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -87,6 +88,7 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
 import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -368,17 +370,30 @@ function Shell({
   const command = useStore((state) => (runId ? state.runs[runId]?.command : undefined));
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={label}>
-      {command && (
-        <code
-          className="mr-6 min-w-0 shrink-0 truncate font-mono text-xs text-muted-foreground"
-          title={command}
-        >
-          {command}
-        </code>
-      )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
-      <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">{actions}</div>
+      <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">
+        {command && <CliCommand command={command} />}
+        {actions}
+      </div>
     </section>
+  );
+}
+
+function CliCommand({ command }: { command: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant="ghost" size="sm" className="mr-auto font-normal text-muted-foreground" />
+        }
+      >
+        <TerminalIcon />
+        CLI command
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-2xl">
+        <code className="font-mono break-all">{command}</code>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
