@@ -81,6 +81,11 @@ export function awaitedApproval(issue: Issue): string | undefined {
   return next && isApproval(next) && settled ? next.name : undefined;
 }
 
+export function feedsPlanApproval(issue: Issue, stage: string | undefined): boolean {
+  const next = stageNamed(issue, stageNamed(issue, stage)?.onSuccess);
+  return next !== undefined && isApproval(next) && next.approval === "plan";
+}
+
 export function runsOf(issue: Issue): string[] {
   return [
     ...issue.steps.map(openClaude),

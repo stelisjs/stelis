@@ -689,8 +689,29 @@ describe("a workflow", () => {
     );
   });
 
-  it("approves a plan only once one is saved", async () => {
+  it("keeps the plan stage running when a turn ends without a saved plan", async () => {
     steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Ask first",
+      workflow: "plan-implement-review",
+    });
+
+    const planner = await claudeRun(1, "agent");
+    await endTurn(planner, "Which database?");
+    await app().settled();
+    expect(progress(issue(1))).toBe("running");
+    expect(awaitedApproval(issue(1))).toBeUndefined();
+
+    await upsertPlan(planner, "Use Postgres.");
+    await settled(1);
+    expect(awaitedApproval(issue(1))).toBe("approvePlan");
+    expect(latest(1, "plan")).toMatchObject({ status: "done", message: "Use Postgres." });
+  });
+
+  it("approves a plan only once one is saved", async () => {
+    steps(() => ({ exitCode: 0 }));
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, {
       issueNum: 1,
@@ -698,7 +719,6 @@ describe("a workflow", () => {
       workflow: "plan-implement-review",
     });
 
-    await endTurn(await claudeRun(1, "agent"), "Here is the plan.");
     await settled(1);
     expect(awaitedApproval(issue(1))).toBe("approvePlan");
     await expectRejected(

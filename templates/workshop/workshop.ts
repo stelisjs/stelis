@@ -150,6 +150,7 @@ export interface AgentRun {
   tags: { issueNum: number; stepId: string; forStep?: string };
   prompt?: string;
   resume?: string;
+  endOn?: "turn" | "plan";
 }
 
 export interface AgentEnd {
@@ -168,14 +169,15 @@ async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promi
   return { outcome: "done", message };
 }
 
-const turnEnded: StepEnd = (entry, { runId }) =>
-  (TurnEnded.is(entry) && entry.payload.runId === runId) ||
-  (UpsertPlan.is(entry) && entry.runId === runId);
+const planSaved: StepEnd = (entry, { runId }) => UpsertPlan.is(entry) && entry.runId === runId;
+
+const turnEnded: StepEnd = (entry, step) =>
+  (TurnEnded.is(entry) && entry.payload.runId === step.runId) || planSaved(entry, step);
 
 export async function runAgent(
   ctx: HandlerContext,
   issue: Issue,
-  { flags, tags, prompt, resume }: AgentRun,
+  { flags, tags, prompt, resume, endOn = "turn" }: AgentRun,
 ): Promise<AgentEnd> {
   const args = prompt === undefined ? [] : [prompt];
   const previous = resume && issue.steps.find((step) => step.sessionId === resume)?.runId;
@@ -195,7 +197,7 @@ export async function runAgent(
         ...(resume ? ["--resume", resume] : ["--session-id", runId]),
         ...args,
       ),
-    endOn: turnEnded,
+    endOn: endOn === "plan" ? planSaved : turnEnded,
     keepAlive: true,
   });
   if (run.status === "succeeded") {

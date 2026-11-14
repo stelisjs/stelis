@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { RunAgentSession } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
-import { sessionToResume } from "../../projections/issuesSelectors.ts";
+import { feedsPlanApproval, sessionToResume } from "../../projections/issuesSelectors.ts";
 import type { StepResult } from "../../events/schema.ts";
 import {
   agentFlags,
@@ -36,6 +36,7 @@ export default defineHandler({
       tags: { issueNum, stepId: resumed?.stepId ?? id },
       prompt,
       resume: resumed?.sessionId,
+      endOn: feedsPlanApproval(issue, stage) ? "plan" : "turn",
     });
     if (outcome === "stopped") {
       return;
