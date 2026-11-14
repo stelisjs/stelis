@@ -46,6 +46,7 @@ export const RunAgentSession = command(
     issueNum: IssueNum,
     stage: StageName.optional(),
     promptTemplate: PromptName,
+    name: StageName.optional(),
     session: z.enum(["last", "new"]).optional(),
     claude: ClaudeOptions.optional(),
     failure: StageFailure.optional(),
@@ -80,6 +81,7 @@ export const StartSession = command(
   "StartSession",
   z.object({
     issueNum: IssueNum,
+    stage: StageName.optional(),
     prompt: z.string().optional(),
     claude: ClaudeOptions.optional(),
     failure: Failure.optional(),
@@ -160,6 +162,14 @@ export const RestartSession = uiCommand(
     sessionId: z.string().min(1),
     claude: ClaudeOptions.optional(),
     runIds: z.array(z.string()),
+  }),
+);
+export const OpenSession = uiCommand(
+  "OpenSession",
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName.optional(),
+    claude: ClaudeOptions.optional(),
   }),
 );
 export const RestartStep = uiCommand(

@@ -436,13 +436,13 @@ function Terminal({
   runId,
   start,
   starting = false,
-  blocked,
+  disabledReason,
   label = "Start",
 }: {
   runId: string | undefined;
   start?: () => void;
   starting?: boolean;
-  blocked?: string;
+  disabledReason?: string;
   label?: string;
 }) {
   const run = useStore((state) => (runId ? state.runs[runId] : undefined));
@@ -457,8 +457,8 @@ function Terminal({
               type="button"
               className="rounded-full p-4 text-white/50 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50"
               aria-label={label}
-              title={blocked ?? label}
-              disabled={starting || Boolean(blocked)}
+              title={disabledReason ?? label}
+              disabled={starting || Boolean(disabledReason)}
               onClick={start}
             >
               {starting ? (
@@ -503,7 +503,7 @@ function Controls({
   restart,
   starting,
   restarting = false,
-  blocked,
+  disabledReason,
   prominent = true,
   label = "Start",
 }: {
@@ -512,7 +512,7 @@ function Controls({
   restart?: () => void;
   starting: boolean;
   restarting?: boolean;
-  blocked?: string;
+  disabledReason?: string;
   prominent?: boolean;
   label?: string;
 }) {
@@ -544,8 +544,8 @@ function Controls({
       variant={prominent ? "default" : "outline"}
       icon={<PlayIcon />}
       busy={starting || restarting}
-      disabled={Boolean(blocked)}
-      title={blocked}
+      disabled={Boolean(disabledReason)}
+      title={disabledReason}
       onClick={start}
     >
       {label}
@@ -553,7 +553,7 @@ function Controls({
   );
 }
 
-function blockedBy(issue: Issue): string | undefined {
+function disabledReasonOf(issue: Issue): string | undefined {
   return issue.status === "merged" ? "The issue is merged." : undefined;
 }
 
@@ -573,13 +573,13 @@ function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
       </Button>
     );
   }
-  const blocked = blockedBy(issue);
+  const disabledReason = disabledReasonOf(issue);
   return (
     <Action
       variant={variant}
       busy={RunStage.isInFlight}
-      disabled={Boolean(blocked)}
-      title={blocked}
+      disabled={Boolean(disabledReason)}
+      title={disabledReason}
       onClick={() => RunStage({ issueNum, stage })}
     >
       Next: {labelOf(stage)}
@@ -591,14 +591,14 @@ function SessionMenu({
   issue,
   label,
   busy,
-  blocked,
+  disabledReason,
   prominent = true,
   onPick,
 }: {
   issue: Issue;
   label: string;
   busy: boolean;
-  blocked?: string;
+  disabledReason?: string;
   prominent?: boolean;
   onPick: (session: IssueStep | undefined) => void;
 }) {
@@ -609,8 +609,8 @@ function SessionMenu({
         render={
           <Button
             variant={prominent ? "default" : "outline"}
-            disabled={busy || Boolean(blocked)}
-            title={blocked}
+            disabled={busy || Boolean(disabledReason)}
+            title={disabledReason}
           />
         }
       >
@@ -663,7 +663,7 @@ function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
       issue={issue}
       label="Fix in session"
       busy={ResumeSession.isInFlight || StartSession.isInFlight}
-      blocked={blockedBy(issue)}
+      disabledReason={disabledReasonOf(issue)}
       onPick={send}
     />
   );
@@ -799,9 +799,15 @@ function AgentsUsed({ issue, turns }: { issue: Issue; turns: Turn[] }) {
 }
 
 function StageSessions({ issue, stage, shown }: { issue: Issue; stage: string; shown: IssueStep }) {
-  const { SelectIssue } = useCommands();
+  const { OpenSession, SelectIssue } = useCommands();
   const sessions = stageSessions(issue, stage);
   const { issueNum } = issue;
+  const disabledReason = disabledReasonOf(issue);
+  const start = () => {
+    const found = stageNamed(issue, stage);
+    const claude = { ...issue.claude, ...(found && isAgentStage(found) ? found.claude : {}) };
+    OpenSession({ issueNum, stage, claude });
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -834,9 +840,27 @@ function StageSessions({ issue, stage, shown }: { issue: Issue; stage: string; s
             );
           })}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={OpenSession.isInFlight || Boolean(disabledReason)}
+          title={disabledReason}
+          onClick={start}
+        >
+          <PlusIcon />
+          New session
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function useRunStage(issueNum: number, stage: string) {
+  const { RunStage, SelectIssue } = useCommands();
+  const run = () => {
+    SelectIssue({ issueNum, page: "stage", stage });
+    RunStage({ issueNum, stage });
+  };
+  return { run, busy: RunStage.isInFlight };
 }
 
 function AgentStagePage({
@@ -848,10 +872,8 @@ function AgentStagePage({
   stage: string;
   session: IssueStep | undefined;
 }) {
-  const { RunStage } = useCommands();
-  const { issueNum } = issue;
-  const blocked = blockedBy(issue);
-  const start = () => RunStage({ issueNum, stage });
+  const { run: start, busy } = useRunStage(issue.issueNum, stage);
+  const disabledReason = disabledReasonOf(issue);
   return (
     <Shell
       label={labelOf(stage)}
@@ -864,9 +886,9 @@ function AgentStagePage({
             <Action
               variant={session ? "outline" : "default"}
               icon={<PlayIcon />}
-              busy={RunStage.isInFlight}
-              disabled={Boolean(blocked)}
-              title={blocked}
+              busy={busy}
+              disabled={Boolean(disabledReason)}
+              title={disabledReason}
               onClick={start}
             >
               {session ? "Run again" : "Start"}
@@ -880,8 +902,8 @@ function AgentStagePage({
       <Terminal
         runId={session?.runId}
         start={session ? undefined : start}
-        starting={RunStage.isInFlight}
-        blocked={blocked}
+        starting={busy}
+        disabledReason={disabledReason}
       />
     </Shell>
   );
@@ -954,7 +976,7 @@ function Feedback({
           type="submit"
           variant="outline"
           busy={ResumeSession.isInFlight}
-          disabled={working || !feedback.trim() || Boolean(blockedBy(issue))}
+          disabled={working || !feedback.trim() || Boolean(disabledReasonOf(issue))}
         >
           Send feedback
         </Action>
@@ -1016,8 +1038,8 @@ function ApprovalPage({
   const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
   const pending = awaitedApproval(issue) === stage;
   const approved = !pending && stepOf(issue, stage)?.status === "done";
-  const blocked =
-    blockedBy(issue) ??
+  const disabledReason =
+    disabledReasonOf(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`);
   const { issueNum } = issue;
   const approve = approved ? (
@@ -1027,8 +1049,8 @@ function ApprovalPage({
       type="button"
       icon={<CheckIcon />}
       busy={ApproveStage.isInFlight}
-      disabled={Boolean(blocked)}
-      title={blocked}
+      disabled={Boolean(disabledReason)}
+      title={disabledReason}
       onClick={() => ApproveStage({ issueNum, stage })}
     >
       Approve
@@ -1107,7 +1129,7 @@ function SessionControls({
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, claude } = session;
   const open = openClaude(session);
-  const busy = blockedBy(issue) !== undefined && session.status !== "running";
+  const busy = disabledReasonOf(issue) !== undefined && session.status !== "running";
   const resumable = sessionId !== undefined && !open && !busy;
   const resume = () => {
     if (sessionId) {
@@ -1166,7 +1188,7 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
   const open = openClaude(step);
   const start = () => RunStage({ issueNum, stage: name });
   const starting = RunStage.isInFlight || step?.status === "running";
-  const blocked = blockedBy(issue);
+  const disabledReason = disabledReasonOf(issue);
   return (
     <Shell
       label={labelOf(name)}
@@ -1179,7 +1201,7 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
             restart={() => open && RestartStep({ issueNum, step: name, runIds: [open] })}
             starting={starting}
             restarting={RestartStep.isInFlight}
-            blocked={blocked}
+            disabledReason={disabledReason}
             prominent={statusOf(step) === "pending"}
           />
           <SendToClaude issue={issue} name={name} />
@@ -1188,7 +1210,12 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
       }
     >
       {!step?.runId && <Failure step={step} />}
-      <Terminal runId={step?.runId} start={start} starting={starting} blocked={blocked} />
+      <Terminal
+        runId={step?.runId}
+        start={start}
+        starting={starting}
+        disabledReason={disabledReason}
+      />
     </Shell>
   );
 }
@@ -1208,7 +1235,7 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
               issue={issue}
               label="Commit"
               busy={RunStage.isInFlight}
-              blocked={blockedBy(issue)}
+              disabledReason={disabledReasonOf(issue)}
               prominent={statusOf(step) === "pending"}
               onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId })}
             />
@@ -1335,16 +1362,16 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
 }
 
 function StageItem({ issueNum, stage }: { issueNum: number; stage: string }) {
-  const { RunStage } = useCommands();
+  const { run, busy } = useRunStage(issueNum, stage);
   return (
-    <DropdownMenuItem disabled={RunStage.isInFlight} onClick={() => RunStage({ issueNum, stage })}>
+    <DropdownMenuItem disabled={busy} onClick={run}>
       {labelOf(stage)}
     </DropdownMenuItem>
   );
 }
 
 function NewSessionItems({ issue }: { issue: Issue }) {
-  const { StartSession } = useCommands();
+  const { OpenSession } = useCommands();
   const { issueNum } = issue;
   return (
     <>
@@ -1353,10 +1380,7 @@ function NewSessionItems({ issue }: { issue: Issue }) {
         .map(({ name }) => (
           <StageItem key={name} issueNum={issueNum} stage={name} />
         ))}
-      <DropdownMenuItem
-        disabled={StartSession.isInFlight}
-        onClick={() => StartSession({ issueNum })}
-      >
+      <DropdownMenuItem disabled={OpenSession.isInFlight} onClick={() => OpenSession({ issueNum })}>
         Empty session
       </DropdownMenuItem>
     </>
@@ -1364,7 +1388,8 @@ function NewSessionItems({ issue }: { issue: Issue }) {
 }
 
 function NewSession({ issue }: { issue: Issue }) {
-  const blocked = issue.status === "new" ? "Start the issue first." : blockedBy(issue);
+  const disabledReason =
+    issue.status === "new" ? "Start the issue first." : disabledReasonOf(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -1374,8 +1399,8 @@ function NewSession({ issue }: { issue: Issue }) {
             size="icon-xs"
             aria-label="New session"
             className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100"
-            disabled={Boolean(blocked)}
-            title={blocked}
+            disabled={Boolean(disabledReason)}
+            title={disabledReason}
           />
         }
       >
@@ -1436,7 +1461,7 @@ function Row({
   marker,
   current,
   dim,
-  blocked,
+  disabledReason,
   onPick,
   children,
 }: {
@@ -1444,7 +1469,7 @@ function Row({
   marker: ReactNode;
   current: boolean;
   dim: boolean;
-  blocked?: string;
+  disabledReason?: string;
   onPick: () => void;
   children?: ReactNode;
 }) {
@@ -1461,8 +1486,8 @@ function Row({
         style={{ paddingLeft: TEXT }}
         aria-current={current ? "step" : undefined}
         aria-label={label}
-        disabled={Boolean(blocked)}
-        title={blocked}
+        disabled={Boolean(disabledReason)}
+        title={disabledReason}
         onClick={onPick}
       >
         <span className="flex-1 truncate">{label}</span>
@@ -1472,7 +1497,7 @@ function Row({
   );
 }
 
-const blockedPage = (issue: Issue, page: Page): string | undefined =>
+const pageDisabledReason = (issue: Issue, page: Page): string | undefined =>
   page === "issue" || issue.worktree ? undefined : "Start the issue first.";
 
 function stageAgent(issue: Issue, stage: string): string | undefined {
@@ -1508,7 +1533,7 @@ function PageRow({
       marker={<Dot shade={pageShade(issue, spot)} />}
       current={picked.page === page && picked.stage === stage}
       dim={dim}
-      blocked={blockedPage(issue, page)}
+      disabledReason={pageDisabledReason(issue, page)}
       onPick={() => onPick({ page, stage })}
     >
       {staged && reviewApproval(issue, stage) && issue.worktree && (

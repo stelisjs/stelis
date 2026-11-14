@@ -31,9 +31,10 @@ export function sessionName(issue: Issue, session: IssueStep): string {
   if (session.kind !== "agent") {
     return session.step;
   }
-  const alike = issue.steps.filter((step) => step.step === session.step);
+  const named = (step: IssueStep) => step.name ?? step.step;
+  const alike = sessionsOf(issue).filter((step) => named(step) === named(session));
   const nth = alike.findIndex((step) => step.stepId === session.stepId) + 1;
-  const name = session.step === UNSTAGED_SESSION ? "Session" : labelOf(session.step);
+  const name = named(session) === UNSTAGED_SESSION ? "Session" : labelOf(named(session));
   return nth > 1 ? `${name} (${nth})` : name;
 }
 

@@ -8,6 +8,7 @@ import {
   LoadDiff,
   LoadRepository,
   NewIssue,
+  OpenSession,
   ReadDiff,
   ReadRepository,
   RestartSession,
@@ -15,6 +16,7 @@ import {
   ResumeSession,
   RunStage,
   SelectIssue,
+  StartSession,
   StopRuns,
 } from "../../commands/commands.ts";
 import { IssueRef } from "../../events/schema.ts";
@@ -40,6 +42,14 @@ export const selectIssue = defineUiHandler({
   trigger: SelectIssue,
   handler: async ({ payload }, { emit }) => {
     await emit(IssueSelected.create(payload));
+  },
+});
+
+export const openSession = defineUiHandler({
+  trigger: OpenSession,
+  handler: async ({ payload }, { emit, sendCommand }) => {
+    const sent = await sendCommand(StartSession.create(payload), { await: false });
+    await emit(IssueSelected.create({ issueNum: payload.issueNum, stepId: sent.id }));
   },
 });
 
