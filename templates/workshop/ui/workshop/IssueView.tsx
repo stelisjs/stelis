@@ -2,6 +2,7 @@ import { cn } from "cn";
 import {
   CheckIcon,
   ChevronDownIcon,
+  FileDiffIcon,
   InfoIcon,
   LoaderIcon,
   PlayIcon,
@@ -413,6 +414,26 @@ function CliCommand({ command }: { command: string }) {
       </TooltipTrigger>
       <TooltipContent side="top" align="start" className="max-w-2xl">
         <code className="font-mono break-all">{command}</code>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function RunChanges({ issue, runId }: { issue: Issue; runId: string | undefined }) {
+  const changes = issue.turns.find((turn) => turn.runId === runId)?.changes;
+  if (!changes) {
+    return null;
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground" />}
+      >
+        <FileDiffIcon />
+        {changes.split("\n").at(-1)?.trim()}
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-2xl">
+        <pre className="m-0 font-mono whitespace-pre">{changes}</pre>
       </TooltipContent>
     </Tooltip>
   );
@@ -878,7 +899,14 @@ function AgentStagePage({
     <Shell
       label={labelOf(stage)}
       runId={session?.runId}
-      tools={session && <StageSessions issue={issue} stage={stage} shown={session} />}
+      tools={
+        session && (
+          <>
+            <RunChanges issue={issue} runId={session.runId} />
+            <StageSessions issue={issue} stage={stage} shown={session} />
+          </>
+        )
+      }
       actions={
         <>
           {session && <SessionControls issue={issue} session={session} resumeLabel="Resume" />}

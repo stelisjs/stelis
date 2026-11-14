@@ -40,9 +40,11 @@ import {
   MergeStarted,
   PlanUpserted,
   PreviewStarted,
+  TurnEnded,
 } from "../events/events.ts";
 import {
   findIssue,
+  findTurn,
   runsOf,
   sessionsOf,
   sessionToResume,
@@ -73,6 +75,7 @@ export const IssueEvent = eventUnion(
   RunStarted,
   RunSucceeded,
   RunFailed,
+  TurnEnded,
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
@@ -83,6 +86,7 @@ const RunTags = z.union([
     sessionId: z.string().optional(),
     forStep: StepId.optional(),
     prompt: z.string().optional(),
+    snapshot: z.string().optional(),
   }),
   z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
 ]);
@@ -129,6 +133,8 @@ export interface Turn extends Run {
   session: string;
   forStep?: string;
   prompt?: string;
+  snapshot?: string;
+  changes?: string;
 }
 
 export interface Merge extends Run {
@@ -334,7 +340,7 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   }
   const tags = parsed.data;
   if ("stepId" in tags) {
-    const { issueNum, stepId, forStep, prompt } = tags;
+    const { issueNum, stepId, forStep, prompt, snapshot } = tags;
     const running = updateStep(state, tags, (step) => ({
       ...step,
       status: "running",
@@ -345,7 +351,10 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
     }));
     return update(running, issueNum, (issue) =>
       sessionsOf(issue).some((session) => session.stepId === stepId)
-        ? { ...issue, turns: [...issue.turns, { runId, session: stepId, forStep, prompt }] }
+        ? {
+            ...issue,
+            turns: [...issue.turns, { runId, session: stepId, forStep, prompt, snapshot }],
+          }
         : issue,
     );
   }
@@ -489,6 +498,17 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };
     }
+    case "TurnEnded": {
+      const { runId, changes } = event.payload;
+      const found = runId === undefined ? undefined : findTurn(state)(runId);
+      if (!found || changes === undefined) {
+        return state;
+      }
+      return update(state, found.issue.issueNum, (issue) => ({
+        ...issue,
+        turns: issue.turns.map((turn) => (turn.runId === runId ? { ...turn, changes } : turn)),
+      }));
+    }
     case "stelis.RunStarted":
       return started(state, event.payload.runId, event.payload.tags);
     case "stelis.RunSucceeded":
@@ -511,4 +531,5 @@ export const issues = projection(IssueEvent, {
   initial,
   reduce: reduceIssues,
   findIssue,
+  findTurn,
 });

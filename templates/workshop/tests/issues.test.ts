@@ -62,6 +62,7 @@ import {
   isMergeStage,
   type ClaudeOptions,
 } from "../events/schema.ts";
+import { TurnEnded } from "../events/events.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { promptFile, readPrompt } from "../prompts.ts";
@@ -1979,5 +1980,72 @@ describe("the repository", () => {
     writeFileSync(join(worktree, "new.md"), "one\ntwo\n");
 
     expect(await dispatch(ReadDiff, { issueNum: 1 })).toEqual({ added: 6, removed: 1 });
+  });
+});
+
+const turnOf = (issueNum: number, runId: string) =>
+  issue(issueNum).turns.find((turn) => turn.runId === runId);
+
+describe("a run's changes", () => {
+  it("lists the files the run changed and created, not what was changed before it started", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Changes" });
+    const first = await claudeRun(1, "agent");
+    const worktree = issue(1).worktree!;
+    await endTurn(first);
+    await settled(1);
+    writeFileSync(join(worktree, "README.md"), "# app\n\nDirty.\n");
+    writeFileSync(join(worktree, "dirty.md"), "dirty\n");
+
+    await dispatch(ResumeSession, { ...resumed(1), prompt: "Go on" });
+    await vi.waitFor(() => expect(ran).toHaveLength(2));
+    const second = ran[1]!.runId!;
+    await vi.waitFor(() => expect(session(1).runId).toBe(second));
+    writeFileSync(join(worktree, "README.md"), "# app\n\nChanged.\n");
+    writeFileSync(join(worktree, "created.md"), "one\ntwo\n");
+    await endTurn(second);
+    await settled(1);
+
+    const changes = turnOf(1, second)?.changes ?? "";
+    expect(changes).toContain("README.md");
+    expect(changes).toContain("created.md");
+    expect(changes).not.toContain("dirty.md");
+    expect(changes).toMatch(/2 files changed, 3 insertions\(\+\), 1 deletion\(-\)$/);
+    expect(await git(worktree, ["diff", "--cached", "--name-only"])).toBe("");
+    expect(await git(worktree, ["ls-files", "--others", "--exclude-standard"])).toContain(
+      "created.md",
+    );
+  });
+
+  it("adds what Claude changes after a later prompt to the run's changes", async () => {
+    const { issueNum, worktree, sessionId } = await implementing("Later");
+    writeFileSync(join(worktree, "first.md"), "first\n");
+    await endTurn(sessionId);
+    await settled(issueNum);
+    expect(turnOf(issueNum, sessionId)?.changes).toMatch(/1 file changed/);
+
+    writeFileSync(join(worktree, "second.md"), "second\n");
+    await endTurn(sessionId);
+    await app().settled();
+
+    const changes = turnOf(issueNum, sessionId)?.changes ?? "";
+    expect(changes).toContain("first.md");
+    expect(changes).toContain("second.md");
+    expect(changes).toMatch(/2 files changed/);
+  });
+
+  it("ends a run that changed nothing with no changes, and finishes its stage", async () => {
+    const { issueNum, sessionId } = await implementing("Nothing");
+    await endTurn(sessionId);
+    await settled(issueNum);
+
+    expectEvent(TurnEnded, { runId: sessionId, changes: "" });
+    expect(turnOf(issueNum, sessionId)?.changes).toBe("");
+    expect(session(issueNum).status).toBe("done");
   });
 });

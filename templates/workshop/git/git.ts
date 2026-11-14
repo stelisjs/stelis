@@ -1,6 +1,8 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -12,9 +14,11 @@ export class GitError extends Error {
   }
 }
 
-export async function git(cwd: string, args: string[]): Promise<string> {
+export async function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   try {
-    const { stdout } = await run("git", ["-c", "core.quotePath=false", "-C", cwd, ...args]);
+    const { stdout } = await run("git", ["-c", "core.quotePath=false", "-C", cwd, ...args], {
+      env,
+    });
     return stdout;
   } catch (error) {
     const failed = error as { stdout?: string; stderr?: string; message: string };
@@ -137,3 +141,22 @@ export async function diffStat(cwd: string, base: string) {
   }
   return { added, removed };
 }
+
+export async function snapshot(cwd: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "workshop-snapshot-"));
+  const index = join(dir, "index");
+  try {
+    const real = resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", "index"])).trim());
+    if (existsSync(real)) {
+      await copyFile(real, index);
+    }
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    await git(cwd, ["add", "-A"], env);
+    return (await git(cwd, ["write-tree"], env)).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export const changesBetween = async (cwd: string, from: string, to: string) =>
+  (await git(cwd, ["diff", "--stat", from, to])).trimEnd();

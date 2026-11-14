@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sh, type HandlerContext, type StepEnd } from "stelisjs";
 import { EndTurn, ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
-import { IssueRebased, StageEnded } from "./events/events.ts";
+import { IssueRebased, StageEnded, TurnEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
 import { StepResult, type ClaudeOptions } from "./events/schema.ts";
-import { mergeBase } from "./git/git.ts";
+import { mergeBase, snapshot } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
 import type { WorkflowConfig } from "./workflows.ts";
@@ -164,7 +164,8 @@ async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promi
 }
 
 const turnEnded: StepEnd = (entry, { runId }) =>
-  (EndTurn.is(entry) && entry.runId === runId) || (UpsertPlan.is(entry) && entry.runId === runId);
+  (TurnEnded.is(entry) && entry.payload.runId === runId) ||
+  (UpsertPlan.is(entry) && entry.runId === runId);
 
 export async function runAgent(
   ctx: HandlerContext,
@@ -176,9 +177,11 @@ export async function runAgent(
   if (previous) {
     await ctx.kill(previous);
   }
+  const cwd = worktreeOf(issue);
+  const start = await snapshot(cwd).catch(() => undefined);
   const run = await ctx.execute({
-    cwd: worktreeOf(issue),
-    tags: ({ runId }) => ({ ...tags, sessionId: resume ?? runId, prompt }),
+    cwd,
+    tags: ({ runId }) => ({ ...tags, sessionId: resume ?? runId, prompt, snapshot: start }),
     command: ({ runId }) =>
       claude(
         workshop.url,
@@ -195,8 +198,8 @@ export async function runAgent(
     const message =
       entry && UpsertPlan.is(entry)
         ? entry.payload.plan
-        : entry && EndTurn.is(entry)
-          ? entry.payload.last_assistant_message
+        : entry && TurnEnded.is(entry)
+          ? entry.payload.message
           : undefined;
     return ended(ctx, issue, message);
   }

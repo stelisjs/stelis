@@ -98,3 +98,15 @@ export function findIssue(state: Issues) {
     return issue;
   };
 }
+
+export function findTurn(state: Issues) {
+  return (runId: string): { issue: Issue; turn: Turn } | undefined => {
+    for (const issue of Object.values(state.issues)) {
+      const turn = issue.turns.find((turn) => turn.runId === runId);
+      if (turn) {
+        return { issue, turn };
+      }
+    }
+    return undefined;
+  };
+}
