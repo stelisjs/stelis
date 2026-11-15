@@ -287,7 +287,8 @@ function Prompt({ issue }: { issue: Issue }) {
     [issueNum],
   );
   const written = parseIssueMarkdown(markdown);
-  const ready = isWritten(written);
+  const startable = issue.status === "new";
+  const ready = startable && isWritten(written);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready) {
@@ -333,41 +334,45 @@ function Prompt({ issue }: { issue: Issue }) {
             Markdown
           </Button>
         </div>
-        {workflow && (
-          <Choice
-            name="Workflow"
-            labels={names}
-            value={workflow.id}
-            optional={false}
-            onChange={setPicked}
-          />
+        {startable && (
+          <>
+            {workflow && (
+              <Choice
+                name="Workflow"
+                labels={names}
+                value={workflow.id}
+                optional={false}
+                onChange={setPicked}
+              />
+            )}
+            {!setByEveryAgent(stages, "model") && (
+              <Choice
+                name="Model"
+                labels={MODELS}
+                value={claude.model}
+                onChange={(model) => choose({ model })}
+              />
+            )}
+            {!setByEveryAgent(stages, "effort") && (
+              <Choice
+                name="Effort"
+                labels={EFFORTS}
+                value={claude.effort}
+                onChange={(effort) => choose({ effort })}
+              />
+            )}
+            <Choice
+              name="Permissions"
+              labels={PERMISSION_MODES}
+              value={claude.permissionMode}
+              onChange={(permissionMode) => choose({ permissionMode })}
+            />
+            <Button type="submit" size="sm" disabled={!ready || SetupWorktree.isInFlight}>
+              {SetupWorktree.isInFlight && <LoaderIcon className="animate-spin" />}
+              Start
+            </Button>
+          </>
         )}
-        {!setByEveryAgent(stages, "model") && (
-          <Choice
-            name="Model"
-            labels={MODELS}
-            value={claude.model}
-            onChange={(model) => choose({ model })}
-          />
-        )}
-        {!setByEveryAgent(stages, "effort") && (
-          <Choice
-            name="Effort"
-            labels={EFFORTS}
-            value={claude.effort}
-            onChange={(effort) => choose({ effort })}
-          />
-        )}
-        <Choice
-          name="Permissions"
-          labels={PERMISSION_MODES}
-          value={claude.permissionMode}
-          onChange={(permissionMode) => choose({ permissionMode })}
-        />
-        <Button type="submit" size="sm" disabled={!ready || SetupWorktree.isInFlight}>
-          {SetupWorktree.isInFlight && <LoaderIcon className="animate-spin" />}
-          Start
-        </Button>
       </div>
     </form>
   );
@@ -442,7 +447,7 @@ function RunChanges({ issue, runId }: { issue: Issue; runId: string | undefined 
 function IssuePage({ issue }: { issue: Issue }) {
   return (
     <Shell label={LABELS.issue}>
-      {issue.status === "new" ? (
+      {issue.status !== "merged" ? (
         <Prompt key={issue.issueNum} issue={issue} />
       ) : (
         <pre className="m-0 font-sans text-sm whitespace-pre-wrap">

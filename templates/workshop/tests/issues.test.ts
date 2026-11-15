@@ -63,7 +63,7 @@ import {
   isMergeStage,
   type ClaudeOptions,
 } from "../events/schema.ts";
-import { TurnEnded } from "../events/events.ts";
+import { IssueWritten, TurnEnded } from "../events/events.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { promptFile, readPrompt } from "../prompts.ts";
@@ -336,10 +336,36 @@ describe("an issue", () => {
     });
   });
 
-  it("is written only until it is implemented", async () => {
-    await implemented("Done");
-    await expectRejected(WriteIssue, { issueNum: 1, title: "Done", prompt: "More" }, /already/);
-    expectProjection(issues, { issues: { 1: { title: "Done", prompt: "" } } });
+  it("is rewritten after it starts and keeps the branch and worktree it started with", async () => {
+    await implemented("Add a log");
+    const { branch, worktree } = issue(1);
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page", prompt: "With email." });
+    expectEvent(IssueWritten, { issueNum: 1, title: "Add a login page", prompt: "With email." });
+    expectProjection(issues, {
+      issues: {
+        1: { status: "open", title: "Add a login page", prompt: "With email.", branch, worktree },
+      },
+    });
+  });
+
+  it("is retitled after it starts", async () => {
+    await implemented("Add a log");
+    const { branch, worktree } = issue(1);
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page" });
+    expectProjection(issues, {
+      issues: { 1: { status: "open", title: "Add a login page", prompt: "", branch, worktree } },
+    });
+  });
+
+  it("is not written once it is merged", async () => {
+    await implemented("Merged");
+    await landed(1, "merged.md", "feat: merged");
+    await expectRejected(
+      WriteIssue,
+      { issueNum: 1, title: "Later", prompt: "More" },
+      "The issue is merged.",
+    );
+    expectProjection(issues, { issues: { 1: { status: "merged", title: "Merged", prompt: "" } } });
   });
 
   it("implements its prompt with claude in its own worktree, as session 1", async () => {
