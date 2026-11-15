@@ -4,14 +4,7 @@ import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { defineBot } from "../../core/bots/bot.js";
 import { defineHandler } from "../../core/runs/reaction.js";
-import {
-  ChatMessageSent,
-  CreateChannel,
-  RunStarted,
-  RunSucceeded,
-  SendChannelMessage,
-  SendChatMessage,
-} from "../../core/system/stelis-events.js";
+import { RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
 import { testApp, type TestApp } from "../test-app.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
@@ -160,44 +153,4 @@ test("a fake bot that throws fails its session", async () => {
   await app.send(Ask.create({ question: "why?" }));
   await app.settled();
   expect(await types()).toContain("stelis.RunFailed");
-});
-
-test("every bot in a channel answers a channel message, with its own tools", async () => {
-  app = await testApp(
-    {
-      ...config,
-      bots: [...config.bots, defineBot({ id: "critic", name: "Critic", newSession: "critic" })],
-    },
-    {
-      bots: {
-        helper: async (session) => {
-          await session.tool(Answer, { text: `re: ${session.messages[0]!.content}` });
-          await session.say("answered");
-        },
-        critic: async (session) => {
-          await session.say(`hmm, ${session.messages[0]!.content}`);
-        },
-      },
-    },
-  );
-  const created = await app.send(
-    CreateChannel.create({ name: "room", bots: ["helper", "critic"] }),
-  );
-  const { channelId } = created.result as { channelId: string };
-  expect(await app.send(SendChannelMessage.create({ channelId, content: "why?" }))).toMatchObject({
-    status: "done",
-  });
-  await app.settled();
-  const events = await app.events();
-  expect(events.find((entry) => Answered.is(entry))?.payload).toEqual({ text: "re: why?" });
-  const replies = events
-    .filter((entry) => ChatMessageSent.is(entry))
-    .map((entry) => [entry.payload.bot, entry.payload.content]);
-  expect(replies).toEqual(
-    expect.arrayContaining([
-      ["helper", "answered"],
-      ["critic", "hmm, why?"],
-    ]),
-  );
-  expect(events.filter((entry) => RunSucceeded.is(entry))).toHaveLength(2);
 });

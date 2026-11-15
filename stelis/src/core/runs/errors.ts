@@ -72,28 +72,6 @@ export class UnknownChat extends Error {
   }
 }
 
-export class UnknownChannel extends Error {
-  readonly channelId: string;
-
-  constructor(channelId: string) {
-    super(`Unknown channel "${channelId}".`);
-    this.name = "UnknownChannel";
-    this.channelId = channelId;
-  }
-}
-
-export class ChatInChannel extends Error {
-  readonly chatId: string;
-  readonly channelId: string;
-
-  constructor(chatId: string, channelId: string) {
-    super(`Chat "${chatId}" belongs to channel "${channelId}"; send to the channel instead.`);
-    this.name = "ChatInChannel";
-    this.chatId = chatId;
-    this.channelId = channelId;
-  }
-}
-
 export class UnknownProcessManager extends Error {
   readonly processManagerId: string;
 

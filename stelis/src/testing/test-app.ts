@@ -7,7 +7,6 @@ import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
 import { sendBotReplyHandler, sendChatMessageHandler } from "../core/bots/send-chat-message.js";
-import { channelHandlers } from "../core/bots/channel-handlers.js";
 import { resolveConfig, type StelisConfig } from "../core/config/config.js";
 import {
   buildCommandRegistry,
@@ -292,7 +291,6 @@ export async function testApp(
       ...resolved.handlers,
       sendChatMessageHandler((): ChatService => chats),
       sendBotReplyHandler((): ChatService => chats),
-      ...channelHandlers((): ChatService => chats),
     ],
     executor: steps,
     runs: runService,

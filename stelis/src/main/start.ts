@@ -38,7 +38,6 @@ import { BotSessionHost } from "../core/bots/bot-session-host.js";
 import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
 import { sendChatMessageHandler, sendBotReplyHandler } from "../core/bots/send-chat-message.js";
-import { channelHandlers } from "../core/bots/channel-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
@@ -167,7 +166,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
           ...config.handlers,
           sendChatMessageHandler((): ChatService => chats, warn),
           sendBotReplyHandler((): ChatService => chats),
-          ...channelHandlers((): ChatService => chats, warn),
         ]
       : config.handlers;
     const reactions = new ReactionRouter({

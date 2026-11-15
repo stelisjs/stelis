@@ -29,19 +29,3 @@ export const DEFAULT_UPLOADS: Required<UploadOptions> = {
   maxFileSize: 25 * 1024 * 1024,
   maxFiles: 5,
 };
-
-export function parseAttachments(
-  command: { id: string; type: string; payload: { attachments?: unknown } },
-  warn: (message: string) => void,
-): Attachment[] | undefined {
-  const { attachments } = command.payload;
-  if (attachments === undefined) {
-    return undefined;
-  }
-  const parsed = attachmentSchema.array().safeParse(attachments);
-  if (!parsed.success) {
-    warn(`${command.type} ${command.id} has invalid attachments; delivering text only.`);
-    return undefined;
-  }
-  return parsed.data;
-}

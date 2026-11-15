@@ -2,21 +2,17 @@ import type { Envelope } from "../events/event.js";
 import type { EventLog } from "../events/event-log.js";
 import type { WarningHook } from "../runs/run-fold.js";
 import {
-  CHANNEL_EVENT_TYPES,
   CHAT_EVENT_TYPES,
-  ChannelMessageReceived,
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
 } from "../system/stelis-events.js";
 import type { ChatMessage } from "./bot.js";
-import { foldChannel, type ChannelMap, type ChannelState } from "./channel.js";
 import { reason } from "../../shared/reason.js";
 
 export interface ChatState {
   chatId: string;
   bot: string;
-  channelId?: string;
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChatMessage[];
@@ -28,7 +24,7 @@ const noop: WarningHook = () => {};
 
 export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = noop): ChatMap {
   if (ChatOpened.is(event)) {
-    const { chatId, bot, channelId } = event.payload;
+    const { chatId, bot } = event.payload;
     if (state.has(chatId)) {
       warn(`Ignoring ${event.type} for already-open chat "${chatId}".`);
       return state;
@@ -36,7 +32,6 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
     return replace(state, {
       chatId,
       bot,
-      ...(channelId === undefined ? {} : { channelId }),
       openedAt: event.timestamp,
       openedPosition: event.position,
       messages: [],
@@ -57,21 +52,6 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
         at: event.timestamp.toISOString(),
       },
       warn,
-    );
-  }
-
-  if (ChannelMessageReceived.is(event)) {
-    const { chatIds, messageId, content, attachments } = event.payload;
-    const at = event.timestamp.toISOString();
-    return chatIds.reduce(
-      (next, chatId) =>
-        appendMessage(
-          next,
-          event,
-          { messageId, chatId, from: "user", content, ...(attachments ? { attachments } : {}), at },
-          warn,
-        ),
-      state,
     );
   }
 
@@ -117,8 +97,6 @@ function replace(state: ChatMap, chat: ChatState): ChatMap {
   return next;
 }
 
-const BOARD_EVENT_TYPES = [...CHAT_EVENT_TYPES, ...CHANNEL_EVENT_TYPES];
-
 export interface ChatBoardOptions {
   log: EventLog;
   warn?: WarningHook;
@@ -136,7 +114,6 @@ export class ChatBoard {
   readonly #log: EventLog;
   readonly #warn: WarningHook;
   #chats: ChatMap = new Map();
-  #channels: ChannelMap = new Map();
   #position = 0;
   #live = false;
   #controller: AbortController | undefined;
@@ -162,7 +139,7 @@ export class ChatBoard {
       }
     }
 
-    for await (const event of this.#log.read({ types: BOARD_EVENT_TYPES })) {
+    for await (const event of this.#log.read({ types: [...CHAT_EVENT_TYPES] })) {
       controller.signal.throwIfAborted();
       this.#apply(event);
     }
@@ -176,7 +153,7 @@ export class ChatBoard {
 
   async #follow(signal: AbortSignal): Promise<void> {
     const events = this.#log.readThenLive({
-      types: BOARD_EVENT_TYPES,
+      types: [...CHAT_EVENT_TYPES],
       fromPosition: this.#position,
       signal,
     });
@@ -197,12 +174,7 @@ export class ChatBoard {
     }
     this.#position = event.position;
     this.#chats = foldChat(this.#chats, event, this.#warn);
-    this.#channels = foldChannel(this.#channels, event, this.#chats, this.#warn);
-    if (
-      ChatMessageReceived.is(event) ||
-      ChatMessageSent.is(event) ||
-      ChannelMessageReceived.is(event)
-    ) {
+    if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
       this.#eventIdByMessageId.set(event.payload.messageId, event.id);
     }
     if (!this.#live) {
@@ -232,18 +204,6 @@ export class ChatBoard {
 
   forBot(bot: string): ChatState[] {
     return this.all().filter((chat) => chat.bot === bot);
-  }
-
-  channel(channelId: string): ChannelState | undefined {
-    return this.#channels.get(channelId);
-  }
-
-  channels(): ChannelState[] {
-    return [...this.#channels.values()].sort((a, b) => a.createdPosition - b.createdPosition);
-  }
-
-  channelChat(channelId: string, bot: string): ChatState | undefined {
-    return this.forBot(bot).findLast((chat) => chat.channelId === channelId);
   }
 
   eventIdOf(messageId: string): string | undefined {

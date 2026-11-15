@@ -1,7 +1,9 @@
-import { parseAttachments } from "./attachment.js";
+import { attachmentSchema } from "./attachment.js";
 import type { ChatService } from "./chat-service.js";
 import { defineHandler, type HandlerDef } from "../runs/reaction.js";
 import { SendChatMessage, SendBotReply } from "../system/stelis-events.js";
+
+const attachmentsSchema = attachmentSchema.array();
 
 export function sendChatMessageHandler(
   chats: () => Pick<ChatService, "receiveForBot" | "receive" | "get">,
@@ -10,12 +12,22 @@ export function sendChatMessageHandler(
   return defineHandler({
     trigger: SendChatMessage,
     handler: async (command) => {
-      const { bot, content, chatId } = command.payload;
+      const { bot, content, attachments, chatId } = command.payload;
       const service = chats();
       if (chatId !== undefined && service.get(chatId).bot !== bot) {
         throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
       }
-      const files = parseAttachments(command, warn);
+      let files;
+      if (attachments !== undefined) {
+        const parsed = attachmentsSchema.safeParse(attachments);
+        if (parsed.success) {
+          files = parsed.data;
+        } else {
+          warn(
+            `${SendChatMessage.name} ${command.id} has invalid attachments; delivering text only.`,
+          );
+        }
+      }
       if (chatId !== undefined) {
         const result = await service.receive(chatId, content, command.id, files);
         return { chatId, ...result };

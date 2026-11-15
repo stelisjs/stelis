@@ -272,10 +272,7 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
     const listed = (await (await fetch(`http://127.0.0.1:${port}/api/registry`)).json()) as {
       commands: { name: string; schema: { required?: string[] } }[];
     };
-    expect(listed.commands.map((entry) => entry.name)).toEqual(
-      Object.values(stelisCommands).map((def) => def.name),
-    );
-    expect(listed.commands.slice(0, 2)).toEqual([
+    expect(listed.commands).toEqual([
       {
         name: SendChatMessage.name,
         schema: expect.objectContaining({ required: ["bot", "content"] }),

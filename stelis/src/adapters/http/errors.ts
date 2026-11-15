@@ -3,7 +3,6 @@ import { reason } from "../../shared/reason.js";
 import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/dynamic-bot-registry.js";
 import {
   AppendRefused,
-  ChatInChannel,
   ChatNotReady,
   CompletionValidationError,
   NotAChatSession,
@@ -15,7 +14,6 @@ import {
   ToolInputError,
   UnknownAttachment,
   UnknownBot,
-  UnknownChannel,
   UnknownChat,
   UnknownFieldOptions,
   UnknownPlugin,
@@ -47,8 +45,6 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownRun, 404, "unknown_run"],
   [UnknownBot, 404, "unknown_bot"],
   [UnknownChat, 404, "unknown_chat"],
-  [UnknownChannel, 404, "unknown_channel"],
-  [ChatInChannel, 409, "chat_in_channel"],
   [ChatNotReady, 503, "chat_not_ready"],
   [UnknownProcessManager, 404, "unknown_process_manager"],
   [UnknownTool, 404, "unknown_tool"],

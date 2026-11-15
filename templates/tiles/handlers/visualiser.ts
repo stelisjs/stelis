@@ -48,11 +48,7 @@ const uploads = projection([ChatMessageReceived], {
 const visualiserChats = projection([ChatOpened], {
   initial: () => new Set<string>(),
   reduce: (chats, event) => {
-    if (
-      ChatOpened.is(event) &&
-      event.payload.bot === VISUALISER &&
-      event.payload.channelId === undefined
-    ) {
+    if (ChatOpened.is(event) && event.payload.bot === VISUALISER) {
       chats.add(event.payload.chatId);
     }
     return chats;
