@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sh } from "stelisjs";
 import {
   app,
+  bots,
   dispatch,
   expectEvent,
   expectFailed,
@@ -68,6 +69,7 @@ import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { promptFile, readPrompt } from "../prompts.ts";
 import { agentFlags, claude, LOG_DIR } from "../workshop.ts";
+import { titleUpdater } from "../bots/titleUpdater.ts";
 import { commandForStage, type StageConfig } from "../workflows.ts";
 
 const shell = promisify(execFile);
@@ -354,6 +356,61 @@ describe("an issue", () => {
     await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page" });
     expectProjection(issues, {
       issues: { 1: { status: "open", title: "Add a login page", prompt: "", branch, worktree } },
+    });
+  });
+
+  it("logs only what a write changes", async () => {
+    await dispatch(CreateIssue, {});
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a log", prompt: "With email." });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page", prompt: "With email." });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page", prompt: "With email." });
+    const written = app().log.filter((entry) => IssueWritten.is(entry));
+    expect(written.map(({ payload }) => payload)).toEqual([
+      { issueNum: 1, title: "Add a log", prompt: "With email." },
+      { issueNum: 1, title: "Add a login page" },
+    ]);
+  });
+
+  it("is titled by the title updater when its text changes", async () => {
+    const asked: string[] = [];
+    bots({
+      [titleUpdater.id]: async ({ messages, tool }) => {
+        asked.push(...messages.map(({ content }) => content));
+        await tool(WriteIssue, { issueNum: 1, title: "Add a login page" });
+      },
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(WriteIssue, { issueNum: 1, prompt: "Let people sign in with email." });
+    await app().settled();
+    expect(asked).toEqual(["Update the title of issue 1."]);
+    expectProjection(issues, {
+      issues: { 1: { title: "Add a login page", prompt: "Let people sign in with email." } },
+    });
+  });
+
+  it("keeps the title it is given while its text stays the same", async () => {
+    const asked: string[] = [];
+    bots({
+      [titleUpdater.id]: ({ messages }) => {
+        asked.push(...messages.map(({ content }) => content));
+      },
+    });
+    await dispatch(CreateIssue, {});
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page" });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a sign-in page", prompt: " " });
+    await app().settled();
+    expect(asked).toEqual([]);
+    expectProjection(issues, { issues: { 1: { title: "Add a sign-in page" } } });
+  });
+
+  it("starts under the title it has when the start names none", async () => {
+    await dispatch(CreateIssue, {});
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "", prompt: "With email." });
+    expectProjection(issues, {
+      issues: {
+        1: { status: "open", title: "Add a login page", branch: "issue/1-add-a-login-page" },
+      },
     });
   });
 

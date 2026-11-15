@@ -23,8 +23,8 @@ export const IssueWritten = event(
   "IssueWritten",
   z.object({
     issueNum: IssueNum,
-    prompt: z.string(),
-    title: z.string(),
+    prompt: z.string().optional(),
+    title: z.string().optional(),
   }),
 );
 

@@ -23,7 +23,7 @@ export default defineHandler({
     if (issue.status !== "new") {
       throw new Error("The issue is already being implemented.");
     }
-    const title = payload.title ?? issue.title;
+    const title = payload.title || issue.title;
     if (!title && !payload.prompt.trim()) {
       throw new Error("Give the issue a title or a description.");
     }

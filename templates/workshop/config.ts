@@ -26,6 +26,7 @@ import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import startSession from "./handlers/steps/startSession.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
+import { askForTitle } from "./process-managers/titles.ts";
 import { workshop } from "./project.config.ts";
 import { SESSION_TOOLS } from "./workshop.ts";
 
@@ -57,7 +58,7 @@ export default {
     resumeSession,
     upsertPlan,
   ],
-  processManagers: { startFirstStage, startNextStage },
+  processManagers: { startFirstStage, startNextStage, askForTitle },
   bots: [stelisBot, titleUpdater],
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },

@@ -409,7 +409,11 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "IssueWritten": {
       const { issueNum, prompt, title } = event.payload;
       return update(state, issueNum, (issue) =>
-        noted({ ...issue, prompt, title }, "issue updated", envelope),
+        noted(
+          { ...issue, prompt: prompt ?? issue.prompt, title: title ?? issue.title },
+          "issue updated",
+          envelope,
+        ),
       );
     }
     case "WorktreeCreated": {
