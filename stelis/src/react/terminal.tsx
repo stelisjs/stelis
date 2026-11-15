@@ -90,6 +90,7 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
     let opened: Terminal | undefined;
     let onWindowResize: (() => void) | undefined;
     let onWindowFocus: (() => void) | undefined;
+    let onWindowBlur: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
 
     void (async () => {
@@ -160,9 +161,25 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
         reportedFocus = document.hasFocus();
         send({ type: "input", data: reportedFocus ? FOCUS_IN : FOCUS_OUT });
       };
-      onWindowFocus = reportFocus;
-      window.addEventListener("focus", reportFocus);
-      window.addEventListener("blur", reportFocus);
+      const redraw = () => {
+        if (opened === undefined) {
+          return;
+        }
+        fitAddon.fit();
+        opened.refresh(0, opened.rows - 1);
+        const { cols, rows } = opened;
+        if (runningRef.current && cols > 1) {
+          send({ type: "resize", cols: cols - 1, rows });
+          send({ type: "resize", cols, rows });
+        }
+      };
+      onWindowFocus = () => {
+        reportFocus();
+        redraw();
+      };
+      onWindowBlur = reportFocus;
+      window.addEventListener("focus", onWindowFocus);
+      window.addEventListener("blur", onWindowBlur);
       opened.onData((data) => {
         if (data === FOCUS_IN || data === FOCUS_OUT) {
           reportFocus();
@@ -186,7 +203,9 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       }
       if (onWindowFocus !== undefined) {
         window.removeEventListener("focus", onWindowFocus);
-        window.removeEventListener("blur", onWindowFocus);
+      }
+      if (onWindowBlur !== undefined) {
+        window.removeEventListener("blur", onWindowBlur);
       }
       observer?.disconnect();
       socket?.close();
