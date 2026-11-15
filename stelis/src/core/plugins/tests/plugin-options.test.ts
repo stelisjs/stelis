@@ -1,0 +1,40 @@
+import { expect, test } from "vite-plus/test";
+import { z } from "zod";
+import { PluginOptions } from "../plugin-options.js";
+import { EventLog } from "../../events/event-log.js";
+import { buildEventRegistry, event } from "../../events/event.js";
+import { UnknownFieldOptions } from "../../runs/errors.js";
+import { MemoryStore } from "../../../testing/memory-store.js";
+
+function options() {
+  const Saved = event("demo.Saved", z.object({ value: z.string() }));
+  const log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry({ Saved }) });
+  return new PluginOptions(
+    [
+      {
+        name: "demo",
+        events: { Saved },
+        fieldOptions: { channels: async () => [{ value: "42", label: "#general" }] },
+      },
+    ],
+    log,
+    { bots: async () => [{ value: "helper", label: "Helper" }] },
+  );
+}
+
+test("serves built-in sources under the stelis plugin name next to plugin sources", async () => {
+  const lookups = options();
+  expect(await lookups.get("stelis", "bots")).toEqual({
+    options: [{ value: "helper", label: "Helper" }],
+  });
+  expect(await lookups.get("demo", "channels")).toEqual({
+    options: [{ value: "42", label: "#general" }],
+  });
+});
+
+test("refuses an unknown source", async () => {
+  const lookups = options();
+  await expect(lookups.get("stelis", "channels")).rejects.toBeInstanceOf(UnknownFieldOptions);
+  await expect(lookups.get("demo", "bots")).rejects.toBeInstanceOf(UnknownFieldOptions);
+  await expect(lookups.get("missing", "bots")).rejects.toBeInstanceOf(UnknownFieldOptions);
+});

@@ -157,23 +157,6 @@ export class UploadRefused extends Error {
   }
 }
 
-export class InvalidTriggers extends Error {
-  readonly issues?: readonly z.core.$ZodIssue[];
-
-  constructor(message: string, issues?: readonly z.core.$ZodIssue[]) {
-    super(message);
-    this.name = "InvalidTriggers";
-    this.issues = issues;
-  }
-}
-
-export class TriggersConflict extends Error {
-  constructor() {
-    super("The triggers changed since they were loaded. Reload and try again.");
-    this.name = "TriggersConflict";
-  }
-}
-
 export class UnknownPlugin extends Error {
   readonly plugin: string;
 

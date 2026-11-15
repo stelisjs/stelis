@@ -1,10 +1,4 @@
-import {
-  defineDynamicBotTemplate,
-  DynamicBotCreated,
-  SendChatMessage,
-  TriggerAdded,
-  type StelisConfig,
-} from "stelisjs";
+import { defineDynamicBotTemplate, DynamicBotCreated, type StelisConfig } from "stelisjs";
 import { createDiscordPlugin } from "stelisjs/plugins/discord";
 import { attachmentReader } from "../bot-project/config.ts";
 
@@ -28,7 +22,9 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   uploads: { dir: process.env.STELIS_UPLOADS_DIR },
   events: {},
-  plugins: [{ ...plugin, processManagers: {} }],
+  plugins: [
+    { ...plugin, processManagers: { forwardMessages: plugin.processManagers.forwardMessages } },
+  ],
   dynamicBotTemplates: [reader],
   seedData: [
     {
@@ -42,22 +38,8 @@ export default {
       streamId: "dynamic-bot:reader",
     },
     {
-      ...TriggerAdded.create({
-        id: "channel-42",
-        on: {
-          ...plugin.triggerTemplates[0].trigger.on,
-          where: { channelId: "42", authorIsBot: false },
-        },
-        dispatch: {
-          type: SendChatMessage.name,
-          payload: {
-            bot: "reader",
-            content: "{{payload.content}}",
-            attachments: "{{payload.attachments}}",
-          },
-        },
-      }),
-      streamId: "triggers",
+      type: "discord.SettingsChanged",
+      payload: { channelId: "42", bot: "reader" },
     },
   ],
 } satisfies StelisConfig;

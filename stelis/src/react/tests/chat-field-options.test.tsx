@@ -2,14 +2,11 @@
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
-import { ChatTriggerList } from "../chat-bot-triggers.js";
 import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
-import { chatRoot, menuAction } from "./chat-test-root.js";
+import { chatRoot } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
-import type { ChatLabels } from "../chat.js";
-import type { Trigger } from "../../core/system/stelis-events.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => MockEventSource.install());
@@ -17,21 +14,7 @@ afterEach(async () => {
   await mounted?.unmount();
   vi.unstubAllGlobals();
 });
-const labels = {
-  ...fieldOptionsLabels,
-  loading: "Loading…",
-  noMatches: "No bots found.",
-  triggerFilterValue: "Filter value",
-  triggerCommand: "Command",
-  optionalBotSetting: "optional",
-  editTrigger: "Edit",
-  deleteTrigger: "Delete",
-  invalidTrigger: "Each trigger needs a type and an action.",
-  invalidTriggerFilter: "Each filter needs a field and a value.",
-  invalidTriggerCommand: "Each required command field needs a value.",
-  triggerAddMessage: "then send a message to",
-  triggerMessageBot: "send a message to",
-} as ChatLabels;
+const labels = { ...fieldOptionsLabels, loading: "Loading…" };
 const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
 const news = { value: "11", label: "First server / #news" };
@@ -67,7 +50,7 @@ function mountShadow(children: React.ReactNode) {
     </StelisProvider>,
   );
 }
-async function render(value = "") {
+async function render(value = "", invalid = false) {
   const change = vi.fn();
   function Field() {
     const [current, setCurrent] = useState(value);
@@ -76,7 +59,7 @@ async function render(value = "") {
         id="channel"
         source={source}
         value={current}
-        disabled={false}
+        invalid={invalid}
         labels={labels}
         onChange={(value) => {
           change(value);
@@ -105,7 +88,7 @@ test("shows the saved channel by name without changing the value", async () => {
   expect(change).not.toHaveBeenCalled();
 });
 
-test("keeps saved values through lookup errors and supports retry, empty lists, and typed templates", async () => {
+test("keeps saved values through lookup errors and supports retry, empty lists, and typed IDs", async () => {
   const fetch = mockApi();
   fetch.mockResolvedValue(
     Response.json({ error: { message: "Set the Discord token first." } }, { status: 400 }),
@@ -125,124 +108,23 @@ test("keeps saved values through lookup errors and supports retry, empty lists, 
   expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
   expect(chatRoot().textContent).toContain(labels.noFieldOptions);
   expect(channel().value).toBe("10");
-  await type(channel(), "{{payload.channelId}}");
-  expect(change).toHaveBeenLastCalledWith("{{payload.channelId}}");
-  expect(channel().value).toBe("{{payload.channelId}}");
+  await type(channel(), "1234567890");
+  expect(change).toHaveBeenLastCalledWith("1234567890");
+  expect(channel().value).toBe("1234567890");
 });
 
-const fieldSchema = { type: "string", "x-stelis-options": source };
-const registry = {
-  events: [
-    { name: "Received", schema: { properties: { channelId: fieldSchema } } },
-    { name: "Reply", schema: {} },
-  ],
-  commands: [
-    { name: "Send", schema: { required: ["channelId"], properties: { channelId: fieldSchema } } },
-  ],
-};
-const incoming = (value: string | string[]): Trigger => ({
-  on: { kind: "event", type: "Received", where: { channelId: value } },
-  dispatch: { type: "Send", payload: { channelId: "{{payload.channelId}}" } },
-});
-const outgoing = (value: string): Trigger => ({
-  on: { kind: "event", type: "Reply" },
-  dispatch: { type: "Send", payload: { channelId: value } },
-});
-async function renderEditor(initial: Trigger[], reset = initial) {
-  const change = vi.fn();
-  function Editor() {
-    const [triggers, setTriggers] = useState(initial);
-    return (
-      <>
-        <button onClick={() => setTriggers(structuredClone(reset))}>Reset form</button>
-        <ChatTriggerList
-          items={triggers}
-          bots={[{ id: "relay", name: "Relay", avatar: "orbit" }]}
-          registry={registry}
-          labels={labels}
-          disabled={false}
-          onChange={(next) => {
-            change(next);
-            setTriggers(next);
-          }}
-        />
-      </>
-    );
-  }
-  mounted = await mountShadow(<Editor />);
-  await settle();
-  return change;
-}
-
-const edit = (index = 0) =>
-  menuAction(chatRoot().querySelectorAll(".stelis-chat-trigger")[index]!, "Edit");
-
-test.each([
-  ["incoming", incoming(""), (trigger: Trigger) => trigger.on.where?.channelId],
-  ["outgoing", outgoing(""), (trigger: Trigger) => trigger.dispatch.payload.channelId],
-])("trigger sentences offer the picker for %s channel fields", async (_, trigger, saved) => {
+test("empty searches use field-specific copy", async () => {
   mockApi();
-  const change = await renderEditor([trigger]);
-  await choose("general", general.label);
-  expect(saved(change.mock.calls.at(-1)![0][0])).toBe("10");
-});
-
-test("editing an any-of filter keeps focus and parses manual JSON arrays", async () => {
-  mockApi();
-  const change = await renderEditor([incoming(["10", "20"])]);
-  await edit();
-  const original = channel();
-  await click(original);
-  await type(original, '["10",');
-  expect(chatRoot().activeElement).toBe(original);
-  await type(original, '["10","30"]');
-  expect(change.mock.calls.at(-1)![0][0].on.where.channelId).toEqual(["10", "30"]);
-});
-
-test("typing into a scalar filter accepts any-of channel IDs", async () => {
-  mockApi();
-  const change = await renderEditor([incoming("10")]);
-  await edit();
-  await type(channel(), ' ["10","20"] ');
-  expect(change.mock.calls.at(-1)![0][0].on.where.channelId).toEqual(["10", "20"]);
-});
-
-test("removing the first trigger keeps the remaining trigger's typed template", async () => {
-  mockApi();
-  await renderEditor([incoming("10"), incoming("{{payload.channelId}}")]);
-  await edit(1);
-  await menuAction(chatRoot().querySelector(".stelis-chat-trigger")!, "Delete");
-  await settle();
-  expect(chatRoot().querySelectorAll(".stelis-chat-trigger")).toHaveLength(1);
-  expect(channel().value).toBe("{{payload.channelId}}");
-});
-
-test("form reset restores the saved channel", async () => {
-  mockApi();
-  await renderEditor([incoming("10")], [incoming("20")]);
-  await edit();
-  await type(channel(), "{{payload.channelId}}");
-  await click(button("Reset form"));
-  await settle();
-  await edit();
-  expect(channel().value).toBe(help.label);
-});
-
-test("empty channel searches use field-specific copy", async () => {
-  mockApi();
-  await renderEditor([incoming("10")]);
-  await edit();
+  await render("10");
   await click(channel());
   await type(channel(), "missing-channel");
   await settle();
-  expect(chatRoot().textContent).not.toContain("No bots found.");
   expect(chatRoot().textContent).toContain(labels.noMatchingFieldOptions);
 });
 
-test("required send picker is named once and exposes its invalid state", async () => {
+test("exposes its invalid state on the named input", async () => {
   mockApi();
-  await renderEditor([outgoing("")]);
-  expect(chatRoot().querySelectorAll("label")).toHaveLength(0);
+  await render("", true);
   expect(channel().getAttribute("aria-label")).toBe("Channel");
   expect(channel().getAttribute("aria-invalid")).toBe("true");
 });

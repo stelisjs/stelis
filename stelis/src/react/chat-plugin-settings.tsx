@@ -9,6 +9,7 @@ import {
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
+import type { FieldOptionsLabels } from "./chat-field-options.js";
 
 export const pluginSettingsLabels = {
   plugins: "Plugins",
@@ -23,14 +24,15 @@ export const pluginSettingsLabels = {
 };
 
 export type PluginSettingsLabels = { [Key in keyof typeof pluginSettingsLabels]: string };
-type Labels = PluginSettingsLabels & {
-  loading: string;
-  optionalBotSetting: string;
-  botSettingJson: string;
-  moreSettingOptions: string;
-  invalidConfigJson: string;
-  retryBotTemplates: string;
-};
+type Labels = PluginSettingsLabels &
+  FieldOptionsLabels & {
+    loading: string;
+    optionalBotSetting: string;
+    botSettingJson: string;
+    moreSettingOptions: string;
+    invalidConfigJson: string;
+    retryBotTemplates: string;
+  };
 
 export interface PluginView {
   name: string;
@@ -236,6 +238,11 @@ function PluginForm({
         if (Object.keys(parsed.issues).length) {
           return;
         }
+        for (const [name, value] of Object.entries(parsed.config)) {
+          if (value === "" && !required.includes(name)) {
+            delete parsed.config[name];
+          }
+        }
         setSaving(true);
         try {
           const updated = await requestJson<PluginView>(
@@ -279,6 +286,7 @@ function PluginForm({
               optionalLabel={labels.optionalBotSetting}
               jsonLabel={labels.botSettingJson}
               moreLabel={labels.moreSettingOptions}
+              optionsLabels={labels}
               onChange={(value) => {
                 setValues((previous) => ({ ...previous, [name]: value }));
                 setSaved(false);

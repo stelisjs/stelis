@@ -2,7 +2,6 @@ import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-option
 import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
-  ArrowDownToDotIcon,
   BotMessageSquareIcon,
   PaperclipIcon,
   PlusIcon,
@@ -10,14 +9,7 @@ import {
   SettingsIcon,
   type LucideIcon,
 } from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   DropdownMenu,
@@ -43,7 +35,6 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
-import { ChatTriggers } from "./chat-triggers.js";
 import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
 import {
   ChatPluginSettings,
@@ -103,51 +94,6 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   commandPreviewFailed: string;
   newSessionCommand: string;
   commandDirectory: string;
-  triggers: string;
-  addTrigger: string;
-  triggerMenu: string;
-  editTrigger: string;
-  doneEditingTrigger: string;
-  cancelTrigger: string;
-  deleteTrigger: string;
-  triggerOn: string;
-  triggerEvents: string;
-  triggerCommands: string;
-  noTriggers: string;
-  noTriggerTypes: string;
-  invalidTrigger: string;
-  addTriggerManually: string;
-  addTriggerFromTemplate: string;
-  triggerFilterField: string;
-  triggerFilterValue: string;
-  removeTriggerFilter: string;
-  removeTriggerAction: string;
-  addToTrigger: string;
-  triggerAddWhere: string;
-  triggerAddAnd: string;
-  triggerAddMessage: string;
-  triggerAddDispatch: string;
-  searchChoices: string;
-  invalidTriggerFilter: string;
-  triggerAction: string;
-  triggerCommand: string;
-  invalidTriggerCommand: string;
-  triggerKindEvent: string;
-  triggerKindCommand: string;
-  unnamedBot: string;
-  triggerWhere: string;
-  triggerIs: string;
-  triggerIsOneOf: string;
-  triggerAnd: string;
-  triggerOr: string;
-  triggerMessageBot: string;
-  triggerDispatch: string;
-  triggerWith: string;
-  triggerBot: string;
-  saveTriggers: string;
-  savingTriggers: string;
-  discardTriggers: string;
-  triggersAfterSave: string;
 
   newBot: string;
   createBot: string;
@@ -245,51 +191,6 @@ const defaultLabels: ChatLabels = {
   commandPreviewFailed: "Could not generate commands.",
   newSessionCommand: "CLI command executed on new session",
   commandDirectory: "Working directory",
-  triggers: "Triggers",
-  addTrigger: "Add trigger",
-  triggerMenu: "Trigger menu",
-  editTrigger: "Edit",
-  doneEditingTrigger: "Done",
-  cancelTrigger: "Cancel",
-  deleteTrigger: "Delete",
-  triggerOn: "On",
-  triggerEvents: "Events",
-  triggerCommands: "Commands",
-  noTriggers: "No triggers yet.",
-  noTriggerTypes: "This server declares no events or commands to react to.",
-  invalidTrigger: "Each trigger needs a type and a command to dispatch.",
-  addTriggerManually: "Add manually",
-  addTriggerFromTemplate: "From templates",
-  triggerFilterField: "Field",
-  triggerFilterValue: "Value",
-  removeTriggerFilter: "Remove filter",
-  removeTriggerAction: "Remove action",
-  addToTrigger: "Add to trigger",
-  triggerAddWhere: "where…",
-  triggerAddAnd: "and…",
-  triggerAddMessage: "then send a message to",
-  triggerAddDispatch: "then dispatch command",
-  searchChoices: "Search…",
-  invalidTriggerFilter: "Each filter needs a field and a value.",
-  triggerAction: "Action",
-  triggerCommand: "Command",
-  invalidTriggerCommand: "Each required command field needs a value.",
-  triggerKindEvent: "event",
-  triggerKindCommand: "command",
-  unnamedBot: "this bot",
-  triggerWhere: "where",
-  triggerIs: "is",
-  triggerIsOneOf: "is one of",
-  triggerAnd: "and",
-  triggerOr: "or",
-  triggerMessageBot: "send a message to",
-  triggerDispatch: "dispatch command",
-  triggerWith: "with",
-  triggerBot: "Bot",
-  saveTriggers: "Save changes",
-  savingTriggers: "Saving…",
-  discardTriggers: "Discard changes",
-  triggersAfterSave: "Save the bot first, then add its triggers here.",
 
   newBot: "New bot",
   createBot: "Create bot",
@@ -402,7 +303,7 @@ export interface ChatWidgetProps {
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
-type Screen = "chat" | "triggers" | "monitoring" | "settings";
+type Screen = "chat" | "monitoring" | "settings";
 type SettingsSection = "plugins";
 
 /** Chat includes its own styles and isolates all content in a shadow root. */
@@ -426,14 +327,11 @@ function ChatWidget(props: ChatProps) {
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
   ];
   const [screen, setScreen] = useState<Screen>("chat");
-  const screens = (
-    [
-      ["chat", labels.chat, BotMessageSquareIcon],
-      ["triggers", labels.triggers, ArrowDownToDotIcon],
-      ["monitoring", labels.monitoring, RotateCcwClockIcon],
-      ["settings", labels.settings, SettingsIcon],
-    ] satisfies [Screen, string, LucideIcon][]
-  ).filter(([key]) => key !== "triggers" || props.dynamicBots);
+  const screens: [Screen, string, LucideIcon][] = [
+    ["chat", labels.chat, BotMessageSquareIcon],
+    ["monitoring", labels.monitoring, RotateCcwClockIcon],
+    ["settings", labels.settings, SettingsIcon],
+  ];
   const [section, setSection] = useState<SettingsSection>("plugins");
   const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
   const pluginList = usePluginList(open);
@@ -499,7 +397,6 @@ function ChatWidget(props: ChatProps) {
                 : "textarea"
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
-                triggers: ".stelis-chat-triggers-page button:not([disabled])",
                 monitoring: '.stelis-chat-monitoring-filter [role="checkbox"]',
               }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
@@ -568,9 +465,6 @@ function ChatWidget(props: ChatProps) {
                   key={editing?.id ?? "create"}
                   instance={editing}
                   templates={dynamic.templates}
-                  registry={dynamic.registry}
-                  triggers={dynamic.triggers}
-                  instances={dynamic.editable}
                   labels={labels}
                   onCancel={() => {
                     setCreating(false);
@@ -583,7 +477,6 @@ function ChatWidget(props: ChatProps) {
                     setEditing(undefined);
                     setSelected(instance.id);
                   }}
-                  onTriggersSaved={dynamic.triggersSaved}
                 />
               ) : configured ? (
                 <ChatBotSettings
@@ -605,23 +498,6 @@ function ChatWidget(props: ChatProps) {
               ) : null}
             </div>
           </div>
-          {props.dynamicBots ? (
-            <ChatPage
-              title={labels.triggers}
-              hidden={screen !== "triggers"}
-              closeLabel={labels.close}
-              onClose={() => setOpen(false)}
-            >
-              <ChatTriggers
-                triggers={dynamic.triggers}
-                instances={dynamic.editable}
-                registry={dynamic.registry}
-                loading={dynamic.loading}
-                labels={labels}
-                onSaved={dynamic.triggersSaved}
-              />
-            </ChatPage>
-          ) : null}
           {screen === "monitoring" ? (
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
           ) : null}
@@ -913,30 +789,6 @@ function ChatSettings({
         />
       </div>
     </div>
-  );
-}
-
-function ChatPage({
-  title,
-  hidden,
-  closeLabel,
-  onClose,
-  children,
-}: {
-  title: string;
-  hidden: boolean;
-  closeLabel: string;
-  onClose(): void;
-  children: ReactNode;
-}) {
-  return (
-    <section className="stelis-chat-page" aria-label={title} hidden={hidden}>
-      <header className="stelis-chat-header">
-        <strong>{title}</strong>
-        <ChatCloseButton label={closeLabel} onClick={onClose} />
-      </header>
-      {children}
-    </section>
   );
 }
 

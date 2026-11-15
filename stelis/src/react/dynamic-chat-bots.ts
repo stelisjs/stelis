@@ -13,11 +13,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  type SavedTrigger,
-  type TriggerTemplate,
 } from "../core/system/stelis-events.js";
-import { foldTrigger } from "../core/triggers/trigger-fold.js";
-import type { TriggerList } from "../core/triggers/trigger-registry.js";
 import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
 import type { ChatBot, ChatEntry, ChatToolCall } from "./chat.js";
 import { useStelisClient } from "./provider.js";
@@ -46,28 +42,6 @@ export interface BotConfigSchema {
   oneOf?: BotConfigSchema[];
   $ref?: string;
 }
-
-export interface RegistryEntry {
-  name: string;
-  schema: BotConfigSchema;
-}
-
-export interface ChatRegistry {
-  events: RegistryEntry[];
-  commands: RegistryEntry[];
-  triggerTemplates?: TriggerTemplate[];
-}
-
-export type { TriggerList };
-
-const EMPTY_TRIGGERS: TriggerList = { triggers: [], version: 0 };
-
-const newer = (previous: TriggerList, next: TriggerList) =>
-  !Array.isArray(next.triggers) ||
-  typeof next.version !== "number" ||
-  next.version <= previous.version
-    ? previous
-    : next;
 
 export interface ChatBotTemplate {
   newSessionPrompt: string;
@@ -213,8 +187,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const [available, setAvailable] = useState<Record<string, string>>({});
   const [instances, setInstances] = useState<Record<string, DynamicBotInstance>>({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
-  const [registry, setRegistry] = useState<ChatRegistry>({ events: [], commands: [] });
-  const [triggers, setTriggers] = useState<TriggerList>(EMPTY_TRIGGERS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -233,8 +205,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       setAvailable({});
       setInstances({});
       setTemplates([]);
-      setRegistry({ events: [], commands: [] });
-      setTriggers(EMPTY_TRIGGERS);
       setCatchingUp(true);
     }
     if (enabled) {
@@ -248,8 +218,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       return;
     }
     let folded = 0;
-    const saved = new Map<string, SavedTrigger>();
-    let savedVersion = 0;
     const projection: ChatProjection = {
       chats: new Map(),
       ids: new Set(),
@@ -260,7 +228,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     return client.subscribe(({ events, catchingUp }) => {
       setCatchingUp(catchingUp);
       let added = false;
-      let triggersChanged = false;
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
         if (event.kind !== "event") {
@@ -279,18 +246,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           );
           added = true;
         }
-        const triggerVersion = foldTrigger(saved, event, savedVersion);
-        if (triggerVersion !== undefined) {
-          savedVersion = triggerVersion;
-          triggersChanged = true;
-        }
         foldChatEvent(projection, event);
       }
       setProjected(projectBots(projection, catchingUp));
-      if (triggersChanged) {
-        const next = { triggers: [...saved.values()], version: savedVersion };
-        setTriggers((previous) => newer(previous, next));
-      }
       if (added) {
         setRevision((value) => value + 1);
       }
@@ -308,20 +266,12 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         client.url,
         "/api/bots",
       ),
-      requestJson<ChatRegistry>(client.url, "/api/registry"),
-      requestJson<TriggerList>(client.url, "/api/triggers"),
     ])
-      .then(([definitions, instances, declared, loaded]) => {
+      .then(([definitions, instances]) => {
         if (!current) {
           return;
         }
         setTemplates(definitions.templates);
-        setRegistry({
-          events: declared.events ?? [],
-          commands: declared.commands ?? [],
-          triggerTemplates: declared.triggerTemplates,
-        });
-        setTriggers((previous) => newer(previous, loaded));
         setAvailable(Object.fromEntries(instances.bots.map((bot) => [bot.id, bot.name ?? bot.id])));
         setInstances((previous) => {
           const next = { ...previous };
@@ -385,8 +335,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     instances,
     editable,
     templates,
-    registry,
-    triggers,
     loading,
     error,
     retry: () => setRevision((value) => value + 1),
@@ -395,6 +343,5 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       setLocalIds((previous) => [...new Set([...previous, instance.id])]);
       setRevision((value) => value + 1);
     },
-    triggersSaved: (list: TriggerList) => setTriggers((previous) => newer(previous, list)),
   };
 }

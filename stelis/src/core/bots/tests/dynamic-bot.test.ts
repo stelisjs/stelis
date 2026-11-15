@@ -134,28 +134,6 @@ test("generates distinct IDs for bots with the same name and restores them from 
   }
 });
 
-test("refuses `triggers` in bot settings", async () => {
-  const log = makeLog();
-  const bots = registry(log);
-  await bots.start();
-  try {
-    const created = await bots.create({ name: "cook", template: "claude" });
-    for (const input of [
-      { name: "cook", template: "claude", triggers: [] },
-      { ...created, triggers: [{ on: { kind: "event", type: "stelis.ChatMessageSent" } }] },
-    ]) {
-      await expect(bots.update(created.id, input)).rejects.toMatchObject({
-        code: "invalid_bot_config",
-      });
-    }
-    await expect(
-      bots.create({ name: "cook", template: "claude", triggers: [] }),
-    ).rejects.toMatchObject({ code: "invalid_bot_config" });
-  } finally {
-    bots.stop();
-  }
-});
-
 test("warns and keeps the instance when a saved template is unavailable", async () => {
   const log = makeLog();
   const saved = await registry(log).create({ name: "saved", template: "claude" });

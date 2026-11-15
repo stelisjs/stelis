@@ -8,6 +8,7 @@ import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import {
   click,
   mount,
+  settle,
   submit,
   type as typeInput,
   type Mounted,
@@ -258,4 +259,62 @@ test("lists plugins directly in settings without search and opens the selected p
   ]);
   expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
   expect(button("Back")).toBeNull();
+});
+
+test("a field with an options source renders the picker, saves the chosen ID, and omits it once cleared", async () => {
+  const writes: unknown[] = [];
+  let current = {
+    name: "routing",
+    configured: true,
+    values: {} as Record<string, unknown>,
+    schema: {
+      type: "object",
+      properties: {
+        channelId: {
+          type: "string",
+          title: "Reply channel",
+          description: "Where replies go.",
+          "x-stelis-options": { plugin: "routing", source: "channels", label: "Channel" },
+        },
+      },
+    },
+  };
+  const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/api/plugins/routing/options/channels")) {
+      return json({ options: [{ value: "10", label: "First server / #general" }] });
+    }
+    if (url.endsWith("/api/plugins/routing/settings")) {
+      const { values } = JSON.parse(String(options?.body));
+      writes.push(values);
+      current = { ...current, values };
+      return json(current);
+    }
+    if (url.endsWith("/api/plugins")) {
+      return json({ plugins: [current] });
+    }
+    return json({ bots: [], chats: [], sessions: [] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  await openPlugins();
+  await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
+  await settle();
+  const picker = () => input("Reply channel") as HTMLInputElement;
+  expect(picker().getAttribute("role")).toBe("combobox");
+  expect(picker().getAttribute("aria-label")).toBe("Reply channel");
+  expect(chatRoot().getElementById(picker().getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Where replies go.",
+  );
+  await click(picker());
+  await settle();
+  await click(
+    [...chatRoot().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === "First server / #general",
+    ) ?? null,
+  );
+  await submit(form());
+  expect(writes).toEqual([{ channelId: "10" }]);
+  expect(picker().value).toBe("First server / #general");
+  await typeInput(picker(), "");
+  await submit(form());
+  expect(writes[1]).toEqual({});
 });

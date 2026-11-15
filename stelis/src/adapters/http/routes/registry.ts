@@ -3,28 +3,15 @@ import type { z } from "zod";
 import { isReservedEventName } from "../../../core/events/event.js";
 import { inspectInputSchema, type JsonSchema } from "../../../core/runs/schema-inspection.js";
 import type { RouteDeps } from "../app.js";
-import { HttpError } from "../errors.js";
 
-export function triggerRoutes(
+export function registryRoutes(
   router: Router,
-  { triggers, events, commands, queryRegistry, triggerTemplates }: RouteDeps,
+  { events, commands, queryRegistry }: RouteDeps,
 ): void {
-  router.get("/api/triggers", (_req, res) => {
-    res.json(triggers?.snapshot() ?? { triggers: [], version: 0 });
-  });
-
-  router.put("/api/triggers", async (req, res) => {
-    if (triggers === undefined) {
-      throw new HttpError(404, "no_triggers", "This server keeps no triggers.");
-    }
-    res.json(await triggers.save(req.body));
-  });
-
   const registry = {
     events: registryView(events),
     commands: registryView(commands ?? new Map()),
     queries: registryView(queryRegistry ?? new Map()),
-    triggerTemplates: triggerTemplates ?? [],
   };
   router.get("/api/registry", (_req, res) => {
     res.json(registry);

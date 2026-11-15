@@ -92,19 +92,6 @@ describe("plugins", () => {
           mcpTools: [base.commands.Act],
         },
       ],
-      triggerTemplates: [
-        {
-          name: "demo.happened",
-          title: "Something happened",
-          trigger: {
-            on: { kind: "event", type: "demo.Happened", where: { value: "" } },
-            dispatch: {
-              type: "stelis.SendChatMessage",
-              payload: { bot: "", content: "{{payload.value}}" },
-            },
-          },
-        },
-      ],
       mcp: { tools: [Work, base.commands.Act] },
       ui: [{ port: 5000, entrypoint: "/plugin/ui.html" }],
       seedData: [base.events.Happened.create({ value: "seed" })],
@@ -120,80 +107,10 @@ describe("plugins", () => {
     expect(loaded.config.handlers).toEqual([...base.handlers, work]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
-    expect(loaded.config.triggerTemplates).toEqual(spec.triggerTemplates);
     expect(loaded.config.mcp.tools).toEqual([Work, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
-  });
-
-  test("trigger templates need unique names and registered types of their kind", () => {
-    const template = (name: string, kind: "event" | "command", type: string) => ({
-      name,
-      title: name,
-      trigger: {
-        on: { kind, type },
-        dispatch: { type: "demo.Act", payload: { value: "{{payload}}" } },
-      },
-    });
-    const ok = resolve([plugin()], {
-      triggerTemplates: [
-        template("act", "command", "demo.Act"),
-        template("failed", "event", "stelis.RunFailed"),
-      ],
-    });
-    expect(ok.config.triggerTemplates.map((entry) => entry.name)).toEqual(["act", "failed"]);
-    expect(() =>
-      resolve([plugin()], {
-        triggerTemplates: [
-          template("a", "event", "demo.Happened"),
-          template("a", "event", "demo.Happened"),
-        ],
-      }),
-    ).toThrow(ConfigError);
-    expect(() =>
-      resolve([plugin()], { triggerTemplates: [template("a", "event", "demo.Act")] }),
-    ).toThrow(/names unknown event "demo.Act"/);
-    expect(() =>
-      resolve([plugin()], { triggerTemplates: [template("a", "command", "demo.Missing")] }),
-    ).toThrow(/names unknown command "demo.Missing"/);
-    const dispatching = (type: string, payload: Record<string, unknown> = {}) => ({
-      name: "a",
-      title: "a",
-      trigger: {
-        on: { kind: "event" as const, type: "stelis.ChatMessageSent", where: { bot: "" } },
-        dispatch: { type, payload },
-      },
-    });
-    expect(
-      resolve([plugin()], {
-        triggerTemplates: [dispatching("stelis.SendChatMessage", { bot: "", content: "x" })],
-      }).config.triggerTemplates,
-    ).toHaveLength(1);
-    expect(() => resolve([plugin()], { triggerTemplates: [dispatching("demo.Nope")] })).toThrow(
-      /dispatches unknown command "demo.Nope"/,
-    );
-    expect(() =>
-      resolve([plugin()], {
-        triggerTemplates: [
-          {
-            name: "a",
-            title: "a",
-            trigger: {
-              on: { kind: "event", type: "" },
-              dispatch: { type: "demo.Act", payload: {} },
-            },
-          },
-        ],
-      }),
-    ).toThrow(ConfigError);
-    expect(() =>
-      resolve([plugin()], {
-        triggerTemplates: [
-          { name: "a", title: "a", trigger: { on: { kind: "event", type: "demo.Happened" } } },
-        ],
-      }),
-    ).toThrow(ConfigError);
   });
 
   test("loads nested plugins before their parent", () => {
@@ -267,6 +184,12 @@ describe("plugins", () => {
   test("rejects a plugin still declaring the removed `tasks` key", () => {
     expect(() => definePlugin({ ...plugin(), tasks: {} } as StelisPlugin)).toThrow(
       /Plugin "demo" declares "tasks".*`execute` with a `result`/s,
+    );
+  });
+
+  test("rejects a plugin declaring `triggerTemplates`", () => {
+    expect(() => definePlugin({ ...plugin(), triggerTemplates: [] } as StelisPlugin)).toThrow(
+      /Plugin "demo" declares "triggerTemplates".*`defineProcessManager`/s,
     );
   });
 

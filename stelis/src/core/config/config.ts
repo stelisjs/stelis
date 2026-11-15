@@ -38,13 +38,7 @@ import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { StatusBarStyle } from "../../shared/served-ui.js";
-import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
-import {
-  stelisCommands,
-  stelisEvents,
-  triggerTemplate,
-  type TriggerTemplate,
-} from "../system/stelis-events.js";
+import { stelisCommands } from "../system/stelis-events.js";
 
 export const DEFAULT_PORT = 1234;
 
@@ -67,7 +61,6 @@ export interface StelisConfig {
   handlers?: (HandlerDef | QueryHandlerDef)[];
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
-  triggerTemplates?: TriggerTemplate[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
 }
@@ -146,7 +139,6 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
-  triggerTemplates: z.array(triggerTemplate).default([]),
   mcp,
   ui,
 });
@@ -162,7 +154,6 @@ const pluginSchema = z.strictObject({
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
-  triggerTemplates: z.array(triggerTemplate).default([]),
   mcp,
   ui,
   name: z.string(),
@@ -227,7 +218,6 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     }
   }
   validateQueries(queries, events, configPath);
-  validateTriggerTemplates(resolved.triggerTemplates, events, commands, configPath);
 
   for (const [name, def] of Object.entries(resolved.processManagers)) {
     inSection("processManagers", configPath, () => validateProcessManager(def, name));
@@ -393,34 +383,6 @@ function assertOneHandlerPerQuery(
       throw new Error(
         `Query "${name}" has no handler. Every query in \`commands\` has exactly one.`,
       );
-    }
-  }
-}
-
-function validateTriggerTemplates(
-  templates: readonly TriggerTemplate[],
-  events: EventRegistry,
-  commands: CommandRegistry,
-  configPath: string,
-): void {
-  const systemEvents = buildEventRegistry(stelisEvents);
-  const systemCommands = buildCommandRegistry(stelisCommands);
-  const names = new Set<string>();
-  for (const { name, trigger } of templates) {
-    if (names.has(name)) {
-      throw new ConfigError(
-        `Trigger template "${name}" in config at "${configPath}" is defined twice. ` +
-          `Each entry in \`triggerTemplates\` needs its own name.`,
-      );
-    }
-    names.add(name);
-    const issue = unknownTriggerType(trigger, (kind, type) =>
-      kind === "event"
-        ? events.has(type) || systemEvents.has(type)
-        : commands.has(type) || systemCommands.has(type),
-    );
-    if (issue) {
-      throw new ConfigError(`Trigger template "${name}" in config at "${configPath}" ${issue}.`);
     }
   }
 }

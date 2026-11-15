@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
 import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
 import type {
   CommandDef,
@@ -6,18 +7,23 @@ import type {
   HandlerContext,
   HandlerDef,
   PendingCommand,
+  PendingEvent,
   ProcessManagerContext,
 } from "stelisjs";
 import {
+  buildCommandRegistry,
   buildEventRegistry,
   command,
   defineHandler,
   defineProcessManager,
   event,
   EventLog,
-  Started,
-  stelisEvents,
+  ProcessManagerSucceeded,
   ReactionRouter,
+  SendChatMessage,
+  Started,
+  stelisCommands,
+  stelisEvents,
 } from "stelisjs";
 import { z } from "zod";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
@@ -91,56 +97,131 @@ afterEach(async () => {
 });
 
 describe("Discord plugin", () => {
-  test("offers channel message, reply, and missed message trigger templates that load against its own definitions", () => {
+  test("describes the channel, bot and reply channel settings with option pickers", async () => {
     const plugin = createDiscordPlugin({ token: "test-token" });
-    const loaded = resolveConfig(
-      { db: "postgres://localhost/test", events: {}, plugins: [plugin] },
-      "test/config.ts",
-    );
-    expect(loaded.config.triggerTemplates).toEqual([
-      expect.objectContaining({
-        name: "discord.channelMessage",
-        trigger: {
-          on: {
-            kind: "event",
-            type: "discord.MessageReceived",
-            where: { channelId: "", authorIsBot: false },
-          },
-          dispatch: {
-            type: "stelis.SendChatMessage",
-            payload: {
-              bot: "",
-              content: "{{payload.content}}",
-              attachments: "{{payload.attachments}}",
-            },
-          },
-        },
-      }),
-      expect.objectContaining({
-        name: "discord.replyToChannel",
-        trigger: {
-          on: { kind: "event", type: "stelis.ChatMessageSent", where: { bot: "" } },
-          dispatch: {
-            type: "discord.SendMessage",
-            payload: { channelId: "", content: "{{payload.content}}" },
-          },
-        },
-      }),
-      expect.objectContaining({
-        name: "discord.missedMessages",
-        trigger: {
-          on: { kind: "event", type: "discord.MissedMessagesReceived", where: { channelId: "" } },
-          dispatch: {
-            type: "stelis.SendChatMessage",
-            payload: {
-              bot: "",
-              content: "{{payload.content}}",
-              attachments: "{{payload.attachments}}",
-            },
-          },
-        },
-      }),
-    ]);
+    const log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry(plugin.events),
+    });
+    const { schema } = await new PluginSettings([plugin], log).get("discord");
+    const channels = { plugin: "discord", source: "channels", label: "Channel" };
+    expect(schema?.properties).toMatchObject({
+      channelId: {
+        title: "Channel",
+        description: expect.stringContaining("sent to the bot"),
+        "x-stelis-options": channels,
+      },
+      bot: {
+        title: "Bot",
+        description: expect.stringContaining("receives"),
+        "x-stelis-options": { plugin: "stelis", source: "bots", label: "Bot" },
+      },
+      replyChannelId: {
+        title: "Reply channel",
+        description: expect.stringContaining("2000 characters"),
+        "x-stelis-options": channels,
+      },
+    });
+  });
+
+  async function forwarding(routing?: Record<string, string>) {
+    const plugin = createDiscordPlugin({ token: "test-token" });
+    const log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
+      commands: buildCommandRegistry({ ...stelisCommands, ...plugin.commands }),
+    });
+    if (routing) {
+      await new PluginSettings([plugin], log).save("discord", {
+        values: routing,
+      });
+    }
+    const router = new ReactionRouter({
+      log,
+      processManagers: { forwardMessages: plugin.processManagers.forwardMessages! },
+      handlers: [defineHandler({ trigger: SendChatMessage, async handler() {} })],
+      executor: { run: vi.fn(), kill: vi.fn() },
+    });
+    await router.start();
+    return {
+      router,
+      append: async (...pending: PendingEvent[]) => {
+        for (const entry of pending) {
+          await log.append(entry, { origin: "test" });
+        }
+      },
+      sent: async () =>
+        (
+          await Array.fromAsync(log.read({ kinds: ["command"], types: [SendChatMessage.name] }))
+        ).map((entry) => entry.payload),
+      finished: async () =>
+        (await Array.fromAsync(log.read({ types: [ProcessManagerSucceeded.name] }))).length,
+    };
+  }
+
+  const posted = (id: string, overrides: Partial<z.input<typeof MessageReceived.schema>> = {}) =>
+    MessageReceived.create({ ...toPayload(message(id)), ...overrides });
+
+  test("forwards a message posted in the saved channel to the saved bot with its attachments", async () => {
+    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    const attachments = [
+      {
+        attachmentId: "0b6f3c1e-3a49-4f6b-9a51-6c2b7a7f8d10",
+        filename: "note.txt",
+        mediaType: "text/plain",
+        size: 5,
+      },
+    ];
+    try {
+      await append(posted("100", { attachments }));
+      await expect.poll(sent).toEqual([{ bot: "reader", content: "hello", attachments }]);
+    } finally {
+      await router.stop();
+    }
+  });
+
+  test("does not forward messages from another channel or from a bot", async () => {
+    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    try {
+      await append(
+        posted("100", { channelId: "41", content: "elsewhere" }),
+        posted("101", { authorIsBot: true, content: "from a bot" }),
+        posted("102", { content: "last" }),
+      );
+      await expect.poll(sent).toEqual([{ bot: "reader", content: "last" }]);
+    } finally {
+      await router.stop();
+    }
+  });
+
+  test.each([undefined, { channelId: "42" }])(
+    "does not forward messages without a saved channel and bot: %o",
+    async (routing) => {
+      const { router, append, sent, finished } = await forwarding(routing);
+      try {
+        await append(posted("100"));
+        await expect.poll(finished).toBe(1);
+        expect(await sent()).toEqual([]);
+      } finally {
+        await router.stop();
+      }
+    },
+  );
+
+  test("forwards a batch of missed messages from the saved channel", async () => {
+    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    try {
+      await append(
+        MissedMessagesReceived.create({
+          channelId: "42",
+          messages: [toPayload(message("100")), toPayload(message("101"))],
+          content: "hello\nhello",
+        }),
+      );
+      await expect.poll(sent).toEqual([{ bot: "reader", content: "hello\nhello" }]);
+    } finally {
+      await router.stop();
+    }
   });
 
   function caughtUp(id: string, channelId = "42") {

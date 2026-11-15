@@ -25,7 +25,14 @@ export class PluginOptions {
   private readonly providers = new Map<string, Record<string, PluginOptionsProvider>>();
   private readonly getState: GetState;
 
-  constructor(plugins: readonly StelisPlugin[], log: EventLog) {
+  constructor(
+    plugins: readonly StelisPlugin[],
+    log: EventLog,
+    builtIn?: Record<string, PluginOptionsProvider>,
+  ) {
+    if (builtIn) {
+      this.providers.set("stelis", builtIn);
+    }
     for (const plugin of pluginTree(plugins)) {
       if (plugin.fieldOptions) {
         this.providers.set(plugin.name, plugin.fieldOptions);

@@ -72,7 +72,6 @@ export function mergePlugins(
     handlers: [...host.handlers],
     bots: [...host.bots],
     dynamicBotTemplates: [...host.dynamicBotTemplates],
-    triggerTemplates: [...host.triggerTemplates],
     ui: [...host.ui],
     mcp: { tools: [...host.mcp.tools] },
   };
@@ -110,14 +109,7 @@ export function mergePlugins(
         });
       }
     }
-    for (const section of [
-      "seedData",
-      "handlers",
-      "bots",
-      "dynamicBotTemplates",
-      "triggerTemplates",
-      "ui",
-    ] as const) {
+    for (const section of ["seedData", "handlers", "bots", "dynamicBotTemplates", "ui"] as const) {
       (merged[section] as unknown[]).push(...plugin[section]);
     }
     merged.mcp.tools.push(...plugin.mcp.tools);

@@ -67,7 +67,6 @@ export const monitoringLabels = {
   eventsInRun: "Events in this run",
   sourceProcessManager: "Process manager",
   sourceBot: "Bot",
-  sourceTrigger: "Trigger",
   sourceHandler: "Handler",
   sourceUi: "UI",
 };
@@ -721,7 +720,6 @@ function sourceLabel(source: { kind: string; name?: string }, labels: ChatLabels
   const kinds: Record<string, string> = {
     "process-manager": labels.sourceProcessManager,
     bot: labels.sourceBot,
-    trigger: labels.sourceTrigger,
     handler: labels.sourceHandler,
     ui: labels.sourceUi,
   };

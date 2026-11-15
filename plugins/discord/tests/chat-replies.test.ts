@@ -8,20 +8,27 @@ import { sendBotReplyHandler } from "../../../stelis/src/core/bots/send-chat-mes
 import { buildCommandRegistry } from "../../../stelis/src/core/events/command.js";
 import { buildEventRegistry } from "../../../stelis/src/core/events/event.js";
 import { EventLog } from "../../../stelis/src/core/events/event-log.js";
-import { stelisCommands, stelisEvents } from "../../../stelis/src/core/system/stelis-events.js";
+import {
+  ProcessManagerSucceeded,
+  stelisCommands,
+  stelisEvents,
+} from "../../../stelis/src/core/system/stelis-events.js";
 import { ReactionRouter } from "../../../stelis/src/core/runs/reaction-router.js";
-import { TriggerDispatcher } from "../../../stelis/src/core/triggers/trigger-dispatcher.js";
-import { createDiscordPlugin } from "../config.js";
+import { createDiscordPlugin, SettingsChanged } from "../config.js";
 
-test.each([undefined, "Here is the answer"])(
-  "ending a session sends exactly one Discord message: %s",
-  async (reply) => {
+test.each([
+  { reply: undefined, posted: "Session finished" },
+  { reply: "Here is the answer", posted: "Here is the answer" },
+  { reply: "x".repeat(2001), posted: undefined },
+])(
+  "ending a session sends the bot's chat message to the reply channel: %o",
+  async ({ reply, posted }) => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () =>
       Response.json({
         id: "100",
         channel_id: "42",
         author: { id: "7", bot: true },
-        content: reply ?? "Session finished",
+        content: posted,
         timestamp: "2026-10-04T10:00:00Z",
       }),
     );
@@ -32,6 +39,13 @@ test.each([undefined, "Here is the answer"])(
       registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
       commands: buildCommandRegistry({ ...stelisCommands, ...plugin.commands }),
     });
+    await log.append(
+      {
+        type: SettingsChanged.name,
+        payload: { bot: "helper", replyChannelId: "42" },
+      },
+      { origin: "seedData" },
+    );
     const board = new ChatBoard({ log });
     let running: string | undefined = "session";
     let chatId: string;
@@ -50,6 +64,7 @@ test.each([undefined, "Here is the answer"])(
     };
     const router = new ReactionRouter({
       log,
+      processManagers: { sendReplies: plugin.processManagers.sendReplies! },
       handlers: [...plugin.handlers, sendBotReplyHandler(() => service)],
       executor: {
         run: async () => {
@@ -68,27 +83,10 @@ test.each([undefined, "Here is the answer"])(
       attachments: new MemoryAttachmentStore(),
       sessionFinishedDelayMs: 0,
     });
-    const preset = plugin.triggerTemplates[1].trigger;
-    const dispatcher = new TriggerDispatcher({
-      log,
-      triggers: {
-        list: () => [
-          {
-            id: "discord-replies",
-            on: { ...preset.on, where: { bot: "helper" } },
-            dispatch: {
-              ...preset.dispatch,
-              payload: { ...preset.dispatch.payload, channelId: "42" },
-            },
-          },
-        ],
-      },
-    });
     try {
       await board.start();
       await router.start();
       service.start();
-      dispatcher.start();
       ({ chatId } = await service.open("helper"));
       if (reply) {
         await service.say(chatId, "session", reply);
@@ -96,14 +94,23 @@ test.each([undefined, "Here is the answer"])(
       }
       expect(await service.done(chatId, "session")).toEqual({ done: true });
       expect(await service.done(chatId, "session")).toEqual({ done: false });
-      await expect.poll(() => fetch.mock.calls.length).toBe(1);
-      expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toMatchObject({
-        content: reply ?? "Session finished",
-      });
+      if (posted === undefined) {
+        await expect
+          .poll(
+            async () => await Array.fromAsync(log.read({ types: [ProcessManagerSucceeded.name] })),
+          )
+          .toHaveLength(1);
+        expect(fetch).not.toHaveBeenCalled();
+      } else {
+        await expect.poll(() => fetch.mock.calls.length).toBe(1);
+        const [url, request] = fetch.mock.calls[0]!;
+        expect(url).toBe("https://discord.com/api/v10/channels/42/messages");
+        expect(request?.headers).toMatchObject({ Authorization: "Bot test-token" });
+        expect(JSON.parse(request!.body as string)).toMatchObject({ content: posted });
+      }
       expect(service.messages(chatId)).toHaveLength(1);
       expect(sessions.received).not.toHaveBeenCalled();
     } finally {
-      dispatcher.stop();
       service.stop();
       await router.stop();
       board.stop();

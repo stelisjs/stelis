@@ -179,16 +179,6 @@ export type {
 } from "./core/bots/dynamic-bot.js";
 export { DynamicBotRegistry, DynamicBotError } from "./core/bots/dynamic-bot-registry.js";
 export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
-export { TriggerRegistry, TRIGGERS_STREAM } from "./core/triggers/trigger-registry.js";
-export {
-  TriggerDispatcher,
-  triggerOrigin,
-  matchesTrigger,
-  renderTriggerPayload,
-  renderTriggerText,
-  TRIGGER_HOP_LIMIT,
-  TRIGGER_ORIGIN_PREFIX,
-} from "./core/triggers/trigger-dispatcher.js";
 export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./core/bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./core/bots/chat-board.js";
@@ -253,8 +243,6 @@ export {
   ToolInputError,
   UnknownAttachment,
   UploadRefused,
-  InvalidTriggers,
-  TriggersConflict,
   UnknownPlugin,
   PluginSettingsRefused,
   UnknownFieldOptions,

@@ -4,6 +4,7 @@ import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
+import { ChatFieldOptions, type FieldOptionsControlLabels } from "./chat-field-options.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
 
 export function configFieldKind(schema: BotConfigSchema) {
@@ -95,6 +96,7 @@ export function ChatBotConfigField({
   optionalLabel,
   jsonLabel,
   moreLabel,
+  optionsLabels,
 }: {
   name: string;
   schema: BotConfigSchema;
@@ -105,6 +107,7 @@ export function ChatBotConfigField({
   optionalLabel: string;
   jsonLabel: string;
   moreLabel: string;
+  optionsLabels?: FieldOptionsControlLabels;
 }) {
   const id = useId();
   const describedBy =
@@ -112,22 +115,25 @@ export function ChatBotConfigField({
       .filter(Boolean)
       .join(" ") || undefined;
   const common = { "aria-describedby": describedBy, "aria-invalid": Boolean(error) };
+  const title = fieldTitle(name, schema);
   return (
     <div className="stelis-chat-config-field">
       <Label htmlFor={id}>
-        {fieldTitle(name, schema)}
+        {title}
         {!required && schema.default === undefined && schema.const === undefined && (
           <small>{optionalLabel}</small>
         )}
       </Label>
       <ConfigControl
         id={id}
+        title={title}
         schema={schema}
         required={required}
         value={value}
         onChange={onChange}
         jsonLabel={jsonLabel}
         moreLabel={moreLabel}
+        optionsLabels={optionsLabels}
         common={common}
       />
       {schema.description && (
@@ -157,24 +163,43 @@ function fieldTitle(name: string, schema: BotConfigSchema): string {
 
 function ConfigControl({
   id,
+  title,
   schema,
   required,
   value,
   onChange,
   jsonLabel,
   moreLabel,
+  optionsLabels,
   common,
 }: {
   id: string;
+  title: string;
   schema: BotConfigSchema;
   required: boolean;
   value: unknown;
   onChange(value: unknown): void;
   jsonLabel: string;
   moreLabel: string;
+  optionsLabels?: FieldOptionsControlLabels;
   common: { "aria-describedby": string | undefined; "aria-invalid": boolean };
 }) {
   const kind = configFieldKind(schema);
+  const source = schema["x-stelis-options"];
+  if (kind === "string" && source && optionsLabels) {
+    return (
+      <ChatFieldOptions
+        id={id}
+        source={source}
+        label={title}
+        value={typeof value === "string" ? value : ""}
+        invalid={common["aria-invalid"]}
+        describedBy={common["aria-describedby"]}
+        labels={optionsLabels}
+        onChange={onChange}
+      />
+    );
+  }
   if (kind === "enum") {
     return (
       <ChatBotSelect

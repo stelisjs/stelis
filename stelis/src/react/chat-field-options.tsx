@@ -15,10 +15,10 @@ export const fieldOptionsLabels = {
   noFieldOptions: "No available choices.",
   noMatchingFieldOptions: "No matching choices.",
   retryFieldOptions: "Refresh",
-  fieldOptionsHint: "Typed IDs and {{templates}} are kept as written.",
+  fieldOptionsHint: "A typed ID is kept as written.",
 };
 export type FieldOptionsLabels = { [Key in keyof typeof fieldOptionsLabels]: string };
-type Labels = FieldOptionsLabels & { loading: string };
+export type FieldOptionsControlLabels = FieldOptionsLabels & { loading: string };
 
 type Lookup = { options?: FieldOption[]; error?: string };
 
@@ -65,18 +65,22 @@ function useOptions(source: FieldOptionsSource, revision: number) {
 export function ChatFieldOptions({
   id,
   source,
+  label = source.label,
   value,
   disabled,
   invalid,
+  describedBy,
   labels,
   onChange,
 }: {
   id: string;
   source: FieldOptionsSource;
+  label?: string;
   value: string;
-  disabled: boolean;
+  disabled?: boolean;
   invalid?: boolean;
-  labels: Labels;
+  describedBy?: string;
+  labels: FieldOptionsControlLabels;
   onChange(value: string): void;
 }) {
   const portal = useChatPortal();
@@ -98,13 +102,14 @@ export function ChatFieldOptions({
       <div className="stelis-chat-field-options">
         <Combobox.Input
           id={id}
-          aria-label={source.label}
+          aria-label={label}
+          aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
           placeholder={labels.chooseFieldOption}
           render={<Input className="st:pr-9" />}
         />
         <Combobox.Trigger
-          aria-label={source.label}
+          aria-label={label}
           className="st:absolute st:right-2 st:top-2 st:text-muted-foreground"
         >
           <ChevronDownIcon className="st:size-5" />

@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { attachmentSchema, event } from "stelisjs/events";
-import { channelId, messagePayload, receivedPayload, snowflakeId } from "./schemas.js";
+import {
+  botOptions,
+  channelId,
+  channelOptions,
+  messagePayload,
+  receivedPayload,
+  snowflakeId,
+} from "./schemas.js";
 
 export const MessageReceived = event("discord.MessageReceived", receivedPayload);
 export const MissedMessagesReceived = event(
@@ -32,3 +39,34 @@ export const MessageImportFailed = event(
   }),
 );
 export const MessageSent = event("discord.MessageSent", messagePayload);
+
+export const SettingsChanged = event(
+  "discord.SettingsChanged",
+  z.object({
+    channelId: snowflakeId
+      .meta({
+        title: "Channel",
+        description:
+          "Messages people post in this channel are sent to the bot, including those posted while Stelis was stopped.",
+        "x-stelis-options": channelOptions,
+      })
+      .optional(),
+    bot: z
+      .string()
+      .min(1)
+      .meta({
+        title: "Bot",
+        description: "The bot that receives messages from the channel.",
+        "x-stelis-options": botOptions,
+      })
+      .optional(),
+    replyChannelId: snowflakeId
+      .meta({
+        title: "Reply channel",
+        description:
+          "Every message the bot sends in its chat is posted to this channel. Messages over 2000 characters are not posted.",
+        "x-stelis-options": channelOptions,
+      })
+      .optional(),
+  }),
+);

@@ -40,8 +40,6 @@ import { ChatService } from "../core/bots/chat-service.js";
 import { sendChatMessageHandler, sendBotReplyHandler } from "../core/bots/send-chat-message.js";
 import { channelHandlers } from "../core/bots/channel-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
-import { TriggerDispatcher } from "../core/triggers/trigger-dispatcher.js";
-import { TriggerRegistry } from "../core/triggers/trigger-registry.js";
 import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
@@ -248,21 +246,17 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
-    const triggerRegistry = new TriggerRegistry({ log, bots: botRegistry });
-    await triggerRegistry.start();
-    started.push(() => triggerRegistry.stop());
-
     const server = createStelisServer(
       {
         pluginSettings,
-        pluginOptions: new PluginOptions(config.plugins, log),
+        pluginOptions: new PluginOptions(config.plugins, log, {
+          bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+        }),
         log,
         events,
         commands,
         queryRegistry,
         queries,
-        triggerTemplates: config.triggerTemplates,
-        triggers: triggerRegistry,
         reactions,
         runService,
         sessions: combineTerminals([stepHost, botHost]),
@@ -312,15 +306,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     } else {
       await botHost.sweep();
     }
-
-    const triggerDispatcher = new TriggerDispatcher({
-      log,
-      triggers: triggerRegistry,
-      bots: botRegistry,
-      warn,
-    });
-    triggerDispatcher.start();
-    started.push(() => triggerDispatcher.stop());
 
     const uiHost = new UiHost({
       uis: config.ui,

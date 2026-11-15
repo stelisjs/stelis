@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { attachmentSchema } from "../bots/attachment.js";
-import { EVENT_KINDS, systemEvent } from "../events/event.js";
+import { systemEvent } from "../events/event.js";
 import { systemCommand } from "../events/command.js";
 import { BOT_AVATAR_IDS } from "../bots/bot-avatars.js";
 
@@ -191,51 +191,6 @@ export const BotSessionFailed = systemEvent(
 
 export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
 
-const triggerScalar = z.union([z.string(), z.number(), z.boolean()]);
-
-export const triggerOn = z.object({
-  kind: z.enum(EVENT_KINDS),
-  type: z.string().min(1),
-  where: z.record(z.string().min(1), z.union([triggerScalar, z.array(triggerScalar)])).optional(),
-});
-
-export const triggerDispatch = z.object({
-  type: z.string().min(1),
-  payload: z.record(z.string(), z.json()),
-});
-
-export const trigger = z.object({ on: triggerOn, dispatch: triggerDispatch });
-
-export type Trigger = z.infer<typeof trigger>;
-
-export const savedTrigger = z.object({
-  on: triggerOn,
-  dispatch: triggerDispatch,
-  id: z.string().min(1),
-});
-
-export type SavedTrigger = z.infer<typeof savedTrigger>;
-
-export const triggerTemplate = z.object({
-  name: z.string().min(1),
-  title: z.string().min(1),
-  description: z.string().optional(),
-  trigger,
-});
-
-export type TriggerTemplate = z.infer<typeof triggerTemplate>;
-
-export const TriggerAdded = systemEvent("stelis.TriggerAdded", savedTrigger);
-
-export const TriggerChanged = systemEvent("stelis.TriggerChanged", savedTrigger);
-
-export const TriggerRemoved = systemEvent(
-  "stelis.TriggerRemoved",
-  z.object({ id: z.string().min(1) }),
-);
-
-export const triggerEvents = { TriggerAdded, TriggerChanged, TriggerRemoved } as const;
-
 export const SendChatMessage = systemCommand(
   "stelis.SendChatMessage",
   z.object({
@@ -356,5 +311,4 @@ export const stelisEvents = {
   ...chatToolEvents,
   ...botSessionEvents,
   ...processManagerEvents,
-  ...triggerEvents,
 } as const;

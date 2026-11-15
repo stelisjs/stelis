@@ -15,6 +15,9 @@ export const REMOVED_CONFIG_KEYS: Record<string, string> = {
     "with `defineHandler`, which takes the same body, `execute` and `concurrency`. Move one " +
     "triggered by events or a cron into `processManagers` with `defineProcessManager`, " +
     "and have it send a command whose handler appends the events.",
+  triggerTemplates:
+    "Use `processManagers`: react to the event with `defineProcessManager` and send the " +
+    "command from its handler. Read settings a user saves through `userSettings` with `getState`.",
   tasks:
     "Tasks are removed. Run the work as a handler step: `execute` with a `result` " +
     "schema, which the process reports through `stelis success`.",

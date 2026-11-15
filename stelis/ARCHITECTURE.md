@@ -96,7 +96,6 @@ stelis/src/
 │   ├── events/
 │   ├── runs/
 │   ├── bots/
-│   ├── triggers/
 │   ├── plugins/
 │   ├── config/
 │   └── system/
@@ -185,7 +184,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                      |
 | `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals` |
 | `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                   |
-| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `InvalidTriggers`, `PluginNotConfigured` and the rest. No HTTP statuses                 |
+| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `PluginNotConfigured` and the rest. No HTTP statuses                                    |
 | `ports.ts`                    | **`ProcessHost`** / `ProcessHandle` / `ProcessSpec` ports and the **run log** ports (`RunLogSink`, `RunLogReads`)                     |
 
 `ProcessSpec` carries a label, a command, a `cwd` exactly as written in config, and extra variables. Resolving the path and building the environment is the adapter's job.
@@ -214,20 +213,12 @@ An upload reaches the store as an async iterable of sources, each of which opens
 
 A channel gives each of its bots a member chat of its own, opened on the first channel message with the channel's id on `stelis.ChatOpened`. One `stelis.ChannelMessageReceived` names every member chat and lands in each, so each bot's session starts as it would for a direct message. Member chats take channel messages only.
 
-### `core/triggers/`
-
-| File                    | What it holds                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| `trigger-registry.ts`   | `TriggerRegistry`: user-defined triggers stored as events; the `TriggerStore` view     |
-| `trigger-fold.ts`       | Trigger state from the log                                                             |
-| `trigger-dispatcher.ts` | `TriggerDispatcher`: matches entries against triggers and dispatches, with a hop limit |
-
 ### `core/plugins/`
 
-| File                 | What it holds                                                      |
-| -------------------- | ------------------------------------------------------------------ |
-| `plugin-settings.ts` | `PluginSettings`: per-plugin settings stored as events             |
-| `plugin-options.ts`  | `PluginOptions`: option lists plugins provide for fields in the UI |
+| File                 | What it holds                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin-settings.ts` | `PluginSettings`: per-plugin settings stored as events                                                                             |
+| `plugin-options.ts`  | `PluginOptions`: option lists plugins provide for fields in the UI, plus Stelis's own `bots` source under the plugin name `stelis` |
 
 ### `core/config/`
 
@@ -244,7 +235,7 @@ A channel gives each of its bots a member chat of its own, opened on the first c
 
 | File               | What it holds                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, steps, command ends, process manager ends, crons, chats, triggers |
+| `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, steps, command ends, process manager ends, crons, chats           |
 | `stelis-runs.ts`   | Stelis's own run types: `stelis.step` and `stelis.bot.session`                                                   |
 | `command-end.ts`   | `commandEnd(entry)`: reads `stelis.CommandHandled`, `CommandRejected` or `CommandFailed` as the end of a command |
 
@@ -282,7 +273,7 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 | File                | What it holds                                                                                                                                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                                   |
-| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `channels`, `triggers`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
+| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `channels`, `registry`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
 | `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                                |
 | `parse.ts`          | Request body and query parsing                                                                                                                                                                                                     |
 | `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                                 |

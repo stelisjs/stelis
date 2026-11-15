@@ -8,8 +8,7 @@ import { flushSync } from "react-dom";
 import { requestJson, StelisError } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatBotTemplate, ChatRegistry, TriggerList } from "./dynamic-chat-bots.js";
-import { ChatBotTriggers } from "./chat-triggers.js";
+import type { ChatBotTemplate } from "./dynamic-chat-bots.js";
 import {
   ChatBotConfigField,
   configDefaults,
@@ -24,32 +23,24 @@ import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { defaultBotAvatar, randomBotAvatar } from "../core/bots/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 
-type Tab = "profile" | "commands" | "triggers";
+type Tab = "profile" | "commands";
 
 const tabFor = (key: string): Tab =>
   key === "name" || key === "avatar" || key === "newSessionPrompt" ? "profile" : "commands";
 
 export function ChatCreateBot({
   templates,
-  registry,
-  triggers,
-  instances,
   labels,
   onCancel,
   onClose,
   onSaved,
-  onTriggersSaved,
   instance,
 }: {
   templates: readonly ChatBotTemplate[];
-  registry: ChatRegistry;
-  triggers: TriggerList;
-  instances: Record<string, DynamicBotInstance>;
   labels: ChatLabels;
   onCancel(): void;
   onClose(): void;
   onSaved(instance: DynamicBotInstance): void;
-  onTriggersSaved(list: TriggerList): void;
   instance?: DynamicBotInstance;
 }) {
   const client = useStelisClient();
@@ -167,7 +158,6 @@ export function ChatCreateBot({
             [
               ["profile", labels.botProfile],
               ["commands", labels.cliCommands],
-              ["triggers", labels.triggers],
             ] as const
           ).map(([value, label]) => (
             <Button
@@ -267,28 +257,6 @@ export function ChatCreateBot({
                   ))}
                 </section>
                 <ChatBotCommandPreview preview={preview} labels={labels} />
-              </div>
-              <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
-                {instance ? (
-                  <ChatBotTriggers
-                    bot={{ id: instance.id, name, avatar }}
-                    triggers={triggers}
-                    instances={instances}
-                    registry={registry}
-                    labels={labels}
-                    disabled={saving}
-                    onSaved={onTriggersSaved}
-                  />
-                ) : (
-                  <section className="stelis-chat-triggers" aria-label={labels.triggers}>
-                    <header>
-                      <h3>{labels.triggers}</h3>
-                    </header>
-                    <p className="stelis-chat-empty" role="status">
-                      {labels.triggersAfterSave}
-                    </p>
-                  </section>
-                )}
               </div>
             </fieldset>
           </div>

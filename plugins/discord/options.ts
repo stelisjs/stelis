@@ -1,9 +1,31 @@
 import type { REST } from "@discordjs/rest";
-import { PluginNotConfigured } from "stelisjs";
+import { PluginNotConfigured, projection } from "stelisjs";
+import { SettingsChanged } from "./events.js";
 
 export interface DiscordOptions {
   token?: string | (() => string | undefined);
 }
+
+export interface Routing {
+  channelId?: string;
+  bot?: string;
+  replyChannelId?: string;
+}
+
+export const savedRouting = projection([SettingsChanged], {
+  initial: (): Routing => ({}),
+  reduce: (routing, event) => {
+    if (!SettingsChanged.is(event)) {
+      return routing;
+    }
+    const { channelId, bot, replyChannelId } = event.payload;
+    return {
+      ...(channelId ? { channelId } : {}),
+      ...(bot ? { bot } : {}),
+      ...(replyChannelId ? { replyChannelId } : {}),
+    };
+  },
+});
 
 export function discordToken(options: DiscordOptions): string | undefined {
   return typeof options.token === "function"
