@@ -1004,15 +1004,17 @@ function Feedback({
         onChange={(event) => setFeedback(event.target.value)}
       />
       <div className="flex justify-end gap-2">
-        <Action
-          type="submit"
-          variant="outline"
-          busy={ResumeSession.isInFlight}
-          disabled={working || !feedback.trim() || Boolean(disabledReasonOf(issue))}
-        >
-          Send feedback
-        </Action>
-        {children}
+        {feedback.trim() ? (
+          <Action
+            type="submit"
+            busy={ResumeSession.isInFlight}
+            disabled={working || Boolean(disabledReasonOf(issue))}
+          >
+            Send feedback
+          </Action>
+        ) : (
+          children
+        )}
       </div>
     </form>
   );
