@@ -491,17 +491,13 @@ async function command<T>(type: string, payload: Record<string, unknown>): Promi
   return outcome.result;
 }
 
-function queryPath(type: string, input: Record<string, unknown> = {}): string {
-  return `/api/queries/${type}?${new URLSearchParams({ input: JSON.stringify(input) })}`;
-}
-
 test("a channel message reaches every bot in it, and each answers in its own chat", async () => {
   await startBots();
   const { channelId } = await command<{ channelId: string }>("stelis.CreateChannel", {
     name: "release",
     bots: ["echo", "directRunner"],
   });
-  expect(await api<{ channels: unknown[] }>(queryPath("stelis.ListChannels"))).toEqual({
+  expect(await api<{ channels: unknown[] }>("/api/channels")).toEqual({
     channels: [
       expect.objectContaining({ channelId, name: "release", bots: ["echo", "directRunner"] }),
     ],
@@ -523,7 +519,7 @@ test("a channel message reaches every bot in it, and each answers in its own cha
 
   const { messages: transcript } = await api<{
     messages: { from: string; bot?: string; content: string }[];
-  }>(queryPath("stelis.ReadChannel", { channelId }));
+  }>(`/api/channels/${channelId}/messages`);
   expect(transcript[0]).toMatchObject({ from: "user", content });
   expect(
     transcript
@@ -531,6 +527,11 @@ test("a channel message reaches every bot in it, and each answers in its own cha
       .map((message) => message.bot)
       .sort(),
   ).toEqual(["directRunner", "echo"]);
+  expect(await api(`/api/channels/${channelId}`)).toMatchObject({ channelId, name: "release" });
+  const { messages: replies } = await api<{ messages: unknown[] }>(
+    `/api/channels/${channelId}/messages?after=${messageId}`,
+  );
+  expect(replies[0]).toEqual(transcript[1]);
 
   const refused = await fetch(url(`/api/chats/${echoChat}/messages`), {
     method: "POST",
@@ -543,12 +544,8 @@ test("a channel message reaches every bot in it, and each answers in its own cha
   );
 
   await command("stelis.DeleteChannel", { channelId });
-  expect(await api<{ channels: unknown[] }>(queryPath("stelis.ListChannels"))).toEqual({
-    channels: [],
-  });
-  const missing = await fetch(url(queryPath("stelis.ReadChannel", { channelId })));
-  expect(missing.status).toBe(422);
-  expect(((await missing.json()) as { error: { message: string } }).error.message).toBe(
-    `Unknown channel "${channelId}".`,
-  );
+  expect(await api<{ channels: unknown[] }>("/api/channels")).toEqual({ channels: [] });
+  const gone = await fetch(url(`/api/channels/${channelId}`));
+  expect(gone.status).toBe(404);
+  expect(((await gone.json()) as { error: { code: string } }).error.code).toBe("unknown_channel");
 }, 45_000);

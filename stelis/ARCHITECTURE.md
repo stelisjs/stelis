@@ -203,7 +203,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `chat-history.ts`         | Paged chat history reads                                                                                                                      |
 | `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools, manage channels                                  |
 | `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                                                                          |
-| `channel-handlers.ts`     | The built-in handlers behind the channel commands (create, assign bots, delete, send) and queries (list, read)                                |
+| `channel-handlers.ts`     | The built-in handlers behind the channel commands: create, assign bots, delete, send                                                          |
 | `attachment.ts`           | Attachment schema, upload limits                                                                                                              |
 | `attachment-urls.ts`      | `AttachmentUrls`: the URL and on-disk path a bot sees for each attachment                                                                     |
 | `dynamic-bot.ts`          | Dynamic bot templates                                                                                                                         |
@@ -281,18 +281,18 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 ### `adapters/http/`: drives the use cases over HTTP
 
-| File                | What it holds                                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                       |
-| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `triggers`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
-| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                    |
-| `parse.ts`          | Request body and query parsing                                                                                                                                                                                         |
-| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                     |
-| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                  |
-| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                              |
-| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                         |
-| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                               |
-| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                |
+| File                | What it holds                                                                                                                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                                   |
+| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `channels`, `triggers`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
+| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                                |
+| `parse.ts`          | Request body and query parsing                                                                                                                                                                                                     |
+| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                                 |
+| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                              |
+| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                                          |
+| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                                     |
+| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                                           |
+| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                            |
 
 ### `adapters/mcp/`: drives the use cases over MCP
 

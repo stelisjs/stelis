@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi, type Mock } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
-import { buildCommandRegistry, buildQueryRegistry } from "../../events/command.js";
+import { buildCommandRegistry } from "../../events/command.js";
 import { buildEventRegistry, type Envelope } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
-import { createLogGetState } from "../../events/get-state.js";
-import { Queries } from "../../events/queries.js";
 import { HANDLER_ORIGIN_PREFIX } from "../../runs/reaction.js";
 import { ReactionRouter } from "../../runs/reaction-router.js";
 import {
@@ -17,13 +15,10 @@ import {
   ChatOpened,
   CreateChannel,
   DeleteChannel,
-  ListChannels,
-  ReadChannel,
   SendChannelMessage,
   SendChatMessage,
   stelisCommands,
   stelisEvents,
-  stelisQueries,
 } from "../../system/stelis-events.js";
 import { ChatBoard } from "../chat-board.js";
 import { channelHandlers } from "../channel-handlers.js";
@@ -260,12 +255,7 @@ test("deleting a channel removes it and stops its member chats' sessions", async
   expect(vi.mocked(sessions.stopSession)).not.toHaveBeenCalledWith(ownChat);
 });
 
-test("ListChannels and ReadChannel answer from the board, appending nothing", async () => {
-  const queries = new Queries({
-    queries: buildQueryRegistry(stelisQueries),
-    handlers: channelHandlers(() => service, warn),
-    getState: createLogGetState(log),
-  });
+test("the service reads channels from the board, appending nothing", async () => {
   const [cook] = await bots("cook");
   const channelId = await createChannel("kitchen", [cook!]);
   const sent = await send(SendChannelMessage.name, { channelId, content: "first" });
@@ -273,16 +263,13 @@ test("ListChannels and ReadChannel answer from the board, appending nothing", as
   await send(SendChannelMessage.name, { channelId, content: "second" });
   const before = appended.length;
 
-  expect(await queries.query(ListChannels.create({}))).toEqual({
-    channels: [expect.objectContaining({ channelId, name: "kitchen", bots: [cook], messages: 2 })],
-  });
-  expect(await queries.query(ReadChannel.create({ channelId, after: messageId }))).toMatchObject({
-    channelId,
-    name: "kitchen",
-    messages: [expect.objectContaining({ from: "user", content: "second" })],
-  });
-  await expect(queries.query(ReadChannel.create({ channelId: "missing" }))).rejects.toThrow(
-    'Unknown channel "missing".',
-  );
+  expect(service.channels()).toEqual([
+    expect.objectContaining({ channelId, name: "kitchen", bots: [cook], messages: 2 }),
+  ]);
+  expect(service.channel(channelId)).toMatchObject({ channelId, name: "kitchen", messages: 2 });
+  expect(service.channelMessages(channelId, messageId)).toEqual([
+    expect.objectContaining({ from: "user", content: "second" }),
+  ]);
+  expect(() => service.channel("missing")).toThrow('Unknown channel "missing".');
   expect(appended).toHaveLength(before);
 });

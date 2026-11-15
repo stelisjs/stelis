@@ -10,12 +10,7 @@ import { Queries } from "../core/events/queries.js";
 import { unmanagedSecrets } from "../core/events/secret-ref.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
-import {
-  buildCommandRegistry,
-  buildQueryRegistry,
-  type CommandRegistry,
-  type QueryRegistry,
-} from "../core/events/command.js";
+import { buildCommandRegistry, type CommandRegistry } from "../core/events/command.js";
 import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
@@ -33,7 +28,6 @@ import {
   RunStarted,
   StepExited,
   stelisCommands,
-  stelisQueries,
   stelisEvents,
   Started,
 } from "../core/system/stelis-events.js";
@@ -76,7 +70,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     config,
     events: projectEvents,
     commands: projectCommands,
-    queries: projectQueries,
+    queries: queryRegistry,
   } = await loadProject(cwd);
 
   const pool = new Pool({ connectionString: config.db });
@@ -105,10 +99,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const commands: CommandRegistry = new Map([
       ...buildCommandRegistry(stelisCommands),
       ...projectCommands,
-    ]);
-    const queryRegistry: QueryRegistry = new Map([
-      ...buildQueryRegistry(stelisQueries),
-      ...projectQueries,
     ]);
     if (config.seedData.length > 0) {
       await seedProject({
@@ -208,7 +198,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     const queries = new Queries({
       queries: queryRegistry,
-      handlers,
+      handlers: config.handlers,
       getState: createLogGetState(log),
       warn,
     });

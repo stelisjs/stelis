@@ -5,8 +5,6 @@ import {
   AssignChannelBots,
   CreateChannel,
   DeleteChannel,
-  ListChannels,
-  ReadChannel,
   SendChannelMessage,
 } from "../core/system/stelis-events.js";
 import { formatRows } from "./run-format.js";
@@ -98,9 +96,11 @@ export async function channelHistory(
   const ref = required(channel, "stelis channel history <channel>");
   const baseUrl = await resolveBaseUrl(options.server);
   const { channelId } = await findChannel(baseUrl, ref);
-  const { messages } = await query<{ messages: ChannelMessage[] }>(baseUrl, ReadChannel.name, {
-    channelId,
-  });
+  const { messages = [] } =
+    (await request<{ messages: ChannelMessage[] }>(
+      baseUrl,
+      `/api/channels/${encodeURIComponent(channelId)}/messages`,
+    )) ?? {};
   if (messages.length === 0) {
     console.log("no messages yet.");
     return;
@@ -119,8 +119,8 @@ function required(value: string | undefined, usage: string): string {
 }
 
 async function listChannels(baseUrl: string): Promise<ChannelSummary[]> {
-  const { channels } = await query<{ channels: ChannelSummary[] }>(baseUrl, ListChannels.name, {});
-  return channels;
+  const answer = await request<{ channels: ChannelSummary[] }>(baseUrl, "/api/channels");
+  return answer?.channels ?? [];
 }
 
 async function findChannel(baseUrl: string, ref: string): Promise<ChannelSummary> {
@@ -132,15 +132,6 @@ async function findChannel(baseUrl: string, ref: string): Promise<ChannelSummary
     throw new CliError(`No channel "${ref}".`);
   }
   return channel;
-}
-
-async function query<T>(baseUrl: string, type: string, input: Record<string, unknown>): Promise<T> {
-  const params = new URLSearchParams({ input: JSON.stringify(input) });
-  const answer = await request<T>(baseUrl, `/api/queries/${encodeURIComponent(type)}?${params}`);
-  if (answer === undefined) {
-    throw new CliError(`The server sent no answer to ${type}.`);
-  }
-  return answer;
 }
 
 async function send(

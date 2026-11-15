@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { attachmentSchema } from "../bots/attachment.js";
 import { EVENT_KINDS, systemEvent } from "../events/event.js";
-import { systemCommand, systemQuery } from "../events/command.js";
+import { systemCommand } from "../events/command.js";
 import { BOT_AVATAR_IDS } from "../bots/bot-avatars.js";
 
 const inputObject = z.record(z.string(), z.unknown());
@@ -289,18 +289,6 @@ export const stelisCommands = {
   DeleteChannel,
   SendChannelMessage,
 } as const;
-
-export const ListChannels = systemQuery("stelis.ListChannels", z.object({}));
-
-export const ReadChannel = systemQuery(
-  "stelis.ReadChannel",
-  z.object({
-    channelId: z.string().min(1),
-    after: z.string().min(1).optional().describe("Only messages after this message id."),
-  }),
-);
-
-export const stelisQueries = { ListChannels, ReadChannel } as const;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",

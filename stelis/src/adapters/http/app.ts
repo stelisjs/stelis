@@ -21,6 +21,7 @@ import { reason } from "../../shared/reason.js";
 import { asHttpError, HttpError, MAX_BODY_SIZE, sendError } from "./errors.js";
 import { allowLoopbackOrigins } from "./loopback.js";
 import type { MultipartLimits } from "./multipart.js";
+import { channelRoutes } from "./routes/channels.js";
 import { chatRoutes } from "./routes/chats.js";
 import { commandRoutes } from "./routes/commands.js";
 import { eventRoutes } from "./routes/events.js";
@@ -82,6 +83,7 @@ const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
   processManagerRoutes,
   pluginRoutes,
   chatRoutes,
+  channelRoutes,
   triggerRoutes,
   logRoutes,
 ];

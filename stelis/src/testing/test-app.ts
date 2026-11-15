@@ -11,7 +11,6 @@ import { channelHandlers } from "../core/bots/channel-handlers.js";
 import { resolveConfig, type StelisConfig } from "../core/config/config.js";
 import {
   buildCommandRegistry,
-  buildQueryRegistry,
   type CommandDef,
   type CommandOutcome,
   type CommandReceipt,
@@ -48,7 +47,6 @@ import {
   RunStarted,
   StepExited,
   stelisCommands,
-  stelisQueries,
   stelisEvents,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
@@ -170,11 +168,10 @@ export async function testApp(
     config: resolved,
     events: projectEvents,
     commands: projectCommands,
-    queries: projectQueries,
+    queries: queryRegistry,
   } = resolveConfig(config, "config.ts");
   const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
   const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
-  const queryRegistry = new Map([...buildQueryRegistry(stelisQueries), ...projectQueries]);
   const log = new EventLog({
     store: new MemoryStore(),
     registry: events,
@@ -286,22 +283,21 @@ export async function testApp(
     killTimeoutMs: 0,
   });
   const steps = new ScriptedSteps(log, runBoard, runService, schemas, options);
-  const handlers = [
-    ...resolved.handlers,
-    sendChatMessageHandler((): ChatService => chats),
-    sendBotReplyHandler((): ChatService => chats),
-    ...channelHandlers((): ChatService => chats),
-  ];
   const router = new ReactionRouter({
     attachments,
     getState,
     log,
     processManagers: resolved.processManagers,
-    handlers,
+    handlers: [
+      ...resolved.handlers,
+      sendChatMessageHandler((): ChatService => chats),
+      sendBotReplyHandler((): ChatService => chats),
+      ...channelHandlers((): ChatService => chats),
+    ],
     executor: steps,
     runs: runService,
   });
-  const queries = new Queries({ queries: queryRegistry, handlers, getState });
+  const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
   const chats = new ChatService({
     attachments,
     attachmentUrls,

@@ -1,28 +1,20 @@
 import { parseAttachments } from "./attachment.js";
 import type { ChatService } from "./chat-service.js";
-import { defineHandler, type HandlerDef, type QueryHandlerDef } from "../runs/reaction.js";
+import { defineHandler, type HandlerDef } from "../runs/reaction.js";
 import {
   AssignChannelBots,
   CreateChannel,
   DeleteChannel,
-  ListChannels,
-  ReadChannel,
   SendChannelMessage,
 } from "../system/stelis-events.js";
 
 export function channelHandlers(
   chats: () => Pick<
     ChatService,
-    | "createChannel"
-    | "assignChannelBots"
-    | "deleteChannel"
-    | "sendToChannel"
-    | "channels"
-    | "channel"
-    | "channelMessages"
+    "createChannel" | "assignChannelBots" | "deleteChannel" | "sendToChannel"
   >,
   warn: (message: string) => void = () => {},
-): (HandlerDef | QueryHandlerDef)[] {
+): HandlerDef[] {
   return [
     defineHandler({
       trigger: CreateChannel,
@@ -46,17 +38,6 @@ export function channelHandlers(
           command.id,
           parseAttachments(command, warn),
         ),
-    }),
-    defineHandler({
-      trigger: ListChannels,
-      handler: async () => ({ channels: chats().channels() }),
-    }),
-    defineHandler({
-      trigger: ReadChannel,
-      handler: async ({ payload: { channelId, after } }) => ({
-        ...chats().channel(channelId),
-        messages: chats().channelMessages(channelId, after),
-      }),
     }),
   ];
 }
