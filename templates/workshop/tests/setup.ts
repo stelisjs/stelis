@@ -48,17 +48,7 @@ vi.mock("../project.config.ts", async () => {
         issueNum,
         command: `node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
       }),
-    onFail: {
-      stage: "implement",
-      command: ({ issueNum }, failure) =>
-        RunAgentSession.create({
-          issueNum,
-          session: "new",
-          promptTemplate: "rebasePrompt",
-          name: "rebase",
-          failure,
-        }),
-    },
+    onFail: "commit",
   };
   const workshop: Workshop = {
     root,

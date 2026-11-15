@@ -1,34 +1,43 @@
 import { defineHandler, type HandlerContext } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
-import { issues, type Issue } from "../../projections/issuesProjection.ts";
+import { issues, type Issue, type IssueStep } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
-import { git, isClean, revParse } from "../../git/git.ts";
+import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { readPrompt } from "../../prompts.ts";
 import { checkIfIssueIsReady, endStage, sessionOf, takeTurn, worktreeOf } from "../../workshop.ts";
+
+const lastCommitSession = (issue: Issue) =>
+  issue.steps.findLast((step) => step.kind === "commit" && step.session !== undefined)?.session;
+
+function committer(issue: Issue, session: string | undefined): IssueStep | undefined {
+  return session === "new" ? undefined : sessionOf(issue, session ?? lastCommitSession(issue));
+}
 
 async function commit(
   ctx: HandlerContext,
   issue: Issue,
   stepId: string,
-  { session: sessionStepId, promptTemplate }: { session?: string; promptTemplate: string },
+  { session: chosen, promptTemplate }: { session?: string; promptTemplate: string },
 ): Promise<StepResult> {
   const worktree = worktreeOf(issue);
-  const session = sessionOf(issue, sessionStepId);
+  const { mainBranch } = workshop;
+  const session = committer(issue, chosen);
+  const rebased = () => isAncestor(worktree, mainBranch, "HEAD");
 
   if (await isClean(worktree)) {
-    return { outcome: "skipped" };
+    if (await rebased()) {
+      return { outcome: "skipped" };
+    }
+  } else {
+    await git(worktree, ["add", "-A"]);
   }
 
-  await git(worktree, ["add", "-A"]);
   const turn = await takeTurn(ctx, {
     issue,
     session,
     forStep: stepId,
-    prompt: readPrompt(promptTemplate, {
-      issueNum: String(issue.issueNum),
-      mainBranch: workshop.mainBranch,
-    }),
+    prompt: readPrompt(promptTemplate, { issueNum: String(issue.issueNum), mainBranch }),
   });
   if (!turn) {
     return { outcome: "failed", output: "Claude was stopped before committing." };
@@ -38,11 +47,15 @@ async function commit(
     return { outcome: "failed", output: "Claude exited before committing." };
   }
 
-  if (!(await isClean(worktree))) {
-    return {
-      outcome: "failed",
-      output: turn.message ?? "Claude ended its turn with uncommitted changes in the worktree.",
-    };
+  const unfinished = (await rebaseInProgress(worktree))
+    ? "Claude ended its turn in the middle of a rebase."
+    : !(await isClean(worktree))
+      ? "Claude ended its turn with uncommitted changes in the worktree."
+      : !(await rebased())
+        ? `Claude ended its turn without rebasing the branch onto ${mainBranch}.`
+        : undefined;
+  if (unfinished) {
+    return { outcome: "failed", output: turn.message ?? unfinished };
   }
 
   return { outcome: "done", sha: await revParse(worktree, "HEAD") };

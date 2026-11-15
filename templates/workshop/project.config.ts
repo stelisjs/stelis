@@ -87,17 +87,7 @@ export const workshop: Workshop = {
               issueNum,
               command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
-          onFail: {
-            stage: "implement",
-            command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
-                issueNum,
-                session: "new",
-                promptTemplate: "rebasePrompt",
-                name: "rebase",
-                failure,
-              }),
-          },
+          onFail: "commit",
         },
       },
     },
@@ -172,17 +162,7 @@ export const workshop: Workshop = {
               issueNum,
               command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
-          onFail: {
-            stage: "implement",
-            command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
-                issueNum,
-                session: "new",
-                promptTemplate: "rebasePrompt",
-                name: "rebase",
-                failure,
-              }),
-          },
+          onFail: "commit",
         },
       },
     },
@@ -268,17 +248,7 @@ export const workshop: Workshop = {
               issueNum,
               command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
-          onFail: {
-            stage: "implement",
-            command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
-                issueNum,
-                session: "new",
-                promptTemplate: "rebasePrompt",
-                name: "rebase",
-                failure,
-              }),
-          },
+          onFail: "commit",
         },
       },
     },

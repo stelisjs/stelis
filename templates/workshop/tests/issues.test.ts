@@ -1693,8 +1693,10 @@ describe("committing", () => {
     expect(statuses(1)).toMatchObject({ agent: "running", commit: "pending" });
 
     writeFileSync(join(worktree, "changed.md"), "Linted\n");
-    const third = await committing(undefined, 3);
+    const third = await committing();
 
+    expect(ran[3]?.command).toBe(agent(third, "--resume", first, commitPrompt("main")));
+    expect(sessionsOf(issue(1))).toHaveLength(2);
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["changed.md"]);
     await git(worktree, ["commit", "--quiet", "-m", "feat: hooked"]);
@@ -1706,6 +1708,43 @@ describe("committing", () => {
       sha: await revParse(worktree, "HEAD"),
     });
     expect(attempts(1, "commit")).toBe(3);
+  });
+
+  it("commits in a new session when told to, in place of the last commit's", async () => {
+    const { worktree } = await changed("Fresh committer");
+    steps(() => new Promise(() => {}));
+    const first = await committing();
+    await git(worktree, ["commit", "--quiet", "-m", "feat: first"]);
+    await endTurn(first);
+    await settled(1);
+
+    writeFileSync(join(worktree, "changed.md"), "Again\n");
+    await runStage(1, "commit", { session: "new" });
+    const second = await claudeRun(1, "agent", 3);
+
+    expect(second).not.toBe(first);
+    expect(latest(1, "commit")).toMatchObject({ status: "running", session: session(1, 3).stepId });
+  });
+
+  it("fails when the turn ends before the branch is rebased onto main", async () => {
+    const { worktree } = await changed("Behind main");
+    await commitIn(workshop.target, "trunk.md", "feat: trunk moved on");
+    steps(() => new Promise(() => {}));
+    const committer = await committing();
+
+    await git(worktree, ["commit", "--quiet", "-m", "feat: behind main"]);
+    await endTurn(committer);
+    await settled(1);
+
+    expect(latest(1, "commit")).toMatchObject({
+      status: "failed",
+      output: "Claude ended its turn without rebasing the branch onto main.",
+    });
+
+    await git(worktree, ["rebase", "main"]);
+    await runStage(1, "commit");
+    await settled(1);
+    expect(latest(1, "commit").status).toBe("skipped");
   });
 
   it("fails when its claude is stopped", async () => {
@@ -1837,33 +1876,38 @@ describe("merging an issue", () => {
     await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
   });
 
-  it("stays open when the merge fails, and has a new session rebase the branch", async () => {
+  it("stays open when the merge fails, has the commit session rebase the branch, and merges once approved again", async () => {
     await implemented("Conflict");
+    const worktree = issue(1).worktree!;
     await commitIn(workshop.target, "conflict.md", "feat: trunk version");
+    await commitIn(worktree, "conflict.md", "feat: issue version");
     const ran: TestStep[] = [];
-    await commitIn(issue(1).worktree!, "conflict.md", "feat: issue version");
-    steps((step) => {
+    steps(async (step) => {
       ran.push(step);
-      return isClaude(step) ? { exitCode: 0 } : run(step);
+      if (!isClaude(step)) {
+        return run(step);
+      }
+      await git(worktree, ["rebase", "-X", "theirs", "main"]);
+      return { exitCode: 0 };
     });
     await runStage(1, "merge");
-    await vi.waitFor(() => expect(sessionsOf(issue(1))).toHaveLength(2), WAIT);
+    await vi.waitFor(() => expect(stepOf(issue(1), "commit")?.status).toBe("done"), WAIT);
     await settled(1);
 
     const [merging, rebasing] = ran;
-    const rebaser = session(1, 2).stepId;
-    const prompt = issue(1).turns.find((turn) => turn.session === rebaser)?.prompt ?? "";
-    expect(prompt).toContain("Rebase the branch onto main.");
-    expect(prompt).toContain("CONFLICT");
-    expect(prompt).toContain("issue 1");
+    const committer = session(1, 2);
     expect(merging?.cwd).toBe(workshop.target);
     expect(rebasing?.command).toBe(
-      agent(rebasing?.runId, "--session-id", rebasing?.runId ?? "", prompt),
+      agent(rebasing?.runId, "--session-id", rebasing?.runId ?? "", commitPrompt("main")),
     );
-    expect(rebasing?.cwd).toBe(issue(1).worktree);
-    expect(issue(1).agent).toBe(session(1, 2).stepId);
-    expect(statuses(1)).toMatchObject({ agent: "done", commit: "pending" });
-
+    expect(rebasing?.cwd).toBe(worktree);
+    expect(committer).toMatchObject({ name: "commit" });
+    expect(latest(1, "commit")).toMatchObject({
+      session: committer.stepId,
+      sha: await revParse(worktree, "HEAD"),
+    });
+    expect(issue(1).agent).toBe(session(1).stepId);
+    expect(awaitedApproval(issue(1))).toBe("approveChanges");
     expectProjection(issues, {
       issues: {
         1: {
@@ -1878,7 +1922,11 @@ describe("merging an issue", () => {
       },
     });
     expect(await isClean(workshop.target)).toBe(true);
-    expect(await isClean(issue(1).worktree!)).toBe(true);
+
+    await dispatch(ApproveStage, { issueNum: 1, stage: "approveChanges" });
+    await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
+    const log = (await git(workshop.target, ["log", "-2", "--format=%s"])).trim().split("\n");
+    expect(log).toEqual(["feat: issue version", "feat: trunk version"]);
   });
 
   it("merges only a clean worktree with commits on the branch", async () => {

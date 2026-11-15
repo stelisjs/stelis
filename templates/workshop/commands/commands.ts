@@ -55,9 +55,11 @@ export const RunAgentSession = command(
   { result: StepResult },
 );
 
+const CommitSession = z.union([z.literal("new"), StepId]);
+
 export const RunStage = command(
   "RunStage",
-  z.object({ issueNum: IssueNum, stage: StageName, session: StepId.optional() }),
+  z.object({ issueNum: IssueNum, stage: StageName, session: CommitSession.optional() }),
 );
 
 export const RequestApproval = command(
@@ -111,7 +113,7 @@ export const CommitIssue = command(
     issueNum: IssueNum,
     stage: StageName.optional(),
     promptTemplate: PromptName,
-    session: StepId.optional(),
+    session: CommitSession.optional(),
   }),
   { result: StepResult },
 );

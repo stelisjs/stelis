@@ -3,13 +3,13 @@ import { readPrompt } from "../prompts.ts";
 
 describe("a prompt", () => {
   it("fills its variables once, leaving braces inside the values as they are", () => {
-    const filled = readPrompt("rebasePrompt", {
-      issueNum: "1",
-      mainBranch: "main",
-      output: "CONFLICT in {{mainBranch}}",
+    const filled = readPrompt("failurePrompt", {
+      step: "lint",
+      log: "lint.log",
+      output: "error in {{step}}",
     });
-    expect(filled).toContain("onto main before merging it failed");
-    expect(filled).toContain("CONFLICT in {{mainBranch}}");
+    expect(filled).toContain("The lint step failed");
+    expect(filled).toContain("error in {{step}}");
   });
 
   it("names a variable it is not given", () => {

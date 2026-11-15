@@ -1280,11 +1280,11 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
           {!running && (
             <SessionMenu
               issue={issue}
-              label="Commit"
+              label="Commit and rebase"
               busy={RunStage.isInFlight}
               disabledReason={disabledReasonOf(issue)}
               prominent={statusOf(step) === "pending"}
-              onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId })}
+              onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId ?? "new" })}
             />
           )}
           <SendToClaude issue={issue} name={stage} />
@@ -1293,7 +1293,7 @@ function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
       }
     >
       {step?.status === "skipped" && (
-        <p className="m-0 text-muted-foreground">There was nothing to commit.</p>
+        <p className="m-0 text-muted-foreground">There was nothing to commit or rebase.</p>
       )}
       {step?.sha && (
         <p className="m-0 text-muted-foreground">

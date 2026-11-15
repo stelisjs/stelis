@@ -65,6 +65,16 @@ export const isAncestor = (cwd: string, ancestor: string, ref: string) =>
 export const isClean = async (cwd: string) =>
   (await git(cwd, ["status", "--porcelain"])).trim() === "";
 
+export async function rebaseInProgress(cwd: string): Promise<boolean> {
+  for (const state of ["rebase-merge", "rebase-apply"]) {
+    const path = (await git(cwd, ["rev-parse", "--git-path", state])).trim();
+    if (existsSync(resolve(cwd, path))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const mergeBase = async (cwd: string, branch: string) =>
   (await git(cwd, ["merge-base", "HEAD", branch])).trim();
 
