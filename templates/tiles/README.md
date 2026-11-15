@@ -60,15 +60,16 @@ pnpm typecheck
 
 ## Google Calendar
 
-The calendar comes from the `stelisjs/plugins/google-calendar` plugin, listed under `plugins` in `config.ts`. An owner connects their calendar from the studio's Kalendar view with Poveži Google kalendar. The studio asks the plugin's `ReadConsentUrl` query for Google's consent page for read-only access, sends the owner there, and Google sends them back to the studio's address with a code. The plugin's `Connect` command trades the code for a refresh token and records `google-calendar.Connected`. The token is a `secret()` field, so the log keeps only a reference and the value goes to `.stelis/secrets.json` through `secretManager` in `config.ts`, which also keeps the OAuth client secret. Odspoji revokes the token and records `google-calendar.Disconnected`. `ReadEvents` answers with the primary calendar's events for the plan's days.
+The calendar comes from the `stelisjs/plugins/google-calendar` plugin, listed under `plugins` in `config.ts`. An owner connects their calendar from the studio's Kalendar view with Poveži Google kalendar. The studio asks the plugin's `ReadConsentUrl` query for Google's consent page for read-only access, sends the owner there, and Google sends them back to the studio's address with a code. The plugin's `Connect` command trades the code for a refresh token and records `google-calendar.Connected`. The event holds the token encrypted with `GOOGLE_TOKEN_KEY`, so the key must stay the same across restarts: with a different key the calendar shows as not connected until the owner connects again. Odspoji revokes the token and records `google-calendar.Disconnected`. `ReadEvents` answers with the primary calendar's events for the plan's days.
 
 The plugin needs an OAuth client of its own:
 
 1. In the Google Cloud console, enable the Google Calendar API for a project.
 2. Under Google Auth Platform, set up the consent screen as External and add each owner's Google address as a test user.
 3. Create an OAuth client of type Web application with `http://localhost:1237/` as an authorised redirect URI.
-4. Save the client's id and secret under Settings > Plugins > google-calendar, or start the server with them:
+4. Generate a key for the refresh token once with `openssl rand -base64 32` and keep it.
+5. Start the server with the client's id and secret and that key:
 
 ```sh
-GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… pnpm stelis start
+GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… GOOGLE_TOKEN_KEY=… pnpm stelis start
 ```

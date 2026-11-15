@@ -21,7 +21,6 @@ export {
   buildCommandRegistry,
   buildQueryRegistry,
 } from "./core/events/command.js";
-export { secret } from "./core/events/secret.js";
 export type {
   CommandDef,
   CommandRecord,
@@ -89,7 +88,6 @@ export type {
   UnionProjectionSpec,
   Reducer,
 } from "./core/events/projection.js";
-export type { Secret, SecretManager, SecretRef } from "./core/events/secret-ref.js";
 export type {
   EventLogOptions,
   AppendOptions,

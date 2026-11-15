@@ -9,24 +9,11 @@ import {
 } from "./event.js";
 import type { EventLogStore, ExpectedVersion, NewEventRow, StoredEventRow } from "./ports.js";
 import { reason } from "../../shared/reason.js";
-import {
-  holdsSecret,
-  parseWithSecrets,
-  resolveHeldSecrets,
-  resolveSecrets,
-  storedSecrets,
-  storeSecrets,
-  type SecretManager,
-  type SecretMemo,
-} from "./secret-ref.js";
-import type { LocatedSecret } from "./secret.js";
-import type { z } from "zod";
 
 export interface EventLogOptions {
   store: EventLogStore;
   registry: EventRegistry;
   commands?: CommandRegistry;
-  secrets?: SecretManager;
 }
 
 export interface AppendOptions {
@@ -37,7 +24,6 @@ export interface AppendOptions {
   runId?: string;
   streamId?: string;
   expectedVersion?: ExpectedVersion;
-  external?: boolean;
 }
 
 export interface LogReadOptions {
@@ -111,7 +97,6 @@ export class EventLog {
   readonly #store: EventLogStore;
   readonly #registry: EventRegistry;
   readonly #commands: CommandRegistry;
-  readonly #secrets: SecretManager;
   readonly #subscribers = new Set<Subscriber>();
 
   #lastAppend: Promise<void> = Promise.resolve();
@@ -120,7 +105,6 @@ export class EventLog {
     this.#store = options.store;
     this.#registry = options.registry;
     this.#commands = options.commands ?? new Map();
-    this.#secrets = options.secrets ?? {};
   }
 
   get subscriberCount(): number {
@@ -146,49 +130,24 @@ export class EventLog {
 
   async append(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
     const events = Array.isArray(pending) ? pending : [pending];
-    const payloads = this.#preparePayloads(events, opts.external ?? false);
-    return payloads instanceof Promise
-      ? payloads.then((ready) => this.#enqueue(() => this.#appendSerialized(events, ready, opts)))
-      : this.#enqueue(() => this.#appendSerialized(events, payloads, opts));
+    const payloads = this.#preparePayloads(events);
+    return this.#enqueue(() => this.#appendSerialized(events, payloads, opts));
   }
 
-  #preparePayloads(events: Pending[], external: boolean): unknown[] | Promise<unknown[]> {
-    const schemas = events.map(({ kind = "event", type, payload }, i) => {
+  #preparePayloads(events: Pending[]): unknown[] {
+    return events.map(({ kind = "event", type, payload }, i) => {
       const def = this.definition(kind, type);
       if (!def) {
         throw new Error(`Unknown ${kind} type: "${type}".`);
       }
-      if (external && storedSecrets(def.schema, payload).length > 0) {
+      const parsed = def.schema.safeParse(payload);
+      if (!parsed.success) {
         throw new Error(
-          `${kind === "command" ? "Command" : "Event"} "${type}" at index ${i} names a stored secret. ` +
-            `From outside the project's code a secret field takes the value itself.`,
+          `Invalid payload for ${kind} "${type}" at index ${i}: ${reason(parsed.error)}`,
         );
       }
-      return def.schema;
+      return parsed.data;
     });
-    const valid = (i: number, parsed: z.ZodSafeParseResult<unknown>) => {
-      if (parsed.success) {
-        return parsed.data;
-      }
-      const { kind = "event", type } = events[i]!;
-      throw new Error(
-        `Invalid payload for ${kind} "${type}" at index ${i}: ${reason(parsed.error)}`,
-      );
-    };
-    if (!events.some((e, i) => holdsSecret(schemas[i]!, e.payload))) {
-      return events.map((e, i) => valid(i, schemas[i]!.safeParse(e.payload)));
-    }
-    return (async () => {
-      const parsed: unknown[] = [];
-      for (const [i, e] of events.entries()) {
-        parsed.push(valid(i, await this.parsePayload(schemas[i]!, e.payload)));
-      }
-      const stored: unknown[] = [];
-      for (const [i, payload] of parsed.entries()) {
-        stored.push(await storeSecrets(schemas[i]!, payload, this.#secrets));
-      }
-      return stored;
-    })();
   }
 
   async #appendSerialized(
@@ -264,30 +223,6 @@ export class EventLog {
     return () => {
       this.#subscribers.delete(handler);
     };
-  }
-
-  parsePayload(schema: z.ZodType, payload: unknown): Promise<z.ZodSafeParseResult<unknown>> {
-    return parseWithSecrets(schema, payload, this.#secrets);
-  }
-
-  resolveSecrets(envelope: Envelope, memo?: SecretMemo): Envelope | Promise<Envelope> {
-    const def = this.definition(envelope.kind, envelope.type);
-    if (def === undefined) {
-      return envelope;
-    }
-    const resolved = resolveSecrets(def.schema, envelope.payload, this.#secrets, memo);
-    return resolved instanceof Promise
-      ? resolved.then((payload) => ({ ...envelope, payload }))
-      : envelope;
-  }
-
-  storedSecrets(envelope: Envelope): LocatedSecret[] {
-    const def = this.definition(envelope.kind, envelope.type);
-    return def === undefined ? [] : storedSecrets(def.schema, envelope.payload);
-  }
-
-  resolveHeldSecrets<T>(state: T, refs: ReadonlyMap<object, z.ZodType>): Promise<T> {
-    return resolveHeldSecrets(state, refs, this.#secrets);
   }
 
   async readLast(type: string): Promise<Envelope | undefined> {

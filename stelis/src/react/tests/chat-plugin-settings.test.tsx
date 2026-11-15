@@ -40,7 +40,6 @@ const input = (name: string) => {
 const demo = {
   name: "demo",
   configured: false,
-  savedSecrets: {} as Record<string, string>,
   values: {} as Record<string, unknown>,
   schema: {
     type: "object",
@@ -73,19 +72,14 @@ async function openPlugins() {
   await click(settingsNav());
 }
 
-test("opens plugin settings from the launcher, renders typed defaults, saves, and retains a masked token", async () => {
+test("opens plugin settings from the launcher, renders typed defaults, and saves", async () => {
   const writes: unknown[] = [];
   let current = structuredClone(demo);
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith("/api/plugins/demo/settings")) {
       const { values } = JSON.parse(String(options?.body));
       writes.push(values);
-      current = {
-        ...current,
-        configured: true,
-        values: Object.fromEntries(Object.entries(values).filter(([key]) => key !== "token")),
-        savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
-      };
+      current = { ...current, configured: true, values };
       return json(current);
     }
     if (url.endsWith("/api/plugins")) {
@@ -115,15 +109,8 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   expect(writes).toEqual([
     { token: "secret-token", count: 5, enabled: false, mode: "one", nested: { suffix: "!" } },
   ]);
-  expect((input("Bot token") as HTMLInputElement).value).toBe("••••••••");
-  expect((input("Bot token") as HTMLInputElement).required).toBe(false);
-  const savedAt = new Date("2026-10-08T20:15:00.000Z").toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-  expect(chatRoot().querySelector(".stelis-chat-config-note")?.textContent).toBe(
-    `Value saved (${savedAt})`,
-  );
+  expect((input("Bot token") as HTMLInputElement).value).toBe("secret-token");
+  expect((input("Bot token") as HTMLInputElement).required).toBe(true);
   expect(chatRoot().textContent).toContain("Settings saved.");
   expect(settingsBadge()).toBeNull();
   expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings");
@@ -134,11 +121,13 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   expect(footer.querySelector('button[type="submit"]')?.textContent).toBe("Save settings");
   await typeInput(input("Count"), "6");
   await submit(form());
-  expect(writes[1]).toEqual({ count: 6, enabled: false, mode: "one", nested: { suffix: "!" } });
-  await typeInput(input("Bot token"), "••••••••rotated");
-  expect((input("Bot token") as HTMLInputElement).value).toBe("rotated");
-  await submit(form());
-  expect(writes[2]).toMatchObject({ token: "rotated" });
+  expect(writes[1]).toEqual({
+    token: "secret-token",
+    count: 6,
+    enabled: false,
+    mode: "one",
+    nested: { suffix: "!" },
+  });
   await click(button("Back"));
   expect(form()).toBeNull();
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
@@ -162,11 +151,7 @@ test("shows field validation without discarding the draft and recovers on retry"
               },
               400,
             )
-          : json({
-              ...demo,
-              configured: true,
-              savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
-            });
+          : json({ ...demo, configured: true, values: { token: "draft-token" } });
       }
       return json({ plugins: [demo], bots: [], sessions: [] });
     }),
@@ -193,7 +178,6 @@ test("offers retry after a load failure, and handles plugins without settings an
       schema: null,
       configured: true,
       values: {},
-      savedSecrets: {},
     },
   ];
   let fail = true;

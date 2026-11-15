@@ -7,7 +7,6 @@ import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.j
 import { EventLog } from "../core/events/event-log.js";
 import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
-import { unmanagedSecrets } from "../core/events/secret-ref.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
 import { buildCommandRegistry, type CommandRegistry } from "../core/events/command.js";
@@ -105,21 +104,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         store,
         events,
         seedData: config.seedData,
-        secrets: config.secretManager,
       });
     }
-    const log = new EventLog({
-      store,
-      registry: events,
-      commands,
-      secrets: config.secretManager,
-    });
-    const schemas = [...events.values(), ...commands.values()].map((def) => def.schema);
-    for (const key of unmanagedSecrets(schemas, config.secretManager)) {
-      warn(
-        `Secret "${key}" is not in \`secretManager\`; a value written to its fields is refused.`,
-      );
-    }
+    const log = new EventLog({ store, registry: events, commands });
     const pluginSettings = new PluginSettings(config.plugins, log);
 
     const runBoard = new RunBoard({ log, warn });

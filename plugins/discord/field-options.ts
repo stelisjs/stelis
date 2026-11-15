@@ -7,8 +7,8 @@ export function createFieldOptions(
   options: DiscordOptions,
 ): Record<string, PluginOptionsProvider> {
   return {
-    channels: async ({ getState }) => {
-      await authenticate(api.rest, options, getState);
+    channels: async () => {
+      authenticate(api.rest, options);
       const perGuild = await Promise.all(
         (await api.users.getGuilds({ limit: 200 })).map(async (guild) => {
           const channels = await api.guilds.getChannels(guild.id);

@@ -184,10 +184,7 @@ export class UnknownPlugin extends Error {
   }
 }
 
-export type PluginSettingsRefusal =
-  | "no_plugin_settings"
-  | "invalid_plugin_settings"
-  | "secret_ref_refused";
+export type PluginSettingsRefusal = "no_plugin_settings" | "invalid_plugin_settings";
 
 export class PluginSettingsRefused extends Error {
   readonly code: PluginSettingsRefusal;
@@ -219,7 +216,6 @@ export class PluginNotConfigured extends Error {
 export type AppendRefusal =
   | "reserved_command_type"
   | "unknown_command_type"
-  | "secret_ref_refused"
   | "invalid_payload"
   | "reserved_origin";
 

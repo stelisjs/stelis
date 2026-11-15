@@ -2,8 +2,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createDiscordPlugin } from "../config.js";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
 import { inspectInputSchema } from "../../../stelis/src/core/runs/schema-inspection.js";
-import { testGetState, testLog } from "stelisjs/testing";
-import { SettingsChanged } from "../events.js";
+import { testGetState } from "stelisjs/testing";
 import type { PluginOptionsContext } from "stelisjs";
 
 afterEach(() => {
@@ -52,16 +51,13 @@ function setup() {
 
 test("lists text and announcement channels across every server, labelled and sorted", async () => {
   const { fetch, plugin } = setup();
-  const saved = testLog()(SettingsChanged.create({ token: "saved-token" }));
-  const options = await plugin.fieldOptions.channels({
-    getState: testGetState([saved]),
-  });
+  const options = await plugin.fieldOptions.channels(context);
   expect(options).toEqual([
     { value: "10", label: "Alpha / #general" },
     { value: "11", label: "Alpha / Community / #news" },
     { value: "20", label: "Beta / #help" },
   ]);
-  expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "Bot saved-token" } });
+  expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "Bot option-token" } });
 });
 
 test("asks for the bot token before requesting anything from Discord", async () => {

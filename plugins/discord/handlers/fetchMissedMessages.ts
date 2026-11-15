@@ -23,7 +23,7 @@ export function createFetchMissedMessagesHandler(api: API, options: DiscordOptio
       if (lastRead.size === 0) {
         return;
       }
-      await authenticate(api.rest, options, context.getState);
+      authenticate(api.rest, options);
 
       for (const [channelId, after] of lastRead) {
         const missed = await fetchMissed(channelId, after, context, api, options);

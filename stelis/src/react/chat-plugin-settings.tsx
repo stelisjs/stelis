@@ -20,7 +20,6 @@ export const pluginSettingsLabels = {
   pluginSaved: "Settings saved.",
   pluginSave: "Save settings",
   pluginSaving: "Saving…",
-  pluginSecretSaved: "Value saved",
 };
 
 export type PluginSettingsLabels = { [Key in keyof typeof pluginSettingsLabels]: string };
@@ -39,7 +38,6 @@ export interface PluginView {
   icon?: string;
   schema: BotConfigSchema | null;
   values: Record<string, unknown>;
-  savedSecrets: Record<string, string>;
   configured: boolean;
 }
 
@@ -190,21 +188,12 @@ function PluginIcon({
   );
 }
 
-const SECRET_MASK = "\u2022".repeat(8);
-
 function formValues(plugin: PluginView) {
-  return {
-    ...configFormValues(
-      plugin.schema?.properties ?? {},
-      plugin.schema?.required ?? [],
-      plugin.values,
-    ),
-    ...Object.fromEntries(Object.keys(plugin.savedSecrets).map((name) => [name, SECRET_MASK])),
-  };
-}
-
-function savedAt(timestamp: string) {
-  return new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return configFormValues(
+    plugin.schema?.properties ?? {},
+    plugin.schema?.required ?? [],
+    plugin.values,
+  );
 }
 
 function PluginForm({
@@ -247,11 +236,6 @@ function PluginForm({
         if (Object.keys(parsed.issues).length) {
           return;
         }
-        for (const name of Object.keys(plugin.savedSecrets)) {
-          if ([SECRET_MASK, "", undefined].includes(parsed.config[name] as string | undefined)) {
-            delete parsed.config[name];
-          }
-        }
         setSaving(true);
         try {
           const updated = await requestJson<PluginView>(
@@ -289,24 +273,14 @@ function PluginForm({
               key={name}
               name={name}
               schema={schema}
-              note={
-                plugin.savedSecrets[name] &&
-                `${labels.pluginSecretSaved} (${savedAt(plugin.savedSecrets[name])})`
-              }
-              required={required.includes(name) && !plugin.savedSecrets[name]}
+              required={required.includes(name)}
               value={values[name]}
               error={issues[name]}
               optionalLabel={labels.optionalBotSetting}
               jsonLabel={labels.botSettingJson}
               moreLabel={labels.moreSettingOptions}
               onChange={(value) => {
-                setValues((previous) => ({
-                  ...previous,
-                  [name]:
-                    previous[name] === SECRET_MASK && typeof value === "string"
-                      ? value.replaceAll(SECRET_MASK[0], "")
-                      : value,
-                }));
+                setValues((previous) => ({ ...previous, [name]: value }));
                 setSaved(false);
               }}
             />

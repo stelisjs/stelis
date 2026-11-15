@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { appended, dispatch, emit, expectRejected, setupApp } from "stelisjs/testing";
+import { appended, dispatch, expectRejected, setupApp } from "stelisjs/testing";
 import {
   Connect,
   createGoogleCalendarPlugin,
   Disconnect,
   ReadConsentUrl,
   ReadEvents,
-  SettingsChanged,
 } from "../config.js";
-import { memorySecrets } from "./helpers.js";
 
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOKE = "https://oauth2.googleapis.com/revoke";
@@ -53,7 +51,6 @@ setupApp(
     db: "postgres://localhost/test",
     plugins: [createGoogleCalendarPlugin()],
     events: {},
-    secretManager: memorySecrets(),
   },
   { beforeEach, afterEach },
 );
@@ -61,6 +58,7 @@ setupApp(
 beforeEach(() => {
   vi.stubEnv("GOOGLE_CLIENT_ID", "env.apps.googleusercontent.com");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "env-secret");
+  vi.stubEnv("GOOGLE_TOKEN_KEY", Buffer.alloc(32, 7).toString("base64"));
   google = vi.fn<typeof fetch>(async (input, init) => {
     const url = urlOf(input);
     if (url.href === REVOKE) {
@@ -101,33 +99,23 @@ describe("connecting a Google calendar", () => {
     });
   });
 
-  test("prefers the OAuth client saved in the plugin settings", async () => {
-    await emit(SettingsChanged, {
-      clientId: "saved.apps.googleusercontent.com",
-      clientSecret: "saved-secret",
-    });
-
-    const { url } = await dispatch(ReadConsentUrl, { redirectUri: PAGE, state: "s" });
-    expect(new URL(url).searchParams.get("client_id")).toBe("saved.apps.googleusercontent.com");
-
-    await dispatch(Connect, { code: "code", redirectUri: PAGE });
-    expect(form(calls(TOKEN)[0]!)).toMatchObject({
-      client_id: "saved.apps.googleusercontent.com",
-      client_secret: "saved-secret",
-    });
-  });
-
   test("refuses the consent page without an OAuth client", async () => {
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "");
 
     await expectRejected(
       ReadConsentUrl,
       { redirectUri: PAGE, state: "s" },
-      /Settings > Plugins > google-calendar/,
+      /GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/,
     );
   });
 
-  test("trades the code for a refresh token that stays out of the log", async () => {
+  test("refuses the consent page without a key for the refresh token", async () => {
+    vi.stubEnv("GOOGLE_TOKEN_KEY", "");
+
+    await expectRejected(ReadConsentUrl, { redirectUri: PAGE, state: "s" }, /GOOGLE_TOKEN_KEY/);
+  });
+
+  test("trades the code for a refresh token that the log holds only encrypted", async () => {
     await dispatch(Connect, { code: "code", redirectUri: PAGE });
 
     expect(form(calls(TOKEN)[0]!)).toEqual({
@@ -138,9 +126,7 @@ describe("connecting a Google calendar", () => {
       redirect_uri: PAGE,
     });
     const [connected] = appended().filter(({ type }) => type === "google-calendar.Connected");
-    expect(connected?.payload).toMatchObject({
-      refreshToken: { secretRef: "google-calendar.refreshToken" },
-    });
+    expect(connected?.payload).toEqual({ refreshToken: expect.stringMatching(/^v1\./) });
     expect(JSON.stringify(appended())).not.toContain("offline-grant");
   });
 
@@ -200,5 +186,14 @@ describe("the connected calendar", () => {
       timeMax: "2026-12-01T00:00:00Z",
     });
     expect(new Headers(list![1]?.headers).get("authorization")).toBe("Bearer fresh");
+  });
+
+  test("reads no calendar once the token key changes", async () => {
+    await dispatch(Connect, { code: "code", redirectUri: PAGE });
+    vi.stubEnv("GOOGLE_TOKEN_KEY", Buffer.alloc(32, 8).toString("base64"));
+    google.mockClear();
+
+    expect(await dispatch(ReadEvents, NOVEMBER)).toEqual({ calendar: null });
+    expect(calls(TOKEN)).toEqual([]);
   });
 });

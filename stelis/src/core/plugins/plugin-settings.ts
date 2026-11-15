@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { pluginTree, type StelisPlugin } from "../config/plugin.js";
 import type { EventLog } from "../events/event-log.js";
-import { namesStoredSecret } from "../events/secret-ref.js";
 import { PluginSettingsRefused, UnknownPlugin } from "../runs/errors.js";
 import { inspectInputSchema, type JsonSchema } from "../runs/schema-inspection.js";
 
@@ -31,21 +30,11 @@ export class PluginSettings {
     const plugin = this.find(name);
     const schema = this.schemas.get(name);
     const properties = (schema?.properties ?? {}) as Record<string, JsonSchema>;
-    const secrets = Object.keys(properties).filter((key) => containsSecret(properties[key]));
     let values: Record<string, unknown> = {};
     let saved = false;
-    const secretSavedAt = new Map<string, string>();
     if (plugin.userSettings) {
       for await (const event of this.log.read({ types: [plugin.userSettings.name] })) {
-        const payload = event.payload as Record<string, unknown>;
-        for (const key of secrets) {
-          if (!Object.hasOwn(payload, key)) {
-            secretSavedAt.delete(key);
-          } else if (!deepEqual(payload[key], values[key])) {
-            secretSavedAt.set(key, event.timestamp.toISOString());
-          }
-        }
-        values = payload;
+        values = event.payload as Record<string, unknown>;
         saved = true;
       }
     }
@@ -53,13 +42,10 @@ export class PluginSettings {
       name,
       description: plugin.description,
       icon: plugin.icon,
-      schema: schema ? publicSchema(schema) : null,
+      schema: schema ?? null,
       values: Object.fromEntries(
-        Object.entries(values).filter(
-          ([key]) => Object.hasOwn(properties, key) && !secrets.includes(key),
-        ),
+        Object.entries(values).filter(([key]) => Object.hasOwn(properties, key)),
       ),
-      savedSecrets: Object.fromEntries(secretSavedAt),
       configured: saved || (plugin.userSettings?.schema.safeParse({}).success ?? true),
     };
   }
@@ -79,21 +65,8 @@ export class PluginSettings {
     if (!input.success) {
       throw new PluginSettingsRefused("invalid_plugin_settings", "Expected { values: { ... } }.");
     }
-    const properties = (this.schemas.get(name)?.properties ?? {}) as Record<string, JsonSchema>;
-    if (namesStoredSecret(plugin.userSettings.schema, input.data.values)) {
-      throw new PluginSettingsRefused(
-        "secret_ref_refused",
-        "A secret setting takes the value itself, or blank to keep the saved one.",
-      );
-    }
-    const previous = await this.log.readLast(plugin.userSettings.name);
-    const retainedSecrets = Object.fromEntries(
-      Object.entries((previous?.payload ?? {}) as Record<string, unknown>).filter(
-        ([key]) => properties[key] && containsSecret(properties[key]),
-      ),
-    );
-    const values = { ...retainedSecrets, ...input.data.values };
-    const parsed = await this.log.parsePayload(plugin.userSettings.schema, values);
+    const values = input.data.values;
+    const parsed = plugin.userSettings.schema.safeParse(values);
     if (!parsed.success) {
       throw new PluginSettingsRefused(
         "invalid_plugin_settings",
@@ -115,58 +88,4 @@ export class PluginSettings {
     }
     return plugin;
   }
-}
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) {
-    return true;
-  }
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-    return false;
-  }
-  if (Array.isArray(a) !== Array.isArray(b)) {
-    return false;
-  }
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && deepEqual(left[key], right[key]))
-  );
-}
-
-function containsSecret(schema: JsonSchema): boolean {
-  return (
-    schema.writeOnly === true ||
-    schema.format === "password" ||
-    Object.values(schema).some(
-      (value) => value !== null && typeof value === "object" && containsSecret(value as JsonSchema),
-    )
-  );
-}
-
-function publicSchema(schema: JsonSchema): JsonSchema {
-  const secret = containsSecret(schema);
-  return Object.fromEntries(
-    Object.entries(schema).flatMap(([key, value]) => {
-      if (secret && ["default", "examples", "const", "enum"].includes(key)) {
-        return [];
-      }
-      if (Array.isArray(value)) {
-        return [
-          [
-            key,
-            value.map((entry) =>
-              entry !== null && typeof entry === "object" ? publicSchema(entry) : entry,
-            ),
-          ],
-        ];
-      }
-      if (value !== null && typeof value === "object") {
-        return [[key, publicSchema(value as JsonSchema)]];
-      }
-      return [[key, value]];
-    }),
-  );
 }

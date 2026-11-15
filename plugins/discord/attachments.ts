@@ -107,7 +107,7 @@ function retryAfter(response: Response): number {
 export async function downloadAttachments(
   payload: z.infer<typeof importPayload>,
   store: AttachmentWriter,
-  context: Pick<HandlerContext, "signal" | "getState">,
+  context: Pick<HandlerContext, "signal">,
   api: API,
   options: DiscordOptions,
 ): Promise<Attachment[]> {
@@ -137,7 +137,7 @@ export async function downloadAttachments(
   async function refresh(id: string): Promise<RemoteAttachment> {
     if (refreshed === undefined) {
       try {
-        await authenticate(api.rest, options, context.getState);
+        authenticate(api.rest, options);
         signal.throwIfAborted();
         const response = await api.channels.getMessage(payload.channelId, payload.messageId, {
           signal,

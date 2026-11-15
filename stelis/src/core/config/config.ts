@@ -34,8 +34,6 @@ import {
   type DynamicBotTemplateDef,
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
-import type { SecretManager } from "../events/secret-ref.js";
-import { secretFields } from "../events/secret.js";
 import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
@@ -72,7 +70,6 @@ export interface StelisConfig {
   triggerTemplates?: TriggerTemplate[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
-  secretManager?: SecretManager;
 }
 
 export type ResolvedStelisConfig = Omit<
@@ -152,24 +149,9 @@ const configSchema = z.object({
   triggerTemplates: z.array(triggerTemplate).default([]),
   mcp,
   ui,
-  secretManager: z
-    .record(
-      z.string(),
-      z.custom<SecretManager[string]>(
-        (value) => {
-          const secret = value as Partial<SecretManager[string]> | null;
-          return (
-            typeof secret?.get === "function" &&
-            (secret.set === undefined || typeof secret.set === "function")
-          );
-        },
-        { error: 'each entry in "secretManager" needs a `get` function, and `set` if given.' },
-      ),
-    )
-    .default({}),
 });
 
-export type HostOnlyKey = "db" | "port" | "uploads" | "secretManager";
+export type HostOnlyKey = "db" | "port" | "uploads";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -236,16 +218,6 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   const queries: QueryRegistry = inSection("commands", configPath, () =>
     buildQueryRegistry(resolved.commands),
   );
-  for (const def of [...events.values(), ...commands.values()]) {
-    try {
-      secretFields(def.schema);
-    } catch (cause) {
-      throw new ConfigError(
-        `${def.kind === "event" ? "Event" : "Command"} "${def.name}" in config at "${configPath}": ${(cause as Error).message}`,
-        { cause },
-      );
-    }
-  }
   for (const name of commands.keys()) {
     if (events.has(name)) {
       throw new ConfigError(
@@ -390,12 +362,6 @@ export function assertOneHandlerPerCommand(
 
 function validateQueries(queries: QueryRegistry, events: EventRegistry, configPath: string): void {
   for (const def of queries.values()) {
-    if (secretFields(def.schema).length > 0) {
-      throw new ConfigError(
-        `Query "${def.name}" in config at "${configPath}" has a secret field in its input. ` +
-          `A query's input travels in its URL, which ends up in access logs; send a command to pass a secret.`,
-      );
-    }
     if (events.has(def.name)) {
       throw new ConfigError(
         `Query "${def.name}" in config at "${configPath}" shares its name with an event. ` +

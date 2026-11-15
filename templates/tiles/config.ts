@@ -50,7 +50,6 @@ import {
   requestVisualisation,
 } from "./handlers/visualiser.ts";
 import { visualiserSessionEnded } from "./process-managers/visualiser.ts";
-import { fileSecret } from "./secrets.ts";
 import { seedData } from "./seedData.ts";
 import { demoData } from "./demoData.ts";
 import { assistant, TOOLS } from "./bots/assistant.ts";
@@ -63,10 +62,6 @@ export default {
   events,
   commands,
   seedData: [...seedData, ...demoData],
-  secretManager: {
-    "google-calendar.clientSecret": fileSecret("google-calendar.clientSecret"),
-    "google-calendar.refreshToken": fileSecret("google-calendar.refreshToken"),
-  },
   handlers: [
     readStudio,
     dodajVrstuPlocice,

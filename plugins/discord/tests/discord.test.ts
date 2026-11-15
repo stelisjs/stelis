@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
 import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
 import type {
   CommandDef,
@@ -22,8 +21,6 @@ import {
 } from "stelisjs";
 import { z } from "zod";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
-import { createLogGetState } from "../../../stelis/src/core/events/get-state.js";
-import { memoryTokens } from "./helpers.js";
 import {
   createDiscordPlugin,
   SendMessage,
@@ -94,66 +91,6 @@ afterEach(async () => {
 });
 
 describe("Discord plugin", () => {
-  test("reads the latest settings event for each send and after reconstructing the plugin", async () => {
-    const { fetch, log: envelope, events, context } = setup();
-    vi.stubEnv("DISCORD_BOT_TOKEN", "environment-token");
-    const plugin = createDiscordPlugin({ token: "option-token" });
-    const log = new EventLog({
-      store: new MemoryStore(),
-      registry: buildEventRegistry(plugin.events),
-      secrets: memoryTokens(),
-    });
-    const settings = new PluginSettings([plugin], log);
-    context.getState = createLogGetState(log);
-    fetch.mockImplementation(async () => Response.json(message("100", true)));
-    const send = (current = plugin) =>
-      handlerFor(current, SendMessage).handler(
-        envelope(SendMessage.create({ channelId: "42", content: "hello" })),
-        context,
-      );
-    await settings.save("discord", { values: { token: " saved-token " } });
-    await send();
-    await settings.save("discord", { values: { token: "replacement" } });
-    await send();
-    await send(createDiscordPlugin({ token: "option-token" }));
-    expect(fetch.mock.calls.map((call) => call[1]?.headers)).toMatchObject([
-      { Authorization: "Bot saved-token" },
-      { Authorization: "Bot replacement" },
-      { Authorization: "Bot replacement" },
-    ]);
-    expect(JSON.stringify(events)).not.toMatch(/saved-token|replacement/);
-  });
-
-  test("a settings event holding a secret reference authenticates with the resolved token", async () => {
-    const { fetch, log: envelope, context } = setup();
-    const plugin = createDiscordPlugin();
-    const store = new MemoryStore();
-    const log = new EventLog({
-      store,
-      registry: buildEventRegistry(plugin.events),
-      secrets: { "discord.token": { get: async ({ version }) => ` managed-token-${version} ` } },
-    });
-    await log.append(
-      {
-        type: "discord.SettingsChanged",
-        payload: { token: { secretRef: "discord.token", version: 2 } },
-      },
-      { origin: "seedData" },
-    );
-    context.getState = createLogGetState(log);
-    fetch.mockImplementation(async () => Response.json(message("100", true)));
-
-    await handlerFor(plugin, SendMessage).handler(
-      envelope(SendMessage.create({ channelId: "42", content: "hello" })),
-      context,
-    );
-
-    expect(fetch.mock.calls[0]![1]?.headers).toMatchObject({
-      Authorization: "Bot managed-token-2",
-    });
-    expect(JSON.stringify(store.committed)).not.toContain("managed-token");
-  });
-
   test("offers channel message, reply, and missed message trigger templates that load against its own definitions", () => {
     const plugin = createDiscordPlugin({ token: "test-token" });
     const loaded = resolveConfig(

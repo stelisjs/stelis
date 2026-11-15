@@ -2,6 +2,7 @@ import { defineHandler } from "stelisjs";
 import { ReadEvents } from "../commands.js";
 import { answer, EVENTS, refreshToken, token } from "../google.js";
 import { oauthClient, type GoogleCalendarOptions } from "../options.js";
+import { open, tokenKey } from "../token.js";
 import type { CalendarEvent } from "../schemas.js";
 
 type When = { date: string } | { dateTime: string };
@@ -25,8 +26,8 @@ export function createReadEventsHandler(options: GoogleCalendarOptions) {
   return defineHandler({
     trigger: ReadEvents,
     async handler({ payload }, { getState, signal }) {
-      const client = await oauthClient(options, getState);
-      const refresh = await getState(refreshToken);
+      const client = oauthClient(options);
+      const refresh = open(tokenKey(options), await getState(refreshToken));
       if (!client || !refresh) {
         return { calendar: null };
       }

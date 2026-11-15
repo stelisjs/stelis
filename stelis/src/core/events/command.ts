@@ -160,7 +160,7 @@ export type QueryResult<Def extends QueryDef> = Def extends { result?: infer Res
 
 /**
  * A read answered by its handler and never appended to the log. Its input
- * travels in a URL, so it cannot hold a secret field:
+ * travels in a URL:
  *
  * ```ts
  * const ReadCalendar = query("ReadCalendar", z.object({ from: Day, to: Day }), {

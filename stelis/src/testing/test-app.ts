@@ -172,12 +172,7 @@ export async function testApp(
   } = resolveConfig(config, "config.ts");
   const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
   const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
-  const log = new EventLog({
-    store: new MemoryStore(),
-    registry: events,
-    commands,
-    secrets: resolved.secretManager,
-  });
+  const log = new EventLog({ store: new MemoryStore(), registry: events, commands });
   const entries: Envelope[] = [];
   const started: (() => void | Promise<void>)[] = [];
   started.push(log.subscribe((entry) => entries.push(entry)));

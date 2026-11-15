@@ -9,7 +9,6 @@ import { projection } from "../projection.js";
 import { command, query } from "../command.js";
 import { event } from "../event.js";
 import { eventUnion } from "../event-union.js";
-import { secret } from "../secret.js";
 import { testApp, type TestApp } from "../../../testing/index.js";
 
 const Noted = event("Noted", z.object({ text: z.string() }));
@@ -180,16 +179,6 @@ describe("a query", () => {
 describe("the registry", () => {
   const resolve = (overrides: Partial<StelisConfig>) =>
     resolveConfig({ ...config, ...overrides }, "config.ts");
-
-  test("refuses a query whose input holds a secret", () => {
-    const ReadVault = query("ReadVault", z.object({ token: secret("vault") }));
-    expect(() =>
-      resolve({
-        commands: { ReadVault },
-        handlers: [defineHandler({ trigger: ReadVault, handler: async () => ({}) })],
-      }),
-    ).toThrow(/Query "ReadVault" in config at "config.ts" has a secret field in its input/);
-  });
 
   test("refuses a query with no handler", () => {
     expect(() => resolve({ handlers: handlers.slice(0, 2) })).toThrow(

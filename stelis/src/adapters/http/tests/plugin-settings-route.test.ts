@@ -7,11 +7,11 @@ import { createStelisServer } from "../app.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 
-test("plugin routes validate settings, redact credentials, and reject foreign-origin writes", async () => {
+test("plugin routes validate settings and reject foreign-origin writes", async () => {
   const SettingsChanged = event(
     "demo.SettingsChanged",
     z.object({
-      token: z.string().min(1).meta({ writeOnly: true }),
+      token: z.string().min(1),
       count: z.number().min(1).default(2),
     }),
   );
@@ -42,22 +42,18 @@ test("plugin routes validate settings, redact credentials, and reject foreign-or
       configured: false,
       schema: { properties: { count: { default: 2 } } },
     });
-    expect((await save({ token: "secret" }, "https://foreign.example")).status).toBe(403);
+    expect((await save({ token: "token" }, "https://foreign.example")).status).toBe(403);
     const invalid = await save({ token: "", count: 0 });
     expect(invalid.status).toBe(400);
     expect((await invalid.json()).error.details).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: ["token"] })]),
     );
-    const valid = await save({ token: "secret", count: 3 });
+    const valid = await save({ token: "token", count: 3 });
     expect(valid.status).toBe(200);
-    expect(await valid.json()).toMatchObject({
-      values: { count: 3 },
-      savedSecrets: { token: expect.any(String) },
-    });
-    expect(await (await fetch(`${url}/api/plugins`)).text()).not.toContain('"secret"');
-    expect((await save({ count: 4 })).status).toBe(200);
+    expect(await valid.json()).toMatchObject({ values: { token: "token", count: 3 } });
+    expect((await save({ token: "token", count: 4 })).status).toBe(200);
     expect(await log.readLast(SettingsChanged.name)).toMatchObject({
-      payload: { token: "secret", count: 4 },
+      payload: { token: "token", count: 4 },
       origin: "ui:plugin-settings",
     });
     expect(await Array.fromAsync(log.read())).toHaveLength(2);

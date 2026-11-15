@@ -100,7 +100,6 @@ export class TriggerDispatcher {
             origin: triggerOrigin(trigger.id),
             causationId: entry.id,
             correlationId: entry.correlationId,
-            external: true,
           },
         );
       } catch (error) {

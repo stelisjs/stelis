@@ -20,10 +20,9 @@ import {
 } from "stelisjs";
 import { MemoryStore, testLog } from "stelisjs/testing";
 import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
-import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
 import { createLogGetState } from "../../../stelis/src/core/events/get-state.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
-import { memoryTokens, remote } from "./helpers.js";
+import { remote } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -111,13 +110,11 @@ async function system(
   plugin = createDiscordPlugin({ token: "test-token" }),
   store = new MemoryStore(),
   attachments?: FileAttachmentStore,
-  secrets = memoryTokens(),
 ) {
   const log = new EventLog({
     store,
     registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
     commands: buildCommandRegistry(plugin.commands),
-    secrets,
   });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const router = new ReactionRouter({
@@ -152,62 +149,12 @@ async function system(
   return { plugin, log, warn, router, received, context, listener, fetchMessages };
 }
 
-test("starts the message listener using the latest stored settings event", async () => {
+test("starts the message listener with DISCORD_BOT_TOKEN", async () => {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "environment-token");
   const connection = await messageServer();
-  const plugin = createDiscordPlugin({ token: "option-token" });
-  const store = new MemoryStore();
-  const secrets = memoryTokens();
-  const log = new EventLog({ store, registry: buildEventRegistry(plugin.events), secrets });
-  const settings = new PluginSettings([plugin], log);
-  await settings.save("discord", { values: { token: "old-token" } });
-  await settings.save("discord", { values: { token: "stored-token" } });
-  await system(createDiscordPlugin({ token: "option-token" }), store, undefined, secrets);
+  await system(createDiscordPlugin());
   await connection.ready();
-  expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("stored-token");
-});
-
-test("saving settings closes the old connection and listens with the new token", async () => {
-  const connection = await messageServer();
-  const sweepers = [
-    vi.spyOn(REST.prototype, "clearHashSweeper"),
-    vi.spyOn(REST.prototype, "clearHandlerSweeper"),
-  ];
-  const { plugin, log, router, received } = await system();
-  await connection.ready();
-  const oldSocket = connection.sockets[0];
-  const closedBeforeReplacement: boolean[] = [];
-  oldSocket.on("close", () => closedBeforeReplacement.push(connection.sockets.length === 1));
-  await new PluginSettings([plugin], log).save("discord", {
-    values: { token: "replacement-token" },
-  });
-  await vi.waitFor(() => expect(connection.packets.filter((p) => p.op === 2)).toHaveLength(2));
-  expect(connection.packets.filter((p) => p.op === 2).map((p) => p.d.token)).toEqual([
-    "test-token",
-    "replacement-token",
-  ]);
-  expect(oldSocket.readyState).toBe(3);
-  expect(closedBeforeReplacement).toEqual([true]);
-  const listeners = router.snapshot().filter((i) => i.name === "listenForMessages");
-  expect(listeners.filter((i) => i.status === "running")).toHaveLength(1);
-  expect(listeners.filter((i) => i.status === "cancelled")).toHaveLength(1);
-  for (const sweeper of sweepers) {
-    expect(sweeper).not.toHaveBeenCalled();
-  }
-  connection.dispatch("MESSAGE_CREATE", message("103"));
-  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
-});
-
-test("saving the first token enables a listener that started without credentials", async () => {
-  vi.stubEnv("DISCORD_BOT_TOKEN", "");
-  const connection = await messageServer();
-  const { listener, plugin, log, router, received } = await system(createDiscordPlugin());
-  await vi.waitFor(() => expect(listener()?.status).toBe("done"));
-  expect(connection.sockets).toHaveLength(0);
-  await new PluginSettings([plugin], log).save("discord", { values: { token: "first-token" } });
-  await connection.ready();
-  expect(connection.packets.find((p) => p.op === 2)?.d.token).toBe("first-token");
-  connection.dispatch("MESSAGE_CREATE", message());
-  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+  expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("environment-token");
 });
 
 test("receives DMs and guild messages automatically, including other bots and itself", async () => {

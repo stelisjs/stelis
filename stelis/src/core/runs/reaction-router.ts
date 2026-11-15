@@ -1,5 +1,4 @@
 import { createLogGetState } from "../events/get-state.js";
-import type { SecretMemo } from "../events/secret-ref.js";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope, PendingEvent } from "../events/event.js";
@@ -814,10 +813,11 @@ export class ReactionRouter {
   #run(job: Job): void {
     const { trigger, live } = job;
     const { signal } = live.controller;
-    const run: Promise<void> = this.#withSecrets(trigger, (resolved) => {
-      signal.throwIfAborted();
-      return job.call(resolved);
-    })
+    const run: Promise<void> = Promise.resolve()
+      .then(() => {
+        signal.throwIfAborted();
+        return job.call(trigger);
+      })
       .then(
         (value) => job.returned(value),
         (err: unknown) => job.threw(err),
@@ -837,15 +837,6 @@ export class ReactionRouter {
     this.#running.add(tracked);
   }
 
-  #withSecrets<R>(trigger: Envelope, run: (trigger: Envelope) => Promise<R>): Promise<R> {
-    try {
-      const resolved = this.#log.resolveSecrets(trigger);
-      return resolved instanceof Promise ? resolved.then(run) : run(resolved);
-    } catch (err) {
-      return Promise.reject(err);
-    }
-  }
-
   #sender(lineage: Lineage, live: Live): SendCommand {
     return (async (command: PendingCommand, options?: { await?: boolean }) => {
       live.controller.signal.throwIfAborted();
@@ -857,12 +848,7 @@ export class ReactionRouter {
       if (!this.handles(command.type)) {
         return { command: envelope!, status: "pending", caused: [] };
       }
-      const outcome = await this.awaitCommand(envelope!, live.controller.signal);
-      const memo: SecretMemo = new Map();
-      const caused = await Promise.all(
-        outcome.caused.map((e) => this.#log.resolveSecrets(e, memo)),
-      );
-      return { ...outcome, caused };
+      return this.awaitCommand(envelope!, live.controller.signal);
     }) as SendCommand;
   }
 

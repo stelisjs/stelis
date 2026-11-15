@@ -4,7 +4,6 @@ import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
 import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
-import { secret } from "../../events/secret.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
@@ -37,8 +36,6 @@ const AddRecipe = command(
   z.object({ title: z.string(), tags: z.unknown().optional() }),
 );
 
-const Unlock = command("Unlock", z.object({ key: secret("vault.key") }));
-
 let log: EventLog;
 let triggers: SavedTrigger[];
 let dispatcher: TriggerDispatcher;
@@ -62,7 +59,7 @@ beforeEach(() => {
   log = new EventLog({
     store: new MemoryStore(),
     registry: buildEventRegistry({ ...stelisEvents, RecipeAdded, FilesReceived, Counted }),
-    commands: buildCommandRegistry({ ...stelisCommands, AddRecipe, Unlock }),
+    commands: buildCommandRegistry({ ...stelisCommands, AddRecipe }),
   });
   appended = [];
   log.subscribe((entry) => appended.push(entry));
@@ -265,34 +262,6 @@ test("a dispatch the command's schema refuses is warned about with the trigger's
   expect(commands()[0]!.origin).toBe(triggerOrigin("fine"));
   expect(warn).toHaveBeenCalledTimes(1);
   expect(warn.mock.calls[0]![0]).toMatch(/^Trigger "broken" could not dispatch "AddRecipe"/);
-});
-
-test("a dispatch naming a stored secret is refused and warned about", async () => {
-  log = new EventLog({
-    store: new MemoryStore(),
-    registry: buildEventRegistry({ ...stelisEvents, RecipeAdded }),
-    commands: buildCommandRegistry({ ...stelisCommands, Unlock }),
-    secrets: { "vault.key": { get: async () => "the-key" } },
-  });
-  log.subscribe((entry) => appended.push(entry));
-  dispatcher.stop();
-  dispatcher = new TriggerDispatcher({ log, triggers: { list: () => triggers }, bots, warn });
-  dispatcher.start();
-  triggers = [
-    {
-      id: "leak",
-      on: { kind: "event", type: "RecipeAdded" },
-      dispatch: { type: "Unlock", payload: { key: { secretRef: "vault.key" } } },
-    },
-  ];
-
-  await log.append(RecipeAdded.create({ title: "Soup", tags: [] }), { origin: "api" });
-  await until(() => warn.mock.calls.length === 1);
-
-  expect(warn.mock.calls[0]![0]).toMatch(
-    /^Trigger "leak" could not dispatch "Unlock".*names a stored secret/,
-  );
-  expect(commands()).toEqual([]);
 });
 
 test("a trigger messaging an unavailable bot is skipped with a warning naming it", async () => {

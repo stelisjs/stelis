@@ -51,7 +51,6 @@ describe("loadConfig under native Node", () => {
         "discord.MessageReceived",
         "discord.MessageSent",
         "discord.MissedMessagesReceived",
-        "discord.SettingsChanged",
       ],
     });
   });

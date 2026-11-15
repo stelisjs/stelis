@@ -247,7 +247,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
               { log: options.log, router: options.router, queries: options.queries },
               tool,
               input,
-              { origin: "mcp", runId, external: true },
+              { origin: "mcp", runId },
               context.mcpReq.signal,
             ),
           );

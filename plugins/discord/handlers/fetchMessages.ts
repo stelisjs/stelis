@@ -9,7 +9,7 @@ export function createFetchMessagesHandler(api: API, options: DiscordOptions) {
     trigger: FetchMessages,
     async handler({ payload }, context) {
       const { signal } = context;
-      await authenticate(api.rest, options, context.getState);
+      authenticate(api.rest, options);
       const messages = await fetchChannelMessages(
         api,
         payload.channelId,

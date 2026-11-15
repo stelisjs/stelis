@@ -10,7 +10,7 @@ A page calling its store's `AddTodo({ text: "Buy milk" })` travels like this:
 react/store.ts                       finds no UI handler for the command
   → react/client.ts                  send(): POST /api/commands
   → adapters/http/routes/commands.ts parses the body into an external entry
-  → core/events/external-append.ts   externalCommand: checks the type, payload, origin and secrets
+  → core/events/external-append.ts   externalCommand: checks the type, payload and origin
   → core/events/event-log.ts         EventLog.append
   → core/events/ports.ts             EventLogStore.append (the port)
   → adapters/postgres/event-store.ts INSERT … (the adapter)
@@ -162,8 +162,6 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
 | `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
 | `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                                                                                        |
-| `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                                                                                                      |
-| `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                                                                                                |
 | `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
 | `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
 | `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |

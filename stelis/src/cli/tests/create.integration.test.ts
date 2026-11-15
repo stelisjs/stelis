@@ -93,7 +93,6 @@ test(
       "handlers",
       "package.json",
       "pnpm-workspace.yaml",
-      "secrets.ts",
       "seedData.ts",
       "tests",
       "tsconfig.json",

@@ -1,7 +1,6 @@
 import type { PendingCommand } from "./command.js";
 import { isReservedEventName, type Envelope } from "./event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
-import { namesStoredSecret } from "./secret-ref.js";
 import { AppendRefused } from "../runs/errors.js";
 import { HANDLER_ORIGIN_PREFIX, processManagerNameFromOrigin } from "../runs/reaction.js";
 
@@ -36,7 +35,7 @@ export function externalCommand(
 }
 
 function metadata(entry: ExternalEntry, defaultOrigin: string): AppendOptions {
-  return { origin: entry.origin ?? defaultOrigin, ...runOf(entry), external: true };
+  return { origin: entry.origin ?? defaultOrigin, ...runOf(entry) };
 }
 
 function checked(
@@ -54,12 +53,6 @@ function checked(
     throw new AppendRefused(
       "unknown_command_type",
       `Command type "${type}" is not in the registry.`,
-    );
-  }
-  if (namesStoredSecret(def.schema, payload)) {
-    throw new AppendRefused(
-      "secret_ref_refused",
-      `Command "${type}" names a stored secret. Over HTTP a secret field takes the value itself.`,
     );
   }
   const validated = def.schema.safeParse(payload);

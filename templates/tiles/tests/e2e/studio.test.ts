@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { dispatch, emit, expectPage, page } from "stelisjs/testing";
-import { Connected } from "stelisjs/plugins/google-calendar/events";
+import { Connect } from "stelisjs/plugins/google-calendar/commands";
 import {
   DodajBiljesku,
   SastaviPonudu,
@@ -282,7 +282,7 @@ describe("the studio", () => {
   test("shows the Google calendar's events beside the plan until it is hidden", async () => {
     vi.stubEnv("GOOGLE_CLIENT_ID", "radiona.apps.googleusercontent.com");
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "tajna");
-    await emit(Connected, { refreshToken: "osvjezi" });
+    vi.stubEnv("GOOGLE_TOKEN_KEY", Buffer.alloc(32, 7).toString("base64"));
     const today = isoOf(clampToPlan(todayDay()));
     const local = fetch;
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -292,7 +292,7 @@ describe("the studio", () => {
       }
       return Response.json(
         url.pathname === "/token"
-          ? { access_token: "token" }
+          ? { access_token: "token", refresh_token: "osvjezi" }
           : {
               summary: "Obveze",
               items: [
@@ -308,6 +308,7 @@ describe("the studio", () => {
     });
 
     try {
+      await dispatch(Connect, { code: "kod", redirectUri: "http://localhost:1237/" });
       await dispatch(Navigate, { location: { view: "calendar" } });
       await page().getByText("Sajam keramike").waitFor();
       await page().getByText("Obveze", { exact: true }).waitFor();
