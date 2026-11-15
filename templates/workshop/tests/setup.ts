@@ -43,10 +43,10 @@ vi.mock("../project.config.ts", async () => {
     command: ({ issueNum }) => CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
   };
   const merge: StageConfig = {
-    command: ({ issueNum, branch = "" }) =>
+    command: ({ issueNum, branch = "", worktree = "" }) =>
       MergeIssue.create({
         issueNum,
-        command: `node ${join(root, "scripts/merge.ts")} ${branch}`,
+        command: `node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
       }),
     onFail: {
       stage: "implement",

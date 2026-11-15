@@ -45,7 +45,7 @@ The chat bar at the bottom of the UI talks to two bots, and their model and effo
     { kind: "approval", type: "review", preview: "pnpm install && pnpm start" },
     {
       kind: "merge",
-      command: "git merge --no-edit {{branch}}",
+      command: "node scripts/merge.ts {{branch}} {{worktree}}",
       onFail: { kind: "implement", session: "new", prompt: "rebasePrompt", name: "rebase" },
     },
   ],
@@ -58,7 +58,7 @@ A `"review"` approval can set a `preview` command. Its page starts the command i
 
 `plan`, `implement` and `review` each start Claude in a new session with the stage's `prompt`, which names a file in `prompts/`: `"planPrompt"` is `prompts/planPrompt.md`. `commit` names its prompt the same way: the workshop stages the worktree's changes and has Claude commit them with that prompt, in a session you pick. A workflow without a `commit` stage skips the commit step and leaves committing to you. A stage is done when Claude ends its turn or saves a plan. A stage followed by a `"plan"` approval is done only once Claude saves a plan, so a turn that ends with a question leaves you in its session rather than on the approval. Claude keeps running in the session's terminal, so you can go on working with it there. Resuming the session, by hand or from a later stage, restarts Claude with `--resume`. Merging or deleting the issue closes its sessions. Each time Claude ends its turn, the workshop records a `git diff --stat` of what changed in the worktree since that Claude run started, so changes made before it are left out; the agent stage page shows it beside the CLI command.
 
-`merge` runs its `command` in the project's checkout of the main branch, with `{{branch}}` filled with the issue's branch. With `onFail` as above, a failed merge has Claude rebase the branch in a new session. That session takes the place of the agent stages, so format, lint and tests are due again before you merge once more. An issue whose workflow has no `merge` stage has no Merge page.
+`merge` runs its `command` in the project's checkout of the main branch, with `{{branch}}` filled with the issue's branch and `{{worktree}}` with its worktree. Its page starts it with a Rebase and merge button. `scripts/merge.ts` rebases the branch onto the main branch in the worktree and, when that goes through without conflicts, fast-forwards the main branch to it. On a conflict it aborts the rebase and fails, and with `onFail` as above Claude then rebases the branch in a new session. That session takes the place of the agent stages, so format, lint and tests are due again before you merge once more. An issue whose workflow has no `merge` stage has no Merge page.
 
 A prompt fills `{{name}}` placeholders when the workshop sends it. Every prompt gets `{{issueNum}}`, the issue's number, and Claude reads the issue itself with the `GetIssue` tool. A commit stage's prompt also gets `{{mainBranch}}`. An `onFail` prompt also gets `{{mainBranch}}`, `{{step}}`, the kind of the stage that failed, `{{output}}`, the end of its output, and `{{log}}`, the file that holds all of it. A placeholder the workshop does not set fails the step and names it, and starting an issue fails when a stage names a prompt file that does not exist.
 

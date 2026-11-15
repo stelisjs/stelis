@@ -1386,7 +1386,7 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
       actions={
         startable && (
           <Action busy={RunStage.isInFlight} onClick={start}>
-            {merge ? "Merge again" : "Merge"}
+            {merge ? "Rebase and merge again" : "Rebase and merge"}
           </Action>
         )
       }
@@ -1395,7 +1395,7 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
         runId={merge?.runId}
         start={startable ? start : undefined}
         starting={RunStage.isInFlight}
-        label="Merge"
+        label="Rebase and merge"
       />
     </Shell>
   );

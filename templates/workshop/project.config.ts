@@ -82,10 +82,10 @@ export const workshop: Workshop = {
             }),
         },
         merge: {
-          command: ({ issueNum, branch = "" }) =>
+          command: ({ issueNum, branch = "", worktree = "" }) =>
             MergeIssue.create({
               issueNum,
-              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
           onFail: {
             stage: "implement",
@@ -167,10 +167,10 @@ export const workshop: Workshop = {
             }),
         },
         merge: {
-          command: ({ issueNum, branch = "" }) =>
+          command: ({ issueNum, branch = "", worktree = "" }) =>
             MergeIssue.create({
               issueNum,
-              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
           onFail: {
             stage: "implement",
@@ -263,10 +263,10 @@ export const workshop: Workshop = {
             CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
         },
         merge: {
-          command: ({ issueNum, branch = "" }) =>
+          command: ({ issueNum, branch = "", worktree = "" }) =>
             MergeIssue.create({
               issueNum,
-              command: sh`node ${join(root, "scripts/merge.ts")} ${branch}`,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
             }),
           onFail: {
             stage: "implement",

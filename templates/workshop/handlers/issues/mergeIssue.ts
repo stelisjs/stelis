@@ -4,7 +4,12 @@ import { IssueMerged, MergeFailed, MergeStarted, StageEnded } from "../../events
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
 import { checkedOutBranch, isAncestor, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import { checkIfIssueIsReady, checkIfWorktreeIsReady, closeSessions } from "../../workshop.ts";
+import {
+  checkIfIssueIsReady,
+  checkIfWorktreeIsReady,
+  closeSessions,
+  recordRebase,
+} from "../../workshop.ts";
 
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch } = issue;
@@ -46,8 +51,11 @@ export default defineHandler({
       tags: { issueNum },
       command: payload.command,
     });
+    await recordRebase(ctx, issue);
     if (exitCode !== 0) {
-      await emit(MergeFailed.create({ issueNum, reason: `The merge into ${mainBranch} failed.` }));
+      await emit(
+        MergeFailed.create({ issueNum, reason: `The rebase and merge into ${mainBranch} failed.` }),
+      );
       await ended("failed", output.trim());
       return;
     }

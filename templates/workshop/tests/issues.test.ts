@@ -1754,7 +1754,7 @@ describe("merging an issue", () => {
     await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
     expect(ran.map(({ command, cwd }) => ({ command, cwd }))).toEqual([
       {
-        command: `node ${join(workshop.root, "scripts/merge.ts")} ${sh`${branch}`}`,
+        command: `node ${join(workshop.root, "scripts/merge.ts")} ${sh`${branch} ${worktree}`}`,
         cwd: workshop.target,
       },
     ]);
@@ -1782,22 +1782,19 @@ describe("merging an issue", () => {
     expectEvent(StepExited, { runId: sessionId });
   });
 
-  it("merges by a merge commit when main moved on", async () => {
+  it("rebases the branch onto main before merging when main moved on", async () => {
     await implemented("Add a footer");
     await commitIn(workshop.target, "header.md", "feat: add a header");
+    const base = await revParse(workshop.target, "main");
     await landed(1, "footer.md", "feat: add a footer");
 
     const merged = await revParse(workshop.target, "main");
-    const head = await revParse(workshop.target, "issue/1-add-a-footer");
-    expect(head).not.toBe(merged);
+    expect(await revParse(workshop.target, "issue/1-add-a-footer")).toBe(merged);
     expectProjection(issues, {
-      issues: { 1: { status: "merged", merge: { head, sha: merged } } },
+      issues: { 1: { status: "merged", base, merge: { head: merged, sha: merged } } },
     });
-    const log = (await git(workshop.target, ["log", "-3", "--format=%s"])).trim().split("\n");
-    expect(log[0]).toMatch(/^Merge branch 'issue\/1-add-a-footer'/);
-    expect(log.slice(1)).toEqual(
-      expect.arrayContaining(["feat: add a footer", "feat: add a header"]),
-    );
+    const log = (await git(workshop.target, ["log", "-2", "--format=%s"])).trim().split("\n");
+    expect(log).toEqual(["feat: add a footer", "feat: add a header"]);
   });
 
   it("merges once the approval before it is given", async () => {
@@ -1844,13 +1841,14 @@ describe("merging an issue", () => {
           merge: {
             running: false,
             sha: undefined,
-            reason: "The merge into main failed.",
+            reason: "The rebase and merge into main failed.",
             exit: { finished: false, exitCode: 1 },
           },
         },
       },
     });
     expect(await isClean(workshop.target)).toBe(true);
+    expect(await isClean(issue(1).worktree!)).toBe(true);
   });
 
   it("merges only a clean worktree with commits on the branch", async () => {

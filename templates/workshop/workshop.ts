@@ -158,7 +158,7 @@ export interface AgentEnd {
   message?: string;
 }
 
-async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promise<AgentEnd> {
+export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<void> {
   const { issueNum, worktree } = issue;
   if (worktree && existsSync(worktree)) {
     const base = await mergeBase(worktree, workshop.mainBranch);
@@ -166,6 +166,10 @@ async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promi
       await ctx.emit(IssueRebased.create({ issueNum, base }));
     }
   }
+}
+
+async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promise<AgentEnd> {
+  await recordRebase(ctx, issue);
   return { outcome: "done", message };
 }
 

@@ -8,7 +8,7 @@ describe("a prompt", () => {
       mainBranch: "main",
       output: "CONFLICT in {{mainBranch}}",
     });
-    expect(filled).toContain("into main failed");
+    expect(filled).toContain("onto main before merging it failed");
     expect(filled).toContain("CONFLICT in {{mainBranch}}");
   });
 
