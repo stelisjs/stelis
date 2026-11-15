@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
-import {
-  isWritten,
-  issueMarkdown,
-  NEW_ISSUE_MARKDOWN,
-  parseIssueMarkdown,
-} from "../ui/workshop/issueMarkdown.ts";
+import { isWritten, issueMarkdown, parseIssueMarkdown } from "../ui/workshop/issueMarkdown.ts";
 
 describe("issue markdown", () => {
-  it("starts a blank issue from the default title", () => {
-    expect(issueMarkdown({ title: "", prompt: "" })).toBe("# New Issue\n");
-    expect(parseIssueMarkdown(NEW_ISSUE_MARKDOWN)).toEqual({ title: "New Issue", prompt: "" });
+  it("starts a blank issue without a title", () => {
+    expect(issueMarkdown({ title: "", prompt: "" })).toBe("");
+    expect(parseIssueMarkdown("")).toEqual({ title: "", prompt: "" });
   });
 
   it("drops the empty paragraphs the editor writes as line breaks at either end", () => {
-    expect(parseIssueMarkdown("# New Issue\n\n<br />\n")).toEqual({
-      title: "New Issue",
+    expect(parseIssueMarkdown("<br />\n")).toEqual({ title: "", prompt: "" });
+    expect(parseIssueMarkdown("# Add login\n\n<br />\n")).toEqual({
+      title: "Add login",
       prompt: "",
     });
     expect(parseIssueMarkdown("# Add login\n\n<br />\n\nUsers sign in.\n\n<br />\n")).toEqual({
@@ -30,9 +26,10 @@ describe("issue markdown", () => {
     });
   });
 
-  it("does not count the untouched default title as a written issue", () => {
-    expect(isWritten(parseIssueMarkdown(NEW_ISSUE_MARKDOWN))).toBe(false);
-    expect(isWritten({ title: "New Issue", prompt: "Do it." })).toBe(true);
+  it("counts an issue as written once it has a title or a description", () => {
+    expect(isWritten(parseIssueMarkdown(""))).toBe(false);
+    expect(isWritten({ title: " ", prompt: " " })).toBe(false);
+    expect(isWritten({ title: "", prompt: "Do it." })).toBe(true);
     expect(isWritten({ title: "Add login", prompt: "" })).toBe(true);
   });
 

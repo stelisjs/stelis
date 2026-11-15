@@ -8,7 +8,7 @@ import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { promptFile } from "../../prompts.ts";
 import { outlineOf, promptsOf } from "../../workflows.ts";
-import { slugOf } from "../../workshop.ts";
+import { branchOf } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: SetupWorktree,
@@ -42,9 +42,8 @@ export default defineHandler({
       throw new Error(`${chosen.name}: there is no prompt ${missing}.`);
     }
 
-    const slug = slugOf(issueNum, title);
-    const branch = `issue/${slug}`;
-    const worktree = join(workshop.worktreeRoot, slug);
+    const { branch, directory } = branchOf(issueNum, title);
+    const worktree = join(workshop.worktreeRoot, directory);
     await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
     await ctx.emit(
       WorktreeCreated.create({

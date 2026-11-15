@@ -15,7 +15,7 @@ Open http://localhost:4236. A clone of the workshop manages one project, and `pr
 The chat bar at the bottom of the UI talks to two bots, and their model and effort can be changed in the chat's settings:
 
 - **Stelis** creates, writes, reads and deletes issues for you. It runs Claude Fable.
-- **Title updater** reads the issues you name by number and gives each a short title, which also names the issue's branch. It runs Claude Haiku at medium effort.
+- **Title updater** reads the issues you name by number and gives each a short title, which also names the issue's branch. It runs Claude Haiku at medium effort. An issue started without a title gets the branch `issue-<num>`.
 
 ## Workflows
 

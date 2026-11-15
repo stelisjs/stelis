@@ -96,7 +96,7 @@ export function failurePrompt(issue: Issue, name: string, step: string, output: 
 export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
   !title ? prompt : prompt.trim() ? `# ${title}\n\n${prompt}` : title;
 
-export function slugOf(issueNum: number, title: string): string {
+export function branchOf(issueNum: number, title: string): { branch: string; directory: string } {
   const words = title
     .toLowerCase()
     .normalize("NFKD")
@@ -107,7 +107,11 @@ export function slugOf(issueNum: number, title: string): string {
     .join("-")
     .slice(0, 40)
     .replace(/-+$/, "");
-  return [issueNum, words].filter(Boolean).join("-");
+  if (!words) {
+    return { branch: `issue-${issueNum}`, directory: `issue-${issueNum}` };
+  }
+  const slug = `${issueNum}-${words}`;
+  return { branch: `issue/${slug}`, directory: slug };
 }
 
 export function worktreeOf(issue: Issue): string {

@@ -437,7 +437,11 @@ describe("an issue", () => {
   it("is started with a description alone", async () => {
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: " ", prompt: "Untitled" });
-    expectProjection(issues, { issues: { 1: { status: "open", branch: "issue/1" } } });
+    expectProjection(issues, {
+      issues: {
+        1: { status: "open", branch: "issue-1", worktree: `${workshop.worktreeRoot}/issue-1` },
+      },
+    });
   });
 
   it("is not started without a title or a description", async () => {
