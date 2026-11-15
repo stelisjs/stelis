@@ -905,16 +905,6 @@
   color: var(--stelis-chat-unread);
   font-size: 12px;
 }
-.stelis-chat-config-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  color: var(--stelis-chat-text);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
 
 .stelis-chat-create-compact {
   gap: 12px;

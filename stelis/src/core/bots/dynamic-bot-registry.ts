@@ -43,8 +43,6 @@ export const createDynamicBotInput = z.strictObject({
   template: z.string().min(1),
   config: z.record(z.string(), z.json()).default({}),
   newSessionPrompt: z.string().optional(),
-  reopenedSessionPrompt: z.string().optional(),
-  withinMs: z.number().nonnegative().optional(),
   avatar: z.enum(BOT_AVATAR_IDS).optional(),
 });
 
@@ -53,14 +51,12 @@ export type DynamicBotInstance = DynamicBotSettings & { id: string; version: num
 
 const updateBotSettingsInput = z.strictObject({
   config: z.record(z.string(), z.json()).default({}),
-  withinMs: z.number().nonnegative().optional(),
   version: z.number().int().nonnegative(),
 });
 
 export interface BotSettings {
   configurable: ReturnType<typeof configSchema>;
   config: Record<string, unknown>;
-  withinMs?: number;
   version: number;
 }
 
@@ -71,8 +67,6 @@ const updateDynamicBotInput = z.strictObject({
   template: z.string().min(1),
   config: z.record(z.string(), z.json()).default({}),
   newSessionPrompt: z.string().optional(),
-  reopenedSessionPrompt: z.string().optional(),
-  withinMs: z.number().nonnegative().optional(),
   avatar: z.enum(BOT_AVATAR_IDS).optional(),
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
@@ -88,7 +82,6 @@ export class DynamicBotRegistry {
       settings: DynamicBotSettings & { id: string };
       position: number;
       version: number;
-      sessionGeneration?: number;
     }
   >();
   readonly #defined: ReadonlyMap<string, BotDef>;
@@ -179,10 +172,6 @@ export class DynamicBotRegistry {
     );
   }
 
-  sessionGeneration(id: string): number | undefined {
-    return this.#records.get(id)?.sessionGeneration;
-  }
-
   templates() {
     return this.#templateViews;
   }
@@ -196,7 +185,6 @@ export class DynamicBotRegistry {
     return {
       configurable,
       config: bot.config,
-      ...(bot.reopenSession ? { withinMs: bot.reopenSession.withinMs } : {}),
       version: this.#settings.get(id)?.version ?? 0,
     };
   }
@@ -215,9 +203,6 @@ export class DynamicBotRegistry {
       );
     }
     const { version, ...settings } = parsed.data;
-    if (settings.withinMs !== undefined && !defined.reopenSession) {
-      throw new DynamicBotError("invalid_bot_config", `Bot "${id}" does not reopen sessions.`);
-    }
     try {
       configureBot(defined, settings);
     } catch (error) {
@@ -329,12 +314,6 @@ export class DynamicBotRegistry {
         `Unknown dynamic bot template "${instance.template}".`,
       );
     }
-    if (instance.withinMs !== undefined && !template.reopenSession) {
-      throw new DynamicBotError(
-        "invalid_bot_config",
-        `Template "${template.name}" does not support reopening sessions.`,
-      );
-    }
     try {
       return {
         instance,
@@ -398,10 +377,6 @@ export class DynamicBotRegistry {
       settings: instance,
       position: event.position,
       version: event.version ?? (previous?.version ?? 0) + 1,
-      sessionGeneration:
-        existing && previous.settings.template !== instance.template
-          ? event.position
-          : previous?.sessionGeneration,
     });
     try {
       const template = this.#templates.get(instance.template);
@@ -425,7 +400,7 @@ export class DynamicBotRegistry {
 }
 
 function hasSettings(bot: BotDef): boolean {
-  return Object.keys(bot.configurable).length > 0 || bot.reopenSession !== undefined;
+  return Object.keys(bot.configurable).length > 0;
 }
 
 function configSchema(configurable: z.ZodRawShape) {
@@ -436,8 +411,6 @@ function templateView(template: DynamicBotTemplateDef) {
   return {
     name: template.name,
     ...dynamicBotPromptDefaults(template),
-    reopens: template.reopenSession !== undefined,
-    withinMs: template.reopenSession?.withinMs,
     configurable: configSchema(template.configurable),
   };
 }

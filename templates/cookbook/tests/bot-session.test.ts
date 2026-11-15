@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 test.each([cookbookBot])(
-  "$name recovers from a first launch without a Claude session and continues on later turns",
+  "$name recovers from a failed launch and starts each later turn with the recent chat",
   async (bot) => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-13T00:01:00Z"));
     const directory = await mkdtemp(join(tmpdir(), "cookbook-bot-"));
@@ -26,10 +26,6 @@ test.each([cookbookBot])(
         `#!${process.execPath}
 const args = process.argv.slice(2);
 if (process.env.FAIL_START === "1") process.exit(1);
-if (args[args.indexOf("--resume") + 1] === "first") {
-  console.error("No conversation found with session ID");
-  process.exit(1);
-}
 console.log(JSON.stringify(args));
 `,
         { mode: 0o755 },
@@ -51,7 +47,6 @@ console.log(JSON.stringify(args));
         botName: bot.name,
         stelisUrl: "http://localhost:1234",
         message: firstMessage,
-        sessions: [],
         history: async () => [firstMessage],
         getMessages: messageQuery([firstMessage]),
         getPendingMessages: messageQuery([firstMessage]),
@@ -74,7 +69,6 @@ console.log(JSON.stringify(args));
       const second = await launch({
         ...session,
         runId: "second",
-        sessions: [],
         message: retry,
         history: async () => [firstMessage, retry, queued],
         getMessages: messageQuery([retry], [firstMessage]),
@@ -100,16 +94,15 @@ console.log(JSON.stringify(args));
       const third = await launch({
         ...session,
         runId: "third",
-        sessions: ["second"],
         message: answer,
         history: async () => [firstMessage, retry, reply, answer],
         getMessages: messageQuery([answer], [firstMessage, retry, reply]),
         getPendingMessages: messageQuery([answer]),
       });
-      expect(third[third.indexOf("--resume") + 1]).toBe("second");
+      expect(third[third.indexOf("--session-id") + 1]).toBe("third");
       expect(third.at(-1)).not.toContain("run third");
       expect(third.at(-1)).toContain(answer.content);
-      expect(third.at(-1)).not.toContain(reply.content);
+      expect(third.at(-1)).toContain(reply.content);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -145,7 +138,6 @@ test.each([cookbookBot])(
       botName: bot.name,
       stelisUrl: "http://localhost:1234",
       message: request,
-      sessions: [],
       getMessages: vi.fn(messageQuery([delayedRequest, request], [boundary, recentReply])),
       getPendingMessages: vi.fn(messageQuery([delayedRequest, request])),
       history: async () => [

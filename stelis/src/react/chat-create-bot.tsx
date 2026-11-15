@@ -23,7 +23,6 @@ import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { defaultBotAvatar, randomBotAvatar } from "../core/bots/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
-import { ChatBotSessionReuse, useSessionReuse } from "./chat-bot-session-reuse.js";
 
 type Tab = "profile" | "commands" | "triggers";
 
@@ -71,10 +70,6 @@ export function ChatCreateBot({
     instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
   );
   const [tab, setTab] = useState<Tab>("profile");
-  const reuse = useSessionReuse(
-    instance?.withinMs ?? template?.withinMs ?? 0,
-    Boolean(template?.reopens),
-  );
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
   const settings = {
     name: name.trim() || "preview",
@@ -82,10 +77,9 @@ export function ChatCreateBot({
     template: templateName,
     config: parsedConfig.config,
     newSessionPrompt,
-    ...(template?.reopens ? { withinMs: reuse.withinMs } : {}),
   };
   const preview = useBotCommandPreview(
-    Object.keys(parsedConfig.issues).length || reuse.invalid || !template ? null : settings,
+    Object.keys(parsedConfig.issues).length || !template ? null : settings,
     labels,
   );
   const [saving, setSaving] = useState(false);
@@ -102,7 +96,6 @@ export function ChatCreateBot({
   }, []);
   const choose = (next: ChatBotTemplate) => {
     setTemplateName(next.name);
-    reuse.reset(next.withinMs ?? 0);
     setNewSessionPrompt(next.newSessionPrompt ?? "");
     setValues(configDefaults(next.configurable.properties ?? {}, next.configurable.required ?? []));
     setError("");
@@ -115,9 +108,6 @@ export function ChatCreateBot({
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
-    if (reuse.invalid) {
-      invalid.withinMs = labels.invalidReuseMinutes;
-    }
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));
@@ -275,28 +265,8 @@ export function ChatCreateBot({
                       moreLabel={labels.moreSettingOptions}
                     />
                   ))}
-                  {template?.reopens && (
-                    <ChatBotSessionReuse
-                      id={id}
-                      reuse={reuse}
-                      defaultWithinMs={template.withinMs ?? 0}
-                      error={issues.withinMs}
-                      labels={labels}
-                      onPerMessageChange={() =>
-                        setIssues((previous) =>
-                          Object.fromEntries(
-                            Object.entries(previous).filter(([key]) => key !== "withinMs"),
-                          ),
-                        )
-                      }
-                    />
-                  )}
                 </section>
-                <ChatBotCommandPreview
-                  preview={preview}
-                  reopen={Boolean(template?.reopens) && !reuse.perMessage}
-                  labels={labels}
-                />
+                <ChatBotCommandPreview preview={preview} labels={labels} />
               </div>
               <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
                 {instance ? (

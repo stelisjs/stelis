@@ -11,16 +11,10 @@ import {
 
 export interface DynamicBotPrompts {
   newSessionPrompt?: string;
-  reopenedSessionPrompt?: string;
-}
-
-export interface DynamicBotInstanceOptions extends DynamicBotPrompts {
-  withinMs?: number;
 }
 
 export const DEFAULT_DYNAMIC_BOT_PROMPTS = {
   newSessionPrompt: "Help the user with their requests.",
-  reopenedSessionPrompt: "Continue helping the user with their latest requests.",
 };
 
 export function dynamicBotPromptDefaults(
@@ -31,10 +25,6 @@ export function dynamicBotPromptDefaults(
       typeof template.newSessionPrompt === "string"
         ? template.newSessionPrompt
         : DEFAULT_DYNAMIC_BOT_PROMPTS.newSessionPrompt,
-    reopenedSessionPrompt:
-      typeof template.reopenedSessionPrompt === "string"
-        ? template.reopenedSessionPrompt
-        : DEFAULT_DYNAMIC_BOT_PROMPTS.reopenedSessionPrompt,
   };
 }
 
@@ -80,10 +70,6 @@ export function defineDynamicBotTemplate<
   return {
     ...spec,
     newSessionPrompt: spec.newSessionPrompt ?? DEFAULT_DYNAMIC_BOT_PROMPTS.newSessionPrompt,
-    reopenedSessionPrompt:
-      spec.reopenedSessionPrompt ??
-      spec.newSessionPrompt ??
-      DEFAULT_DYNAMIC_BOT_PROMPTS.reopenedSessionPrompt,
     mcpTools: spec.mcpTools ?? [],
   };
 }
@@ -96,11 +82,8 @@ export function instantiateDynamicBot<
   id: string,
   name: string,
   input: z.input<z.ZodObject<Shape>>,
-  options: DynamicBotInstanceOptions = {},
+  options: DynamicBotPrompts = {},
 ): BotDef<State> {
-  if (options.withinMs !== undefined && !template.reopenSession) {
-    throw new TypeError(`Template "${template.name}" does not support reopening sessions.`);
-  }
   const config = z.strictObject(template.configurable).parse(input) as BotConfig<Shape>;
   const interpolate = (prompt: BotSpec<State, Shape>["newSessionPrompt"]) =>
     typeof prompt === "string"
@@ -113,14 +96,7 @@ export function instantiateDynamicBot<
       cwd: template.cwd,
       state: template.state,
       newSessionPrompt: interpolate(options.newSessionPrompt ?? template.newSessionPrompt),
-      reopenedSessionPrompt: interpolate(
-        options.reopenedSessionPrompt ?? template.reopenedSessionPrompt,
-      ),
       newSession: template.newSession,
-      reopenSession: template.reopenSession && {
-        ...template.reopenSession,
-        withinMs: options.withinMs ?? template.reopenSession.withinMs,
-      },
       reopenTerminal: template.reopenTerminal,
       mcpTools: template.mcpTools,
     }),

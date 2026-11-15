@@ -52,11 +52,9 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
 
 export function ChatBotCommandPreview({
   preview,
-  reopen,
   labels,
 }: {
   preview: ReturnType<typeof useBotCommandPreview>;
-  reopen: boolean;
   labels: ChatLabels;
 }) {
   const { pending, status, result, error, invalid } = preview;
@@ -73,9 +71,6 @@ export function ChatBotCommandPreview({
       ) : result === undefined ? null : (
         <>
           <Command caption={labels.newSessionCommand} text={result.newSession} />
-          {reopen && result.reopenSession !== null && (
-            <Command caption={labels.reopenedSessionCommand} text={result.reopenSession} />
-          )}
           {result.cwd && (
             <p>
               {labels.commandDirectory}: <code>{result.cwd}</code>

@@ -7,11 +7,6 @@ const echoTemplate = defineDynamicBotTemplate({
   state: (session) => ({ pending: session.getPendingMessages() }),
   newSession: (_session, state, config) =>
     `stelis say ${shellQuote(`${config.prefix}: ${state.pending.map((m) => m.content).join(",")}${config.suffix}`)}`,
-  reopenSession: {
-    withinMs: 60_000,
-    command: (session, state, config) =>
-      `stelis say ${shellQuote(`${config.prefix} resumed ${session.sessions[0]}: ${state.pending.map((m) => m.content).join(",")}${config.suffix}`)}`,
-  },
 });
 
 export default {

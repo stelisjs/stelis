@@ -92,10 +92,6 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   savingBot: string;
   editBotFailed: string;
   newSessionPrompt: string;
-  newSessionPerMessage: string;
-  reuseSessionHelp: string;
-  reuseSessionMinutes: string;
-  invalidReuseMinutes: string;
   botPromptHelp: string;
   stateVariables: string;
   stateVariablesHelp: string;
@@ -106,7 +102,6 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   commandPreview: string;
   commandPreviewFailed: string;
   newSessionCommand: string;
-  reopenedSessionCommand: string;
   commandDirectory: string;
   triggers: string;
   addTrigger: string;
@@ -201,7 +196,7 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   sessionOptions: string;
   watchSession: string;
   attachSession: string;
-  reopenSession: string;
+  reopenTerminal: string;
   close: string;
   open: string;
   unread: string;
@@ -237,11 +232,6 @@ const defaultLabels: ChatLabels = {
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
   newSessionPrompt: "New session prompt",
-  newSessionPerMessage: "New session per message",
-  reuseSessionHelp:
-    "Continue the previous session when the next message arrives within this many minutes of the last one. Otherwise start a new session.",
-  reuseSessionMinutes: "Minutes",
-  invalidReuseMinutes: "Enter a number of minutes greater than zero.",
 
   botPromptHelp: "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
   stateVariables: "Variables",
@@ -254,7 +244,6 @@ const defaultLabels: ChatLabels = {
   commandPreview: "Commands",
   commandPreviewFailed: "Could not generate commands.",
   newSessionCommand: "CLI command executed on new session",
-  reopenedSessionCommand: "CLI command executed on reused session",
   commandDirectory: "Working directory",
   triggers: "Triggers",
   addTrigger: "Add trigger",
@@ -340,7 +329,7 @@ const defaultLabels: ChatLabels = {
   sessionOptions: "Session options",
   watchSession: "Watch session",
   attachSession: "Attach to session",
-  reopenSession: "Reopen session",
+  reopenTerminal: "Reopen session",
   awaitingReply: "Waiting for your reply",
   queued: "queued until the bot finishes",
   interrupt: "interrupt",

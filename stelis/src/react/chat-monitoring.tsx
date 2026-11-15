@@ -526,7 +526,7 @@ function ActivityDetails({
             onClick={() => (live ? setWatching(true) : void reopen())}
           >
             <TerminalIcon />
-            {live ? labels.watchSession : labels.reopenSession}
+            {live ? labels.watchSession : labels.reopenTerminal}
           </Button>
           {error !== undefined ? (
             <p className="stelis-chat-config-error" role="alert">

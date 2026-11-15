@@ -77,7 +77,7 @@ export function SessionMenu({
         </DropdownMenuItem>
         {!live && reopenable && (
           <DropdownMenuItem onClick={() => onReopen(trigger.current!)}>
-            {labels.reopenSession}
+            {labels.reopenTerminal}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

@@ -37,7 +37,6 @@ export const botSessionRun = defineRunType({
     chatId: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
-    reopen: z.boolean().optional(),
   }),
   onSuccess: BotSessionSucceeded,
   onFail: BotSessionFailed,

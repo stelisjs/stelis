@@ -30,8 +30,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const plain = {
   name: "plain",
   newSessionPrompt: "Help",
-  reopenedSessionPrompt: "Continue",
-  reopens: false,
   configurable: { type: "object", properties: { instructions: { type: "string" } } },
 };
 const registry = {

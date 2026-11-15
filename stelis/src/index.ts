@@ -176,7 +176,6 @@ export type {
 export { defineDynamicBotTemplate, instantiateDynamicBot } from "./core/bots/dynamic-bot.js";
 export type {
   DynamicBotPrompts,
-  DynamicBotInstanceOptions,
   DynamicBotTemplateSpec,
   DynamicBotTemplateDef,
 } from "./core/bots/dynamic-bot.js";

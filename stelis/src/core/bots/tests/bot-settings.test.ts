@@ -31,10 +31,6 @@ const reviewer = defineBot({
     expectTypeOf(config.model).toEqualTypeOf<"opus" | "sonnet">();
     return `new ${config.model} ${config.effort} ${session.prompt}`;
   },
-  reopenSession: {
-    withinMs: 60_000,
-    command: (session, _state, config) => `resume ${config.model} ${session.sessions[0]}`,
-  },
 });
 
 const plain = defineBot({ id: "plain", name: "Plain", newSession: "true" });
@@ -84,24 +80,13 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
   try {
     expect(bots.settings("plain")).toBeUndefined();
     const initial = bots.settings("reviewer")!;
-    expect(initial).toMatchObject({
-      config: { model: "opus", effort: "low" },
-      withinMs: 60_000,
-      version: 0,
-    });
+    expect(initial).toMatchObject({ config: { model: "opus", effort: "low" }, version: 0 });
     expect(initial.configurable.properties!.model).toMatchObject({ enum: ["opus", "sonnet"] });
 
     expect(
-      await bots.updateSettings("reviewer", {
-        config: { model: "sonnet" },
-        withinMs: 0,
-        version: 0,
-      }),
-    ).toMatchObject({ config: { model: "sonnet", effort: "low" }, withinMs: 0, version: 1 });
-    expect(bots.get("reviewer")).toMatchObject({
-      config: { model: "sonnet", effort: "low" },
-      reopenSession: { withinMs: 0 },
-    });
+      await bots.updateSettings("reviewer", { config: { model: "sonnet" }, version: 0 }),
+    ).toMatchObject({ config: { model: "sonnet", effort: "low" }, version: 1 });
+    expect(bots.get("reviewer")).toMatchObject({ config: { model: "sonnet", effort: "low" } });
 
     await expect(
       bots.updateSettings("reviewer", { config: { effort: "high" }, version: 0 }),
@@ -115,9 +100,6 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
     await expect(bots.updateSettings("plain", { config: {}, version: 0 })).rejects.toMatchObject({
       code: "no_bot_settings",
     });
-    await expect(
-      bots.updateSettings("reviewer", { config: {}, withinMs: -1, version: 1 }),
-    ).rejects.toMatchObject({ code: "invalid_bot_config" });
   } finally {
     bots.stop();
   }
@@ -127,7 +109,6 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
   try {
     expect(restored.settings("reviewer")).toMatchObject({
       config: { model: "sonnet", effort: "low" },
-      withinMs: 0,
       version: 1,
     });
     expect(restored.get("reviewer")!.config).toEqual({ model: "sonnet", effort: "low" });
@@ -211,7 +192,7 @@ test("starts the next session with settings saved through HTTP", async () => {
     expect(
       await request(
         "/api/bots/reviewer/settings",
-        { config: { model: "sonnet", effort: "high" }, withinMs: 0, version: 0 },
+        { config: { model: "sonnet", effort: "high" }, version: 0 },
         "PUT",
       ),
     ).toMatchObject({ status: 200, body: { config: { model: "sonnet" }, version: 1 } });

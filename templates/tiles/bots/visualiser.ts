@@ -36,7 +36,9 @@ const allowedTools = [
 ];
 
 function messages(session: BotSessionContext) {
-  return { messages: session.getPendingMessages() };
+  const pending = session.getPendingMessages();
+  const recent = session.getMessages({ withinMs: 30 * 60_000 });
+  return { earlier: recent.slice(0, recent.length - pending.length), messages: pending };
 }
 
 type State = ReturnType<typeof messages>;
@@ -54,9 +56,9 @@ const samples = (content: string) =>
       ].join("\n"),
     );
 
-const block = ({ content, attachments = [] }: BotChatMessage) =>
+const block = (heading: string, { content, attachments = [] }: BotChatMessage) =>
   [
-    "## Message from the client",
+    heading,
     content,
     ...attachments.map(
       (file) => `Photo \`${file.attachmentId}\` (${file.mediaType}), at ${file.path}`,
@@ -64,7 +66,17 @@ const block = ({ content, attachments = [] }: BotChatMessage) =>
     ...samples(content),
   ].join("\n\n");
 
-const messageBlocks = ({ messages }: State) => messages.map(block);
+const messageBlocks = ({ earlier, messages }: State) => [
+  ...earlier.map((message) =>
+    block(
+      message.from === "user"
+        ? "## Earlier message from the client, for context"
+        : "## Earlier reply, for context",
+      message,
+    ),
+  ),
+  ...messages.map((message) => block("## Message from the client", message)),
+];
 
 const instructions = [
   "You show the clients of a handmade tile workshop how a tile they chose would look in their own room. The showroom sends a photo of the room, the tile's name and id, the colour codes in the order the client picked them, the finish and the laying pattern. It does not say where the tiles go. Later messages in the same chat ask for changes to the last picture.",
@@ -77,12 +89,12 @@ const instructions = [
   "A message without a photo is about the last photo in the chat; find it with `stelis_chat_history`. Call `GenerateImage` once per message, and stop after it, whether it succeeded or failed.",
 ].join("\n\n");
 
-function claude(session: BotSession, { model, effort }: Settings, resume?: string) {
+function claude(session: BotSession, { model, effort }: Settings) {
   return [
     `claude --model ${model} --effort ${effort} --mcp-config .mcp.json --strict-mcp-config`,
     `--allowedTools ${shellQuote(allowedTools.join(","))} --permission-mode dontAsk`,
     "--settings .claude/bot-hooks.json",
-    resume === undefined ? `--session-id ${session.runId}` : `--resume ${resume}`,
+    `--session-id ${session.runId}`,
     shellQuote(session.prompt),
   ].join(" ");
 }
@@ -93,14 +105,8 @@ export const visualiser = defineBot<State, typeof settings>({
   configurable: settings,
   state: messages,
   newSessionPrompt: (state) => [instructions, ...messageBlocks(state)].join("\n\n"),
-  reopenedSessionPrompt: (state) => messageBlocks(state).join("\n\n"),
   newSession: (session, _state, config) => claude(session, config),
-  reopenSession: {
-    withinMs: 30 * 60_000,
-    command: (session, _state, config) =>
-      claude(session, config, session.sessions[0] ?? session.runId),
-  },
   reopenTerminal: (session, _state, { model }) =>
-    `claude --model ${model} --resume ${session.sessions[0] ?? session.runId}`,
+    `claude --model ${model} --resume ${session.runId}`,
   mcpTools: TOOLS,
 });

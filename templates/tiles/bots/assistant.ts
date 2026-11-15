@@ -77,15 +77,23 @@ const allowedTools = [...TOOLS.map((tool) => tool.name), "stelis_say", "stelis_c
 );
 
 function messages(session: BotSessionContext) {
+  const pending = session.getPendingMessages();
+  const recent = session.getMessages({ withinMs: 10 * 60_000 });
   return {
-    messages: session.getPendingMessages().map((message) => message.content),
+    earlier: recent.slice(0, recent.length - pending.length),
+    messages: pending.map((message) => message.content),
   };
 }
 
 type State = ReturnType<typeof messages>;
 
-const messageBlocks = ({ messages }: State) =>
-  messages.map((text) => `## Message from the owner\n\n${text}`);
+function messageBlocks({ earlier, messages }: State) {
+  const conversation = earlier.map(({ from, content }) => `${from}: ${content}`).join("\n\n");
+  return [
+    ...(earlier.length === 0 ? [] : [`## Earlier in this chat, for context\n\n${conversation}`]),
+    ...messages.map((text) => `## Message from the owner\n\n${text}`),
+  ];
+}
 
 const instructions = [
   "You keep the records of a tile workshop's studio for its owner: the tile catalogue, clay and glaze stock, clients and their notes, samples, enquiries, quotes, orders and the production line. The owner asks in chat for changes they would otherwise make by hand in the studio, or asks about the records.",
@@ -98,12 +106,12 @@ const instructions = [
   "Every tile in the catalogue is made from a tile type (`vrstaId`): the unglazed shape with its dimensions and drying time. A shape run (`ZapocniIzradu`) is pressed, cut (`IzreziPlocice`) and bisque-fired (`IspeciBiskvit`); its good pieces go on the bisque shelf of that tile type. A glaze run (`ZapocniGlaziranje`) takes bisque off the shelf for one order and is fired again (`IspeciGlazuru`); an order ships once enough of its pieces have come out of the glaze firing. `OtkaziNarudzbu` cancels an order that has not shipped: its unfired runs stop and the clay and glaze reserved for them are freed. Clay is reserved for a shape run and glaze for a glaze run, by each material's `poKomadu` rate for the tile type. `ZaprimiZalihu` records a delivery; what is on hand and in use follows from deliveries, reservations and firings. A tile's `cijene` lists euro prices per square metre by the number of colours in the combination, lowest first; an enquiry is priced at the highest tier at or under the colours the client chose. Clients choose colours by code from the chart (001 to 028); a tile's `boja` is only the hex of its showcase photo.",
 ].join("\n\n");
 
-function claude(session: BotSession, { model, effort }: Settings, resume?: string) {
+function claude(session: BotSession, { model, effort }: Settings) {
   return [
     `claude --model ${model} --effort ${effort} --mcp-config .mcp.json --strict-mcp-config`,
     `--allowedTools ${shellQuote(allowedTools.join(","))} --permission-mode dontAsk`,
     "--settings .claude/bot-hooks.json",
-    resume === undefined ? `--session-id ${session.runId}` : `--resume ${resume}`,
+    `--session-id ${session.runId}`,
     shellQuote(session.prompt),
   ].join(" ");
 }
@@ -114,14 +122,8 @@ export const assistant = defineBot<State, typeof settings>({
   configurable: settings,
   state: messages,
   newSessionPrompt: (state) => [instructions, ...messageBlocks(state)].join("\n\n"),
-  reopenedSessionPrompt: (state) => messageBlocks(state).join("\n\n"),
   newSession: (session, _state, config) => claude(session, config),
-  reopenSession: {
-    withinMs: 10 * 60_000,
-    command: (session, _state, config) =>
-      claude(session, config, session.sessions[0] ?? session.runId),
-  },
   reopenTerminal: (session, _state, { model }) =>
-    `claude --model ${model} --resume ${session.sessions[0] ?? session.runId}`,
+    `claude --model ${model} --resume ${session.runId}`,
   mcpTools: TOOLS,
 });

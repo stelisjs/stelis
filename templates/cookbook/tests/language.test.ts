@@ -33,7 +33,6 @@ test.each([cookbookBot])(
       botName: bot.name,
       stelisUrl: "http://localhost:43210",
       message,
-      sessions: [],
       history: async () => [],
       getMessages: messageQuery([message]),
       getPendingMessages: messageQuery([message]),

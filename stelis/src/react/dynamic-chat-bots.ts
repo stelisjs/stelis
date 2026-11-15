@@ -71,9 +71,6 @@ const newer = (previous: TriggerList, next: TriggerList) =>
 
 export interface ChatBotTemplate {
   newSessionPrompt: string;
-  reopenedSessionPrompt: string;
-  reopens: boolean;
-  withinMs?: number;
   name: string;
   configurable: BotConfigSchema;
 }

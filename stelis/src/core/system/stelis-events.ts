@@ -230,8 +230,6 @@ export const DynamicBotCreated = systemEvent(
     template: z.string().min(1),
     config: z.record(z.string(), z.json()),
     newSessionPrompt: z.string().optional(),
-    reopenedSessionPrompt: z.string().optional(),
-    withinMs: z.number().nonnegative().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
   }),
 );
@@ -243,7 +241,6 @@ export const BotSettingsUpdated = systemEvent(
   z.object({
     id: z.string().min(1),
     config: z.record(z.string(), z.json()),
-    withinMs: z.number().nonnegative().optional(),
   }),
 );
 

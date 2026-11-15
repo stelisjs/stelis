@@ -38,7 +38,6 @@ export default {
         template: "reader",
         config: {},
         newSessionPrompt: "{{pending}}",
-        reopenedSessionPrompt: "{{pending}}",
       }),
       streamId: "dynamic-bot:reader",
     },

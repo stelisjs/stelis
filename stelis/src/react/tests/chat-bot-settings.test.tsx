@@ -4,7 +4,7 @@ import { chatRoot, pick } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
-import { click, mount, settle, submit, type, type Mounted } from "../../../test/helpers/react.js";
+import { click, mount, settle, submit, type Mounted } from "../../../test/helpers/react.js";
 import { Chat, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;
@@ -29,7 +29,6 @@ const settings = {
     },
   },
   config: { model: "opus", effort: "high" },
-  withinMs: 300_000,
   version: 2,
 };
 
@@ -77,19 +76,16 @@ test("edits a configured bot's settings from its conversation header", async () 
   );
   expect(inputFor("Effort").textContent).toBe("high");
   await pick(inputFor("Model"), "sonnet");
-  await type(inputFor("Minutes"), "2");
   await submit(chatRoot().querySelector(".stelis-chat-create"));
 
   const put = fetch.mock.calls.find(([url]) => url.endsWith("/api/bots/agent/settings"))!;
   expect(put[1]!.method).toBe("PUT");
   expect(JSON.parse(String(put[1]!.body))).toEqual({
     config: { model: "sonnet", effort: "high" },
-    withinMs: 120_000,
     version: 2,
   });
   expect(chatRoot().querySelector("textarea")).not.toBeNull();
 
   await click(button("Settings"));
   expect(inputFor("Model").textContent).toBe("sonnet");
-  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("2");
 });

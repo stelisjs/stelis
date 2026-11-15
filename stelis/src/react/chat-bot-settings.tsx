@@ -9,7 +9,6 @@ import {
   detailIssues,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
-import { ChatBotSessionReuse, useSessionReuse } from "./chat-bot-session-reuse.js";
 import type { ChatBot, ChatLabels } from "./chat.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
 import { useStelisClient } from "./provider.js";
@@ -71,8 +70,6 @@ export function ChatBotSettings({
   const [values, setValues] = useState(() =>
     configFormValues(properties, required, settings.config),
   );
-  const reopens = settings.withinMs !== undefined;
-  const reuse = useSessionReuse(settings.withinMs ?? 0, reopens);
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -90,9 +87,6 @@ export function ChatBotSettings({
     }
     setError("");
     const invalid = { ...parsedConfig.issues };
-    if (reuse.invalid) {
-      invalid.withinMs = labels.invalidReuseMinutes;
-    }
     setIssues(invalid);
     if (Object.keys(invalid).length) {
       setError(labels.checkBotSettings);
@@ -108,7 +102,6 @@ export function ChatBotSettings({
             method: "PUT",
             body: JSON.stringify({
               config: parsedConfig.config,
-              ...(reopens ? { withinMs: reuse.withinMs } : {}),
               version: settings.version,
             }),
           },
@@ -167,16 +160,6 @@ export function ChatBotSettings({
                     moreLabel={labels.moreSettingOptions}
                   />
                 ))}
-                {reopens && (
-                  <ChatBotSessionReuse
-                    id={id}
-                    reuse={reuse}
-                    defaultWithinMs={settings.withinMs ?? 0}
-                    error={issues.withinMs}
-                    labels={labels}
-                    onPerMessageChange={() => setIssues(({ withinMs: _withinMs, ...rest }) => rest)}
-                  />
-                )}
               </section>
             </fieldset>
           </div>

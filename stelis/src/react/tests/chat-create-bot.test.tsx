@@ -33,9 +33,6 @@ const templates = [
   {
     name: "claude",
     newSessionPrompt: "Help with {{pendingMessages}}",
-    reopenedSessionPrompt: "Continue {{pendingMessages}}",
-    reopens: true,
-    withinMs: 300000,
     configurable: {
       type: "object",
       properties: {
@@ -55,8 +52,6 @@ const templates = [
   {
     name: "plain",
     newSessionPrompt: "Help",
-    reopenedSessionPrompt: "Continue",
-    reopens: false,
     configurable: {
       type: "object",
       properties: { instructions: { type: "string", default: "Help" } },
@@ -88,8 +83,6 @@ const command = (caption: string) =>
   [...chatRoot().querySelectorAll(".stelis-chat-command")]
     .find((node) => node.querySelector(":scope > span")?.textContent === caption)
     ?.querySelector("code") ?? null;
-const hasLabel = (text: string) =>
-  [...chatRoot().querySelectorAll("label")].some((node) => node.textContent === text);
 async function chooseTemplate(name: string) {
   await click(inputFor("Template"));
   await click(
@@ -129,7 +122,7 @@ const watcherTrigger = {
 function preview(input: { template: string; config: { model?: string } }) {
   const command = { newSession: `claude --model ${input.config.model} {{newSessionPrompt}}` };
   if (input.template === "plain") {
-    return { ...command, stateVariables: [], stateValues: {}, reopenSession: null };
+    return { ...command, stateVariables: [], stateValues: {} };
   }
   return {
     ...command,
@@ -139,7 +132,6 @@ function preview(input: { template: string; config: { model?: string } }) {
       pendingMessages: { source: "pendingMessages" },
       recentMessages: { source: "recentMessages", withinMs: 300000 },
     },
-    reopenSession: `claude --resume {{resumeSessionId}} {{reopenedSessionPrompt}}`,
   };
 }
 
@@ -302,7 +294,6 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   expect(JSON.parse(String(post![1]!.body))).toEqual({
     name: "Researcher",
     avatar: "cobalt",
-    withinMs: 300000,
     newSessionPrompt: "Help with {{pendingMessages}}",
     template: "claude",
     config: {
@@ -517,9 +508,6 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   expect(command("CLI command executed on new session")?.textContent).toBe(
     "claude --model opus {{newSessionPrompt}}",
   );
-  expect(command("CLI command executed on reused session")?.textContent).toContain(
-    "{{reopenedSessionPrompt}}",
-  );
   const toggle = command("CLI command executed on new session")!.closest("button")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   await click(toggle);
@@ -543,7 +531,7 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   const request = fetch.mock.calls.filter(([url]) => url.endsWith("/preview")).at(-1)!;
   expect(JSON.parse(String(request[1]?.body))).toMatchObject({ newSessionPrompt: "Be concise." });
   await act(async () => {
-    first!(json({ newSession: "stale", reopenSession: "stale" }));
+    first!(json({ newSession: "stale" }));
   });
   expect(command("CLI command executed on new session")?.textContent).not.toContain("stale");
   await submit(form());
@@ -577,8 +565,6 @@ test("a preview validation failure clears old commands and recovers on valid inp
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   expect(command("CLI command executed on new session")).not.toBeNull();
-  expect(command("CLI command executed on reused session")).toBeNull();
-  expect(hasLabel("New session per message")).toBe(false);
   await act(async () =>
     form()!
       .querySelector<HTMLElement>('button[aria-label="Variables: New session prompt"]')!
@@ -590,71 +576,6 @@ test("a preview validation failure clears old commands and recovers on valid inp
   expect(chatRoot().querySelector('[role="tooltip"]')?.textContent).not.toContain(
     "pendingMessages",
   );
-});
-
-test("new session per message hides the window in minutes and saves zero when checked", async () => {
-  const fetch = mockApi();
-  await render();
-  await click(buttons("New bot"));
-  const perMessage = () => inputFor("New session per message") as HTMLInputElement;
-  expect(perMessage().checked).toBe(false);
-  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("5");
-  expect(form()!.textContent).toContain("Continue the previous session");
-  await typeInput(nameInput(), "Reuse");
-  await typeInput(inputFor("Minutes"), "2");
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  expect(command("CLI command executed on reused session")).not.toBeNull();
-  await click(perMessage());
-  expect(perMessage().checked).toBe(true);
-  expect(command("CLI command executed on new session")).not.toBeNull();
-  expect(command("CLI command executed on reused session")).toBeNull();
-  expect(hasLabel("Minutes")).toBe(false);
-  expect(form()!.textContent).not.toContain("Continue the previous session");
-  await submit(form());
-  const saved = JSON.parse(
-    String(
-      fetch.mock.calls.find(
-        ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
-      )![1]!.body,
-    ),
-  );
-  expect(saved.withinMs).toBe(0);
-  expect(saved).not.toHaveProperty("reopenedSessionPrompt");
-  await click(buttons("New bot"));
-  await typeInput(nameInput(), "Minutes");
-  await typeInput(inputFor("Minutes"), "2");
-  await submit(form());
-  expect(
-    JSON.parse(
-      String(
-        fetch.mock.calls
-          .filter(([url, options]) => url.endsWith("/api/bots") && options?.method === "POST")
-          .at(-1)![1]!.body,
-      ),
-    ).withinMs,
-  ).toBe(120000);
-});
-
-test("an invalid reuse window prevents creation and resets with the template", async () => {
-  const fetch = mockApi();
-  await render();
-  await click(buttons("New bot"));
-  await typeInput(nameInput(), "Invalid duration");
-  await typeInput(inputFor("Minutes"), "-1");
-  await submit(form());
-  expect(form()!.textContent).toContain("Enter a number of minutes greater than zero.");
-  expect(
-    fetch.mock.calls.some(
-      ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
-    ),
-  ).toBe(false);
-  await chooseTemplate("plain");
-  expect(hasLabel("New session per message")).toBe(false);
-  await chooseTemplate("claude");
-  expect((inputFor("New session per message") as HTMLInputElement).checked).toBe(false);
-  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("5");
 });
 
 test("the side menu shows one panel at a time and opens the panel with the first issue", async () => {
@@ -680,7 +601,7 @@ test("the side menu shows one panel at a time and opens the panel with the first
   expect(panel("Triggers").closest("[hidden]")).toBeNull();
   await typeInput(nameInput(), "Tabs");
   await click(menu("CLI commands"));
-  await typeInput(inputFor("Minutes"), "-1");
+  await typeInput(inputFor("Extra")!, "{");
   await click(menu("Bot profile"));
   await submit(form());
   expect(current()).toBe("CLI commands");
@@ -741,8 +662,6 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       extra: { tone: "detailed" },
     },
     newSessionPrompt: "Saved prompt",
-    reopenedSessionPrompt: "Saved continuation",
-    withinMs: 12345,
   };
   let fail = true;
   fetch.mockImplementation(async (url, options) => {
@@ -792,8 +711,6 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect((chatRoot().querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
     "mint",
   );
-  expect((inputFor("New session per message") as HTMLInputElement).checked).toBe(false);
-  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("0.20575");
   await click(chatRoot().querySelector(".stelis-chat-avatar-trigger"));
   await click(chatRoot().querySelector('.stelis-chat-avatar-options button[value="nova"]'));
   await typeInput(inputFor("New session prompt")!, "Edited prompt");
@@ -810,7 +727,6 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     name: "Renamed",
     avatar: "nova",
     newSessionPrompt: "Edited prompt",
-    withinMs: 12345,
   });
   expect(saved.config.extra).toEqual({ tone: "detailed" });
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Existing reply");

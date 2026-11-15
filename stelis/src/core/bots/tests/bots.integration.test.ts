@@ -144,26 +144,6 @@ test("a command bot answers each message in a fresh session and can read the cha
   }
 }, 45_000);
 
-test("a reopen bot continues one session across messages", async () => {
-  await startBots();
-  const chatId = await openChat("resumer");
-
-  const first = await send(chatId, "start");
-  const firstReply = await nextBotMessage(chatId, first);
-  expect(firstReply.content).toMatch(/^first /);
-  const firstSession = firstReply.content.slice("first ".length);
-
-  const second = await send(chatId, "carry on");
-  const secondReply = await nextBotMessage(chatId, firstReply.messageId);
-  expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
-  expect(second).toBeDefined();
-  const listed = await api<{
-    runs: { runId: string; runType: string; tags: Record<string, unknown> }[];
-  }>(`/api/runs`);
-  const sessions = listed.runs.filter((run) => run.runType === "stelis.bot.session");
-  expect(sessions.map((run) => run.tags["reopen"])).toEqual([undefined, true]);
-}, 45_000);
-
 test("a session that waits receives the next message without exiting", async () => {
   await startBots();
   const chatId = await openChat("waiter");
@@ -451,7 +431,7 @@ async function sendFile(
   ).messageId;
 }
 
-test("a real bot reads uploaded bytes from prompts, context and MCP, including queued and reopened sessions", async () => {
+test("a real bot reads uploaded bytes from prompts, context and MCP, including queued sessions", async () => {
   await startBots();
   const chatId = await openChat("attachmentReader");
   const first = await sendFile(chatId, "first bytes", "queue");
@@ -461,7 +441,6 @@ test("a real bot reads uploaded bytes from prompts, context and MCP, including q
     pending: [file],
     context: [file],
     history: [file],
-    reopened: false,
   });
   const queued = await sendFile(chatId, "queued bytes");
   await expect.poll(async () => (await chat(chatId)).queuedMessageIds).toContain(queued);
@@ -471,7 +450,6 @@ test("a real bot reads uploaded bytes from prompts, context and MCP, including q
     "first bytes",
     "queued bytes",
   ]);
-  expect(next.reopened).toBe(true);
   await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
   const original = (await messages(chatId))[0].attachments![0];
   const orphan = uuidv7();

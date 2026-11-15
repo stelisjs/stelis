@@ -10,16 +10,9 @@ export async function botCommand(bot: BotDef, context: BotSessionContext): Promi
   const state = await resolveBotState(bot, context);
   const session = {
     ...context,
-    prompt: renderBotPrompt(
-      bot,
-      context.chatId,
-      context.runId,
-      state,
-      context.sessions.length > 0 && bot.reopenSession !== undefined,
-    ),
+    prompt: renderBotPrompt(bot, context.chatId, context.runId, state),
   };
-  const cli =
-    context.sessions.length > 0 ? (bot.reopenSession?.command ?? bot.newSession) : bot.newSession;
+  const cli = bot.newSession;
   return typeof cli === "function" ? cli(session, state, bot.config) : cli;
 }
 

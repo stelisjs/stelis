@@ -47,10 +47,6 @@ const localized = defineBot({
   }),
   newSessionPrompt: ({ language }) => language,
   newSession: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
-  },
 });
 
 const rebase = defineHandler({
@@ -69,17 +65,6 @@ const echo = defineBot({
   newSession: ({ chatId, message }, { history }) =>
     `stelis say --chat ${chatId} ${shellQuote(`${history.length}: ${message.content}`)}`,
   mcpTools: [Rebase],
-});
-
-const resumer = defineBot({
-  id: "resumer",
-  name: "resumer",
-  newSession: ({ chatId, runId }) => `stelis say --chat ${chatId} ${shellQuote(`first ${runId}`)}`,
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: ({ chatId, sessions, message }) =>
-      `stelis say --chat ${chatId} ${shellQuote(`resumed ${sessions[0]}: ${message.content}`)}`,
-  },
 });
 
 const waiter = defineBot({
@@ -132,14 +117,10 @@ export const attachmentReader = defineBot({
     history: session.history(),
   }),
   newSessionPrompt: (state) => state.pending,
-  newSession: (session, state) => attachmentCommand(session.prompt, state.history, false),
-  reopenSession: {
-    withinMs: 60_000,
-    command: (session, state) => attachmentCommand(session.prompt, state.history, true),
-  },
+  newSession: (session, state) => attachmentCommand(session.prompt, state.history),
 });
-function attachmentCommand(prompt: string, history: unknown, reopened: boolean) {
-  return `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)} ${shellQuote(JSON.stringify(history))} ${reopened}`;
+function attachmentCommand(prompt: string, history: unknown) {
+  return `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)} ${shellQuote(JSON.stringify(history))}`;
 }
 
 export default {
@@ -154,7 +135,6 @@ export default {
     attachmentReader,
     directRunner,
     echo,
-    resumer,
     waiter,
     runner,
     sleeper,

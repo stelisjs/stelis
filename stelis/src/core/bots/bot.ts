@@ -21,7 +21,6 @@ export interface BotSessionContext {
   botName: string;
   stelisUrl: string;
   message: BotChatMessage;
-  sessions: readonly string[];
   history(): Promise<BotChatMessage[]>;
   getPendingMessages(): BotChatMessage[];
   getMessages(options: { withinMs: number }): BotChatMessage[];
@@ -83,15 +82,8 @@ export interface BotSpec<
   newSessionPrompt?:
     | string
     | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
-  reopenedSessionPrompt?:
-    | string
-    | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
   cwd?: string;
   newSession: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
-  reopenSession?: {
-    withinMs: number;
-    command: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
-  };
   reopenTerminal?: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
 }
@@ -129,10 +121,8 @@ export function defineBot<
     config: config.data as BotConfig<Shape>,
     state: spec.state,
     newSessionPrompt: spec.newSessionPrompt,
-    reopenedSessionPrompt: spec.reopenedSessionPrompt,
     cwd: spec.cwd,
     newSession: spec.newSession,
-    reopenSession: spec.reopenSession,
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
   };
@@ -149,18 +139,8 @@ export function validateConfigurable(name: string, configurable: unknown): void 
   }
 }
 
-export function configureBot(
-  bot: BotDef,
-  settings: { config: Record<string, unknown>; withinMs?: number },
-): BotDef {
-  return {
-    ...bot,
-    config: z.strictObject(bot.configurable).parse(settings.config),
-    reopenSession:
-      bot.reopenSession && settings.withinMs !== undefined
-        ? { ...bot.reopenSession, withinMs: settings.withinMs }
-        : bot.reopenSession,
-  };
+export function configureBot(bot: BotDef, settings: { config: Record<string, unknown> }): BotDef {
+  return { ...bot, config: z.strictObject(bot.configurable).parse(settings.config) };
 }
 
 export function validateBotSpec<State extends Record<string, unknown>>(
@@ -169,12 +149,7 @@ export function validateBotSpec<State extends Record<string, unknown>>(
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of [
-    "newSession",
-    "newSessionPrompt",
-    "reopenedSessionPrompt",
-    "reopenTerminal",
-  ] as const) {
+  for (const key of ["newSession", "newSessionPrompt", "reopenTerminal"] as const) {
     if (key !== "newSession" && spec[key] === undefined) {
       continue;
     }
@@ -182,27 +157,8 @@ export function validateBotSpec<State extends Record<string, unknown>>(
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
     }
   }
-  if (spec.reopenSession !== undefined) {
-    validateReopenSession(spec.name, spec.reopenSession);
-  }
   if (spec.state !== undefined && typeof spec.state !== "function") {
     throw new TypeError(`Bot "${spec.name}" state must be a function.`);
-  }
-}
-
-function validateReopenSession(name: string, reopen: { withinMs: number; command: unknown }): void {
-  if (
-    reopen === null ||
-    typeof reopen !== "object" ||
-    !Number.isFinite(reopen.withinMs) ||
-    reopen.withinMs < 0
-  ) {
-    throw new TypeError(
-      `Bot "${name}" reopenSession.withinMs must be a finite, non-negative number.`,
-    );
-  }
-  if (typeof reopen.command !== "string" && typeof reopen.command !== "function") {
-    throw new TypeError(`Bot "${name}" needs a \`reopenSession.command\`: a string or a function.`);
   }
 }
 
@@ -279,12 +235,9 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
   _chatId: string,
   _runId: string,
   state: ResolvedBotState<State>,
-  reopen = false,
 ): string {
   const parts: string[] = [];
-  const source = reopen
-    ? (bot.reopenedSessionPrompt ?? bot.newSessionPrompt)
-    : bot.newSessionPrompt;
+  const source = bot.newSessionPrompt;
   const prompt = typeof source === "function" ? source(state, bot.config) : source;
   if (prompt !== undefined && prompt.trim() !== "") {
     parts.push(prompt.trim());

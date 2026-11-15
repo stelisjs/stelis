@@ -82,7 +82,7 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   });
   await importMessage("101", "", ["92"]);
   const queued = await reply(first.messageId);
-  expect(JSON.parse(queued.content)).toMatchObject({ pending: [expected("92")], reopened: true });
+  expect(JSON.parse(queued.content)).toMatchObject({ pending: [expected("92")] });
   await expect.poll(async () => (await api(`/api/chats/${chatId}`)).status).toBe("idle");
   await importMessage("102", "wait", []);
   const waiting = await reply(queued.messageId);

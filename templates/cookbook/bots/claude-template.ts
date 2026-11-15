@@ -31,7 +31,6 @@ export const claudeTemplate = defineDynamicBotTemplate({
   name: "claude",
   newSessionPrompt:
     "Manage recipes and pantry stock. Use cookbook tools to read and save changes. Reply in {{languageCode}}.\n\nRecent messages:\n{{recentMessages}}",
-  reopenedSessionPrompt: "{{pendingMessages}}",
   configurable: {
     model: z
       .enum(["claude-fable-5-1", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"])
@@ -61,12 +60,7 @@ export const claudeTemplate = defineDynamicBotTemplate({
   }),
   newSession: (session, state, config) =>
     `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.runId} ${shellQuote(session.prompt)}`,
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: (session, state, config) =>
-      `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${session.sessions[0]} ${shellQuote(session.prompt)}`,
-  },
   reopenTerminal: (session, _state, config) =>
-    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.sessions[0] ?? session.runId}`,
+    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.runId}`,
   mcpTools,
 });

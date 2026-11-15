@@ -6,7 +6,7 @@ import { botCommand, messageQuery } from "./bot-command.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("the registered template applies chosen settings to fresh and reopened cookbook sessions", async () => {
+test("the registered template applies chosen settings to cookbook sessions", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ event: null })),
@@ -39,7 +39,6 @@ test("the registered template applies chosen settings to fresh and reopened cook
     botName: bot.name,
     stelisUrl: "http://localhost:1234",
     message,
-    sessions: [],
     history: async () => [message],
     getPendingMessages: vi.fn(messageQuery([message])),
     getMessages: vi.fn(messageQuery([message])),
@@ -55,10 +54,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
   expect(fresh).toContain("Help with soup");
   expect(session.getPendingMessages).toHaveBeenCalledOnce();
   expect(session.getMessages).toHaveBeenCalledExactlyOnceWith({ withinMs: 5 * 60_000 });
-  const reopened = await botCommand(bot, { ...session, sessions: ["run"] });
-  expect(reopened).toContain("--resume run");
-  expect(reopened).toContain("--model claude-opus-5 --effort low");
-  expect(reopened).toContain("Help with soup");
+  expect(fresh).toContain("--session-id run");
   const terminal = bot.reopenTerminal;
   if (typeof terminal !== "function") {
     throw new Error("The template reopens no terminal.");
@@ -66,8 +62,5 @@ test("the registered template applies chosen settings to fresh and reopened cook
   const state = await resolveBotState(bot, session);
   expect(terminal({ ...session, prompt: "" }, state, bot.config)).toBe(
     "claude --model claude-opus-5 --effort low --resume run",
-  );
-  expect(terminal({ ...session, sessions: ["first"], prompt: "" }, state, bot.config)).toBe(
-    "claude --model claude-opus-5 --effort low --resume first",
   );
 });

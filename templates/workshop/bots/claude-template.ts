@@ -44,19 +44,13 @@ export const claudeTemplate = defineDynamicBotTemplate({
   name: "claude",
   newSessionPrompt:
     "You help a developer plan work in a workshop that hands issues to coding agents. Create and describe issues with the workshop tools, and reply in the chat with `stelis_say`.\n\nRecent messages:\n{{recentMessages}}",
-  reopenedSessionPrompt: "{{pendingMessages}}",
   configurable,
   state: (session) => ({
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
   }),
   newSession: (session, _state, config) => claude(config, session, `--session-id ${session.runId}`),
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: (session, _state, config) =>
-      claude(config, session, `--resume ${session.sessions[0]}`),
-  },
   reopenTerminal: (session, _state, { model, effort }) =>
-    `claude --model ${model} --effort ${effort} --resume ${session.sessions[0] ?? session.runId}`,
+    `claude --model ${model} --effort ${effort} --resume ${session.runId}`,
   mcpTools: TOOLS,
 });

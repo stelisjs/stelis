@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-const [prompt, contextHistory, reopened] = process.argv.slice(2);
+const [prompt, contextHistory] = process.argv.slice(2);
 const messages = JSON.parse(prompt.split("\n\n")[0]);
 const client = new Client(
   { name: "file-reader", version: "1" },
@@ -42,7 +42,6 @@ try {
       pending: await read(messages),
       context: await read(JSON.parse(contextHistory)),
       history: await read(history.messages),
-      reopened: reopened === "true",
     }),
   });
   if (messages.some((m) => m.content === "wait" || m.content === "cli-wait")) {

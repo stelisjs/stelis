@@ -22,10 +22,8 @@ describe("defineBot", () => {
       config: {},
       state: undefined,
       newSessionPrompt: undefined,
-      reopenedSessionPrompt: undefined,
       cwd: undefined,
       newSession: "true",
-      reopenSession: undefined,
       mcpTools: [],
     });
   });
@@ -53,55 +51,19 @@ describe("defineBot", () => {
     );
   });
 
-  test.each(["newSessionPrompt", "reopenedSessionPrompt"] as const)(
-    "rejects an invalid %s",
-    (key) => {
-      expect(() =>
-        defineBot({
-          id: "helper",
-          name: "helper",
-          newSession: "true",
-          [key]: 3 as unknown as string,
-        }),
-      ).toThrow(`needs a \`${key}\``);
-    },
-  );
-
-  test("a bot's origin carries its id", () => {
-    expect(botOrigin("helper")).toBe("bot:helper");
-  });
-
-  test.each([-1, NaN, Infinity, "300000", undefined])(
-    "rejects invalid reopen windows: %s",
-    (withinMs) => {
-      expect(() =>
-        defineBot({
-          id: "helper",
-          name: "helper",
-          newSession: "true",
-          reopenSession: { withinMs: withinMs as number, command: "true" },
-        }),
-      ).toThrow(/reopenSession.withinMs must be a finite, non-negative number/);
-    },
-  );
-
-  test("requires a reopen command and accepts a literal command", () => {
+  test("rejects an invalid newSessionPrompt", () => {
     expect(() =>
       defineBot({
         id: "helper",
         name: "helper",
         newSession: "true",
-        reopenSession: { withinMs: 300_000, command: undefined as unknown as string },
+        newSessionPrompt: 3 as unknown as string,
       }),
-    ).toThrow(/reopenSession.command/);
-    expect(
-      defineBot({
-        id: "helper",
-        name: "helper",
-        newSession: "true",
-        reopenSession: { withinMs: 300_000, command: "resume" },
-      }).reopenSession,
-    ).toEqual({ withinMs: 300_000, command: "resume" });
+    ).toThrow("needs a `newSessionPrompt`");
+  });
+
+  test("a bot's origin carries its id", () => {
+    expect(botOrigin("helper")).toBe("bot:helper");
   });
 });
 
@@ -125,24 +87,6 @@ describe("renderBotPrompt", () => {
     expect(extra).toEqual([]);
     expect(prompt).not.toContain("Rebase");
     expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_RUN_ID|CLI/);
-  });
-
-  test("reopens with its own prompt, falling back only when omitted", () => {
-    const bot = defineBot({
-      id: "helper",
-      name: "helper",
-      newSession: "true",
-      newSessionPrompt: "Start fresh.",
-      reopenedSessionPrompt: "Continue here.",
-    });
-    expect(renderBotPrompt(bot, "chat", "run", {}, false)).toMatch(/^Start fresh\./);
-    expect(renderBotPrompt(bot, "chat", "run", {}, true)).toMatch(/^Continue here\./);
-    expect(
-      renderBotPrompt({ ...bot, reopenedSessionPrompt: undefined }, "chat", "run", {}, true),
-    ).toMatch(/^Start fresh\./);
-    expect(renderBotPrompt({ ...bot, reopenedSessionPrompt: "" }, "chat", "run", {}, true)).toMatch(
-      /^You are the bot/,
-    );
   });
 
   test("leaves tool discovery to MCP", () => {

@@ -8,7 +8,6 @@ import { EventLog } from "../../events/event-log.js";
 import { ConcurrencyError, type AppendToStream } from "../../events/ports.js";
 import { createStelisServer } from "../../../adapters/http/app.js";
 import { stelisEvents } from "../../system/stelis-events.js";
-import type { RunState } from "../../runs/run-fold.js";
 import type { RunService } from "../../runs/run-service.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
@@ -41,16 +40,10 @@ const template = defineDynamicBotTemplate({
     expectTypeOf(state.limit).toEqualTypeOf<number>();
     return `${config.model} ${state.recentMessages}`;
   },
-  reopenedSessionPrompt: (state, config) => `${config.model} continue ${state.pendingMessages}`,
   newSession: (session, state, config) => {
     expectTypeOf(state.limit).toEqualTypeOf<number>();
     expectTypeOf(config.allowedTools).toEqualTypeOf<("Read" | "WebSearch")[]>();
     return `new ${config.model} ${config.allowedTools.join(",")} ${state.limit} ${session.prompt}`;
-  },
-  reopenSession: {
-    withinMs: 60_000,
-    command: (session, _state, config) =>
-      `resume ${config.model} ${session.sessions[0]} ${session.prompt}`,
   },
 });
 
@@ -191,10 +184,8 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       avatar: "orbit",
       config: { model: "opus-5", limit: "8" },
       newSessionPrompt: "Write {{limit}} notes",
-      reopenedSessionPrompt: "Continue",
-      withinMs: 0,
     });
-    await bots.update(created.id, { ...updated, avatar: "mint", withinMs: 1000 });
+    await bots.update(created.id, { ...updated, avatar: "mint" });
     for (const invalid of [
       { avatar: "missing" },
       { id: "different" },
@@ -225,7 +216,6 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   try {
     expect(restored.instance(created.id)).toMatchObject({
       avatar: "mint",
-      withinMs: 1000,
       config: { model: "opus-5", limit: "8" },
     });
     const bot = restored.get(created.id)!;
@@ -234,7 +224,6 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       getMessages: () => [],
     } as unknown as BotSessionContext);
     expect(renderBotPrompt(bot, "chat", "run", state)).toContain("Write 8 notes");
-    expect(bot.reopenSession?.withinMs).toBe(1000);
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
       restored.update(created.id, { ...current, avatar: "cloud" }),
@@ -249,7 +238,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   }
 });
 
-test("creates bots through HTTP and runs new and reopened sessions with their settings", async () => {
+test("creates bots through HTTP and starts a new session with their settings for every message", async () => {
   const processes = new FakeProcessHost();
   const log = makeLog();
   const bots = registry(log);
@@ -306,7 +295,6 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
       template: "claude",
       config: { model: "opus-5" },
       newSessionPrompt: "Write {{limit}} notes.",
-      reopenedSessionPrompt: "Continue briefly.",
     });
     expect(preview).toMatchObject({
       status: 200,
@@ -318,7 +306,6 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
           pendingMessages: { source: "pendingMessages" },
           recentMessages: { source: "recentMessages", withinMs: 300000 },
         },
-        reopenSession: "resume opus-5 {{resumeSessionId}} {{reopenedSessionPrompt}}",
       },
     });
     expect(processes.specs).toHaveLength(0);
@@ -363,8 +350,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     expect(processes.specs[0]!.command).toContain("hello");
     await request(`/api/chats/${chatId}/messages`, { content: "again" });
     await vi.waitFor(() => expect(processes.specs).toHaveLength(2));
-    expect(processes.specs[1]!.command).toContain("resume opus-5");
-    expect(processes.specs[1]!.command).toContain("continue");
+    expect(processes.specs[1]!.command).toContain("new opus-5 WebSearch 2");
     expect(processes.specs[1]!.command).toContain("again");
     await vi.waitFor(() => expect(host.status(chatId).running).toBeUndefined());
     const changed = {
@@ -374,7 +360,6 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
       avatar: "fern",
       config: { model: "sonnet-5" },
       newSessionPrompt: "Updated prompt",
-      withinMs: 0,
     };
     expect(await request(`/api/bots/${botId}`, changed, "PUT")).toMatchObject({
       status: 200,
@@ -408,7 +393,6 @@ test("saves prompt overrides and replays interpolation against each session's fr
     template: "claude",
     config: { limit: "7" },
     newSessionPrompt: "Write {{limit}} notes for {{pendingMessages}}.",
-    reopenedSessionPrompt: "Continue {{limit}} notes.",
   };
   const created = await bots.create(input);
   const saved = [];
@@ -426,7 +410,6 @@ test("saves prompt overrides and replays interpolation against each session's fr
       getMessages: () => [],
     } as unknown as BotSessionContext);
     expect(renderBotPrompt(bot, "c", "t", state)).toContain('Write 7 notes for ["fresh"].');
-    expect(renderBotPrompt(bot, "c", "t", state, true)).toContain("Continue 7 notes.");
     await expect(
       restored.create({ name: "invalid", template: "claude", newSessionPrompt: 3 }),
     ).rejects.toMatchObject({ code: "invalid_bot_config" });
@@ -435,7 +418,7 @@ test("saves prompt overrides and replays interpolation against each session's fr
   }
 });
 
-test("previews validate settings, do not append events, and show absent reopen commands", async () => {
+test("previews validate settings and do not append events", async () => {
   const log = makeLog();
   const simple = defineDynamicBotTemplate({
     name: "simple",
@@ -453,7 +436,6 @@ test("previews validate settings, do not append events, and show absent reopen c
   ).toMatchObject({
     newSession: "echo {{newSessionPrompt}}",
     stateVariables: [],
-    reopenSession: null,
   });
   const events = [];
   for await (const event of log.read()) {
@@ -468,18 +450,14 @@ test("previews validate settings, do not append events, and show absent reopen c
   ).rejects.toMatchObject({ code: "invalid_bot_config" });
 });
 
-test("preview lists state fields from both session modes and passes symbolic prompts to builders", async () => {
+test("preview lists state fields and passes symbolic prompts to builders", async () => {
   const log = makeLog();
   const variableTemplate = defineDynamicBotTemplate({
     name: "variable",
     configurable: { model: z.enum(["small", "large"]) },
-    state: (session) => (session.sessions.length ? { resumed: true } : { initial: true }),
+    state: () => ({ initial: true }),
     newSession: (session, _state, config) =>
       `tool --model ${config.model} ${JSON.stringify(session.prompt)}`,
-    reopenSession: {
-      withinMs: 1000,
-      command: (session) => `tool --resume ${JSON.stringify(session.prompt)}`,
-    },
   });
   const bots = registry(log, { templates: [variableTemplate] });
   const preview = await bots.preview(
@@ -488,58 +466,14 @@ test("preview lists state fields from both session modes and passes symbolic pro
       template: "variable",
       config: { model: "large" },
       newSessionPrompt: "A very long custom prompt",
-      reopenedSessionPrompt: "Continue with custom instructions",
     },
     "http://localhost:1234",
   );
   expect(preview).toEqual({
     newSession: 'tool --model large "{{newSessionPrompt}}"',
-    reopenSession: 'tool --resume "{{reopenedSessionPrompt}}"',
-    stateVariables: ["initial", "resumed"],
-    stateValues: { initial: { value: "true" }, resumed: { value: "true" } },
+    stateVariables: ["initial"],
+    stateValues: { initial: { value: "true" } },
   });
-});
-
-test.each([0, 120000])(
-  "persists and replays a reopen window override of %i milliseconds",
-  async (withinMs) => {
-    const log = makeLog();
-    const bots = registry(log);
-    expect(bots.templates()[0].withinMs).toBe(60000);
-    const created = await bots.create({ name: "custom-window", template: "claude", withinMs });
-    expect(bots.get(created.id)!.reopenSession!.withinMs).toBe(withinMs);
-    const restored = registry(log);
-    await restored.start();
-    try {
-      expect(restored.get(created.id)!.reopenSession!.withinMs).toBe(withinMs);
-      const defaults = await restored.create({ name: "template-window", template: "claude" });
-      expect(restored.get(defaults.id)!.reopenSession!.withinMs).toBe(60000);
-    } finally {
-      restored.stop();
-    }
-  },
-);
-
-test("rejects invalid reopen windows and overrides on templates without reopening", async () => {
-  const log = makeLog();
-  const simple = defineDynamicBotTemplate({ name: "simple", configurable: {}, newSession: "tool" });
-  const bots = registry(log, { templates: [template, simple] });
-  for (const withinMs of [-1, Infinity, NaN, "500", null]) {
-    await expect(
-      bots.create({ name: "invalid", template: "claude", withinMs }),
-    ).rejects.toMatchObject({ code: "invalid_bot_config" });
-    await expect(
-      bots.preview({ name: "invalid", template: "claude", withinMs }, "http://localhost:1234"),
-    ).rejects.toMatchObject({ code: "invalid_bot_config" });
-  }
-  await expect(
-    bots.create({ name: "unsupported", template: "simple", withinMs: 1000 }),
-  ).rejects.toMatchObject({ code: "invalid_bot_config" });
-  const events = [];
-  for await (const event of log.read()) {
-    events.push(event);
-  }
-  expect(events).toHaveLength(0);
 });
 
 test("rejects a stale editor save without overwriting intervening settings", async () => {
@@ -567,120 +501,6 @@ test("rejects a stale editor save without overwriting intervening settings", asy
     bots.stop();
   }
 });
-
-test.each([false, true])(
-  "resumes across settings-only edits and starts fresh after template changes, including switching back; restart: %s",
-  async (restart) => {
-    const log = makeLog();
-    const definitions = ["first", "second"].map((name) =>
-      defineDynamicBotTemplate({
-        name,
-        configurable: {},
-        newSession: () => `${name} new`,
-        reopenSession: {
-          withinMs: 60000,
-          command: (session) => `${name} resume ${session.sessions[0]}`,
-        },
-      }),
-    );
-    let bots = registry(log, { templates: definitions });
-    await bots.start();
-    const created = await bots.create({ name: "helper", template: "first" });
-    const runs: RunState[] = [];
-    const messages: import("../bot.js").ChatMessage[] = [];
-    const processes = new FakeProcessHost();
-    const makeHost = () =>
-      new BotSessionHost({
-        attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
-        processes,
-        bots: [],
-        botRegistry: bots,
-        chats: { get: () => ({ bot: created.id, messages }), eventIdOf: (id) => id },
-        runBoard: { all: () => runs, get: (runId) => runs.find((run) => run.runId === runId) },
-        sessionLog: {
-          started: async ({ runId, tags }) => {
-            runs.push({
-              runId,
-              tags,
-              runType: "stelis.bot.session",
-              status: "running",
-              correlationId: "chat",
-              startedAt: new Date(),
-              startedPosition: runs.length + 1,
-            });
-          },
-          succeeded: async (id) => {
-            runs.find((run) => run.runId === id)!.status = "succeeded";
-          },
-          failed: async (id) => {
-            runs.find((run) => run.runId === id)!.status = "failed";
-          },
-        },
-      });
-    let host = makeHost();
-    await host.start("http://localhost:1234");
-    const receive = async () => {
-      const message = {
-        chatId: "chat",
-        messageId: String(messages.length),
-        from: "user" as const,
-        content: "hi",
-        at: new Date(1000 + messages.length).toISOString(),
-      };
-      messages.push(message);
-      host.received(message);
-      await vi.waitFor(() => expect(host.status("chat").running).toBeUndefined());
-    };
-    const reboot = async () => {
-      await host.stop();
-      bots.stop();
-      bots = registry(log, { templates: definitions });
-      await bots.start();
-      host = makeHost();
-      await host.start("http://localhost:1234");
-    };
-    try {
-      await receive();
-      await bots.update(created.id, {
-        ...bots.instance(created.id)!,
-        avatar: "cloud",
-        name: "Renamed helper",
-      });
-      if (restart) {
-        await reboot();
-      }
-      await receive();
-      expect(processes.specs.at(-1)!.command).toBe(`first resume ${runs[0]!.runId}`);
-      await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
-      if (restart) {
-        await reboot();
-      }
-      await receive();
-      expect(processes.specs.at(-1)!.command).toBe("second new");
-      if (restart) {
-        await reboot();
-      }
-      await receive();
-      expect(processes.specs.at(-1)!.command).toBe(`second resume ${runs[2]!.runId}`);
-      await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
-      if (restart) {
-        await reboot();
-      }
-      await receive();
-      expect(processes.specs.at(-1)!.command).toBe("first new");
-      await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
-      await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
-      if (restart) {
-        await reboot();
-      }
-      await receive();
-      expect(processes.specs.at(-1)!.command).toBe("first new");
-    } finally {
-      await host.stop();
-      bots.stop();
-    }
-  },
-);
 
 test("renames a bot by stable ID and replays its existing chat history", async () => {
   const log = makeLog();

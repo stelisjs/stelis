@@ -39,7 +39,7 @@ async function request(path: string, body?: unknown, method = "POST") {
   return { status: response.status, body: (await response.json()) as any };
 }
 
-test("a project with only dynamic templates creates, runs and reopens a persisted bot after restart", async () => {
+test("a project with only dynamic templates creates and runs a persisted bot after restart", async () => {
   server = await startServer({ DATABASE_URL: url, STELIS_PORT: "0" }, project);
   const competing = await Promise.all([
     request("/api/bots", { name: "helper", template: "echo", config: { prefix: "Hi" } }),
@@ -77,10 +77,10 @@ test("a project with only dynamic templates creates, runs and reopens a persiste
     ]),
   );
   const second = await request(`/api/chats/${chatId}/messages`, { content: "second" });
-  const resumed = await request(
+  const secondReply = await request(
     `/api/chats/${chatId}/wait?from=bot&after=${second.body.messageId}`,
   );
-  expect(resumed.body.message.content).toMatch(/^Hi resumed .+: second!$/);
+  expect(secondReply.body.message.content).toBe("Hi: second!");
   expect(
     await request("/api/bots", { name: "helper", template: "echo", config: { prefix: "Other" } }),
   ).toMatchObject({ status: 201 });

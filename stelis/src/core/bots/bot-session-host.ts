@@ -11,7 +11,6 @@ import {
   renderBotPrompt,
   resolveBotState,
   recentBotMessages,
-  type BotCli,
   type BotDef,
   type BotSession,
   type BotSessionContext,
@@ -30,9 +29,7 @@ export interface BotSessionLog {
         chatId: string;
         command: string;
         cwd?: string;
-        reopen?: true;
         reopenTerminal?: string;
-        botSessionGeneration?: number;
       };
     },
     lineage: Lineage,
@@ -55,10 +52,7 @@ export interface BotSessionHostOptions {
   attachmentUrls: Pick<AttachmentUrls, "forBot">;
   processes: ProcessHost;
   bots: readonly BotDef[];
-  botRegistry?: {
-    get(name: string): BotDef | undefined;
-    sessionGeneration?(name: string): number | undefined;
-  };
+  botRegistry?: { get(name: string): BotDef | undefined };
   chats: BotSessionChats;
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
@@ -93,7 +87,6 @@ interface Session {
   chatId: string;
   bot: BotDef;
   messages: readonly ChatMessage[];
-  botSessionGeneration?: number;
   terminal: RunTerminal;
   health: SessionHealth;
   cwd?: string;
@@ -111,8 +104,6 @@ interface ChatRuntime {
   chatId: string;
   running?: Session;
   queue: ChatMessage[];
-  sessions?: string[];
-  botSessionGeneration?: number;
 }
 
 /**
@@ -481,28 +472,6 @@ export class BotSessionHost {
     return chat;
   }
 
-  #sessionsOf(chat: ChatRuntime, generation: number | undefined): string[] {
-    if (chat.sessions !== undefined && chat.botSessionGeneration !== generation) {
-      chat.sessions = [];
-    }
-    if (chat.sessions === undefined) {
-      chat.sessions = [];
-      for (const run of this.#options.runBoard.all()) {
-        if (run.runType !== BOT_SESSION_RUN_TYPE || run.tags["chatId"] !== chat.chatId) {
-          continue;
-        }
-        if (run.tags["reopen"] !== true) {
-          chat.sessions = [];
-        }
-        if (run.status === "succeeded" && run.tags["botSessionGeneration"] === generation) {
-          chat.sessions.push(run.runId);
-        }
-      }
-    }
-    chat.botSessionGeneration = generation;
-    return chat.sessions;
-  }
-
   #start(chat: ChatRuntime, messages: ChatMessage[]): void {
     const message = messages[messages.length - 1]!;
     if (!this.#started || this.#stopping) {
@@ -528,7 +497,6 @@ export class BotSessionHost {
       runId,
       chatId: chat.chatId,
       bot,
-      botSessionGeneration: this.#options.botRegistry?.sessionGeneration?.(bot.id),
       terminal: new RunTerminal(runId, this.#warn),
       health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
       cwd: bot.cwd,
@@ -539,7 +507,7 @@ export class BotSessionHost {
     this.#runs.set(runId, session);
     this.#notify();
 
-    const execution = this.#execute(chat, session, messages)
+    const execution = this.#execute(session, messages)
       .catch((err: unknown) => {
         this.#warn(`Bot session "${runId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
       })
@@ -566,25 +534,18 @@ export class BotSessionHost {
     this.#start(chat, chat.queue.splice(0));
   }
 
-  async #execute(chat: ChatRuntime, session: Session, messages: ChatMessage[]): Promise<void> {
+  async #execute(session: Session, messages: ChatMessage[]): Promise<void> {
     const forBot = (message: ChatMessage) => this.#attachmentUrls.forBot(message);
     const message = forBot(messages[messages.length - 1]!);
     const { bot, runId, chatId } = session;
-    const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
-    const reopen = sessions.length > 0 && arrivedWithinReopenWindow(bot, history, messages[0]!);
-    const shape = reopen ? bot.reopenSession!.command : bot.newSession;
-    if (!reopen) {
-      chat.sessions = [];
-    }
     const context: BotSessionContext = {
       chatId,
       runId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
-      sessions: reopen ? [...sessions] : [],
       history: async () => (this.#options.chats.get(chatId)?.messages ?? []).map(forBot),
       getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
@@ -600,9 +561,9 @@ export class BotSessionHost {
       }
       const botSession = {
         ...context,
-        prompt: renderBotPrompt(bot, chatId, runId, state, reopen),
+        prompt: renderBotPrompt(bot, chatId, runId, state),
       };
-      command = renderSessionCommand(bot, shape, botSession, state);
+      command = renderSessionCommand(bot, botSession, state);
       session.reopenTerminal = renderReopenTerminal(bot, botSession, state);
     } catch (err) {
       preparationFailure = `The session could not be prepared: ${reason(err)}`;
@@ -625,13 +586,9 @@ export class BotSessionHost {
           chatId,
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
-          ...(reopen ? { reopen: true as const } : {}),
           ...(session.reopenTerminal === undefined
             ? {}
             : { reopenTerminal: session.reopenTerminal }),
-          ...(session.botSessionGeneration === undefined
-            ? {}
-            : { botSessionGeneration: session.botSessionGeneration }),
         },
       },
       lineage,
@@ -691,7 +648,6 @@ export class BotSessionHost {
           stopped: true,
           reason: "The session was stopped.",
         });
-        return;
       } else if (exitCode === 0 && failure === undefined) {
         await sessionLog.succeeded(session.runId, { exitCode });
       } else {
@@ -699,9 +655,7 @@ export class BotSessionHost {
           session.runId,
           failure === undefined ? { exitCode } : { exitCode, reason: failure },
         );
-        return;
       }
-      this.#chat(session.chatId).sessions?.push(session.runId);
     } catch (err) {
       this.#warn(`Bot session "${session.runId}" could not record its outcome: ${reason(err)}`);
     }
@@ -732,27 +686,15 @@ export class BotSessionHost {
   }
 }
 
-function arrivedWithinReopenWindow(
-  bot: BotDef,
-  history: readonly ChatMessage[],
-  first: ChatMessage,
-): boolean {
-  if (bot.reopenSession === undefined) {
-    return false;
-  }
-  const firstPending = history.findIndex((entry) => entry.messageId === first.messageId);
-  const previous = firstPending > 0 ? history[firstPending - 1] : undefined;
-  const arrivalGap = Date.parse(first.at) - Date.parse(previous?.at ?? "");
-  return arrivalGap >= 0 && arrivalGap < bot.reopenSession.withinMs;
-}
-
-function renderSessionCommand<State>(
-  bot: BotDef,
-  shape: BotCli<State, unknown>,
+function renderSessionCommand<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
   botSession: BotSession,
-  state: State,
+  state: ResolvedBotState<State>,
 ): string {
-  const command = typeof shape === "function" ? shape(botSession, state, bot.config) : shape;
+  const command =
+    typeof bot.newSession === "function"
+      ? bot.newSession(botSession, state, bot.config)
+      : bot.newSession;
   if (typeof command !== "string") {
     throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
   }
