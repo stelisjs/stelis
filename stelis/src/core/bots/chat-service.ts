@@ -9,10 +9,13 @@ import type { AppendOptions, EventLog } from "../events/event-log.js";
 import type { Queries } from "../events/queries.js";
 import { sendTool, type BotToolResult, type CommandRouter } from "../events/send-command.js";
 import { toolName as nameOfTool } from "./bot.js";
+import type { Emit } from "../runs/reaction.js";
 import {
+  ChatInChannel,
   ChatNotReady,
   NotAChatSession,
   UnknownBot,
+  UnknownChannel,
   UnknownAttachment,
   UnknownChat,
   UnknownTool,
@@ -20,6 +23,10 @@ import {
 } from "../runs/errors.js";
 import type { RunState } from "../runs/run-fold.js";
 import {
+  ChannelBotsAssigned,
+  ChannelCreated,
+  ChannelDeleted,
+  ChannelMessageReceived,
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
@@ -36,6 +43,7 @@ import {
   type ChatMessage,
 } from "./bot.js";
 import type { ChatBoard, ChatState } from "./chat-board.js";
+import type { ChannelState } from "./channel.js";
 import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "./chat-history.js";
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
 import {
@@ -93,6 +101,7 @@ export type ChatStatus = "idle" | "running";
 export interface ChatSummary {
   chatId: string;
   bot: string;
+  channelId?: string;
   openedAt: string;
   status: ChatStatus;
   running?: string;
@@ -102,6 +111,15 @@ export interface ChatSummary {
   activity?: string;
   queued: number;
   queuedMessageIds: string[];
+  messages: number;
+  lastMessageId?: string;
+}
+
+export interface ChannelSummary {
+  channelId: string;
+  name: string;
+  bots: readonly string[];
+  createdAt: string;
   messages: number;
   lastMessageId?: string;
 }
@@ -225,6 +243,14 @@ export class ChatService {
           this.#sessions.received(message);
         }
       }
+      if (ChannelMessageReceived.is(event)) {
+        for (const chatId of event.payload.chatIds) {
+          const message = this.#board.get(chatId)?.messages.at(-1);
+          if (message?.messageId === event.payload.messageId) {
+            this.#sessions.received(message);
+          }
+        }
+      }
     });
   }
 
@@ -246,13 +272,16 @@ export class ChatService {
     return { chatId: chat.chatId };
   }
 
-  async #openChat(bot: BotDef, causationId?: string): Promise<ChatState> {
+  async #openChat(bot: BotDef, causationId?: string, channelId?: string): Promise<ChatState> {
     const chatId = uuidv7();
-    await this.#log.append(ChatOpened.create({ chatId, bot: bot.id }), {
-      origin: botOrigin(bot.id),
-      correlationId: chatId,
-      causationId,
-    });
+    await this.#log.append(
+      ChatOpened.create({ chatId, bot: bot.id, ...(channelId === undefined ? {} : { channelId }) }),
+      {
+        origin: botOrigin(bot.id),
+        correlationId: chatId,
+        causationId,
+      },
+    );
     await this.#folded(() => this.#board.get(chatId) !== undefined);
     return this.#board.get(chatId)!;
   }
@@ -267,7 +296,9 @@ export class ChatService {
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
-    const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, causationId));
+    const chat =
+      this.#board.forBot(botId).findLast((candidate) => candidate.channelId === undefined) ??
+      (await this.#openChat(bot, causationId));
     const { messageId } = await this.receive(chat.chatId, content, causationId, attachments);
     return { chatId: chat.chatId, messageId };
   }
@@ -339,6 +370,9 @@ export class ChatService {
       throw new ChatNotReady();
     }
     const chat = this.#chat(chatId);
+    if (chat.channelId !== undefined) {
+      throw new ChatInChannel(chatId, chat.channelId);
+    }
     if (this.#bot(chat.bot) === undefined) {
       throw new UnknownBot(chat.bot);
     }
@@ -355,6 +389,121 @@ export class ChatService {
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { messageId };
+  }
+
+  channels(): ChannelSummary[] {
+    return this.#board.channels().map(channelSummary);
+  }
+
+  channel(channelId: string): ChannelSummary {
+    return channelSummary(this.#channel(channelId));
+  }
+
+  channelMessages(channelId: string, after?: string): ChannelState["messages"] {
+    const { messages } = this.#channel(channelId);
+    const index = after === undefined ? -1 : messages.findIndex((m) => m.messageId === after);
+    return messages.slice(index + 1);
+  }
+
+  async createChannel(
+    { name, bots }: { name: string; bots: readonly string[] },
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    if (this.#board.channels().some((channel) => channel.name === name)) {
+      throw new Error(`Channel "${name}" already exists.`);
+    }
+    const members = this.#knownBots(bots);
+    const channelId = uuidv7();
+    await emit(ChannelCreated.create({ channelId, name, bots: members }));
+    await this.#folded(() => this.#board.channel(channelId) !== undefined);
+    return { channelId };
+  }
+
+  async assignChannelBots(
+    { channelId, bots }: { channelId: string; bots: readonly string[] },
+    emit: Emit,
+  ): Promise<{ channelId: string; bots: string[] }> {
+    const channel = this.#channel(channelId);
+    const members = this.#knownBots(bots);
+    if (!sameBots(channel.bots, members)) {
+      await emit(ChannelBotsAssigned.create({ channelId, bots: members }));
+      await this.#folded(() => sameBots(this.#board.channel(channelId)?.bots ?? [], members));
+    }
+    return { channelId, bots: members };
+  }
+
+  async deleteChannel(
+    { channelId }: { channelId: string },
+    emit: Emit,
+  ): Promise<{ channelId: string; stopped: number }> {
+    this.#channel(channelId);
+    await emit(ChannelDeleted.create({ channelId }));
+    await this.#folded(() => this.#board.channel(channelId) === undefined);
+    let stopped = 0;
+    for (const chat of this.#board.all()) {
+      if (chat.channelId === channelId && this.#sessions.stopSession(chat.chatId)) {
+        stopped++;
+      }
+    }
+    return { channelId, stopped };
+  }
+
+  async sendToChannel(
+    channelId: string,
+    content: string,
+    emit: Emit,
+    causationId: string,
+    attachments?: Attachment[],
+  ): Promise<{ channelId: string; messageId: string; chatIds: string[] }> {
+    if (this.#unsubscribe === undefined) {
+      throw new ChatNotReady();
+    }
+    const channel = this.#channel(channelId);
+    const chatIds: string[] = [];
+    for (const botId of channel.bots) {
+      const bot = this.#bot(botId);
+      if (bot === undefined) {
+        this.#warn(`Channel "${channel.name}": bot "${botId}" is unavailable.`);
+        continue;
+      }
+      const chat =
+        this.#board.channelChat(channelId, botId) ??
+        (await this.#openChat(bot, causationId, channelId));
+      chatIds.push(chat.chatId);
+    }
+    if (chatIds.length === 0) {
+      throw new Error(`Channel "${channel.name}" has no bots.`);
+    }
+    const messageId = uuidv7();
+    await emit(
+      ChannelMessageReceived.create({
+        channelId,
+        messageId,
+        content,
+        chatIds,
+        ...(attachments?.length ? { attachments } : {}),
+      }),
+    );
+    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    return { channelId, messageId, chatIds };
+  }
+
+  #channel(channelId: string): ChannelState {
+    const channel = this.#board.channel(channelId);
+    if (channel === undefined) {
+      throw new UnknownChannel(channelId);
+    }
+    return channel;
+  }
+
+  #knownBots(bots: readonly string[]): string[] {
+    const members = [...new Set(bots)];
+    for (const bot of members) {
+      if (this.#bot(bot) === undefined) {
+        throw new UnknownBot(bot);
+      }
+    }
+    return members;
   }
 
   async say(chatId: string, runId: string, content: string): Promise<void> {
@@ -635,6 +784,7 @@ export class ChatService {
     return {
       chatId: chat.chatId,
       bot: chat.bot,
+      ...(chat.channelId === undefined ? {} : { channelId: chat.channelId }),
       openedAt: chat.openedAt.toISOString(),
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
@@ -675,6 +825,22 @@ const TOOL_OUTPUT_LIMIT = 4_000;
 
 function clip(text: string): string {
   return text.length > TOOL_OUTPUT_LIMIT ? `${text.slice(0, TOOL_OUTPUT_LIMIT - 1)}…` : text;
+}
+
+function channelSummary(channel: ChannelState): ChannelSummary {
+  const last = channel.messages.at(-1);
+  return {
+    channelId: channel.channelId,
+    name: channel.name,
+    bots: channel.bots,
+    createdAt: channel.createdAt.toISOString(),
+    messages: channel.messages.length,
+    ...(last === undefined ? {} : { lastMessageId: last.messageId }),
+  };
+}
+
+function sameBots(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((bot, index) => b[index] === bot);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

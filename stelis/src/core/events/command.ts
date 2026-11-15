@@ -182,6 +182,26 @@ export function query<
       `Query name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis.`,
     );
   }
+  return makeQueryDef(name, schema, options);
+}
+
+export function systemQuery<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined = undefined,
+>(
+  name: Name,
+  schema: Schema,
+  options: CommandOptions<Result> = {},
+): QueryDef<Name, Schema, Result> {
+  return makeQueryDef(name, schema, options);
+}
+
+function makeQueryDef<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined,
+>(name: Name, schema: Schema, options: CommandOptions<Result>): QueryDef<Name, Schema, Result> {
   return {
     kind: "query",
     name,

@@ -477,3 +477,78 @@ test.each(["wait", "cli-wait"])(
     ).toBe("waited bytes");
   },
 );
+
+async function command<T>(type: string, payload: Record<string, unknown>): Promise<T> {
+  const outcome = await api<{ status: string; reason?: string; result: T }>(
+    "/api/commands?await=1",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type, payload }),
+    },
+  );
+  expect(outcome.status, outcome.reason).toBe("done");
+  return outcome.result;
+}
+
+function queryPath(type: string, input: Record<string, unknown> = {}): string {
+  return `/api/queries/${type}?${new URLSearchParams({ input: JSON.stringify(input) })}`;
+}
+
+test("a channel message reaches every bot in it, and each answers in its own chat", async () => {
+  await startBots();
+  const { channelId } = await command<{ channelId: string }>("stelis.CreateChannel", {
+    name: "release",
+    bots: ["echo", "directRunner"],
+  });
+  expect(await api<{ channels: unknown[] }>(queryPath("stelis.ListChannels"))).toEqual({
+    channels: [
+      expect.objectContaining({ channelId, name: "release", bots: ["echo", "directRunner"] }),
+    ],
+  });
+
+  const content = JSON.stringify({ branch: "main" });
+  const { messageId, chatIds } = await command<{ messageId: string; chatIds: string[] }>(
+    "stelis.SendChannelMessage",
+    { channelId, content },
+  );
+  expect(chatIds).toHaveLength(2);
+  const [echoChat, runnerChat] = chatIds;
+  expect((await nextBotMessage(echoChat!, messageId)).content).toBe(`1: ${content}`);
+  const toolReply = await nextBotMessage(runnerChat!, messageId);
+  expect(JSON.parse(toolReply.content.slice("tool: ".length))).toMatchObject({
+    status: "done",
+    result: { branch: "main", saved: true },
+  });
+
+  const { messages: transcript } = await api<{
+    messages: { from: string; bot?: string; content: string }[];
+  }>(queryPath("stelis.ReadChannel", { channelId }));
+  expect(transcript[0]).toMatchObject({ from: "user", content });
+  expect(
+    transcript
+      .slice(1)
+      .map((message) => message.bot)
+      .sort(),
+  ).toEqual(["directRunner", "echo"]);
+
+  const refused = await fetch(url(`/api/chats/${echoChat}/messages`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "direct" }),
+  });
+  expect(refused.status).toBe(409);
+  expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+    "chat_in_channel",
+  );
+
+  await command("stelis.DeleteChannel", { channelId });
+  expect(await api<{ channels: unknown[] }>(queryPath("stelis.ListChannels"))).toEqual({
+    channels: [],
+  });
+  const missing = await fetch(url(queryPath("stelis.ReadChannel", { channelId })));
+  expect(missing.status).toBe(422);
+  expect(((await missing.json()) as { error: { message: string } }).error.message).toBe(
+    `Unknown channel "${channelId}".`,
+  );
+}, 45_000);

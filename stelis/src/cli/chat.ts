@@ -190,10 +190,11 @@ export async function chats(options: ChatsOptions = {}): Promise<void> {
     return;
   }
   for (const line of formatRows([
-    ["CHAT", "BOT", "STATUS", "MESSAGES"],
+    ["CHAT", "BOT", "CHANNEL", "STATUS", "MESSAGES"],
     ...list.map((chat) => [
       chat.chatId,
       chat.bot,
+      chat.channelId ?? "-",
       chat.queued > 0 ? `${chat.status} (${chat.queued} queued)` : chat.status,
       String(chat.messages),
     ]),

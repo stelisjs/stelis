@@ -1,5 +1,15 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import {
+  assignChannelBots,
+  channelHistory,
+  channels,
+  createChannel,
+  deleteChannel,
+  sendToChannel,
+  type ChannelOptions,
+  type CreateChannelOptions,
+} from "./channel.js";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
@@ -120,6 +130,74 @@ program
   .option("--bot <name>", "only this bot's chats")
   .option("--server <url>", SERVER_FLAG)
   .action(async (options: ChatsOptions) => await chats(options));
+
+program
+  .command("channels")
+  .description("list channels and their bots")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: ChannelOptions) => await channels(options));
+
+const channelCommand = program
+  .command("channel")
+  .description("create, change, delete and talk to channels: each message reaches every bot");
+
+channelCommand
+  .command("create")
+  .description("create a channel")
+  .usage("<name> [--bot <id> ...]")
+  .argument("[name]", "the channel's name")
+  .option("--bot <id>", "a bot to add; repeat for more", collect)
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (name: string | undefined, options: CreateChannelOptions) =>
+      await createChannel(name, options),
+  );
+
+channelCommand
+  .command("assign")
+  .description("set the channel's bots, replacing the ones it has")
+  .usage("<channel> <bot...>")
+  .argument("[channel]", "the channel's id or name")
+  .argument("[bots...]", "the bots the channel should have")
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (channel: string | undefined, bots: string[], options: ChannelOptions) =>
+      await assignChannelBots(channel, bots, options),
+  );
+
+channelCommand
+  .command("delete")
+  .description("delete a channel and stop its bots' running sessions")
+  .usage("<channel>")
+  .argument("[channel]", "the channel's id or name")
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (channel: string | undefined, options: ChannelOptions) =>
+      await deleteChannel(channel, options),
+  );
+
+channelCommand
+  .command("send")
+  .description("send a message to every bot in the channel")
+  .usage('<channel> "text"')
+  .argument("[channel]", "the channel's id or name")
+  .argument("[text]", "the message")
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (channel: string | undefined, text: string | undefined, options: ChannelOptions) =>
+      await sendToChannel(channel, text, options),
+  );
+
+channelCommand
+  .command("history")
+  .description("print a channel's messages and its bots' replies, oldest first")
+  .usage("<channel>")
+  .argument("[channel]", "the channel's id or name")
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (channel: string | undefined, options: ChannelOptions) =>
+      await channelHistory(channel, options),
+  );
 
 program
   .command("say")

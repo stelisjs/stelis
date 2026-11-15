@@ -163,7 +163,7 @@ function toolResult(output: string | undefined, error: string | undefined): Part
 }
 
 function foldChatEvent({ chats, ids, latest, running }: ChatProjection, event: Envelope) {
-  if (ChatOpened.is(event)) {
+  if (ChatOpened.is(event) && event.payload.channelId === undefined) {
     const { chatId, bot } = event.payload;
     if (!chats.has(chatId)) {
       chats.set(chatId, []);

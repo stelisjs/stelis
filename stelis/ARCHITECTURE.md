@@ -198,10 +198,12 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bot.ts`                  | `defineBot`, chat messages, bot sessions, bot tools                                                                                           |
 | `bot-session-host.ts`     | `BotSessionHost`: runs one session process per chat through a `ProcessHost`                                                                   |
-| `chat-board.ts`           | `ChatBoard`: chat state folded from the log                                                                                                   |
+| `chat-board.ts`           | `ChatBoard`: chat and channel state folded from the log                                                                                       |
+| `channel.ts`              | `foldChannel`: a channel's name, bots and transcript                                                                                          |
 | `chat-history.ts`         | Paged chat history reads                                                                                                                      |
-| `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools                                                   |
+| `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools, manage channels                                  |
 | `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                                                                          |
+| `channel-handlers.ts`     | The built-in handlers behind the channel commands (create, assign bots, delete, send) and queries (list, read)                                |
 | `attachment.ts`           | Attachment schema, upload limits                                                                                                              |
 | `attachment-urls.ts`      | `AttachmentUrls`: the URL and on-disk path a bot sees for each attachment                                                                     |
 | `dynamic-bot.ts`          | Dynamic bot templates                                                                                                                         |
@@ -211,6 +213,8 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `ports.ts`                | **`AttachmentStore`** port, and the `AttachmentSource` it reads from                                                                          |
 
 An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory. An upload either arrives with a chat message (`POST /api/chats/:id/messages`) or on its own (`POST /api/attachments`), for a command to carry to a bot later through `SendChatMessage`; a file no chat message ever carried is swept when the server starts.
+
+A channel gives each of its bots a member chat of its own, opened on the first channel message with the channel's id on `stelis.ChatOpened`. One `stelis.ChannelMessageReceived` names every member chat and lands in each, so each bot's session starts as it would for a direct message. Member chats take channel messages only.
 
 ### `core/triggers/`
 

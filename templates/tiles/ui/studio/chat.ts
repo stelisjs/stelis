@@ -48,7 +48,9 @@ function finishTools(chat: Chat, result: Partial<ChatToolCall>, callId?: string)
 
 export function reduceChat(chat: Chat, event: ChatEvent, envelope?: Envelope): Chat {
   if ("chatId" in event.payload && event.payload.chatId !== chat.chatId) {
-    return event.type === "stelis.ChatOpened" && event.payload.bot === ASSISTANT
+    return event.type === "stelis.ChatOpened" &&
+      event.payload.bot === ASSISTANT &&
+      event.payload.channelId === undefined
       ? { chatId: event.payload.chatId, entries: [], running: chat.running }
       : chat;
   }

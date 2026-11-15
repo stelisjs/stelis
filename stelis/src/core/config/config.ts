@@ -43,6 +43,7 @@ import type { StatusBarStyle } from "../../shared/served-ui.js";
 import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
 import {
   stelisCommands,
+  stelisQueries,
   stelisEvents,
   triggerTemplate,
   type TriggerTemplate,
@@ -277,7 +278,11 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateBots(resolved, configPath, "dynamicBotTemplates");
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
-    const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
+    const sendable = [
+      ...Object.values(resolved.commands),
+      ...Object.values(stelisCommands),
+      ...Object.values(stelisQueries),
+    ];
     for (const tool of resolved.mcp.tools) {
       if (!sendable.includes(toolDef(tool))) {
         throw new TypeError(`MCP tool "${toolName(tool)}" must be registered in commands.`);
@@ -311,6 +316,7 @@ function validateBots(
   const commands = new Set<CommandDef | QueryDef>([
     ...Object.values(config.commands).filter((def) => isCommandDef(def) || isQueryDef(def)),
     ...Object.values(stelisCommands),
+    ...Object.values(stelisQueries),
   ]);
   for (const bot of config[collection]) {
     if (collection === "bots" && !isBotDef(bot)) {
