@@ -125,5 +125,7 @@ test("the cookbook initial events record Guesteau using its registered Claude te
   expect(Object.keys(config.processManagers ?? {})).toEqual([
     "discord.listenForMessages",
     "discord.fetchMissedMessages",
+    "discord.forwardMessages",
+    "discord.sendReplies",
   ]);
 });

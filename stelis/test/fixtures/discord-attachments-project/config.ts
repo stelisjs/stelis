@@ -1,5 +1,5 @@
 import { defineDynamicBotTemplate, DynamicBotCreated, type StelisConfig } from "stelisjs";
-import { createDiscordPlugin } from "stelisjs/plugins/discord";
+import { createDiscordPlugin, SettingsChanged } from "stelisjs/plugins/discord";
 import { attachmentReader } from "../bot-project/config.ts";
 
 const realFetch = globalThis.fetch;
@@ -37,9 +37,6 @@ export default {
       }),
       streamId: "dynamic-bot:reader",
     },
-    {
-      type: "discord.SettingsChanged",
-      payload: { channelId: "42", bot: "reader" },
-    },
+    SettingsChanged.create({ channelId: "42", bot: "reader" }),
   ],
 } satisfies StelisConfig;
