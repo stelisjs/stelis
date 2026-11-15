@@ -64,7 +64,7 @@ export function processManagerTriggers(def: {
 }
 
 export function validateProcessManager(
-  def: Pick<ProcessManagerDef, "trigger"> & { concurrency?: Concurrency<never> },
+  def: Pick<ProcessManagerDef, "trigger" | "debounce"> & { concurrency?: Concurrency<never> },
   name?: string,
 ): void {
   const label = name === undefined ? "Process manager" : `Process manager "${name}"`;
@@ -92,6 +92,10 @@ export function validateProcessManager(
     throw new TypeError(`${label} has duplicate triggers.`);
   }
   validateConcurrency(def.concurrency, label);
+  const { debounce } = def;
+  if (debounce !== undefined && !(Number.isFinite(debounce) && debounce >= 0)) {
+    throw new TypeError(`${label} debounce must be a number of milliseconds, 0 or more.`);
+  }
 }
 
 export interface Lineage {
@@ -241,6 +245,13 @@ export interface ProcessManagerSpec<Trigger extends ProcessManagerTriggers> {
   /** Declined triggers spawn nothing and append nothing. */
   where?: (event: Envelope<TriggerPayload<Trigger>>) => boolean;
   concurrency?: Concurrency<Envelope<TriggerPayload<Trigger>>>;
+  /**
+   * Milliseconds a trigger waits before it starts an instance. A later
+   * trigger with the same `concurrency.key` replaces the waiting one and
+   * waits the full time again, so a burst starts one instance, for its last
+   * trigger.
+   */
+  debounce?: number;
   handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: ProcessManagerContext) => Promise<void>;
 }
 
@@ -248,6 +259,7 @@ export interface ProcessManagerDef {
   readonly trigger: ProcessManagerTriggers;
   readonly where?: (event: Envelope) => boolean;
   readonly concurrency: ResolvedConcurrency;
+  readonly debounce?: number;
   readonly handler: (event: Envelope, ctx: ProcessManagerContext) => Promise<unknown>;
 }
 
@@ -263,6 +275,7 @@ export function defineProcessManager<Trigger extends ProcessManagerTriggers>(
     trigger: spec.trigger,
     ...(spec.where ? { where: spec.where as ProcessManagerDef["where"] } : {}),
     concurrency: resolveConcurrency(spec.concurrency),
+    ...(spec.debounce ? { debounce: spec.debounce } : {}),
     handler: spec.handler as ProcessManagerDef["handler"],
   };
 }

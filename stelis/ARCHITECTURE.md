@@ -46,14 +46,14 @@ A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` i
 
 Two roles react to the log, and `ReactionRouter` runs both:
 
-|                | Command handler (`defineHandler`)                                                    | Process manager (`defineProcessManager`)                      |
-| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| Triggered by   | one command                                                                          | events and `cron()` ticks                                     |
-| Context        | `getState`, `emit`, `execute`, `sendCommand`, `runs`, `log`, `signal`, `attachments` | `getState`, `sendCommand`, `log`, `signal`, `attachments`     |
-| Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                          | `limit`, `onOverlap`, `key`, and `where` to decline a trigger |
-| Listed under   | its command id, in `GET /api/commands`                                               | a `processManagerId`, in `GET /api/process-managers`          |
-| End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                          | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`       |
-| Config key     | `handlers`                                                                           | `processManagers`, a record keyed by name                     |
+|                | Command handler (`defineHandler`)                                                    | Process manager (`defineProcessManager`)                                  |
+| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Triggered by   | one command                                                                          | events and `cron()` ticks                                                 |
+| Context        | `getState`, `emit`, `execute`, `sendCommand`, `runs`, `log`, `signal`, `attachments` | `getState`, `sendCommand`, `log`, `signal`, `attachments`                 |
+| Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                          | `limit`, `onOverlap`, `key`, `where` to decline a trigger, and `debounce` |
+| Listed under   | its command id, in `GET /api/commands`                                               | a `processManagerId`, in `GET /api/process-managers`                      |
+| End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                          | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`                   |
+| Config key     | `handlers`                                                                           | `processManagers`, a record keyed by name                                 |
 
 Every event a project defines is appended by a command handler, and every reaction to an event or a cron tick is a command a process manager sends:
 

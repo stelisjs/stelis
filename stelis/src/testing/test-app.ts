@@ -134,6 +134,11 @@ export interface TestApp {
   attachments: MemoryAttachmentStore;
   /** Resolves once the log has stopped growing. */
   settled(): Promise<void>;
+  /**
+   * Starts every process manager trigger still waiting out its debounce, and
+   * resolves once the log has stopped growing.
+   */
+  flushDebounced(): Promise<void>;
   /** Listens on a loopback port, so a browser or a client can reach the app over HTTP. */
   serve(): Promise<ServedApp>;
   stop(): Promise<void>;
@@ -322,6 +327,17 @@ export async function testApp(
     return out;
   };
 
+  const settled = async () => {
+    let count = -1;
+    let quiet = 0;
+    for (let attempt = 0; attempt < MAX_TICKS && quiet < QUIET_TICKS; attempt++) {
+      await tick();
+      const now = (await read()).length;
+      quiet = now === count ? quiet + 1 : 0;
+      count = now;
+    }
+  };
+
   return {
     async send(command, { runId } = {}) {
       const [envelope] = await log.append(command, { origin: ORIGIN, runId });
@@ -391,15 +407,11 @@ export async function testApp(
     getState,
     sessions,
     attachments,
-    async settled() {
-      let count = -1;
-      let quiet = 0;
-      for (let attempt = 0; attempt < MAX_TICKS && quiet < QUIET_TICKS; attempt++) {
-        await tick();
-        const now = (await read()).length;
-        quiet = now === count ? quiet + 1 : 0;
-        count = now;
-      }
+    settled,
+    async flushDebounced() {
+      do {
+        await settled();
+      } while (router.flushDebounced());
     },
     async serve() {
       const server = createStelisServer({

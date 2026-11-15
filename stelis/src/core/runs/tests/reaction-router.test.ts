@@ -170,6 +170,11 @@ test("process manager definitions reject invalid concurrency and ambiguous trigg
   expect(() => defineProcessManager({ ...spec, trigger: [IssueAssigned, IssueAssigned] })).toThrow(
     /duplicate triggers/,
   );
+  for (const debounce of [-1, NaN, Infinity]) {
+    expect(() => defineProcessManager({ ...spec, debounce })).toThrow(
+      "Process manager debounce must be a number of milliseconds, 0 or more.",
+    );
+  }
 });
 
 test("handler definitions reject invalid concurrency", () => {
@@ -1782,6 +1787,55 @@ describe("ReactionRouter", () => {
         },
         handler: async () => {},
       });
+    });
+  });
+
+  describe("debounce", () => {
+    const debounced = (seen: string[], debounce: number) =>
+      defineProcessManager({
+        trigger: IssueAssigned,
+        debounce,
+        concurrency: { key: ({ payload }) => payload.url.split("#")[0]! },
+        async handler(event) {
+          seen.push(event.payload.url);
+        },
+      });
+
+    test("starts one instance per key, for the last trigger of a burst", async () => {
+      const seen: string[] = [];
+      await startRouter([], { titles: debounced(seen, 60_000) });
+      for (const url of ["a#1", "b#1", "a#2"]) {
+        await log.append(IssueAssigned.create({ url }), { origin: "test" });
+      }
+      await tick();
+      await tick();
+      expect(instances()).toEqual([]);
+
+      expect(router.flushDebounced()).toBe(true);
+      await until(
+        () => instances().length === 2 && instances().every((i) => i.status === "done"),
+        "both keys to run",
+      );
+      expect(seen.sort()).toEqual(["a#2", "b#1"]);
+      expect(router.flushDebounced()).toBe(false);
+    });
+
+    test("starts the waiting trigger once the debounce passes", async () => {
+      const seen: string[] = [];
+      await startRouter([], { titles: debounced(seen, 10) });
+      await log.append(IssueAssigned.create({ url: "a#1" }), { origin: "test" });
+      await vi.waitFor(() => expect(seen).toEqual(["a#1"]));
+    });
+
+    test("drops the waiting triggers when the router stops", async () => {
+      const seen: string[] = [];
+      await startRouter([], { titles: debounced(seen, 10) });
+      await log.append(IssueAssigned.create({ url: "a#1" }), { origin: "test" });
+      await tick();
+      await router.stop();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(seen).toEqual([]);
+      expect(router.flushDebounced()).toBe(false);
     });
   });
 

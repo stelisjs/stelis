@@ -381,7 +381,7 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(WriteIssue, { issueNum: 1, prompt: "Let people sign in with email." });
-    await app().settled();
+    await app().flushDebounced();
     expect(asked).toEqual(["Update the title of issue 1."]);
     expectProjection(issues, {
       issues: { 1: { title: "Add a login page", prompt: "Let people sign in with email." } },
@@ -401,6 +401,35 @@ describe("an issue", () => {
     await app().settled();
     expect(asked).toEqual([]);
     expectProjection(issues, { issues: { 1: { title: "Add a sign-in page" } } });
+  });
+
+  it("asks the title updater once for a burst of edits", async () => {
+    const asked: string[] = [];
+    bots({
+      [titleUpdater.id]: ({ messages }) => {
+        asked.push(...messages.map(({ content }) => content));
+      },
+    });
+    await dispatch(CreateIssue, {});
+    for (const prompt of ["Let people", "Let people sign in", "Let people sign in with email."]) {
+      await dispatch(WriteIssue, { issueNum: 1, prompt });
+    }
+    expect(asked).toEqual([]);
+    await app().flushDebounced();
+    expect(asked).toEqual(["Update the title of issue 1."]);
+  });
+
+  it("is titled by the title updater as soon as it starts", async () => {
+    const asked: string[] = [];
+    bots({
+      [titleUpdater.id]: ({ messages }) => {
+        asked.push(...messages.map(({ content }) => content));
+      },
+    });
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateIssue, {});
+    await dispatch(SetupWorktree, { issueNum: 1, title: "", prompt: "Sign in with email." });
+    await vi.waitFor(() => expect(asked).toEqual(["Update the title of issue 1."]));
   });
 
   it("starts under the title it has when the start names none", async () => {

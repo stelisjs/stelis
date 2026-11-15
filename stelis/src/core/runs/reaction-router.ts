@@ -103,6 +103,11 @@ interface Waiting {
   supersede(why: string): void;
 }
 
+interface Debounced {
+  timer: ReturnType<typeof setTimeout>;
+  fire(): void;
+}
+
 type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 interface Job {
@@ -161,6 +166,7 @@ export class ReactionRouter {
   readonly #live = new Set<Live>();
   readonly #liveBySlot = new Map<string, Set<Live>>();
   readonly #queued = new Map<string, Waiting[]>();
+  readonly #debounced = new Map<string, Debounced>();
   readonly #running = new Set<Promise<void>>();
   readonly #watchers = new Map<string, StepWatcher>();
   readonly #settled = new Map<string, Settled>();
@@ -258,6 +264,10 @@ export class ReactionRouter {
     }
     this.#controller?.abort();
     this.#controller = undefined;
+    for (const { timer } of this.#debounced.values()) {
+      clearTimeout(timer);
+    }
+    this.#debounced.clear();
     const queued = [...this.#queued.values()].flat();
     this.#queued.clear();
     for (const waiting of queued) {
@@ -301,6 +311,16 @@ export class ReactionRouter {
       return now;
     }
     return awaitKeyed(this.#outcomeWaiters, processManagerId, signal);
+  }
+
+  /** Starts every trigger still waiting out a debounce now; false when none was waiting. */
+  flushDebounced(): boolean {
+    const waiting = [...this.#debounced.values()];
+    for (const { timer, fire } of waiting) {
+      clearTimeout(timer);
+      fire();
+    }
+    return waiting.length > 0;
   }
 
   has(processManagerId: string): boolean {
@@ -698,6 +718,28 @@ export class ReactionRouter {
       );
       return;
     }
+    if (def.debounce === undefined) {
+      this.#admitTrigger(def, trigger, slot);
+      return;
+    }
+    clearTimeout(this.#debounced.get(slot)?.timer);
+    const fire = () => {
+      this.#debounced.delete(slot);
+      if (this.#controller === undefined) {
+        return;
+      }
+      try {
+        this.#admitTrigger(def, trigger, slot);
+      } catch (err) {
+        this.#warn(
+          `Process manager "${def.name}" failed to start on "${trigger.type}": ${reason(err)}`,
+        );
+      }
+    };
+    this.#debounced.set(slot, { timer: setTimeout(fire, def.debounce), fire });
+  }
+
+  #admitTrigger(def: RegisteredProcessManager, trigger: Envelope, slot: string): void {
     const decision = this.#admit(slot, def.concurrency);
     if (decision === "ignore") {
       return;
