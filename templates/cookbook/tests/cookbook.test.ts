@@ -59,6 +59,7 @@ function kitchen() {
     execute: worker,
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
+    runSession: vi.fn(),
     signal: new AbortController().signal,
   };
   const seedRecipe = () => events.push(log(RecipeSaved.create({ recipeId, recipe, revision: 1 })));

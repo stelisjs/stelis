@@ -49,6 +49,8 @@ import {
   stelisEvents,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { SessionLauncher } from "../core/sessions/session-launcher.js";
+import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
 import { MemoryAttachmentStore } from "./memory-attachment-store.js";
@@ -111,6 +113,8 @@ export interface TestApp {
    * 10 seconds.
    */
   idle(commandId: string): Promise<void>;
+  /** Ends the turn of a session's run as Claude's Stop hook does, with its last message. */
+  endTurn(runId: string, message?: string): Promise<void>;
   /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
   query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
@@ -281,6 +285,11 @@ export async function testApp(
     },
     killTimeoutMs: 0,
   });
+  const sessionTypes = new SessionTypeRegistry({ log, types: resolved.sessionTypes });
+  await sessionTypes.start();
+  started.push(() => sessionTypes.stop());
+  const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+  launcher.serveAt("http://stelis.test");
   const steps = new ScriptedSteps(log, runBoard, runService, schemas, options);
   const router = new ReactionRouter({
     attachments,
@@ -294,6 +303,7 @@ export async function testApp(
     ],
     executor: steps,
     runs: runService,
+    sessions: launcher,
   });
   const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
   const chats = new ChatService({
@@ -347,6 +357,9 @@ export async function testApp(
     async append(command, { runId } = {}) {
       const [envelope] = await log.append(command, { origin: ORIGIN, runId });
       return { command: envelope!, handled: router.handles(command.type) };
+    },
+    async endTurn(runId, message) {
+      await launcher.endTurn(runId, { last_assistant_message: message });
     },
     async idle(commandId) {
       const command = entries.find((entry) => entry.id === commandId);
@@ -421,6 +434,8 @@ export async function testApp(
         reactions: router,
         runService,
         chats,
+        sessionTypes,
+        launcher,
         uploads: resolved.uploads,
       });
       const port = await server.listen();

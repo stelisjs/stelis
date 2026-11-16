@@ -254,6 +254,19 @@ function ConfigControl({
       </>
     );
   }
+  if (kind === "string" && schema.format === "multiline") {
+    return (
+      <Textarea
+        id={id}
+        className="stelis-chat-config-multiline"
+        value={typeof value === "string" ? value : ""}
+        required={required}
+        rows={12}
+        onChange={(event) => onChange(event.target.value)}
+        {...common}
+      />
+    );
+  }
   const secret = schema.writeOnly || schema.format === "password";
   const numeric = kind === "number";
   return (

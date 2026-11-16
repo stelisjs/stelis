@@ -139,6 +139,7 @@ async function system(
     }) as HandlerContext["sendCommand"],
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
+    runSession: vi.fn(),
     signal: new AbortController().signal,
     execute: vi.fn(),
   };

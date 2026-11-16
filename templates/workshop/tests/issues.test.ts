@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { sh } from "stelisjs";
+import { foldSessions, sessionCommand, sessionsOfType, sh, type SessionList } from "stelisjs";
 import {
   app,
   bots,
   dispatch,
+  endTurn as endSessionTurn,
   expectEvent,
   expectFailed,
   expectProjection,
@@ -22,7 +23,6 @@ import {
   CommitIssue,
   CreateIssue,
   DeleteIssue,
-  EndTurn,
   GetIssue,
   MergeIssue,
   PreviewIssue,
@@ -64,11 +64,12 @@ import {
   isMergeStage,
   type ClaudeOptions,
 } from "../events/schema.ts";
-import { IssueWritten, TurnEnded } from "../events/events.ts";
+import { IssueWritten, TurnChangesRecorded } from "../events/events.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { promptFile, readPrompt } from "../prompts.ts";
-import { agentFlags, claude, LOG_DIR } from "../workshop.ts";
+import { readPrompt } from "../prompts.ts";
+import { sessionTypes } from "../sessions/sessionTypes.ts";
+import { LOG_DIR } from "../workshop.ts";
 import { titleUpdater } from "../bots/titleUpdater.ts";
 import { commandForStage, type StageConfig } from "../workflows.ts";
 
@@ -139,7 +140,7 @@ function flow(name: CommandName, options: Pick<StageConfig, "onSuccess" | "onFai
 const fixIn = (session: "last" | "new"): StageConfig["onFail"] => ({
   stage: "implement",
   command: ({ issueNum }, failure) =>
-    RunAgentSession.create({ issueNum, session, promptTemplate: "failurePrompt", failure }),
+    RunAgentSession.create({ issueNum, session, sessionType: "implement", failure }),
 });
 
 const STAGE_COMMANDS = {
@@ -189,20 +190,15 @@ const failurePrompt = (step: string, output: string, log: string) =>
 
 const isClaude = (step: TestStep) => step.command.startsWith("claude ");
 
-const agent = (runId: string | undefined, ...args: string[]) =>
-  claude(workshop.url, runId ?? "", ...agentFlags({}), ...args);
+const claude = (runId: string, options: ClaudeOptions, ...args: string[]) =>
+  sessionCommand("http://stelis.test", runId, sessionTypes.implement, options, args);
+
+const agent = (runId: string | undefined, ...args: string[]) => claude(runId ?? "", {}, ...args);
 
 const issue = (issueNum: number) => state(issues).issues[issueNum]!;
 
 const sessionStart = (step: TestStep | undefined, options: ClaudeOptions, prompt: string) =>
-  claude(
-    workshop.url,
-    step?.runId ?? "",
-    ...agentFlags(options),
-    "--session-id",
-    step?.runId ?? "",
-    prompt,
-  );
+  claude(step?.runId ?? "", options, "--session-id", step?.runId ?? "", prompt);
 
 const session = (issueNum: number, nth = 1): IssueStep => sessionsOf(issue(issueNum))[nth - 1]!;
 
@@ -275,8 +271,7 @@ const claudeRun = (issueNum: number, name: string, nth = 1) =>
     return runId!;
   }, WAIT);
 
-const endTurn = (runId: string, message?: string) =>
-  dispatch(EndTurn, { session_id: runId, last_assistant_message: message }, { runId });
+const endTurn = (runId: string, message?: string) => endSessionTurn(runId, message);
 
 const upsertPlan = (runId: string, plan: string) =>
   dispatch(UpsertPlan, { issueNum: 1, plan }, { runId });
@@ -320,6 +315,26 @@ async function implementing(title: string) {
 }
 
 describe("an issue", () => {
+  it("lists its sessions under their session types with its number and title", async () => {
+    const { issueNum, sessionId } = await implementing("Add a login page");
+    await endTurn(sessionId);
+    await settled(issueNum);
+    await dispatch(StartSession, { issueNum });
+    const opened = await claudeRun(issueNum, "agent", 2);
+
+    const list = app().log.reduce(foldSessions, new Map() as SessionList);
+    expect(sessionsOfType(list, "implement")).toMatchObject([
+      { sessionId, title: "1 Add a login page", status: "idle" },
+    ]);
+    expect(sessionsOfType(list, "session")).toMatchObject([
+      { sessionId: opened, title: "1 Add a login page", status: "working" },
+    ]);
+    expect(sessionsOf(issue(issueNum)).map((step) => step.sessionType)).toEqual([
+      "implement",
+      "session",
+    ]);
+  });
+
   it("is numbered from 1 and never takes a deleted issue's number", async () => {
     expect(await dispatch(CreateIssue, {})).toEqual({ issueNum: 1 });
     expect(await dispatch(CreateIssue, {})).toEqual({ issueNum: 2 });
@@ -525,12 +540,10 @@ describe("an issue", () => {
     const [first, second] = ran;
     const sessionId = first?.runId ?? "";
     expect(first?.command).toBe(
-      claude(workshop.url, sessionId, ...flags, "--session-id", sessionId, implementPrompt()),
+      claude(sessionId, options, "--session-id", sessionId, implementPrompt()),
     );
-    expect(second?.command).toBe(
-      claude(workshop.url, second?.runId ?? "", ...flags, "--resume", sessionId),
-    );
-    expect(agentFlags(options)).toEqual(flags);
+    expect(second?.command).toBe(claude(second?.runId ?? "", options, "--resume", sessionId));
+    expect(first?.command).toContain(sh`${flags}`);
     expect(issue(1).claude).toEqual(options);
     expect(session(1).claude).toEqual(options);
   });
@@ -757,14 +770,7 @@ describe("a workflow", () => {
     expect(issue(1).plan).toBe("Step 1. Step 2.");
     expect(ran.map((step) => step.command)).toEqual([
       sessionStart(ran[0], { model: "fable" }, planPrompt()),
-      claude(
-        workshop.url,
-        ran[1]!.runId,
-        ...agentFlags({ model: "fable" }),
-        "--resume",
-        planner,
-        "Add step 2.",
-      ),
+      claude(ran[1]!.runId, { model: "fable" }, "--resume", planner, "Add step 2."),
       sessionStart(ran[2], { model: "opus" }, implementPrompt(true)),
       sessionStart(ran[3], { model: "fable" }, reviewPrompt(true)),
     ]);
@@ -998,8 +1004,7 @@ describe("a workflow", () => {
       name: "Missing",
       stages: {
         implement: {
-          command: ({ issueNum }) =>
-            RunAgentSession.create({ issueNum, promptTemplate: "missingPrompt" }),
+          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "missing" }),
         },
       },
     });
@@ -1007,7 +1012,7 @@ describe("a workflow", () => {
       await expectRejected(
         SetupWorktree,
         { issueNum: 1, title: "Missing", workflow: "missing" },
-        `Missing: there is no prompt ${promptFile("missingPrompt")}.`,
+        'Missing: there is no session type "missing".',
       );
     } finally {
       workshop.workflows.pop();
@@ -1169,9 +1174,8 @@ describe("a session", () => {
     await settled(1);
     expect(ran[0]?.command).toBe(
       claude(
-        workshop.url,
         ran[0]?.runId ?? "",
-        ...agentFlags({ model: "haiku" }),
+        { model: "haiku" },
         "--session-id",
         ran[0]?.runId ?? "",
         "Tidy up",
@@ -1860,8 +1864,7 @@ describe("committing", () => {
       name: "By hand",
       stages: {
         implement: {
-          command: ({ issueNum }) =>
-            RunAgentSession.create({ issueNum, promptTemplate: "implementPrompt" }),
+          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
         },
       },
     });
@@ -2030,8 +2033,7 @@ describe("merging an issue", () => {
       name: "By hand",
       stages: {
         implement: {
-          command: ({ issueNum }) =>
-            RunAgentSession.create({ issueNum, promptTemplate: "implementPrompt" }),
+          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
         },
       },
     });
@@ -2254,7 +2256,7 @@ describe("a run's changes", () => {
     await endTurn(sessionId);
     await settled(issueNum);
 
-    expectEvent(TurnEnded, { runId: sessionId, changes: "" });
+    expectEvent(TurnChangesRecorded, { runId: sessionId, changes: "" });
     expect(turnOf(issueNum, sessionId)?.changes).toBe("");
     expect(session(issueNum).status).toBe("done");
   });

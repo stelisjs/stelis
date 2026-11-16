@@ -97,6 +97,7 @@ stelis/src/
 │   ├── runs/
 │   ├── bots/
 │   ├── plugins/
+│   ├── sessions/
 │   ├── config/
 │   └── system/
 ├── adapters/     one directory per piece of infrastructure
@@ -146,6 +147,7 @@ Two checks enforce this, and both run in `pnpm lint`:
 | `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output                |
 | `served-ui.ts`   | `servedUi()`: the server URL and status bar style the UI host hands a page it serves |
 | `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page           |
+| `shell-quote.ts` | `shellQuote` for one word and the `sh` template tag for a whole command line         |
 
 ## `core/`
 
@@ -209,6 +211,17 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory. An upload either arrives with a chat message (`POST /api/chats/:id/messages`) or on its own (`POST /api/attachments`), for a command to carry to a bot later through `SendChatMessage`; a file no chat message ever carried is swept when the server starts.
 
+### `core/sessions/`: Claude Code sessions by type
+
+| File                       | What it holds                                                                                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-type.ts`          | `defineSessionType`, the model, effort and permission mode schemas, `RunSessionOptions` and `SessionEnd`, and the `session` tag a session's Step records                   |
+| `session-type-registry.ts` | `SessionTypeRegistry`: each type's settings, the config's defaults overridden by `stelis.SessionTypeSettingsUpdated`; `SessionTypeError(code)`                             |
+| `session-launcher.ts`      | **Use case.** `SessionLauncher`: `ctx.runSession` builds the `claude` command with the MCP config and the hooks, kills a resumed session's previous run, and records turns |
+| `session-list.ts`          | `foldSessions`: each session's type, title, creation time and status from the Log, for the chat's Sessions list                                                            |
+
+A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the entry `endOn` names. Claude's `UserPromptSubmit` and `Stop` hooks post to `/api/runs/:id/turn-start` and `/api/runs/:id/turn-end`, which append `stelis.SessionTurnStarted` and `stelis.SessionTurnEnded` with the last message.
+
 ### `core/plugins/`
 
 | File                 | What it holds                                                                                                                      |
@@ -253,7 +266,6 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pty-process-host.ts` | `PtyProcessHost`: spawns through node-pty, loaded on the first spawn. Resolves `cwd` against the project root. Kills the whole process group. Its `PtyError` names the config key that asked for a PTY |
 | `spawn-env.ts`        | The environment a spawned process gets, including `stelis` on its `PATH`                                                                                                                               |
-| `shell-quote.ts`      | `shellQuote` for one word and the `sh` template tag for a whole command line                                                                                                                           |
 
 `main/` creates one host for `handlers` and one for `bots`, so a missing node-pty error points at the config key that needs it.
 
@@ -266,18 +278,18 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 ### `adapters/http/`: drives the use cases over HTTP
 
-| File                | What it holds                                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                       |
-| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `registry`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
-| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                    |
-| `parse.ts`          | Request body and query parsing                                                                                                                                                                                         |
-| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                     |
-| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                  |
-| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                              |
-| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                         |
-| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                               |
-| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                |
+| File                | What it holds                                                                                                                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                                   |
+| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `sessions`, `registry`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
+| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                                |
+| `parse.ts`          | Request body and query parsing                                                                                                                                                                                                     |
+| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                                 |
+| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                              |
+| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                                          |
+| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                                     |
+| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                                           |
+| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                            |
 
 ### `adapters/mcp/`: drives the use cases over MCP
 
@@ -340,7 +352,7 @@ await expectRejected(
 );
 ```
 
-`dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. Given a query, it returns the answer and appends nothing. `steps` and `bots` script handler steps and bot sessions; `app()` is the `testApp` underneath.
+`dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. Given a query, it returns the answer and appends nothing. `steps` and `bots` script handler steps and bot sessions, and `endTurn(runId, message)` ends a session's turn as Claude's Stop hook would; `app()` is the `testApp` underneath.
 
 `setupPage(config, { beforeAll, afterAll, beforeEach, afterEach })` runs the same tests end to end: `testApp.serve()` puts the in-memory app on a loopback port, so no database is involved, `UiHost` serves the UI against it, and Playwright opens the page. Every `createStore` registers itself on `pageBridge()`, so `dispatch` finds the store that owns the command, UI commands included, and dispatches it as a click would; `expectPage` matches against the store's state, and `expectProjection` still reads the log in the test process. `given` has no place here, since the page folds the log: `emit` the events instead.
 

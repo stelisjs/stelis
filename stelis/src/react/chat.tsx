@@ -9,7 +9,14 @@ import {
   SettingsIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   DropdownMenu,
@@ -35,6 +42,16 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
+import {
+  ChatSessionTerminal,
+  ChatSessionTypeSettings,
+  ChatSessionsList,
+  sessionTypeLabels,
+  useSessionList,
+  useSessionTypes,
+  type SessionSelection,
+  type SessionTypeLabels,
+} from "./chat-session-types.js";
 import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
 import {
   ChatPluginSettings,
@@ -69,7 +86,8 @@ export interface ChatEntry {
   tool?: ChatToolCall;
 }
 
-export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels {
+export interface ChatLabels
+  extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, SessionTypeLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -167,6 +185,7 @@ const defaultLabels: ChatLabels = {
   ...pluginSettingsLabels,
   ...fieldOptionsLabels,
   ...monitoringLabels,
+  ...sessionTypeLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
@@ -322,6 +341,15 @@ function ChatWidget(props: ChatProps) {
   const open = props.open ?? localOpen;
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
+  const sessionTypes = useSessionTypes(open);
+  const sessionList = useSessionList(open && sessionTypes.types.length > 0);
+  const [viewing, setViewing] = useState<SessionSelection>();
+  const viewedType =
+    viewing && "type" in viewing
+      ? sessionTypes.types.find((type) => type.id === viewing.type)
+      : undefined;
+  const viewedSession =
+    viewing && "sessionId" in viewing ? sessionList.get(viewing.sessionId) : undefined;
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
@@ -343,7 +371,7 @@ function ChatWidget(props: ChatProps) {
   const [selected, setSelected] = useState<string>();
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
   const configured = bots.find((bot) => bot.bot === configuring);
-  const active = creating || editing || configured ? undefined : current;
+  const active = creating || editing || configured || viewing ? undefined : current;
   const activeBot = active?.bot;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -373,6 +401,7 @@ function ChatWidget(props: ChatProps) {
       setCreating(false);
       setEditing(undefined);
       setConfiguring(undefined);
+      setViewing(undefined);
     }
   }
   const preparedBot = preparedBotOf(props);
@@ -455,10 +484,24 @@ function ChatWidget(props: ChatProps) {
                 setCreating(true);
                 setEditing(undefined);
                 setConfiguring(undefined);
+                setViewing(undefined);
                 setSelected(undefined);
               }}
               onRetry={dynamic.retry}
-            />
+            >
+              <ChatSessionsList
+                types={sessionTypes.types}
+                sessions={sessionList}
+                selected={viewing}
+                labels={labels}
+                onSelect={(selection) => {
+                  setCreating(false);
+                  setEditing(undefined);
+                  setConfiguring(undefined);
+                  setViewing(selection);
+                }}
+              />
+            </ChatBotsSidebar>
             <div ref={setWorkspace} className="stelis-chat-workspace">
               {creating || editing ? (
                 <ChatCreateBot
@@ -490,6 +533,22 @@ function ChatWidget(props: ChatProps) {
                     botSettings.saved(configured.bot, saved);
                     setConfiguring(undefined);
                   }}
+                />
+              ) : viewedType ? (
+                <ChatSessionTypeSettings
+                  key={viewedType.id}
+                  type={viewedType}
+                  labels={labels}
+                  onClose={() => setOpen(false)}
+                  onSaved={(saved) => sessionTypes.saved(viewedType.id, saved)}
+                />
+              ) : viewedSession ? (
+                <ChatSessionTerminal
+                  key={viewedSession.sessionId}
+                  session={viewedSession}
+                  type={sessionTypes.types.find((type) => type.id === viewedSession.type)}
+                  labels={labels}
+                  onClose={() => setOpen(false)}
                 />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
@@ -539,13 +598,14 @@ function ChatWidget(props: ChatProps) {
             sendError={bot.sendError ?? props.sendError}
             labels={{ ...props.labels, ...bot.labels }}
             visible={open && screen === "chat" && active?.bot === bot.bot}
-            selected={!creating && current?.bot === bot.bot}
+            selected={!creating && viewing === undefined && current?.bot === bot.bot}
             workspace={workspace}
             sidebar={sidebar}
             onSelect={() => {
               setCreating(false);
               setEditing(undefined);
               setConfiguring(undefined);
+              setViewing(undefined);
               setSelected(bot.bot);
             }}
             onEdit={editAction(bot.bot, dynamic.editable, botSettings.settings, {
@@ -681,6 +741,7 @@ function ChatBotsSidebar({
   list,
   onCreate,
   onRetry,
+  children,
 }: {
   labels: ChatLabels;
   canCreate: boolean;
@@ -690,6 +751,7 @@ function ChatBotsSidebar({
   list(element: HTMLDivElement | null): void;
   onCreate(): void;
   onRetry(): void;
+  children?: ReactNode;
 }) {
   return (
     <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
@@ -723,6 +785,7 @@ function ChatBotsSidebar({
           {loading ? labels.loading : labels.noBots}
         </p>
       ) : null}
+      {children}
     </aside>
   );
 }

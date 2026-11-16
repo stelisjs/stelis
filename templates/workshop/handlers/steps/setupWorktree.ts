@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
@@ -6,8 +5,8 @@ import { WorktreeCreated } from "../../events/events.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import { promptFile } from "../../prompts.ts";
-import { outlineOf, promptsOf } from "../../workflows.ts";
+import { isSessionTypeName } from "../../sessions/sessionTypes.ts";
+import { outlineOf, sessionTypesOf } from "../../workflows.ts";
 import { branchOf } from "../../workshop.ts";
 
 export default defineHandler({
@@ -35,11 +34,9 @@ export default defineHandler({
       );
     }
     const workflow = outlineOf(chosen);
-    const missing = promptsOf(chosen)
-      .map(promptFile)
-      .find((file) => !existsSync(file));
+    const missing = sessionTypesOf(chosen).find((type) => !isSessionTypeName(type));
     if (missing) {
-      throw new Error(`${chosen.name}: there is no prompt ${missing}.`);
+      throw new Error(`${chosen.name}: there is no session type "${missing}".`);
     }
 
     const { branch, directory } = branchOf(issueNum, title);

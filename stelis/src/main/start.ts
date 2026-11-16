@@ -43,6 +43,8 @@ import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
 import { PluginSettings } from "../core/plugins/plugin-settings.js";
+import { SessionLauncher } from "../core/sessions/session-launcher.js";
+import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 
 export { ConfigError } from "../core/config/config.js";
 export { loadConfig } from "../adapters/fs/load-config.js";
@@ -168,6 +170,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
           sendBotReplyHandler((): ChatService => chats),
         ]
       : config.handlers;
+    const sessionTypes = new SessionTypeRegistry({ log, types: config.sessionTypes, warn });
+    await sessionTypes.start();
+    started.push(() => sessionTypes.stop());
+    const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+
     const reactions = new ReactionRouter({
       attachments,
       log,
@@ -175,6 +182,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       handlers,
       executor: stepHost,
       runs: runService,
+      sessions: launcher,
       recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
       warn,
     });
@@ -266,6 +274,8 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         },
         runLogs,
         chats: hasBots ? chats : undefined,
+        sessionTypes,
+        launcher,
         uploads: config.uploads,
         warn,
       },
@@ -283,6 +293,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     );
     const port = await server.listen(config.port);
     attachmentUrls.serveAt(`http://localhost:${port}`);
+    launcher.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
     if (config.handlers.some((def) => !isQueryHandler(def))) {

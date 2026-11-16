@@ -7,6 +7,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  SessionTag,
   type Envelope,
 } from "stelisjs/events";
 import { z } from "zod";
@@ -41,7 +42,7 @@ import {
   MergeStarted,
   PlanUpserted,
   PreviewStarted,
-  TurnEnded,
+  TurnChangesRecorded,
 } from "../events/events.ts";
 import {
   findIssue,
@@ -76,7 +77,7 @@ export const IssueEvent = eventUnion(
   RunStarted,
   RunSucceeded,
   RunFailed,
-  TurnEnded,
+  TurnChangesRecorded,
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
@@ -84,9 +85,8 @@ const RunTags = z.union([
   z.object({
     issueNum: IssueNum,
     stepId: StepId,
-    sessionId: z.string().optional(),
+    session: SessionTag.optional(),
     forStep: StepId.optional(),
-    prompt: z.string().optional(),
     snapshot: z.string().optional(),
   }),
   z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
@@ -123,6 +123,7 @@ export interface IssueStep extends Run {
   prompt?: string;
   claude?: ClaudeOptions;
   sessionId?: string;
+  sessionType?: string;
   session?: string;
   output?: string;
   message?: string;
@@ -348,14 +349,23 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   }
   const tags = parsed.data;
   if ("stepId" in tags) {
-    const { issueNum, stepId, forStep, prompt, snapshot } = tags;
+    const { issueNum, stepId, forStep, session, snapshot } = tags;
+    const prompt = session?.prompt;
     const running = updateStep(state, tags, (step) => ({
       ...step,
       status: "running",
       runId,
       exit: undefined,
       output: undefined,
-      sessionId: tags.sessionId ?? step.sessionId,
+      ...(session && {
+        sessionId: session.id,
+        sessionType: step.sessionType ?? session.type,
+        claude: {
+          model: session.model,
+          effort: session.effort,
+          permissionMode: session.permissionMode,
+        },
+      }),
     }));
     return update(running, issueNum, (issue) =>
       sessionsOf(issue).some((session) => session.stepId === stepId)
@@ -522,10 +532,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };
     }
-    case "TurnEnded": {
+    case "TurnChangesRecorded": {
       const { runId, changes } = event.payload;
-      const found = runId === undefined ? undefined : findTurn(state)(runId);
-      if (!found || changes === undefined) {
+      const found = findTurn(state)(runId);
+      if (!found) {
         return state;
       }
       return update(state, found.issue.issueNum, (issue) => ({

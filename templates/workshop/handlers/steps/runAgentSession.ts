@@ -1,17 +1,16 @@
 import { defineHandler } from "stelisjs";
-import { RunAgentSession } from "../../commands/commands.ts";
+import { RunAgentSession, UpsertPlan } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 import { feedsPlanApproval, sessionToResume } from "../../projections/issuesSelectors.ts";
 import type { StepResult } from "../../events/schema.ts";
+import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
 import {
-  agentFlags,
   checkIfIssueIsReady,
   checkIfWorktreeIsReady,
   endStage,
   failurePrompt,
-  runAgent,
+  runIssueSession,
 } from "../../workshop.ts";
-import { readPrompt } from "../../prompts.ts";
 
 export default defineHandler({
   trigger: RunAgentSession,
@@ -20,23 +19,21 @@ export default defineHandler({
     key: (command) => command.payload.issueNum,
   },
   handler: async ({ id, payload }, ctx): Promise<StepResult | void> => {
-    const { issueNum, stage, promptTemplate, failure } = payload;
+    const { issueNum, stage, failure } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
 
     const resumed = sessionToResume(issue, payload.session);
-    const prompt = failure
-      ? failurePrompt(issue, promptTemplate, failure.stage, failure.output)
-      : readPrompt(promptTemplate, { issueNum: String(issueNum) });
-
-    const { outcome, message } = await runAgent(ctx, issue, {
-      flags: agentFlags(resumed ? (resumed.claude ?? {}) : { ...issue.claude, ...payload.claude }),
-      tags: { issueNum, stepId: resumed?.stepId ?? id },
-      prompt,
+    const type = sessionTypeNamed(payload.sessionType);
+    const { outcome, message } = await runIssueSession(ctx, issue, type, {
+      ...(resumed ? resumed.claude : { ...issue.claude, ...payload.claude }),
+      values: { issueNum: String(issueNum) },
+      prompt: failure ? failurePrompt(issue, failure.stage, failure.output) : undefined,
       resume: resumed?.sessionId,
-      endOn: feedsPlanApproval(issue, stage) ? "plan" : "turn",
+      tags: { issueNum, stepId: resumed?.stepId ?? id },
+      endOn: feedsPlanApproval(issue, stage) ? UpsertPlan : "turn",
     });
     if (outcome === "stopped") {
       return;

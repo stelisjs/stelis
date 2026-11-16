@@ -6,6 +6,7 @@ import { assertOneHandlerPerCommand, resolveConfig } from "../config.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
 import { defineHandler, type ProcessManagerTrigger } from "../../runs/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
+import { defineSessionType } from "../../sessions/session-type.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -306,4 +307,29 @@ test("a UI entry keeps its status bar style, with the version opacity between 0 
   expect(() =>
     resolveConfig({ ...config, ui: [{ ...ui, statusBar: { versionOpacity: 2 } }] }, "config.ts"),
   ).toThrow(/versionOpacity/);
+});
+
+test("session types need their own ids and tools listed in mcp.tools", () => {
+  const Read = command("Read", z.object({}));
+  const config = {
+    db: "unused",
+    events: {},
+    commands: { Read },
+    handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
+  };
+  const fix = defineSessionType({ id: "fix", name: "Fix", prompt: "", tools: [Read] });
+  expect(
+    resolveConfig({ ...config, mcp: { tools: [Read] }, sessionTypes: [fix] }, "config.ts").config
+      .sessionTypes,
+  ).toEqual([fix]);
+  expect(() =>
+    resolveConfig({ ...config, mcp: { tools: [Read] }, sessionTypes: [fix, fix] }, "config.ts"),
+  ).toThrow(/Session type "fix" .* is defined twice/);
+  expect(() => resolveConfig({ ...config, sessionTypes: [fix] }, "config.ts")).toThrow(
+    /Session type "fix" tool "Read" must be listed in mcp.tools/,
+  );
+  expect(() =>
+    resolveConfig({ ...config, sessionTypes: [{ id: "fix" } as never] }, "config.ts"),
+  ).toThrow(/must come from defineSessionType/);
+  expect(() => defineSessionType({ id: "a b", name: "A", prompt: "" })).toThrow(/letters, digits/);
 });

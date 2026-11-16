@@ -37,8 +37,7 @@ export const workshop: Workshop = {
             RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
         },
         implement: {
-          command: ({ issueNum }) =>
-            RunAgentSession.create({ issueNum, promptTemplate: "implementPrompt" }),
+          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
         },
         format: {
           command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
@@ -51,7 +50,7 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
@@ -64,14 +63,13 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
         },
         commit: {
-          command: ({ issueNum }) =>
-            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         approveChanges: {
           command: ({ issueNum }) =>
@@ -103,7 +101,7 @@ export const workshop: Workshop = {
           command: ({ issueNum }) =>
             RunAgentSession.create({
               issueNum,
-              promptTemplate: "implementPrompt",
+              sessionType: "implement",
               claude: { model: "opus" },
             }),
         },
@@ -111,7 +109,7 @@ export const workshop: Workshop = {
           command: ({ issueNum }) =>
             RunAgentSession.create({
               issueNum,
-              promptTemplate: "reviewPrompt",
+              sessionType: "review",
               claude: { model: "opus" },
             }),
         },
@@ -126,7 +124,7 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
@@ -139,14 +137,13 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
         },
         commit: {
-          command: ({ issueNum }) =>
-            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         approveChanges: {
           command: ({ issueNum }) =>
@@ -178,7 +175,7 @@ export const workshop: Workshop = {
           command: ({ issueNum }) =>
             RunAgentSession.create({
               issueNum,
-              promptTemplate: "planPrompt",
+              sessionType: "plan",
               claude: { model: "fable" },
             }),
         },
@@ -189,7 +186,7 @@ export const workshop: Workshop = {
           command: ({ issueNum }) =>
             RunAgentSession.create({
               issueNum,
-              promptTemplate: "implementPlanPrompt",
+              sessionType: "implementPlan",
               claude: { model: "opus" },
             }),
         },
@@ -197,7 +194,7 @@ export const workshop: Workshop = {
           command: ({ issueNum }) =>
             RunAgentSession.create({
               issueNum,
-              promptTemplate: "reviewPlanPrompt",
+              sessionType: "reviewPlan",
               claude: { model: "opus" },
             }),
         },
@@ -212,7 +209,7 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
@@ -225,7 +222,7 @@ export const workshop: Workshop = {
               RunAgentSession.create({
                 issueNum,
                 session: "last",
-                promptTemplate: "failurePrompt",
+                sessionType: "implement",
                 failure,
               }),
           },
@@ -239,8 +236,7 @@ export const workshop: Workshop = {
             }),
         },
         commit: {
-          command: ({ issueNum }) =>
-            CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         merge: {
           command: ({ issueNum, branch = "", worktree = "" }) =>

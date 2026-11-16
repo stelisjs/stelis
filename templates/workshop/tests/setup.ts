@@ -33,14 +33,14 @@ vi.mock("../project.config.ts", async () => {
     await import("../commands/commands.ts");
   const target = targetRepository();
   const root = resolve(fileURLToPath(import.meta.url), "../..");
-  const agent = (promptTemplate: string, claude?: ClaudeOptions): StageConfig => ({
-    command: ({ issueNum }) => RunAgentSession.create({ issueNum, promptTemplate, claude }),
+  const agent = (sessionType: string, claude?: ClaudeOptions): StageConfig => ({
+    command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType, claude }),
   });
   const approval = (type?: ApprovalType): StageConfig => ({
     command: ({ issueNum }) => RequestApproval.create({ issueNum, type }),
   });
   const commit: StageConfig = {
-    command: ({ issueNum }) => CommitIssue.create({ issueNum, promptTemplate: "commitPrompt" }),
+    command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
   };
   const merge: StageConfig = {
     command: ({ issueNum, branch = "", worktree = "" }) =>
@@ -64,7 +64,7 @@ vi.mock("../project.config.ts", async () => {
         id: "implement",
         name: "Implement",
         stages: {
-          implement: agent("implementPrompt"),
+          implement: agent("implement"),
           approveWork: approval(),
           commit,
           approveChanges: approval("review"),
@@ -75,8 +75,8 @@ vi.mock("../project.config.ts", async () => {
         id: "implement-review",
         name: "Implement, review",
         stages: {
-          implement: agent("implementPrompt", { model: "opus" }),
-          review: agent("reviewPrompt", { model: "opus" }),
+          implement: agent("implement", { model: "opus" }),
+          review: agent("review", { model: "opus" }),
           approveWork: approval(),
           commit,
           approveChanges: approval("review"),
@@ -87,10 +87,10 @@ vi.mock("../project.config.ts", async () => {
         id: "plan-implement-review",
         name: "Plan, approve, implement, review",
         stages: {
-          plan: agent("planPrompt", { model: "fable" }),
+          plan: agent("plan", { model: "fable" }),
           approvePlan: approval("plan"),
-          implement: agent("implementPlanPrompt", { model: "opus" }),
-          review: agent("reviewPlanPrompt", { model: "fable" }),
+          implement: agent("implementPlan", { model: "opus" }),
+          review: agent("reviewPlan", { model: "fable" }),
           approveWork: approval(),
           commit,
           approveChanges: approval("review"),

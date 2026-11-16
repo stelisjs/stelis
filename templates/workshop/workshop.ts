@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sh, type HandlerContext, type StepEnd } from "stelisjs";
-import { EndTurn, GetIssue, ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
-import { IssueRebased, StageEnded, TurnEnded } from "./events/events.ts";
+import type { HandlerContext, RunSessionOptions, SessionEnd, SessionTypeDef } from "stelisjs";
+import { ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
+import { IssueRebased, StageEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
-import { StepResult, type ClaudeOptions } from "./events/schema.ts";
+import { StepResult } from "./events/schema.ts";
 import { mergeBase, snapshot } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
@@ -24,36 +24,7 @@ export interface Workshop {
   workflows: WorkflowConfig[];
 }
 
-export const SESSION_TOOLS = [GetIssue, UpsertPlan];
-
-export const claude = (url: string, runId: string, ...args: string[]) =>
-  sh`claude --mcp-config ${JSON.stringify({
-    mcpServers: {
-      workshop: { type: "http", url: `${url}/mcp`, headers: { "X-Stelis-Run-Id": runId } },
-    },
-  })} --settings ${JSON.stringify({
-    hooks: {
-      Stop: [
-        { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/commands/${EndTurn.name}` }] },
-      ],
-    },
-    permissions: { allow: SESSION_TOOLS.map((tool) => `mcp__workshop__${tool.name}`) },
-    sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
-  })} ${args}`;
-
-export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): string[] => [
-  ...(model ? ["--model", model] : []),
-  ...(effort ? ["--effort", effort] : []),
-  ...(permissionMode ? ["--permission-mode", permissionMode] : []),
-];
-
 export const LOG_DIR = join(tmpdir(), "stelis-workshop");
-
-export const agentFlags = (options: ClaudeOptions): string[] => [
-  ...claudeFlags(options),
-  "--add-dir",
-  LOG_DIR,
-];
 
 const OUTPUT_LIMIT = 20_000;
 
@@ -85,8 +56,8 @@ export function sessionPrompt(
   });
 }
 
-export function failurePrompt(issue: Issue, name: string, step: string, output: string): string {
-  return readPrompt(name, {
+export function failurePrompt(issue: Issue, step: string, output: string): string {
+  return readPrompt("failurePrompt", {
     issueNum: String(issue.issueNum),
     mainBranch: workshop.mainBranch,
     ...failed(issue.issueNum, step, output),
@@ -149,19 +120,6 @@ export async function endStage(
   return result;
 }
 
-export interface AgentRun {
-  flags: string[];
-  tags: { issueNum: number; stepId: string; forStep?: string };
-  prompt?: string;
-  resume?: string;
-  endOn?: "turn" | "plan";
-}
-
-export interface AgentEnd {
-  outcome: "done" | "failed" | "stopped";
-  message?: string;
-}
-
 export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<void> {
   const { issueNum, worktree } = issue;
   if (worktree && existsSync(worktree)) {
@@ -172,56 +130,30 @@ export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<v
   }
 }
 
-async function ended(ctx: HandlerContext, issue: Issue, message?: string): Promise<AgentEnd> {
-  await recordRebase(ctx, issue);
-  return { outcome: "done", message };
+export interface IssueSession extends Omit<RunSessionOptions, "title" | "cwd" | "tags"> {
+  tags: { issueNum: number; stepId: string; forStep?: string };
 }
 
-const planSaved: StepEnd = (entry, { runId }) => UpsertPlan.is(entry) && entry.runId === runId;
-
-const turnEnded: StepEnd = (entry, step) =>
-  (TurnEnded.is(entry) && entry.payload.runId === step.runId) || planSaved(entry, step);
-
-export async function runAgent(
+export async function runIssueSession(
   ctx: HandlerContext,
   issue: Issue,
-  { flags, tags, prompt, resume, endOn = "turn" }: AgentRun,
-): Promise<AgentEnd> {
-  const args = prompt === undefined ? [] : [prompt];
-  const previous = resume && issue.steps.find((step) => step.sessionId === resume)?.runId;
-  if (previous) {
-    await ctx.kill(previous);
-  }
+  type: SessionTypeDef,
+  { tags, ...options }: IssueSession,
+): Promise<SessionEnd> {
   const cwd = worktreeOf(issue);
   const start = await snapshot(cwd).catch(() => undefined);
-  const run = await ctx.execute({
+  const end = await ctx.runSession(type, {
+    ...options,
     cwd,
-    tags: ({ runId }) => ({ ...tags, sessionId: resume ?? runId, prompt, snapshot: start }),
-    command: ({ runId }) =>
-      claude(
-        workshop.url,
-        runId,
-        ...flags,
-        ...(resume ? ["--resume", resume] : ["--session-id", runId]),
-        ...args,
-      ),
-    endOn: endOn === "plan" ? planSaved : turnEnded,
-    keepAlive: true,
+    title: `${issue.issueNum} ${issue.title}`,
+    tags: { ...tags, snapshot: start },
   });
-  if (run.status === "succeeded") {
-    const { entry } = run;
-    const message =
-      entry && UpsertPlan.is(entry)
-        ? entry.payload.plan
-        : entry && TurnEnded.is(entry)
-          ? entry.payload.message
-          : undefined;
-    return ended(ctx, issue, message);
+  if (end.outcome !== "done") {
+    return end;
   }
-  if (run.exitCode === undefined) {
-    return { outcome: "stopped" };
-  }
-  return run.exitCode === 0 ? ended(ctx, issue) : { outcome: "failed" };
+  await recordRebase(ctx, issue);
+  const { entry } = end;
+  return entry && UpsertPlan.is(entry) ? { ...end, message: entry.payload.plan } : end;
 }
 
 export async function closeSessions(ctx: HandlerContext, issue: Issue): Promise<void> {
@@ -253,12 +185,13 @@ export interface Turn {
   issue: Issue;
   session: IssueStep | undefined;
   forStep: string;
-  prompt: string;
+  sessionType: string;
+  values: Record<string, string>;
 }
 
 export async function takeTurn(
   ctx: HandlerContext,
-  { issue, session, forStep, prompt }: Turn,
+  { issue, session, forStep, sessionType, values }: Turn,
 ): Promise<StepResult | undefined> {
   const { issueNum } = issue;
   const outcome = await ctx.sendCommand(
@@ -268,10 +201,11 @@ export async function takeTurn(
           stepId: session.stepId,
           sessionId: session.sessionId,
           claude: session.claude,
-          prompt,
+          sessionType,
+          values,
           forStep,
         })
-      : StartSession.create({ issueNum, prompt, forStep }),
+      : StartSession.create({ issueNum, sessionType, values, forStep }),
   );
   if (outcome.status !== "done") {
     throw new Error(outcome.reason ?? "The session did not start.");

@@ -49,6 +49,7 @@ import {
 import { reason } from "../../shared/reason.js";
 import { CronScheduler } from "./cron-scheduler.js";
 import { note } from "./run-log-recorder.js";
+import type { SessionLauncher } from "../sessions/session-launcher.js";
 
 export type ProcessManagerStatus =
   | "running"
@@ -139,6 +140,7 @@ export interface ReactionRouterOptions {
     succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
   };
+  sessions?: Pick<SessionLauncher, "run">;
 }
 
 /**
@@ -153,6 +155,7 @@ export class ReactionRouter {
   readonly #getState: GetState;
   readonly #attachments: HandlerContext["attachments"];
   readonly #runs: HandlerContext["runs"];
+  readonly #sessions: ReactionRouterOptions["sessions"];
   readonly #processManagers: readonly RegisteredProcessManager[];
   readonly #scheduler: CronScheduler;
   readonly #scheduled = new Map<string, RegisteredProcessManager>();
@@ -186,6 +189,7 @@ export class ReactionRouter {
     this.#attachments = options.attachments;
     this.#runs = completion(options.runs);
     this.#executor = options.executor;
+    this.#sessions = options.sessions;
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
 
@@ -991,6 +995,7 @@ export class ReactionRouter {
         }
       }
     }) as Execute;
+    const kill = (runId: string) => this.#executor.kill(runId);
 
     return {
       attachments: this.#attachments,
@@ -1001,7 +1006,13 @@ export class ReactionRouter {
       runs: this.#runs,
       sendCommand: this.#sender(lineage, live),
       signal,
-      kill: (runId) => this.#executor.kill(runId),
+      kill,
+      runSession: async (type, options) => {
+        if (this.#sessions === undefined) {
+          throw new Error(`Handler for "${name}" starts a session, but no sessions are set up.`);
+        }
+        return await this.#sessions.run({ execute, kill }, type, options);
+      },
     };
   }
 

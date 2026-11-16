@@ -199,6 +199,31 @@ export const BotSettingsUpdated = systemEvent(
   }),
 );
 
+export const SessionTypeSettingsUpdated = systemEvent(
+  "stelis.SessionTypeSettingsUpdated",
+  z.object({
+    id: z.string().min(1),
+    config: z.record(z.string(), z.json()),
+  }),
+);
+
+/** Claude started a turn in a session's run: its first prompt or one typed into its terminal. */
+export const SessionTurnStarted = systemEvent(
+  "stelis.SessionTurnStarted",
+  z.object({ runId: z.string(), sessionId: z.string() }),
+);
+
+export const SessionTurnEnded = systemEvent(
+  "stelis.SessionTurnEnded",
+  z.object({ runId: z.string(), sessionId: z.string(), message: z.string().optional() }),
+);
+
+export const sessionEvents = {
+  SessionTypeSettingsUpdated,
+  SessionTurnStarted,
+  SessionTurnEnded,
+} as const;
+
 export const ProcessManagerSucceeded = systemEvent(
   "stelis.ProcessManagerSucceeded",
   z.object({ processManagerId: z.string(), name: z.string() }),
@@ -242,4 +267,5 @@ export const stelisEvents = {
   ...chatToolEvents,
   ...botSessionEvents,
   ...processManagerEvents,
+  ...sessionEvents,
 } as const;

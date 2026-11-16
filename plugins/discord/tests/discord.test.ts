@@ -85,6 +85,7 @@ function setup() {
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
+    runSession: vi.fn(),
     signal: controller.signal,
     processManagerId: "test",
   };

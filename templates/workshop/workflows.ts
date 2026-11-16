@@ -53,14 +53,14 @@ const SAMPLE: Issue = {
   turns: [],
 };
 
-export function promptsOf(config: WorkflowConfig): string[] {
+export function sessionTypesOf(config: WorkflowConfig): string[] {
   return Object.entries(config.stages).flatMap(([name, { command, onFail }]) => {
     const commands = [
       command(SAMPLE),
       typeof onFail === "object" ? onFail.command(SAMPLE, { stage: name, output: "" }) : undefined,
     ];
     return commands.flatMap((sent) =>
-      sent && "promptTemplate" in sent.payload ? [sent.payload.promptTemplate] : [],
+      sent && "sessionType" in sent.payload ? [sent.payload.sessionType] : [],
     );
   });
 }

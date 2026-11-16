@@ -12,6 +12,7 @@ import type {
   QueryDef,
 } from "../events/command.js";
 import type { RunOutcome } from "./run-service.js";
+import type { RunSession } from "../sessions/session-type.js";
 
 export type { GetState } from "../events/projection.js";
 
@@ -304,6 +305,11 @@ export interface HandlerContext {
   signal: AbortSignal;
   /** Ends a step's process and resolves once it exited; a step with no process left is a no-op. */
   kill(runId: string): Promise<void>;
+  /**
+   * Starts a Claude Code session of a type, or resumes one, as a kept-alive step,
+   * and resolves when its turn ends, when its process exits, or when it is stopped.
+   */
+  runSession: RunSession;
 }
 
 export interface HandlerSpec<Trigger extends CommandDef> {

@@ -4,7 +4,6 @@ import { issues, type Issue, type IssueStep } from "../../projections/issuesProj
 import type { StepResult } from "../../events/schema.ts";
 import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import { readPrompt } from "../../prompts.ts";
 import { checkIfIssueIsReady, endStage, sessionOf, takeTurn, worktreeOf } from "../../workshop.ts";
 
 const lastCommitSession = (issue: Issue) =>
@@ -18,7 +17,7 @@ async function commit(
   ctx: HandlerContext,
   issue: Issue,
   stepId: string,
-  { session: chosen, promptTemplate }: { session?: string; promptTemplate: string },
+  { session: chosen, sessionType }: { session?: string; sessionType: string },
 ): Promise<StepResult> {
   const worktree = worktreeOf(issue);
   const { mainBranch } = workshop;
@@ -37,7 +36,8 @@ async function commit(
     issue,
     session,
     forStep: stepId,
-    prompt: readPrompt(promptTemplate, { issueNum: String(issue.issueNum), mainBranch }),
+    sessionType,
+    values: { mainBranch },
   });
   if (!turn) {
     return { outcome: "failed", output: "Claude was stopped before committing." };

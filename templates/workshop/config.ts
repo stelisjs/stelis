@@ -12,7 +12,7 @@ import writeIssue from "./handlers/issues/writeIssue.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
-import endTurn from "./handlers/runs/endTurn.ts";
+import recordTurnChanges from "./handlers/runs/recordTurnChanges.ts";
 import stopRuns from "./handlers/runs/stopRuns.ts";
 import setSidebarOptions from "./handlers/setSidebarOptions.ts";
 import approveStage from "./handlers/steps/approveStage.ts";
@@ -27,8 +27,9 @@ import startSession from "./handlers/steps/startSession.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
+import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { workshop } from "./project.config.ts";
-import { SESSION_TOOLS } from "./workshop.ts";
+import { SESSION_TOOLS, sessionTypes } from "./sessions/sessionTypes.ts";
 
 export default {
   port: workshop.port,
@@ -44,7 +45,7 @@ export default {
     readRepository,
     readDiff,
     getIssue,
-    endTurn,
+    recordTurnChanges,
     stopRuns,
     setSidebarOptions,
     setupWorktree,
@@ -63,9 +64,11 @@ export default {
     startNextStage,
     titleStartedIssue,
     titleEditedIssue,
+    recordChangesAtTurnEnd,
   },
   bots: [stelisBot, titleUpdater],
   dynamicBotTemplates: [claudeTemplate],
+  sessionTypes: Object.values(sessionTypes),
   mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },
   ui: [
     {

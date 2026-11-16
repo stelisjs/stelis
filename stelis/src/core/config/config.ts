@@ -34,6 +34,7 @@ import {
   type DynamicBotTemplateDef,
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
+import { isSessionTypeDef, type SessionTypeDef } from "../sessions/session-type.js";
 import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
@@ -61,6 +62,8 @@ export interface StelisConfig {
   handlers?: (HandlerDef | QueryHandlerDef)[];
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
+  /** Kinds of Claude Code session a handler starts with `ctx.runSession`. */
+  sessionTypes?: SessionTypeDef[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
 }
@@ -139,11 +142,12 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
   mcp,
   ui,
 });
 
-export type HostOnlyKey = "db" | "port" | "uploads";
+export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -237,6 +241,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
 
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
+  validateSessionTypes(resolved.sessionTypes, configPath);
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
     const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
@@ -250,6 +255,15 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
         if (!resolved.mcp.tools.some((listed) => toolDef(listed) === toolDef(tool))) {
           throw new TypeError(
             `Bot "${bot.name}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
+          );
+        }
+      }
+    }
+    for (const type of resolved.sessionTypes) {
+      for (const tool of type.tools) {
+        if (!resolved.mcp.tools.some((listed) => toolDef(listed) === toolDef(tool))) {
+          throw new TypeError(
+            `Session type "${type.id}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
           );
         }
       }
@@ -288,6 +302,23 @@ function validateBots(
     }
     names.add(identity);
     validateBotTools(bot, configPath, commands);
+  }
+}
+
+function validateSessionTypes(types: readonly SessionTypeDef[], configPath: string): void {
+  const ids = new Set<string>();
+  for (const type of types) {
+    if (!isSessionTypeDef(type)) {
+      throw new ConfigError(
+        `Invalid session type in config at "${configPath}". Each entry in \`sessionTypes\` must come from defineSessionType().`,
+      );
+    }
+    if (ids.has(type.id)) {
+      throw new ConfigError(
+        `Session type "${type.id}" in config at "${configPath}" is defined twice. Each needs its own id.`,
+      );
+    }
+    ids.add(type.id);
   }
 }
 

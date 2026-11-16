@@ -61,6 +61,7 @@ beforeEach(async () => {
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
+    runSession: vi.fn(),
     getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {

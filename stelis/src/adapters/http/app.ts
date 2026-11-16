@@ -15,6 +15,8 @@ import type { WarningHook } from "../../core/runs/run-board.js";
 import type { RunService } from "../../core/runs/run-service.js";
 import type { SessionReopens, SessionTerminals } from "../../core/runs/terminals.js";
 import type { ReactionRouter } from "../../core/runs/reaction-router.js";
+import type { SessionLauncher } from "../../core/sessions/session-launcher.js";
+import type { SessionTypeRegistry } from "../../core/sessions/session-type-registry.js";
 import { reason } from "../../shared/reason.js";
 import { asHttpError, HttpError, MAX_BODY_SIZE, sendError } from "./errors.js";
 import { allowLoopbackOrigins } from "./loopback.js";
@@ -28,6 +30,7 @@ import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
 import { registryRoutes } from "./routes/registry.js";
 import { processManagerRoutes } from "./routes/process-managers.js";
+import { sessionRoutes } from "./routes/sessions.js";
 import { SseStreams } from "./sse.js";
 import { serveTerminals } from "./terminal-ws.js";
 
@@ -49,6 +52,8 @@ export interface StelisServerDeps {
   reopens?: SessionReopens;
   runLogs?: RunLogReads;
   chats?: ChatService;
+  sessionTypes?: SessionTypeRegistry;
+  launcher?: SessionLauncher;
   uploads?: MultipartLimits;
   heartbeatMs?: number;
   warn?: WarningHook;
@@ -78,6 +83,7 @@ const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
   processManagerRoutes,
   pluginRoutes,
   chatRoutes,
+  sessionRoutes,
   registryRoutes,
   logRoutes,
 ];

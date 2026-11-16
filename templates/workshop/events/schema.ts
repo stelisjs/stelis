@@ -1,26 +1,21 @@
+import {
+  SessionEffort,
+  SessionModel,
+  SessionOptions,
+  SessionPermissionMode,
+} from "stelisjs/events";
 import { z } from "zod";
 
-export const Model = z.enum(["fable", "opus", "sonnet", "haiku"]);
+export const Model = SessionModel;
 export type Model = z.infer<typeof Model>;
 
-export const Effort = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export const Effort = SessionEffort;
 export type Effort = z.infer<typeof Effort>;
 
-export const PermissionMode = z.enum([
-  "manual",
-  "acceptEdits",
-  "auto",
-  "plan",
-  "dontAsk",
-  "bypassPermissions",
-]);
+export const PermissionMode = SessionPermissionMode;
 export type PermissionMode = z.infer<typeof PermissionMode>;
 
-export const ClaudeOptions = z.object({
-  model: Model.optional(),
-  effort: Effort.optional(),
-  permissionMode: PermissionMode.optional(),
-});
+export const ClaudeOptions = SessionOptions;
 export type ClaudeOptions = z.infer<typeof ClaudeOptions>;
 
 export const StepKind = z.enum(["agent", "command", "commit", "approval"]);
@@ -28,7 +23,7 @@ export type StepKind = z.infer<typeof StepKind>;
 
 export const StageName = z.string().regex(/^\w+$/);
 
-export const PromptName = z.string().regex(/^\w+$/);
+export const SessionTypeName = z.string().regex(/^\w+$/);
 
 export const StageFailure = z.object({ stage: StageName, output: z.string() });
 export type StageFailure = z.infer<typeof StageFailure>;

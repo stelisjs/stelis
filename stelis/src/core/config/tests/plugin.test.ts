@@ -55,6 +55,9 @@ describe("plugins", () => {
         log: () => {},
         runs: { succeed: async () => {}, fail: async () => {} },
         kill: async () => {},
+        runSession: async () => {
+          throw new Error("Unexpected session");
+        },
         signal: new AbortController().signal,
       },
     );

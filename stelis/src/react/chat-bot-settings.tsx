@@ -52,6 +52,8 @@ export function ChatBotSettings({
   bot: { bot, title = bot },
   settings,
   labels,
+  path = `/api/bots/${encodeURIComponent(bot)}/settings`,
+  help = labels.botSettingsHelp,
   onCancel,
   onClose,
   onSaved,
@@ -59,7 +61,9 @@ export function ChatBotSettings({
   bot: Pick<ChatBot, "bot" | "title">;
   settings: ChatBotSettingsView;
   labels: ChatLabels;
-  onCancel(): void;
+  path?: string;
+  help?: string;
+  onCancel?(): void;
   onClose(): void;
   onSaved(settings: ChatBotSettingsView): void;
 }) {
@@ -95,17 +99,13 @@ export function ChatBotSettings({
     setSaving(true);
     try {
       onSaved(
-        await requestJson<ChatBotSettingsView>(
-          client.url,
-          `/api/bots/${encodeURIComponent(bot)}/settings`,
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              config: parsedConfig.config,
-              version: settings.version,
-            }),
-          },
-        ),
+        await requestJson<ChatBotSettingsView>(client.url, path, {
+          method: "PUT",
+          body: JSON.stringify({
+            config: parsedConfig.config,
+            version: settings.version,
+          }),
+        }),
       );
     } catch (failure) {
       if (!mounted.current) {
@@ -124,12 +124,14 @@ export function ChatBotSettings({
   return (
     <>
       <header className="stelis-chat-header stelis-chat-toolbar">
-        <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
+        {onCancel ? (
+          <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
+        ) : null}
         <div className="stelis-chat-title">
           <strong>
             {title} · {labels.editBot}
           </strong>
-          <small>{labels.botSettingsHelp}</small>
+          <small>{help}</small>
         </div>
         <ChatCloseButton label={labels.close} onClick={onClose} />
       </header>
@@ -170,9 +172,11 @@ export function ChatBotSettings({
               {error}
             </p>
           )}
-          <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
-            {labels.cancelCreateBot}
-          </Button>
+          {onCancel ? (
+            <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
+              {labels.cancelCreateBot}
+            </Button>
+          ) : null}
           <Button type="submit" form={`${id}-form`} disabled={saving}>
             {saving ? labels.savingBot : labels.saveBot}
           </Button>

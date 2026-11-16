@@ -8,8 +8,8 @@ import {
   IssueNum,
   IssueRef,
   Page,
-  PromptName,
   Repository,
+  SessionTypeName,
   SidebarOptions,
   StageFailure,
   StageName,
@@ -46,7 +46,7 @@ export const RunAgentSession = command(
   z.object({
     issueNum: IssueNum,
     stage: StageName.optional(),
-    promptTemplate: PromptName,
+    sessionType: SessionTypeName,
     name: StageName.optional(),
     session: z.enum(["last", "new"]).optional(),
     claude: ClaudeOptions.optional(),
@@ -80,11 +80,15 @@ export const ApproveStage = command(
 
 const Failure = z.object({ step: z.string(), output: z.string() });
 
+const PromptValues = z.record(z.string(), z.string());
+
 export const StartSession = command(
   "StartSession",
   z.object({
     issueNum: IssueNum,
     stage: StageName.optional(),
+    sessionType: SessionTypeName.default("session"),
+    values: PromptValues.optional(),
     prompt: z.string().optional(),
     claude: ClaudeOptions.optional(),
     failure: Failure.optional(),
@@ -101,6 +105,8 @@ export const ResumeSession = command(
     sessionId: z.string().min(1),
     claude: ClaudeOptions.optional(),
     prompt: z.string().trim().min(1).optional(),
+    sessionType: SessionTypeName.optional(),
+    values: PromptValues.optional(),
     failure: Failure.optional(),
     forStep: StepId.optional(),
   }),
@@ -112,7 +118,7 @@ export const CommitIssue = command(
   z.object({
     issueNum: IssueNum,
     stage: StageName.optional(),
-    promptTemplate: PromptName,
+    sessionType: SessionTypeName,
     session: CommitSession.optional(),
   }),
   { result: StepResult },
@@ -136,10 +142,7 @@ export const MergeIssue = command(
   z.object({ issueNum: IssueNum, stage: StageName.optional(), command: z.string().min(1) }),
 );
 
-export const EndTurn = command(
-  "EndTurn",
-  z.object({ session_id: z.string(), last_assistant_message: z.string().optional() }),
-);
+export const RecordTurnChanges = command("RecordTurnChanges", z.object({ runId: z.string() }));
 
 export const DeleteIssue = command("DeleteIssue", z.object({ issueNum: IssueNum }));
 

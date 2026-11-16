@@ -11,6 +11,7 @@ export {
   bots,
   dispatch,
   emit,
+  endTurn,
   expectEvent,
   expectEvents,
   expectFailed,

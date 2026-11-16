@@ -47,7 +47,7 @@ const typeMessage = (container: ParentNode, value: string) =>
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
-  fetch.mock.calls.filter(([url]) => !/\/api\/(plugins|bots)$/.test(String(url)));
+  fetch.mock.calls.filter(([url]) => !/\/api\/(plugins|bots|session-types)$/.test(String(url)));
 
 test("shows a configured avatar in the bot list and conversation header", async () => {
   const container = await render({ open: true, bot: "Guesteau", avatar: "/chef.svg" });

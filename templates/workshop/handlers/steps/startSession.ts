@@ -2,11 +2,11 @@ import { defineHandler } from "stelisjs";
 import { StartSession } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
+import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
 import {
-  agentFlags,
   checkIfIssueIsReady,
   checkIfWorktreeIsReady,
-  runAgent,
+  runIssueSession,
   sessionPrompt,
 } from "../../workshop.ts";
 
@@ -22,13 +22,18 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
-    const claude = payload.claude ?? issue.claude ?? {};
 
-    const { outcome, message } = await runAgent(ctx, issue, {
-      flags: agentFlags(claude),
-      tags: { issueNum, stepId, forStep: payload.forStep },
-      prompt: sessionPrompt(issueNum, payload),
-    });
+    const { outcome, message } = await runIssueSession(
+      ctx,
+      issue,
+      sessionTypeNamed(payload.sessionType),
+      {
+        ...(payload.claude ?? issue.claude),
+        values: { issueNum: String(issueNum), ...payload.values },
+        prompt: sessionPrompt(issueNum, payload),
+        tags: { issueNum, stepId, forStep: payload.forStep },
+      },
+    );
     if (outcome === "stopped") {
       return;
     }

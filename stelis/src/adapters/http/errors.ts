@@ -2,6 +2,10 @@ import type { Response } from "express";
 import { reason } from "../../shared/reason.js";
 import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/dynamic-bot-registry.js";
 import {
+  SessionTypeError,
+  type SessionTypeRefusal,
+} from "../../core/sessions/session-type-registry.js";
+import {
   AppendRefused,
   ChatNotReady,
   CompletionValidationError,
@@ -68,12 +72,21 @@ const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
   bot_preview_failed: 400,
 };
 
+const SESSION_TYPE_STATUS: Record<SessionTypeRefusal, number> = {
+  unknown_session_type: 404,
+  invalid_session_type_settings: 400,
+  session_type_update_conflict: 409,
+};
+
 export function asHttpError(err: unknown): HttpError {
   if (err instanceof HttpError) {
     return err;
   }
   if (err instanceof DynamicBotError) {
     return new HttpError(DYNAMIC_BOT_STATUS[err.code], err.code, err.message, err.details);
+  }
+  if (err instanceof SessionTypeError) {
+    return new HttpError(SESSION_TYPE_STATUS[err.code], err.code, err.message, err.details);
   }
   if (
     err instanceof AppendRefused ||

@@ -178,6 +178,37 @@ export type {
   DynamicBotTemplateDef,
 } from "./core/bots/dynamic-bot.js";
 export { DynamicBotRegistry, DynamicBotError } from "./core/bots/dynamic-bot-registry.js";
+export {
+  defineSessionType,
+  fillPrompt,
+  SessionModel,
+  SessionEffort,
+  SessionPermissionMode,
+  SessionOptions,
+  SessionTypeSettings,
+} from "./core/sessions/session-type.js";
+export type {
+  SessionTypeSpec,
+  SessionTypeDef,
+  RunSession,
+  RunSessionOptions,
+  SessionEnd,
+  SessionTag,
+} from "./core/sessions/session-type.js";
+export { SessionTypeRegistry, SessionTypeError } from "./core/sessions/session-type-registry.js";
+export type {
+  SessionTypeRefusal,
+  SessionTypeView,
+  SessionTypeSettingsView,
+} from "./core/sessions/session-type-registry.js";
+export {
+  SessionLauncher,
+  SESSION_MCP_SERVER,
+  sessionCommand,
+} from "./core/sessions/session-launcher.js";
+export type { SessionLauncherOptions } from "./core/sessions/session-launcher.js";
+export { foldSessions, sessionsOfType } from "./core/sessions/session-list.js";
+export type { SessionList, SessionSummary } from "./core/sessions/session-list.js";
 export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
 export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./core/bots/chat-board.js";
@@ -220,7 +251,7 @@ export type { RunLogEntry, RunLogQuery, RunLogPage } from "./core/runs/ports.js"
 export { RunLogRecorder } from "./core/runs/run-log-recorder.js";
 export type { RunLogRecorderOptions } from "./core/runs/run-log-recorder.js";
 export type { RunLogSink, RunLogReads } from "./core/runs/ports.js";
-export { sh, shellQuote, type ShellValue } from "./adapters/pty/shell-quote.js";
+export { sh, shellQuote, type ShellValue } from "./shared/shell-quote.js";
 export type { ProcessHost, ProcessHandle, ProcessSpec } from "./core/runs/ports.js";
 export { RunService } from "./core/runs/run-service.js";
 export type {

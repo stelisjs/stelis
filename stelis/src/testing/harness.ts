@@ -165,6 +165,14 @@ export async function emit<Def extends EventDef>(def: Def, payload: Payload<Def>
   await settle(running);
 }
 
+/** Ends the turn of a session's run as Claude's Stop hook does, and waits for it to settle. */
+export async function endTurn(runId: string, message?: string): Promise<void> {
+  const running = app();
+  cursor = running.log.length;
+  await running.endTurn(runId, message);
+  await settle(running);
+}
+
 /** Dispatches the command and checks that its handler rejects it, with `reason` if given. */
 export async function expectRejected<Def extends Dispatchable>(
   def: Def,

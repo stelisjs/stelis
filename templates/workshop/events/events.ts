@@ -79,14 +79,9 @@ export const MergeFailed = event(
   z.object({ issueNum: IssueNum, reason: z.string() }),
 );
 
-export const TurnEnded = event(
-  "TurnEnded",
-  z.object({
-    sessionId: z.string(),
-    message: z.string().optional(),
-    runId: z.string().optional(),
-    changes: z.string().optional(),
-  }),
+export const TurnChangesRecorded = event(
+  "TurnChangesRecorded",
+  z.object({ runId: z.string(), changes: z.string() }),
 );
 
 export const IssueDeleted = event("IssueDeleted", z.object({ issueNum: IssueNum }));

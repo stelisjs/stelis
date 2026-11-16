@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { defineHandler } from "stelisjs";
-import { EndTurn } from "../../commands/commands.ts";
-import { TurnEnded } from "../../events/events.ts";
+import { RecordTurnChanges } from "../../commands/commands.ts";
+import { TurnChangesRecorded } from "../../events/events.ts";
 import { changesBetween, snapshot } from "../../git/git.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 
@@ -17,17 +17,12 @@ async function changesSince(worktree: string | undefined, start: string | undefi
 }
 
 export default defineHandler({
-  trigger: EndTurn,
-  handler: async ({ payload, runId }, { emit, getState }) => {
-    const found = runId === undefined ? undefined : (await getState(issues)).findTurn(runId);
+  trigger: RecordTurnChanges,
+  handler: async ({ payload: { runId } }, { emit, getState }) => {
+    const found = (await getState(issues)).findTurn(runId);
     const changes = await changesSince(found?.issue.worktree, found?.turn.snapshot);
-    await emit(
-      TurnEnded.create({
-        sessionId: payload.session_id,
-        message: payload.last_assistant_message,
-        runId,
-        changes,
-      }),
-    );
+    if (changes !== undefined) {
+      await emit(TurnChangesRecorded.create({ runId, changes }));
+    }
   },
 });
