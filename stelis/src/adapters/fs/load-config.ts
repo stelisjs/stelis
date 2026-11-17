@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { ConfigError, resolveConfig, type LoadedConfig } from "../../core/config/config.js";
 import { reason } from "../../shared/reason.js";
 
@@ -17,7 +17,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   return resolveConfig(module.default, configPath);
 }
 
-const RUNNING_STELIS_ROOT = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
+const RUNNING_STELIS_ROOT = resolve(import.meta.dirname, "../../../..");
 
 export function assertSingleStelisCopy(dir: string): void {
   const project = projectStelisRoot(dir);

@@ -48,8 +48,7 @@ import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/sessio
 import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 
-export { ConfigError } from "../core/config/config.js";
-export { loadConfig } from "../adapters/fs/load-config.js";
+export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
 
 provideAsyncContext(new AsyncLocalStorage());

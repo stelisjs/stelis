@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { fillPrompt } from "stelisjs";
 
-const PROMPTS = fileURLToPath(new URL("./prompts/", import.meta.url));
+const PROMPTS = join(import.meta.dirname, "prompts");
 
 export const promptFile = (name: string) => join(PROMPTS, `${name}.md`);
 
