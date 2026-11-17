@@ -1,13 +1,13 @@
 import type { StelisConfig } from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import { stelisBot } from "./bots/stelis.ts";
-import { titleUpdater } from "./bots/titleUpdater.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
 import deleteIssue from "./handlers/issues/deleteIssue.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
+import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
@@ -27,7 +27,7 @@ import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { workshop } from "./project.config.ts";
-import { SESSION_TOOLS, sessionTypes } from "./sessions/sessionTypes.ts";
+import { SESSION_TOOLS, sessionTypes, titleSession } from "./sessions/sessionTypes.ts";
 
 export default {
   port: workshop.port,
@@ -37,6 +37,7 @@ export default {
   handlers: [
     createIssue,
     writeIssue,
+    updateIssueTitle,
     previewIssue,
     mergeIssue,
     deleteIssue,
@@ -62,9 +63,9 @@ export default {
     titleEditedIssue,
     recordChangesAtTurnEnd,
   },
-  bots: [stelisBot, titleUpdater],
+  bots: [stelisBot],
   dynamicBotTemplates: [claudeTemplate],
-  sessionTypes: Object.values(sessionTypes),
+  sessionTypes: [...Object.values(sessionTypes), titleSession],
   mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },
   ui: [
     {

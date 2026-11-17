@@ -1,18 +1,12 @@
-import { defineProcessManager, SendChatMessage } from "stelisjs";
-import { titleUpdater } from "../bots/titleUpdater.ts";
+import { defineProcessManager } from "stelisjs";
+import { UpdateIssueTitle } from "../commands/commands.ts";
 import { IssueWritten, WorktreeCreated } from "../events/events.ts";
 
 export const titleStartedIssue = defineProcessManager({
   trigger: [WorktreeCreated],
   where: ({ payload }) => Boolean(payload.prompt.trim()),
   handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(
-      SendChatMessage.create({
-        bot: titleUpdater.id,
-        content: `Update the title of issue ${payload.issueNum}.`,
-      }),
-      { await: false },
-    );
+    await sendCommand(UpdateIssueTitle.create({ issueNum: payload.issueNum }), { await: false });
   },
 });
 
@@ -22,12 +16,6 @@ export const titleEditedIssue = defineProcessManager({
   debounce: 10_000,
   concurrency: { key: ({ payload }) => payload.issueNum },
   handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(
-      SendChatMessage.create({
-        bot: titleUpdater.id,
-        content: `Update the title of issue ${payload.issueNum}.`,
-      }),
-      { await: false },
-    );
+    await sendCommand(UpdateIssueTitle.create({ issueNum: payload.issueNum }), { await: false });
   },
 });

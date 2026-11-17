@@ -24,6 +24,8 @@ export const WriteIssue = command(
   z.object({ issueNum: IssueNum, title: z.string().optional(), prompt: z.string().optional() }),
 );
 
+export const UpdateIssueTitle = command("UpdateIssueTitle", z.object({ issueNum: IssueNum }));
+
 export const SetupWorktree = command(
   "SetupWorktree",
   z.object({

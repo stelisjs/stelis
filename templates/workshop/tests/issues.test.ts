@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { foldRuns, newestRuns, sessionCommand, sh, type RunList } from "stelisjs";
 import {
   app,
-  bots,
   dispatch,
   endTurn as endSessionTurn,
   expectEvent,
@@ -34,6 +33,7 @@ import {
   RunStage,
   SetupWorktree,
   StopRuns,
+  UpdateIssueTitle,
   UpsertPlan,
   WriteIssue,
 } from "../commands/commands.ts";
@@ -68,7 +68,6 @@ import { workshop } from "../project.config.ts";
 import { readPrompt } from "../prompts.ts";
 import { sessionTypes } from "../sessions/sessionTypes.ts";
 import { logFile } from "../workshop.ts";
-import { titleUpdater } from "../bots/titleUpdater.ts";
 import { commandForStage, type StageConfig } from "../workflows.ts";
 
 const shell = promisify(execFile);
@@ -196,6 +195,13 @@ const claude = (runId: string, options: ClaudeOptions, ...args: string[]) =>
 const agent = (runId: string | undefined, ...args: string[]) => claude(runId ?? "", {}, ...args);
 
 const issue = (issueNum: number) => state(issues).issues[issueNum]!;
+
+const titlesAsked = () =>
+  app()
+    .log.filter((entry) => UpdateIssueTitle.is(entry))
+    .map(({ payload }) => payload.issueNum);
+
+const isTitleStep = (step: TestStep) => step.command.includes("mcp__stelis__WriteIssue");
 
 const sessionStart = (step: TestStep | undefined, options: ClaudeOptions, prompt: string) =>
   claude(step?.runId ?? "", options, "--session-id", step?.runId ?? "", prompt);
@@ -397,65 +403,49 @@ describe("an issue", () => {
     ]);
   });
 
-  it("is titled by the title updater when its text changes", async () => {
-    const asked: string[] = [];
-    bots({
-      [titleUpdater.id]: async ({ messages, tool }) => {
-        asked.push(...messages.map(({ content }) => content));
-        await tool(WriteIssue, { issueNum: 1, title: "Add a login page" });
-      },
+  it("is titled in a session when its text changes", async () => {
+    let titleRun: string | undefined;
+    steps(async ({ runId }) => {
+      titleRun = runId;
+      await app().send(WriteIssue.create({ issueNum: 1, title: "Add a login page" }), { runId });
+      await app().endTurn(runId);
+      return {};
     });
     await dispatch(CreateIssue, {});
     await dispatch(WriteIssue, { issueNum: 1, prompt: "Let people sign in with email." });
     await app().flushDebounced();
-    expect(asked).toEqual(["Update the title of issue 1."]);
+    expect(titlesAsked()).toEqual([1]);
     expectProjection(issues, {
       issues: { 1: { title: "Add a login page", prompt: "Let people sign in with email." } },
     });
+    expectEvent(StepExited, { runId: titleRun, exitCode: 143 });
   });
 
   it("keeps the title it is given while its text stays the same", async () => {
-    const asked: string[] = [];
-    bots({
-      [titleUpdater.id]: ({ messages }) => {
-        asked.push(...messages.map(({ content }) => content));
-      },
-    });
     await dispatch(CreateIssue, {});
     await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page" });
     await dispatch(WriteIssue, { issueNum: 1, title: "Add a sign-in page", prompt: " " });
     await app().settled();
-    expect(asked).toEqual([]);
+    expect(titlesAsked()).toEqual([]);
     expectProjection(issues, { issues: { 1: { title: "Add a sign-in page" } } });
   });
 
-  it("asks the title updater once for a burst of edits", async () => {
-    const asked: string[] = [];
-    bots({
-      [titleUpdater.id]: ({ messages }) => {
-        asked.push(...messages.map(({ content }) => content));
-      },
-    });
+  it("asks for a title once for a burst of edits", async () => {
+    steps(() => ({}));
     await dispatch(CreateIssue, {});
     for (const prompt of ["Let people", "Let people sign in", "Let people sign in with email."]) {
       await dispatch(WriteIssue, { issueNum: 1, prompt });
     }
-    expect(asked).toEqual([]);
+    expect(titlesAsked()).toEqual([]);
     await app().flushDebounced();
-    expect(asked).toEqual(["Update the title of issue 1."]);
+    expect(titlesAsked()).toEqual([1]);
   });
 
-  it("is titled by the title updater as soon as it starts", async () => {
-    const asked: string[] = [];
-    bots({
-      [titleUpdater.id]: ({ messages }) => {
-        asked.push(...messages.map(({ content }) => content));
-      },
-    });
+  it("is titled in a session as soon as it starts", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "", prompt: "Sign in with email." });
-    await vi.waitFor(() => expect(asked).toEqual(["Update the title of issue 1."]));
+    await vi.waitFor(() => expect(titlesAsked()).toEqual([1]));
   });
 
   it("starts under the title it has when the start names none", async () => {
@@ -483,7 +473,9 @@ describe("an issue", () => {
   it("implements its prompt with claude in its own worktree, as session 1", async () => {
     const ran: TestStep[] = [];
     steps((step) => {
-      ran.push(step);
+      if (!isTitleStep(step)) {
+        ran.push(step);
+      }
       return { exitCode: 0 };
     });
     await dispatch(CreateIssue, {});
