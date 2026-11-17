@@ -10,17 +10,13 @@ export default defineHandler({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult> => {
+  handler: async ({ payload }, ctx): Promise<StepResult> => {
     const { issueNum, stage, command } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
 
-    const ran = await ExecuteCliCommand.send({
-      cwd: worktreeOf(issue),
-      tags: { issueNum, stepId },
-      command,
-    });
+    const ran = await ExecuteCliCommand.send({ cwd: worktreeOf(issue), command });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

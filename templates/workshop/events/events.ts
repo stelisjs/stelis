@@ -79,6 +79,11 @@ export const MergeFailed = event(
   z.object({ issueNum: IssueNum, reason: z.string() }),
 );
 
+export const WorktreeSnapshotTaken = event(
+  "WorktreeSnapshotTaken",
+  z.object({ issueNum: IssueNum, snapshot: z.string() }),
+);
+
 export const TurnChangesRecorded = event(
   "TurnChangesRecorded",
   z.object({ runId: z.string(), changes: z.string() }),

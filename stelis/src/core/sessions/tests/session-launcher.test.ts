@@ -59,9 +59,7 @@ const pending = () => new Promise<never>(() => {});
 const nth = (n: number) => vi.waitFor(() => ran[n - 1] ?? expect.fail(`no step ${n} yet`));
 
 const run = (options: Partial<RunAgentSessionOptions> = {}) =>
-  app.send(
-    RunAgentSession.create({ sessionType: "fix", cwd: "/work", tags: { ticket: 7 }, ...options }),
-  );
+  app.send(RunAgentSession.create({ sessionType: "fix", cwd: "/work", ...options }));
 
 const sessionTags = async () =>
   (await app.events()).filter((entry) => RunStarted.is(entry)).map((entry) => entry.payload.tags);
@@ -85,7 +83,6 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
   expect(step.cwd).toBe("/work");
   expect(await sessionTags()).toMatchObject([
     {
-      ticket: 7,
       handler: RunAgentSession.name,
       session: { id: step.runId, type: "fix", prompt: "Fix issue 1.", model: "sonnet" },
     },

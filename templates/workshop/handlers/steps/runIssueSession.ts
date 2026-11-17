@@ -1,5 +1,6 @@
 import { defineHandler, stelisCommands } from "stelisjs";
 import { RunIssueSession, UpsertPlan } from "../../commands/commands.ts";
+import { WorktreeSnapshotTaken } from "../../events/events.ts";
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
 import { feedsPlanApproval, sessionToResume } from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
@@ -15,7 +16,6 @@ import {
 } from "../../workshop.ts";
 
 interface Resumed {
-  stepId: string;
   sessionId: string;
   claude?: ClaudeOptions;
   sessionType?: string;
@@ -39,8 +39,8 @@ export default defineHandler({
     limit: 1,
     key: ({ id, payload }) => (payload.stage === undefined ? id : payload.issueNum),
   },
-  handler: async ({ id, payload }, ctx): Promise<StepResult | void> => {
-    const { issueNum, stage, failure, forStep } = payload;
+  handler: async ({ payload }, ctx): Promise<StepResult | void> => {
+    const { issueNum, stage, failure } = payload;
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
@@ -50,6 +50,9 @@ export default defineHandler({
     const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");
     const cwd = worktreeOf(issue);
     const start = await snapshot(cwd).catch(() => undefined);
+    if (start !== undefined) {
+      await ctx.emit(WorktreeSnapshotTaken.create({ issueNum, snapshot: start }));
+    }
     const ran = await stelisCommands.RunAgentSession.send({
       ...(resumed ? resumed.claude : issue.claude),
       ...payload.claude,
@@ -60,12 +63,6 @@ export default defineHandler({
       resume: resumed?.sessionId,
       sessionType: type.id,
       cwd,
-      tags: {
-        issueNum,
-        stepId: resumed?.stepId ?? id,
-        ...(forStep ? { forStep } : {}),
-        snapshot: start,
-      },
       endOn: feedsPlanApproval(issue, stage) ? UpsertPlan.name : undefined,
     });
     if (ran.status !== "done") {

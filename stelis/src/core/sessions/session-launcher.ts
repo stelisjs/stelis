@@ -92,7 +92,7 @@ export class SessionLauncher {
           ...(prompt ? { prompt } : {}),
           ...chosen,
         };
-        return { ...options.tags, session };
+        return { session };
       },
       command: ({ runId }) => {
         started = runId;

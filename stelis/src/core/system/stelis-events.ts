@@ -185,7 +185,6 @@ export const ExecuteCliCommand = systemCommand(
   z.object({
     command: z.string().min(1),
     cwd: z.string().optional(),
-    tags: inputObject.optional().describe("Recorded on the run's stelis.RunStarted."),
   }),
   { result: StepExit },
 );
@@ -201,7 +200,6 @@ export const RunAgentSession = systemCommand(
       .describe("Values for the {{name}} placeholders in the type's prompt."),
     prompt: z.string().optional().describe("Sent in place of the type's prompt."),
     resume: z.string().optional().describe("The Claude session id to resume."),
-    tags: inputObject.optional().describe("Recorded on the run beside the session."),
     endOn: z
       .string()
       .optional()

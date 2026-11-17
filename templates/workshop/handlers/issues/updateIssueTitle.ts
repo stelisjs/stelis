@@ -11,7 +11,6 @@ export default defineHandler({
       sessionType: titleSession.id,
       cwd: workshop.root,
       values: { issueNum: String(issueNum) },
-      tags: { issueNum },
     });
     if (ran.status !== "done") {
       throw new Error(ran.reason);

@@ -5,7 +5,7 @@ import { defineStepHandler } from "./reaction.js";
 export const executeCliCommandHandler = defineStepHandler({
   trigger: ExecuteCliCommand,
   concurrency: { limit: Infinity },
-  handler: async ({ payload: { command, cwd, tags } }, { execute }) => ({
-    ...(await execute({ command, cwd, tags })),
+  handler: async ({ payload: { command, cwd } }, { execute }) => ({
+    ...(await execute({ command, cwd })),
   }),
 });

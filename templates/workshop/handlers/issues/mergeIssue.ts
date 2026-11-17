@@ -46,11 +46,7 @@ export default defineHandler({
       }
     };
     await emit(MergeStarted.create({ issueNum, into: mainBranch }));
-    const ran = await ExecuteCliCommand.send({
-      cwd: target,
-      tags: { issueNum, purpose: "merge" },
-      command: payload.command,
-    });
+    const ran = await ExecuteCliCommand.send({ cwd: target, command: payload.command });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

@@ -8,7 +8,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  SessionTag,
+  sessionTagOf,
   stelisCommands,
   type Envelope,
 } from "stelisjs/events";
@@ -16,15 +16,12 @@ import { z } from "zod";
 import {
   ApproveStage,
   CommitIssue,
-  MergeIssue,
   RunProjectCommand,
   RunIssueSession,
 } from "../commands/commands.ts";
 import {
   isAgentStage,
-  IssueNum,
   type IssueUpdate,
-  StepId,
   StepResult,
   type ClaudeOptions,
   type StepKind,
@@ -42,6 +39,7 @@ import {
   PlanUpserted,
   PreviewStarted,
   TurnChangesRecorded,
+  WorktreeSnapshotTaken,
 } from "../events/events.ts";
 import {
   findIssue,
@@ -75,21 +73,11 @@ export const IssueEvent = eventUnion(
   RunSucceeded,
   RunFailed,
   TurnChangesRecorded,
+  WorktreeSnapshotTaken,
   ExecuteCliCommand,
   stelisCommands.RunAgentSession,
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
-
-const RunTags = z.union([
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    session: SessionTag.optional(),
-    forStep: StepId.optional(),
-    snapshot: z.string().optional(),
-  }),
-  z.object({ purpose: z.enum(["merge", "preview"]), issueNum: IssueNum }),
-]);
 
 export type IssueStatus = "new" | "open" | "merged";
 
@@ -177,13 +165,23 @@ interface StepCommand {
   serving?: boolean;
 }
 
+interface RunOwner {
+  issueNum: number;
+  stepId?: string;
+  forStep?: string;
+  snapshot?: string;
+  purpose?: "merge" | "preview";
+}
+
 export interface Issues {
   issues: Record<number, Issue>;
   last: number;
   commands: Record<string, StepCommand>;
+
+  owners: Record<string, RunOwner>;
 }
 
-export const initial = (): Issues => ({ issues: {}, last: 0, commands: {} });
+export const initial = (): Issues => ({ issues: {}, last: 0, commands: {}, owners: {} });
 
 function update(state: Issues, issueNum: number, change: (issue: Issue) => Issue): Issues {
   const issue = state.issues[issueNum];
@@ -341,51 +339,80 @@ function ended(
   }));
 }
 
-function started(state: Issues, runId: string, raw: Record<string, unknown>): Issues {
-  const parsed = RunTags.safeParse(raw);
-  if (!parsed.success) {
+function owns(state: Issues, commandId: string | undefined, owner: RunOwner): Issues {
+  if (commandId === undefined) {
     return state;
   }
-  const tags = parsed.data;
-  if ("stepId" in tags) {
-    const { issueNum, stepId, forStep, session, snapshot } = tags;
-    const prompt = session?.prompt;
-    const running = updateStep(state, tags, (step) => ({
-      ...step,
-      status: "running",
-      runId,
-      exit: undefined,
-      output: undefined,
-      ...(session && {
-        sessionId: session.id,
-        sessionType: step.sessionType ?? session.type,
-        claude: {
-          model: session.model,
-          effort: session.effort,
-          permissionMode: session.permissionMode,
-        },
-      }),
-    }));
-    return update(running, issueNum, (issue) =>
-      sessionsOf(issue).some((session) => session.stepId === stepId)
-        ? {
-            ...issue,
-            turns: [...issue.turns, { runId, session: stepId, forStep, prompt, snapshot }],
-          }
-        : issue,
-    );
+  const owners = { ...state.owners, [commandId]: { ...state.owners[commandId], ...owner } };
+  return { ...state, owners };
+}
+
+function forgotten(state: Issues, commandId: string): Issues {
+  const { [commandId]: _, ...owners } = state.owners;
+  return { ...state, owners };
+}
+
+function launched(state: Issues, envelope: Envelope): Issues {
+  const cause = envelope.causationId;
+  if (cause === undefined) {
+    return state;
   }
-  switch (tags.purpose) {
+  const command = state.commands[cause];
+  const pending = state.owners[cause];
+  const owner: RunOwner | undefined = command
+    ? { issueNum: command.issueNum, stepId: command.stepId, ...pending }
+    : pending;
+  return owner ? owns(forgotten(state, cause), envelope.id, owner) : state;
+}
+
+function started(state: Issues, runId: string, tags: Record<string, unknown>): Issues {
+  const commandId = String(tags["commandId"]);
+  const owner = state.owners[commandId];
+  if (owner === undefined) {
+    return state;
+  }
+  const next = forgotten(state, commandId);
+  const { issueNum, stepId, forStep, snapshot, purpose } = owner;
+  switch (purpose) {
     case "merge":
-      return update(state, tags.issueNum, (issue) =>
+      return update(next, issueNum, (issue) =>
         issue.merge ? { ...issue, merge: { ...issue.merge, runId } } : issue,
       );
     case "preview":
-      return update(state, tags.issueNum, (issue) => ({
+      return update(next, issueNum, (issue) => ({
         ...issue,
         preview: { runId, running: true },
       }));
   }
+  if (stepId === undefined) {
+    return next;
+  }
+  const session = sessionTagOf(tags);
+  const running = updateStep(next, { issueNum, stepId }, (step) => ({
+    ...step,
+    status: "running",
+    runId,
+    exit: undefined,
+    output: undefined,
+    ...(session && {
+      sessionId: session.id,
+      sessionType: step.sessionType ?? session.type,
+      claude: {
+        model: session.model,
+        effort: session.effort,
+        permissionMode: session.permissionMode,
+      },
+    }),
+  }));
+  const prompt = session?.prompt;
+  return update(running, issueNum, (issue) =>
+    sessionsOf(issue).some((session) => session.stepId === stepId)
+      ? {
+          ...issue,
+          turns: [...issue.turns, { runId, session: stepId, forStep, prompt, snapshot }],
+        }
+      : issue,
+  );
 }
 
 const FAILURES = new Set<string>([CommandFailed.name, CommandRejected.name]);
@@ -442,12 +469,13 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       if (!issue) {
         return state;
       }
+      const owned = forStep === undefined ? state : owns(state, envelope.id, { issueNum, forStep });
       const serving = forStep !== undefined;
       const resumed =
         typeof session === "object" ? session.stepId : sessionToResume(issue, session)?.stepId;
       if (resumed) {
         return serves(
-          acts(state, envelope.id, { issueNum, stepId: resumed, stage, resuming: true, serving }),
+          acts(owned, envelope.id, { issueNum, stepId: resumed, stage, resuming: true, serving }),
           issueNum,
           forStep,
           resumed,
@@ -458,7 +486,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const step = stage ?? forStage ?? UNSTAGED_SESSION;
       const { prompt } = event.payload;
       const started = starts(
-        state,
+        owned,
         envelope,
         issueNum,
         { step, name, kind: "agent", prompt, claude },
@@ -474,12 +502,18 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { issueNum, stage = "commit" } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "commit" }, { stage });
     }
-    case "stelis.CommandHandled":
-      return ended(state, event.payload.commandId, { result: event.payload.result });
-    case "stelis.CommandFailed":
-      return ended(state, event.payload.commandId, { reason: event.payload.reason });
-    case "stelis.CommandRejected":
-      return ended(state, event.payload.commandId, { rejected: true });
+    case "stelis.CommandHandled": {
+      const { commandId, result } = event.payload;
+      return ended(forgotten(state, commandId), commandId, { result });
+    }
+    case "stelis.CommandFailed": {
+      const { commandId, reason } = event.payload;
+      return ended(forgotten(state, commandId), commandId, { reason });
+    }
+    case "stelis.CommandRejected": {
+      const { commandId } = event.payload;
+      return ended(forgotten(state, commandId), commandId, { rejected: true });
+    }
     case "PlanUpserted": {
       const { issueNum, plan } = event.payload;
       return update(state, issueNum, (issue) =>
@@ -496,11 +530,17 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "PreviewStarted": {
       const { issueNum } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
+      const owned = owns(state, envelope.causationId, { issueNum, purpose: "preview" });
+      return update(owned, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
     }
     case "MergeStarted": {
       const { issueNum, into } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, merge: { into, running: true } }));
+      const owned = owns(state, envelope.causationId, { issueNum, purpose: "merge" });
+      return update(owned, issueNum, (issue) => ({ ...issue, merge: { into, running: true } }));
+    }
+    case "WorktreeSnapshotTaken": {
+      const { issueNum, snapshot } = event.payload;
+      return owns(state, envelope.causationId, { issueNum, snapshot });
     }
     case "IssueMerged": {
       const { issueNum, head, sha } = event.payload;
@@ -533,7 +573,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "stelis.ExecuteCliCommand":
     case "stelis.RunAgentSession":
-      return state;
+      return launched(state, envelope);
     case "stelis.RunStarted":
       return started(state, event.payload.runId, event.payload.tags);
     case "stelis.RunSucceeded":
