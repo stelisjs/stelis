@@ -122,6 +122,8 @@ export interface TestApp {
   events(): Promise<Envelope[]>;
   /** Every event and command appended so far, kept in step with the log as it grows. */
   readonly log: readonly Envelope[];
+  /** Calls `listener` with each event and command appended from now on. */
+  subscribe(listener: (entry: Envelope) => void): () => void;
   /**
    * Makes every read of `projection`, by a handler or by the test, start from a
    * copy of `state` instead of its `initial()`, reducing only events appended
@@ -396,6 +398,7 @@ export async function testApp(
     },
     events: read,
     log: entries,
+    subscribe: (listener) => log.subscribe(listener),
     seed(projection, state) {
       seeds.set(projection as Projection<unknown>, { state, from: entries.at(-1)?.position ?? 0 });
     },

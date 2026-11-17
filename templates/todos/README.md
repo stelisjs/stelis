@@ -65,8 +65,34 @@ pnpm test
 pnpm typecheck
 ```
 
-`tests/e2e/` runs the same kind of test against the page itself: `setupPage` serves the app from an in-memory log, no Postgres needed, serves `ui/todos` against it and opens the page in Chromium, `dispatch` goes through the page's store, so `StartEditing` and the other UI commands work too, and `expectPage` checks the state the components render. It needs a browser once: `npx playwright-core install chromium`, or an installed Google Chrome.
+Every test is a scenario: one file per test in `tests/scenarios/`, each default-exporting a plain object that `tests/scenarios.setup.ts` turns into a test. `pnpm test` runs each one in the test process, through the store from `ui/todos/store.ts` with no browser (`tests/store.setup.ts`). `pnpm test:e2e` runs the same files in Chromium (`tests/e2e/setup.ts`): `setupPage` serves the app from an in-memory log, no Postgres needed, serves `ui/todos` against it and opens the page, so the components render and their effects run. It needs a browser once: `npx playwright-core install chromium`, or an installed Google Chrome.
+
+```ts
+export default {
+  description: "completes and archives a todo",
+  given: [TodoAdded.create({ todoId, text: "Buy milk" })],
+  when: [CompleteTodo.create({ todoId }), ArchiveTodo.create({ todoId })],
+  expectProjection: [todoList, [{ todoId, completed: true, archived: true }]],
+} satisfies Scenario;
+```
+
+| Key                | Meaning                                                              |
+| ------------------ | -------------------------------------------------------------------- |
+| `description`      | The name of the test                                                 |
+| `given`            | Events in the log before the scenario starts                         |
+| `when`             | Commands the page dispatches, in order, server and UI commands alike |
+| `rejected`         | The reason the last `when` command must be rejected with             |
+| `expectProjection` | `[projection, expected]`: a server projection, folded over the log   |
+| `expectUiState`    | The state of the page's store; `satisfies Scenario<State>` types it  |
+
+Both expectations match only what they name. A command that needs an id an earlier command returned starts from `given` instead: the events the earlier command appends, with an id of your own. A check between two commands is two scenarios, the second with a longer `given`.
 
 ```sh
-pnpm test:e2e
+pnpm test                                       # every scenario, in the test process
+pnpm test:e2e                                   # every scenario, in Chromium
+pnpm record                                     # every scenario in Chromium, with screenshots
+pnpm record tests/scenarios/adds-a-todo.ts      # only this one
+pnpm record $(git diff --name-only --relative --diff-filter=d main -- tests/scenarios)
 ```
+
+A recording is one screenshot after each `when` command, in `.stelis/recordings/<scenario file name>/`: `01-CompleteTodo.png`, `02-ArchiveTodo.png`. Screenshot `i + 1` shows what `when[i]` produced.

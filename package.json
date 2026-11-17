@@ -80,6 +80,8 @@
     "test": "vp test run --project unit",
     "pretest:integration": "pnpm build",
     "test:integration": "vp test run --project integration",
+    "pretest:e2e": "pnpm build",
+    "test:e2e": "pnpm --filter todos --filter tiles --filter cookbook --filter workshop test:e2e",
     "prepare": "vp config"
   },
   "dependencies": {

@@ -2,7 +2,25 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    setupFiles: ["tests/setup.ts"],
-    testTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "scenarios",
+          include: ["tests/scenarios/*.ts"],
+          environment: "happy-dom",
+          setupFiles: ["tests/store.setup.ts", "tests/scenarios.setup.ts"],
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: "page-scenarios",
+          include: ["tests/scenarios/*.ts"],
+          setupFiles: ["tests/e2e/setup.ts", "tests/scenarios.setup.ts"],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+    ],
   },
 });

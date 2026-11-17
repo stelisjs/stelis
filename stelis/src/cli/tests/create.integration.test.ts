@@ -118,7 +118,7 @@ test(
 
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
-    expect(tested.output).toContain("cookbook.test.ts");
+    expect(tested.output).toContain("turns-to-a-recipe.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));

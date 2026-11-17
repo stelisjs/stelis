@@ -5,7 +5,7 @@ import * as handlers from "./handlers.ts";
 import { routeOf } from "./route.ts";
 import { initial, reduce, StoreEvent } from "./state.ts";
 
-export const { StoreProvider, useStore, useCommands } = createStore({
+export const store = createStore({
   commands,
   handlers: Object.values(handlers),
   events: StoreEvent,
@@ -13,3 +13,5 @@ export const { StoreProvider, useStore, useCommands } = createStore({
   reduce,
   failed: CommandFailed,
 });
+
+export const { StoreProvider, useStore, useCommands } = store;

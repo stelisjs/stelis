@@ -148,7 +148,7 @@ describe("stelis create", () => {
       "ui/cookbook/App.tsx",
       "ui/cookbook/index.html",
       "ui/cookbook/i18n.ts",
-      "tests/cookbook.test.ts",
+      "tests/scenarios/turns-to-a-recipe.ts",
       ".mcp.json",
       ".gitignore",
     ]) {

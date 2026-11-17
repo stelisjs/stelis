@@ -4,10 +4,12 @@ import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { projection } from "../../core/events/projection.js";
 import { defineHandler, defineStepHandler } from "../../core/runs/reaction.js";
-import { ExecuteCliCommand } from "../../core/system/stelis-events.js";
+import { CommandHandled, ExecuteCliCommand } from "../../core/system/stelis-events.js";
 import {
+  app,
   appended,
   dispatch,
+  drive,
   emit,
   expectEvent,
   expectEvents,
@@ -16,9 +18,11 @@ import {
   expectRejected,
   expectTypes,
   given,
+  play,
   state,
   steps,
   setupApp,
+  type Scenario,
 } from "../harness.js";
 import { MatchError, matches } from "../match.js";
 
@@ -181,4 +185,93 @@ test("an expectation that misses shows only what it named", () => {
   } catch (err) {
     expect(err).toMatchObject({ actual: [], expected: [{ text: "Nothing" }], showDiff: true });
   }
+});
+
+function fakePage(): [type: string, index: number][] {
+  const played: [string, number][] = [];
+  drive({
+    async dispatch(type, payload) {
+      const { command, handled } = await app().append({ kind: "command", type, payload });
+      return { commandId: command.id, handled };
+    },
+    async settled() {},
+    async played(command, index) {
+      played.push([command.type, index]);
+    },
+    async uiState() {
+      return { filter: "archived", editing: undefined };
+    },
+  });
+  return played;
+}
+
+const archiving: Scenario<{ filter: string; editing?: string }> = {
+  description: "archives a todo",
+  given: [TodoAdded.create({ todoId: "a", text: "Buy milk" })],
+  when: [AddTodo.create({ text: "Buy bread" }), ArchiveTodo.create({ todoId: "a" })],
+  expectProjection: [todoList, [{ todoId: "a", archived: true }, { text: "Buy bread" }]],
+  expectUiState: { filter: "archived" },
+};
+
+test("a scenario appends its given events, plays its commands in order and checks both states", async () => {
+  const played = fakePage();
+  await play(archiving);
+  expect(
+    app()
+      .log.filter((entry) => !CommandHandled.is(entry))
+      .map((entry) => entry.type),
+  ).toEqual(["TodoAdded", "AddTodo", "TodoAdded", "ArchiveTodo", "TodoArchived"]);
+  expect(played).toEqual([
+    ["AddTodo", 0],
+    ["ArchiveTodo", 1],
+  ]);
+});
+
+test("a scenario fails when the projection differs", async () => {
+  fakePage();
+  await expect(
+    play({ ...archiving, expectProjection: [todoList, [{ todoId: "a", archived: false }]] }),
+  ).rejects.toThrow(MatchError);
+});
+
+test("a scenario fails when the UI state differs", async () => {
+  fakePage();
+  await expect(play({ ...archiving, expectUiState: { filter: "active" } })).rejects.toThrow(
+    MatchError,
+  );
+});
+
+test("a scenario expects its last command rejected only when it names the reason", async () => {
+  fakePage();
+  const twice = (todoId: string): Scenario => ({
+    description: "archives a todo twice",
+    given: [TodoAdded.create({ todoId, text: "Buy milk" })],
+    when: [ArchiveTodo.create({ todoId }), ArchiveTodo.create({ todoId })],
+  });
+  await play({ ...twice("a"), rejected: "The todo is already archived." });
+  await expect(play({ ...twice("b"), rejected: /no such todo/ })).rejects.toThrow(
+    'ArchiveTodo was rejected with "The todo is already archived.", not /no such todo/',
+  );
+});
+
+test("a scenario fails when a command it does not expect rejected is rejected", async () => {
+  fakePage();
+  await expect(
+    play({ description: "archives nothing", when: [ArchiveTodo.create({ todoId: "nope" })] }),
+  ).rejects.toThrow("ArchiveTodo was rejected: There is no such todo.");
+});
+
+test("a scenario fails when its rejected command is done", async () => {
+  fakePage();
+  await expect(
+    play({
+      description: "adds a todo",
+      when: [AddTodo.create({ text: "Buy milk" })],
+      rejected: "No.",
+    }),
+  ).rejects.toThrow("Expected AddTodo to be rejected, but it was done");
+});
+
+test("a scenario needs a UI store", async () => {
+  await expect(play(archiving)).rejects.toThrow("play() needs a UI store");
 });

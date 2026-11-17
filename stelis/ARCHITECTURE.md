@@ -322,16 +322,16 @@ This is the only directory that names concrete adapters next to each other, so s
 
 ### `testing/`
 
-| File                         | What it holds                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `index.ts`                   | `testLog`, `testGetState`, plus everything below                                                                                                 |
-| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                      |
-| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                        |
-| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                          |
-| `test-app.ts`                | `testApp`: a project's handlers, process managers and bots on the fakes above, driven by commands; `seed` starts a projection from a given state |
-| `harness.ts`                 | `setupApp` boots a `testApp` per test; `given`, `dispatch`, `expectProjection`, `expectEvent`, `expectTypes` and friends drive the current one   |
-| `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                     |
-| `page.ts`                    | `setupPage` serves a `testApp` and its UI and opens it in Chromium; `dispatch` then goes through the page, and `expectPage` reads its store      |
+| File                         | What it holds                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                   | `testLog`, `testGetState`, plus everything below                                                                                                                                                           |
+| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                                                                                |
+| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                                                                                  |
+| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                                                                                    |
+| `test-app.ts`                | `testApp`: a project's handlers, process managers and bots on the fakes above, driven by commands; `seed` starts a projection from a given state                                                           |
+| `harness.ts`                 | `setupApp` boots a `testApp` per test, with a UI store when given one; `given`, `dispatch`, `expectProjection`, `expectUiState`, `expectTypes` and friends drive the current one; `play` runs a `Scenario` |
+| `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                                                                               |
+| `page.ts`                    | `setupPage` serves a `testApp` and its UI and opens it in Chromium; `dispatch` and `play` then go through the page's store, and `play` can screenshot each command                                         |
 
 A project's tests name a setup file in vitest's `setupFiles`:
 
@@ -355,7 +355,32 @@ await expectRejected(
 
 `dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. Given a query, it returns the answer and appends nothing. `steps` and `bots` script handler steps and bot sessions, and `endTurn(runId, message)` ends a session's turn as Claude's Stop hook would; `app()` is the `testApp` underneath.
 
-`setupPage(config, { beforeAll, afterAll, beforeEach, afterEach })` runs the same tests end to end: `testApp.serve()` puts the in-memory app on a loopback port, so no database is involved, `UiHost` serves the UI against it, and Playwright opens the page. Every `createStore` registers itself on `pageBridge()`, so `dispatch` finds the store that owns the command, UI commands included, and dispatches it as a click would; `expectPage` matches against the store's state, and `expectProjection` still reads the log in the test process. `given` has no place here, since the page folds the log: `emit` the events instead.
+`setupPage(config, { beforeAll, afterAll, beforeEach, afterEach })` runs the same tests end to end: `testApp.serve()` puts the in-memory app on a loopback port, so no database is involved, `UiHost` serves the UI against it, and Playwright opens the page. Every `createStore` registers itself on `pageBridge()`, so `dispatch` finds the store that owns the command, UI commands included, and dispatches it as a click would; `expectUiState` matches against the store's state, and `expectProjection` still reads the log in the test process. `given` has no place here, since the page folds the log: `emit` the events instead.
+
+`setupApp(config, hooks, { store })` runs a UI store in the test process instead: `createStore` returns `open(client)`, which runs the store's UI handlers and reducer with no React, and the harness hands it a client that appends to the test app's log and delivers each entry as it is appended. `dispatch` then takes UI commands too, and `expectUiState` reads the store, in milliseconds and with no browser. What only a page has, components, their effects and local state, the DOM, is left to `setupPage`.
+
+A `Scenario` is a test written as data, one per file as its default export, and `play(scenario)` runs it through whichever store is open, so the same file runs in the test process and in Chromium:
+
+```ts
+export default {
+  description: "rejects editing an archived todo",
+  given: [TodoAdded.create({ todoId, text: "Buy bread" }), TodoArchived.create({ todoId })],
+  when: [EditTodo.create({ todoId, text: "Buy oat milk" })],
+  rejected: "An archived todo cannot be edited.",
+  expectUiState: { error: "An archived todo cannot be edited." },
+} satisfies Scenario<State>;
+```
+
+| Key                | Meaning                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `description`      | The name of the test                                                                                 |
+| `given`            | Events appended before the first command                                                             |
+| `when`             | Commands the store dispatches in order, server and UI commands alike; each must be done or in flight |
+| `rejected`         | The reason the last `when` command is rejected with                                                  |
+| `expectProjection` | `[projection, expected]`, matched against the projection folded over the log                         |
+| `expectUiState`    | Matched against the store's state, typed by `Scenario<State>`                                        |
+
+Under `setupPage` with `STELIS_RECORD` set, `play` screenshots the page after each `when` command into `.stelis/recordings/<scenario file name>/`, as `01-CompleteTodo.png`, `02-ArchiveTodo.png` and on, so screenshot `i + 1` shows what `when[i]` produced. Each test empties its directory first. A check between two commands, of the DOM or of the appended events, or a test that clicks or fakes a bot, needs a flat `dispatch` test.
 
 ## Tests
 

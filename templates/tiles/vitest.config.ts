@@ -1,10 +1,18 @@
 import { defineConfig } from "vitest/config";
 
-const page = (name: string) => ({
+const scenarios = (ui: string) => ({
   test: {
-    name,
-    include: [`tests/e2e/${name}.test.ts`],
-    setupFiles: [`tests/e2e/${name}.setup.ts`],
+    name: `${ui}-scenarios`,
+    include: [`tests/scenarios/${ui}/*.ts`],
+    setupFiles: [`tests/${ui}.store.setup.ts`, "tests/scenarios.setup.ts"],
+  },
+});
+
+const pageScenarios = (ui: string) => ({
+  test: {
+    name: `${ui}-page-scenarios`,
+    include: [`tests/scenarios/${ui}/*.ts`],
+    setupFiles: [`tests/e2e/${ui}.setup.ts`, "tests/scenarios.setup.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },
@@ -13,16 +21,10 @@ const page = (name: string) => ({
 export default defineConfig({
   test: {
     projects: [
-      {
-        test: {
-          name: "unit",
-          include: ["tests/**/*.test.ts"],
-          exclude: ["tests/e2e/**"],
-          setupFiles: ["tests/setup.ts"],
-        },
-      },
-      page("studio"),
-      page("showroom"),
+      scenarios("studio"),
+      scenarios("showroom"),
+      pageScenarios("studio"),
+      pageScenarios("showroom"),
     ],
   },
 });

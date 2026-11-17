@@ -8,8 +8,9 @@
   },
   "scripts": {
     "start": "stelis start",
-    "test": "vitest run --project unit",
-    "test:e2e": "vitest run --project studio --project showroom",
+    "test": "vitest run --project studio-scenarios --project showroom-scenarios",
+    "test:e2e": "vitest run --project studio-page-scenarios --project showroom-page-scenarios",
+    "record": "STELIS_RECORD=1 vitest run --project studio-page-scenarios --project showroom-page-scenarios",
     "typecheck": "tsc"
   },
   "dependencies": {

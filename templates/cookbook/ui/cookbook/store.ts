@@ -4,13 +4,15 @@ import * as commands from "../../commands/commands.ts";
 import * as handlers from "./handlers.ts";
 import { initial, reduce, StoreEvent } from "./state.ts";
 
-export const { StoreProvider, useStore, useCommands } = createStore({
+export const store = createStore({
   commands,
   handlers: Object.values(handlers),
   events: StoreEvent,
   initial,
   reduce,
 });
+
+export const { StoreProvider, useStore, useCommands } = store;
 
 export function useCatchingUp(): boolean {
   const client = useStelisClient();

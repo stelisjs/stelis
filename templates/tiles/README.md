@@ -56,7 +56,9 @@ pnpm test
 pnpm typecheck
 ```
 
-`pnpm test` checks the handlers against an in-memory log and the estimates as plain functions. `pnpm test:e2e` opens each page in Chromium against an in-memory log and drives it through its store. It needs a browser once: `npx playwright-core install chromium`, or an installed Google Chrome.
+Every test that is commands and the state they leave is a scenario, one per file under `tests/scenarios/studio/` or `tests/scenarios/showroom/`, by the page that sends the commands: a plain object with the `given` events, the `when` commands, the reason the last one is `rejected` with, and the `expectProjection` or `expectUiState` they lead to. `tests/history.ts` builds the events an order, a shape run or a glaze run leaves in the log, so a scenario starts from any step with ids of its own. `pnpm test` runs the scenarios through each page's store (`ui/studio/store.ts`, `ui/showroom/store.ts`) with no browser.
+
+`pnpm test:e2e` runs the scenarios again with each page open in Chromium against an in-memory log (`tests/e2e/studio.setup.ts`, `tests/e2e/showroom.setup.ts`). It needs a browser once: `npx playwright-core install chromium`, or an installed Google Chrome. `pnpm record` runs the scenarios in Chromium and keeps a screenshot after each command in `.stelis/recordings/<scenario>/`; `pnpm record tests/scenarios/studio/receives-stock.ts` runs one.
 
 ## Google Calendar
 

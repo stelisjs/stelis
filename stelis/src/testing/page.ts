@@ -1,12 +1,13 @@
-import { resolve } from "node:path";
+import { mkdir, rm } from "node:fs/promises";
+import { basename, extname, join, resolve } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { resolveUiEntrypoint, UiHost } from "../adapters/http/ui-host.js";
 import type { StelisConfig } from "../core/config/config.js";
 import { PAGE_BRIDGE, type PageBridge } from "../shared/page-bridge.js";
 import { app, configure, drive, reset, start, type Driver, type TestHooks } from "./harness.js";
-import { assertMatches, type DeepPartial } from "./match.js";
 
 export interface PageHooks extends TestHooks {
+  beforeEach(hook: (context: { task: { file: { filepath: string } } }) => Promise<void>): void;
   beforeAll(hook: () => Promise<void>): void;
   afterAll(hook: () => Promise<void>): void;
 }
@@ -23,11 +24,12 @@ const READY_TIMEOUT_MS = 15_000;
 let browser: Browser | undefined;
 let current: Page | undefined;
 let closing: (() => Promise<void>)[] = [];
+let recordings: string | undefined;
 
 /**
  * Runs each test against a fresh app served over HTTP, with its UI open in a
- * Chromium page. `dispatch` then goes through the page's store, so a test
- * triggers what a click would and reads what the page and the log hold:
+ * Chromium page. `dispatch` and `play` then go through the page's store, so a
+ * test triggers what a click would and reads what the page and the log hold:
  *
  * ```ts
  * // tests/e2e/setup.ts, listed in the e2e project's `setupFiles`
@@ -36,9 +38,13 @@ let closing: (() => Promise<void>)[] = [];
  * // tests/e2e/todos.test.ts
  * const { todoId } = await dispatch(AddTodo, { text: "Buy milk" });
  * await dispatch(StartEditing, { todoId });
- * await expectPage<State>({ editing: todoId });
+ * await expectUiState<State>({ editing: todoId });
  * expectProjection(todoList, [{ todoId, text: "Buy milk" }]);
  * ```
+ *
+ * With `STELIS_RECORD` set, `play` takes a screenshot after each `when` command,
+ * `01-CompleteTodo.png` and on, into `.stelis/recordings/<test file name>/`
+ * under `root`, which each test empties first.
  *
  * The browser is Playwright's Chromium when `playwright-core install chromium`
  * has run, and the Chrome on this machine otherwise.
@@ -52,8 +58,18 @@ export function setupPage(config: StelisConfig, hooks: PageHooks, options: PageO
     await browser?.close();
     browser = undefined;
   });
-  hooks.beforeEach(async () => {
+  hooks.beforeEach(async ({ task }) => {
     await start();
+    if (process.env.STELIS_RECORD) {
+      const { filepath } = task.file;
+      recordings = join(
+        rootOf(options),
+        ".stelis/recordings",
+        basename(filepath, extname(filepath)),
+      );
+      await rm(recordings, { recursive: true, force: true });
+      await mkdir(recordings, { recursive: true });
+    }
     await open(config, options);
   });
   hooks.afterEach(async () => {
@@ -70,24 +86,22 @@ export function page(): Page {
   return current;
 }
 
-/** The state of the page's store, as its components see it. */
-export async function pageState<State>(): Promise<State> {
-  return (await page().evaluate((key) => {
+async function storeState(): Promise<unknown> {
+  return await page().evaluate((key) => {
     const store = (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores[0];
     if (store === undefined) {
       throw new Error("The page has no store.");
     }
     return store.state();
-  }, PAGE_BRIDGE)) as State;
+  }, PAGE_BRIDGE);
 }
 
-/** Checks the page's store against what `expected` names; see `matches`. */
-export async function expectPage<State>(expected: DeepPartial<State>): Promise<void> {
-  assertMatches("The page", await pageState<State>(), expected);
+function rootOf(options: PageOptions): string {
+  return resolve(options.root ?? process.cwd());
 }
 
 async function open(config: StelisConfig, options: PageOptions): Promise<void> {
-  const root = resolve(options.root ?? process.cwd());
+  const root = rootOf(options);
   const entrypoint = options.ui ?? config.ui?.[0]?.entrypoint;
   if (entrypoint === undefined) {
     throw new Error("setupPage() needs a UI: pass { ui } or list one under `ui` in the config.");
@@ -124,7 +138,7 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
   };
   current = opened;
   const driver: Driver = {
-    async dispatch(def, payload) {
+    async dispatch(name, payload) {
       check();
       return await opened.evaluate(
         ([key, type, input]) => {
@@ -136,7 +150,7 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
           }
           return store.dispatch(type, input);
         },
-        [PAGE_BRIDGE, def.name, payload] as const,
+        [PAGE_BRIDGE, name, payload] as const,
       );
     },
     async settled() {
@@ -153,6 +167,15 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
       );
       check();
     },
+    async played(command, index) {
+      if (recordings === undefined) {
+        return;
+      }
+      const name = `${String(index + 1).padStart(2, "0")}-${command.type}.png`;
+      await opened.evaluate("new Promise(requestAnimationFrame)");
+      await opened.screenshot({ path: join(recordings, name), animations: "disabled" });
+    },
+    uiState: storeState,
   };
   drive(driver);
   await opened.goto(`http://127.0.0.1:${ui.port}/`);
@@ -161,6 +184,7 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
 
 async function close(): Promise<void> {
   current = undefined;
+  recordings = undefined;
   while (closing.length > 0) {
     await closing.pop()!();
   }

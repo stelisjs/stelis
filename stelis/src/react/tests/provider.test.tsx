@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
-import { SERVED_UI } from "../../shared/served-ui.js";
 import { StelisProvider, useStelisClient } from "../provider.js";
 
 const realFetch = globalThis.fetch;
@@ -105,21 +104,4 @@ test("a hook outside the provider says so", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(mount(<Listener />)).rejects.toThrow(/inside an <StelisProvider>/);
   errors.mockRestore();
-});
-
-test("a page served by the UI host connects to the server it was served against", async () => {
-  const host = globalThis as unknown as Record<string, unknown>;
-  host[SERVED_UI] = { url: "http://served.test" };
-  try {
-    mounted = await mount(
-      <StelisProvider>
-        <Listener />
-      </StelisProvider>,
-    );
-    expect(MockEventSource.last.url).toBe(
-      "http://served.test/api/events/stream?kinds=event&kinds=command",
-    );
-  } finally {
-    delete host[SERVED_UI];
-  }
 });

@@ -84,4 +84,29 @@ pnpm test
 pnpm typecheck
 ```
 
-`tests/` drives an issue through the flat test harness against a throwaway git repository that `tests/setup.ts` creates and substitutes into a mock of `project.config.ts`. A scripted step stands in for `claude`; the git work of cutting the branch and the worktree runs for real, and so do the setup, format, lint and test commands a test sets on the mocked config.
+The tests run against a throwaway git repository that `tests/project.ts` creates and each setup file substitutes into a mock of `project.config.ts`.
+
+`tests/scenarios/` holds the tests: one file per test, each default-exporting a plain object that `tests/scenarios.setup.ts` turns into a test. Under `pnpm test`, `tests/store.setup.ts` runs the store from `ui/workshop/store.ts` in the test process against an in-memory log and the same mocked config, with happy-dom standing in for the browser's `location`. Under `pnpm test:e2e`, `tests/e2e/setup.ts` serves `ui/workshop` against the app and opens it in Chromium, and the same commands go through the page's store as a click would send them.
+
+```ts
+export default {
+  description: "deletes the open issue from the sidebar and says so",
+  given: [IssueCreated.create({ issueNum: 1 }), IssueCreated.create({ issueNum: 2 })],
+  when: [SelectIssue.create({ issueNum: 2 }), DiscardIssue.create({ issueNum: 2, runIds: [] })],
+  expectUiState: {
+    selected: undefined,
+    notices: [{ type: "info", message: "Issue #2 was deleted." }],
+  },
+} satisfies Scenario<State>;
+```
+
+`given` holds the events in the log before the scenario starts, `when` the commands the store dispatches in order, `rejected` the reason the last one is rejected with, and `expectProjection` or `expectUiState` what they leave behind, matching only what they name. A scenario that needs a started issue puts `WorktreeCreated` in `given` with a worktree path of its own; `SetupWorktree` in `when` cuts a real branch and worktree.
+
+```sh
+pnpm test                                         # every scenario, in the test process
+pnpm test:e2e                                     # every scenario, in Chromium
+pnpm record                                       # every scenario in Chromium, with a screenshot after each command
+pnpm record tests/scenarios/creates-an-issue.ts   # only this one
+```
+
+`pnpm record` writes the screenshots to `.stelis/recordings/<scenario file name>/`, as `01-SelectIssue.png`, `02-DiscardIssue.png` and on. The page tests need a browser once: `npx playwright-core install chromium`, or an installed Google Chrome.

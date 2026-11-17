@@ -4,7 +4,7 @@ import { CommandFailed } from "../../events/events.ts";
 import { cancelEditing, changeFilter, dismissError, startEditing } from "./handlers.ts";
 import { initial, reduce, StoreEvent } from "./state.ts";
 
-export const { StoreProvider, useStore, useCommands } = createStore({
+export const store = createStore({
   commands,
   handlers: [startEditing, cancelEditing, changeFilter, dismissError],
   events: StoreEvent,
@@ -12,3 +12,5 @@ export const { StoreProvider, useStore, useCommands } = createStore({
   reduce,
   failed: CommandFailed,
 });
+
+export const { StoreProvider, useStore, useCommands } = store;

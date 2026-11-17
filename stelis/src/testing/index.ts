@@ -18,23 +18,22 @@ export {
   expectProjection,
   expectRejected,
   expectTypes,
+  expectUiState,
   given,
+  play,
   reset,
   start,
   state,
   steps,
   setupApp,
+  uiState,
+  type AppOptions,
+  type Scenario,
   type TestHooks,
+  type UiStore,
 } from "./harness.js";
 export { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
-export {
-  expectPage,
-  page,
-  pageState,
-  setupPage,
-  type PageHooks,
-  type PageOptions,
-} from "./page.js";
+export { page, setupPage, type PageHooks, type PageOptions } from "./page.js";
 export {
   testApp,
   type FakeBot,

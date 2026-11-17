@@ -28,9 +28,9 @@ import {
   type UiSendCommand,
 } from "../core/events/ui-handler.js";
 import { commandEnd, isHandlerEnd, type CommandEnd } from "../core/system/command-end.js";
+import type { OpenStore, StoreClient } from "../core/events/store-client.js";
 import { pageBridge, type PageDispatch, type PageStore } from "../shared/page-bridge.js";
 import { reason } from "../shared/reason.js";
-import type { StelisClient } from "./client.js";
 import { useStelisClient } from "./provider.js";
 import { shallow } from "./zustand/shallow.js";
 
@@ -86,6 +86,8 @@ export interface StoreApi<State, Defs extends CommandDefs> {
   };
   /** The store's commands, bound to the calling component; re-renders only when the status of one of its own sends changes. */
   useCommands: () => StoreCommands<Defs>;
+  /** Runs the store without React against `client`, as `setupApp(config, hooks, { store })` does. */
+  open: (client: StoreClient) => OpenStore;
 }
 
 type Owner = object;
@@ -97,7 +99,7 @@ interface Send {
 }
 
 interface Opened<State, Defs extends CommandDefs> {
-  client: StelisClient;
+  client: StoreClient;
   bind: () => StoreCommands<Defs>;
   get: () => State;
   subscribe: (listener: () => void) => () => void;
@@ -140,7 +142,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
   }
   const StoreContext = createContext<Opened<State, Defs> | undefined>(undefined);
 
-  function open(client: StelisClient): Opened<State, Defs> {
+  function openStore(client: StoreClient): Opened<State, Defs> {
     const listeners = new Set<() => void>();
     let state = spec.initial;
     let folded = 0;
@@ -403,9 +405,9 @@ export function createStore<State, Event, Defs extends CommandDefs>(
 
   function StoreProvider({ children }: { children?: ReactNode }) {
     const client = useStelisClient();
-    const [opened, reopen] = useState(() => open(client));
+    const [opened, reopen] = useState(() => openStore(client));
     if (opened.client !== client) {
-      reopen(open(client));
+      reopen(openStore(client));
     }
 
     useEffect(() => {
@@ -454,7 +456,12 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     return bound.commands;
   }
 
-  return { StoreProvider, useStore, useCommands };
+  function open(client: StoreClient): OpenStore {
+    const opened = openStore(client);
+    return { ...opened.bridge, close: opened.connect() };
+  }
+
+  return { StoreProvider, useStore, useCommands, open };
 }
 
 /**

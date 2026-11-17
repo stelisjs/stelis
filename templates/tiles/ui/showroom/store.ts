@@ -13,7 +13,7 @@ import {
   SendEnquiry,
 } from "./ui.ts";
 
-export const { StoreProvider, useStore, useCommands } = createStore({
+export const store = createStore({
   commands: {
     ...commands,
     Navigate,
@@ -27,3 +27,5 @@ export const { StoreProvider, useStore, useCommands } = createStore({
   reduce,
   failed: CommandFailed,
 });
+
+export const { StoreProvider, useStore, useCommands } = store;
