@@ -7,16 +7,10 @@ import {
   PlusIcon,
   RotateCcwClockIcon,
   SettingsIcon,
+  SquareTerminalIcon,
   type LucideIcon,
 } from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   DropdownMenu,
@@ -42,14 +36,12 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
+import { ChatRuns, runLabels, useRunList, type RunLabels } from "./chat-runs.js";
 import {
-  ChatSessionTerminal,
+  ChatSessionTypeList,
   ChatSessionTypeSettings,
-  ChatSessionsList,
   sessionTypeLabels,
-  useSessionList,
   useSessionTypes,
-  type SessionSelection,
   type SessionTypeLabels,
 } from "./chat-session-types.js";
 import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
@@ -87,7 +79,7 @@ export interface ChatEntry {
 }
 
 export interface ChatLabels
-  extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, SessionTypeLabels {
+  extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, RunLabels, SessionTypeLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -185,6 +177,7 @@ const defaultLabels: ChatLabels = {
   ...pluginSettingsLabels,
   ...fieldOptionsLabels,
   ...monitoringLabels,
+  ...runLabels,
   ...sessionTypeLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
@@ -322,8 +315,8 @@ export interface ChatWidgetProps {
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
-type Screen = "chat" | "monitoring" | "settings";
-type SettingsSection = "plugins";
+type Screen = "chat" | "runs" | "monitoring" | "settings";
+type SettingsSection = "plugins" | "sessionTypes";
 
 /** Chat includes its own styles and isolates all content in a shadow root. */
 export function Chat(props: ChatProps) {
@@ -342,14 +335,7 @@ function ChatWidget(props: ChatProps) {
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
   const sessionTypes = useSessionTypes(open);
-  const sessionList = useSessionList(open && sessionTypes.types.length > 0);
-  const [viewing, setViewing] = useState<SessionSelection>();
-  const viewedType =
-    viewing && "type" in viewing
-      ? sessionTypes.types.find((type) => type.id === viewing.type)
-      : undefined;
-  const viewedSession =
-    viewing && "sessionId" in viewing ? sessionList.get(viewing.sessionId) : undefined;
+  const runList = useRunList(open);
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
@@ -357,21 +343,30 @@ function ChatWidget(props: ChatProps) {
   const [screen, setScreen] = useState<Screen>("chat");
   const screens: [Screen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
+    ...(runList.size > 0
+      ? [["runs", labels.runs, SquareTerminalIcon] as [Screen, string, LucideIcon]]
+      : []),
     ["monitoring", labels.monitoring, RotateCcwClockIcon],
     ["settings", labels.settings, SettingsIcon],
   ];
   const [section, setSection] = useState<SettingsSection>("plugins");
-  const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
+  const sections: [SettingsSection, string][] = [
+    ["plugins", labels.plugins],
+    ...(sessionTypes.types.length > 0
+      ? [["sessionTypes", labels.sessionTypes] as [SettingsSection, string]]
+      : []),
+  ];
   const pluginList = usePluginList(open);
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
   const [plugin, setPlugin] = useState<string>();
+  const [sessionType, setSessionType] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
   const [configuring, setConfiguring] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
   const configured = bots.find((bot) => bot.bot === configuring);
-  const active = creating || editing || configured || viewing ? undefined : current;
+  const active = creating || editing || configured ? undefined : current;
   const activeBot = active?.bot;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -401,7 +396,6 @@ function ChatWidget(props: ChatProps) {
       setCreating(false);
       setEditing(undefined);
       setConfiguring(undefined);
-      setViewing(undefined);
     }
   }
   const preparedBot = preparedBotOf(props);
@@ -426,6 +420,7 @@ function ChatWidget(props: ChatProps) {
                 : "textarea"
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
+                runs: ".stelis-chat-run-row",
                 monitoring: '.stelis-chat-monitoring-filter [role="checkbox"]',
               }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
@@ -484,24 +479,10 @@ function ChatWidget(props: ChatProps) {
                 setCreating(true);
                 setEditing(undefined);
                 setConfiguring(undefined);
-                setViewing(undefined);
                 setSelected(undefined);
               }}
               onRetry={dynamic.retry}
-            >
-              <ChatSessionsList
-                types={sessionTypes.types}
-                sessions={sessionList}
-                selected={viewing}
-                labels={labels}
-                onSelect={(selection) => {
-                  setCreating(false);
-                  setEditing(undefined);
-                  setConfiguring(undefined);
-                  setViewing(selection);
-                }}
-              />
-            </ChatBotsSidebar>
+            />
             <div ref={setWorkspace} className="stelis-chat-workspace">
               {creating || editing ? (
                 <ChatCreateBot
@@ -534,22 +515,6 @@ function ChatWidget(props: ChatProps) {
                     setConfiguring(undefined);
                   }}
                 />
-              ) : viewedType ? (
-                <ChatSessionTypeSettings
-                  key={viewedType.id}
-                  type={viewedType}
-                  labels={labels}
-                  onClose={() => setOpen(false)}
-                  onSaved={(saved) => sessionTypes.saved(viewedType.id, saved)}
-                />
-              ) : viewedSession ? (
-                <ChatSessionTerminal
-                  key={viewedSession.sessionId}
-                  session={viewedSession}
-                  type={sessionTypes.types.find((type) => type.id === viewedSession.type)}
-                  labels={labels}
-                  onClose={() => setOpen(false)}
-                />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
                   <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
@@ -557,6 +522,9 @@ function ChatWidget(props: ChatProps) {
               ) : null}
             </div>
           </div>
+          {screen === "runs" ? (
+            <ChatRuns runs={runList} labels={labels} onClose={() => setOpen(false)} />
+          ) : null}
           {screen === "monitoring" ? (
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
           ) : null}
@@ -566,12 +534,16 @@ function ChatWidget(props: ChatProps) {
               section={section}
               plugin={plugin}
               pluginList={pluginList}
+              sessionType={sessionType}
+              sessionTypes={sessionTypes}
               labels={labels}
               onSection={(key) => {
                 setSection(key);
                 setPlugin(undefined);
+                setSessionType(undefined);
               }}
               onPlugin={setPlugin}
+              onSessionType={setSessionType}
               onClose={() => setOpen(false)}
             />
           ) : null}
@@ -598,14 +570,13 @@ function ChatWidget(props: ChatProps) {
             sendError={bot.sendError ?? props.sendError}
             labels={{ ...props.labels, ...bot.labels }}
             visible={open && screen === "chat" && active?.bot === bot.bot}
-            selected={!creating && viewing === undefined && current?.bot === bot.bot}
+            selected={!creating && current?.bot === bot.bot}
             workspace={workspace}
             sidebar={sidebar}
             onSelect={() => {
               setCreating(false);
               setEditing(undefined);
               setConfiguring(undefined);
-              setViewing(undefined);
               setSelected(bot.bot);
             }}
             onEdit={editAction(bot.bot, dynamic.editable, botSettings.settings, {
@@ -741,7 +712,6 @@ function ChatBotsSidebar({
   list,
   onCreate,
   onRetry,
-  children,
 }: {
   labels: ChatLabels;
   canCreate: boolean;
@@ -751,7 +721,6 @@ function ChatBotsSidebar({
   list(element: HTMLDivElement | null): void;
   onCreate(): void;
   onRetry(): void;
-  children?: ReactNode;
 }) {
   return (
     <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
@@ -785,7 +754,6 @@ function ChatBotsSidebar({
           {loading ? labels.loading : labels.noBots}
         </p>
       ) : null}
-      {children}
     </aside>
   );
 }
@@ -795,20 +763,30 @@ function ChatSettings({
   section,
   plugin,
   pluginList,
+  sessionType,
+  sessionTypes,
   labels,
   onSection,
   onPlugin,
+  onSessionType,
   onClose,
 }: {
   sections: [SettingsSection, string][];
   section: SettingsSection;
   plugin?: string;
   pluginList: PluginList;
+  sessionType?: string;
+  sessionTypes: ReturnType<typeof useSessionTypes>;
   labels: ChatLabels;
   onSection(section: SettingsSection): void;
   onPlugin(plugin: string | undefined): void;
+  onSessionType(type: string | undefined): void;
   onClose(): void;
 }) {
+  const editedType =
+    section === "sessionTypes"
+      ? sessionTypes.types.find((type) => type.id === sessionType)
+      : undefined;
   return (
     <div className="stelis-chat-screen stelis-chat-settings">
       <aside className="stelis-chat-sidebar" aria-label={labels.settings}>
@@ -832,24 +810,41 @@ function ChatSettings({
         </nav>
       </aside>
       <div className="stelis-chat-workspace">
-        <header className="stelis-chat-header stelis-chat-toolbar">
-          {plugin ? (
-            <ChatBackButton label={labels.back} onClick={() => onPlugin(undefined)} />
-          ) : null}
-          <div className="stelis-chat-title">
-            <strong>
-              {sections.find(([key]) => key === section)?.[1]}
-              {plugin ? ` › ${plugin}` : ""}
-            </strong>
-          </div>
-          <ChatCloseButton label={labels.close} onClick={onClose} />
-        </header>
-        <ChatPluginSettings
-          list={pluginList}
-          labels={labels}
-          selected={plugin}
-          onSelect={onPlugin}
-        />
+        {editedType ? (
+          <ChatSessionTypeSettings
+            key={editedType.id}
+            type={editedType}
+            labels={labels}
+            onBack={() => onSessionType(undefined)}
+            onClose={onClose}
+            onSaved={(saved) => sessionTypes.saved(editedType.id, saved)}
+          />
+        ) : (
+          <>
+            <header className="stelis-chat-header stelis-chat-toolbar">
+              {plugin ? (
+                <ChatBackButton label={labels.back} onClick={() => onPlugin(undefined)} />
+              ) : null}
+              <div className="stelis-chat-title">
+                <strong>
+                  {sections.find(([key]) => key === section)?.[1]}
+                  {plugin ? ` › ${plugin}` : ""}
+                </strong>
+              </div>
+              <ChatCloseButton label={labels.close} onClick={onClose} />
+            </header>
+            {section === "sessionTypes" ? (
+              <ChatSessionTypeList types={sessionTypes.types} onSelect={onSessionType} />
+            ) : (
+              <ChatPluginSettings
+                list={pluginList}
+                labels={labels}
+                selected={plugin}
+                onSelect={onPlugin}
+              />
+            )}
+          </>
+        )}
       </div>
     </div>
   );

@@ -3,11 +3,13 @@ import {
   CommandHandled,
   CommandRejected,
   eventUnion,
+  ExecuteCliCommand,
   projection,
   RunFailed,
   RunStarted,
   RunSucceeded,
   SessionTag,
+  stelisCommands,
   type Envelope,
 } from "stelisjs/events";
 import { z } from "zod";
@@ -15,11 +17,8 @@ import {
   ApproveStage,
   CommitIssue,
   MergeIssue,
-  PreviewIssue,
-  ResumeSession,
   RunProjectCommand,
-  RunAgentSession,
-  StartSession,
+  RunIssueSession,
 } from "../commands/commands.ts";
 import {
   isAgentStage,
@@ -59,11 +58,9 @@ export const IssueEvent = eventUnion(
   IssueWritten,
   WorktreeCreated,
   RunProjectCommand,
-  RunAgentSession,
+  RunIssueSession,
   ApproveStage,
-  StartSession,
   CommitIssue,
-  ResumeSession,
   PlanUpserted,
   CommandHandled,
   CommandFailed,
@@ -78,6 +75,8 @@ export const IssueEvent = eventUnion(
   RunSucceeded,
   RunFailed,
   TurnChangesRecorded,
+  ExecuteCliCommand,
+  stelisCommands.RunAgentSession,
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
@@ -89,7 +88,7 @@ const RunTags = z.union([
     forStep: StepId.optional(),
     snapshot: z.string().optional(),
   }),
-  z.object({ handler: z.enum([MergeIssue.name, PreviewIssue.name]), issueNum: IssueNum }),
+  z.object({ purpose: z.enum(["merge", "preview"]), issueNum: IssueNum }),
 ]);
 
 export type IssueStatus = "new" | "open" | "merged";
@@ -376,12 +375,12 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
         : issue,
     );
   }
-  switch (tags.handler) {
-    case MergeIssue.name:
+  switch (tags.purpose) {
+    case "merge":
       return update(state, tags.issueNum, (issue) =>
         issue.merge ? { ...issue, merge: { ...issue.merge, runId } } : issue,
       );
-    case PreviewIssue.name:
+    case "preview":
       return update(state, tags.issueNum, (issue) => ({
         ...issue,
         preview: { runId, running: true },
@@ -437,54 +436,43 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { issueNum, stage = "command" } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "command" }, { stage });
     }
-    case "RunAgentSession": {
-      const { issueNum, stage, name, session } = event.payload;
+    case "RunIssueSession": {
+      const { issueNum, stage, forStage, forStep, session } = event.payload;
       const issue = state.issues[issueNum];
       if (!issue) {
         return state;
       }
-      const resumed = sessionToResume(issue, session);
+      const serving = forStep !== undefined;
+      const resumed =
+        typeof session === "object" ? session.stepId : sessionToResume(issue, session)?.stepId;
       if (resumed) {
-        return acts(state, envelope.id, {
+        return serves(
+          acts(state, envelope.id, { issueNum, stepId: resumed, stage, resuming: true, serving }),
           issueNum,
-          stepId: resumed.stepId,
-          stage,
-          resuming: true,
-        });
+          forStep,
+          resumed,
+        );
       }
       const claude = { ...issue.claude, ...event.payload.claude };
-      const step = stage ?? UNSTAGED_SESSION;
-      return starts(state, envelope, issueNum, { step, name, kind: "agent", claude }, { stage });
+      const name = event.payload.name ?? issue.steps.find(({ stepId }) => stepId === forStep)?.step;
+      const step = stage ?? forStage ?? UNSTAGED_SESSION;
+      const { prompt } = event.payload;
+      const started = starts(
+        state,
+        envelope,
+        issueNum,
+        { step, name, kind: "agent", prompt, claude },
+        { stage: stage ?? forStage, serving },
+      );
+      return serves(started, issueNum, forStep, envelope.id);
     }
     case "ApproveStage": {
       const { issueNum, stage } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "approval" }, { stage });
     }
-    case "StartSession": {
-      const { issueNum, stage, prompt, forStep } = event.payload;
-      const claude = event.payload.claude ?? state.issues[issueNum]?.claude ?? {};
-      const name = state.issues[issueNum]?.steps.find(({ stepId }) => stepId === forStep)?.step;
-      const step = stage ?? UNSTAGED_SESSION;
-      const session = { step, name, kind: "agent" as const, prompt, claude };
-      const started = starts(state, envelope, issueNum, session, {
-        stage,
-        serving: forStep !== undefined,
-      });
-      return serves(started, issueNum, forStep, envelope.id);
-    }
     case "CommitIssue": {
       const { issueNum, stage = "commit" } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "commit" }, { stage });
-    }
-    case "ResumeSession": {
-      const { issueNum, stepId, forStep } = event.payload;
-      const serving = forStep !== undefined;
-      return serves(
-        acts(state, envelope.id, { issueNum, stepId, resuming: true, serving }),
-        issueNum,
-        forStep,
-        stepId,
-      );
     }
     case "stelis.CommandHandled":
       return ended(state, event.payload.commandId, { result: event.payload.result });
@@ -543,6 +531,9 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         turns: issue.turns.map((turn) => (turn.runId === runId ? { ...turn, changes } : turn)),
       }));
     }
+    case "stelis.ExecuteCliCommand":
+    case "stelis.RunAgentSession":
+      return state;
     case "stelis.RunStarted":
       return started(state, event.payload.runId, event.payload.tags);
     case "stelis.RunSucceeded":

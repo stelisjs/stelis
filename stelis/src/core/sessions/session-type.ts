@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { BotTool } from "../bots/bot.js";
 import type { Envelope } from "../events/event.js";
-import type { EntryDef } from "../events/command.js";
 
 export const SessionModel = z.enum(["fable", "opus", "sonnet", "haiku"]);
 export type SessionModel = z.infer<typeof SessionModel>;
@@ -41,7 +40,6 @@ export type SessionTypeSettings = z.infer<typeof SessionTypeSettings>;
 
 export interface SessionTypeSpec extends SessionOptions {
   id: string;
-  name: string;
   /** The prompt a session starts with; empty starts Claude with no prompt. */
   prompt: string;
   /** Commands and queries the session may call over MCP; each must be listed in `mcp.tools`. */
@@ -53,27 +51,22 @@ export interface SessionTypeSpec extends SessionOptions {
 export interface SessionTypeDef {
   readonly kind: "sessionType";
   readonly id: string;
-  readonly name: string;
   readonly defaults: SessionTypeSettings;
   readonly tools: readonly BotTool[];
   readonly flags: readonly string[];
 }
 
-/** A named kind of Claude Code session that handlers start with `ctx.runSession`. */
+/** A named kind of Claude Code session that handlers start with `stelis.RunAgentSession`. */
 export function defineSessionType(spec: SessionTypeSpec): SessionTypeDef {
   if (!/^[\w-]+$/.test(spec.id ?? "")) {
     throw new TypeError(
       `Session type id "${spec.id}" must use letters, digits, underscores or hyphens.`,
     );
   }
-  if (typeof spec.name !== "string" || spec.name.trim() === "") {
-    throw new TypeError(`Session type "${spec.id}" needs a name.`);
-  }
-  const { id, name, tools = [], flags = [], ...settings } = spec;
+  const { id, tools = [], flags = [], ...settings } = spec;
   return {
     kind: "sessionType",
     id,
-    name,
     defaults: SessionTypeSettings.parse(settings),
     tools,
     flags,
@@ -84,39 +77,24 @@ export function isSessionTypeDef(value: unknown): value is SessionTypeDef {
   return (value as SessionTypeDef | undefined)?.kind === "sessionType";
 }
 
-export interface RunSessionOptions extends SessionOptions {
-  title: string;
-  cwd?: string;
-  /** Values for the `{{name}}` placeholders in the type's prompt. */
-  values?: Record<string, string>;
-  /** Sent in place of the type's prompt. */
-  prompt?: string;
-  /** The Claude session id to resume; its previous run is killed first. */
-  resume?: string;
-  /** Recorded on the run beside the session. */
-  tags?: Record<string, unknown>;
-  /** `turn` ends at Claude's next turn end; an entry ends when this run appends it. */
-  endOn?: "turn" | EntryDef;
-}
-
-export interface SessionEnd {
-  /** `stopped` when the run was killed or failed before its process exited. */
-  outcome: "done" | "failed" | "stopped";
-  sessionId: string;
-  runId: string;
-  /** Claude's last message at the turn end. */
-  message?: string;
-  /** The entry named in `endOn` that ended the session's run. */
-  entry?: Envelope;
-}
-
-export type RunSession = (type: SessionTypeDef, options: RunSessionOptions) => Promise<SessionEnd>;
+export const SessionEnd = z.object({
+  outcome: z
+    .enum(["done", "failed", "stopped"])
+    .describe("`stopped` when the run was killed or failed before its process exited."),
+  sessionId: z.string(),
+  runId: z.string(),
+  message: z.string().optional().describe("Claude's last message at the turn end."),
+  entry: z
+    .custom<Envelope>()
+    .optional()
+    .describe("The entry named in `endOn` that ended the session's run."),
+});
+export type SessionEnd = z.infer<typeof SessionEnd>;
 
 /** What a session run records under `tags.session` on its `stelis.RunStarted`. */
 export const SessionTag = z.object({
   id: z.string(),
   type: z.string(),
-  title: z.string(),
   prompt: z.string().optional(),
   ...SessionOptions.shape,
 });

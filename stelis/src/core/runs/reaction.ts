@@ -12,7 +12,7 @@ import type {
   QueryDef,
 } from "../events/command.js";
 import type { RunOutcome } from "./run-service.js";
-import type { RunSession } from "../sessions/session-type.js";
+import type { StepExit } from "../system/stelis-events.js";
 
 export type { GetState } from "../events/projection.js";
 
@@ -131,21 +131,6 @@ export type StepTags =
   | Record<string, unknown>
   | ((step: { runId: string }) => Record<string, unknown> | Promise<Record<string, unknown>>);
 
-/** What a plain step's process did: its exit code and the end of its terminal output as text. */
-export interface StepExit {
-  runId: string;
-  exitCode: number;
-  output: string;
-}
-
-export type StepReport<Shape extends z.ZodRawShape> =
-  | ({ status: "succeeded" } & z.infer<z.ZodObject<Shape>>)
-  | ({ status: "failed" } & Record<string, unknown>);
-
-export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
-  ? StepReport<Shape>
-  : StepExit;
-
 /** Whether an entry appended while the step runs ends it. */
 export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
 
@@ -170,30 +155,21 @@ function payloadRunId(payload: unknown): unknown {
     : undefined;
 }
 
-export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined> {
+export interface ExecuteSpec {
   command: StepCommand;
   tags?: StepTags;
   cwd?: string;
-  result?: Shape;
   reopen?: StepCommand;
   endOn?: StepEnd | EntryDef;
-  /** The process outlives a step that succeeds before it exits, until `kill` ends it. */
   keepAlive?: boolean;
 }
 
-/**
- * Resolves with what the command did, whatever its exit code, or with how a
- * step that ends on an entry ended; rejects with {@link StepCancelled} only
- * when stelis cancelled the step.
- */
 export interface Execute {
   <Def extends EntryDef>(
-    spec: ExecuteSpec<undefined> & { endOn: Def; result?: undefined },
+    spec: ExecuteSpec & { endOn: Def },
   ): Promise<StepEnding<Envelope<z.infer<Def["schema"]>>>>;
-  (spec: ExecuteSpec<undefined> & { endOn: StepEnd; result?: undefined }): Promise<StepEnding>;
-  <Shape extends z.ZodRawShape | undefined = undefined>(
-    spec: ExecuteSpec<Shape> & { endOn?: undefined },
-  ): Promise<StepResult<Shape>>;
+  (spec: ExecuteSpec & { endOn: StepEnd }): Promise<StepEnding>;
+  (spec: ExecuteSpec & { endOn?: undefined }): Promise<StepExit>;
 }
 
 /** Thrown by `execute` when stelis cancelled the step before its command finished. */
@@ -220,7 +196,10 @@ export interface SendCommand {
     command: PendingCommand<Payload>,
     options: { await: false },
   ): Promise<Envelope<Payload>>;
-  (command: PendingCommand, options?: { await?: true }): Promise<CommandOutcome>;
+  <Result>(
+    command: PendingCommand<unknown, string, Result>,
+    options?: { await?: true },
+  ): Promise<CommandOutcome<Result>>;
 }
 
 export type HandlerResult = Record<string, unknown>;
@@ -297,7 +276,6 @@ export interface HandlerContext {
   attachments?: AttachmentWriter;
   getState: GetState;
   emit: Emit;
-  execute: Execute;
   /** Appends a line to this command's entry under Logs in the chat's History. */
   log(...values: unknown[]): void;
   runs: RunCompletion;
@@ -305,11 +283,6 @@ export interface HandlerContext {
   signal: AbortSignal;
   /** Ends a step's process and resolves once it exited; a step with no process left is a no-op. */
   kill(runId: string): Promise<void>;
-  /**
-   * Starts a Claude Code session of a type, or resumes one, as a kept-alive step,
-   * and resolves when its turn ends, when its process exits, or when it is stopped.
-   */
-  runSession: RunSession;
 }
 
 export interface HandlerSpec<Trigger extends CommandDef> {
@@ -325,6 +298,28 @@ export interface HandlerDef {
   readonly trigger: CommandDef;
   readonly concurrency: ResolvedConcurrency;
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
+  readonly [RUNS_STEPS]?: true;
+}
+
+export const RUNS_STEPS: unique symbol = Symbol("stelis.runsSteps");
+
+export interface StepHandlerContext extends HandlerContext {
+  execute: Execute;
+}
+
+export interface StepHandlerSpec<Trigger extends CommandDef> {
+  trigger: Trigger;
+  concurrency?: Concurrency<Envelope<z.infer<Trigger["schema"]>>>;
+  handler: (
+    command: Envelope<z.infer<Trigger["schema"]>>,
+    ctx: StepHandlerContext,
+  ) => Promise<void | HandlerResult>;
+}
+
+export function defineStepHandler<Trigger extends CommandDef>(
+  spec: StepHandlerSpec<Trigger>,
+): HandlerDef {
+  return { ...defineHandler(spec as unknown as HandlerSpec<Trigger>), [RUNS_STEPS]: true };
 }
 
 export type QueryContext = Pick<HandlerContext, "getState" | "signal">;
@@ -374,8 +369,8 @@ export function validateHandler(def: {
 }
 
 /**
- * Answers one command or query. A command's handler may append events,
- * execute steps and send commands; a throw before its first append rejects
+ * Answers one command or query. A command's handler may append events and
+ * send commands, `stelis.ExecuteCliCommand` and `stelis.RunAgentSession` among them; a throw before its first append rejects
  * the command with `stelis.CommandRejected`, a later throw fails it with
  * `stelis.CommandFailed`, and a return records `stelis.CommandHandled`.
  * Commands of one type run one at a time unless `concurrency` says otherwise.
@@ -406,7 +401,6 @@ export interface StepRun {
   command: StepCommand;
   tags?: StepTags;
   cwd?: string;
-  result?: z.ZodObject;
   reopen?: StepCommand;
   endOn?: StepEnd;
   keepAlive?: boolean;

@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { command, cron, defineHandler, defineProcessManager, type StelisConfig } from "stelisjs";
+import {
+  command,
+  cron,
+  defineHandler,
+  defineProcessManager,
+  ExecuteCliCommand,
+  type StelisConfig,
+} from "stelisjs";
 
 const RefreshFeed = command("RefreshFeed", z.object({}));
 const WriteReport = command("WriteReport", z.object({}));
@@ -11,14 +18,16 @@ export default {
   handlers: [
     defineHandler({
       trigger: RefreshFeed,
-      async handler(_, { execute }) {
-        await execute({ command: "node scripts/refresh-feed.ts" });
+      async handler(_, { sendCommand }) {
+        await sendCommand(ExecuteCliCommand.create({ command: "node scripts/refresh-feed.ts" }));
       },
     }),
     defineHandler({
       trigger: WriteReport,
-      async handler(_, { execute }) {
-        await execute({ command: "node scripts/report.ts", cwd: "../reports" });
+      async handler(_, { sendCommand }) {
+        await sendCommand(
+          ExecuteCliCommand.create({ command: "node scripts/report.ts", cwd: "../reports" }),
+        );
       },
     }),
   ],

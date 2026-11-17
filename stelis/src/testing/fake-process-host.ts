@@ -28,6 +28,7 @@ export class FakeProcess {
   }
 
   write(chunk: string): void {
+    this.spec.output?.(chunk);
     this.#handle.record(chunk);
   }
 

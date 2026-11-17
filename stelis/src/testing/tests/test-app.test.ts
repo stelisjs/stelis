@@ -4,13 +4,13 @@ import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { defineBot } from "../../core/bots/bot.js";
 import { defineHandler } from "../../core/runs/reaction.js";
-import { RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
+import { ExecuteCliCommand, RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
 import { testApp, type TestApp } from "../test-app.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Ask = command("Ask", z.object({ question: z.string() }));
 const Answer = command("Answer", z.object({ text: z.string() }));
-const Finish = command("Finish", z.object({ runId: z.string(), plan: z.string() }));
+const Finish = command("Finish", z.object({ runId: z.string() }));
 const Planned = event("Planned", z.object({ plan: z.string() }));
 const Answered = event("Answered", z.object({ text: z.string() }));
 
@@ -22,13 +22,16 @@ const config = {
   handlers: [
     defineHandler({
       trigger: Plan,
-      handler: async ({ payload }, { execute, emit }) => {
-        const planned = await execute({
-          command: `plan ${payload.topic}`,
-          result: { plan: z.string() },
-        });
-        if (planned.status === "succeeded") {
-          await emit(Planned.create({ plan: planned.plan }));
+      handler: async ({ payload }, { sendCommand, emit }) => {
+        const ran = await sendCommand(
+          ExecuteCliCommand.create({ command: `plan ${payload.topic}` }),
+        );
+        if (ran.status !== "done") {
+          throw new Error(ran.reason);
+        }
+        const { exitCode, output } = ran.result!;
+        if (exitCode === 0) {
+          await emit(Planned.create({ plan: output }));
         }
       },
     }),
@@ -50,7 +53,7 @@ const config = {
     defineHandler({
       trigger: Finish,
       handler: async ({ payload }, { runs }) => {
-        await runs.succeed(payload.runId, { plan: payload.plan });
+        await runs.succeed(payload.runId);
       },
     }),
   ],
@@ -65,13 +68,13 @@ afterEach(async () => {
 
 const types = async () => (await app.events()).map((entry) => entry.type);
 
-test("a handler step succeeds with what `steps` returns, or fails with what it throws", async () => {
+test("a CLI command answers with the output `steps` returns, or fails with what it throws", async () => {
   app = await testApp(config, {
     steps: ({ command }) => {
       if (command === "plan nothing") {
         throw new Error("nothing to plan");
       }
-      return { plan: command };
+      return { output: command };
     },
   });
   expect(await app.send(Plan.create({ topic: "lunch" }))).toMatchObject({ status: "done" });
@@ -96,12 +99,10 @@ test("a handler completes another handler's step that is still running", async (
     throw new Error("No step has started.");
   });
 
-  await app.send(Finish.create({ runId, plan: "soup" }));
+  await app.send(Finish.create({ runId }));
 
   expect(await planning).toMatchObject({ status: "done" });
-  expect((await app.events()).find((entry) => Planned.is(entry))?.payload).toEqual({
-    plan: "soup",
-  });
+  expect(await types()).toContain(Planned.name);
 });
 
 test("a chat message starts a bot session that runs until the test exits it", async () => {

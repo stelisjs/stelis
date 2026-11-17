@@ -6,23 +6,22 @@ import { LOG_DIR } from "../workshop.ts";
 
 export const SESSION_TOOLS = [GetIssue, UpsertPlan];
 
-const sessionType = (id: string, name: string, prompt?: string) =>
+const sessionType = (id: string, prompt?: string) =>
   defineSessionType({
     id,
-    name,
     prompt: prompt === undefined ? "" : readFileSync(promptFile(prompt), "utf8"),
     tools: SESSION_TOOLS,
     flags: ["--add-dir", LOG_DIR],
   });
 
 export const sessionTypes = {
-  plan: sessionType("plan", "Plan issue", "planPrompt"),
-  implement: sessionType("implement", "Implement issue", "implementPrompt"),
-  implementPlan: sessionType("implementPlan", "Implement plan", "implementPlanPrompt"),
-  review: sessionType("review", "Review", "reviewPrompt"),
-  reviewPlan: sessionType("reviewPlan", "Review against plan", "reviewPlanPrompt"),
-  commit: sessionType("commit", "Commit and rebase", "commitPrompt"),
-  session: sessionType("session", "Session"),
+  plan: sessionType("plan", "planPrompt"),
+  implement: sessionType("implement", "implementPrompt"),
+  implementPlan: sessionType("implementPlan", "implementPlanPrompt"),
+  review: sessionType("review", "reviewPrompt"),
+  reviewPlan: sessionType("reviewPlan", "reviewPlanPrompt"),
+  commit: sessionType("commit", "commitPrompt"),
+  session: sessionType("session"),
 };
 
 export type SessionTypeName = keyof typeof sessionTypes;

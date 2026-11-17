@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { command, defineHandler, event, type StelisConfig } from "stelisjs";
+import { command, defineHandler, event, ExecuteCliCommand, type StelisConfig } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ repo: z.string(), branch: z.string() }));
 const BranchRebased = event(
@@ -11,10 +11,11 @@ const RunSucceeded = event("RunSucceeded", z.object({ note: z.string() }));
 
 const rebase = defineHandler({
   trigger: Rebase,
-  handler: async (requested, { execute, emit }) => {
-    const rebased = await execute({ command: "sleep 600", result: { sha: z.string() } });
-    if (rebased.status === "succeeded") {
-      await emit(BranchRebased.create({ ...requested.payload, sha: rebased.sha }));
+  handler: async (requested, { sendCommand, emit }) => {
+    const ran = await sendCommand(ExecuteCliCommand.create({ command: "sleep 600" }));
+    const rebased = ran.result;
+    if (rebased?.exitCode === 0) {
+      await emit(BranchRebased.create({ ...requested.payload, sha: rebased.output.trim() }));
     }
   },
 });

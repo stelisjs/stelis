@@ -17,13 +17,20 @@ It records what happens in Postgres and uses that history to drive work and upda
 - **Run long work inside the handler.** A handler's steps can run shell
   commands or agent sessions. A step resolves with what the command did, such
   as its exit code and output, and throws only when stelis cancelled it.
-- **Start Claude Code sessions by type.** A session type in `sessionTypes`
-  names a kind of session and its prompt, model, effort and permission mode. A
-  handler starts or resumes a session of a type with `ctx.runSession`; stelis
-  builds the `claude` command with the project's MCP tools and resolves when
-  Claude ends its turn, with its last message. The chat lists the types under
-  Sessions with their sessions and terminals, and saves changes to a type's
-  settings.
+- **Run CLI commands and Claude Code sessions with stelis commands.** A
+  handler runs a command line by sending `stelis.ExecuteCliCommand`, which
+  answers with its exit code and output. A session type in `sessionTypes`
+  names a kind of Claude Code session and its prompt, model, effort and
+  permission mode. A handler starts or resumes a session of a type by sending
+  `stelis.RunAgentSession`; stelis builds the `claude` command with the
+  project's MCP tools and answers when Claude ends its turn, with its last
+  message. The chat's Runs screen lists every run of the two commands in one
+  list, the latest started first. Each row shows the command's name and how long
+  ago it started, then a session's type, model and effort with the Claude Code
+  icon, or a CLI command's command line with a terminal icon. Clicking a run
+  opens its terminal, with the payload of the command that started it on
+  request below. A type's prompt, model, effort and permission mode can be changed
+  under Settings.
 - **React to events and schedules with process managers.** A process manager
   starts from an event or a cron schedule and reacts by sending commands. It
   never appends events itself.

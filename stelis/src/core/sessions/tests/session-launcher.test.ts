@@ -2,28 +2,21 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command, query } from "../../events/command.js";
 import { defineHandler } from "../../runs/reaction.js";
-import { RunStarted, SessionTurnEnded, StepExited } from "../../system/stelis-events.js";
+import {
+  RunAgentSession,
+  RunStarted,
+  SessionTurnEnded,
+  StepExited,
+} from "../../system/stelis-events.js";
 import { testApp, type TestApp, type TestStep } from "../../../testing/test-app.js";
-import { sessionCommand } from "../session-launcher.js";
-import { defineSessionType, SessionOptions } from "../session-type.js";
+import { sessionCommand, type RunAgentSessionOptions } from "../session-launcher.js";
+import { defineSessionType } from "../session-type.js";
 
 const Lookup = query("Lookup", z.object({}));
 const Saved = command("Saved", z.object({}));
-const Work = command(
-  "Work",
-  z.object({
-    title: z.string(),
-    values: z.record(z.string(), z.string()).optional(),
-    prompt: z.string().optional(),
-    resume: z.string().optional(),
-    endOnSave: z.boolean().optional(),
-    ...SessionOptions.shape,
-  }),
-);
 
 const fix = defineSessionType({
   id: "fix",
-  name: "Fix",
   prompt: "Fix issue {{issueNum}}.\n",
   model: "sonnet",
   tools: [Lookup],
@@ -33,25 +26,12 @@ const fix = defineSessionType({
 const config = {
   db: "postgres://unused",
   events: {},
-  commands: { Work, Lookup, Saved },
+  commands: { Lookup, Saved },
   mcp: { tools: [Lookup] },
   sessionTypes: [fix],
   handlers: [
     defineHandler({ trigger: Lookup, handler: async () => ({}) }),
     defineHandler({ trigger: Saved, handler: async () => {} }),
-    defineHandler({
-      trigger: Work,
-      concurrency: { limit: Infinity },
-      handler: async ({ payload: { endOnSave, ...options } }, { runSession }) => {
-        const { outcome, message, sessionId, runId, entry } = await runSession(fix, {
-          ...options,
-          cwd: "/work",
-          tags: { ticket: 7 },
-          endOn: endOnSave ? Saved : "turn",
-        });
-        return { outcome, message, sessionId, runId, ended: entry?.type };
-      },
-    }),
   ],
 };
 
@@ -78,12 +58,17 @@ const pending = () => new Promise<never>(() => {});
 
 const nth = (n: number) => vi.waitFor(() => ran[n - 1] ?? expect.fail(`no step ${n} yet`));
 
+const run = (options: Partial<RunAgentSessionOptions> = {}) =>
+  app.send(
+    RunAgentSession.create({ sessionType: "fix", cwd: "/work", tags: { ticket: 7 }, ...options }),
+  );
+
 const sessionTags = async () =>
   (await app.events()).filter((entry) => RunStarted.is(entry)).map((entry) => entry.payload.tags);
 
 test("a session starts with its type's prompt, defaults, tools and flags, and ends at its turn end", async () => {
   await started(pending);
-  const working = app.send(Work.create({ title: "1 Fix login", values: { issueNum: "1" } }));
+  const working = run({ values: { issueNum: "1" } });
   const step = await nth(1);
 
   expect(step.command).toBe(
@@ -101,13 +86,8 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
   expect(await sessionTags()).toMatchObject([
     {
       ticket: 7,
-      session: {
-        id: step.runId,
-        type: "fix",
-        title: "1 Fix login",
-        prompt: "Fix issue 1.",
-        model: "sonnet",
-      },
+      handler: RunAgentSession.name,
+      session: { id: step.runId, type: "fix", prompt: "Fix issue 1.", model: "sonnet" },
     },
   ]);
 
@@ -119,22 +99,14 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
       message: "Fixed it.",
       sessionId: step.runId,
       runId: step.runId,
-      ended: SessionTurnEnded.name,
+      entry: { type: SessionTurnEnded.name },
     },
   });
 });
 
 test("a call's model, effort, permission mode and prompt win over the type's", async () => {
   await started(pending);
-  void app.send(
-    Work.create({
-      title: "Tidy",
-      prompt: "Tidy up.",
-      model: "haiku",
-      effort: "low",
-      permissionMode: "plan",
-    }),
-  );
+  void run({ prompt: "Tidy up.", model: "haiku", effort: "low", permissionMode: "plan" });
   const step = await nth(1);
   expect(step.command).toBe(
     sessionCommand(
@@ -149,7 +121,7 @@ test("a call's model, effort, permission mode and prompt win over the type's", a
 
 test("an empty prompt starts Claude with none", async () => {
   await started(pending);
-  void app.send(Work.create({ title: "Chat", prompt: "" }));
+  void run({ prompt: "" });
   const step = await nth(1);
   expect(step.command).toBe(
     sessionCommand(STELIS_URL, step.runId, fix, { model: "sonnet" }, ["--session-id", step.runId]),
@@ -159,12 +131,12 @@ test("an empty prompt starts Claude with none", async () => {
 
 test("resuming a session kills its previous run and starts a new one under the same session id", async () => {
   await started(pending);
-  const first = app.send(Work.create({ title: "1 Fix", values: { issueNum: "1" } }));
+  const first = run({ values: { issueNum: "1" } });
   const opened = await nth(1);
   await app.endTurn(opened.runId);
   await first;
 
-  const second = app.send(Work.create({ title: "1 Fix", prompt: "Go on.", resume: opened.runId }));
+  const second = run({ prompt: "Go on.", resume: opened.runId });
   const resumed = await nth(2);
   expect(resumed.command).toBe(
     sessionCommand(STELIS_URL, resumed.runId, fix, { model: "sonnet" }, [
@@ -191,29 +163,36 @@ test("resuming a session kills its previous run and starts a new one under the s
 
 test("a session can end on an entry its run appends instead of the turn end", async () => {
   await started(pending);
-  const working = app.send(Work.create({ title: "Plan", prompt: "Plan.", endOnSave: true }));
+  const working = run({ prompt: "Plan.", endOn: Saved.name });
   const step = await nth(1);
   await app.endTurn(step.runId);
   await app.settled();
   await app.send(Saved.create({}), { runId: step.runId });
-  expect((await working).result).toMatchObject({ outcome: "done", ended: Saved.name });
+  expect((await working).result).toMatchObject({
+    outcome: "done",
+    entry: { type: Saved.name },
+  });
 });
 
 test("a session whose process exits before its turn ends is done on 0 and failed otherwise", async () => {
   await started(({ command }) => ({ exitCode: command.endsWith("ok") ? 0 : 1 }));
-  expect((await app.send(Work.create({ title: "A", prompt: "ok" }))).result).toMatchObject({
+  expect((await run({ prompt: "ok" })).result).toMatchObject({
     outcome: "done",
   });
-  expect((await app.send(Work.create({ title: "B", prompt: "no" }))).result).toMatchObject({
+  expect((await run({ prompt: "no" })).result).toMatchObject({
     outcome: "failed",
   });
 });
 
 test("a prompt that uses a placeholder the caller does not set rejects the command", async () => {
   await started(pending);
-  expect(await app.send(Work.create({ title: "1 Fix" }))).toMatchObject({
+  expect(await run()).toMatchObject({
     status: "rejected",
-    reason: "The Fix prompt uses {{issueNum}}, which is not set here.",
+    reason: "The fix prompt uses {{issueNum}}, which is not set here.",
+  });
+  expect(await run({ sessionType: "nope" })).toMatchObject({
+    status: "rejected",
+    reason: 'There is no session type "nope".',
   });
 });
 
@@ -226,7 +205,6 @@ test("saved settings survive in the log and start the sessions after them", asyn
       sessionTypes: [
         {
           id: "fix",
-          name: "Fix",
           settings: {
             config: { prompt: "Fix issue {{issueNum}}.\n", model: "sonnet" },
             version: 0,
@@ -255,7 +233,7 @@ test("saved settings survive in the log and start the sessions after them", asyn
       404,
     );
 
-    void app.send(Work.create({ title: "1 Review", values: { issueNum: "1" } }));
+    void run({ values: { issueNum: "1" } });
     const step = await nth(1);
     expect(step.command).toBe(
       sessionCommand(STELIS_URL, step.runId, fix, { model: "opus", effort: "max" }, [
@@ -273,7 +251,7 @@ test("the turn hooks record turns of session runs and refuse other runs", async 
   await started(pending);
   const { url, close } = await app.serve();
   try {
-    void app.send(Work.create({ title: "Chat", prompt: "Hi." }));
+    void run({ prompt: "Hi." });
     const step = await nth(1);
     const post = (runId: string, path: string, body: unknown = {}) =>
       fetch(`${url}/api/runs/${runId}/${path}`, {

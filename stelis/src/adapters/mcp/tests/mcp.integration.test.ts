@@ -1,7 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
-import { z } from "zod";
 import { EventLog } from "../../../core/events/event-log.js";
 import { EventStore } from "../../postgres/event-store.js";
 import { buildEventRegistry } from "../../../core/events/event.js";
@@ -22,7 +21,6 @@ const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
 const pool = new Pool({ connectionString });
 
-const result = z.object({ sha: z.string().describe("Commit the work landed as") });
 const eventRegistry = buildEventRegistry(stelisEvents);
 const ENDED_COMMAND = "cmd-ended";
 const isCommandRunning = (commandId: string) => commandId !== ENDED_COMMAND;
@@ -44,12 +42,7 @@ beforeEach(async () => {
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
-  service = new RunService({
-    log,
-    runBoard: board,
-    successSchemaOf: () => result,
-    isCommandRunning,
-  });
+  service = new RunService({ log, runBoard: board, isCommandRunning });
   server = serveMcp({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 });
@@ -74,12 +67,7 @@ async function restartServer(): Promise<void> {
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
-  service = new RunService({
-    log,
-    runBoard: board,
-    successSchemaOf: () => result,
-    isCommandRunning,
-  });
+  service = new RunService({ log, runBoard: board, isCommandRunning });
   server = serveMcp({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
@@ -160,13 +148,12 @@ describe("the MCP client contract", () => {
       completion: {
         success: {
           event: "stelis.StepSucceeded",
-          validationMode: "data_only",
-          schema: {
-            properties: { sha: { description: "Commit the work landed as" } },
-            required: ["sha"],
-          },
+          existingTags: { commandId: "cmd-running", handler: "Work", command: "work acme" },
         },
-        failure: { event: "stelis.StepFailed", validationMode: "merged_tags" },
+        failure: {
+          event: "stelis.StepFailed",
+          schema: { properties: { exitCode: { type: "number" } } },
+        },
       },
     });
     expect(inspected.structuredContent).not.toHaveProperty("prompt");
@@ -223,8 +210,8 @@ describe("the MCP client contract", () => {
     const client = await connectClient();
 
     const rejected = await client.callTool({
-      name: "stelis_success",
-      arguments: { runId, data: {} },
+      name: "stelis_fail",
+      arguments: { runId, data: { exitCode: "two" } },
     });
     expect(rejected.isError).toBe(true);
     expect((rejected.content[0] as { text: string }).text).toContain(
@@ -233,8 +220,8 @@ describe("the MCP client contract", () => {
     expect(board.get(runId)?.status).toBe("running");
 
     const corrected = await client.callTool({
-      name: "stelis_success",
-      arguments: { runId, data: { sha: "abc123" } },
+      name: "stelis_fail",
+      arguments: { runId, data: { exitCode: 2 } },
     });
     expect(corrected.isError).not.toBe(true);
   });

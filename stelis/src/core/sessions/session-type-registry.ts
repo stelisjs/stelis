@@ -30,7 +30,6 @@ export interface SessionTypeSettingsView {
 
 export interface SessionTypeView {
   id: string;
-  name: string;
   settings: SessionTypeSettingsView;
 }
 
@@ -99,15 +98,11 @@ export class SessionTypeRegistry {
   }
 
   list(): SessionTypeView[] {
-    return [...this.#types.values()].map(({ id, name }) => ({
-      id,
-      name,
-      settings: this.settings(id),
-    }));
+    return [...this.#types.values()].map(({ id }) => ({ id, settings: this.settings(id) }));
   }
 
   settings(id: string): SessionTypeSettingsView {
-    const type = this.#known(id);
+    const type = this.type(id);
     const saved = this.#saved.get(id);
     return {
       configurable: CONFIGURABLE,
@@ -117,7 +112,7 @@ export class SessionTypeRegistry {
   }
 
   async updateSettings(id: string, input: unknown): Promise<SessionTypeSettingsView> {
-    this.#known(id);
+    this.type(id);
     const parsed = updateInput.safeParse(input);
     if (!parsed.success) {
       throw new SessionTypeError(
@@ -153,7 +148,7 @@ export class SessionTypeRegistry {
     }
   }
 
-  #known(id: string): SessionTypeDef {
+  type(id: string): SessionTypeDef {
     const type = this.#types.get(id);
     if (!type) {
       throw new SessionTypeError("unknown_session_type", `There is no session type "${id}".`);

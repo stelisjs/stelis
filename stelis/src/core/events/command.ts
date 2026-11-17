@@ -7,10 +7,16 @@ import {
   RESERVED_EVENT_PREFIX,
 } from "./event.js";
 
-export interface PendingCommand<Payload = unknown, Name extends string = string> {
+export interface PendingCommand<
+  Payload = unknown,
+  Name extends string = string,
+  Result = Record<string, unknown>,
+> {
   kind: "command";
   type: Name;
   payload: Payload;
+  /** Types what the command's handler answers with; never set. */
+  readonly "~result"?: Result;
 }
 
 export type Pending<Payload = unknown> = PendingEvent<Payload> | PendingCommand<Payload>;
@@ -25,7 +31,7 @@ export interface CommandDef<
   readonly schema: Schema;
   /** What the command's handler returns; a return that does not parse fails the command. */
   readonly result?: Result;
-  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name>;
+  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name, Answer<Result>>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
@@ -87,11 +93,16 @@ export function command<
   return makeCommandDef(name, schema, options);
 }
 
-export function systemCommand<Name extends string, Schema extends z.ZodType>(
+export function systemCommand<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined = undefined,
+>(
   name: Name,
   schema: Schema,
-): CommandDef<Name, Schema, undefined> {
-  return makeCommandDef(name, schema, {});
+  options: CommandOptions<Result> = {},
+): CommandDef<Name, Schema, Result> {
+  return makeCommandDef(name, schema, options);
 }
 
 export interface UiCommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
@@ -260,11 +271,11 @@ export interface CommandReceipt {
   handled: boolean;
 }
 
-export interface CommandOutcome {
+export interface CommandOutcome<Result = Record<string, unknown>> {
   command: Envelope;
   status: "done" | "rejected" | "failed" | "pending";
   caused: Envelope[];
-  result?: Record<string, unknown>;
+  result?: Result;
   reason?: string;
 }
 

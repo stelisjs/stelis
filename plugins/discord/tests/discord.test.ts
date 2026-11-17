@@ -82,10 +82,8 @@ function setup() {
         ? command
         : { command, status: "done", caused: events.slice(before), result };
     }) as HandlerContext["sendCommand"],
-    execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
-    runSession: vi.fn(),
     signal: controller.signal,
     processManagerId: "test",
   };

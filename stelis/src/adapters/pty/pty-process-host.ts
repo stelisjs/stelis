@@ -142,7 +142,10 @@ class PtyProcessHandle implements ProcessHandle {
 
     this.#pty = proc;
     this.#record(echoOf(spec.command));
-    proc.onData((chunk) => this.#record(chunk));
+    proc.onData((chunk) => {
+      spec.output?.(chunk);
+      this.#record(chunk);
+    });
 
     return new Promise<{ exitCode: number; signal?: number }>((done) => proc.onExit(done)).then(
       ({ exitCode, signal }) => {

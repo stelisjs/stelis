@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { z } from "zod";
 import { buildEventRegistry, type Envelope } from "../../events/event.js";
 import {
   CompletionValidationError,
@@ -23,7 +22,6 @@ import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);
 const STEP_TAGS = { commandId: "c-1", handler: "Rebase", command: "git rebase main" };
-const stepResult = z.object({ sha: z.string() });
 
 describe("RunService", () => {
   let log: EventLog;
@@ -54,11 +52,7 @@ describe("RunService", () => {
   beforeEach(() => {
     log = new EventLog({ store: new MemoryStore(), registry });
     board = new RunBoard({ log });
-    service = new RunService({
-      log,
-      runBoard: board,
-      successSchemaOf: (runId) => (runId === "t-1" ? stepResult : undefined),
-    });
+    service = new RunService({ log, runBoard: board });
   });
 
   afterEach(() => {
@@ -85,33 +79,16 @@ describe("RunService", () => {
       await board.start();
     });
 
-    test("describes a per-run success schema as data-only", () => {
+    test("describes each outcome by its run type's schema, merged with the run's tags", () => {
       expect(service.inspect("t-1")).toMatchObject({
         runId: "t-1",
         runType: STEP_RUN_TYPE,
         status: "running",
         tags: STEP_TAGS,
         completion: {
-          success: {
-            event: StepSucceeded.name,
-            validationMode: "data_only",
-            schema: { required: ["sha"] },
-          },
-          failure: {
-            event: StepFailed.name,
-            validationMode: "merged_tags",
-            existingTags: STEP_TAGS,
-          },
+          success: { event: StepSucceeded.name, existingTags: STEP_TAGS },
+          failure: { event: StepFailed.name, existingTags: STEP_TAGS },
         },
-      });
-      expect(service.inspect("t-1").completion.success).not.toHaveProperty("existingTags");
-    });
-
-    test("describes the type's own schema as merged-tags when the run has none", () => {
-      expect(service.inspect("t-2").completion.success).toMatchObject({
-        event: StepSucceeded.name,
-        validationMode: "merged_tags",
-        existingTags: STEP_TAGS,
       });
     });
 
@@ -181,7 +158,7 @@ describe("RunService", () => {
       ]);
       const [, succeeded, outcome] = events;
       expect(succeeded!.payload).toEqual({ runId: "t-1", data: { sha: "abc123" } });
-      expect(outcome!.payload).toEqual({ sha: "abc123" });
+      expect(outcome!.payload).toEqual({ ...STEP_TAGS, sha: "abc123" });
       expect(outcome!.causationId).toBe(succeeded!.id);
       expect(outcome!.correlationId).toBe(succeeded!.correlationId);
     });
@@ -227,18 +204,18 @@ describe("RunService", () => {
     test("invalid data returns the issues, leaves state unchanged, and emits the diagnostic", async () => {
       let caught: unknown;
       try {
-        await service.succeed("t-1", {});
+        await service.fail("t-1", { exitCode: "two" });
       } catch (err) {
         caught = err;
       }
       expect(caught).toBeInstanceOf(CompletionValidationError);
-      expect((caught as CompletionValidationError).issues[0]?.path).toEqual(["sha"]);
+      expect((caught as CompletionValidationError).issues[0]?.path).toEqual(["exitCode"]);
 
       await tick();
       expect(board.get("t-1")!.status).toBe("running");
 
       const events = await loggedEvents();
-      expect(events.some((e) => e.type === RunSucceeded.name)).toBe(false);
+      expect(events.some((e) => e.type === "stelis.RunFailed")).toBe(false);
       const rejected = events.filter((e) => e.type === RunCompletionRejected.name);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]!.payload).toMatchObject({ runId: "t-1" });

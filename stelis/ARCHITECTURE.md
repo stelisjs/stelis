@@ -21,7 +21,7 @@ The reply is a receipt: the appended command and whether a handler takes it. The
 | Handler                                                                                                              | End in the log                                        |
 | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | returns                                                                                                              | `stelis.CommandHandled`, with what it returned        |
-| throws before its first `emit`, `execute` or `sendCommand`                                                           | `stelis.CommandRejected`                              |
+| throws before its first `emit` or `sendCommand`                                                                      | `stelis.CommandRejected`                              |
 | throws later                                                                                                         | `stelis.CommandFailed`                                |
 | cancelled by stelis: a restart overlap, a newer command superseding it in the queue, shutdown, a step stelis stopped | `stelis.CommandFailed` with `cancelled: true`         |
 | `onOverlap: "ignore"` at capacity                                                                                    | `stelis.CommandRejected`, without running the handler |
@@ -46,14 +46,14 @@ A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` i
 
 Two roles react to the log, and `ReactionRouter` runs both:
 
-|                | Command handler (`defineHandler`)                                                    | Process manager (`defineProcessManager`)                                  |
-| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Triggered by   | one command                                                                          | events and `cron()` ticks                                                 |
-| Context        | `getState`, `emit`, `execute`, `sendCommand`, `runs`, `log`, `signal`, `attachments` | `getState`, `sendCommand`, `log`, `signal`, `attachments`                 |
-| Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                          | `limit`, `onOverlap`, `key`, `where` to decline a trigger, and `debounce` |
-| Listed under   | its command id, in `GET /api/commands`                                               | a `processManagerId`, in `GET /api/process-managers`                      |
-| End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                          | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`                   |
-| Config key     | `handlers`                                                                           | `processManagers`, a record keyed by name                                 |
+|                | Command handler (`defineHandler`)                                                 | Process manager (`defineProcessManager`)                                  |
+| -------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Triggered by   | one command                                                                       | events and `cron()` ticks                                                 |
+| Context        | `getState`, `emit`, `sendCommand`, `runs`, `log`, `signal`, `attachments`, `kill` | `getState`, `sendCommand`, `log`, `signal`, `attachments`                 |
+| Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                       | `limit`, `onOverlap`, `key`, `where` to decline a trigger, and `debounce` |
+| Listed under   | its command id, in `GET /api/commands`                                            | a `processManagerId`, in `GET /api/process-managers`                      |
+| End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                       | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`                   |
+| Config key     | `handlers`                                                                        | `processManagers`, a record keyed by name                                 |
 
 Every event a project defines is appended by a command handler, and every reaction to an event or a cron tick is a command a process manager sends:
 
@@ -75,7 +75,7 @@ export const checkTrunk = defineHandler({
 });
 ```
 
-A handler that runs for twenty minutes is still one handler. `execute` starts a step, a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type), and resolves when the process exits, when it reports, or when the entry named in `endOn` is appended. A step that ends before its process exits has the process stopped after a grace period, except one that set `keepAlive` and succeeded: its process runs on, an interactive terminal, until a handler calls `kill(runId)`. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
+A handler that runs for twenty minutes is still one handler. A handler runs a process by sending `stelis.ExecuteCliCommand`, which answers with the exit code and what the process wrote once it exits, and starts Claude Code by sending `stelis.RunAgentSession`. The handlers behind those two commands are the only ones that start steps: a step is a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type) that resolves when the process exits, or, for a session, when the entry it ends on is appended. A step that ends before its process exits has the process stopped after a grace period, except one that set `keepAlive` and succeeded: its process runs on, an interactive terminal, until a handler calls `kill(runId)`. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
 
 `sendCommand(command)` resolves when the other command's handler returns or throws, with no time limit. `sendCommand(command, { await: false })` resolves with the appended command instead:
 
@@ -170,24 +170,26 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/runs/`: runs, reactions and terminals
 
-| File                          | What it holds                                                                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `run.ts`                      | `defineRunType`, run specs                                                                                                            |
-| `run-fold.ts`                 | `foldRun`: run state from `RunStarted` / `RunSucceeded` / `RunFailed`                                                                 |
-| `run-board.ts`                | `RunBoard`: the live run map kept up to date from the log                                                                             |
-| `run-view.ts`                 | `RunView`: the shape a run is served in                                                                                               |
-| `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                |
-| `completion-report.ts`        | Validates and records a run's reported completion                                                                                     |
-| `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                              |
-| `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `Execute`, concurrency, lineage                                              |
-| `reaction-router.ts`          | `ReactionRouter`: runs each command through its handler and each trigger through its process managers; queues, cancels, tracks them   |
-| `cron-scheduler.ts`           | `CronScheduler`: arms cron timers for cron-triggered process managers                                                                 |
-| `step-host.ts`                | `StepHost`: runs a handler's steps as processes through a `ProcessHost`                                                               |
-| `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                      |
-| `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals` |
-| `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                   |
-| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `PluginNotConfigured` and the rest. No HTTP statuses                                    |
-| `ports.ts`                    | **`ProcessHost`** / `ProcessHandle` / `ProcessSpec` ports and the **run log** ports (`RunLogSink`, `RunLogReads`)                     |
+| File                          | What it holds                                                                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run.ts`                      | `defineRunType`, run specs                                                                                                                      |
+| `run-fold.ts`                 | `foldRun`: run state from `RunStarted` / `RunSucceeded` / `RunFailed`                                                                           |
+| `run-board.ts`                | `RunBoard`: the live run map kept up to date from the log                                                                                       |
+| `run-view.ts`                 | `RunView`: the shape a run is served in                                                                                                         |
+| `run-list.ts`                 | `foldRuns`: the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first                        |
+| `execute-cli-command.ts`      | The built-in handler behind `stelis.ExecuteCliCommand`: runs its command line as a step                                                         |
+| `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                          |
+| `completion-report.ts`        | Validates and records a run's reported completion                                                                                               |
+| `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                                        |
+| `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `defineStepHandler` and `Execute` for stelis's own step handlers, concurrency, lineage |
+| `reaction-router.ts`          | `ReactionRouter`: runs each command through its handler and each trigger through its process managers; queues, cancels, tracks them             |
+| `cron-scheduler.ts`           | `CronScheduler`: arms cron timers for cron-triggered process managers                                                                           |
+| `step-host.ts`                | `StepHost`: runs a handler's steps as processes through a `ProcessHost`                                                                         |
+| `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                                |
+| `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals`           |
+| `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                             |
+| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `PluginNotConfigured` and the rest. No HTTP statuses                                              |
+| `ports.ts`                    | **`ProcessHost`** / `ProcessHandle` / `ProcessSpec` ports and the **run log** ports (`RunLogSink`, `RunLogReads`)                               |
 
 `ProcessSpec` carries a label, a command, a `cwd` exactly as written in config, and extra variables. Resolving the path and building the environment is the adapter's job.
 
@@ -213,12 +215,11 @@ An upload reaches the store as an async iterable of sources, each of which opens
 
 ### `core/sessions/`: Claude Code sessions by type
 
-| File                       | What it holds                                                                                                                                                              |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session-type.ts`          | `defineSessionType`, the model, effort and permission mode schemas, `RunSessionOptions` and `SessionEnd`, and the `session` tag a session's Step records                   |
-| `session-type-registry.ts` | `SessionTypeRegistry`: each type's settings, the config's defaults overridden by `stelis.SessionTypeSettingsUpdated`; `SessionTypeError(code)`                             |
-| `session-launcher.ts`      | **Use case.** `SessionLauncher`: `ctx.runSession` builds the `claude` command with the MCP config and the hooks, kills a resumed session's previous run, and records turns |
-| `session-list.ts`          | `foldSessions`: each session's type, title, creation time and status from the Log, for the chat's Sessions list                                                            |
+| File                       | What it holds                                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-type.ts`          | `defineSessionType`, the model, effort and permission mode schemas, `SessionEnd`, and the `session` tag a session's Step records                                                                               |
+| `session-type-registry.ts` | `SessionTypeRegistry`: each type's settings, the config's defaults overridden by `stelis.SessionTypeSettingsUpdated`; `SessionTypeError(code)`                                                                 |
+| `session-launcher.ts`      | **Use case.** `SessionLauncher`: the built-in handler behind `stelis.RunAgentSession` builds the `claude` command with the MCP config and the hooks, kills a resumed session's previous run, and records turns |
 
 A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the entry `endOn` names. Claude's `UserPromptSubmit` and `Stop` hooks post to `/api/runs/:id/turn-start` and `/api/runs/:id/turn-end`, which append `stelis.SessionTurnStarted` and `stelis.SessionTurnEnded` with the last message.
 

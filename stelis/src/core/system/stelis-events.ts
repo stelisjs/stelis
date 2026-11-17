@@ -3,6 +3,7 @@ import { attachmentSchema } from "../bots/attachment.js";
 import { systemEvent } from "../events/event.js";
 import { systemCommand } from "../events/command.js";
 import { BOT_AVATAR_IDS } from "../bots/bot-avatars.js";
+import { SessionEnd, SessionOptions } from "../sessions/session-type.js";
 
 const inputObject = z.record(z.string(), z.unknown());
 
@@ -175,7 +176,47 @@ export const SendBotReply = systemCommand(
   }),
 );
 
-export const stelisCommands = { SendChatMessage, SendBotReply } as const;
+/** What a CLI command's process did: its exit code and the end of what it wrote, as text. */
+export const StepExit = z.object({ runId: z.string(), exitCode: z.number(), output: z.string() });
+export type StepExit = z.infer<typeof StepExit>;
+
+export const ExecuteCliCommand = systemCommand(
+  "stelis.ExecuteCliCommand",
+  z.object({
+    command: z.string().min(1),
+    cwd: z.string().optional(),
+    tags: inputObject.optional().describe("Recorded on the run's stelis.RunStarted."),
+  }),
+  { result: StepExit },
+);
+
+export const RunAgentSession = systemCommand(
+  "stelis.RunAgentSession",
+  z.object({
+    sessionType: z.string().min(1),
+    cwd: z.string().optional(),
+    values: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe("Values for the {{name}} placeholders in the type's prompt."),
+    prompt: z.string().optional().describe("Sent in place of the type's prompt."),
+    resume: z.string().optional().describe("The Claude session id to resume."),
+    tags: inputObject.optional().describe("Recorded on the run beside the session."),
+    endOn: z
+      .string()
+      .optional()
+      .describe("The event or command type that ends the run; Claude's next turn end by default."),
+    ...SessionOptions.shape,
+  }),
+  { result: SessionEnd },
+);
+
+export const stelisCommands = {
+  SendChatMessage,
+  SendBotReply,
+  ExecuteCliCommand,
+  RunAgentSession,
+} as const;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",

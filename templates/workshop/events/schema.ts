@@ -33,7 +33,7 @@ export type ApprovalType = z.infer<typeof ApprovalType>;
 
 export const StageRuns = z.enum([
   "RunProjectCommand",
-  "RunAgentSession",
+  "RunIssueSession",
   "CommitIssue",
   "RequestApproval",
   "MergeIssue",
@@ -51,7 +51,7 @@ export const WorkflowStage = z.object({
 });
 export type WorkflowStage = z.infer<typeof WorkflowStage>;
 
-export const isAgentStage = (stage: WorkflowStage) => stage.runs === "RunAgentSession";
+export const isAgentStage = (stage: WorkflowStage) => stage.runs === "RunIssueSession";
 
 export const isCommandStage = (stage: WorkflowStage) => stage.runs === "RunProjectCommand";
 

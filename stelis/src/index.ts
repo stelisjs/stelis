@@ -126,15 +126,10 @@ export type {
   QueryHandlerDef,
   QueryHandlerSpec,
   Lineage,
-  Execute,
-  ExecuteSpec,
   StepCommand,
   StepTags,
   StepEnd,
   StepEnding,
-  StepResult,
-  StepExit,
-  StepReport,
   StepRun,
   StepRunOptions,
   StepExecution,
@@ -190,8 +185,6 @@ export {
 export type {
   SessionTypeSpec,
   SessionTypeDef,
-  RunSession,
-  RunSessionOptions,
   SessionEnd,
   SessionTag,
 } from "./core/sessions/session-type.js";
@@ -205,10 +198,15 @@ export {
   SessionLauncher,
   SESSION_MCP_SERVER,
   sessionCommand,
+  runAgentSessionHandler,
 } from "./core/sessions/session-launcher.js";
-export type { SessionLauncherOptions } from "./core/sessions/session-launcher.js";
-export { foldSessions, sessionsOfType } from "./core/sessions/session-list.js";
-export type { SessionList, SessionSummary } from "./core/sessions/session-list.js";
+export type {
+  SessionLauncherOptions,
+  RunAgentSessionOptions,
+} from "./core/sessions/session-launcher.js";
+export { executeCliCommandHandler } from "./core/runs/execute-cli-command.js";
+export { foldRuns, newestRuns } from "./core/runs/run-list.js";
+export type { RunList, RunSummary, RunListCommand } from "./core/runs/run-list.js";
 export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
 export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./core/bots/chat-board.js";

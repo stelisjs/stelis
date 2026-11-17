@@ -17,13 +17,11 @@ import stopRuns from "./handlers/runs/stopRuns.ts";
 import setSidebarOptions from "./handlers/setSidebarOptions.ts";
 import approveStage from "./handlers/steps/approveStage.ts";
 import commitIssue from "./handlers/steps/commitIssue.ts";
-import resumeSession from "./handlers/steps/resumeSession.ts";
 import runProjectCommand from "./handlers/steps/runProjectCommand.ts";
-import runAgentSession from "./handlers/steps/runAgentSession.ts";
+import runIssueSession from "./handlers/steps/runIssueSession.ts";
 import requestApproval from "./handlers/steps/requestApproval.ts";
 import runStage from "./handlers/steps/runStage.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
-import startSession from "./handlers/steps/startSession.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
@@ -50,13 +48,11 @@ export default {
     setSidebarOptions,
     setupWorktree,
     runProjectCommand,
-    runAgentSession,
+    runIssueSession,
     runStage,
     requestApproval,
-    startSession,
     commitIssue,
     approveStage,
-    resumeSession,
     upsertPlan,
   ],
   processManagers: {

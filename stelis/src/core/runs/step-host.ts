@@ -1,7 +1,6 @@
 import { uuidv7 } from "uuidv7";
 import { isTerminal, type RunState } from "./run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "./run-service.js";
-import type { z } from "zod";
 import {
   StepCancelled,
   type Lineage,
@@ -42,7 +41,6 @@ export interface StepHostOptions {
   runBoard: StepBoard;
   stepLog: StepLog;
   waitForOutcome(runId: string, options?: WaitOptions): Promise<WaitResult>;
-  schemas: Map<string, z.ZodObject>;
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
   killTimeoutMs?: number;
@@ -188,11 +186,7 @@ export class StepHost implements StepExecutor {
       throw new Error("StepHost is not running.");
     }
     const runId = uuidv7();
-    if (step.result !== undefined) {
-      this.#options.schemas.set(runId, step.result);
-    }
     const execution = this.#execute(step, runId, options).finally(() => {
-      this.#options.schemas.delete(runId);
       this.#inFlight.delete(execution);
       this.#prune();
     });
@@ -354,9 +348,8 @@ export class StepHost implements StepExecutor {
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
-    const plain = step.result === undefined && step.endOn === undefined;
+    const plain = step.endOn === undefined;
     const tail = new OutputTail();
-    const unsubscribe = plain ? terminal.subscribe((chunk) => tail.write(chunk)) : () => {};
     const onAbort = () => {
       state.cancelled ??= "The handler stopped before the step finished.";
       terminal.kill("SIGTERM");
@@ -374,6 +367,7 @@ export class StepHost implements StepExecutor {
             STELIS_RUN_ID: runId,
             STELIS_CORRELATION_ID: step.lineage.correlationId,
           },
+          ...(plain ? { output: (chunk: string) => tail.write(chunk) } : {}),
         });
         state.exited = exited;
       } catch (err) {
@@ -389,7 +383,6 @@ export class StepHost implements StepExecutor {
       }
       return { runId, outcome: await this.#settle(runId, state, exited) };
     } finally {
-      unsubscribe();
       options.signal?.removeEventListener("abort", onAbort);
     }
   }

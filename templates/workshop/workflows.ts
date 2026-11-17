@@ -2,7 +2,7 @@ import type {
   CommitIssue,
   MergeIssue,
   RequestApproval,
-  RunAgentSession,
+  RunIssueSession,
   RunProjectCommand,
 } from "./commands/commands.ts";
 import type { PendingCommand } from "stelisjs/events";
@@ -21,7 +21,7 @@ type Sent<Def extends { create: (payload: never) => { payload: unknown } }> = Re
 
 export type StageCommand = PendingCommand<
   | Sent<typeof RunProjectCommand>
-  | Sent<typeof RunAgentSession>
+  | Sent<typeof RunIssueSession>
   | Sent<typeof CommitIssue>
   | Sent<typeof RequestApproval>
   | Sent<typeof MergeIssue>,
@@ -59,9 +59,10 @@ export function sessionTypesOf(config: WorkflowConfig): string[] {
       command(SAMPLE),
       typeof onFail === "object" ? onFail.command(SAMPLE, { stage: name, output: "" }) : undefined,
     ];
-    return commands.flatMap((sent) =>
-      sent && "sessionType" in sent.payload ? [sent.payload.sessionType] : [],
-    );
+    return commands.flatMap((sent) => {
+      const type = sent && "sessionType" in sent.payload ? sent.payload.sessionType : undefined;
+      return type === undefined ? [] : [type];
+    });
   });
 }
 

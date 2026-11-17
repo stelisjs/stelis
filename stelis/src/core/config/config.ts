@@ -62,7 +62,7 @@ export interface StelisConfig {
   handlers?: (HandlerDef | QueryHandlerDef)[];
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
-  /** Kinds of Claude Code session a handler starts with `ctx.runSession`. */
+  /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
   sessionTypes?: SessionTypeDef[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];

@@ -15,7 +15,6 @@ import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import { StepHost } from "../core/runs/step-host.js";
 import { ReactionRouter } from "../core/runs/reaction-router.js";
-import { isQueryHandler } from "../core/runs/reaction.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
 import {
   createStelisMcpEndpoint,
@@ -43,7 +42,8 @@ import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
 import { PluginSettings } from "../core/plugins/plugin-settings.js";
-import { SessionLauncher } from "../core/sessions/session-launcher.js";
+import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/session-launcher.js";
+import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 
 export { ConfigError } from "../core/config/config.js";
@@ -112,18 +112,15 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     await runBoard.start();
     started.push(() => runBoard.stop());
 
-    const stepResultSchemas = new Map<string, z.ZodObject>();
     const runService = new RunService({
       log,
       runBoard,
-      successSchemaOf: (runId) => stepResultSchemas.get(runId),
       isCommandRunning: (commandId): boolean => reactions.isRunning(commandId),
     });
 
     const stepHost = new StepHost({
       processes: new PtyProcessHost({ projectRoot: cwd, configKey: "handlers" }),
       runBoard,
-      schemas: stepResultSchemas,
       stepLog: {
         started: async ({ runId, tags }, lineage) => {
           await log.append(
@@ -163,17 +160,21 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const attachments = new FileAttachmentStore(cwd, config.uploads);
     const attachmentUrls = new AttachmentUrls(attachments);
     const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
-    const handlers = hasBots
-      ? [
-          ...config.handlers,
-          sendChatMessageHandler((): ChatService => chats, warn),
-          sendBotReplyHandler((): ChatService => chats),
-        ]
-      : config.handlers;
     const sessionTypes = new SessionTypeRegistry({ log, types: config.sessionTypes, warn });
     await sessionTypes.start();
     started.push(() => sessionTypes.stop());
     const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+    const handlers = [
+      ...config.handlers,
+      executeCliCommandHandler,
+      runAgentSessionHandler(launcher),
+      ...(hasBots
+        ? [
+            sendChatMessageHandler((): ChatService => chats, warn),
+            sendBotReplyHandler((): ChatService => chats),
+          ]
+        : []),
+    ];
 
     const reactions = new ReactionRouter({
       attachments,
@@ -182,7 +183,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       handlers,
       executor: stepHost,
       runs: runService,
-      sessions: launcher,
       recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
       warn,
     });
@@ -296,16 +296,10 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     launcher.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
-    if (config.handlers.some((def) => !isQueryHandler(def))) {
-      await stepHost.start(`http://localhost:${port}`);
-      started.push(async () => await stepHost.stop());
-    } else {
-      await stepHost.sweep();
-    }
-    if (Object.keys(config.processManagers).length > 0 || handlers.length > 0) {
-      await reactions.start();
-      started.push(() => reactions.stop());
-    }
+    await stepHost.start(`http://localhost:${port}`);
+    started.push(async () => await stepHost.stop());
+    await reactions.start();
+    started.push(() => reactions.stop());
 
     if (hasBots) {
       await botHost.start(`http://localhost:${port}`);

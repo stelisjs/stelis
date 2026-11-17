@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { foldSessions, sessionCommand, sessionsOfType, sh, type SessionList } from "stelisjs";
+import { foldRuns, newestRuns, sessionCommand, sh, type RunList } from "stelisjs";
 import {
   app,
   bots,
@@ -28,13 +28,11 @@ import {
   PreviewIssue,
   ReadDiff,
   ReadRepository,
-  ResumeSession,
   RequestApproval,
-  RunAgentSession,
+  RunIssueSession,
   RunProjectCommand,
   RunStage,
   SetupWorktree,
-  StartSession,
   StopRuns,
   UpsertPlan,
   WriteIssue,
@@ -112,7 +110,7 @@ function commands(named: Partial<Record<CommandName | "preview", string>>) {
       previewed(existing),
     ]);
     const agents = kept.findLastIndex(
-      ([, existing]) => sample(existing).type === "RunAgentSession",
+      ([, existing]) => sample(existing).type === "RunIssueSession",
     );
     return {
       ...workflow,
@@ -140,12 +138,12 @@ function flow(name: CommandName, options: Pick<StageConfig, "onSuccess" | "onFai
 const fixIn = (session: "last" | "new"): StageConfig["onFail"] => ({
   stage: "implement",
   command: ({ issueNum }, failure) =>
-    RunAgentSession.create({ issueNum, session, sessionType: "implement", failure }),
+    RunIssueSession.create({ issueNum, session, sessionType: "implement", failure }),
 });
 
 const STAGE_COMMANDS = {
   RunProjectCommand,
-  RunAgentSession,
+  RunIssueSession,
   CommitIssue,
   RequestApproval,
   MergeIssue,
@@ -189,6 +187,8 @@ const failurePrompt = (step: string, output: string, log: string) =>
   readPrompt("failurePrompt", { step, output, log });
 
 const isClaude = (step: TestStep) => step.command.startsWith("claude ");
+const isMerge = (step: TestStep) => step.command.includes("scripts/merge.ts");
+const isPreview = (step: TestStep) => step.command.endsWith("pnpm start");
 
 const claude = (runId: string, options: ClaudeOptions, ...args: string[]) =>
   sessionCommand("http://stelis.test", runId, sessionTypes.implement, options, args);
@@ -202,14 +202,19 @@ const sessionStart = (step: TestStep | undefined, options: ClaudeOptions, prompt
 
 const session = (issueNum: number, nth = 1): IssueStep => sessionsOf(issue(issueNum))[nth - 1]!;
 
-const resumed = (issueNum: number, nth = 1) => {
+const resumedSession = (issueNum: number, nth = 1) => {
   const { stepId, sessionId, claude } = session(issueNum, nth);
-  return { issueNum, stepId, sessionId: sessionId!, claude };
+  return { issueNum, session: { stepId, sessionId: sessionId! }, claude };
 };
 
+const resumed = (issueNum: number, nth = 1) => ({
+  ...resumedSession(issueNum, nth),
+  prompt: "",
+});
+
 const fixing = (issueNum: number, step: string) => ({
-  ...resumed(issueNum),
-  failure: { step, output: stepOf(issue(issueNum), step)!.output! },
+  ...resumedSession(issueNum),
+  failure: { stage: step, output: stepOf(issue(issueNum), step)!.output! },
 });
 
 const stopped = (issueNum: number) => dispatch(StopRuns, { runIds: runsOf(issue(issueNum)) });
@@ -277,7 +282,7 @@ const upsertPlan = (runId: string, plan: string) =>
   dispatch(UpsertPlan, { issueNum: 1, plan }, { runId });
 
 async function merge(issueNum: number) {
-  steps((step) => (step.handler === MergeIssue.name ? run(step) : { exitCode: 0 }));
+  steps((step) => (isMerge(step) ? run(step) : { exitCode: 0 }));
   await runStage(issueNum, "merge");
   return vi.waitFor(() => {
     const merged = issue(issueNum);
@@ -315,20 +320,26 @@ async function implementing(title: string) {
 }
 
 describe("an issue", () => {
-  it("lists its sessions under their session types with its number and title", async () => {
-    const { issueNum, sessionId } = await implementing("Add a login page");
-    await endTurn(sessionId);
-    await settled(issueNum);
-    await dispatch(StartSession, { issueNum });
-    const opened = await claudeRun(issueNum, "agent", 2);
+  it("lists its sessions by session type and its project commands by command line, latest first", async () => {
+    const { issueNum } = await implementing("Add a login page");
+    const listed = () =>
+      newestRuns(app().log.reduce(foldRuns, new Map() as RunList)).map(({ command, detail }) => [
+        command,
+        detail,
+      ]);
+    await app().append(RunProjectCommand.create({ issueNum, command: "pnpm lint" }));
+    await vi.waitFor(() => expect(listed()).toHaveLength(2), WAIT);
+    await app().append(RunIssueSession.create({ issueNum }));
 
-    const list = app().log.reduce(foldSessions, new Map() as SessionList);
-    expect(sessionsOfType(list, "implement")).toMatchObject([
-      { sessionId, title: "1 Add a login page", status: "idle" },
-    ]);
-    expect(sessionsOfType(list, "session")).toMatchObject([
-      { sessionId: opened, title: "1 Add a login page", status: "working" },
-    ]);
+    await vi.waitFor(
+      () =>
+        expect(listed()).toEqual([
+          ["stelis.RunAgentSession", "session"],
+          ["stelis.ExecuteCliCommand", "pnpm lint"],
+          ["stelis.RunAgentSession", "implement"],
+        ]),
+      WAIT,
+    );
     expect(sessionsOf(issue(issueNum)).map((step) => step.sessionType)).toEqual([
       "implement",
       "session",
@@ -534,7 +545,7 @@ describe("an issue", () => {
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "Choose", claude: options });
     await settled(1);
-    await dispatch(ResumeSession, resumed(1, 1));
+    await dispatch(RunIssueSession, resumed(1, 1));
     await settled(1);
 
     const [first, second] = ran;
@@ -594,7 +605,7 @@ describe("an issue", () => {
       exit: { finished: false, exitCode: 143 },
     });
 
-    await dispatch(ResumeSession, resumed(1, 1));
+    await dispatch(RunIssueSession, resumed(1, 1));
     await settled(1);
 
     const [first, second] = ran;
@@ -606,8 +617,8 @@ describe("an issue", () => {
   it("resumes a session only on a started issue", async () => {
     await dispatch(CreateIssue, {});
     await expectRejected(
-      ResumeSession,
-      { issueNum: 1, stepId: "unstarted", sessionId: "unstarted" },
+      RunIssueSession,
+      { issueNum: 1, session: { stepId: "unstarted", sessionId: "unstarted" } },
       /not started/,
     );
   });
@@ -623,7 +634,7 @@ describe("an issue", () => {
     const sessionId = await claudeRun(1, "agent");
 
     await stopped(1);
-    await dispatch(ResumeSession, { ...resumed(1, 1), prompt: "Go on" });
+    await dispatch(RunIssueSession, { ...resumed(1, 1), prompt: "Go on" });
 
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     const [first, second] = ran;
@@ -679,7 +690,7 @@ describe("an issue", () => {
     await endTurn(sessionId);
     await settled(1);
 
-    await dispatch(ResumeSession, { ...resumed(1, 1), prompt: "Go on" });
+    await dispatch(RunIssueSession, { ...resumed(1, 1), prompt: "Go on" });
 
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     const exited = app().log.findIndex((entry) => StepExited.is(entry));
@@ -754,7 +765,7 @@ describe("a workflow", () => {
     expect(progress(issue(1))).toBe("waiting");
     expect(awaitedApproval(issue(1))).toBe("approvePlan");
 
-    await dispatch(ResumeSession, { ...resumed(1), prompt: "Add step 2." });
+    await dispatch(RunIssueSession, { ...resumed(1), prompt: "Add step 2." });
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     await upsertPlan(ran[1]!.runId, "Step 1. Step 2.");
     await endTurn(ran[1]!.runId, "Added step 2.");
@@ -1004,7 +1015,7 @@ describe("a workflow", () => {
       name: "Missing",
       stages: {
         implement: {
-          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "missing" }),
+          command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "missing" }),
         },
       },
     });
@@ -1043,7 +1054,7 @@ describe("a workflow", () => {
     await dispatch(SetupWorktree, { issueNum: 1, title: "Fix", workflow: "implement-review" });
     await settled(1);
 
-    await dispatch(ResumeSession, { ...resumed(1), prompt: "Fix the lint." });
+    await dispatch(RunIssueSession, { ...resumed(1), prompt: "Fix the lint." });
     await settled(1);
 
     expect(sessionsOf(issue(1)).map(({ step }) => step)).toEqual(["implement", "review"]);
@@ -1119,7 +1130,7 @@ describe("setting up the worktree", () => {
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "Set up once" });
     await settled(1);
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     await settled(1);
     expect(ran.filter(isClaude)).toHaveLength(2);
     expect(attempts(1, "setup")).toBe(1);
@@ -1148,7 +1159,7 @@ describe("a session", () => {
       return { exitCode: 0 };
     });
 
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     await through(1);
 
     const [step] = ran;
@@ -1166,7 +1177,7 @@ describe("a session", () => {
       ran.push(step);
       return { exitCode: 0 };
     });
-    await dispatch(StartSession, {
+    await dispatch(RunIssueSession, {
       issueNum: 1,
       prompt: "Tidy up",
       claude: { model: "haiku" },
@@ -1185,7 +1196,7 @@ describe("a session", () => {
 
   it("starts a session while another one is running", async () => {
     await implementing("Busy");
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     expect(issue(1).agent).toBe(session(1, 2).stepId);
     expect(session(1, 1).status).toBe("running");
     expect(session(1, 2).status).toBe("running");
@@ -1198,7 +1209,7 @@ describe("a session", () => {
     expect(progress(issue(1))).toBe("waiting");
     expect(awaitedApproval(issue(1))).toBe("approveWork");
 
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     expect(issue(1).agent).toBe(session(1, 2).stepId);
     expect(session(1).status).toBe("done");
     expect(statuses(1)).toMatchObject({ agent: "running", commit: "pending" });
@@ -1215,7 +1226,7 @@ describe("a session", () => {
     });
     steps(() => ({ exitCode: 0 }));
 
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     await settled(1);
 
     expect(statuses(1)).toEqual({
@@ -1240,7 +1251,7 @@ describe("a session", () => {
   it("runs any step out of order, leaving the steps it jumps over pending", async () => {
     commands({ format: "pnpm format", lint: "pnpm lint", test: "pnpm test" });
     await implemented("Out of order");
-    await dispatch(StartSession, { issueNum: 1 });
+    await dispatch(RunIssueSession, { issueNum: 1 });
     await settled(1);
 
     await runStage(1, "commit");
@@ -1280,10 +1291,10 @@ describe("a session", () => {
 
   it("starts only on an open issue", async () => {
     await dispatch(CreateIssue, {});
-    await expectRejected(StartSession, { issueNum: 1 }, /not started/);
+    await expectRejected(RunIssueSession, { issueNum: 1 }, /not started/);
     await implemented("Merged");
     await landed(2, "merged.md", "feat: merged");
-    await expectRejected(StartSession, { issueNum: 2 }, "The issue is merged.");
+    await expectRejected(RunIssueSession, { issueNum: 2 }, "The issue is merged.");
   });
 
   it("implements only while the issue's worktree exists", async () => {
@@ -1337,7 +1348,7 @@ describe("previewing an issue", () => {
     const { sessionId } = await implementing("Preview on the side");
     let stop = () => {};
     steps((step) =>
-      step.handler === PreviewIssue.name
+      isPreview(step)
         ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
         : { exitCode: 0 },
     );
@@ -1383,7 +1394,7 @@ describe("previewing an issue", () => {
     await implemented("Busy preview");
     let stop = () => {};
     steps((step) =>
-      step.handler === PreviewIssue.name
+      isPreview(step)
         ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
         : new Promise(() => {}),
     );
@@ -1505,7 +1516,7 @@ describe("formatting, linting and testing", () => {
     expect(statuses(1)).toMatchObject({ agent: "done", lint: "failed" });
     expect(progress(issue(1))).toBe("failed");
 
-    await dispatch(ResumeSession, fixing(1, "lint"));
+    await dispatch(RunIssueSession, fixing(1, "lint"));
     const log = join(LOG_DIR, "1-lint.log");
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
     expect(ran[1]?.command).toBe(
@@ -1605,7 +1616,7 @@ describe("formatting, linting and testing", () => {
     await endTurn(sessionId);
     await settled(1);
 
-    await dispatch(StartSession, { issueNum: 1, failure: { step: "test", output: "failing" } });
+    await dispatch(RunIssueSession, { issueNum: 1, failure: { stage: "test", output: "failing" } });
 
     const fixer = await claudeRun(1, "agent", 2);
     const log = join(LOG_DIR, "1-test.log");
@@ -1629,7 +1640,7 @@ describe("formatting, linting and testing", () => {
 
     await endTurn(sessionId);
     await settled(1);
-    await dispatch(ResumeSession, fixing(1, "lint"));
+    await dispatch(RunIssueSession, fixing(1, "lint"));
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
     const log = join(LOG_DIR, "1-lint.log");
@@ -1774,7 +1785,7 @@ describe("committing", () => {
     expect(latest(1, "commit")).toMatchObject({ status: "failed" });
     expect(attempts(1, "commit")).toBe(2);
 
-    await dispatch(ResumeSession, fixing(1, "commit"));
+    await dispatch(RunIssueSession, fixing(1, "commit"));
     await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
     const log = join(LOG_DIR, "1-commit.log");
     expect(ran[2]?.command).toBe(
@@ -1864,7 +1875,7 @@ describe("committing", () => {
       name: "By hand",
       stages: {
         implement: {
-          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
+          command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "implement" }),
         },
       },
     });
@@ -1958,7 +1969,7 @@ describe("merging an issue", () => {
   it("merges once the approval before it is given", async () => {
     await implemented("Approved");
     await commitIn(issue(1).worktree!, "approved.md", "feat: approved");
-    steps((step) => (step.handler === MergeIssue.name ? run(step) : { exitCode: 0 }));
+    steps((step) => (isMerge(step) ? run(step) : { exitCode: 0 }));
     expect(awaitedApproval(issue(1))).toBe("approveChanges");
 
     await dispatch(ApproveStage, { issueNum: 1, stage: "approveChanges" });
@@ -2033,7 +2044,7 @@ describe("merging an issue", () => {
       name: "By hand",
       stages: {
         implement: {
-          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
+          command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "implement" }),
         },
       },
     });
@@ -2214,7 +2225,7 @@ describe("a run's changes", () => {
     writeFileSync(join(worktree, "README.md"), "# app\n\nDirty.\n");
     writeFileSync(join(worktree, "dirty.md"), "dirty\n");
 
-    await dispatch(ResumeSession, { ...resumed(1), prompt: "Go on" });
+    await dispatch(RunIssueSession, { ...resumed(1), prompt: "Go on" });
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     const second = ran[1]!.runId!;
     await vi.waitFor(() => expect(session(1).runId).toBe(second));

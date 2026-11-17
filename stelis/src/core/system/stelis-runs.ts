@@ -10,8 +10,7 @@ import { defineRunType, RESERVED_RUN_PREFIX, type RunDef } from "../runs/run.js"
 export const STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}step`;
 
 /**
- * One Run per `execute` call, tagged with the command whose handler made it.
- * The success schema is per step, so the outcomes here are loose.
+ * One Run per process a step handler starts, tagged with the command whose handler started it.
  */
 export const stepRun = defineRunType({
   tags: z.object({

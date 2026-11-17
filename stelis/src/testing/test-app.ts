@@ -49,7 +49,8 @@ import {
   stelisEvents,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
-import { SessionLauncher } from "../core/sessions/session-launcher.js";
+import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/session-launcher.js";
+import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
@@ -85,11 +86,10 @@ export type FakeBot = (session: FakeBotSession) => void | Promise<void>;
 export interface TestAppOptions {
   /**
    * What each handler step did. A plain step resolves with the `exitCode`
-   * (0 when absent) and `output` returned; a step with `result` succeeds with
-   * the data returned; a step with `endOn` exits with the `exitCode` before
+   * (0 when absent) and `output` returned; a step with `endOn` exits with the `exitCode` before
    * its entry arrives, and ends on the entry while the script is pending. A
    * throw stands for a cancelled step: the run fails with the error's message
-   * as its `reason` and `execute` throws. A handler that completes the run
+   * as its `reason`, and so does the command that ran the step. A handler that completes the run
    * through `ctx.runs` first settles it instead. `ctx.kill` appends the
    * step's `stelis.StepExited` with code 143 while its process would still
    * run: before its outcome, or after a `keepAlive` step succeeded.
@@ -208,11 +208,9 @@ export async function testApp(
   const runBoard = new RunBoard({ log });
   await runBoard.start();
   started.push(() => runBoard.stop());
-  const schemas = new Map<string, z.ZodObject>();
   const runService = new RunService({
     log,
     runBoard,
-    successSchemaOf: (runId) => schemas.get(runId),
     isCommandRunning: (commandId): boolean => router.isRunning(commandId),
   });
 
@@ -290,7 +288,7 @@ export async function testApp(
   started.push(() => sessionTypes.stop());
   const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
   launcher.serveAt("http://stelis.test");
-  const steps = new ScriptedSteps(log, runBoard, runService, schemas, options);
+  const steps = new ScriptedSteps(log, runBoard, runService, options);
   const router = new ReactionRouter({
     attachments,
     getState,
@@ -300,10 +298,11 @@ export async function testApp(
       ...resolved.handlers,
       sendChatMessageHandler((): ChatService => chats),
       sendBotReplyHandler((): ChatService => chats),
+      executeCliCommandHandler,
+      runAgentSessionHandler(launcher),
     ],
     executor: steps,
     runs: runService,
-    sessions: launcher,
   });
   const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
   const chats = new ChatService({
@@ -466,31 +465,20 @@ class ScriptedSteps implements StepExecutor {
   readonly log: EventLog;
   readonly board: RunBoard;
   readonly service: RunService;
-  readonly schemas: Map<string, z.ZodObject>;
   readonly options: TestAppOptions;
   readonly endingOnEntry = new Set<string>();
   readonly #alive = new Map<string, Lineage>();
   #counter = 0;
 
-  constructor(
-    log: EventLog,
-    board: RunBoard,
-    service: RunService,
-    schemas: Map<string, z.ZodObject>,
-    options: TestAppOptions,
-  ) {
+  constructor(log: EventLog, board: RunBoard, service: RunService, options: TestAppOptions) {
     this.log = log;
     this.board = board;
     this.service = service;
-    this.schemas = schemas;
     this.options = options;
   }
 
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
-    if (step.result !== undefined) {
-      this.schemas.set(runId, step.result);
-    }
     if (step.endOn !== undefined) {
       this.endingOnEntry.add(step.commandId);
     }
@@ -549,7 +537,6 @@ class ScriptedSteps implements StepExecutor {
       if (!kept) {
         this.#alive.delete(runId);
       }
-      this.schemas.delete(runId);
       this.endingOnEntry.delete(step.commandId);
     }
   }
@@ -571,10 +558,6 @@ class ScriptedSteps implements StepExecutor {
         throw new Error("testApp was given no `steps` to run.");
       }
       const data = await script(step);
-      if (spec.result !== undefined) {
-        await this.service.succeed(step.runId, data);
-        return;
-      }
       const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
       scripted.output = typeof data["output"] === "string" ? data["output"] : "";
       if (spec.endOn !== undefined || exitCode !== 0) {

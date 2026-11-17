@@ -40,7 +40,6 @@ let reactions: ReactionRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
-let stepSchemas: Map<string, z.ZodObject>;
 
 beforeEach(async () => {
   schema = `test_runs_${process.pid}_${counter++}`;
@@ -59,11 +58,9 @@ beforeEach(async () => {
     },
   });
   await reactions.start();
-  stepSchemas = new Map();
   runService = new RunService({
     log,
     runBoard,
-    successSchemaOf: (runId) => stepSchemas.get(runId),
     isCommandRunning: (commandId) => reactions.isRunning(commandId),
   });
   server = createStelisServer({
@@ -115,9 +112,6 @@ async function started(
 ): Promise<string> {
   const runId = uuidv7();
   const runType = options.runType ?? STEP_RUN_TYPE;
-  if (runType === STEP_RUN_TYPE) {
-    stepSchemas.set(runId, z.object({ sha: z.string() }));
-  }
   await log.append(
     RunStarted.create({
       runId,
@@ -211,14 +205,14 @@ describe("completion endpoints", () => {
   test("rejects data that fails the outcome schema, then accepts the retry", async () => {
     const runId = await started();
 
-    const invalid = await post(`/api/runs/${runId}/success`, { data: {} });
+    const invalid = await post(`/api/runs/${runId}/fail`, { data: { exitCode: "two" } });
     expect(invalid.status).toBe(400);
     const error = await errorOf(invalid);
     expect(error.code).toBe("invalid_completion_data");
-    expect(error.details![0]!.path).toEqual(["sha"]);
+    expect(error.details![0]!.path).toEqual(["exitCode"]);
     expect(runBoard.get(runId)!.status).toBe("running");
 
-    const retried = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });
+    const retried = await post(`/api/runs/${runId}/fail`, { data: { exitCode: 2 } });
     expect(retried.status).toBe(200);
 
     const again = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { projection } from "../../core/events/projection.js";
-import { defineHandler } from "../../core/runs/reaction.js";
+import { defineHandler, defineStepHandler } from "../../core/runs/reaction.js";
+import { ExecuteCliCommand } from "../../core/system/stelis-events.js";
 import {
   appended,
   dispatch,
@@ -91,17 +92,20 @@ setupApp(
       }),
       defineHandler({
         trigger: Plan,
-        handler: async ({ payload }, { execute, emit }) => {
-          const planned = await execute({
-            command: `plan ${payload.topic}`,
-            result: { plan: z.string() },
-          });
-          if (planned.status === "succeeded") {
-            await emit(Planned.create({ plan: planned.plan }));
+        handler: async ({ payload }, { sendCommand, emit }) => {
+          const ran = await sendCommand(
+            ExecuteCliCommand.create({ command: `plan ${payload.topic}` }),
+          );
+          if (ran.status !== "done") {
+            throw new Error(ran.reason);
+          }
+          const { exitCode, output } = ran.result!;
+          if (exitCode === 0) {
+            await emit(Planned.create({ plan: output }));
           }
         },
       }),
-      defineHandler({
+      defineStepHandler({
         trigger: Stall,
         handler: async (_, { execute }) => {
           await execute({ command: "stall", endOn: Planned });
@@ -157,8 +161,8 @@ test("a command whose handler never returns is still in flight when dispatch ret
   );
 });
 
-test("handler steps run the script given to `steps`, and an emit settles like a dispatch", async () => {
-  steps(({ command }) => ({ plan: command.toUpperCase() }));
+test("CLI commands run the script given to `steps`, and an emit settles like a dispatch", async () => {
+  steps(({ command }) => ({ output: command.toUpperCase() }));
   await dispatch(Plan, { topic: "lunch" });
   expectEvent(Planned, { plan: "PLAN LUNCH" });
   await emit(TodoAdded, { todoId: "x", text: "Emitted" });

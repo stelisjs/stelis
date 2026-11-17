@@ -1,4 +1,4 @@
-import { defineHandler } from "stelisjs";
+import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { RunProjectCommand } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
@@ -16,11 +16,13 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
 
-    const { exitCode, output } = await ctx.execute({
-      cwd: worktreeOf(issue),
-      tags: { issueNum, stepId },
-      command,
-    });
+    const ran = await ctx.sendCommand(
+      ExecuteCliCommand.create({ cwd: worktreeOf(issue), tags: { issueNum, stepId }, command }),
+    );
+    if (ran.status !== "done") {
+      throw new Error(ran.reason);
+    }
+    const { exitCode, output } = ran.result!;
     return endStage(
       ctx,
       { issueNum, stage },

@@ -4,6 +4,8 @@ export interface ProcessSpec {
   /** As written in the config: relative to the project root. */
   cwd?: string;
   vars: Record<string, string | undefined>;
+  /** Receives what the process itself writes, without the host's own notes such as its exit code. */
+  output?(chunk: string): void;
 }
 
 export interface ProcessHost {

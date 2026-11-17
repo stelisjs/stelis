@@ -41,16 +41,24 @@ export const RunProjectCommand = command(
   { result: StepResult },
 );
 
-export const RunAgentSession = command(
-  "RunAgentSession",
+const PromptValues = z.record(z.string(), z.string());
+
+const ResumedSession = z.object({ stepId: StepId, sessionId: z.string().min(1) });
+
+export const RunIssueSession = command(
+  "RunIssueSession",
   z.object({
     issueNum: IssueNum,
-    stage: StageName.optional(),
-    sessionType: SessionTypeName,
+    stage: StageName.optional().describe("The stage it runs; its turn end ends the stage."),
+    forStage: StageName.optional().describe("The stage it is listed under, without ending it."),
+    sessionType: SessionTypeName.optional(),
     name: StageName.optional(),
-    session: z.enum(["last", "new"]).optional(),
+    session: z.union([z.enum(["last", "new"]), ResumedSession]).optional(),
     claude: ClaudeOptions.optional(),
+    prompt: z.string().optional().describe("Sent in place of the type's prompt."),
+    values: PromptValues.optional(),
     failure: StageFailure.optional(),
+    forStep: StepId.optional(),
   }),
   { result: StepResult },
 );
@@ -75,41 +83,6 @@ export const RequestApproval = command(
 export const ApproveStage = command(
   "ApproveStage",
   z.object({ issueNum: IssueNum, stage: StageName }),
-  { result: StepResult },
-);
-
-const Failure = z.object({ step: z.string(), output: z.string() });
-
-const PromptValues = z.record(z.string(), z.string());
-
-export const StartSession = command(
-  "StartSession",
-  z.object({
-    issueNum: IssueNum,
-    stage: StageName.optional(),
-    sessionType: SessionTypeName.default("session"),
-    values: PromptValues.optional(),
-    prompt: z.string().optional(),
-    claude: ClaudeOptions.optional(),
-    failure: Failure.optional(),
-    forStep: StepId.optional(),
-  }),
-  { result: StepResult },
-);
-
-export const ResumeSession = command(
-  "ResumeSession",
-  z.object({
-    issueNum: IssueNum,
-    stepId: StepId,
-    sessionId: z.string().min(1),
-    claude: ClaudeOptions.optional(),
-    prompt: z.string().trim().min(1).optional(),
-    sessionType: SessionTypeName.optional(),
-    values: PromptValues.optional(),
-    failure: Failure.optional(),
-    forStep: StepId.optional(),
-  }),
   { result: StepResult },
 );
 

@@ -70,9 +70,9 @@ describe("integration: stelis success / stelis fail", () => {
     await startWithServer();
     const runId = await rebaseStep();
 
-    const rejected = await stelis(["success", "--run", runId]);
+    const rejected = await stelis(["fail", "--run", runId, "--data", `{"exitCode": "two"}`]);
     expect(rejected.code).not.toBe(0);
-    expect(rejected.output).toContain("sha");
+    expect(rejected.output).toContain("exitCode");
 
     const succeeded = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
     expect(succeeded.code).toBe(0);

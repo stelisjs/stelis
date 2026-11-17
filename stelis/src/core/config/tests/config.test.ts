@@ -125,13 +125,13 @@ describe("loadConfig", () => {
 
   test("rejects a config still declaring the removed `tasks` key", async () => {
     await expect(loadConfig(fixture("removed-tasks-key"))).rejects.toThrow(
-      /declares "tasks".*`execute` with a `result`/s,
+      /declares "tasks".*`stelis.ExecuteCliCommand`/s,
     );
   });
 
   test("rejects a config still declaring the removed `sessionConfig` key", async () => {
     await expect(loadConfig(fixture("removed-session-config-key"))).rejects.toThrow(
-      /declares "sessionConfig".*`execute`/s,
+      /declares "sessionConfig".*`stelis.RunAgentSession`/s,
     );
   });
 
@@ -317,7 +317,7 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
     commands: { Read },
     handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
   };
-  const fix = defineSessionType({ id: "fix", name: "Fix", prompt: "", tools: [Read] });
+  const fix = defineSessionType({ id: "fix", prompt: "", tools: [Read] });
   expect(
     resolveConfig({ ...config, mcp: { tools: [Read] }, sessionTypes: [fix] }, "config.ts").config
       .sessionTypes,
@@ -331,5 +331,5 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
   expect(() =>
     resolveConfig({ ...config, sessionTypes: [{ id: "fix" } as never] }, "config.ts"),
   ).toThrow(/must come from defineSessionType/);
-  expect(() => defineSessionType({ id: "a b", name: "A", prompt: "" })).toThrow(/letters, digits/);
+  expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(/letters, digits/);
 });

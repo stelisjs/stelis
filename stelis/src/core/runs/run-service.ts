@@ -16,7 +16,6 @@ import { reportCompletion, type ReportedCompletion } from "./completion-report.j
 export interface RunServiceOptions {
   log: EventLog;
   runBoard: RunBoard;
-  successSchemaOf?(runId: string): z.ZodObject | undefined;
   isCommandRunning?(commandId: string): boolean;
 }
 
@@ -39,8 +38,7 @@ export interface CompletionResult {
 export interface CompletionContract extends SchemaInspection {
   outcome: "success" | "failure";
   event: string;
-  validationMode: "merged_tags" | "data_only";
-  existingTags?: Record<string, unknown>;
+  existingTags: Record<string, unknown>;
 }
 
 export interface RunInspection {
@@ -70,13 +68,11 @@ export class RunService {
   readonly #board: RunBoard;
   readonly #completedAheadOfFold = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
-  readonly #successSchemaOf: RunServiceOptions["successSchemaOf"];
   readonly #isCommandRunning: (commandId: string) => boolean;
 
   constructor(options: RunServiceOptions) {
     this.#log = options.log;
     this.#board = options.runBoard;
-    this.#successSchemaOf = options.successSchemaOf;
     this.#isCommandRunning = options.isCommandRunning ?? (() => false);
   }
 
@@ -221,10 +217,8 @@ export class RunService {
       throw new RunAlreadyTerminal(runId, run.status);
     }
 
-    const { outcomeDef, runSchema } = this.#completionContract(run, kind);
-    const parsed = (runSchema ?? outcomeDef.schema).safeParse(
-      runSchema === undefined ? { ...run.tags, ...data } : data,
-    );
+    const outcomeDef = this.#outcomeDef(run, kind);
+    const parsed = outcomeDef.schema.safeParse({ ...run.tags, ...data });
     if (!parsed.success) {
       await this.#log.append(RunCompletionRejected.create({ runId, issues: parsed.error.issues }), {
         origin: SERVICE_ORIGIN,
@@ -235,12 +229,9 @@ export class RunService {
     }
 
     const status = kind === "success" ? "succeeded" : "failed";
-    const outcome = (runSchema === undefined ? data : parsed.data) as Record<string, unknown>;
-    this.#completedAheadOfFold.set(runId, { status, data: outcome });
+    this.#completedAheadOfFold.set(runId, { status, data });
     const lifecycle =
-      kind === "success"
-        ? RunSucceeded.create({ runId, data: outcome })
-        : RunFailed.create({ runId, data: outcome });
+      kind === "success" ? RunSucceeded.create({ runId, data }) : RunFailed.create({ runId, data });
     try {
       await this.#log.append([lifecycle, outcomeDef.create(parsed.data)], {
         origin: SERVICE_ORIGIN,
@@ -252,7 +243,7 @@ export class RunService {
       throw err;
     }
 
-    this.#wakeWaiters(runId, { status, data: outcome });
+    this.#wakeWaiters(runId, { status, data });
     return typeof run.tags.commandId === "string" ? { commandId: run.tags.commandId } : {};
   }
 
@@ -275,22 +266,17 @@ export class RunService {
     return def[outcome];
   }
 
-  #completionContract(run: RunState, kind: "success" | "fail") {
-    return {
-      outcomeDef: this.#outcomeEvent(run, kind === "success" ? "onSuccess" : "onFail"),
-      runSchema: kind === "success" ? this.#successSchemaOf?.(run.runId) : undefined,
-    };
+  #outcomeDef(run: RunState, kind: "success" | "fail") {
+    return this.#outcomeEvent(run, kind === "success" ? "onSuccess" : "onFail");
   }
 
   #inspectCompletion(run: RunState, kind: "success" | "fail"): CompletionContract {
-    const { outcomeDef, runSchema } = this.#completionContract(run, kind);
-    const inspected = inspectInputSchema(runSchema ?? outcomeDef.schema);
+    const outcomeDef = this.#outcomeDef(run, kind);
     return {
       outcome: kind === "success" ? "success" : "failure",
       event: outcomeDef.name,
-      validationMode: runSchema === undefined ? "merged_tags" : "data_only",
-      ...(runSchema === undefined ? { existingTags: run.tags } : {}),
-      ...inspected,
+      existingTags: run.tags,
+      ...inspectInputSchema(outcomeDef.schema),
     };
   }
 

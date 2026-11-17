@@ -33,6 +33,8 @@ import {
   type GetState,
   type HandlerContext,
   type HandlerDef,
+  RUNS_STEPS,
+  type StepHandlerContext,
   type Lineage,
   type ProcessManagerContext,
   type ProcessManagerRecord,
@@ -43,13 +45,12 @@ import {
   type StepCommand,
   type StepEnd,
   type StepExecution,
-  type StepExit,
   type StepExecutor,
 } from "./reaction.js";
 import { reason } from "../../shared/reason.js";
+import type { StepExit } from "../system/stelis-events.js";
 import { CronScheduler } from "./cron-scheduler.js";
 import { note } from "./run-log-recorder.js";
-import type { SessionLauncher } from "../sessions/session-launcher.js";
 
 export type ProcessManagerStatus =
   | "running"
@@ -140,7 +141,6 @@ export interface ReactionRouterOptions {
     succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
   };
-  sessions?: Pick<SessionLauncher, "run">;
 }
 
 /**
@@ -155,7 +155,6 @@ export class ReactionRouter {
   readonly #getState: GetState;
   readonly #attachments: HandlerContext["attachments"];
   readonly #runs: HandlerContext["runs"];
-  readonly #sessions: ReactionRouterOptions["sessions"];
   readonly #processManagers: readonly RegisteredProcessManager[];
   readonly #scheduler: CronScheduler;
   readonly #scheduled = new Map<string, RegisteredProcessManager>();
@@ -189,7 +188,6 @@ export class ReactionRouter {
     this.#attachments = options.attachments;
     this.#runs = completion(options.runs);
     this.#executor = options.executor;
-    this.#sessions = options.sessions;
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
 
@@ -935,18 +933,13 @@ export class ReactionRouter {
     command: Envelope,
     live: Live,
     instance: CommandInstance,
-  ): HandlerContext {
+  ): HandlerContext | StepHandlerContext {
     const { signal } = live.controller;
     const name = def.trigger.name;
     const lineage = this.#lineage(handlerOrigin(name), command);
-    const execute = (async (spec: ExecuteSpec<z.ZodRawShape | undefined>) => {
+    const execute = (async (spec: ExecuteSpec) => {
       if (signal.aborted) {
         throw new Error(`Command ${command.id} (${name}) is cancelled.`);
-      }
-      if (spec.endOn !== undefined && spec.result !== undefined) {
-        throw new TypeError(
-          `Handler for "${name}" step cannot both report a result and end on an entry.`,
-        );
       }
       live.appended = true;
       let watched: string | undefined;
@@ -970,7 +963,6 @@ export class ReactionRouter {
             command: stepCommand,
             tags: spec.tags,
             cwd: spec.cwd,
-            result: spec.result === undefined ? undefined : z.object(spec.result),
             reopen: spec.reopen,
             endOn,
             keepAlive: spec.keepAlive,
@@ -980,7 +972,7 @@ export class ReactionRouter {
         );
         const { status, data } = execution.outcome;
         if (endOn === undefined) {
-          return spec.result === undefined ? stepExit(execution) : { ...data, status };
+          return stepExit(execution);
         }
         if (status !== "succeeded") {
           return { ...data, status };
@@ -995,24 +987,17 @@ export class ReactionRouter {
         }
       }
     }) as Execute;
-    const kill = (runId: string) => this.#executor.kill(runId);
 
     return {
       attachments: this.#attachments,
       getState: this.#getState,
       emit: this.#emitter(lineage, live),
-      execute,
+      ...(def[RUNS_STEPS] ? { execute } : {}),
       log: this.#logger(command.id, `handler for ${name} (${command.id})`),
       runs: this.#runs,
       sendCommand: this.#sender(lineage, live),
       signal,
-      kill,
-      runSession: async (type, options) => {
-        if (this.#sessions === undefined) {
-          throw new Error(`Handler for "${name}" starts a session, but no sessions are set up.`);
-        }
-        return await this.#sessions.run({ execute, kill }, type, options);
-      },
+      kill: (runId) => this.#executor.kill(runId),
     };
   }
 

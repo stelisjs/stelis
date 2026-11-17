@@ -4,6 +4,7 @@ import {
   defineBot,
   defineHandler,
   event,
+  ExecuteCliCommand,
   readLastEvent,
   shellQuote,
   type StelisConfig,
@@ -51,8 +52,8 @@ const localized = defineBot({
 
 const rebase = defineHandler({
   trigger: Rebase,
-  async handler(sent, { execute, emit }) {
-    await execute({ command: "true" });
+  async handler(sent, { sendCommand, emit }) {
+    await sendCommand(ExecuteCliCommand.create({ command: "true" }));
     await emit(Rebased.create({ branch: sent.payload.branch }));
   },
 });

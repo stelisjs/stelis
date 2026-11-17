@@ -670,25 +670,27 @@ function SessionMenu({
 }
 
 function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
-  const { ResumeSession, StartSession } = useCommands();
+  const { RunIssueSession } = useCommands();
   const failed = stepOf(issue, name);
   if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined) {
     return null;
   }
   const { issueNum } = issue;
-  const failure = { step: name, output: failed.output };
+  const failure = { stage: name, output: failed.output };
   const send = (session: IssueStep | undefined) => {
-    if (!session?.sessionId) {
-      return StartSession({ issueNum, failure });
-    }
-    const { stepId, sessionId, claude } = session;
-    ResumeSession({ issueNum, stepId, sessionId, claude, failure });
+    const resumed = session?.sessionId
+      ? {
+          session: { stepId: session.stepId, sessionId: session.sessionId },
+          claude: session.claude,
+        }
+      : {};
+    RunIssueSession({ issueNum, ...resumed, failure });
   };
   return (
     <SessionMenu
       issue={issue}
       label="Fix in session"
-      busy={ResumeSession.isInFlight || StartSession.isInFlight}
+      busy={RunIssueSession.isInFlight}
       disabledReason={disabledReasonOf(issue)}
       onPick={send}
     />
@@ -987,7 +989,7 @@ function Feedback({
   working: boolean;
   children: ReactNode;
 }) {
-  const { ResumeSession } = useCommands();
+  const { RunIssueSession } = useCommands();
   const [feedback, setFeedback] = useState("");
   const { issueNum } = issue;
   const send = (event: FormEvent) => {
@@ -997,7 +999,7 @@ function Feedback({
       return;
     }
     const { stepId, sessionId, claude } = reviewed;
-    ResumeSession({ issueNum, stepId, sessionId, claude, prompt });
+    RunIssueSession({ issueNum, session: { stepId, sessionId }, claude, prompt });
     setFeedback("");
   };
   return (
@@ -1012,7 +1014,7 @@ function Feedback({
         {feedback.trim() ? (
           <Action
             type="submit"
-            busy={ResumeSession.isInFlight}
+            busy={RunIssueSession.isInFlight}
             disabled={working || Boolean(disabledReasonOf(issue))}
           >
             Send feedback
@@ -1172,7 +1174,7 @@ function SessionControls({
   session: IssueStep;
   resumeLabel?: string;
 }) {
-  const { ResumeSession, RestartSession } = useCommands();
+  const { RunIssueSession, RestartSession } = useCommands();
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, claude } = session;
   const open = openClaude(session);
@@ -1180,7 +1182,12 @@ function SessionControls({
   const resumable = sessionId !== undefined && !open && !busy;
   const resume = () => {
     if (sessionId) {
-      ResumeSession({ ...ref, sessionId, claude });
+      RunIssueSession({
+        issueNum: ref.issueNum,
+        session: { stepId: ref.stepId, sessionId },
+        claude,
+        prompt: "",
+      });
     }
   };
   const restart = () => {
@@ -1193,7 +1200,7 @@ function SessionControls({
       runId={sessionId && open}
       start={resumable ? resume : undefined}
       restart={restart}
-      starting={ResumeSession.isInFlight}
+      starting={RunIssueSession.isInFlight}
       restarting={RestartSession.isInFlight}
       prominent={session.status !== "done"}
       label={resumeLabel}

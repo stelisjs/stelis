@@ -91,17 +91,12 @@ async function runs(): Promise<RunState[]> {
   return ((await response.json()) as { runs: RunState[] }).runs;
 }
 
-async function runLog(runId: string): Promise<string> {
-  const response = await fetch(`http://localhost:${server!.port}/api/runs/${runId}/logs`);
-  return ((await response.json()) as { chunks: string[] }).chunks.join("");
-}
-
 async function loggedEvents(query = ""): Promise<Envelope[]> {
   const response = await fetch(`http://localhost:${server!.port}/api/events${query}`);
   return ((await response.json()) as { events: Envelope[] }).events;
 }
 
-test("a command runs its handler's steps to done, result flowing between them", async () => {
+test("a command's handler runs CLI commands to done, one's output feeding the next", async () => {
   await startProject();
   const assigned = await send("AssignIssue", { url: "https://issues/7" });
 
@@ -110,34 +105,30 @@ test("a command runs its handler's steps to done, result flowing between them", 
     .toBe("stelis.CommandHandled");
   expect(await inFlight()).toEqual([]);
 
+  const executed = (await loggedEvents("?kinds=command")).filter(
+    (e) => e.type === "stelis.ExecuteCliCommand",
+  );
+  expect(executed.every((e) => e.causationId === assigned.id)).toBe(true);
   const steps = (await runs()).filter((t) => t.runType === STEP_RUN_TYPE);
-  expect(steps).toHaveLength(3);
+  expect(steps.map((t) => t.tags["command"])).toEqual([
+    "true",
+    'echo "plan for https://issues/7"',
+    'echo "consumed: plan for https://issues/7"',
+  ]);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
-  expect(steps.every((t) => t.tags["commandId"] === assigned.id)).toBe(true);
-  expect(steps.every((t) => t.tags["handler"] === "AssignIssue")).toBe(true);
-
-  const planStep = steps.find(
-    (t) =>
-      typeof t.tags["command"] === "string" && (t.tags["command"] as string).includes("--data"),
-  )!;
-  const log = await runLog(planStep.runId);
-  expect(log).toMatch(/expected string/);
-  expect(planStep.data).toEqual({ plan: "plan for https://issues/7" });
-
-  const echoStep = steps.find(
-    (t) =>
-      typeof t.tags["command"] === "string" && (t.tags["command"] as string).startsWith("echo"),
-  )!;
-  expect(echoStep.tags["command"]).toBe('echo "consumed: plan for https://issues/7"');
+  expect(steps.map((t) => t.tags["commandId"])).toEqual(executed.map((e) => e.id));
+  expect(steps.every((t) => t.tags["handler"] === "stelis.ExecuteCliCommand")).toBe(true);
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");
   expect(shipped?.payload).toEqual({ plan: "plan for https://issues/7" });
 
   const events = await loggedEvents();
   for (const step of steps) {
     const own = events.filter((e) => e.runId === step.runId).map((e) => e.type);
-    expect(
-      own.filter((type) => type !== "stelis.RunCompletionRejected" && type !== "stelis.StepExited"),
-    ).toEqual(["stelis.RunStarted", "stelis.RunSucceeded", "stelis.StepSucceeded"]);
+    expect(own.filter((type) => type !== "stelis.StepExited")).toEqual([
+      "stelis.RunStarted",
+      "stelis.RunSucceeded",
+      "stelis.StepSucceeded",
+    ]);
     expect(own.filter((type) => type === "stelis.StepExited")).toHaveLength(1);
   }
 }, 60_000);
@@ -146,11 +137,10 @@ test("shutdown cancels the running command and a restart closes its step", async
   await startProject();
   const requested = await send("SlowRequested", {});
 
+  const executing = async () =>
+    (await inFlight()).find((c) => c.command === "stelis.ExecuteCliCommand");
   await expect
-    .poll(
-      async () => (await inFlight()).find((c) => c.commandId === requested.id)?.runIds.length ?? 0,
-      { timeout: 30_000 },
-    )
+    .poll(async () => (await executing())?.runIds.length ?? 0, { timeout: 30_000 })
     .toBe(1);
   expect((await inFlight()).find((c) => c.commandId === requested.id)).toMatchObject({
     command: "SlowRequested",
@@ -159,12 +149,11 @@ test("shutdown cancels the running command and a restart closes its step", async
 
   const eventsAndCommands = await loggedEvents("?kinds=event&kinds=command");
   const at = eventsAndCommands.findIndex((e) => e.id === requested.id);
-  expect(eventsAndCommands[at]).toMatchObject({ kind: "command", type: "SlowRequested" });
-  expect(eventsAndCommands[at + 1]).toMatchObject({
-    type: "stelis.RunStarted",
-    causationId: requested.id,
-    correlationId: requested.correlationId,
-  });
+  expect(eventsAndCommands.slice(at, at + 3)).toMatchObject([
+    { kind: "command", type: "SlowRequested" },
+    { kind: "command", type: "stelis.ExecuteCliCommand", causationId: requested.id },
+    { type: "stelis.RunStarted", correlationId: requested.correlationId },
+  ]);
   expect((await loggedEvents()).some((e) => e.id === requested.id)).toBe(false);
 
   await stopCli(server!);

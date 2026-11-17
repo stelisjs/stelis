@@ -13,10 +13,9 @@ import {
   ReadRepository,
   RestartSession,
   RestartStep,
-  ResumeSession,
+  RunIssueSession,
   RunStage,
   SelectIssue,
-  StartSession,
   StopRuns,
 } from "../../commands/commands.ts";
 import { IssueRef } from "../../events/schema.ts";
@@ -48,7 +47,10 @@ export const selectIssue = defineUiHandler({
 export const openSession = defineUiHandler({
   trigger: OpenSession,
   handler: async ({ payload }, { emit, sendCommand }) => {
-    const sent = await sendCommand(StartSession.create(payload), { await: false });
+    const { issueNum, stage, claude } = payload;
+    const sent = await sendCommand(RunIssueSession.create({ issueNum, forStage: stage, claude }), {
+      await: false,
+    });
     await emit(IssueSelected.create({ issueNum: payload.issueNum, stepId: sent.id }));
   },
 });
@@ -88,12 +90,16 @@ export const discardIssue = defineUiHandler({
 
 export const restartSession = defineUiHandler({
   trigger: RestartSession,
-  handler: async ({ payload: { runIds, ...session } }, { sendCommand }) => {
+  handler: async (
+    { payload: { runIds, issueNum, stepId, sessionId, claude } },
+    { sendCommand },
+  ) => {
     const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") {
       return;
     }
-    await sendCommand(ResumeSession.create(session), { await: false });
+    const resumed = { issueNum, session: { stepId, sessionId }, claude, prompt: "" };
+    await sendCommand(RunIssueSession.create(resumed), { await: false });
   },
 });
 

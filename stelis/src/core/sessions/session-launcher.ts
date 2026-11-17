@@ -1,15 +1,20 @@
 import { z } from "zod";
 import { toolName } from "../bots/bot.js";
 import type { EventLog } from "../events/event-log.js";
-import type { HandlerContext } from "../runs/reaction.js";
+import type { Envelope } from "../events/event.js";
+import {
+  defineStepHandler,
+  type HandlerDef,
+  type StepEnd,
+  type StepHandlerContext,
+} from "../runs/reaction.js";
 import type { RunState } from "../runs/run-fold.js";
 import { UnknownRun } from "../runs/errors.js";
-import { SessionTurnEnded, SessionTurnStarted } from "../system/stelis-events.js";
+import { RunAgentSession, SessionTurnEnded, SessionTurnStarted } from "../system/stelis-events.js";
 import { sh } from "../../shared/shell-quote.js";
 import {
   fillPrompt,
   sessionTagOf,
-  type RunSessionOptions,
   type SessionEnd,
   type SessionOptions,
   type SessionTag,
@@ -18,6 +23,8 @@ import {
 import type { SessionTypeRegistry } from "./session-type-registry.js";
 
 export const SESSION_MCP_SERVER = "stelis";
+
+export type RunAgentSessionOptions = z.infer<typeof RunAgentSession.schema>;
 
 const hookInput = z.looseObject({
   session_id: z.string().optional(),
@@ -48,14 +55,14 @@ export class SessionLauncher {
   }
 
   async run(
-    { execute, kill }: Pick<HandlerContext, "execute" | "kill">,
-    type: SessionTypeDef,
-    options: RunSessionOptions,
+    { execute, kill }: Pick<StepHandlerContext, "execute" | "kill">,
+    options: RunAgentSessionOptions,
   ): Promise<SessionEnd> {
     const url = this.#url;
     if (url === undefined) {
       throw new Error("Sessions start once the server is listening.");
     }
+    const type = this.#types.type(options.sessionType);
     const { config } = this.#types.settings(type.id);
     const chosen: SessionOptions = {
       model: options.model ?? config.model,
@@ -64,7 +71,7 @@ export class SessionLauncher {
     };
     const prompt =
       options.prompt ??
-      fillPrompt(config.prompt.trimEnd(), options.values ?? {}, `The ${type.name} prompt`);
+      fillPrompt(config.prompt.trimEnd(), options.values ?? {}, `The ${type.id} prompt`);
     const { resume } = options;
     if (resume !== undefined) {
       const previous = this.latestRun(resume);
@@ -82,7 +89,6 @@ export class SessionLauncher {
         const session: SessionTag = {
           id: resume ?? runId,
           type: type.id,
-          title: options.title,
           ...(prompt ? { prompt } : {}),
           ...chosen,
         };
@@ -97,8 +103,7 @@ export class SessionLauncher {
         );
       },
       reopen: ({ runId }) => claude(runId, "--resume", resume ?? runId),
-      endOn:
-        options.endOn === undefined || options.endOn === "turn" ? SessionTurnEnded : options.endOn,
+      endOn: endsOn(options.endOn ?? SessionTurnEnded.name),
       keepAlive: true,
     });
     const runId = started!;
@@ -147,6 +152,26 @@ export class SessionLauncher {
     }
     return session.id;
   }
+}
+
+/** Runs a session through its launcher, any number at once. */
+export function runAgentSessionHandler(launcher: Pick<SessionLauncher, "run">): HandlerDef {
+  return defineStepHandler({
+    trigger: RunAgentSession,
+    concurrency: { limit: Infinity },
+    handler: async ({ payload }, ctx) => ({ ...(await launcher.run(ctx, payload)) }),
+  });
+}
+
+function endsOn(type: string): StepEnd {
+  return (entry, { runId }) =>
+    entry.type === type && (entry.runId === runId || payloadOf(entry)["runId"] === runId);
+}
+
+function payloadOf({ payload }: Envelope): Record<string, unknown> {
+  return typeof payload === "object" && payload !== null
+    ? (payload as Record<string, unknown>)
+    : {};
 }
 
 function optionFlags({ model, effort, permissionMode }: SessionOptions): string[] {

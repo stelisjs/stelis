@@ -4,6 +4,8 @@ import { buildCommandRegistry, command } from "../../../core/events/command.js";
 import { buildEventRegistry, event } from "../../../core/events/event.js";
 import type { EventLog } from "../../../core/events/event-log.js";
 import {
+  ExecuteCliCommand,
+  RunAgentSession,
   SendChatMessage,
   SendBotReply,
   stelisCommands,
@@ -52,6 +54,14 @@ test("GET /api/registry lists project definitions before system ones, with input
       {
         name: SendBotReply.name,
         schema: expect.objectContaining({ required: ["chatId", "runId", "content"] }),
+      },
+      {
+        name: ExecuteCliCommand.name,
+        schema: expect.objectContaining({ required: ["command"] }),
+      },
+      {
+        name: RunAgentSession.name,
+        schema: expect.objectContaining({ required: ["sessionType"] }),
       },
     ]);
   } finally {

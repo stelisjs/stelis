@@ -58,10 +58,8 @@ beforeEach(async () => {
     attachments,
     signal: controller.signal,
     sendCommand: vi.fn(),
-    execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
-    runSession: vi.fn(),
     getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {

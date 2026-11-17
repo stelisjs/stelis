@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
-import { z } from "zod";
 import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import type { RunState } from "../run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "../run-service.js";
@@ -111,7 +110,6 @@ describe("StepHost", () => {
   let host: StepHost | undefined;
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
-  let schemas: Map<string, z.ZodObject>;
   let boardRuns: RunState[];
 
   async function startHost(
@@ -125,7 +123,6 @@ describe("StepHost", () => {
   ): Promise<StepHost> {
     stepLog = new FakeStepLog();
     output = new Map();
-    schemas = new Map();
     boardRuns = options.boardRuns ?? [];
     host = new StepHost({
       processes:
@@ -137,7 +134,6 @@ describe("StepHost", () => {
       },
       stepLog,
       waitForOutcome: (runId, waitOptions) => stepLog.wait(runId, waitOptions),
-      schemas,
       recordOutput: (runId, chunk) => output.set(runId, (output.get(runId) ?? "") + chunk),
       reportGraceMs: options.reportGraceMs ?? 300,
       completionGraceMs: options.completionGraceMs ?? 300,
@@ -225,13 +221,12 @@ describe("StepHost", () => {
     expect(outcome).toEqual({ status: "failed", data: { exitCode: 3 } });
   });
 
-  test("an exit-code step resolves with its terminal output as plain text", async () => {
+  test("an exit-code step resolves with what its process wrote, as plain text", async () => {
     const running = await startHost();
     const { output } = await running.run(
       step({ command: "printf '\\033[31mred\\033[0m line\\n'; echo second; exit 2" }),
     );
-    expect(output).toContain("red line\nsecond\n");
-    expect(output).not.toContain("\x1b");
+    expect(output).toBe("red line\nsecond\n");
   });
 
   test("the output keeps only the end of a long run", async () => {
@@ -337,14 +332,13 @@ describe("StepHost", () => {
     expect(output.get(runId)).toContain(`command-${runId}`);
   });
 
-  test("a rejected callback creates no step and releases its result schema", async () => {
+  test("a rejected callback creates no step", async () => {
     const running = await startHost();
     await expect(
       running.run(
         step({
           command: () => "true",
           reopen: async () => await Promise.reject(new Error("cannot prepare reopen")),
-          result: z.object({ plan: z.string() }),
         }),
       ),
     ).rejects.toThrow("cannot prepare reopen");
@@ -352,7 +346,6 @@ describe("StepHost", () => {
     expect(stepLog.starts).toEqual([]);
     expect(running.snapshot()).toEqual([]);
     expect(output.size).toBe(0);
-    expect(schemas.size).toBe(0);
   });
 
   test("cancellation during preparation ignores a later callback rejection", async () => {
@@ -401,7 +394,6 @@ describe("StepHost", () => {
                 controller.abort();
                 throw new Error("callback rejection after cancelling");
               },
-              result: z.object({ plan: z.string() }),
             }),
             { signal: controller.signal },
           ),
@@ -412,7 +404,6 @@ describe("StepHost", () => {
         expect(stepLog.starts).toEqual([]);
         expect(running.snapshot()).toEqual([]);
         expect(output.size).toBe(0);
-        expect(schemas.size).toBe(0);
       } finally {
         process.removeListener("unhandledRejection", onUnhandled);
       }
@@ -467,22 +458,6 @@ describe("StepHost", () => {
     expect(stepLog.starts).toEqual([]);
   });
 
-  test("a result step resolves with the outcome the process reports, then ends the PTY", async () => {
-    const running = await startHost({ completionGraceMs: 100 });
-    let started: string | undefined;
-    const run = running.run(step({ command: "sleep 60", result: z.object({ plan: z.string() }) }), {
-      onStarted: (id) => (started = id),
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    await stepLog.settle(started!, { status: "succeeded", data: { plan: "the plan" } });
-
-    const { outcome } = await run;
-    expect(outcome).toEqual({ status: "succeeded", data: { plan: "the plan" } });
-    await expect
-      .poll(() => output.get(started!) ?? "", { timeout: 5_000 })
-      .toContain("[exited: 143]");
-  });
-
   test("a endOn step waits for its report rather than for the process", async () => {
     const running = await startHost({ completionGraceMs: 100 });
     let started: string | undefined;
@@ -499,11 +474,9 @@ describe("StepHost", () => {
       .toContain("[exited: 143]");
   });
 
-  test("a result step that exits without reporting fails after the grace", async () => {
+  test("an endOn step that exits without reporting fails after the grace", async () => {
     const running = await startHost({ reportGraceMs: 200 });
-    const { runId, outcome } = await running.run(
-      step({ command: "exit 0", result: z.object({ plan: z.string() }) }),
-    );
+    const { runId, outcome } = await running.run(step({ command: "exit 0", endOn: () => false }));
 
     expect(outcome.status).toBe("failed");
     expect(outcome.data).toEqual({
@@ -516,7 +489,7 @@ describe("StepHost", () => {
   test("a report that lands within the grace after exit wins", async () => {
     const running = await startHost({ reportGraceMs: 2_000 });
     let started: string | undefined;
-    const run = running.run(step({ command: "exit 0", result: z.object({ plan: z.string() }) }), {
+    const run = running.run(step({ command: "exit 0", endOn: () => false }), {
       onStarted: (id) => (started = id),
     });
     await expect
@@ -538,7 +511,7 @@ describe("StepHost", () => {
 
   test.each([
     ["an exit-code", {}],
-    ["a result", { result: z.object({ plan: z.string() }) }],
+    ["an endOn", { endOn: () => false }],
   ])("aborting the run's signal kills %s step, fails it and rejects", async (_kind, overrides) => {
     const running = await startHost();
     const controller = new AbortController();
@@ -607,7 +580,6 @@ describe("StepHost", () => {
       },
       stepLog,
       waitForOutcome: (runId, options) => stepLog.wait(runId, options),
-      schemas: new Map(),
     });
 
     await unstarted.sweep();

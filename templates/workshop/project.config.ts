@@ -5,7 +5,7 @@ import {
   CommitIssue,
   MergeIssue,
   RequestApproval,
-  RunAgentSession,
+  RunIssueSession,
   RunProjectCommand,
 } from "./commands/commands.ts";
 import { repositoryRoot } from "./git/git.ts";
@@ -37,7 +37,7 @@ export const workshop: Workshop = {
             RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
         },
         implement: {
-          command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType: "implement" }),
+          command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "implement" }),
         },
         format: {
           command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
@@ -47,7 +47,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",
@@ -60,7 +60,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",
@@ -99,7 +99,7 @@ export const workshop: Workshop = {
         },
         implement: {
           command: ({ issueNum }) =>
-            RunAgentSession.create({
+            RunIssueSession.create({
               issueNum,
               sessionType: "implement",
               claude: { model: "opus" },
@@ -107,7 +107,7 @@ export const workshop: Workshop = {
         },
         review: {
           command: ({ issueNum }) =>
-            RunAgentSession.create({
+            RunIssueSession.create({
               issueNum,
               sessionType: "review",
               claude: { model: "opus" },
@@ -121,7 +121,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",
@@ -134,7 +134,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",
@@ -173,7 +173,7 @@ export const workshop: Workshop = {
         },
         plan: {
           command: ({ issueNum }) =>
-            RunAgentSession.create({
+            RunIssueSession.create({
               issueNum,
               sessionType: "plan",
               claude: { model: "fable" },
@@ -184,7 +184,7 @@ export const workshop: Workshop = {
         },
         implement: {
           command: ({ issueNum }) =>
-            RunAgentSession.create({
+            RunIssueSession.create({
               issueNum,
               sessionType: "implementPlan",
               claude: { model: "opus" },
@@ -192,7 +192,7 @@ export const workshop: Workshop = {
         },
         review: {
           command: ({ issueNum }) =>
-            RunAgentSession.create({
+            RunIssueSession.create({
               issueNum,
               sessionType: "reviewPlan",
               claude: { model: "opus" },
@@ -206,7 +206,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",
@@ -219,7 +219,7 @@ export const workshop: Workshop = {
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
-              RunAgentSession.create({
+              RunIssueSession.create({
                 issueNum,
                 session: "last",
                 sessionType: "implement",

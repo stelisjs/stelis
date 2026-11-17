@@ -29,12 +29,12 @@ function targetRepository(): string {
 }
 
 vi.mock("../project.config.ts", async () => {
-  const { CommitIssue, MergeIssue, RequestApproval, RunAgentSession } =
+  const { CommitIssue, MergeIssue, RequestApproval, RunIssueSession } =
     await import("../commands/commands.ts");
   const target = targetRepository();
   const root = resolve(fileURLToPath(import.meta.url), "../..");
   const agent = (sessionType: string, claude?: ClaudeOptions): StageConfig => ({
-    command: ({ issueNum }) => RunAgentSession.create({ issueNum, sessionType, claude }),
+    command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType, claude }),
   });
   const approval = (type?: ApprovalType): StageConfig => ({
     command: ({ issueNum }) => RequestApproval.create({ issueNum, type }),

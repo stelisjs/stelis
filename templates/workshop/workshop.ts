@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HandlerContext, RunSessionOptions, SessionEnd, SessionTypeDef } from "stelisjs";
-import { ResumeSession, StartSession, UpsertPlan } from "./commands/commands.ts";
+import type { HandlerContext } from "stelisjs";
+import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
 import { StepResult } from "./events/schema.ts";
-import { mergeBase, snapshot } from "./git/git.ts";
+import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
 import type { WorkflowConfig } from "./workflows.ts";
@@ -31,29 +31,11 @@ const OUTPUT_LIMIT = 20_000;
 const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
-export interface Failure {
-  step: string;
-  output: string;
-}
-
 function failed(issueNum: number, step: string, output: string) {
   const log = join(LOG_DIR, `${issueNum}-${step}.log`);
   mkdirSync(LOG_DIR, { recursive: true });
   writeFileSync(log, output);
   return { step, log, output: excerpt(output) };
-}
-
-export function sessionPrompt(
-  issueNum: number,
-  { prompt, failure }: { prompt?: string; failure?: Failure },
-): string | undefined {
-  if (prompt !== undefined || !failure) {
-    return prompt;
-  }
-  return readPrompt("failurePrompt", {
-    issueNum: String(issueNum),
-    ...failed(issueNum, failure.step, failure.output),
-  });
 }
 
 export function failurePrompt(issue: Issue, step: string, output: string): string {
@@ -130,32 +112,6 @@ export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<v
   }
 }
 
-export interface IssueSession extends Omit<RunSessionOptions, "title" | "cwd" | "tags"> {
-  tags: { issueNum: number; stepId: string; forStep?: string };
-}
-
-export async function runIssueSession(
-  ctx: HandlerContext,
-  issue: Issue,
-  type: SessionTypeDef,
-  { tags, ...options }: IssueSession,
-): Promise<SessionEnd> {
-  const cwd = worktreeOf(issue);
-  const start = await snapshot(cwd).catch(() => undefined);
-  const end = await ctx.runSession(type, {
-    ...options,
-    cwd,
-    title: `${issue.issueNum} ${issue.title}`,
-    tags: { ...tags, snapshot: start },
-  });
-  if (end.outcome !== "done") {
-    return end;
-  }
-  await recordRebase(ctx, issue);
-  const { entry } = end;
-  return entry && UpsertPlan.is(entry) ? { ...end, message: entry.payload.plan } : end;
-}
-
 export async function closeSessions(ctx: HandlerContext, issue: Issue): Promise<void> {
   for (const { runId } of sessionsOf(issue)) {
     if (runId) {
@@ -195,17 +151,18 @@ export async function takeTurn(
 ): Promise<StepResult | undefined> {
   const { issueNum } = issue;
   const outcome = await ctx.sendCommand(
-    session?.sessionId
-      ? ResumeSession.create({
-          issueNum,
-          stepId: session.stepId,
-          sessionId: session.sessionId,
-          claude: session.claude,
-          sessionType,
-          values,
-          forStep,
-        })
-      : StartSession.create({ issueNum, sessionType, values, forStep }),
+    RunIssueSession.create({
+      issueNum,
+      ...(session?.sessionId
+        ? {
+            session: { stepId: session.stepId, sessionId: session.sessionId },
+            claude: session.claude,
+          }
+        : {}),
+      sessionType,
+      values,
+      forStep,
+    }),
   );
   if (outcome.status !== "done") {
     throw new Error(outcome.reason ?? "The session did not start.");

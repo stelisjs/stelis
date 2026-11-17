@@ -10,6 +10,8 @@ import {
   ChatMessageSent,
   ChatOpened,
   CommandRejected,
+  ExecuteCliCommand,
+  RunAgentSession,
   SendChatMessage,
   SendBotReply,
   stelisCommands,
@@ -280,6 +282,14 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
       {
         name: SendBotReply.name,
         schema: expect.objectContaining({ required: ["chatId", "runId", "content"] }),
+      },
+      {
+        name: ExecuteCliCommand.name,
+        schema: expect.objectContaining({ required: ["command"] }),
+      },
+      {
+        name: RunAgentSession.name,
+        schema: expect.objectContaining({ required: ["sessionType"] }),
       },
     ]);
     const response = await fetch(`http://127.0.0.1:${port}/api/commands?await=1`, {

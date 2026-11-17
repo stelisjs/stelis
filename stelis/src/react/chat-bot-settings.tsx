@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { requestJson, StelisError } from "../client/http.js";
 import type { BotSettings } from "../core/bots/dynamic-bot-registry.js";
 import { Button } from "./ui/button.js";
@@ -50,6 +50,7 @@ export function useBotSettings(open: boolean) {
 
 export function ChatBotSettings({
   bot: { bot, title = bot },
+  avatar,
   settings,
   labels,
   path = `/api/bots/${encodeURIComponent(bot)}/settings`,
@@ -59,6 +60,7 @@ export function ChatBotSettings({
   onSaved,
 }: {
   bot: Pick<ChatBot, "bot" | "title">;
+  avatar?: ReactNode;
   settings: ChatBotSettingsView;
   labels: ChatLabels;
   path?: string;
@@ -127,6 +129,7 @@ export function ChatBotSettings({
         {onCancel ? (
           <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
         ) : null}
+        {avatar}
         <div className="stelis-chat-title">
           <strong>
             {title} · {labels.editBot}

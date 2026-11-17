@@ -1,43 +1,23 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import type { SessionTypeView } from "../core/sessions/session-type-registry.js";
-import {
-  foldSessions,
-  sessionsOfType,
-  type SessionList,
-  type SessionStatus,
-  type SessionSummary,
-} from "../core/sessions/session-list.js";
 import { ChatBotSettings, type ChatBotSettingsView } from "./chat-bot-settings.js";
-import { ChatCloseButton } from "./chat-header-buttons.js";
-import { useRuns } from "./chat-session.js";
 import type { ChatLabels } from "./chat.js";
 import { useStelisClient } from "./provider.js";
-import { SessionTerminal } from "./terminal.js";
 import { Button } from "./ui/button.js";
 
 export interface SessionTypeLabels {
-  sessions: string;
+  sessionTypes: string;
   sessionTypeSettingsHelp: string;
-  sessionWorking: string;
-  sessionIdle: string;
-  sessionEnded: string;
-  sessionJustNow: string;
 }
 
 export const sessionTypeLabels: SessionTypeLabels = {
-  sessions: "Sessions",
+  sessionTypes: "Session types",
   sessionTypeSettingsHelp:
     "Choose how sessions of this type start. A saved change applies to the sessions started after it.",
-  sessionWorking: "working",
-  sessionIdle: "idle",
-  sessionEnded: "ended",
-  sessionJustNow: "now",
 };
 
 export type ChatSessionType = Omit<SessionTypeView, "settings"> & { settings: ChatBotSettingsView };
-
-export type SessionSelection = { type: string } | { sessionId: string };
 
 export function useSessionTypes(open: boolean) {
   const client = useStelisClient();
@@ -67,215 +47,68 @@ export function useSessionTypes(open: boolean) {
   };
 }
 
-const none: SessionList = new Map();
+const CLAUDE_MARK = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#d97757" d="m19.6 66.5 19.7-11 .3-1-.3-.5h-1l-3.3-.2-11.2-.3L14 53l-9.5-.5-2.4-.5L0 49l.2-1.5 2-1.3 2.9.2 6.3.5 9.5.6 6.9.4L38 49.1h1.6l.2-.7-.5-.4-.4-.4L29 41l-10.6-7-5.6-4.1-3-2-1.5-2-.6-4.2 2.7-3 3.7.3.9.2 3.7 2.9 8 6.1L37 36l1.5 1.2.6-.4.1-.3-.7-1.1L33 25l-6-10.4-2.7-4.3-.7-2.6c-.3-1-.4-2-.4-3l3-4.2L28 0l4.2.6L33.8 2l2.6 6 4.1 9.3L47 29.9l2 3.8 1 3.4.3 1h.7v-.5l.5-7.2 1-8.7 1-11.2.3-3.2 1.6-3.8 3-2L61 2.6l2 2.9-.3 1.8-1.1 7.7L59 27.1l-1.5 8.2h.9l1-1.1 4.1-5.4 6.9-8.6 3-3.5L77 13l2.3-1.8h4.3l3.1 4.7-1.4 4.9-4.4 5.6-3.7 4.7-5.3 7.1-3.2 5.7.3.4h.7l12-2.6 6.4-1.1 7.6-1.3 3.5 1.6.4 1.6-1.4 3.4-8.2 2-9.6 2-14.3 3.3-.2.1.2.3 6.4.6 2.8.2h6.8l12.6 1 3.3 2 1.9 2.7-.3 2-5.1 2.6-6.8-1.6-16-3.8-5.4-1.3h-.8v.4l4.6 4.5 8.3 7.5L89 80.1l.5 2.4-1.3 2-1.4-.2-9.2-7-3.6-3-8-6.8h-.5v.7l1.8 2.7 9.8 14.7.5 4.5-.7 1.4-2.6 1-2.7-.6-5.8-8-6-9-4.7-8.2-.5.4-2.9 30.2-1.3 1.5-3 1.2-2.5-2-1.4-3 1.4-6.2 1.6-8 1.3-6.4 1.2-7.9.7-2.6v-.2H49L43 72l-9 12.3-7.2 7.6-1.7.7-3-1.5.3-2.8L24 86l10-12.8 6-7.9 4-4.6-.1-.5h-.3L17.2 77.4l-4.7.6-2-2 .2-3 1-1 8-5.5Z"/></svg>',
+)}`;
 
-export function useSessionList(enabled: boolean): SessionList {
-  const client = useStelisClient();
-  const [list, setList] = useState(none);
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    let folded = 0;
-    let current = none;
-    return client.subscribe(({ events }) => {
-      for (; folded < events.length; folded++) {
-        current = foldSessions(current, events[folded]!);
-      }
-      setList(current);
-    });
-  }, [client, enabled]);
-  return list;
+export function ClaudeAvatar() {
+  return (
+    <span className="stelis-chat-avatar stelis-chat-claude" aria-hidden="true">
+      <img src={CLAUDE_MARK} alt="" />
+    </span>
+  );
 }
 
-function useMinuteClock(enabled: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, [enabled]);
-  return now;
-}
-
-export function sessionAge(createdAt: Date, now: number, labels: SessionTypeLabels): string {
-  const minutes = Math.floor((now - createdAt.getTime()) / 60_000);
-  if (minutes < 1) {
-    return labels.sessionJustNow;
-  }
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-export function statusLabel(status: SessionStatus, labels: SessionTypeLabels): string {
-  return {
-    working: labels.sessionWorking,
-    idle: labels.sessionIdle,
-    ended: labels.sessionEnded,
-  }[status];
-}
-
-export function ChatSessionsList({
+export function ChatSessionTypeList({
   types,
-  sessions,
-  selected,
-  labels,
   onSelect,
 }: {
   types: readonly ChatSessionType[];
-  sessions: SessionList;
-  selected?: SessionSelection;
-  labels: ChatLabels;
-  onSelect(selection: SessionSelection): void;
+  onSelect(type: string): void;
 }) {
-  const now = useMinuteClock(types.length > 0);
-  if (types.length === 0) {
-    return null;
-  }
   return (
-    <section className="stelis-chat-sessions" aria-label={labels.sessions}>
-      <header className="stelis-chat-header stelis-chat-list-header">
-        <strong>{labels.sessions}</strong>
-      </header>
-      <div className="stelis-chat-session-types">
-        {types.map((type) => (
-          <div
-            key={type.id}
-            className="stelis-chat-session-type"
-            role="group"
-            aria-label={type.name}
+    <ul className="stelis-chat-session-types">
+      {types.map((type) => (
+        <li key={type.id}>
+          <Button
+            variant="ghost"
+            type="button"
+            className="stelis-chat-bot-row stelis-chat-run-row"
+            onClick={() => onSelect(type.id)}
           >
-            <Button
-              variant="ghost"
-              type="button"
-              className="stelis-chat-bot-row stelis-chat-session-type-row"
-              aria-current={
-                selected && "type" in selected && selected.type === type.id ? "true" : undefined
-              }
-              onClick={() => onSelect({ type: type.id })}
-            >
-              {type.name}
-            </Button>
-            {sessionsOfType(sessions, type.id).map((session) => (
-              <Button
-                key={session.sessionId}
-                variant="ghost"
-                type="button"
-                className="stelis-chat-bot-row stelis-chat-session-row"
-                aria-current={
-                  selected && "sessionId" in selected && selected.sessionId === session.sessionId
-                    ? "true"
-                    : undefined
-                }
-                onClick={() => onSelect({ sessionId: session.sessionId })}
-              >
-                <span className="stelis-chat-bot-summary">
-                  <strong>{session.title}</strong>
-                  <span
-                    className={
-                      session.status === "working"
-                        ? "stelis-chat-preview thinking"
-                        : "stelis-chat-preview"
-                    }
-                  >
-                    {statusLabel(session.status, labels)} ·{" "}
-                    {sessionAge(session.createdAt, now, labels)}
-                  </span>
-                </span>
-              </Button>
-            ))}
-          </div>
-        ))}
-      </div>
-    </section>
+            <ClaudeAvatar />
+            <span className="stelis-chat-run-title">{type.id}</span>
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export function ChatSessionTypeSettings({
   type,
   labels,
+  onBack,
   onClose,
   onSaved,
 }: {
   type: ChatSessionType;
   labels: ChatLabels;
+  onBack(): void;
   onClose(): void;
   onSaved(settings: ChatBotSettingsView): void;
 }) {
   return (
     <ChatBotSettings
-      bot={{ bot: type.id, title: type.name }}
+      bot={{ bot: type.id }}
+      avatar={<ClaudeAvatar />}
       settings={type.settings}
       path={`/api/session-types/${encodeURIComponent(type.id)}/settings`}
       help={labels.sessionTypeSettingsHelp}
       labels={labels}
+      onCancel={onBack}
       onClose={onClose}
       onSaved={onSaved}
     />
-  );
-}
-
-export function ChatSessionTerminal({
-  session,
-  type,
-  labels,
-  onClose,
-}: {
-  session: SessionSummary;
-  type?: ChatSessionType;
-  labels: ChatLabels;
-  onClose(): void;
-}) {
-  const client = useStelisClient();
-  const runs = useRuns(true);
-  const run = runs.get(session.runId);
-  const live = run?.status === "running";
-  const [error, setError] = useState<string>();
-  const reopen = async () => {
-    try {
-      await requestJson(client.url, `/api/runs/${encodeURIComponent(session.runId)}/reopen`, {
-        method: "POST",
-        body: "{}",
-      });
-      setError(undefined);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    }
-  };
-  return (
-    <>
-      <header className="stelis-chat-header stelis-chat-toolbar">
-        <div className="stelis-chat-title">
-          <strong>{session.title}</strong>
-          <small role="status">
-            <span
-              className={`stelis-chat-dot${session.status === "working" ? " thinking" : ""}`}
-              aria-hidden="true"
-            />
-            {type ? `${type.name} · ` : ""}
-            {statusLabel(session.status, labels)}
-          </small>
-        </div>
-        {!live && run?.reopenable ? (
-          <Button variant="ghost" type="button" onClick={() => void reopen()}>
-            {labels.reopenTerminal}
-          </Button>
-        ) : null}
-        <ChatCloseButton label={labels.close} onClick={onClose} />
-      </header>
-      <div className="stelis-chat-session-terminal">
-        {error !== undefined ? (
-          <p className="stelis-chat-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <SessionTerminal key={session.runId} runId={session.runId} running={live} />
-      </div>
-    </>
   );
 }

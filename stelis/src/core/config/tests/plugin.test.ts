@@ -45,9 +45,6 @@ describe("plugins", () => {
           emitted.push(pending);
           return log(pending);
         },
-        execute: async () => {
-          throw new Error("Unexpected step");
-        },
         sendCommand: async () => {
           throw new Error("Unexpected command");
         },
@@ -55,9 +52,6 @@ describe("plugins", () => {
         log: () => {},
         runs: { succeed: async () => {}, fail: async () => {} },
         kill: async () => {},
-        runSession: async () => {
-          throw new Error("Unexpected session");
-        },
         signal: new AbortController().signal,
       },
     );
@@ -186,7 +180,7 @@ describe("plugins", () => {
 
   test("rejects a plugin still declaring the removed `tasks` key", () => {
     expect(() => definePlugin({ ...plugin(), tasks: {} } as StelisPlugin)).toThrow(
-      /Plugin "demo" declares "tasks".*`execute` with a `result`/s,
+      /Plugin "demo" declares "tasks".*`stelis.ExecuteCliCommand`/s,
     );
   });
 

@@ -1,4 +1,4 @@
-import { defineHandler } from "stelisjs";
+import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { MergeIssue } from "../../commands/commands.ts";
 import { IssueMerged, MergeFailed, MergeStarted, StageEnded } from "../../events/events.ts";
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
@@ -25,7 +25,7 @@ async function mergeable(issue: Issue): Promise<Issue> {
 export default defineHandler({
   trigger: MergeIssue,
   handler: async ({ payload }, ctx) => {
-    const { getState, emit, execute } = ctx;
+    const { getState, emit } = ctx;
     const { findIssue } = await getState(issues);
     const found = findIssue(payload.issueNum);
     checkIfIssueIsReady(found);
@@ -46,11 +46,17 @@ export default defineHandler({
       }
     };
     await emit(MergeStarted.create({ issueNum, into: mainBranch }));
-    const { exitCode, output } = await execute({
-      cwd: target,
-      tags: { issueNum },
-      command: payload.command,
-    });
+    const ran = await ctx.sendCommand(
+      ExecuteCliCommand.create({
+        cwd: target,
+        tags: { issueNum, purpose: "merge" },
+        command: payload.command,
+      }),
+    );
+    if (ran.status !== "done") {
+      throw new Error(ran.reason);
+    }
+    const { exitCode, output } = ran.result!;
     await recordRebase(ctx, issue);
     if (exitCode !== 0) {
       await emit(
