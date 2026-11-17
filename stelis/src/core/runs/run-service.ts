@@ -37,8 +37,6 @@ export interface CompletionResult {
 
 export interface CompletionContract extends SchemaInspection {
   outcome: "success" | "failure";
-  event: string;
-  existingTags: Record<string, unknown>;
 }
 
 export interface RunInspection {
@@ -102,8 +100,8 @@ export class RunService {
   }
 
   /**
-   * The Run state and the effective completion contracts the process working it
-   * needs before it reports.
+   * The Run state and the schemas of the success and failure data the process
+   * working it reports.
    */
   inspect(runId: string): RunInspection {
     const run = this.get(runId);
@@ -217,8 +215,7 @@ export class RunService {
       throw new RunAlreadyTerminal(runId, run.status);
     }
 
-    const outcomeDef = this.#outcomeDef(run, kind);
-    const parsed = outcomeDef.schema.safeParse({ ...run.tags, ...data });
+    const parsed = this.#dataSchema(run, kind).safeParse(data);
     if (!parsed.success) {
       await this.#log.append(RunCompletionRejected.create({ runId, issues: parsed.error.issues }), {
         origin: SERVICE_ORIGIN,
@@ -233,7 +230,7 @@ export class RunService {
     const lifecycle =
       kind === "success" ? RunSucceeded.create({ runId, data }) : RunFailed.create({ runId, data });
     try {
-      await this.#log.append([lifecycle, outcomeDef.create(parsed.data)], {
+      await this.#log.append(lifecycle, {
         origin: SERVICE_ORIGIN,
         runId,
         correlationId: run.correlationId,
@@ -258,25 +255,18 @@ export class RunService {
     return { status: run.status, data: run.data ?? {} };
   }
 
-  #outcomeEvent(run: RunState, outcome: "onSuccess" | "onFail") {
+  #dataSchema(run: RunState, kind: "success" | "fail"): z.ZodObject {
     const def = stelisRuns[run.runType];
     if (def === undefined) {
       throw new UnregisteredRunType(run.runType);
     }
-    return def[outcome];
-  }
-
-  #outcomeDef(run: RunState, kind: "success" | "fail") {
-    return this.#outcomeEvent(run, kind === "success" ? "onSuccess" : "onFail");
+    return kind === "success" ? def.success : def.failure;
   }
 
   #inspectCompletion(run: RunState, kind: "success" | "fail"): CompletionContract {
-    const outcomeDef = this.#outcomeDef(run, kind);
     return {
       outcome: kind === "success" ? "success" : "failure",
-      event: outcomeDef.name,
-      existingTags: run.tags,
-      ...inspectInputSchema(outcomeDef.schema),
+      ...inspectInputSchema(this.#dataSchema(run, kind)),
     };
   }
 

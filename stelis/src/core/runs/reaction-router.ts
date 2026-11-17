@@ -19,7 +19,6 @@ import { isHandlerEnd } from "../system/command-end.js";
 import { UnknownProcessManager, UnknownRun } from "./errors.js";
 import type { WarningHook } from "./run-board.js";
 import {
-  endsRun,
   handlerOrigin,
   isQueryHandler,
   processManagerNameFromOrigin,
@@ -34,8 +33,8 @@ import {
   type GetState,
   type HandlerContext,
   type HandlerDef,
-  RUNS_STEPS,
-  type StepHandlerContext,
+  STARTS_RUNS,
+  type RunHandlerContext,
   type Lineage,
   type ProcessManagerContext,
   type ProcessManagerRecord,
@@ -936,7 +935,7 @@ export class ReactionRouter {
     command: Envelope,
     live: Live,
     instance: CommandInstance,
-  ): HandlerContext | StepHandlerContext {
+  ): HandlerContext | RunHandlerContext {
     const { signal } = live.controller;
     const name = def.trigger.name;
     const lineage = this.#lineage(handlerOrigin(name), command);
@@ -946,10 +945,7 @@ export class ReactionRouter {
       }
       live.appended = true;
       let watched: string | undefined;
-      const endOn =
-        spec.endOn === undefined || typeof spec.endOn === "function"
-          ? spec.endOn
-          : endsRun(spec.endOn);
+      const { endOn } = spec;
       const stepCommand: StepCommand =
         endOn === undefined
           ? spec.command
@@ -995,7 +991,7 @@ export class ReactionRouter {
       attachments: this.#attachments,
       getState: this.#getState,
       emit: this.#emitter(lineage, live),
-      ...(def[RUNS_STEPS] ? { execute } : {}),
+      ...(def[STARTS_RUNS] ? { execute } : {}),
       log: this.#logger(command.id, `handler for ${name} (${command.id})`),
       runs: this.#runs,
       sendCommand: this.#sender(lineage, live),

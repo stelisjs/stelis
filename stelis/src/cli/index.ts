@@ -168,10 +168,12 @@ program
 for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
-    .description(`complete a run through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
+    .description(
+      `${kind === "success" ? "succeed" : "fail"} a run, with data its run type's ${kind === "success" ? "success" : "failure"} schema accepts`,
+    )
     .usage('--run <id> [--data \'{"…": "…"}\']')
     .option("--run <id>", "the run being completed")
-    .option("--data <json>", "the outcome's fields, as a JSON object")
+    .option("--data <json>", "the run's success or failure data, as a JSON object")
     .option("--server <url>", SERVER_FLAG)
     .action(async (options: CompleteOptions) => await complete(kind, options));
 }

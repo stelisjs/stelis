@@ -1,10 +1,9 @@
 import type { z } from "zod";
-import type { EventDef } from "../events/event.js";
 
 export interface RunSpec<Tags extends z.ZodObject = z.ZodObject> {
   tags: Tags;
-  onSuccess: EventDef;
-  onFail: EventDef;
+  success: z.ZodObject;
+  failure: z.ZodObject;
 }
 
 export type RunDef<Tags extends z.ZodObject = z.ZodObject> = Readonly<RunSpec<Tags>>;

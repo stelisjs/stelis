@@ -3,7 +3,7 @@ import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { projection } from "../../core/events/projection.js";
-import { defineHandler, defineStepHandler } from "../../core/runs/reaction.js";
+import { defineHandler, defineRunHandler } from "../../core/runs/reaction.js";
 import { CommandHandled, ExecuteCliCommand } from "../../core/system/stelis-events.js";
 import {
   app,
@@ -109,10 +109,13 @@ setupApp(
           }
         },
       }),
-      defineStepHandler({
+      defineRunHandler({
         trigger: Stall,
         handler: async (_, { execute }) => {
-          await execute({ command: "stall", endOn: Planned });
+          await execute({
+            command: "stall",
+            endOn: (entry, { runId }) => Planned.is(entry) && entry.runId === runId,
+          });
         },
       }),
     ],

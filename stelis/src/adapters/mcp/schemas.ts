@@ -31,8 +31,6 @@ const runStatus = z.enum(["running", "succeeded", "failed"]);
 
 const completionContract = z.strictObject({
   outcome: z.enum(["success", "failure"]),
-  event: z.string(),
-  existingTags: jsonRecord,
   schema: jsonRecord,
   exact: z.boolean(),
   limitations: z.array(z.string()),

@@ -147,7 +147,7 @@ test("the counts follow the rows, one per kind", () => {
       { origin: "handler:Tick" },
     ),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.StepFailed", { exitCode: 1 }, { runId: "x", origin: "handler:Tick" }),
+    event("stelis.StepExited", { runId: "x", exitCode: 1 }, { runId: "x", origin: "handler:Tick" }),
     event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, tags: {} }),
     event("notes.Write", {}, { kind: "command" }),
   ]) {

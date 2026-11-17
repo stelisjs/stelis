@@ -146,16 +146,18 @@ describe("the MCP client contract", () => {
       status: "running",
       tags: { commandId: "cmd-running", handler: "Work", command: "work acme" },
       completion: {
-        success: {
-          event: "stelis.StepSucceeded",
-          existingTags: { commandId: "cmd-running", handler: "Work", command: "work acme" },
-        },
+        success: { outcome: "success", schema: { type: "object" } },
         failure: {
-          event: "stelis.StepFailed",
-          schema: { properties: { exitCode: { type: "number" } } },
+          outcome: "failure",
+          schema: { properties: { exitCode: { type: "number" }, reason: { type: "string" } } },
         },
       },
     });
+    const { completion } = structured(inspected) as {
+      completion: Record<string, Record<string, unknown>>;
+    };
+    expect(completion["success"]).not.toHaveProperty("event");
+    expect(completion["failure"]).not.toHaveProperty("event");
     expect(inspected.structuredContent).not.toHaveProperty("prompt");
     expect(inspected.content[0]).toMatchObject({ type: "text" });
 

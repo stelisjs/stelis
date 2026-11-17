@@ -3,12 +3,7 @@ import { buildEventRegistry, type Envelope, type PendingEvent } from "../../even
 import { EventLog } from "../../events/event-log.js";
 import { DEFAULT_STREAM } from "../../events/event.js";
 import type { ReadOptions, StoredEventRow } from "../../events/ports.js";
-import {
-  StepFailed,
-  StepSucceeded,
-  runLifecycleEvents,
-  RUN_LIFECYCLE_EVENT_TYPES,
-} from "../../system/stelis-events.js";
+import { runLifecycleEvents } from "../../system/stelis-events.js";
 import { foldRun, RunBoard, type RunMap } from "../run-board.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
@@ -67,17 +62,6 @@ describe("foldRun lifecycle", () => {
     expect(run.startedAt).toEqual(new Date(1000));
     expect(run.startedPosition).toBe(1);
     expect(run.data).toEqual({ summary: "done" });
-  });
-
-  test("a step's outcome events are not lifecycle events, so the board ignores them", () => {
-    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(StepSucceeded.name);
-    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(StepFailed.name);
-
-    const warn = vi.fn();
-    const state = fold([start("t-1")]);
-    const completed = enveloped(StepSucceeded.create({ sha: "abc123" }));
-    expect(foldRun(state, completed, warn)).toBe(state);
-    expect(warn).not.toHaveBeenCalled();
   });
 
   test("failure records the terminal data", () => {

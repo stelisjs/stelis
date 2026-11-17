@@ -75,7 +75,6 @@ describe("integration: stelis events", () => {
     expect(all.output).toContain("POSITION");
     expect(all.output).toContain("stelis.RunStarted");
     expect(all.output).toContain("stelis.RunSucceeded");
-    expect(all.output).toContain("stelis.StepSucceeded");
 
     const filtered = await stelis([
       "events",

@@ -65,10 +65,8 @@ export type {
   PluginOptionsProvider,
   PluginOptionsContext,
 } from "./core/plugins/plugin-options.js";
-export { defineRunType, RESERVED_RUN_PREFIX } from "./core/runs/run.js";
-export type { RunDef, RunSpec } from "./core/runs/run.js";
 export * from "./core/system/stelis-events.js";
-export * from "./core/system/stelis-runs.js";
+export { STEP_RUN_TYPE, BOT_SESSION_RUN_TYPE } from "./core/system/stelis-runs.js";
 export { foldRun, RunBoard } from "./core/runs/run-board.js";
 export type {
   RunState,
@@ -102,7 +100,6 @@ export {
   processManagerOrigin,
   processManagerNameFromOrigin,
   handlerOrigin,
-  StepCancelled,
   PROCESS_MANAGER_ORIGIN_PREFIX,
   HANDLER_ORIGIN_PREFIX,
 } from "./core/runs/reaction.js";
@@ -126,14 +123,6 @@ export type {
   QueryHandlerDef,
   QueryHandlerSpec,
   Lineage,
-  StepCommand,
-  StepTags,
-  StepEnd,
-  StepEnding,
-  StepRun,
-  StepRunOptions,
-  StepExecution,
-  StepExecutor,
 } from "./core/runs/reaction.js";
 export { ReactionRouter, UNKNOWN_PROCESS_MANAGER_NAME } from "./core/runs/reaction-router.js";
 export type {
@@ -143,8 +132,6 @@ export type {
   ProcessManagerOutcome,
   CommandInstance,
 } from "./core/runs/reaction-router.js";
-export { StepHost } from "./core/runs/step-host.js";
-export type { StepHostOptions, StepLog, StepBoard } from "./core/runs/step-host.js";
 export {
   defineBot,
   botOrigin,

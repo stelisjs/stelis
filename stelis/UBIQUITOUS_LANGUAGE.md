@@ -31,9 +31,8 @@
 | Term                 | Definition                                                                                                                                                                                                                            | Aliases to avoid          |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | **Run**              | One execution of a Step or a Bot session, started by its host with `stelis.RunStarted` and closed by its Outcome: running, then succeeded or failed                                                                                   | Execution, instance, task |
-| **Run type**         | The reserved `stelis.*` type a Run is of, `stelis.step` or `stelis.bot.session`: its tags schema and Outcome events, defined by the framework and never declared in config                                                            | Task, system task         |
-| **Outcome**          | The terminal completion of a Run, success or failure, announced by its Outcome event                                                                                                                                                  | Result                    |
-| **Outcome event**    | The Event a Run type appends beside a Run's completion, such as `stelis.StepSucceeded` or `stelis.BotSessionFailed`                                                                                                                   | Callback event            |
+| **Run type**         | The reserved `stelis.*` type a Run is of, `stelis.step` or `stelis.bot.session`: its tags schema and the schemas of its success and failure data, defined by the framework and never declared in config                               | Task, system task         |
+| **Outcome**          | The terminal completion of a Run, success or failure, recorded as `stelis.RunSucceeded` or `stelis.RunFailed` with data its Run type's schema accepts                                                                                 | Result                    |
 | **Agent session**    | An external LLM session working a Run and reporting through MCP tools. Its host supplies the Run ID. It lives inside a Step or Bot session, so a restart ends it                                                                      | Bot, worker               |
 | **MCP adapter**      | The stateless Streamable HTTP boundary at `/mcp`: built-in tools plus named Commands and Queries from `config.mcp.tools`, with optional Chat and Run context from request headers                                                     | Agent runtime, scheduler  |
 | **Orphaned outcome** | An Outcome whose Command handler has already ended: a Step that ends on an entry can still report inside its exit grace after `onOverlap: restart` or a stop cancelled its Command. The work is kept; a human sends the Command again | Lost result               |
@@ -72,11 +71,11 @@
 - Every **Event** a project defines is appended by a **Command handler**; every reaction to an **Event** or a cron tick is a **Command** a **Process manager** sends
 - `sendCommand(command)` resolves when that **Command**'s handler returns or throws, however long it takes; `sendCommand(command, { await: false })` resolves once the **Command** is in the **Log**. A **Command handler** waits when it needs the outcome to finish its own decision. Starting whatever comes next is a **Process manager**'s job, triggered by the Event the handler recorded
 - A caller outside the process, a **Tool** call or `POST /api/commands?await=1`, waits for a **Command**'s end until it stops waiting; `timeoutMs` on the HTTP call, or a **Tool** listed with `await: false`, gets `pending` sooner
-- A **Run** is a **Step** or a **Bot session**. Its host appends `stelis.RunStarted` before spawning the process, under its **Command**'s or its **Chat**'s lineage, and its **Outcome** closes it beside the **Run type**'s **Outcome event**
+- A **Run** is a **Step** or a **Bot session**. Its host appends `stelis.RunStarted` before spawning the process, under its **Command**'s or its **Chat**'s lineage, and its **Outcome** closes it with `stelis.RunSucceeded` or `stelis.RunFailed`
 - A **Run** still running when its process dies is failed by its host's sweep at the next `stelis start`, never resumed
 - A **Run**'s output is recorded as its **Run log**; the log survives the Run, so a Run from an earlier `stelis start` can still be read
 - A **Cron trigger** starts a **Process manager instance** per matching minute, subject to its concurrency limit. Missed minutes during downtime are not backfilled.
-- A **Command handler** runs its **Steps** one await at a time; each Step is a **Run**. A Step a restart or shutdown interrupts is failed, and a shutdown ends its Command with `stelis.CommandFailed` carrying `cancelled: true`
+- A **Command handler** starts **Steps** by sending `stelis.ExecuteCliCommand` or `stelis.RunAgentSession`; each Step is a **Run**. A Step a restart or shutdown interrupts is failed, and a shutdown ends its Command with `stelis.CommandFailed` carrying `cancelled: true`
 - A **Command handler**, a **Process manager instance**, an **Agent session**, and a **UI** are all **Participants**
 - The **Log** is history to replay; the **Bus** is live delivery. Nothing is delivered _from_ the Log
 
@@ -88,7 +87,7 @@
 >
 > **Dev:** "And a report that arrives after its Command has ended?"
 >
-> **Domain expert:** "Only a Step that ends on an entry reports, inside its exit grace. If `onOverlap: restart` or a stop cancelled the Command first, the **Outcome event** lands as an **orphaned outcome** for a human to act on."
+> **Domain expert:** "Only a Step that ends on an entry reports, inside its exit grace. If `onOverlap: restart` or a stop cancelled the Command first, its `stelis.RunSucceeded` or `stelis.RunFailed` lands as an **orphaned outcome** for a human to act on."
 
 ## Flagged ambiguities
 

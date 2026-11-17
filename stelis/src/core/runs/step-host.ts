@@ -71,11 +71,6 @@ interface Run {
   cancelled?: string;
 }
 
-/**
- * Starts and supervises one process per handler step. `run` rejects at its
- * caller when the step cannot be recorded at all or when it was cancelled;
- * everything else resolves to an outcome.
- */
 export class StepHost implements StepExecutor {
   readonly #options: StepHostOptions;
   readonly #warn: (message: string) => void;
@@ -202,13 +197,6 @@ export class StepHost implements StepExecutor {
     return run;
   }
 
-  /**
-   * Spawns the step's `reopen` command in the run's kept terminal, so it appears
-   * under the step's own scrollback. Returns why nothing was spawned, or
-   * undefined once it was. The step's outcome is recorded by then, so the
-   * reopened process works nothing and reports nothing: it closes when the human
-   * closes it, and a spawn that then fails is an exited run like any other.
-   */
   reopen(runId: string): ReopenRefusal | undefined {
     const state = this.#options.runBoard.get(runId);
     if (state === undefined) {
@@ -282,13 +270,6 @@ export class StepHost implements StepExecutor {
     return undefined;
   }
 
-  /**
-   * A step still running on the board was left by whatever killed the last
-   * process, and nothing but the host that started it ever finishes it.
-   *
-   * Public because it starts nothing, so it runs even for a project whose
-   * handlers are gone from the config and whose steps nothing else would close.
-   */
   async sweep(): Promise<void> {
     for (const run of this.#options.runBoard.all()) {
       if (run.runType !== STEP_RUN_TYPE || isTerminal(run.status)) {

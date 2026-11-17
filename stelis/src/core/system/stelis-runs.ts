@@ -1,17 +1,8 @@
 import { z } from "zod";
-import {
-  BotSessionFailed,
-  BotSessionSucceeded,
-  StepFailed,
-  StepSucceeded,
-} from "./stelis-events.js";
 import { defineRunType, RESERVED_RUN_PREFIX, type RunDef } from "../runs/run.js";
 
 export const STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}step`;
 
-/**
- * One Run per process a step handler starts, tagged with the command whose handler started it.
- */
 export const stepRun = defineRunType({
   tags: z.object({
     commandId: z.string(),
@@ -20,16 +11,12 @@ export const stepRun = defineRunType({
     cwd: z.string().optional(),
     reopen: z.string().optional(),
   }),
-  onSuccess: StepSucceeded,
-  onFail: StepFailed,
+  success: z.looseObject({}),
+  failure: z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
 });
 
 export const BOT_SESSION_RUN_TYPE = `${RESERVED_RUN_PREFIX}bot.session`;
 
-/**
- * One Run per bot session: the process a chat message starts. The exit code is
- * the outcome.
- */
 export const botSessionRun = defineRunType({
   tags: z.object({
     bot: z.string(),
@@ -37,8 +24,12 @@ export const botSessionRun = defineRunType({
     command: z.string(),
     cwd: z.string().optional(),
   }),
-  onSuccess: BotSessionSucceeded,
-  onFail: BotSessionFailed,
+  success: z.looseObject({ exitCode: z.number().optional() }),
+  failure: z.looseObject({
+    exitCode: z.number().optional(),
+    reason: z.string().optional(),
+    stopped: z.boolean().optional(),
+  }),
 });
 
 export const stelisRuns: Record<string, RunDef> = {

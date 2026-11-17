@@ -81,7 +81,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_get_run",
     {
       description:
-        "Inspect one Stelis Run before acting. Returns its tags, current state, and completion contracts.",
+        "Inspect one Stelis Run before acting. Returns its tags, current state, and the schemas its success and failure data must match.",
       inputSchema: getRunInput,
       outputSchema: getRunOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -93,7 +93,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_success",
     {
       description:
-        "Record a successful Outcome for a Stelis Run after the work is complete. Inspect the Run first and supply a data object that satisfies its success contract. Do not retry after a lost response; inspect the Run to recover.",
+        "Record a successful Outcome for a Stelis Run after the work is complete. Inspect the Run first and supply a data object that matches its success schema. Do not retry after a lost response; inspect the Run to recover.",
       inputSchema: completionInput,
       outputSchema: completionOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },

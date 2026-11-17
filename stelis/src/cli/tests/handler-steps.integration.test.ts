@@ -127,7 +127,6 @@ test("a command's handler runs CLI commands to done, one's output feeding the ne
     expect(own.filter((type) => type !== "stelis.StepExited")).toEqual([
       "stelis.RunStarted",
       "stelis.RunSucceeded",
-      "stelis.StepSucceeded",
     ]);
     expect(own.filter((type) => type === "stelis.StepExited")).toHaveLength(1);
   }

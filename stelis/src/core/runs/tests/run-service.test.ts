@@ -12,8 +12,6 @@ import {
   RunStarted,
   RunSucceeded,
   stelisEvents,
-  StepFailed,
-  StepSucceeded,
 } from "../../system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import { RunBoard } from "../run-board.js";
@@ -79,16 +77,25 @@ describe("RunService", () => {
       await board.start();
     });
 
-    test("describes each outcome by its run type's schema, merged with the run's tags", () => {
-      expect(service.inspect("t-1")).toMatchObject({
+    test("describes the success and failure data by its run type's schemas", () => {
+      const inspection = service.inspect("t-1");
+      expect(inspection).toMatchObject({
         runId: "t-1",
         runType: STEP_RUN_TYPE,
         status: "running",
         tags: STEP_TAGS,
-        completion: {
-          success: { event: StepSucceeded.name, existingTags: STEP_TAGS },
-          failure: { event: StepFailed.name, existingTags: STEP_TAGS },
-        },
+      });
+      const contract = {
+        schema: expect.objectContaining({ type: "object" }),
+        exact: expect.any(Boolean),
+        limitations: expect.any(Array),
+      };
+      expect(inspection.completion).toEqual({
+        success: { outcome: "success", ...contract },
+        failure: { outcome: "failure", ...contract },
+      });
+      expect(inspection.completion.failure.schema).toMatchObject({
+        properties: { exitCode: { type: "number" }, reason: { type: "string" } },
       });
     });
 
@@ -147,28 +154,48 @@ describe("RunService", () => {
       await board.start();
     });
 
-    test("appends the lifecycle event and the run type's outcome, causation-chained", async () => {
+    test("a success appends stelis.RunSucceeded and nothing else", async () => {
       await service.succeed("t-1", { sha: "abc123" });
 
       const events = await loggedEvents();
-      expect(events.map((e) => e.type)).toEqual([
-        RunStarted.name,
-        RunSucceeded.name,
-        StepSucceeded.name,
-      ]);
-      const [, succeeded, outcome] = events;
+      expect(events.map((e) => e.type)).toEqual([RunStarted.name, RunSucceeded.name]);
+      const [started, succeeded] = events;
       expect(succeeded!.payload).toEqual({ runId: "t-1", data: { sha: "abc123" } });
-      expect(outcome!.payload).toEqual({ ...STEP_TAGS, sha: "abc123" });
-      expect(outcome!.causationId).toBe(succeeded!.id);
-      expect(outcome!.correlationId).toBe(succeeded!.correlationId);
+      expect(succeeded!.correlationId).toBe(started!.correlationId);
     });
 
-    test("fails through the run type's onFail event, merged with the run's tags", async () => {
-      await service.fail("t-1", { reason: "conflict" });
+    test("a failure appends stelis.RunFailed and nothing else", async () => {
+      await service.fail("t-1", { exitCode: 1, reason: "conflict" });
 
       const events = await loggedEvents();
-      expect(events.map((e) => e.type).slice(-2)).toEqual(["stelis.RunFailed", StepFailed.name]);
-      expect(events.at(-1)!.payload).toEqual({ ...STEP_TAGS, reason: "conflict" });
+      expect(events.map((e) => e.type)).toEqual([RunStarted.name, "stelis.RunFailed"]);
+      expect(events.at(-1)!.payload).toEqual({
+        runId: "t-1",
+        data: { exitCode: 1, reason: "conflict" },
+      });
+    });
+
+    test("a bot session completes with one event, and its failure's stopped must be a boolean", async () => {
+      await start("s-1", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+      await start("s-2", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+      await tick();
+
+      await expect(service.fail("s-1", { stopped: "yes" })).rejects.toBeInstanceOf(
+        CompletionValidationError,
+      );
+      await service.fail("s-1", { exitCode: 143, reason: "Stopped.", stopped: true });
+      await service.succeed("s-2", { exitCode: 0 });
+
+      const completions = (await loggedEvents()).filter((e) =>
+        ["s-1", "s-2"].includes(e.runId ?? ""),
+      );
+      expect(completions.map((e) => e.type)).toEqual([
+        RunStarted.name,
+        RunStarted.name,
+        RunCompletionRejected.name,
+        "stelis.RunFailed",
+        RunSucceeded.name,
+      ]);
     });
 
     test("complete reports a step orphaned once the command that ran it is no longer running", async () => {
@@ -204,12 +231,15 @@ describe("RunService", () => {
     test("invalid data returns the issues, leaves state unchanged, and emits the diagnostic", async () => {
       let caught: unknown;
       try {
-        await service.fail("t-1", { exitCode: "two" });
+        await service.fail("t-1", { exitCode: "two", reason: 3 });
       } catch (err) {
         caught = err;
       }
       expect(caught).toBeInstanceOf(CompletionValidationError);
-      expect((caught as CompletionValidationError).issues[0]?.path).toEqual(["exitCode"]);
+      expect((caught as CompletionValidationError).issues.map((issue) => issue.path)).toEqual([
+        ["exitCode"],
+        ["reason"],
+      ]);
 
       await tick();
       expect(board.get("t-1")!.status).toBe("running");
@@ -221,7 +251,7 @@ describe("RunService", () => {
       expect(rejected[0]!.payload).toMatchObject({ runId: "t-1" });
     });
 
-    test("succeed racing fail completes once with a single lifecycle + outcome", async () => {
+    test("succeed racing fail completes once, with a single completion event", async () => {
       const results = await Promise.allSettled([
         service.succeed("t-1", { sha: "abc123" }),
         service.fail("t-1", { reason: "conflict" }),

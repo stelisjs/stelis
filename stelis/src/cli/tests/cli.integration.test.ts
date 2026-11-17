@@ -138,11 +138,7 @@ describe("integration: stelis start", () => {
     const { rows } = await pool.query<{ type: string }>(
       `select type from "public"."events" where type != 'stelis.Started' order by global_position`,
     );
-    expect(rows.map((row) => row.type)).toEqual([
-      "stelis.RunStarted",
-      "stelis.RunFailed",
-      "stelis.StepFailed",
-    ]);
+    expect(rows.map((row) => row.type)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
     const response = await fetch(`http://localhost:${second.port}/api/runs/${runId}`);
     expect(((await response.json()) as { run: { status: string } }).run.status).toBe("failed");
 

@@ -12,7 +12,7 @@ import {
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { cron } from "../cron.js";
 import {
-  defineStepHandler,
+  defineRunHandler,
   defineProcessManager,
   type HandlerDef,
   type ProcessManagerDef,
@@ -89,7 +89,7 @@ test("Stelis records each tick and runs only its process manager, whose command 
       await sendCommand(Note.create({ value: "scheduled" }));
     },
   );
-  const note = defineStepHandler({
+  const note = defineRunHandler({
     trigger: Note,
     handler: async ({ payload }, { execute, emit }) => {
       await execute({ command: "echo scheduled" });

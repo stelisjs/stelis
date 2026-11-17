@@ -1,8 +1,8 @@
 import { ExecuteCliCommand } from "../system/stelis-events.js";
-import { defineStepHandler } from "./reaction.js";
+import { defineRunHandler } from "./reaction.js";
 
 /** Runs a command line as a step, any number at once, and answers with its exit code and output. */
-export const executeCliCommandHandler = defineStepHandler({
+export const executeCliCommandHandler = defineRunHandler({
   trigger: ExecuteCliCommand,
   concurrency: { limit: Infinity },
   handler: async ({ payload: { command, cwd } }, { execute }) => ({

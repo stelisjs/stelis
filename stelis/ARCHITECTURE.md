@@ -170,26 +170,26 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/runs/`: runs, reactions and terminals
 
-| File                          | What it holds                                                                                                                                   |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run.ts`                      | `defineRunType`, run specs                                                                                                                      |
-| `run-fold.ts`                 | `foldRun`: run state from `RunStarted` / `RunSucceeded` / `RunFailed`                                                                           |
-| `run-board.ts`                | `RunBoard`: the live run map kept up to date from the log                                                                                       |
-| `run-view.ts`                 | `RunView`: the shape a run is served in                                                                                                         |
-| `run-list.ts`                 | `foldRuns`: the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first                        |
-| `execute-cli-command.ts`      | The built-in handler behind `stelis.ExecuteCliCommand`: runs its command line as a step                                                         |
-| `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                          |
-| `completion-report.ts`        | Validates and records a run's reported completion                                                                                               |
-| `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                                        |
-| `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `defineStepHandler` and `Execute` for stelis's own step handlers, concurrency, lineage |
-| `reaction-router.ts`          | `ReactionRouter`: runs each command through its handler and each trigger through its process managers; queues, cancels, tracks them             |
-| `cron-scheduler.ts`           | `CronScheduler`: arms cron timers for cron-triggered process managers                                                                           |
-| `step-host.ts`                | `StepHost`: runs a handler's steps as processes through a `ProcessHost`                                                                         |
-| `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                                |
-| `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals`           |
-| `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                             |
-| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `PluginNotConfigured` and the rest. No HTTP statuses                                              |
-| `ports.ts`                    | **`ProcessHost`** / `ProcessHandle` / `ProcessSpec` ports and the **run log** ports (`RunLogSink`, `RunLogReads`)                               |
+| File                          | What it holds                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run.ts`                      | `defineRunType`, run specs                                                                                                                       |
+| `run-fold.ts`                 | `foldRun`: run state from `RunStarted` / `RunSucceeded` / `RunFailed`                                                                            |
+| `run-board.ts`                | `RunBoard`: the live run map kept up to date from the log                                                                                        |
+| `run-view.ts`                 | `RunView`: the shape a run is served in                                                                                                          |
+| `run-list.ts`                 | `foldRuns`: the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first                         |
+| `execute-cli-command.ts`      | The built-in handler behind `stelis.ExecuteCliCommand`: runs its command line as a step                                                          |
+| `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                           |
+| `completion-report.ts`        | Validates and records a run's reported completion                                                                                                |
+| `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                                         |
+| `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `defineRunHandler` and `Execute` for the handlers that start runs, concurrency, lineage |
+| `reaction-router.ts`          | `ReactionRouter`: runs each command through its handler and each trigger through its process managers; queues, cancels, tracks them              |
+| `cron-scheduler.ts`           | `CronScheduler`: arms cron timers for cron-triggered process managers                                                                            |
+| `step-host.ts`                | `StepHost`: runs a handler's steps as processes through a `ProcessHost`                                                                          |
+| `cron.ts`, `cron-schedule.ts` | `cron()` triggers and the cron expression parser                                                                                                 |
+| `terminals.ts`                | `RunTerminal` wraps a `ProcessHandle` with scrollback replay and respawn. Also `TerminalHost`, `SessionTerminals`, `combineTerminals`            |
+| `schema-inspection.ts`        | JSON Schema views of zod inputs, for the UI and MCP                                                                                              |
+| `errors.ts`                   | Domain errors: `UnknownRun`, `UploadRefused`, `PluginNotConfigured` and the rest. No HTTP statuses                                               |
+| `ports.ts`                    | **`ProcessHost`** / `ProcessHandle` / `ProcessSpec` ports and the **run log** ports (`RunLogSink`, `RunLogReads`)                                |
 
 `ProcessSpec` carries a label, a command, a `cwd` exactly as written in config, and extra variables. Resolving the path and building the environment is the adapter's job.
 
@@ -246,7 +246,7 @@ A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the
 | File               | What it holds                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, steps, command ends, process manager ends, crons, chats           |
-| `stelis-runs.ts`   | Stelis's own run types: `stelis.step` and `stelis.bot.session`                                                   |
+| `stelis-runs.ts`   | Stelis's own run types, `stelis.step` and `stelis.bot.session`, with their tags and success and failure data     |
 | `command-end.ts`   | `commandEnd(entry)`: reads `stelis.CommandHandled`, `CommandRejected` or `CommandFailed` as the end of a command |
 
 ## `adapters/`

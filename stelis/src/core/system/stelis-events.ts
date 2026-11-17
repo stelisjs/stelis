@@ -44,19 +44,10 @@ export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(runLif
   (def) => def.name,
 );
 
-export const StepSucceeded = systemEvent("stelis.StepSucceeded", z.looseObject({}));
-
-export const StepFailed = systemEvent(
-  "stelis.StepFailed",
-  z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
-);
-
 export const StepExited = systemEvent(
   "stelis.StepExited",
   z.object({ runId: z.string(), exitCode: z.number().int() }),
 );
-
-export const stepEvents = { StepSucceeded, StepFailed, StepExited } as const;
 
 export const CommandRejected = systemEvent(
   "stelis.CommandRejected",
@@ -138,22 +129,6 @@ export const ChatToolFinished = systemEvent(
 );
 
 export const chatToolEvents = { ChatToolStarted, ChatToolFinished } as const;
-
-export const BotSessionSucceeded = systemEvent(
-  "stelis.BotSessionSucceeded",
-  z.looseObject({ exitCode: z.number().optional() }),
-);
-
-export const BotSessionFailed = systemEvent(
-  "stelis.BotSessionFailed",
-  z.looseObject({
-    exitCode: z.number().optional(),
-    reason: z.string().optional(),
-    stopped: z.boolean().optional(),
-  }),
-);
-
-export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
 
 export const SendChatMessage = systemCommand(
   "stelis.SendChatMessage",
@@ -300,11 +275,10 @@ export const stelisEvents = {
   DynamicBotUpdated,
   BotSettingsUpdated,
   ...runLifecycleEvents,
-  ...stepEvents,
+  StepExited,
   ...commandEvents,
   ...chatEvents,
   ...chatToolEvents,
-  ...botSessionEvents,
   ...processManagerEvents,
   ...sessionEvents,
 } as const;

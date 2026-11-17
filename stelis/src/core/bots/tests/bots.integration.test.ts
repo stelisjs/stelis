@@ -174,16 +174,18 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   expect(reply.content).toBe("bye one");
   await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
 
-  const runs = await api<{ runs: { runType: string; status: string; result?: unknown }[] }>(
-    `/api/runs`,
-  );
+  const runs = await api<{
+    runs: { runId: string; runType: string; status: string; result?: unknown }[];
+  }>(`/api/runs`);
   const sessions = runs.runs.filter((t) => t.runType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("succeeded");
-  const succeeded = await api<{ events: { payload: Record<string, unknown> }[] }>(
-    `/api/events?types=stelis.BotSessionSucceeded`,
-  );
-  expect(succeeded.events[0]!.payload).toMatchObject({ done: true });
+  const completions = await api<{
+    events: { type: string; payload: { runId: string; data: Record<string, unknown> } }[];
+  }>(`/api/events?types=stelis.RunSucceeded,stelis.RunFailed`);
+  const completed = completions.events.filter((e) => e.payload.runId === sessions[0]!.runId);
+  expect(completed.map((e) => e.type)).toEqual(["stelis.RunSucceeded"]);
+  expect(completed[0]!.payload.data).toMatchObject({ done: true });
   await new Promise((resolve) => setTimeout(resolve, 6_000));
   expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
 
@@ -293,7 +295,7 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   expect(all.map((m) => `${m.from}:${m.content}`)).toEqual(["user:outlives the restart"]);
 
   const failed = await api<{ events: { payload: { runId: string } }[] }>(
-    `/api/events?types=stelis.BotSessionFailed`,
+    `/api/events?types=stelis.RunFailed`,
   );
   expect(failed.events.length).toBeGreaterThanOrEqual(1);
   const runs = await api<{ runs: { runType: string; status: string }[] }>(`/api/runs`);

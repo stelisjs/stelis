@@ -41,10 +41,10 @@ import { cron } from "../cron.js";
 import {
   defineHandler,
   defineProcessManager,
-  defineStepHandler,
+  defineRunHandler,
   processManagerNameFromOrigin,
   processManagerOrigin,
-  RUNS_STEPS,
+  STARTS_RUNS,
   StepCancelled,
   type Execute,
   type HandlerContext,
@@ -54,7 +54,7 @@ import {
   type ProcessManagerRecord,
   type StepEnding,
   type StepExecutor,
-  type StepHandlerContext,
+  type RunHandlerContext,
   type StepRun,
   type StepRunOptions,
 } from "../reaction.js";
@@ -109,7 +109,6 @@ test("execute resolves with the exit code and output, or with how a step that en
       reopen: async ({ runId }) => `resume ${runId}`,
     }),
     entry: execute({ command: "x", endOn: (entry) => NoteAdded.is(entry) }),
-    named: execute({ command: "x", endOn: RunNoted }),
   });
   expectTypeOf(calls)
     .returns.toHaveProperty("exit")
@@ -118,12 +117,9 @@ test("execute resolves with the exit code and output, or with how a step that en
     .returns.toHaveProperty("async")
     .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
   expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<StepEnding>>();
-  expectTypeOf(calls)
-    .returns.toHaveProperty("named")
-    .toEqualTypeOf<Promise<StepEnding<Envelope<{ runId: string; note: string }>>>>();
 });
 
-test("a command handler sends commands and cannot execute; stelis's own step handlers can", () => {
+test("a command handler sends commands and cannot execute; stelis's own run handlers can", () => {
   expectTypeOf<HandlerContext>().toHaveProperty("sendCommand");
   expectTypeOf<HandlerContext>().not.toHaveProperty("execute");
 });
@@ -379,10 +375,37 @@ describe("ReactionRouter", () => {
     board.stop();
   });
 
-  describe("a handler that executes steps", () => {
+  describe("a run handler", () => {
+    test("gets execute in its context, and a handler made with defineHandler does not", async () => {
+      const contexts: Record<string, object> = {};
+      const plain = defineHandler({
+        trigger: Summarize,
+        handler: async (_sent, ctx) => {
+          contexts["plain"] = ctx;
+        },
+      });
+      const starting = defineRunHandler({
+        trigger: Report,
+        handler: async (_sent, ctx) => {
+          contexts["run"] = ctx;
+          return { outcome: "done" };
+        },
+      });
+      await startRouter([plain, starting]);
+      const [report] = await log.append(Report.create({ url: "https://issues/9" }), {
+        origin: "http",
+      });
+      await ended(await send());
+      await ended(report!);
+
+      expect(STARTS_RUNS in plain).toBe(false);
+      expect(contexts["plain"]).not.toHaveProperty("execute");
+      expect(contexts["run"]).toHaveProperty("execute", expect.any(Function));
+    });
+
     test("runs steps in sequence, feeding one step's output into the next command", async () => {
       const seen: string[] = [];
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (sent, { execute }) => {
           const plan = await execute({
@@ -409,7 +432,7 @@ describe("ReactionRouter", () => {
     });
 
     test("a spec's `cwd` and `reopen` reach the executor's step run", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "true", cwd: "../the-repo", reopen: "claude --resume abc" });
@@ -425,7 +448,7 @@ describe("ReactionRouter", () => {
     });
 
     test("every step's start carries the command's lineage and is tagged with it", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "one" });
@@ -449,7 +472,7 @@ describe("ReactionRouter", () => {
     });
 
     test("inFlight lists a running command with its runs and drops it when it ends", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "one" });
@@ -480,7 +503,7 @@ describe("ReactionRouter", () => {
     });
 
     test("inFlight hands out copies", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "forever" });
@@ -497,7 +520,7 @@ describe("ReactionRouter", () => {
 
     test("a plain step resolves with its exit code and output, whatever the code", async () => {
       let resolved: unknown;
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           resolved = await execute({ command: "doomed" });
@@ -516,7 +539,7 @@ describe("ReactionRouter", () => {
 
     test("a step failed without an exit code resolves with code 1", async () => {
       let resolved: unknown;
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           resolved = await execute({ command: "doomed" });
@@ -534,7 +557,7 @@ describe("ReactionRouter", () => {
 
     test("a cancelled step rejects the await and fails the command as cancelled", async () => {
       let caught: unknown;
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           try {
@@ -574,7 +597,7 @@ describe("ReactionRouter", () => {
       test("finishes on the first entry the predicate accepts, and on no other", async () => {
         let finished = false;
         let resolved: unknown;
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute }) => {
             resolved = await execute({ command: "claude", endOn: untilNoted });
@@ -596,8 +619,11 @@ describe("ReactionRouter", () => {
         expect((await ended(sent)).status).toBe("done");
         expect(finished).toBe(true);
         expect(executor.steps[0]?.endOn).toBe(untilNoted);
-        const outcome = (await loggedEvents()).find((e) => e.type === "stelis.StepSucceeded")!;
-        expect(outcome.payload).toMatchObject({ event: "NoteAdded", eventId: expect.any(String) });
+        const outcome = (await loggedEvents()).find((e) => e.type === "stelis.RunSucceeded")!;
+        expect(outcome.payload).toMatchObject({
+          runId: "step-1",
+          data: { event: "NoteAdded", eventId: expect.any(String) },
+        });
         expect(resolved).toEqual({
           status: "succeeded",
           entry: expect.objectContaining({ type: "NoteAdded", payload: { note: "step-1" } }),
@@ -605,57 +631,8 @@ describe("ReactionRouter", () => {
         expect(warn).not.toHaveBeenCalled();
       });
 
-      test("ends on the named entry about its run", async () => {
-        const summarize = defineStepHandler({
-          trigger: Summarize,
-          handler: async (_sent, { execute }) => {
-            await execute({ command: "claude", endOn: RunNoted });
-          },
-        });
-        await startRouter([summarize]);
-        const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
-
-        await log.append(RunNoted.create({ runId: "step-2", note: "other" }), { origin: "test" });
-        for (let i = 0; i < 10; i++) {
-          await tick();
-        }
-        expect(board.get("step-1")?.status).toBe("running");
-
-        await log.append(RunNoted.create({ runId: "step-1", note: "done" }), { origin: "test" });
-        await ended(sent);
-        expect(board.get("step-1")?.status).toBe("succeeded");
-      });
-
-      test("ends on the named entry appended for its run", async () => {
-        let resolved: unknown;
-        const summarize = defineStepHandler({
-          trigger: Summarize,
-          handler: async (_sent, { execute }) => {
-            resolved = await execute({ command: "claude", endOn: NoteAdded });
-          },
-        });
-        await startRouter([summarize]);
-        const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
-
-        await log.append(NoteAdded.create({ note: "unowned" }), { origin: "test" });
-        await log.append(NoteAdded.create({ note: "other" }), { origin: "test", runId: "step-2" });
-        for (let i = 0; i < 10; i++) {
-          await tick();
-        }
-        expect(board.get("step-1")?.status).toBe("running");
-
-        await log.append(NoteAdded.create({ note: "done" }), { origin: "test", runId: "step-1" });
-        await ended(sent);
-        expect(resolved).toEqual({
-          status: "succeeded",
-          entry: expect.objectContaining({ runId: "step-1", payload: { note: "done" } }),
-        });
-      });
-
       test("accepts an entry appended while the command is still being prepared", async () => {
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute, emit }) => {
             await execute({
@@ -675,7 +652,7 @@ describe("ReactionRouter", () => {
       });
 
       test("may accept its own StepExited, deciding on the exit code", async () => {
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute }) => {
             await execute({
@@ -698,7 +675,7 @@ describe("ReactionRouter", () => {
 
       test("resolves with the exit code when the process exits first", async () => {
         let resolved: unknown = "pending";
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute }) => {
             resolved = await execute({ command: "claude", endOn: untilNoted });
@@ -714,7 +691,7 @@ describe("ReactionRouter", () => {
 
       test("resolves with the reason when a handler fails the run", async () => {
         let resolved: unknown = "pending";
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute }) => {
             resolved = await execute({ command: "claude", endOn: untilNoted });
@@ -729,7 +706,7 @@ describe("ReactionRouter", () => {
       });
 
       test("stops watching once the step is over", async () => {
-        const summarize = defineStepHandler({
+        const summarize = defineRunHandler({
           trigger: Summarize,
           handler: async (_sent, { execute }) => {
             await execute({ command: "claude", endOn: untilNoted });
@@ -856,7 +833,7 @@ describe("ReactionRouter", () => {
     });
 
     test("a throw after a step failed the command, not a refusal", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "plan" });
@@ -1047,7 +1024,7 @@ describe("ReactionRouter", () => {
     });
 
     test("resolves `failed` when a handler throws after executing, with its step", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "plan" });
@@ -1075,7 +1052,7 @@ describe("ReactionRouter", () => {
     });
 
     test("resolves `pending` when the signal fires first", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "forever" });
@@ -1108,10 +1085,13 @@ describe("ReactionRouter", () => {
           return { implemented: outcome.status };
         },
       });
-      const implement = defineStepHandler({
+      const implement = defineRunHandler({
         trigger: Implement,
         handler: async (_sent, { execute }) => {
-          const ending = await execute({ command: "claude", endOn: RunNoted });
+          const ending = await execute({
+            command: "claude",
+            endOn: (entry, { runId }) => RunNoted.is(entry) && entry.payload.runId === runId,
+          });
           return { outcome: ending.status === "succeeded" ? "done" : "stuck" };
         },
       });
@@ -1393,7 +1373,7 @@ describe("ReactionRouter", () => {
     });
 
     test("concurrent handlers keep their own lineage across steps, timers and parallel sends", async () => {
-      const summarize = defineStepHandler({
+      const summarize = defineRunHandler({
         trigger: Summarize,
         concurrency: { limit: 2 },
         handler: async ({ payload }, { execute }) => {
@@ -1435,7 +1415,7 @@ describe("ReactionRouter", () => {
   });
 
   test("stop() cancels a handler awaiting a step", async () => {
-    const summarize = defineStepHandler({
+    const summarize = defineRunHandler({
       trigger: Summarize,
       handler: async (_sent, { execute }) => {
         await execute({ command: "forever" });
@@ -1667,7 +1647,7 @@ describe("ReactionRouter", () => {
       }
     });
 
-    test("a replay knows a finished instance from its outcome event", async () => {
+    test("a replay knows a finished instance from the event that ended it", async () => {
       const issueFlow = defineProcessManager({ trigger: IssueAssigned, handler: async () => {} });
       const planFlow = defineProcessManager({
         trigger: PlanReady,
@@ -2063,7 +2043,7 @@ describe("ReactionRouter", () => {
 
   describe("handler concurrency", () => {
     const stepHandler = (concurrency?: HandlerSpec<typeof Summarize>["concurrency"]) =>
-      defineStepHandler({
+      defineRunHandler({
         trigger: Summarize,
         concurrency,
         handler: async (_sent, { execute }) => {
@@ -2077,10 +2057,10 @@ describe("ReactionRouter", () => {
       async (mode) => {
         const plain = {
           trigger: Summarize,
-          handler: async (_sent: Envelope, { execute }: StepHandlerContext) => {
+          handler: async (_sent: Envelope, { execute }: RunHandlerContext) => {
             await execute({ command: "step" });
           },
-          [RUNS_STEPS]: true,
+          [STARTS_RUNS]: true,
         };
         const handler =
           mode === "plain"

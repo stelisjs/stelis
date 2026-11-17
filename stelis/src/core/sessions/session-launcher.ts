@@ -3,10 +3,10 @@ import { toolName } from "../bots/bot.js";
 import type { EventLog } from "../events/event-log.js";
 import type { Envelope } from "../events/event.js";
 import {
-  defineStepHandler,
+  defineRunHandler,
   type HandlerDef,
   type StepEnd,
-  type StepHandlerContext,
+  type RunHandlerContext,
 } from "../runs/reaction.js";
 import type { RunState } from "../runs/run-fold.js";
 import { UnknownRun } from "../runs/errors.js";
@@ -55,7 +55,7 @@ export class SessionLauncher {
   }
 
   async run(
-    { execute, kill }: Pick<StepHandlerContext, "execute" | "kill">,
+    { execute, kill }: Pick<RunHandlerContext, "execute" | "kill">,
     options: RunAgentSessionOptions,
   ): Promise<SessionEnd> {
     const url = this.#url;
@@ -156,7 +156,7 @@ export class SessionLauncher {
 
 /** Runs a session through its launcher, any number at once. */
 export function runAgentSessionHandler(launcher: Pick<SessionLauncher, "run">): HandlerDef {
-  return defineStepHandler({
+  return defineRunHandler({
     trigger: RunAgentSession,
     concurrency: { limit: Infinity },
     handler: async ({ payload }, ctx) => ({ ...(await launcher.run(ctx, payload)) }),

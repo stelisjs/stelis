@@ -43,6 +43,16 @@ async function eventTypes(): Promise<string[]> {
   return rows.map((row) => row.type);
 }
 
+async function runEventTypes(runId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ type: string }>(
+    `select type from "public"."events"
+     where metadata ->> 'runId' = $1 and type != 'stelis.StepExited'
+     order by global_position`,
+    [runId],
+  );
+  return rows.map((row) => row.type);
+}
+
 beforeAll(async () => {
   await withAdmin(`drop database if exists "${testDb}"`);
   await withAdmin(`create database "${testDb}"`);
@@ -66,7 +76,7 @@ afterAll(async () => {
 });
 
 describe("integration: stelis success / stelis fail", () => {
-  test("rejects data the outcome schema refuses, and takes the corrected retry", async () => {
+  test("rejects data the run type's schema refuses, and takes the corrected retry", async () => {
     await startWithServer();
     const runId = await rebaseStep();
 
@@ -78,10 +88,11 @@ describe("integration: stelis success / stelis fail", () => {
     expect(succeeded.code).toBe(0);
     expect(succeeded.output).toContain(`${runId} succeeded`);
 
-    const types = await eventTypes();
-    expect(types).toContain("stelis.RunCompletionRejected");
-    const at = types.indexOf("stelis.RunSucceeded");
-    expect(types.slice(at, at + 2)).toEqual(["stelis.RunSucceeded", "stelis.StepSucceeded"]);
+    expect(await runEventTypes(runId)).toEqual([
+      "stelis.RunStarted",
+      "stelis.RunCompletionRejected",
+      "stelis.RunSucceeded",
+    ]);
   });
 
   test("reports --data that is not JSON, without touching the run", async () => {
@@ -96,7 +107,7 @@ describe("integration: stelis success / stelis fail", () => {
     expect((await eventTypes()).length).toBe(before);
   });
 
-  test("fails a run through its onFail event", async () => {
+  test("fails a run with stelis.RunFailed alone", async () => {
     await startWithServer();
     const runId = await rebaseStep();
 
@@ -109,9 +120,7 @@ describe("integration: stelis success / stelis fail", () => {
     ]);
 
     expect(failed.code).toBe(0);
-    const types = await eventTypes();
-    const at = types.indexOf("stelis.RunFailed");
-    expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.StepFailed"]);
+    expect(await runEventTypes(runId)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
 
     const doubleCompletion = await stelis([
       "success",

@@ -6,7 +6,6 @@ import type { GetState } from "../events/projection.js";
 import type {
   CommandDef,
   CommandOutcome,
-  EntryDef,
   PendingCommand,
   PendingQuery,
   QueryDef,
@@ -126,53 +125,30 @@ export function handlerOrigin(trigger: string): string {
 
 export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
 
-/** What the step is about, recorded on its `stelis.RunStarted` beside the command and cwd. */
 export type StepTags =
   | Record<string, unknown>
   | ((step: { runId: string }) => Record<string, unknown> | Promise<Record<string, unknown>>);
 
-/** Whether an entry appended while the step runs ends it. */
 export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
 
-/**
- * How a step that ends on an entry ended: on the entry it waited for, or
- * failed, with the exit code when its process exited first and with the
- * reason when a handler failed the run. A run a handler succeeded itself
- * ended on no entry.
- */
-export type StepEnding<Entry extends Envelope = Envelope> =
-  | { status: "succeeded"; entry?: Entry }
+export type StepEnding =
+  | { status: "succeeded"; entry?: Envelope }
   | { status: "failed"; exitCode?: number; reason?: string };
-
-export function endsRun(def: EntryDef): StepEnd {
-  return (entry, { runId }) =>
-    def.is(entry) && (entry.runId === runId || payloadRunId(entry.payload) === runId);
-}
-
-function payloadRunId(payload: unknown): unknown {
-  return typeof payload === "object" && payload !== null && "runId" in payload
-    ? payload.runId
-    : undefined;
-}
 
 export interface ExecuteSpec {
   command: StepCommand;
   tags?: StepTags;
   cwd?: string;
   reopen?: StepCommand;
-  endOn?: StepEnd | EntryDef;
+  endOn?: StepEnd;
   keepAlive?: boolean;
 }
 
 export interface Execute {
-  <Def extends EntryDef>(
-    spec: ExecuteSpec & { endOn: Def },
-  ): Promise<StepEnding<Envelope<z.infer<Def["schema"]>>>>;
   (spec: ExecuteSpec & { endOn: StepEnd }): Promise<StepEnding>;
   (spec: ExecuteSpec & { endOn?: undefined }): Promise<StepExit>;
 }
 
-/** Thrown by `execute` when stelis cancelled the step before its command finished. */
 export class StepCancelled extends Error {
   readonly runId: string;
   readonly data: { reason: string };
@@ -298,28 +274,28 @@ export interface HandlerDef {
   readonly trigger: CommandDef;
   readonly concurrency: ResolvedConcurrency;
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
-  readonly [RUNS_STEPS]?: true;
+  readonly [STARTS_RUNS]?: true;
 }
 
-export const RUNS_STEPS: unique symbol = Symbol("stelis.runsSteps");
+export const STARTS_RUNS: unique symbol = Symbol("stelis.startsRuns");
 
-export interface StepHandlerContext extends HandlerContext {
+export interface RunHandlerContext extends HandlerContext {
   execute: Execute;
 }
 
-export interface StepHandlerSpec<Trigger extends CommandDef> {
+export interface RunHandlerSpec<Trigger extends CommandDef> {
   trigger: Trigger;
   concurrency?: Concurrency<Envelope<z.infer<Trigger["schema"]>>>;
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
-    ctx: StepHandlerContext,
+    ctx: RunHandlerContext,
   ) => Promise<void | HandlerResult>;
 }
 
-export function defineStepHandler<Trigger extends CommandDef>(
-  spec: StepHandlerSpec<Trigger>,
+export function defineRunHandler<Trigger extends CommandDef>(
+  spec: RunHandlerSpec<Trigger>,
 ): HandlerDef {
-  return { ...defineHandler(spec as unknown as HandlerSpec<Trigger>), [RUNS_STEPS]: true };
+  return { ...defineHandler(spec as unknown as HandlerSpec<Trigger>), [STARTS_RUNS]: true };
 }
 
 export type QueryContext = Pick<HandlerContext, "getState" | "signal">;
@@ -415,11 +391,10 @@ export interface StepRunOptions {
 export interface StepExecution {
   runId: string;
   outcome: RunOutcome;
-  /** A plain step's terminal output, or why it could not start. */
+
   output?: string;
 }
 
-/** Rejects with {@link StepCancelled} when stelis cancelled the step. */
 export interface StepExecutor {
   run(step: StepRun, options?: StepRunOptions): Promise<StepExecution>;
   kill(runId: string): Promise<void>;
