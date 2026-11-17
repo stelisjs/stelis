@@ -1,4 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  afterAll,
+  beforeAll,
   beforeEach,
   afterEach,
   describe,
@@ -11,6 +14,7 @@ import {
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
+import { provideAsyncContext } from "../../events/send-scope.js";
 import { buildCommandRegistry, command, query, type CommandOutcome } from "../../events/command.js";
 import type { SessionEnd } from "../../sessions/session-type.js";
 import { projection } from "../../events/projection.js";
@@ -1283,6 +1287,150 @@ describe("ReactionRouter", () => {
           cancelled: true,
         },
       ]);
+    });
+  });
+
+  describe("send on a command definition", () => {
+    beforeAll(() => provideAsyncContext(new AsyncLocalStorage()));
+    afterAll(() => provideAsyncContext(undefined));
+
+    const report = defineHandler({
+      trigger: Report,
+      handler: async () => ({ outcome: "done" as const }),
+    });
+    const lineageOf = (entry: Envelope) => ({
+      origin: entry.origin,
+      causationId: entry.causationId,
+      correlationId: entry.correlationId,
+      processManagerId: entry.processManagerId,
+    });
+    const sentCommands = () => Array.fromAsync(log.read({ kinds: ["command"] }));
+    const reports = async () => (await sentCommands()).filter((entry) => Report.is(entry));
+
+    test("infers the outcome from the definition, or the envelope with `await: false`", () => {
+      expectTypeOf(Report.send).parameter(0).toEqualTypeOf<{ url: string }>();
+      expectTypeOf(() => Report.send({ url: "x" })).returns.resolves.toEqualTypeOf<
+        CommandOutcome<{ outcome: "done" | "skipped" }>
+      >();
+      expectTypeOf(() =>
+        Report.send({ url: "x" }, { await: false }),
+      ).returns.resolves.toEqualTypeOf<Envelope<{ url: string }>>();
+    });
+
+    test("a handler's send records the lineage its sendCommand records", async () => {
+      let outcome: CommandOutcome<{ outcome: "done" | "skipped" }> | undefined;
+      let appended: Envelope<{ url: string }> | undefined;
+      const summarize = defineHandler({
+        trigger: Summarize,
+        handler: async ({ payload }, { sendCommand }) => {
+          await sendCommand(Report.create({ url: payload.url }));
+          outcome = await Report.send({ url: payload.url });
+          appended = await Report.send({ url: payload.url }, { await: false });
+        },
+      });
+      await startRouter([summarize, report]);
+      const sent = await send();
+      expect((await ended(sent)).status).toBe("done");
+
+      const [viaContext, viaDefinition, unawaited] = await reports();
+      expect(lineageOf(viaDefinition!)).toEqual(lineageOf(viaContext!));
+      expect(lineageOf(unawaited!)).toEqual(lineageOf(viaContext!));
+      expect(viaDefinition).toMatchObject({
+        origin: "handler:Summarize",
+        causationId: sent.id,
+        correlationId: sent.correlationId,
+      });
+      expect(outcome).toMatchObject({ status: "done", result: { outcome: "done" } });
+      expect(appended?.id).toBe(unawaited!.id);
+    });
+
+    test("a process manager's send records the lineage its sendCommand records", async () => {
+      const flow = defineProcessManager({
+        trigger: IssueAssigned,
+        handler: async ({ payload }, { sendCommand }) => {
+          await sendCommand(Report.create({ url: payload.url }));
+          await Report.send({ url: payload.url });
+        },
+      });
+      await startRouter([report], { flow });
+      const instance = await triggerIssue();
+      await until(() => recorded(instance.processManagerId).status === "done", "the instance");
+
+      const [viaContext, viaDefinition] = await reports();
+      expect(lineageOf(viaDefinition!)).toEqual(lineageOf(viaContext!));
+      expect(viaDefinition).toMatchObject({
+        origin: "process-manager:flow",
+        processManagerId: instance.processManagerId,
+        causationId: instance.triggerEventId,
+      });
+    });
+
+    test("a command sent from a handler's send takes its own handler's lineage", async () => {
+      const summarize = defineHandler({
+        trigger: Summarize,
+        handler: async ({ payload }) => {
+          await Implement.send({ url: payload.url });
+        },
+      });
+      const implement = defineHandler({
+        trigger: Implement,
+        handler: async ({ payload }) => {
+          await Report.send({ url: payload.url });
+          return { outcome: "reported" };
+        },
+      });
+      await startRouter([summarize, implement, report]);
+      const sent = await send();
+      await ended(sent);
+
+      const implementing = (await sentCommands()).find((entry) => Implement.is(entry))!;
+      const [reported] = await reports();
+      expect(reported).toMatchObject({
+        origin: "handler:Implement",
+        causationId: implementing.id,
+        correlationId: sent.correlationId,
+      });
+    });
+
+    test("concurrent handlers keep their own lineage across steps, timers and parallel sends", async () => {
+      const summarize = defineStepHandler({
+        trigger: Summarize,
+        concurrency: { limit: 2 },
+        handler: async ({ payload }, { execute }) => {
+          await execute({ command: payload.url });
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          await Promise.all([
+            Report.send({ url: `${payload.url}/a` }),
+            Report.send({ url: `${payload.url}/b` }),
+          ]);
+        },
+      });
+      await startRouter([summarize, report]);
+      const first = await send("first");
+      const second = await send("second");
+      await until(() => executor.commands.length === 2, "both steps to start");
+      await completeStep("step-2", { exitCode: 0 });
+      await completeStep("step-1", { exitCode: 0 });
+      await Promise.all([ended(first), ended(second)]);
+
+      const causes = Object.fromEntries(
+        (await reports()).map((entry) => [
+          (entry.payload as { url: string }).url,
+          entry.causationId,
+        ]),
+      );
+      expect(causes).toEqual({
+        "first/a": first.id,
+        "first/b": first.id,
+        "second/a": second.id,
+        "second/b": second.id,
+      });
+    });
+
+    test("throws outside a handler or process manager", () => {
+      expect(() => Report.send({ url: "x" })).toThrow(
+        "Report.send() works only inside a command handler or process manager that stelis runs.",
+      );
     });
   });
 

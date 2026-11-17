@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Envelope, PendingEvent } from "../events/event.js";
 import type { CommandOutcome, PendingCommand } from "../events/command.js";
 import type { EventLog } from "../events/event-log.js";
+import { withSender } from "../events/send-scope.js";
 import {
   CronTriggered,
   CommandFailed,
@@ -659,8 +660,10 @@ export class ReactionRouter {
     this.#run({
       trigger: command,
       live,
-      call: (resolved) =>
-        def.handler(resolved, this.#handlerContext(def, resolved, live, instance)),
+      call: (resolved) => {
+        const ctx = this.#handlerContext(def, resolved, live, instance);
+        return withSender(ctx.sendCommand, () => def.handler(resolved, ctx));
+      },
       returned: async (value) => {
         if (signal.aborted) {
           return cancelled(live.cancellationReason ?? STOPPED);
@@ -792,7 +795,7 @@ export class ReactionRouter {
           signal,
           processManagerId: record.processManagerId,
         };
-        return def.handler(resolved, ctx);
+        return withSender(ctx.sendCommand, () => def.handler(resolved, ctx));
       },
       returned: async () => {
         if (signal.aborted) {

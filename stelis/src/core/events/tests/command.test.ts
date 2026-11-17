@@ -84,9 +84,11 @@ describe("uiCommand()", () => {
   });
 });
 
-test("imports only zod and the event module at runtime, so it bundles into a browser", async () => {
+test("imports only zod, the event module and the send scope at runtime, so it bundles into a browser", async () => {
   const source = await readFile(fileURLToPath(new URL("../command.ts", import.meta.url)), "utf8");
   const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-  expect(specifiers).toEqual(["zod", "./event.js"]);
+  expect(specifiers).toEqual(["zod", "./event.js", "./send-scope.js"]);
   expect(source).toMatch(/import type \{ z \} from "zod"/);
+  const scope = await readFile(fileURLToPath(new URL("../send-scope.ts", import.meta.url)), "utf8");
+  expect(scope.match(/^import (?!type ).*/gm)).toBeNull();
 });

@@ -6,6 +6,7 @@ import {
   type PendingEvent,
   RESERVED_EVENT_PREFIX,
 } from "./event.js";
+import { currentSender } from "./send-scope.js";
 
 export interface PendingCommand<
   Payload = unknown,
@@ -21,6 +22,15 @@ export interface PendingCommand<
 
 export type Pending<Payload = unknown> = PendingEvent<Payload> | PendingCommand<Payload>;
 
+/**
+ * Sends the command from the handler or process manager it is called in,
+ * with that context's lineage, as its `sendCommand` would.
+ */
+export interface SendFromDefinition<Input, Payload, Result> {
+  (payload: Input, options: { await: false }): Promise<Envelope<Payload>>;
+  (payload: Input, options?: { await?: true }): Promise<CommandOutcome<Result>>;
+}
+
 export interface CommandDef<
   Name extends string = string,
   Schema extends z.ZodType = z.ZodType,
@@ -32,6 +42,7 @@ export interface CommandDef<
   /** What the command's handler returns; a return that does not parse fails the command. */
   readonly result?: Result;
   create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name, Answer<Result>>;
+  send: SendFromDefinition<z.input<Schema>, z.infer<Schema>, Answer<Result>>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
@@ -53,14 +64,25 @@ function makeCommandDef<
   Schema extends z.ZodType,
   Result extends z.ZodObject | undefined,
 >(name: Name, schema: Schema, options: CommandOptions<Result>): CommandDef<Name, Schema, Result> {
+  const create = (
+    payload: z.input<Schema>,
+  ): PendingCommand<z.infer<Schema>, Name, Answer<Result>> => ({
+    kind: "command",
+    type: name,
+    payload: schema.parse(payload),
+  });
   return {
     kind: "command",
     name,
     schema,
     ...(options.result === undefined ? {} : { result: options.result }),
-    create(payload) {
-      return { kind: "command", type: name, payload: schema.parse(payload) };
-    },
+    create,
+    send: ((payload: z.input<Schema>, sendOptions?: { await?: boolean }) => {
+      const send = currentSender(name);
+      return sendOptions?.await === false
+        ? send(create(payload), { await: false })
+        : send(create(payload));
+    }) as CommandDef<Name, Schema, Result>["send"],
     is(e): e is Envelope<z.infer<Schema>> {
       return e.type === name;
     },
