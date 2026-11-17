@@ -138,11 +138,23 @@ async function mountChat() {
   );
 }
 
+test("the runs screen says so when nothing has run yet", async () => {
+  server();
+  await mountChat();
+  await click(navigation("Runs"));
+  const status = () => screen()?.querySelector('[role="status"]')?.textContent;
+  expect(status()).toBe("loading…");
+
+  await act(async () => MockEventSource.last.caughtUp());
+
+  expect(runRows()).toEqual([]);
+  expect(status()).toBe("No runs yet.");
+});
+
 test("lists the runs of both stelis commands in one list, the latest started first, each under its command name", async () => {
   server();
   await mountChat();
   await settle();
-  expect(navigation("Runs")).toBeNull();
 
   await deliver(
     session(1, "r1", "implement", { model: "opus", effort: "medium" }),

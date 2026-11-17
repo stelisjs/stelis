@@ -592,12 +592,10 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   const navigation = container.querySelector(".stelis-chat-navigation")!;
-  const [chat, monitoring, settings] = navigation.querySelectorAll("button");
-  expect([chat, monitoring, settings].map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Chat",
-    "History",
-    "Settings",
-  ]);
+  const [chat, runs, monitoring, settings] = navigation.querySelectorAll("button");
+  expect(
+    [chat, runs, monitoring, settings].map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Chat", "Runs", "History", "Settings"]);
   expect(chat.getAttribute("aria-current")).toBe("page");
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Keep this draft");

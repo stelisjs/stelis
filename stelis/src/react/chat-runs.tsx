@@ -23,6 +23,7 @@ import { Button } from "./ui/button.js";
 
 export interface RunLabels {
   runs: string;
+  noRuns: string;
   runJustNow: string;
   claudeCodeRun: string;
   terminalRun: string;
@@ -33,6 +34,7 @@ export interface RunLabels {
 
 export const runLabels: RunLabels = {
   runs: "Runs",
+  noRuns: "No runs yet.",
   runJustNow: "now",
   claudeCodeRun: "Claude Code",
   terminalRun: "Terminal",
@@ -47,25 +49,30 @@ const runGroups: readonly [RunListStatus, keyof RunLabels][] = [
   ["exited", "runsExited"],
 ];
 
-const none: RunList = new Map();
+export interface RunFeed {
+  runs: RunList;
+  catchingUp: boolean;
+}
 
-export function useRunList(enabled: boolean): RunList {
+const none: RunFeed = { runs: new Map(), catchingUp: true };
+
+export function useRunList(enabled: boolean): RunFeed {
   const client = useStelisClient();
-  const [list, setList] = useState(none);
+  const [feed, setFeed] = useState(none);
   useEffect(() => {
     if (!enabled) {
       return;
     }
     let folded = 0;
-    let current = none;
-    return client.subscribe(({ events }) => {
+    let current = none.runs;
+    return client.subscribe(({ events, catchingUp }) => {
       for (; folded < events.length; folded++) {
         current = foldRuns(current, events[folded]!);
       }
-      setList(current);
+      setFeed({ runs: current, catchingUp });
     });
   }, [client, enabled]);
-  return list;
+  return feed;
 }
 
 function useRunCommand(commandId: string | undefined): Envelope | undefined {
@@ -144,11 +151,11 @@ function RunIcon({ command, labels }: { command: RunListCommand; labels: RunLabe
 }
 
 export function ChatRuns({
-  runs,
+  feed: { runs, catchingUp },
   labels,
   onClose,
 }: {
-  runs: RunList;
+  feed: RunFeed;
   labels: ChatLabels;
   onClose(): void;
 }) {
@@ -197,6 +204,11 @@ export function ChatRuns({
             );
           })}
         </nav>
+        {runs.size === 0 ? (
+          <p className="stelis-chat-empty" role="status">
+            {catchingUp ? labels.loading : labels.noRuns}
+          </p>
+        ) : null}
       </aside>
       <div className="stelis-chat-workspace">
         {viewed ? (

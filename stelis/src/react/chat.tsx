@@ -335,7 +335,7 @@ function ChatWidget(props: ChatProps) {
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
   const sessionTypes = useSessionTypes(open);
-  const runList = useRunList(open);
+  const runFeed = useRunList(open);
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
@@ -343,9 +343,7 @@ function ChatWidget(props: ChatProps) {
   const [screen, setScreen] = useState<Screen>("chat");
   const screens: [Screen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
-    ...(runList.size > 0
-      ? [["runs", labels.runs, SquareTerminalIcon] as [Screen, string, LucideIcon]]
-      : []),
+    ["runs", labels.runs, SquareTerminalIcon],
     ["monitoring", labels.monitoring, RotateCcwClockIcon],
     ["settings", labels.settings, SettingsIcon],
   ];
@@ -523,7 +521,7 @@ function ChatWidget(props: ChatProps) {
             </div>
           </div>
           {screen === "runs" ? (
-            <ChatRuns runs={runList} labels={labels} onClose={() => setOpen(false)} />
+            <ChatRuns feed={runFeed} labels={labels} onClose={() => setOpen(false)} />
           ) : null}
           {screen === "monitoring" ? (
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
