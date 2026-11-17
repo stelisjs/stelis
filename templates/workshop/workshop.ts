@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { HandlerContext } from "stelisjs";
 import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
@@ -24,16 +23,19 @@ export interface Workshop {
   workflows: WorkflowConfig[];
 }
 
-export const LOG_DIR = join(tmpdir(), "stelis-workshop");
-
 const OUTPUT_LIMIT = 20_000;
 
 const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
-function failed(issueNum: number, step: string, output: string) {
-  const log = join(LOG_DIR, `${issueNum}-${step}.log`);
-  mkdirSync(LOG_DIR, { recursive: true });
+export const logFile = (worktree: string, step: string) =>
+  join(worktree, ".stelis", "logs", `${step}.log`);
+
+function failed(worktree: string, step: string, output: string) {
+  const log = logFile(worktree, step);
+  const dir = dirname(log);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, ".gitignore"), "*\n");
   writeFileSync(log, output);
   return { step, log, output: excerpt(output) };
 }
@@ -42,7 +44,7 @@ export function failurePrompt(issue: Issue, step: string, output: string): strin
   return readPrompt("failurePrompt", {
     issueNum: String(issue.issueNum),
     mainBranch: workshop.mainBranch,
-    ...failed(issue.issueNum, step, output),
+    ...failed(worktreeOf(issue), step, output),
   });
 }
 

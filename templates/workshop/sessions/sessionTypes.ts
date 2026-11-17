@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { defineSessionType } from "stelisjs";
 import { GetIssue, UpsertPlan } from "../commands/commands.ts";
 import { promptFile } from "../prompts.ts";
-import { LOG_DIR } from "../workshop.ts";
 
 export const SESSION_TOOLS = [GetIssue, UpsertPlan];
 
@@ -11,7 +10,6 @@ const sessionType = (id: string, prompt?: string) =>
     id,
     prompt: prompt === undefined ? "" : readFileSync(promptFile(prompt), "utf8"),
     tools: SESSION_TOOLS,
-    flags: ["--add-dir", LOG_DIR],
   });
 
 export const sessionTypes = {

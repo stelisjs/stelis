@@ -67,7 +67,7 @@ import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { readPrompt } from "../prompts.ts";
 import { sessionTypes } from "../sessions/sessionTypes.ts";
-import { LOG_DIR } from "../workshop.ts";
+import { logFile } from "../workshop.ts";
 import { titleUpdater } from "../bots/titleUpdater.ts";
 import { commandForStage, type StageConfig } from "../workflows.ts";
 
@@ -527,16 +527,7 @@ describe("an issue", () => {
 
   it("starts claude with the chosen model, effort and permission mode", async () => {
     const options = { model: "opus", effort: "high", permissionMode: "acceptEdits" } as const;
-    const flags = [
-      "--model",
-      "opus",
-      "--effort",
-      "high",
-      "--permission-mode",
-      "acceptEdits",
-      "--add-dir",
-      LOG_DIR,
-    ];
+    const flags = ["--model", "opus", "--effort", "high", "--permission-mode", "acceptEdits"];
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -959,7 +950,7 @@ describe("a workflow", () => {
     await endTurn(sessionId);
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
-    const log = join(LOG_DIR, "1-lint.log");
+    const log = logFile(issue(1).worktree!, "lint");
     expect(ran[1]?.command).toBe(
       agent(
         ran[1]?.runId,
@@ -985,7 +976,7 @@ describe("a workflow", () => {
     await endTurn(sessionId);
 
     const fixer = await claudeRun(1, "agent", 2);
-    const log = join(LOG_DIR, "1-test.log");
+    const log = logFile(issue(1).worktree!, "test");
     expect(ran.at(-1)?.command).toBe(
       agent(fixer, "--session-id", fixer, failurePrompt("test", "failing", log)),
     );
@@ -1517,7 +1508,7 @@ describe("formatting, linting and testing", () => {
     expect(progress(issue(1))).toBe("failed");
 
     await dispatch(RunIssueSession, fixing(1, "lint"));
-    const log = join(LOG_DIR, "1-lint.log");
+    const log = logFile(issue(1).worktree!, "lint");
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
     expect(ran[1]?.command).toBe(
       agent(ran[1]?.runId, "--resume", sessionId, failurePrompt("lint", output, log)),
@@ -1619,7 +1610,7 @@ describe("formatting, linting and testing", () => {
     await dispatch(RunIssueSession, { issueNum: 1, failure: { stage: "test", output: "failing" } });
 
     const fixer = await claudeRun(1, "agent", 2);
-    const log = join(LOG_DIR, "1-test.log");
+    const log = logFile(issue(1).worktree!, "test");
     expect(ran.at(-1)?.command).toBe(
       agent(fixer, "--session-id", fixer, failurePrompt("test", "failing", log)),
     );
@@ -1643,7 +1634,7 @@ describe("formatting, linting and testing", () => {
     await dispatch(RunIssueSession, fixing(1, "lint"));
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
-    const log = join(LOG_DIR, "1-lint.log");
+    const log = logFile(issue(1).worktree!, "lint");
     const prompt = ran[1]?.command ?? "";
     expect(prompt).toContain(log);
     expect(prompt).not.toContain("the one that matters");
@@ -1787,7 +1778,7 @@ describe("committing", () => {
 
     await dispatch(RunIssueSession, fixing(1, "commit"));
     await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
-    const log = join(LOG_DIR, "1-commit.log");
+    const log = logFile(issue(1).worktree!, "commit");
     expect(ran[2]?.command).toBe(
       agent(ran[2]?.runId, "--resume", sessionId, failurePrompt("commit", reported, log)),
     );
