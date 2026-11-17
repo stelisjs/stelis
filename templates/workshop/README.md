@@ -14,11 +14,11 @@ Open http://localhost:4236. A clone of the workshop manages one project, and `pr
 
 The chat bar at the bottom of the UI talks to one bot, **Stelis**, which creates, writes, reads and deletes issues for you. It runs Claude Fable, and its model and effort can be changed in the chat's settings.
 
-An issue's title and text stay editable, in the issue page or through the bot, until the issue is merged. Starting an issue names its branch and worktree after its number and title, and they keep that name when the issue is retitled later. An issue that has no title when it starts gets the branch `issue-<num>`. An edit reaches the next session that reads the issue, not one already running.
+An issue's text stays editable, in the issue page or through the bot, until the issue is merged. The issue page edits only the text; the title shows in the sidebar and the issue's header, and the bot can change it. Starting an issue names its branch and worktree after its number and title, and they keep that name when the issue is retitled later. An issue that has no title when it starts gets the branch `issue-<num>`. An edit reaches the next session that reads the issue, not one already running.
 
 ## Titles
 
-The workshop titles an issue in a Claude session of the `title` session type: when the issue starts, and again once its text has gone ten seconds without an edit. The session reads the issue with `GetIssue`, writes the title with `WriteIssue`, and is closed when its turn ends. It uses `prompts/titlePrompt.md` and runs Claude Haiku at medium effort; both can be changed under Settings, Session types.
+The workshop titles an issue in a Claude session of the `title` session type: when the issue starts, and again once its text has gone ten seconds without an edit. The session reads the issue with `GetIssue`, writes the title with `WriteIssueTitle`, which cannot change the issue's text, and is closed when its turn ends. It uses `prompts/titlePrompt.md` and runs Claude Haiku at medium effort; both can be changed under Settings, Session types.
 
 ## Workflows
 

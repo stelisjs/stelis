@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineSessionType } from "stelisjs";
-import { GetIssue, UpsertPlan, WriteIssue } from "../commands/commands.ts";
+import { GetIssue, UpsertPlan, WriteIssueTitle } from "../commands/commands.ts";
 import { promptFile } from "../prompts.ts";
 
 export const SESSION_TOOLS = [GetIssue, UpsertPlan];
@@ -28,7 +28,7 @@ export const titleSession = defineSessionType({
   model: "haiku",
   effort: "medium",
   permissionMode: "dontAsk",
-  tools: [GetIssue, WriteIssue],
+  tools: [GetIssue, WriteIssueTitle],
 });
 
 export type SessionTypeName = keyof typeof sessionTypes;

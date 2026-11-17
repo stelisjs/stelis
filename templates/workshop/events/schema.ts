@@ -124,6 +124,7 @@ export const IssueUpdate = z.object({
 export type IssueUpdate = z.infer<typeof IssueUpdate>;
 
 export const IssueBrief = z.object({
+  title: z.string(),
   issue: z.string(),
   plan: z.string().optional(),
   updates: z.array(IssueUpdate),

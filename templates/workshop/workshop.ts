@@ -48,9 +48,6 @@ export function failurePrompt(issue: Issue, step: string, output: string): strin
   });
 }
 
-export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
-  !title ? prompt : prompt.trim() ? `# ${title}\n\n${prompt}` : title;
-
 export function branchOf(issueNum: number, title: string): { branch: string; directory: string } {
   const words = title
     .toLowerCase()

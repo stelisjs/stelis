@@ -1,7 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { GetIssue } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
-import { issueText } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: GetIssue,
@@ -9,7 +8,8 @@ export default defineHandler({
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
     return {
-      issue: issueText(issue),
+      title: issue.title,
+      issue: issue.prompt,
       ...(issue.plan === undefined ? {} : { plan: issue.plan }),
       updates: issue.updates,
     };

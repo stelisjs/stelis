@@ -91,7 +91,7 @@ import {
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
+import { promptOf } from "./issueMarkdown.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { useCommands, useStore } from "./store.ts";
@@ -235,7 +235,7 @@ function Prompt({ issue }: { issue: Issue }) {
   const last = useStore((state) => state.claude);
   const lastWorkflow = useStore((state) => state.workflow);
   const workflows = useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
-  const [markdown, setMarkdown] = useState(() => issueMarkdown(issue));
+  const [markdown, setMarkdown] = useState(() => issue.prompt);
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const [picked, setPicked] = useState(lastWorkflow);
   const workflow = workflows.find(({ id }) => id === picked) ?? workflows[0];
@@ -254,7 +254,7 @@ function Prompt({ issue }: { issue: Issue }) {
   const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
   const unsaved = useRef<{ markdown: string; timer: ReturnType<typeof setTimeout> }>(undefined);
   const { issueNum } = issue;
-  const save = (written: string) => WriteIssue({ issueNum, ...parseIssueMarkdown(written) });
+  const save = (written: string) => WriteIssue({ issueNum, prompt: promptOf(written) });
   const cancel = () => {
     if (unsaved.current) {
       clearTimeout(unsaved.current.timer);
@@ -263,9 +263,7 @@ function Prompt({ issue }: { issue: Issue }) {
   };
   const change = (next: string) => {
     setMarkdown(next);
-    const before = parseIssueMarkdown(markdown);
-    const after = parseIssueMarkdown(next);
-    if (before.title === after.title && before.prompt === after.prompt) {
+    if (promptOf(markdown) === promptOf(next)) {
       return;
     }
     cancel();
@@ -286,16 +284,16 @@ function Prompt({ issue }: { issue: Issue }) {
     },
     [issueNum],
   );
-  const written = parseIssueMarkdown(markdown);
+  const prompt = promptOf(markdown);
   const startable = issue.status === "new";
-  const ready = startable && isWritten(written);
+  const ready = startable && Boolean(issue.title.trim() || prompt.trim());
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready) {
       return;
     }
     cancel();
-    SetupWorktree({ issueNum, ...written, claude, workflow: workflow?.id });
+    SetupWorktree({ issueNum, prompt, claude, workflow: workflow?.id });
   };
   return (
     <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
@@ -450,9 +448,7 @@ function IssuePage({ issue }: { issue: Issue }) {
       {issue.status !== "merged" ? (
         <Prompt key={issue.issueNum} issue={issue} />
       ) : (
-        <pre className="m-0 font-sans text-sm whitespace-pre-wrap">
-          {issueMarkdown(issue).trimEnd()}
-        </pre>
+        <pre className="m-0 font-sans text-sm whitespace-pre-wrap">{issue.prompt.trimEnd()}</pre>
       )}
     </Shell>
   );

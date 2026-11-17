@@ -24,6 +24,11 @@ export const WriteIssue = command(
   z.object({ issueNum: IssueNum, title: z.string().optional(), prompt: z.string().optional() }),
 );
 
+export const WriteIssueTitle = command(
+  "WriteIssueTitle",
+  z.object({ issueNum: IssueNum, title: z.string().trim().min(1) }),
+);
+
 export const UpdateIssueTitle = command("UpdateIssueTitle", z.object({ issueNum: IssueNum }));
 
 export const SetupWorktree = command(
@@ -132,7 +137,7 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read an issue: its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
+      "Read an issue: its title, its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
     ),
   { result: IssueBrief },
 );

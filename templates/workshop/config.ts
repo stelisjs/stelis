@@ -9,6 +9,7 @@ import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
 import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
+import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
@@ -37,6 +38,7 @@ export default {
   handlers: [
     createIssue,
     writeIssue,
+    writeIssueTitle,
     updateIssueTitle,
     previewIssue,
     mergeIssue,
