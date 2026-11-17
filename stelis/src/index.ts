@@ -206,7 +206,7 @@ export type {
 } from "./core/sessions/session-launcher.js";
 export { executeCliCommandHandler } from "./core/runs/execute-cli-command.js";
 export { foldRuns, newestRuns } from "./core/runs/run-list.js";
-export type { RunList, RunSummary, RunListCommand } from "./core/runs/run-list.js";
+export type { RunList, RunSummary, RunListCommand, RunListStatus } from "./core/runs/run-list.js";
 export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
 export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./core/bots/chat-board.js";

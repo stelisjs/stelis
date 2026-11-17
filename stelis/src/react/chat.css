@@ -182,7 +182,19 @@
   font-weight: 500;
 }
 .stelis-chat-run-list {
+  gap: 12px;
+}
+.stelis-chat-run-group {
+  display: flex;
+  flex-direction: column;
   gap: 1px;
+}
+.stelis-chat-run-group-title {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--stelis-chat-muted);
 }
 .stelis-chat-run-kind {
   display: flex;

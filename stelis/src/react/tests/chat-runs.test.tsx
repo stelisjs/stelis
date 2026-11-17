@@ -165,6 +165,47 @@ test("lists the runs of both stelis commands in one list, the latest started fir
   ]);
 });
 
+test("groups the runs as in progress, idle and exited, leaving out empty groups", async () => {
+  server();
+  await mountChat();
+  await deliver(
+    session(1, "r1", "implement"),
+    cli(2, "r2", "pnpm lint"),
+    session(3, "r3", "review"),
+    session(4, "r4", "commit"),
+    session(5, "r5", "fix"),
+    envelope(6, "stelis.SessionTurnEnded", { runId: "r1", sessionId: "r1" }),
+    envelope(7, "stelis.StepExited", { runId: "r2", exitCode: 0 }),
+    envelope(8, "stelis.StepExited", { runId: "r5", exitCode: 0 }),
+  );
+  await click(navigation("Runs"));
+  const groups = () =>
+    [...screen()!.querySelectorAll(".stelis-chat-run-group")].map((group) => [
+      group.querySelector(".stelis-chat-run-group-title")?.textContent,
+      [...group.querySelectorAll(".stelis-chat-run-detail")].map((detail) => detail.textContent),
+    ]);
+
+  expect(groups()).toEqual([
+    ["In progress", ["commit", "review"]],
+    ["Idle", ["implement"]],
+    ["Exited", ["fix", "pnpm lint"]],
+  ]);
+
+  await act(async () =>
+    MockEventSource.terminals.publish({
+      terminals: [
+        { runId: "r5", status: "running" },
+        { runId: "r3", status: "exited" },
+      ],
+    }),
+  );
+  expect(groups()).toEqual([
+    ["In progress", ["commit"]],
+    ["Idle", ["fix", "implement"]],
+    ["Exited", ["review", "pnpm lint"]],
+  ]);
+});
+
 test("a run opens its terminal", async () => {
   server();
   await mountChat();

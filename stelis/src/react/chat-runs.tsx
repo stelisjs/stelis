@@ -7,6 +7,7 @@ import {
   newestRuns,
   type RunList,
   type RunListCommand,
+  type RunListStatus,
   type RunSummary,
 } from "../core/runs/run-list.js";
 import { RunAgentSession } from "../core/system/stelis-events.js";
@@ -15,6 +16,7 @@ import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { useRuns } from "./chat-session.js";
 import { ClaudeAvatar } from "./chat-session-types.js";
 import type { ChatLabels } from "./chat.js";
+import type { TerminalRun } from "./client.js";
 import { useStelisClient } from "./provider.js";
 import { SessionTerminal } from "./terminal.js";
 import { Button } from "./ui/button.js";
@@ -24,6 +26,9 @@ export interface RunLabels {
   runJustNow: string;
   claudeCodeRun: string;
   terminalRun: string;
+  runsInProgress: string;
+  runsIdle: string;
+  runsExited: string;
 }
 
 export const runLabels: RunLabels = {
@@ -31,7 +36,16 @@ export const runLabels: RunLabels = {
   runJustNow: "now",
   claudeCodeRun: "Claude Code",
   terminalRun: "Terminal",
+  runsInProgress: "In progress",
+  runsIdle: "Idle",
+  runsExited: "Exited",
 };
+
+const runGroups: readonly [RunListStatus, keyof RunLabels][] = [
+  ["inProgress", "runsInProgress"],
+  ["idle", "runsIdle"],
+  ["exited", "runsExited"],
+];
 
 const none: RunList = new Map();
 
@@ -95,6 +109,17 @@ function runAge(startedAt: Date, now: number, labels: RunLabels): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
+function runStatus(run: RunSummary, terminal: TerminalRun | undefined): RunListStatus {
+  if (terminal?.status === "exited") {
+    return "exited";
+  }
+
+  if (terminal?.status === "running" && run.status === "exited") {
+    return "idle";
+  }
+  return run.status;
+}
+
 function commandName(command: string): string {
   return command.slice(command.indexOf(".") + 1);
 }
@@ -128,8 +153,10 @@ export function ChatRuns({
   onClose(): void;
 }) {
   const now = useMinuteClock();
+  const terminals = useRuns(true);
   const [selected, setSelected] = useState<string>();
   const viewed = selected === undefined ? undefined : runs.get(selected);
+  const newest = newestRuns(runs);
   return (
     <div className="stelis-chat-screen stelis-chat-runs">
       <aside className="stelis-chat-sidebar" aria-label={labels.runs}>
@@ -138,30 +165,48 @@ export function ChatRuns({
           <strong>{labels.runs}</strong>
         </header>
         <nav className="stelis-chat-bots stelis-chat-run-list" aria-label={labels.runs}>
-          {newestRuns(runs).map((run) => (
-            <Button
-              key={run.runId}
-              variant="ghost"
-              type="button"
-              className="stelis-chat-bot-row stelis-chat-run-row"
-              aria-current={viewed?.runId === run.runId ? "true" : undefined}
-              onClick={() => setSelected(run.runId)}
-            >
-              <RunIcon command={run.command} labels={labels} />
-              <span className="stelis-chat-run-text">
-                <span className="stelis-chat-run-line">
-                  <span className="stelis-chat-run-name">{commandName(run.command)}</span>
-                  <span className="stelis-chat-preview">{runAge(run.startedAt, now, labels)}</span>
-                </span>
-                <span className="stelis-chat-run-detail">{run.detail}</span>
-              </span>
-            </Button>
-          ))}
+          {runGroups.map(([status, label]) => {
+            const group = newest.filter(
+              (run) => runStatus(run, terminals.get(run.runId)) === status,
+            );
+            return group.length === 0 ? null : (
+              <section key={status} className="stelis-chat-run-group" aria-label={labels[label]}>
+                <h3 className="stelis-chat-run-group-title">{labels[label]}</h3>
+                {group.map((run) => (
+                  <Button
+                    key={run.runId}
+                    variant="ghost"
+                    type="button"
+                    className="stelis-chat-bot-row stelis-chat-run-row"
+                    aria-current={viewed?.runId === run.runId ? "true" : undefined}
+                    onClick={() => setSelected(run.runId)}
+                  >
+                    <RunIcon command={run.command} labels={labels} />
+                    <span className="stelis-chat-run-text">
+                      <span className="stelis-chat-run-line">
+                        <span className="stelis-chat-run-name">{commandName(run.command)}</span>
+                        <span className="stelis-chat-preview">
+                          {runAge(run.startedAt, now, labels)}
+                        </span>
+                      </span>
+                      <span className="stelis-chat-run-detail">{run.detail}</span>
+                    </span>
+                  </Button>
+                ))}
+              </section>
+            );
+          })}
         </nav>
       </aside>
       <div className="stelis-chat-workspace">
         {viewed ? (
-          <ChatRunTerminal key={viewed.runId} run={viewed} labels={labels} onClose={onClose} />
+          <ChatRunTerminal
+            key={viewed.runId}
+            run={viewed}
+            terminal={terminals.get(viewed.runId)}
+            labels={labels}
+            onClose={onClose}
+          />
         ) : (
           <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
             <ChatCloseButton label={labels.close} onClick={onClose} />
@@ -174,15 +219,16 @@ export function ChatRuns({
 
 function ChatRunTerminal({
   run,
+  terminal,
   labels,
   onClose,
 }: {
   run: RunSummary;
+  terminal: TerminalRun | undefined;
   labels: ChatLabels;
   onClose(): void;
 }) {
   const client = useStelisClient();
-  const terminal = useRuns(true).get(run.runId);
   const live = terminal?.status === "running";
   const [error, setError] = useState<string>();
   const command = useRunCommand(run.commandId);

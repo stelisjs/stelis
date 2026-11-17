@@ -1,8 +1,18 @@
 import type { Envelope } from "../events/event.js";
 import { sessionTagOf, type SessionTag } from "../sessions/session-type.js";
-import { ExecuteCliCommand, RunAgentSession, RunStarted } from "../system/stelis-events.js";
+import {
+  ExecuteCliCommand,
+  RunAgentSession,
+  RunStarted,
+  SessionTurnEnded,
+  SessionTurnStarted,
+  StepExited,
+} from "../system/stelis-events.js";
 
 export type RunListCommand = typeof RunAgentSession.name | typeof ExecuteCliCommand.name;
+
+/** `idle` is an agent session whose turn has ended while its process lives on. */
+export type RunListStatus = "inProgress" | "idle" | "exited";
 
 /** A run that `stelis.RunAgentSession` or `stelis.ExecuteCliCommand` started. */
 export interface RunSummary {
@@ -12,12 +22,22 @@ export interface RunSummary {
   detail: string;
   commandId?: string;
   startedAt: Date;
+  status: RunListStatus;
 }
 
 export type RunList = ReadonlyMap<string, RunSummary>;
 
-/** Folds one entry into the list; returns `list` itself when the entry starts no listed run. */
+/** Folds one entry into the list; returns `list` itself when the entry changes no listed run. */
 export function foldRuns(list: RunList, entry: Envelope): RunList {
+  if (SessionTurnStarted.is(entry)) {
+    return withStatus(list, entry.payload.runId, "inProgress");
+  }
+  if (SessionTurnEnded.is(entry)) {
+    return withStatus(list, entry.payload.runId, "idle");
+  }
+  if (StepExited.is(entry)) {
+    return withStatus(list, entry.payload.runId, "exited");
+  }
   if (!RunStarted.is(entry)) {
     return list;
   }
@@ -38,7 +58,15 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
     detail,
     commandId: typeof tags["commandId"] === "string" ? tags["commandId"] : undefined,
     startedAt: entry.timestamp,
+    status: "inProgress",
   });
+}
+
+function withStatus(list: RunList, runId: string, status: RunListStatus): RunList {
+  const run = list.get(runId);
+  return run === undefined || run.status === status
+    ? list
+    : new Map(list).set(runId, { ...run, status });
 }
 
 function sessionDetail(session: SessionTag | undefined): string | undefined {

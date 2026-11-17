@@ -1,6 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import type { Envelope } from "../../events/event.js";
-import { RunStarted, StepExited } from "../../system/stelis-events.js";
+import {
+  RunStarted,
+  SessionTurnEnded,
+  SessionTurnStarted,
+  StepExited,
+} from "../../system/stelis-events.js";
 import { testLog } from "../../../testing/index.js";
 import { foldRuns, newestRuns, type RunList } from "../run-list.js";
 
@@ -31,6 +36,7 @@ test("lists agent sessions by their type, model and effort and CLI commands by t
     command: "stelis.RunAgentSession",
     detail: "implement · opus · medium",
     startedAt: implement.timestamp,
+    status: "inProgress",
   });
   expect(newestRuns(list).map(({ detail }) => detail)).toEqual([
     "commit",
@@ -39,11 +45,27 @@ test("lists agent sessions by their type, model and effort and CLI commands by t
   ]);
 });
 
-test("runs other handlers or bots started, and entries that start no run, leave the list as it is", () => {
+test("runs other handlers or bots started, and entries about unlisted runs, leave the list as it is", () => {
   const list = fold([started("r1", { handler: "stelis.ExecuteCliCommand", command: "true" })]);
   expect(foldRuns(list, started("r2", { handler: "MergeIssue", command: "node merge.ts" }))).toBe(
     list,
   );
   expect(foldRuns(list, started("b1", {}, "stelis.bot.session"))).toBe(list);
-  expect(foldRuns(list, log(StepExited.create({ runId: "r1", exitCode: 0 })))).toBe(list);
+  expect(foldRuns(list, log(StepExited.create({ runId: "b1", exitCode: 0 })))).toBe(list);
+  expect(foldRuns(list, log(SessionTurnStarted.create({ runId: "r1", sessionId: "s1" })))).toBe(
+    list,
+  );
+});
+
+test("a session is idle once its turn ends, in progress again when the next turn starts, and exited when its process exits", () => {
+  const session = { handler: "stelis.RunAgentSession", session: { id: "s1", type: "implement" } };
+  const statuses = [
+    started("r1", session),
+    log(SessionTurnStarted.create({ runId: "r1", sessionId: "s1" })),
+    log(SessionTurnEnded.create({ runId: "r1", sessionId: "s1" })),
+    log(SessionTurnStarted.create({ runId: "r1", sessionId: "s1" })),
+    log(SessionTurnEnded.create({ runId: "r1", sessionId: "s1", message: "Done." })),
+    log(StepExited.create({ runId: "r1", exitCode: 0 })),
+  ].map((_, index, entries) => fold(entries.slice(0, index + 1)).get("r1")!.status);
+  expect(statuses).toEqual(["inProgress", "inProgress", "idle", "inProgress", "idle", "exited"]);
 });
