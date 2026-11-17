@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { requestJson, StelisError } from "../client/http.js";
 import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
+import { ListPlugins } from "../core/system/stelis-events.js";
 import {
   ChatBotConfigField,
   configFormValues,
@@ -70,7 +72,7 @@ export function usePluginList(open: boolean): PluginList {
       return;
     }
     let current = true;
-    requestJson<{ plugins: PluginView[] }>(client.url, "/api/plugins")
+    ask<{ plugins: PluginView[] }>(client, ListPlugins.create({}))
       .then(({ plugins }) => {
         if (current) {
           setPlugins(plugins);

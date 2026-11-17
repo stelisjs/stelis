@@ -8,6 +8,7 @@ import { MockEventSource, envelope } from "../../../test/helpers/mock-event-sour
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
+import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
@@ -16,15 +17,16 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", new Storage());
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
-        url.endsWith("/api/bots")
+    vi.fn(async (url: string) => {
+      const type = systemRequest(url)?.type;
+      return Response.json(
+        type === "stelis.ListBots"
           ? { bots: [bot] }
-          : url.endsWith("/api/dynamic-bot-templates")
+          : type === "stelis.ListDynamicBotTemplates"
             ? { templates: [] }
             : { status: "idle", queuedMessageIds: [] },
-      ),
-    ),
+      );
+    }),
   );
 });
 afterEach(async () => {

@@ -5,7 +5,10 @@ import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { requestJson, StelisError } from "../client/http.js";
+import { StelisError } from "../client/http.js";
+import { CreateDynamicBot, UpdateDynamicBot } from "../core/system/stelis-events.js";
+import type { StelisClient } from "./client.js";
+import { sendForResult } from "./system-requests.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
 import type { ChatBotTemplate } from "./dynamic-chat-bots.js";
@@ -114,7 +117,7 @@ export function ChatCreateBot({
     submitting.current = true;
     setSaving(true);
     try {
-      onSaved(await saveBot(client.url, settings, instance));
+      onSaved(await saveBot(client, settings, instance));
     } catch (failure) {
       if (mounted.current) {
         rejected(failure);
@@ -285,13 +288,15 @@ export function ChatCreateBot({
   );
 }
 
-function saveBot(url: string, settings: Record<string, unknown>, instance?: DynamicBotInstance) {
-  return requestJson<DynamicBotInstance>(
-    url,
-    instance ? `/api/bots/${encodeURIComponent(instance.id)}` : "/api/bots",
-    {
-      method: instance ? "PUT" : "POST",
-      body: JSON.stringify(instance ? { ...settings, version: instance.version } : settings),
-    },
-  );
+async function saveBot(
+  client: StelisClient,
+  settings: Record<string, unknown>,
+  instance?: DynamicBotInstance,
+) {
+  const saved = await sendForResult(client, {
+    kind: "command",
+    type: instance ? UpdateDynamicBot.name : CreateDynamicBot.name,
+    payload: instance ? { ...settings, id: instance.id, version: instance.version } : settings,
+  });
+  return saved as DynamicBotInstance;
 }

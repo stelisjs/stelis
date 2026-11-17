@@ -8,9 +8,14 @@ import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
 import { sendBotReplyHandler, sendChatMessageHandler } from "../core/bots/send-chat-message.js";
+import { chatHandlers } from "../core/bots/chat-handlers.js";
+import { runHandlers } from "../core/runs/run-handlers.js";
+import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
+import { registryHandler } from "../core/events/registry-handler.js";
 import { resolveConfig, type StelisConfig } from "../core/config/config.js";
 import {
   buildCommandRegistry,
+  buildQueryRegistry,
   type CommandDef,
   type CommandOutcome,
   type CommandReceipt,
@@ -49,6 +54,7 @@ import {
   StepExited,
   stelisCommands,
   stelisEvents,
+  stelisQueries,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/session-launcher.js";
@@ -162,6 +168,7 @@ const IDLE_MS = 10_000;
 provideAsyncContext(new AsyncLocalStorage());
 
 const MAX_TICKS = 1_000;
+const STELIS_URL = "http://stelis.test";
 
 /**
  * A project's handlers, process managers and bots on an in-memory log, with no server,
@@ -182,10 +189,11 @@ export async function testApp(
     config: resolved,
     events: projectEvents,
     commands: projectCommands,
-    queries: queryRegistry,
+    queries: projectQueries,
   } = resolveConfig(config, "config.ts");
   const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
   const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
+  const queryRegistry = new Map([...buildQueryRegistry(stelisQueries), ...projectQueries]);
   const log = new EventLog({ store: new MemoryStore(), registry: events, commands });
   const entries: Envelope[] = [];
   const started: (() => void | Promise<void>)[] = [];
@@ -293,24 +301,32 @@ export async function testApp(
   await sessionTypes.start();
   started.push(() => sessionTypes.stop());
   const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
-  launcher.serveAt("http://stelis.test");
+  launcher.serveAt(STELIS_URL);
   const steps = new ScriptedSteps(log, runBoard, runService, options);
+  const handlers = [
+    ...resolved.handlers,
+    sendChatMessageHandler((): ChatService => chats),
+    sendBotReplyHandler((): ChatService => chats),
+    executeCliCommandHandler,
+    runAgentSessionHandler(launcher),
+    ...chatHandlers(
+      (): ChatService => chats,
+      () => STELIS_URL,
+    ),
+    ...runHandlers({ runs: runService, reactions: (): ReactionRouter => router }),
+    ...pluginHandlers(undefined, undefined),
+    registryHandler({ events, commands, queries: queryRegistry }),
+  ];
   const router = new ReactionRouter({
     attachments,
     getState,
     log,
     processManagers: resolved.processManagers,
-    handlers: [
-      ...resolved.handlers,
-      sendChatMessageHandler((): ChatService => chats),
-      sendBotReplyHandler((): ChatService => chats),
-      executeCliCommandHandler,
-      runAgentSessionHandler(launcher),
-    ],
+    handlers,
     executor: steps,
     runs: runService,
   });
-  const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
+  const queries = new Queries({ queries: queryRegistry, handlers, getState });
   const chats = new ChatService({
     attachments,
     attachmentUrls,
@@ -327,7 +343,7 @@ export async function testApp(
 
   await router.start();
   started.push(() => router.stop());
-  await botHost.start("http://stelis.test");
+  await botHost.start(STELIS_URL);
   started.push(() => botHost.stop());
   chats.start();
   started.push(() => chats.stop());
@@ -433,9 +449,6 @@ export async function testApp(
     async serve() {
       const server = createStelisServer({
         log,
-        events,
-        commands,
-        queryRegistry,
         queries,
         reactions: router,
         runService,

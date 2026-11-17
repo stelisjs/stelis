@@ -50,7 +50,6 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
   chats.start();
   server = createStelisServer({
     log,
-    events: buildEventRegistry(stelisEvents),
     chats,
     uploads: attachments,
     runService: {} as RunService,
@@ -99,11 +98,13 @@ test("downloads files from the default hidden upload directory", async () => {
   expect(await response.text()).toBe("hello");
 });
 
-test("JSON stays valid and attachment-only messages survive replay with identical bytes", async () => {
-  expect(
-    (await upload(JSON.stringify({ content: "text" }), { "content-type": "application/json" }))
-      .status,
-  ).toBe(202);
+test("a JSON body is refused and attachment-only messages survive replay with identical bytes", async () => {
+  const json = await upload(JSON.stringify({ content: "text" }), {
+    "content-type": "application/json",
+  });
+  expect(json.status).toBe(400);
+  expect(((await json.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+  expect(chats.messages(chatId)).toEqual([]);
   const response = await upload(form());
   expect(response.status).toBe(202);
   const message = chats.messages(chatId).at(-1)!;
@@ -317,7 +318,7 @@ test("stores files for a later message without a message of their own", async ()
   expect(chats.messages(chatId)).toEqual([]);
   expect(received).not.toHaveBeenCalled();
 
-  await chats.receive(chatId, "here it is", undefined, [file!]);
+  await chats.receive(chatId, "here it is", [file!]);
   expect(await (await download(file!.attachmentId)).text()).toBe("hello");
 });
 

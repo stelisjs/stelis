@@ -5,6 +5,7 @@ import type { EventLog } from "../events/event-log.js";
 import { ConcurrencyError } from "../events/ports.js";
 import {
   BotSettingsUpdated,
+  CreateDynamicBot,
   DynamicBotCreated,
   DynamicBotUpdated,
 } from "../system/stelis-events.js";
@@ -18,6 +19,7 @@ import {
 
 import { previewDynamicBot, type DynamicBotPreview } from "./dynamic-bot-preview.js";
 import { reason } from "../../shared/reason.js";
+import type { Emit } from "../runs/reaction.js";
 
 export type DynamicBotRefusal =
   | "unknown_dynamic_bot"
@@ -38,29 +40,10 @@ export class DynamicBotError extends Error {
   }
 }
 
-export const createDynamicBotInput = z.strictObject({
-  name: z.string().trim().min(1),
-  template: z.string().min(1),
-  config: z.record(z.string(), z.json()).default({}),
-  newSessionPrompt: z.string().optional(),
-  avatar: z.enum(BOT_AVATAR_IDS).optional(),
-});
-
-type DynamicBotSettings = z.output<typeof createDynamicBotInput>;
-export type DynamicBotInstance = DynamicBotSettings & { id: string; version: number };
-
 const updateBotSettingsInput = z.strictObject({
   config: z.record(z.string(), z.json()).default({}),
   version: z.number().int().nonnegative(),
 });
-
-export interface BotSettings {
-  configurable: ReturnType<typeof configSchema>;
-  config: Record<string, unknown>;
-  version: number;
-}
-
-const SETTINGS_EVENTS = [DynamicBotCreated, DynamicBotUpdated, BotSettingsUpdated];
 
 const updateDynamicBotInput = z.strictObject({
   name: z.string().trim().min(1),
@@ -71,6 +54,17 @@ const updateDynamicBotInput = z.strictObject({
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
 });
+
+type DynamicBotSettings = z.output<typeof CreateDynamicBot.schema>;
+export type DynamicBotInstance = DynamicBotSettings & { id: string; version: number };
+
+export interface BotSettings {
+  configurable: ReturnType<typeof configSchema>;
+  config: Record<string, unknown>;
+  version: number;
+}
+
+const SETTINGS_EVENTS = [DynamicBotCreated, DynamicBotUpdated, BotSettingsUpdated];
 
 export class DynamicBotRegistry {
   readonly #bots = new Map<string, BotDef>();
@@ -189,7 +183,7 @@ export class DynamicBotRegistry {
     };
   }
 
-  async updateSettings(id: string, input: unknown): Promise<BotSettings> {
+  async updateSettings(id: string, input: unknown, emit: Emit): Promise<BotSettings> {
     const defined = this.#defined.get(id);
     if (!defined || !hasSettings(defined)) {
       throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
@@ -216,12 +210,11 @@ export class DynamicBotRegistry {
       );
     }
     try {
-      const [event] = await this.#log.append(BotSettingsUpdated.create({ id, ...settings }), {
-        origin: "api",
+      const event = await emit(BotSettingsUpdated.create({ id, ...settings }), {
         streamId: `bot-settings:${id}`,
         expectedVersion: version,
       });
-      this.#apply(event!);
+      this.#apply(event);
       return this.settings(id)!;
     } catch (error) {
       if (error instanceof ConcurrencyError) {
@@ -234,19 +227,18 @@ export class DynamicBotRegistry {
     }
   }
 
-  async create(input: unknown): Promise<DynamicBotInstance> {
+  async create(input: unknown, emit: Emit): Promise<DynamicBotInstance> {
     const { instance: settings } = this.#prepare(input);
     const instance = { ...settings, id: uuidv7(), avatar: settings.avatar ?? randomBotAvatar() };
-    const [event] = await this.#log.append(DynamicBotCreated.create(instance), {
-      origin: "api",
+    const event = await emit(DynamicBotCreated.create(instance), {
       streamId: `dynamic-bot:${instance.id}`,
       expectedVersion: 0,
     });
-    this.#apply(event!);
+    this.#apply(event);
     return { ...instance, version: 1 };
   }
 
-  async update(id: string, input: unknown): Promise<DynamicBotInstance> {
+  async update(id: string, input: unknown, emit: Emit): Promise<DynamicBotInstance> {
     const previous = this.instance(id);
     if (!previous) {
       throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${id}" does not exist.`);
@@ -267,12 +259,11 @@ export class DynamicBotRegistry {
     const instance = { ...prepared, id };
     instance.avatar ??= previous.avatar;
     try {
-      const [event] = await this.#log.append(DynamicBotUpdated.create(instance), {
-        origin: "api",
+      const event = await emit(DynamicBotUpdated.create(instance), {
         streamId: `dynamic-bot:${id}`,
         expectedVersion: version,
       });
-      this.#apply(event!);
+      this.#apply(event);
       return { ...instance, version: version + 1 };
     } catch (error) {
       if (error instanceof ConcurrencyError) {
@@ -298,7 +289,7 @@ export class DynamicBotRegistry {
   }
 
   #prepare(input: unknown): { instance: DynamicBotSettings; bot: BotDef } {
-    const parsed = createDynamicBotInput.safeParse(input);
+    const parsed = CreateDynamicBot.schema.safeParse(input);
     if (!parsed.success) {
       throw new DynamicBotError(
         "invalid_bot_config",

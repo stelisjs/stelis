@@ -2,6 +2,7 @@ import type { AttachmentWriter } from "../bots/ports.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventDef, PendingEvent } from "../events/event.js";
+import type { AppendOptions } from "../events/event-log.js";
 import type { GetState } from "../events/projection.js";
 import type {
   CommandDef,
@@ -161,7 +162,14 @@ export class StepCancelled extends Error {
   }
 }
 
-export type Emit = (pending: PendingEvent) => Promise<Envelope>;
+/**
+ * Appends an event the command caused. `options` appends it to a stream at an
+ * expected version, or correlates it with something other than the command.
+ */
+export type Emit = (
+  pending: PendingEvent,
+  options?: Pick<AppendOptions, "streamId" | "expectedVersion" | "correlationId">,
+) => Promise<Envelope>;
 
 /**
  * Appends a command and resolves once its handler has returned or thrown,

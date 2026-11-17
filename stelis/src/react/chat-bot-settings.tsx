@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { requestJson, StelisError } from "../client/http.js";
+import { StelisError } from "../client/http.js";
 import type { BotSettings } from "../core/bots/dynamic-bot-registry.js";
+import { ListBots, UpdateBotSettings } from "../core/system/stelis-events.js";
+import type { StelisClient } from "./client.js";
+import { ask, sendForResult } from "./system-requests.js";
 import { Button } from "./ui/button.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import {
@@ -17,6 +20,20 @@ export type ChatBotSettingsView = Omit<BotSettings, "configurable"> & {
   configurable: BotConfigSchema;
 };
 
+export interface SavedSettings {
+  config: Record<string, unknown>;
+  version: number;
+}
+
+async function updateBotSettings(client: StelisClient, bot: string, saved: SavedSettings) {
+  const updated = await sendForResult(client, {
+    kind: "command",
+    type: UpdateBotSettings.name,
+    payload: { bot, ...saved },
+  });
+  return updated as ChatBotSettingsView;
+}
+
 export function useBotSettings(open: boolean) {
   const client = useStelisClient();
   const [settings, setSettings] = useState<Record<string, ChatBotSettingsView>>({});
@@ -25,7 +42,7 @@ export function useBotSettings(open: boolean) {
       return;
     }
     let current = true;
-    requestJson<{ bots: { id: string; settings?: ChatBotSettingsView }[] }>(client.url, "/api/bots")
+    ask<{ bots: { id: string; settings?: ChatBotSettingsView }[] }>(client, ListBots.create({}))
       .then(({ bots }) => {
         if (!current) {
           return;
@@ -53,7 +70,7 @@ export function ChatBotSettings({
   avatar,
   settings,
   labels,
-  path = `/api/bots/${encodeURIComponent(bot)}/settings`,
+  save,
   help = labels.botSettingsHelp,
   onCancel,
   onClose,
@@ -63,7 +80,7 @@ export function ChatBotSettings({
   avatar?: ReactNode;
   settings: ChatBotSettingsView;
   labels: ChatLabels;
-  path?: string;
+  save?(saved: SavedSettings): Promise<ChatBotSettingsView>;
   help?: string;
   onCancel?(): void;
   onClose(): void;
@@ -100,15 +117,8 @@ export function ChatBotSettings({
     }
     setSaving(true);
     try {
-      onSaved(
-        await requestJson<ChatBotSettingsView>(client.url, path, {
-          method: "PUT",
-          body: JSON.stringify({
-            config: parsedConfig.config,
-            version: settings.version,
-          }),
-        }),
-      );
+      const saved = { config: parsedConfig.config, version: settings.version };
+      onSaved(await (save ? save(saved) : updateBotSettings(client, bot, saved)));
     } catch (failure) {
       if (!mounted.current) {
         return;

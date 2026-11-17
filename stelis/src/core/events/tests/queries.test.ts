@@ -3,7 +3,12 @@ import { z } from "zod";
 import { defineBot } from "../../bots/bot.js";
 import type { StelisConfig } from "../../config/config.js";
 import { ConfigError, resolveConfig } from "../../config/config.js";
-import { ChatToolFinished, ChatToolStarted, SendChatMessage } from "../../system/stelis-events.js";
+import {
+  ChatToolFinished,
+  ChatToolStarted,
+  ReadRegistry,
+  SendChatMessage,
+} from "../../system/stelis-events.js";
 import { defineHandler, defineProcessManager } from "../../runs/reaction.js";
 import { projection } from "../projection.js";
 import { command, query } from "../command.js";
@@ -128,11 +133,11 @@ describe("a query", () => {
     app = await testApp(config);
     const { url } = await app.serve();
 
-    const registry = (await (await fetch(`${url}/api/registry`)).json()) as Record<
-      string,
-      { name: string }[]
-    >;
-    expect(registry["queries"]!.map(({ name }) => name)).toEqual(["ReadNotes", "ReadBroken"]);
+    const registry = (await (
+      await fetch(`${url}/api/queries/${ReadRegistry.name}`)
+    ).json()) as Record<string, { name: string }[]>;
+    const projectQueries = registry["queries"]!.filter(({ name }) => !name.startsWith("stelis."));
+    expect(projectQueries.map(({ name }) => name)).toEqual(["ReadNotes", "ReadBroken"]);
     expect(registry["commands"]!.map(({ name }) => name)).not.toContain("ReadNotes");
   });
 

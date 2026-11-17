@@ -6,6 +6,11 @@ import { PluginSettings } from "../../../core/plugins/plugin-settings.js";
 import { createStelisServer } from "../app.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
+import { buildQueryRegistry } from "../../../core/events/command.js";
+import { createLogGetState } from "../../../core/events/get-state.js";
+import { Queries } from "../../../core/events/queries.js";
+import { pluginHandlers } from "../../../core/plugins/plugin-handlers.js";
+import { ListPlugins, stelisQueries } from "../../../core/system/stelis-events.js";
 
 test("plugin routes validate settings and reject foreign-origin writes", async () => {
   const SettingsChanged = event(
@@ -23,9 +28,13 @@ test("plugin routes validate settings and reject foreign-origin writes", async (
   );
   const server = createStelisServer({
     log,
-    events,
     runService: {} as RunService,
     pluginSettings,
+    queries: new Queries({
+      queries: buildQueryRegistry(stelisQueries),
+      handlers: pluginHandlers(pluginSettings, undefined),
+      getState: createLogGetState(log),
+    }),
   });
   const port = await server.listen(0);
   const url = `http://127.0.0.1:${port}`;
@@ -36,7 +45,7 @@ test("plugin routes validate settings and reject foreign-origin writes", async (
       body: JSON.stringify({ values }),
     });
   try {
-    const initial = await (await fetch(`${url}/api/plugins`)).json();
+    const initial = await (await fetch(`${url}/api/queries/${ListPlugins.name}`)).json();
     expect(initial.plugins[0]).toMatchObject({
       name: "demo",
       configured: false,

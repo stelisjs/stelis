@@ -43,7 +43,7 @@ beforeEach(async () => {
   board = new RunBoard({ log });
   await board.start();
   service = new RunService({ log, runBoard: board, isCommandRunning });
-  server = serveMcp({ log, events: eventRegistry, runService: service });
+  server = serveMcp({ log, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 });
 
@@ -68,7 +68,7 @@ async function restartServer(): Promise<void> {
   board = new RunBoard({ log });
   await board.start();
   service = new RunService({ log, runBoard: board, isCommandRunning });
-  server = serveMcp({ log, events: eventRegistry, runService: service });
+  server = serveMcp({ log, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
 

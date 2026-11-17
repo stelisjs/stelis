@@ -83,7 +83,7 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
       current = { ...current, configured: true, values };
       return json(current);
     }
-    if (url.endsWith("/api/plugins")) {
+    if (url.includes("/api/queries/stelis.ListPlugins?")) {
       return json({ plugins: [current] });
     }
     return json({ bots: [], chats: [], sessions: [] });
@@ -185,7 +185,7 @@ test("offers retry after a load failure, and handles plugins without settings an
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.endsWith("/api/plugins")) {
+      if (url.includes("/api/queries/stelis.ListPlugins?")) {
         if (fail) {
           throw new Error("Connection failed");
         }
@@ -280,7 +280,7 @@ test("a field with an options source renders the picker, saves the chosen ID, an
     },
   };
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url.endsWith("/api/plugins/routing/options/channels")) {
+    if (url.includes("/api/queries/stelis.ReadPluginOptions?")) {
       return json({ options: [{ value: "10", label: "First server / #general" }] });
     }
     if (url.endsWith("/api/plugins/routing/settings")) {
@@ -289,7 +289,7 @@ test("a field with an options source renders the picker, saves the chosen ID, an
       current = { ...current, values };
       return json(current);
     }
-    if (url.endsWith("/api/plugins")) {
+    if (url.includes("/api/queries/stelis.ListPlugins?")) {
       return json({ plugins: [current] });
     }
     return json({ bots: [], chats: [], sessions: [] });

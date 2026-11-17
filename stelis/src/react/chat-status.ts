@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
+import type { ChatSummary } from "../core/bots/chat-service.js";
+import { ReadChat } from "../core/system/stelis-events.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
 
 interface Snapshot {
   chatId: string;
@@ -23,20 +26,14 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
     }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let after: string | undefined;
     const load = async () => {
       try {
-        const response = await fetch(`${client.url}/api/chats/${encodeURIComponent(chatId)}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`Could not read chat status: ${response.status}`);
-        }
-        const snapshot = (await response.json()) as {
-          waitingForMessage?: boolean;
-          running?: string;
-          queuedMessageIds?: string[];
-          activity?: string;
-        };
+        const { chat: snapshot } = await ask<{ chat: ChatSummary }>(
+          client,
+          ReadChat.create({ chatId, after }),
+        );
+        after = snapshot.lastMessageId;
         if (!controller.signal.aborted) {
           setWaiting({
             chatId,

@@ -9,10 +9,15 @@ import {
 } from "../../../core/events/event.js";
 import {
   buildCommandRegistry,
+  buildQueryRegistry,
   command,
   type CommandOutcome,
   type CommandReceipt,
 } from "../../../core/events/command.js";
+import { createLogGetState } from "../../../core/events/get-state.js";
+import { Queries } from "../../../core/events/queries.js";
+import type { RunLogReads } from "../../../core/runs/ports.js";
+import { runHandlers } from "../../../core/runs/run-handlers.js";
 import { EventStore } from "../../postgres/event-store.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { projection } from "../../../core/events/projection.js";
@@ -24,7 +29,18 @@ import {
 import { defineHandler, defineProcessManager } from "../../../core/runs/reaction.js";
 import { RunLogStore } from "../../postgres/run-log-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
-import { RunStarted, RunSucceeded, stelisEvents } from "../../../core/system/stelis-events.js";
+import {
+  ListInFlightCommands,
+  ListProcessManagers,
+  ListRuns,
+  ReadLogEntries,
+  ReadRun,
+  ReadRunLogs,
+  RunStarted,
+  RunSucceeded,
+  stelisEvents,
+  stelisQueries,
+} from "../../../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
@@ -111,14 +127,7 @@ beforeEach(async () => {
   await reactions.start();
   runBoard = new RunBoard({ log });
   await runBoard.start();
-  server = createStelisServer({
-    log,
-    events: registry,
-    commands,
-    reactions,
-    runService: new RunService({ log, runBoard }),
-    heartbeatMs: 20,
-  });
+  server = serve();
   base = `http://127.0.0.1:${await server.listen(0)}`;
 });
 
@@ -138,6 +147,19 @@ afterAll(async () => {
 });
 
 const appended = (pending: PendingEvent) => log.append(pending, { origin: "test" });
+
+function serve(runLogs?: RunLogReads): StelisServer {
+  const runService = new RunService({ log, runBoard });
+  const queries = new Queries({
+    queries: buildQueryRegistry(stelisQueries),
+    handlers: runHandlers({ runs: runService, runLogs, reactions: () => reactions }),
+    getState: createLogGetState(log),
+  });
+  return createStelisServer({ log, queries, reactions, runService, heartbeatMs: 20 });
+}
+
+const ask = (url: string, type: string, input: Record<string, unknown> = {}) =>
+  fetch(`${url}/api/queries/${type}?${new URLSearchParams({ input: JSON.stringify(input) })}`);
 
 async function history(): Promise<Envelope[]> {
   const events: Envelope[] = [];
@@ -208,7 +230,7 @@ async function processManagers(
   until: (list: ProcessManagerInstance[]) => boolean,
 ): Promise<ProcessManagerInstance[]> {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const res = await fetch(`${base}/api/process-managers`);
+    const res = await ask(base, ListProcessManagers.name);
     const body = (await res.json()) as { processManagers: ProcessManagerInstance[] };
     if (until(body.processManagers)) {
       return body.processManagers;
@@ -630,7 +652,7 @@ describe("GET /api/events/last", () => {
   );
 });
 
-describe("GET /api/runs/:id", () => {
+describe("stelis.ReadRun", () => {
   async function folded(runId: string): Promise<void> {
     await vi.waitFor(() => {
       if (runBoard.get(runId) === undefined) {
@@ -658,7 +680,7 @@ describe("GET /api/runs/:id", () => {
     );
     await folded("t-1");
 
-    const res = await fetch(`${base}/api/runs/t-1`);
+    const res = await ask(base, ReadRun.name, { runId: "t-1" });
     const { run } = (await res.json()) as { run: Record<string, unknown> };
 
     expect(res.status).toBe(200);
@@ -688,21 +710,23 @@ describe("GET /api/runs/:id", () => {
     });
     await terminal("t-2");
 
-    const res = await fetch(`${base}/api/runs/t-2`);
+    const res = await ask(base, ReadRun.name, { runId: "t-2" });
     const { run } = (await res.json()) as { run: Record<string, unknown> };
 
     expect(run).toMatchObject({ status: "succeeded", data: { branch: "feature/x" } });
   });
 
-  test("answers 404 for a run the log has never seen", async () => {
-    const res = await fetch(`${base}/api/runs/no-such-run`);
-    expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unknown_run");
+  test("is rejected for a run the log has never seen", async () => {
+    const res = await ask(base, ReadRun.name, { runId: "no-such-run" });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      error: { code: "query_rejected", message: 'Unknown run "no-such-run".' },
+    });
   });
 });
 
-describe("GET /api/runs", () => {
-  test("lists every run in start order, narrowed by ?type=", async () => {
+describe("stelis.ListRuns", () => {
+  test("lists every run in start order, narrowed by type", async () => {
     await log.append(
       RunStarted.create({
         runId: "step",
@@ -721,16 +745,17 @@ describe("GET /api/runs", () => {
     );
     await vi.waitFor(() => expect(runBoard.get("session")).toBeDefined());
 
-    const ids = async (query: string) =>
-      (
-        (await (await fetch(`${base}/api/runs${query}`)).json()) as { runs: { runId: string }[] }
-      ).runs.map((run) => run.runId);
-    expect(await ids("")).toEqual(["step", "session"]);
-    expect(await ids(`?type=${BOT_SESSION_RUN_TYPE}`)).toEqual(["session"]);
+    const ids = async (input: Record<string, unknown>) => {
+      const res = await ask(base, ListRuns.name, input);
+      const { runs } = (await res.json()) as { runs: { runId: string }[] };
+      return runs.map((run) => run.runId);
+    };
+    expect(await ids({})).toEqual(["step", "session"]);
+    expect(await ids({ type: BOT_SESSION_RUN_TYPE })).toEqual(["session"]);
   });
 });
 
-describe("GET /api/runs/:id/logs", () => {
+describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
   let logged: StelisServer;
   let loggedBase: string;
   let runLogs: RunLogStore;
@@ -738,12 +763,7 @@ describe("GET /api/runs/:id/logs", () => {
   beforeEach(async () => {
     runLogs = new RunLogStore(pool, { schema });
     await runLogs.ensureSchema();
-    logged = createStelisServer({
-      log,
-      events: registry,
-      runService: new RunService({ log, runBoard }),
-      runLogs,
-    });
+    logged = serve(runLogs);
     loggedBase = `http://127.0.0.1:${await logged.listen(0)}`;
   });
 
@@ -753,20 +773,20 @@ describe("GET /api/runs/:id/logs", () => {
 
   test("returns what the session recorded, in the chunks it was recorded in", async () => {
     await runLogs.append("t-1", ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"]);
-    const res = await fetch(`${loggedBase}/api/runs/t-1/logs`);
+    const res = await ask(loggedBase, ReadRunLogs.name, { runId: "t-1" });
     expect(await res.json()).toEqual({
       chunks: ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"],
     });
   });
 
   test("answers with nothing recorded for a run that recorded nothing", async () => {
-    const res = await fetch(`${loggedBase}/api/runs/never-worked/logs`);
+    const res = await ask(loggedBase, ReadRunLogs.name, { runId: "never-worked" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ chunks: [] });
   });
 
   test("answers the same way when nothing recorded logs at all", async () => {
-    const res = await fetch(`${base}/api/runs/t-1/logs`);
+    const res = await ask(base, ReadRunLogs.name, { runId: "t-1" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ chunks: [] });
   });
@@ -774,7 +794,7 @@ describe("GET /api/runs/:id/logs", () => {
   test("timestamped output validates cursors and returns exact run scopes", async () => {
     await runLogs.append("t-1", ["first"]);
     await runLogs.append("t-10", ["other"]);
-    const response = await fetch(`${loggedBase}/api/logs/entries?run=t-1`);
+    const response = await ask(loggedBase, ReadLogEntries.name, { runIds: ["t-1"] });
     const page = (await response.json()) as {
       entries: { id: string; recordedAt: string; runId: string }[];
     };
@@ -784,16 +804,16 @@ describe("GET /api/runs/:id/logs", () => {
       recordedAt: expect.any(String),
       runId: "t-1",
     });
-    for (const query of [
-      "before=-1",
-      "after=1.5",
-      "before=1&after=2",
-      "before=9223372036854775808",
-      "before=1&before=2",
+    for (const input of [
+      { before: "-1" },
+      { after: "1.5" },
+      { before: "1", after: "2" },
+      { before: "9223372036854775808" },
+      { before: ["1", "2"] },
     ]) {
-      expect((await fetch(`${loggedBase}/api/logs/entries?${query}`)).status).toBe(400);
+      expect((await ask(loggedBase, ReadLogEntries.name, input)).status).toBe(400);
     }
-    const unavailable = await fetch(`${base}/api/logs/entries`);
+    const unavailable = await ask(base, ReadLogEntries.name);
     expect(await unavailable.json()).toEqual({ entries: [], hasMore: false, available: false });
   });
 });
@@ -918,7 +938,7 @@ describe("SSE lifecycle", () => {
   });
 });
 
-describe("GET /api/process-managers", () => {
+describe("stelis.ListProcessManagers", () => {
   test("reflects an instance spawned by an appended trigger", async () => {
     await appended(Started.create({}));
 
@@ -935,7 +955,7 @@ describe("GET /api/process-managers", () => {
   });
 });
 
-describe("GET /api/commands", () => {
+describe("stelis.ListInFlightCommands", () => {
   test("lists a command while its handler runs", async () => {
     const res = await fetch(`${base}/api/commands`, {
       method: "POST",
@@ -946,7 +966,7 @@ describe("GET /api/commands", () => {
 
     await expect
       .poll(async () => {
-        const body = (await (await fetch(`${base}/api/commands`)).json()) as {
+        const body = (await (await ask(base, ListInFlightCommands.name)).json()) as {
           commands: CommandInstance[];
         };
         return body.commands;

@@ -3,19 +3,39 @@ import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { AttachmentUrls } from "../attachment-urls.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
+import {
+  buildCommandRegistry,
+  buildQueryRegistry,
+  type PendingCommand,
+} from "../../events/command.js";
 import { buildEventRegistry } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
+import { createLogGetState } from "../../events/get-state.js";
 import { ConcurrencyError, type AppendToStream } from "../../events/ports.js";
-import { createStelisServer } from "../../../adapters/http/app.js";
-import { stelisEvents } from "../../system/stelis-events.js";
-import type { RunService } from "../../runs/run-service.js";
+import { Queries } from "../../events/queries.js";
+import type { Emit } from "../../runs/reaction.js";
+import { ReactionRouter } from "../../runs/reaction-router.js";
+import {
+  CreateDynamicBot,
+  ListBots,
+  ListDynamicBotTemplates,
+  OpenChat,
+  PreviewDynamicBot,
+  SendChatMessage,
+  stelisCommands,
+  stelisEvents,
+  stelisQueries,
+  UpdateDynamicBot,
+} from "../../system/stelis-events.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
 import { BotSessionHost } from "../bot-session-host.js";
 import { ChatBoard } from "../chat-board.js";
+import { chatHandlers } from "../chat-handlers.js";
 import { ChatService } from "../chat-service.js";
 import { defineDynamicBotTemplate, instantiateDynamicBot } from "../dynamic-bot.js";
 import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
+import { sendChatMessageHandler } from "../send-chat-message.js";
 import { BOT_AVATAR_IDS } from "../bot-avatars.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -58,7 +78,18 @@ class VersionedStore extends MemoryStore {
 }
 
 const makeLog = () =>
-  new EventLog({ store: new VersionedStore(), registry: buildEventRegistry(stelisEvents) });
+  new EventLog({
+    store: new VersionedStore(),
+    registry: buildEventRegistry(stelisEvents),
+    commands: buildCommandRegistry(stelisCommands),
+  });
+
+const emitTo =
+  (log: EventLog): Emit =>
+  async (pending, options) => {
+    const [envelope] = await log.append(pending, { origin: "test", ...options });
+    return envelope!;
+  };
 
 function registry(
   log: EventLog,
@@ -108,8 +139,11 @@ test("generates distinct IDs for bots with the same name and restores them from 
   });
   await bots.start();
   const [first, second] = await Promise.all([
-    bots.create({ name: "writer", template: "claude", config: { model: "opus-5", limit: "9" } }),
-    bots.create({ name: "writer", template: "claude", config: {} }),
+    bots.create(
+      { name: "writer", template: "claude", config: { model: "opus-5", limit: "9" } },
+      emitTo(log),
+    ),
+    bots.create({ name: "writer", template: "claude", config: {} }, emitTo(log)),
   ]);
   expect(first.id).not.toBe(second.id);
   expect(bots.get("writer")?.newSession).toBe("true");
@@ -136,7 +170,7 @@ test("generates distinct IDs for bots with the same name and restores them from 
 
 test("warns and keeps the instance when a saved template is unavailable", async () => {
   const log = makeLog();
-  const saved = await registry(log).create({ name: "saved", template: "claude" });
+  const saved = await registry(log).create({ name: "saved", template: "claude" }, emitTo(log));
   const warn = vi.fn();
   const bots = registry(log, { templates: [], warn });
   await bots.start();
@@ -154,27 +188,33 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   const log = makeLog();
   const bots = registry(log);
   await bots.start();
-  const created = await bots.create({ name: "editor", template: "claude" });
+  const created = await bots.create({ name: "editor", template: "claude" }, emitTo(log));
   try {
     expect(BOT_AVATAR_IDS).toContain(created.avatar);
-    const updated = await bots.update(created.id, {
-      ...created,
-      avatar: "orbit",
-      config: { model: "opus-5", limit: "8" },
-      newSessionPrompt: "Write {{limit}} notes",
-    });
-    await bots.update(created.id, { ...updated, avatar: "mint" });
+    const updated = await bots.update(
+      created.id,
+      {
+        ...created,
+        avatar: "orbit",
+        config: { model: "opus-5", limit: "8" },
+        newSessionPrompt: "Write {{limit}} notes",
+      },
+      emitTo(log),
+    );
+    await bots.update(created.id, { ...updated, avatar: "mint" }, emitTo(log));
     for (const invalid of [
       { avatar: "missing" },
       { id: "different" },
       { name: " " },
       { config: { model: "wrong" } },
     ]) {
-      await expect(bots.update(created.id, { ...updated, ...invalid })).rejects.toMatchObject({
+      await expect(
+        bots.update(created.id, { ...updated, ...invalid }, emitTo(log)),
+      ).rejects.toMatchObject({
         code: "invalid_bot_config",
       });
     }
-    await expect(bots.update("absent", updated)).rejects.toMatchObject({
+    await expect(bots.update("absent", updated, emitTo(log))).rejects.toMatchObject({
       code: "unknown_dynamic_bot",
     });
     const events = [];
@@ -204,8 +244,8 @@ test("updates persisted settings and avatars, validates edits, and replays the l
     expect(renderBotPrompt(bot, "chat", "run", state)).toContain("Write 8 notes");
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
-      restored.update(created.id, { ...current, avatar: "cloud" }),
-      restored.update(created.id, { ...current, avatar: "ember" }),
+      restored.update(created.id, { ...current, avatar: "cloud" }, emitTo(log)),
+      restored.update(created.id, { ...current, avatar: "ember" }, emitTo(log)),
     ]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
@@ -216,7 +256,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   }
 });
 
-test("creates bots through HTTP and starts a new session with their settings for every message", async () => {
+test("creates bots through commands and starts a new session with their settings for every message", async () => {
   const processes = new FakeProcessHost();
   const log = makeLog();
   const bots = registry(log);
@@ -245,88 +285,109 @@ test("creates bots through HTTP and starts a new session with their settings for
     sessions: host,
     runBoard: { get: () => undefined },
   });
-  const server = createStelisServer({
+  const handlers = [
+    ...chatHandlers(
+      () => chats,
+      () => "http://stelis.test",
+    ),
+    sendChatMessageHandler(() => chats),
+  ];
+  const router = new ReactionRouter({
     log,
-    events: new Map(),
-    chats,
-    runService: {} as RunService,
+    handlers,
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
   });
-  const port = await server.listen(0);
-  await host.start(`http://localhost:${port}`);
+  await router.start();
+  const queries = new Queries({
+    queries: buildQueryRegistry(stelisQueries),
+    handlers,
+    getState: createLogGetState(log),
+  });
+  await host.start("http://stelis.test");
   chats.start();
-  const request = async (path: string, body?: unknown, method = "POST") => {
-    const response = await fetch(
-      `http://127.0.0.1:${port}${path}`,
-      body === undefined
-        ? {}
-        : {
-            method,
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-          },
-    );
-    return { status: response.status, body: (await response.json()) as any };
+  const send = async (pending: PendingCommand) => {
+    const [command] = await log.append(pending, { origin: "test" });
+    return router.awaitCommand(command!, AbortSignal.timeout(5_000));
   };
+  const listed = async () =>
+    ((await queries.query(ListBots.create({}))) as { bots: Record<string, unknown>[] }).bots;
   try {
-    const preview = await request("/api/bots/preview", {
-      name: "writer",
-      template: "claude",
-      config: { model: "opus-5" },
-      newSessionPrompt: "Write {{limit}} notes.",
-    });
+    const preview = await queries.query(
+      PreviewDynamicBot.create({
+        name: "writer",
+        template: "claude",
+        config: { model: "opus-5" },
+        newSessionPrompt: "Write {{limit}} notes.",
+      }),
+    );
     expect(preview).toMatchObject({
-      status: 200,
-      body: {
-        newSession: "new opus-5 Read 2 {{newSessionPrompt}}",
-        stateVariables: ["limit", "pendingMessages", "recentMessages"],
-        stateValues: {
-          limit: { value: "2" },
-          pendingMessages: { source: "pendingMessages" },
-          recentMessages: { source: "recentMessages", withinMs: 300000 },
-        },
+      newSession: "new opus-5 Read 2 {{newSessionPrompt}}",
+      stateVariables: ["limit", "pendingMessages", "recentMessages"],
+      stateValues: {
+        limit: { value: "2" },
+        pendingMessages: { source: "pendingMessages" },
+        recentMessages: { source: "recentMessages", withinMs: 300000 },
       },
     });
     expect(processes.specs).toHaveLength(0);
     expect(bots.all()).toEqual([]);
-    const discovery = await request("/api/dynamic-bot-templates");
-    expect(discovery.body.templates[0].configurable.properties.model.enum).toEqual([
+    const discovery = (await queries.query(ListDynamicBotTemplates.create({}))) as {
+      templates: { configurable: { properties: { model: { enum: string[] } } } }[];
+    };
+    expect(discovery.templates[0]!.configurable.properties.model.enum).toEqual([
       "fable-5.1",
       "sonnet-5",
       "opus-5",
     ]);
-    expect(await request("/api/bots", { name: "writer", template: "missing" })).toMatchObject({
-      status: 404,
+    expect(
+      await send(CreateDynamicBot.create({ name: "writer", template: "missing" })),
+    ).toMatchObject({
+      status: "rejected",
+      reason: 'Unknown dynamic bot template "missing".',
     });
     for (const config of [
       { model: "invalid" },
       { allowedTools: ["Shell"] },
       { command: "anything" },
-    ]) {
+    ] as Record<string, string | string[]>[]) {
       expect(
-        await request("/api/bots", { name: "writer", template: "claude", config }),
-      ).toMatchObject({ status: 400, body: { error: { code: "invalid_bot_config" } } });
+        await send(CreateDynamicBot.create({ name: "writer", template: "claude", config })),
+      ).toMatchObject({
+        status: "rejected",
+        reason: 'Invalid configuration for template "claude".',
+      });
     }
     expect(bots.all()).toEqual([]);
-    const created = await request("/api/bots", {
-      name: "writer",
-      template: "claude",
-      config: { model: "opus-5", allowedTools: ["WebSearch"] },
-    });
-    expect(created.status).toBe(201);
-    const botId = created.body.id;
+    const created = await send(
+      CreateDynamicBot.create({
+        name: "writer",
+        template: "claude",
+        config: { model: "opus-5", allowedTools: ["WebSearch"] },
+      }),
+    );
+    expect(created.status).toBe("done");
+    const botId = (created.result as { id: string }).id;
     expect(botId).toEqual(expect.any(String));
-    expect(await request("/api/bots")).toMatchObject({
-      body: { bots: [{ id: botId, name: "writer" }] },
-    });
-    const opened = await request(`/api/bots/${botId}/chats`, {});
-    expect(opened.status).toBe(201);
-    const chatId = opened.body.chatId;
-    await request(`/api/chats/${chatId}/messages`, { content: "hello" });
+    expect(created.caused).toEqual([
+      expect.objectContaining({
+        type: "stelis.DynamicBotCreated",
+        causationId: created.command.id,
+        streamId: `dynamic-bot:${botId}`,
+      }),
+    ]);
+    expect(await listed()).toMatchObject([{ id: botId, name: "writer" }]);
+    const opened = await send(OpenChat.create({ bot: botId }));
+    expect(opened.status).toBe("done");
+    const { chatId } = opened.result as { chatId: string };
+    await send(SendChatMessage.create({ bot: botId, chatId, content: "hello" }));
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
     await vi.waitFor(() => expect(host.status(chatId).running).toBeUndefined());
     expect(processes.specs[0]!.command).toContain("new opus-5 WebSearch 2");
     expect(processes.specs[0]!.command).toContain("hello");
-    await request(`/api/chats/${chatId}/messages`, { content: "again" });
+    await send(SendChatMessage.create({ bot: botId, chatId, content: "again" }));
     await vi.waitFor(() => expect(processes.specs).toHaveLength(2));
     expect(processes.specs[1]!.command).toContain("new opus-5 WebSearch 2");
     expect(processes.specs[1]!.command).toContain("again");
@@ -338,26 +399,24 @@ test("creates bots through HTTP and starts a new session with their settings for
       avatar: "fern",
       config: { model: "sonnet-5" },
       newSessionPrompt: "Updated prompt",
-    };
-    expect(await request(`/api/bots/${botId}`, changed, "PUT")).toMatchObject({
-      status: 200,
-      body: { ...changed, version: 2 },
+    } as const;
+    expect(await send(UpdateDynamicBot.create({ id: botId, ...changed }))).toMatchObject({
+      status: "done",
+      result: { ...changed, version: 2 },
     });
-    expect(await request("/api/bots")).toMatchObject({
-      body: { bots: [{ ...changed, version: 2 }] },
+    expect(await listed()).toMatchObject([{ ...changed, version: 2 }]);
+    expect(await send(UpdateDynamicBot.create({ id: botId, ...changed }))).toMatchObject({
+      status: "rejected",
+      reason: "Bot settings changed. Reopen the editor and try again.",
     });
-    expect(await request(`/api/bots/${botId}`, changed, "PUT")).toMatchObject({
-      status: 409,
-      body: { error: { code: "bot_update_conflict" } },
-    });
-    await request(`/api/chats/${chatId}/messages`, { content: "after edit" });
+    await send(SendChatMessage.create({ bot: botId, chatId, content: "after edit" }));
     await vi.waitFor(() => expect(processes.specs).toHaveLength(3));
     expect(processes.specs[2]!.command).toContain("new sonnet-5 Read 2");
     expect(processes.specs[2]!.command).toContain("Updated prompt");
   } finally {
     chats.stop();
+    await router.stop();
     await host.stop();
-    await server.close();
     board.stop();
     bots.stop();
   }
@@ -372,7 +431,7 @@ test("saves prompt overrides and replays interpolation against each session's fr
     config: { limit: "7" },
     newSessionPrompt: "Write {{limit}} notes for {{pendingMessages}}.",
   };
-  const created = await bots.create(input);
+  const created = await bots.create(input, emitTo(log));
   const saved = [];
   for await (const event of log.read()) {
     saved.push(event);
@@ -389,7 +448,7 @@ test("saves prompt overrides and replays interpolation against each session's fr
     } as unknown as BotSessionContext);
     expect(renderBotPrompt(bot, "c", "t", state)).toContain('Write 7 notes for ["fresh"].');
     await expect(
-      restored.create({ name: "invalid", template: "claude", newSessionPrompt: 3 }),
+      restored.create({ name: "invalid", template: "claude", newSessionPrompt: 3 }, emitTo(log)),
     ).rejects.toMatchObject({ code: "invalid_bot_config" });
   } finally {
     restored.stop();
@@ -455,23 +514,29 @@ test("preview lists state fields and passes symbolic prompts to builders", async
 });
 
 test("rejects a stale editor save without overwriting intervening settings", async () => {
-  const bots = registry(makeLog());
+  const log = makeLog();
+  const bots = registry(log);
   await bots.start();
   try {
-    const created = await bots.create({
-      name: "shared",
-      template: "claude",
-      config: { model: "sonnet-5" },
-    });
+    const created = await bots.create(
+      {
+        name: "shared",
+        template: "claude",
+        config: { model: "sonnet-5" },
+      },
+      emitTo(log),
+    );
     const editorA = bots.instance(created.id)!;
     const editorB = bots.instance(created.id)!;
-    await bots.update(created.id, { ...editorA, config: { model: "opus-5" } });
-    await expect(bots.update(created.id, { ...editorB, avatar: "cloud" })).rejects.toMatchObject({
+    await bots.update(created.id, { ...editorA, config: { model: "opus-5" } }, emitTo(log));
+    await expect(
+      bots.update(created.id, { ...editorB, avatar: "cloud" }, emitTo(log)),
+    ).rejects.toMatchObject({
       code: "bot_update_conflict",
     });
     expect(bots.instance(created.id)!).toMatchObject({ version: 2, config: { model: "opus-5" } });
     const { version, ...withoutVersion } = bots.instance(created.id)!;
-    await expect(bots.update(created.id, withoutVersion)).rejects.toMatchObject({
+    await expect(bots.update(created.id, withoutVersion, emitTo(log))).rejects.toMatchObject({
       code: "invalid_bot_config",
     });
     expect(bots.instance(created.id)!.version).toBe(version);
@@ -497,12 +562,12 @@ test("renames a bot by stable ID and replays its existing chat history", async (
   });
   chats.start();
   try {
-    const created = await bots.create({ name: "Original", template: "claude" });
+    const created = await bots.create({ name: "Original", template: "claude" }, emitTo(log));
     expect(created).toHaveProperty("id", expect.any(String));
     expect(created.id).not.toBe(created.name);
     const { chatId } = await chats.open(created.id);
     await chats.receive(chatId, "Keep this message");
-    const updated = await bots.update(created.id, { ...created, name: "Renamed" });
+    const updated = await bots.update(created.id, { ...created, name: "Renamed" }, emitTo(log));
     expect(updated).toMatchObject({ id: created.id, name: "Renamed", version: 2 });
     expect(board.get(chatId)).toMatchObject({
       bot: created.id,

@@ -8,8 +8,7 @@ import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
-import { type SessionReopens, type SessionTerminals } from "../../../core/runs/terminals.js";
-import type { ReopenRefusal } from "../../../core/runs/terminals.js";
+import type { SessionTerminals } from "../../../core/runs/terminals.js";
 
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];
@@ -57,7 +56,7 @@ class StubSessions implements SessionTerminals {
 let stub: StubSessions;
 let server: StelisServer;
 let base: string;
-let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "runService">;
+let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "runService">;
 
 beforeEach(async () => {
   const log = new EventLog({
@@ -68,7 +67,6 @@ beforeEach(async () => {
   await runBoard.start();
   services = {
     log,
-    events: buildEventRegistry(stelisEvents),
     runService: new RunService({ log, runBoard }),
   };
   stub = new StubSessions();
@@ -148,63 +146,6 @@ describe("GET /api/terminals/stream", () => {
       controller.abort();
       await bare.close();
     }
-  });
-});
-
-class StubReopens implements SessionReopens {
-  reopened: string[] = [];
-  refusal: ReopenRefusal | undefined;
-
-  reopen(runId: string) {
-    if (this.refusal !== undefined) {
-      return this.refusal;
-    }
-    this.reopened.push(runId);
-    return undefined;
-  }
-}
-
-describe("POST /api/runs/:runId/reopen", () => {
-  let reopens: StubReopens;
-  let reopenBase: string;
-  let reopenServer: StelisServer;
-
-  beforeEach(async () => {
-    reopens = new StubReopens();
-    reopenServer = createStelisServer({ ...services, sessions: stub, reopens });
-    reopenBase = `http://127.0.0.1:${await reopenServer.listen(0)}`;
-  });
-
-  afterEach(async () => {
-    await reopenServer.close();
-  });
-
-  const reopen = (runId = "run-1") =>
-    fetch(`${reopenBase}/api/runs/${runId}/reopen`, { method: "POST" });
-
-  test("201 hands the run id to the host", async () => {
-    const response = await reopen();
-    expect(response.status).toBe(201);
-    expect(reopens.reopened).toEqual(["run-1"]);
-  });
-
-  test.each([
-    ["unknown-run", 404, "unknown_run"],
-    ["not-declared", 404, "not_reopenable"],
-    ["not-finished", 409, "run_not_finished"],
-    ["already-open", 409, "terminal_open"],
-    ["unavailable", 503, "shutting_down"],
-  ] as const)("a %s refusal answers %i %s", async (refusal, status, code) => {
-    reopens.refusal = refusal;
-    const response = await reopen();
-    expect(response.status).toBe(status);
-    expect(await response.json()).toMatchObject({ error: { code } });
-  });
-
-  test("404s when the server was composed without the reopen seam", async () => {
-    const response = await fetch(`${base}/api/runs/run-1/reopen`, { method: "POST" });
-    expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ error: { code: "not_reopenable" } });
   });
 });
 

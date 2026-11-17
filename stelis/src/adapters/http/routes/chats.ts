@@ -1,14 +1,13 @@
 import type { Router } from "express";
 import { z } from "zod";
-import { toolName } from "../../../core/bots/bot.js";
 import type { ChatService } from "../../../core/bots/chat-service.js";
+import { SendChatMessage } from "../../../core/system/stelis-events.js";
 import { afterResponse } from "../after-response.js";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";
 import { readMultipart } from "../multipart.js";
 import { optionalEnum, parseBody, single, waitTimeout } from "../parse.js";
 
-const chatMessageBody = z.object({ content: z.string() });
 const sayBody = z.strictObject({ runId: z.string().min(1), content: z.string() });
 const doneBody = z.strictObject({ runId: z.string().min(1) });
 const activityBody = z.strictObject({ runId: z.string().min(1), text: z.string().optional() });
@@ -28,65 +27,17 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
     return chats;
   }
 
-  router.get("/api/bots", (_req, res) => {
-    res.json({
-      bots: (chats?.bots() ?? []).map((bot) => ({
-        id: bot.id,
-        name: bot.name,
-        tools: bot.mcpTools.map(toolName),
-        ...chats?.dynamicBotInstance(bot.id),
-        settings: chats?.botSettings(bot.id),
-      })),
-    });
-  });
-
-  router.get("/api/dynamic-bot-templates", (_req, res) => {
-    res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
-  });
-
-  router.post("/api/bots/preview", async (req, res) => {
-    res.json(
-      await chatService().previewDynamicBot(req.body, `http://localhost:${req.socket.localPort}`),
-    );
-  });
-
-  router.post("/api/bots", async (req, res) => {
-    res.status(201).json(await chatService().createDynamicBot(req.body));
-  });
-
-  router.put("/api/bots/:bot", async (req, res) => {
-    res.json(await chatService().updateDynamicBot(req.params.bot, req.body));
-  });
-
-  router.put("/api/bots/:bot/settings", async (req, res) => {
-    res.json(await chatService().updateBotSettings(req.params.bot, req.body));
-  });
-
-  router.post("/api/bots/:bot/chats", async (req, res) => {
-    res.status(201).json(await chatService().open(req.params.bot));
-  });
-
-  router.get("/api/chats", (req, res) => {
-    res.json({ chats: chats?.list(single(req.query.bot)) ?? [] });
-  });
-
-  router.get("/api/chats/:id", (req, res) => {
-    res.json(chatService().get(req.params.id));
-  });
-
-  router.get("/api/chats/:id/messages", (req, res) => {
-    const from = optionalEnum(messageSide, req.query.from, "from");
-    res.json({ messages: chatService().messages(req.params.id, single(req.query.after), from) });
-  });
-
   router.post("/api/chats/:id/messages", async (req, res) => {
-    const service = chatService();
     if (!req.is("multipart/form-data")) {
-      const { content } = parseBody(chatMessageBody, req.body ?? {}, "{ content }");
-      res.status(202).json(await service.receive(req.params.id, content));
-      return;
+      throw new HttpError(
+        400,
+        "invalid_body",
+        `Expected a multipart/form-data body; send a text message as ${SendChatMessage.name}.`,
+      );
     }
-    res.status(202).json(await service.receiveUpload(req.params.id, readMultipart(req, uploads)));
+    res
+      .status(202)
+      .json(await chatService().receiveUpload(req.params.id, readMultipart(req, uploads)));
   });
 
   router.post("/api/attachments", async (req, res) => {
@@ -133,10 +84,6 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
         ? { ...result, message: service.forBot(result.message) }
         : result,
     );
-  });
-
-  router.post("/api/chats/:id/stop", (req, res) => {
-    res.status(202).json(chatService().stopChat(req.params.id));
   });
 
   router.post("/api/chats/:id/say", async (req, res) => {

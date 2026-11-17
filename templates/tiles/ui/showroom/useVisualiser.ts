@@ -61,7 +61,7 @@ export function useVisualiser(enquiryId: string): Visualiser {
     setError(undefined);
     setSelected(undefined);
     try {
-      const chatId = latest?.chatId ?? (await openRoom(client.url));
+      const chatId = latest?.chatId ?? (await openRoom(client));
       const uploading = fresh || renders.length === 0;
       const { status, reason: why } = await client.send(
         RequestVisualisation.create({

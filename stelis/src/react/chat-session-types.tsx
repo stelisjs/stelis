@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import type { SessionTypeView } from "../core/sessions/session-type-registry.js";
-import { ChatBotSettings, type ChatBotSettingsView } from "./chat-bot-settings.js";
+import {
+  ChatBotSettings,
+  type ChatBotSettingsView,
+  type SavedSettings,
+} from "./chat-bot-settings.js";
 import type { ChatLabels } from "./chat.js";
 import { useStelisClient } from "./provider.js";
 import { Button } from "./ui/button.js";
@@ -98,12 +102,19 @@ export function ChatSessionTypeSettings({
   onClose(): void;
   onSaved(settings: ChatBotSettingsView): void;
 }) {
+  const client = useStelisClient();
+  const save = (saved: SavedSettings) =>
+    requestJson<ChatBotSettingsView>(
+      client.url,
+      `/api/session-types/${encodeURIComponent(type.id)}/settings`,
+      { method: "PUT", body: JSON.stringify(saved) },
+    );
   return (
     <ChatBotSettings
       bot={{ bot: type.id }}
       avatar={<ClaudeAvatar />}
       settings={type.settings}
-      path={`/api/session-types/${encodeURIComponent(type.id)}/settings`}
+      save={save}
       help={labels.sessionTypeSettingsHelp}
       labels={labels}
       onCancel={onBack}

@@ -26,7 +26,7 @@ The reply is a receipt: the appended command and whether a handler takes it. The
 | cancelled by stelis: a restart overlap, a newer command superseding it in the queue, shutdown, a step stelis stopped | `stelis.CommandFailed` with `cancelled: true`         |
 | `onOverlap: "ignore"` at capacity                                                                                    | `stelis.CommandRejected`, without running the handler |
 
-`core/system/command-end.ts` reads an entry as the end of the command it names. Until then `GET /api/commands` lists the command under its id, `queued` or `running`, with the `runIds` of the steps its handler started.
+`core/system/command-end.ts` reads an entry as the end of the command it names. Until then the `stelis.ListInFlightCommands` query lists the command under its id, `queued` or `running`, with the `runIds` of the steps its handler started.
 
 A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event.
 
@@ -42,6 +42,46 @@ A caller holding `pending` follows the command's end in the log, as a store does
 
 A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` is `GET /api/queries/ReadNotes?input=…`, which `adapters/http/routes/queries.ts` hands to `core/events/queries.ts`. `Queries.query` parses the input and calls the query's handler with `getState` and `signal`. Nothing is appended, so the answer goes back in the response body and nowhere else.
 
+### Stelis's own commands and queries
+
+The chat widget, the CLI and scripts read and change Stelis's own state the way a project's UI does, through `POST /api/commands` and `GET /api/queries/:name`. `stelis chat helper` opens a chat like this:
+
+```
+POST /api/commands?await=1 { type: "stelis.OpenChat", payload: { bot: "helper" } }
+  → stelis.OpenChat                   appended with its payload
+  → core/bots/chat-handlers.ts        ChatService.open("helper", emit)
+  → stelis.ChatOpened                 emitted, with the command as its causation
+  → stelis.CommandHandled             { result: { chatId } }
+GET /api/queries/stelis.ReadChat?input={"chatId":"…"}
+  → core/bots/chat-handlers.ts        the chat's summary and messages, appending nothing
+```
+
+`core/system/stelis-events.ts` declares each one with `systemCommand` or `systemQuery`, which may use the reserved `stelis.` prefix, and lists it in `stelisCommands` or `stelisQueries`. `main/start.ts` and `testing/test-app.ts` merge both records into the project's registries and register the handlers, which live next to the use case they call:
+
+| Handlers                            | Commands                                                                            | Queries                                                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `core/bots/chat-handlers.ts`        | `CreateDynamicBot`, `UpdateDynamicBot`, `UpdateBotSettings`, `OpenChat`, `StopChat` | `ListBots`, `ListDynamicBotTemplates`, `PreviewDynamicBot`, `ListChats`, `ReadChat`                   |
+| `core/bots/send-chat-message.ts`    | `SendChatMessage`, `SendBotReply`                                                   |                                                                                                       |
+| `core/runs/run-handlers.ts`         | `ReopenRun`                                                                         | `ListRuns`, `ReadRun`, `ReadRunLogs`, `ReadLogEntries`, `ListProcessManagers`, `ListInFlightCommands` |
+| `core/runs/execute-cli-command.ts`  | `ExecuteCliCommand`                                                                 |                                                                                                       |
+| `core/sessions/session-launcher.ts` | `RunAgentSession`                                                                   |                                                                                                       |
+| `core/plugins/plugin-handlers.ts`   |                                                                                     | `ListPlugins`, `ReadPluginOptions`                                                                    |
+| `core/events/registry-handler.ts`   |                                                                                     | `ReadRegistry`                                                                                        |
+
+A use case behind a command appends through the handler's `emit`, so every event it causes names the command, and a refusal it throws, such as reopening a run that has not finished, becomes the command's `stelis.CommandRejected` reason. A dynamic bot's events keep their own stream: `emit` takes the `streamId` and `expectedVersion` the registry appends at. `PreviewDynamicBot` renders the session command with the server's own URL, which `main/start.ts` hands its handler once the server listens.
+
+The routes that remain carry what a command or a query cannot:
+
+| Route                                                                                                                             | Why it is a route                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `/api/health`, `POST /api/commands`, `POST /api/commands/:type`, `POST /api/runs/:runId/commands/:type`, `GET /api/queries/:name` | The entry points themselves                                                    |
+| `/api/events`, `/api/events/last`, `/api/events/stream`, `/api/terminals/stream`, the terminal WebSocket                          | Reads of the log itself, and streams                                           |
+| `/api/runs/:id/wait`, `/api/chats/:id/wait`, `/api/process-managers/:id/wait`                                                     | Long polls                                                                     |
+| `POST /api/attachments`, multipart `POST /api/chats/:id/messages`, `GET /api/chats/:id/attachments/:attachmentId`                 | Files                                                                          |
+| `/api/chats/:id/say`, `/activity`, `/done`, `/tools`, `/api/runs/:id/success`, `/fail`, `/turn-start`, `/turn-end`                | Calls a bot session or Claude's hooks make for their own run, with its `runId` |
+| `POST /api/plugins/:name/settings`                                                                                                | Its body holds secrets, which the log must not keep as a command payload       |
+| `GET /api/session-types`, `PUT /api/session-types/:id/settings`                                                                   | Session type settings, read and saved by the chat widget                       |
+
 ## Command handlers and process managers
 
 Two roles react to the log, and `ReactionRouter` runs both:
@@ -51,7 +91,7 @@ Two roles react to the log, and `ReactionRouter` runs both:
 | Triggered by   | one command                                                                       | events and `cron()` ticks                                                 |
 | Context        | `getState`, `emit`, `sendCommand`, `runs`, `log`, `signal`, `attachments`, `kill` | `getState`, `sendCommand`, `log`, `signal`, `attachments`                 |
 | Concurrency    | `limit`, `onOverlap`, `key`; default one at a time per type                       | `limit`, `onOverlap`, `key`, `where` to decline a trigger, and `debounce` |
-| Listed under   | its command id, in `GET /api/commands`                                            | a `processManagerId`, in `GET /api/process-managers`                      |
+| Listed under   | its command id, by `stelis.ListInFlightCommands`                                  | a `processManagerId`, by `stelis.ListProcessManagers`                     |
 | End in the log | `stelis.CommandHandled`, `CommandRejected`, `CommandFailed`                       | `stelis.ProcessManagerSucceeded`, `Failed`, `Cancelled`                   |
 | Config key     | `handlers`                                                                        | `processManagers`, a record keyed by name                                 |
 
@@ -155,18 +195,19 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/events/`: the event log
 
-| File                 | What it holds                                                                                                                                                                                                                     |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event.ts`           | `defineEvent`, envelopes, the event registry                                                                                                                                                                                      |
-| `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                                                                                        |
-| `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                                                                                    |
-| `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
-| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
-| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                                                                                        |
-| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
-| `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
-| `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |
-| `queries.ts`         | **Use case.** `Queries.query` answers a query through its handler and never touches the log. Throws `QueryRefused(code)` or `QueryRejected`                                                                                       |
+| File                  | What it holds                                                                                                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event.ts`            | `defineEvent`, envelopes, the event registry                                                                                                                                                                                      |
+| `command.ts`          | `command()`, `uiCommand()` and `query()`, `systemCommand()` and `systemQuery()` for Stelis's own, the command and query registries                                                                                                |
+| `event-log.ts`        | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                                                                                    |
+| `ports.ts`            | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
+| `projection.ts`       | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
+| `get-state.ts`        | `createLogGetState(log)`: reduces projections over the log                                                                                                                                                                        |
+| `external-append.ts`  | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
+| `send-command.ts`     | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
+| `event-query.ts`      | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |
+| `queries.ts`          | **Use case.** `Queries.query` answers a query through its handler and never touches the log. Throws `QueryRefused(code)` or `QueryRejected`                                                                                       |
+| `registry-handler.ts` | The handler behind `stelis.ReadRegistry`: every event, command and query with its input as JSON Schema, Stelis's own last                                                                                                         |
 
 ### `core/runs/`: runs, reactions and terminals
 
@@ -179,6 +220,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `run-list.ts`                 | `foldRuns`: the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first                         |
 | `execute-cli-command.ts`      | The built-in handler behind `stelis.ExecuteCliCommand`: runs its command line as a step                                                          |
 | `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                           |
+| `run-handlers.ts`             | The handlers behind `stelis.ReopenRun` and the run, run log, process manager and in-flight command queries                                       |
 | `completion-report.ts`        | Validates and records a run's reported completion                                                                                                |
 | `run-log-recorder.ts`         | Buffers terminal output and flushes it to a `RunLogSink`                                                                                         |
 | `reaction.ts`                 | `defineHandler`, `defineProcessManager`, their contexts, `defineRunHandler` and `Execute` for the handlers that start runs, concurrency, lineage |
@@ -203,15 +245,17 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `chat-history.ts`         | Paged chat history reads                                                                                                                      |
 | `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools                                                   |
 | `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                                                                          |
+| `chat-handlers.ts`        | The handlers behind the bot, dynamic bot and chat commands and queries                                                                        |
 | `attachment.ts`           | Attachment schema, upload limits                                                                                                              |
 | `attachment-urls.ts`      | `AttachmentUrls`: the URL and on-disk path a bot sees for each attachment                                                                     |
 | `dynamic-bot.ts`          | Dynamic bot templates                                                                                                                         |
 | `dynamic-bot-registry.ts` | `DynamicBotRegistry`: bots created at runtime from templates, and saved settings that override config bots' defaults; `DynamicBotError(code)` |
+| `dynamic-bot-input.ts`    | The input schemas for creating and updating a dynamic bot and for saving a bot's settings                                                     |
 | `dynamic-bot-preview.ts`  | Renders a template's prompts and state before the bot is created                                                                              |
 | `bot-avatars.ts`          | Avatar ids                                                                                                                                    |
 | `ports.ts`                | **`AttachmentStore`** port, and the `AttachmentSource` it reads from                                                                          |
 
-An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory. An upload either arrives with a chat message (`POST /api/chats/:id/messages`) or on its own (`POST /api/attachments`), for a command to carry to a bot later through `SendChatMessage`; a file no chat message ever carried is swept when the server starts.
+An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory. An upload either arrives with a chat message (a multipart `POST /api/chats/:id/messages`) or on its own (`POST /api/attachments`), for a command to carry to a bot later through `SendChatMessage`; a file no chat message ever carried is swept when the server starts.
 
 ### `core/sessions/`: Claude Code sessions by type
 
@@ -229,6 +273,7 @@ A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `plugin-settings.ts` | `PluginSettings`: per-plugin settings stored as events                                                                             |
 | `plugin-options.ts`  | `PluginOptions`: option lists plugins provide for fields in the UI, plus Stelis's own `bots` source under the plugin name `stelis` |
+| `plugin-handlers.ts` | The handlers behind `stelis.ListPlugins` and `stelis.ReadPluginOptions`                                                            |
 
 ### `core/config/`
 
@@ -243,11 +288,11 @@ A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the
 
 ### `core/system/`
 
-| File               | What it holds                                                                                                    |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `stelis-events.ts` | Stelis's own `stelis.*` events: run lifecycle, steps, command ends, process manager ends, crons, chats           |
-| `stelis-runs.ts`   | Stelis's own run types, `stelis.step` and `stelis.bot.session`, with their tags and success and failure data     |
-| `command-end.ts`   | `commandEnd(entry)`: reads `stelis.CommandHandled`, `CommandRejected` or `CommandFailed` as the end of a command |
+| File               | What it holds                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `stelis-events.ts` | Stelis's own `stelis.*` events, commands and queries: run lifecycle, steps, command ends, process manager ends, crons, chats, bots |
+| `stelis-runs.ts`   | Stelis's own run types, `stelis.step` and `stelis.bot.session`, with their tags and success and failure data                       |
+| `command-end.ts`   | `commandEnd(entry)`: reads `stelis.CommandHandled`, `CommandRejected` or `CommandFailed` as the end of a command                   |
 
 ## `adapters/`
 
@@ -279,18 +324,18 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 ### `adapters/http/`: drives the use cases over HTTP
 
-| File                | What it holds                                                                                                                                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                                   |
-| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `sessions`, `registry`, `logs`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response |
-| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                                |
-| `parse.ts`          | Request body and query parsing                                                                                                                                                                                                     |
-| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                                 |
-| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                              |
-| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                                          |
-| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                                     |
-| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                                           |
-| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                            |
+| File                | What it holds                                                                                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app.ts`            | `createStelisServer(deps, mounts)`: the Express app, the route table, extra mounts such as MCP, ordered shutdown                                                                                                                                                                     |
+| `routes/*.ts`       | One file per area: `events`, `commands`, `queries`, `runs`, `process-managers`, `plugins`, `chats`, `sessions`. Each is `(router, deps) => void`, parses the request, calls a use case and shapes the response. They carry the routes listed under Stelis's own commands and queries |
+| `errors.ts`         | `HttpError`; `asHttpError` maps each domain error to a status and code in one table                                                                                                                                                                                                  |
+| `parse.ts`          | Request body and query parsing                                                                                                                                                                                                                                                       |
+| `multipart.ts`      | `readMultipart`: turns a busboy stream into a `ChatUpload` without buffering files                                                                                                                                                                                                   |
+| `sse.ts`            | `SseStreams`: event streams, heartbeats, closing them all on shutdown                                                                                                                                                                                                                |
+| `terminal-ws.ts`    | WebSocket attach to a live run's terminal                                                                                                                                                                                                                                            |
+| `loopback.ts`       | CORS for loopback origins only                                                                                                                                                                                                                                                       |
+| `ui-host.ts`        | `UiHost`: serves the project's `ui` entries through Vite                                                                                                                                                                                                                             |
+| `after-response.ts` | Runs work once a response has been sent                                                                                                                                                                                                                                              |
 
 ### `adapters/mcp/`: drives the use cases over MCP
 
@@ -313,12 +358,12 @@ This is the only directory that names concrete adapters next to each other, so s
 
 ## Outside the server
 
-| Directory  | What it holds                                                                                                                                                                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cli/`     | The `stelis` binary. `start.ts` calls `main/start` and turns its errors into readable `CliError`s. The commands that talk to a running server use `request()` in `shared.ts`, aimed at `--url`, then `STELIS_URL`, then the project config's port (`stelis-url.ts`) |
-| `client/`  | `readLastEvent` over HTTP, for code outside the server such as a bot's `state`. Without a `url` it uses `STELIS_URL`, then the default port                                                                                                                         |
-| `react/`   | `StelisProvider`, `Chat`, `SessionTerminal` and the browser client, all over HTTP and SSE                                                                                                                                                                           |
-| `testing/` | Fakes for tests, published as `stelisjs/testing`                                                                                                                                                                                                                    |
+| Directory  | What it holds                                                                                                                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli/`     | The `stelis` binary. `start.ts` calls `main/start` and turns its errors into readable `CliError`s. The commands that talk to a running server use `request()`, `send()` and `query()` in `shared.ts`, aimed at `--url`, then `STELIS_URL`, then the project config's port (`stelis-url.ts`) |
+| `client/`  | `readLastEvent` over HTTP, for code outside the server such as a bot's `state`. Without a `url` it uses `STELIS_URL`, then the default port                                                                                                                                                 |
+| `react/`   | `StelisProvider`, `Chat`, `SessionTerminal` and the browser client, all over HTTP and SSE                                                                                                                                                                                                   |
+| `testing/` | Fakes for tests, published as `stelisjs/testing`                                                                                                                                                                                                                                            |
 
 ### `testing/`
 

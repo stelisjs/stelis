@@ -32,7 +32,6 @@ describe("the MCP HTTP endpoint", () => {
     const runTool = vi.fn(async () => ({ commandId: "command", status: "done" }));
     const server = serveMcp({
       log: {} as EventLog,
-      events: new Map(),
       runService: {} as RunService,
       chats: { say, wait, history, runTool, toolsForChat: () => [] } as unknown as ChatService,
     });
@@ -191,7 +190,7 @@ describe("the MCP HTTP endpoint", () => {
       sessions: {} as ChatSessions,
       runBoard: { get: () => undefined },
     });
-    const server = serveMcp({ log, events, chats, runService: {} as RunService });
+    const server = serveMcp({ log, chats, runService: {} as RunService });
     const port = await server.listen(0);
     const client = new Client(
       { name: "history-test", version: "1.0.0" },
@@ -241,7 +240,6 @@ describe("the MCP HTTP endpoint", () => {
   test("rejects request bodies larger than the server limit", async () => {
     const server = serveMcp({
       log: {} as EventLog,
-      events: new Map(),
       runService: {} as RunService,
     });
     const port = await server.listen(0);
@@ -262,7 +260,6 @@ describe("the MCP HTTP endpoint", () => {
   test("keeps malformed JSON on the MCP parse-error path", async () => {
     const server = serveMcp({
       log: {} as EventLog,
-      events: new Map(),
       runService: {} as RunService,
     });
     const port = await server.listen(0);

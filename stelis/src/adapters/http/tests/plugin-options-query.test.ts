@@ -1,9 +1,14 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { PluginOptions } from "../../../core/plugins/plugin-options.js";
+import { pluginHandlers } from "../../../core/plugins/plugin-handlers.js";
+import { buildQueryRegistry } from "../../../core/events/command.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
+import { createLogGetState } from "../../../core/events/get-state.js";
 import { projection } from "../../../core/events/projection.js";
+import { Queries } from "../../../core/events/queries.js";
+import { ReadPluginOptions, stelisQueries } from "../../../core/system/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer } from "../app.js";
 import type { RunService } from "../../../core/runs/run-service.js";
@@ -38,23 +43,35 @@ test("lookups read settings without appending events and keep provider failures 
     log,
   );
   const warnings: string[] = [];
+  const warn = (message: string) => warnings.push(message);
   const server = createStelisServer({
     log,
-    events,
-    pluginOptions,
+    queries: new Queries({
+      queries: buildQueryRegistry(stelisQueries),
+      handlers: pluginHandlers(undefined, pluginOptions, warn),
+      getState: createLogGetState(log),
+      warn,
+    }),
     runService: {} as RunService,
-    warn: (message) => warnings.push(message),
+    warn,
   });
   const port = await server.listen(0);
-  const get = (path: string) => fetch(`http://127.0.0.1:${port}/api/plugins/${path}`);
+  const get = (plugin: string, source: string) =>
+    fetch(
+      `http://127.0.0.1:${port}/api/queries/${ReadPluginOptions.name}?${new URLSearchParams({
+        input: JSON.stringify({ plugin, source }),
+      })}`,
+    );
   try {
-    const response = await get("demo/options/channels");
+    const response = await get("demo", "channels");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ options: [{ value: "42", label: "#general" }] });
-    expect((await get("demo/options/toString")).status).toBe(404);
-    expect((await get("missing/options/channels")).status).toBe(404);
-    const error = await get("demo/options/broken");
-    expect(error.status).toBe(500);
+    expect(await (await get("demo", "toString")).json()).toMatchObject({
+      error: { code: "query_rejected", message: "This field has no lookup provider." },
+    });
+    expect((await get("missing", "channels")).status).toBe(422);
+    const error = await get("demo", "broken");
+    expect(error.status).toBe(422);
     expect(await error.text()).not.toContain("secret-token");
     expect(warnings.join(" ")).toContain("Request headers: secret-token");
     expect(await Array.fromAsync(log.read())).toHaveLength(1);

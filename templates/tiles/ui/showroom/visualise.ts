@@ -1,13 +1,9 @@
-import type { Attachment } from "stelisjs/events";
+import { OpenChat, type Attachment } from "stelisjs/events";
+import type { StelisClient } from "stelisjs/react";
 import { VISUALISER } from "../../events/schema.ts";
 
-async function post<T>(url: string, body?: FormData | object): Promise<T> {
-  const form = body instanceof FormData;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: form || body === undefined ? undefined : { "content-type": "application/json" },
-    body: form ? body : body && JSON.stringify(body),
-  });
+async function post<T>(url: string, form: FormData): Promise<T> {
+  const response = await fetch(url, { method: "POST", body: form });
   const json = (await response.json()) as T & { error?: { message: string } };
   if (!response.ok) {
     throw new Error(json.error?.message ?? `${response.status}`);
@@ -15,8 +11,12 @@ async function post<T>(url: string, body?: FormData | object): Promise<T> {
   return json;
 }
 
-export async function openRoom(server: string): Promise<string> {
-  return (await post<{ chatId: string }>(`${server}/api/bots/${VISUALISER}/chats`)).chatId;
+export async function openRoom(client: StelisClient): Promise<string> {
+  const { status, result, reason } = await client.send(OpenChat.create({ bot: VISUALISER }));
+  if (status !== "done" || result === undefined) {
+    throw new Error(reason ?? status);
+  }
+  return result["chatId"] as string;
 }
 
 export async function upload(server: string, photo: File): Promise<Attachment> {

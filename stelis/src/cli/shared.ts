@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { trimTrailingSlash } from "../client/http.js";
+import type { CommandOutcome, PendingCommand, PendingQuery } from "../core/events/command.js";
 import { resolveStelisUrl } from "./stelis-url.js";
 
 export const stelisVersion: string = (
@@ -96,6 +97,38 @@ export async function request<T>(
     );
   }
   return parsed as T;
+}
+
+export async function query<T>(baseUrl: string, pending: PendingQuery): Promise<T> {
+  const input = new URLSearchParams({ input: JSON.stringify(pending.payload) });
+  const answer = await request<T>(
+    baseUrl,
+    `/api/queries/${encodeURIComponent(pending.type)}?${input.toString()}`,
+  );
+  if (answer === undefined) {
+    throw new CliError(`The server sent no answer to ${pending.type}.`);
+  }
+  return answer;
+}
+
+export async function send<Result = Record<string, unknown>>(
+  baseUrl: string,
+  pending: PendingCommand<unknown, string, Result>,
+): Promise<Result> {
+  const outcome = await request<CommandOutcome<Result>>(baseUrl, "/api/commands?await=1", {
+    method: "POST",
+    body: { type: pending.type, payload: pending.payload },
+  });
+  if (outcome === undefined) {
+    throw new CliError(`The server sent no outcome for ${pending.type}.`);
+  }
+  if (outcome.status === "pending") {
+    throw new CliError(`${pending.type} is still running.`);
+  }
+  if (outcome.status !== "done") {
+    throw new CliError(outcome.reason ?? `${pending.type} ${outcome.status}.`);
+  }
+  return outcome.result ?? ({} as Result);
 }
 
 export function exitWithError(err: unknown): never {

@@ -14,10 +14,6 @@ import {
 } from "../parse.js";
 
 export function commandRoutes(router: Router, { log, reactions }: RouteDeps): void {
-  router.get("/api/commands", (_req, res) => {
-    res.json({ commands: reactions?.inFlight() ?? [] });
-  });
-
   router.post("/api/commands", async (req, res) => {
     const body: unknown = req.body;
     if (Array.isArray(body)) {

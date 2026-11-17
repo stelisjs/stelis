@@ -923,9 +923,9 @@ export class ReactionRouter {
   }
 
   #emitter(lineage: Lineage, live: Live): Emit {
-    return async (pending) => {
+    return async (pending, options) => {
+      const [envelope] = await this.#log.append(pending, { ...lineage, ...options });
       live.appended = true;
-      const [envelope] = await this.#log.append(pending, lineage);
       return envelope!;
     };
   }

@@ -4,16 +4,12 @@ import type { AddressInfo } from "node:net";
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { DEFAULT_UPLOADS } from "../../core/bots/attachment.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
-import type { CommandRegistry, QueryRegistry } from "../../core/events/command.js";
-import type { EventRegistry } from "../../core/events/event.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import type { Queries } from "../../core/events/queries.js";
-import type { PluginOptions } from "../../core/plugins/plugin-options.js";
 import type { PluginSettings } from "../../core/plugins/plugin-settings.js";
-import type { RunLogReads } from "../../core/runs/ports.js";
 import type { WarningHook } from "../../core/runs/run-board.js";
 import type { RunService } from "../../core/runs/run-service.js";
-import type { SessionReopens, SessionTerminals } from "../../core/runs/terminals.js";
+import type { SessionTerminals } from "../../core/runs/terminals.js";
 import type { ReactionRouter } from "../../core/runs/reaction-router.js";
 import type { SessionLauncher } from "../../core/sessions/session-launcher.js";
 import type { SessionTypeRegistry } from "../../core/sessions/session-type-registry.js";
@@ -24,11 +20,9 @@ import type { MultipartLimits } from "./multipart.js";
 import { chatRoutes } from "./routes/chats.js";
 import { commandRoutes } from "./routes/commands.js";
 import { eventRoutes } from "./routes/events.js";
-import { logRoutes } from "./routes/logs.js";
 import { pluginRoutes } from "./routes/plugins.js";
 import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
-import { registryRoutes } from "./routes/registry.js";
 import { processManagerRoutes } from "./routes/process-managers.js";
 import { sessionRoutes } from "./routes/sessions.js";
 import { SseStreams } from "./sse.js";
@@ -40,17 +34,11 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 
 export interface StelisServerDeps {
   pluginSettings?: PluginSettings;
-  pluginOptions?: PluginOptions;
   log: EventLog;
-  events: EventRegistry;
-  commands?: CommandRegistry;
-  queryRegistry?: QueryRegistry;
   queries?: Queries;
   reactions?: ReactionRouter;
   runService: RunService;
   sessions?: SessionTerminals;
-  reopens?: SessionReopens;
-  runLogs?: RunLogReads;
   chats?: ChatService;
   sessionTypes?: SessionTypeRegistry;
   launcher?: SessionLauncher;
@@ -84,8 +72,6 @@ const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
   pluginRoutes,
   chatRoutes,
   sessionRoutes,
-  registryRoutes,
-  logRoutes,
 ];
 
 export function createStelisServer(

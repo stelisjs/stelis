@@ -65,7 +65,6 @@ beforeEach(async () => {
   });
   server = createStelisServer({
     log,
-    events: registry,
     reactions,
     runService,
   });

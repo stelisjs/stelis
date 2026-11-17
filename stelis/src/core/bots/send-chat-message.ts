@@ -11,7 +11,7 @@ export function sendChatMessageHandler(
 ): HandlerDef {
   return defineHandler({
     trigger: SendChatMessage,
-    handler: async (command) => {
+    handler: async (command, { emit }) => {
       const { bot, content, attachments, chatId } = command.payload;
       const service = chats();
       if (chatId !== undefined && service.get(chatId).bot !== bot) {
@@ -29,10 +29,10 @@ export function sendChatMessageHandler(
         }
       }
       if (chatId !== undefined) {
-        const result = await service.receive(chatId, content, command.id, files);
+        const result = await service.receive(chatId, content, files, emit);
         return { chatId, ...result };
       }
-      return await service.receiveForBot(bot, content, command.id, files);
+      return await service.receiveForBot(bot, content, files, emit);
     },
   });
 }

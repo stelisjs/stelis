@@ -10,7 +10,13 @@ import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
-import { buildCommandRegistry, type CommandRegistry } from "../core/events/command.js";
+import {
+  buildCommandRegistry,
+  buildQueryRegistry,
+  type CommandRegistry,
+  type QueryRegistry,
+} from "../core/events/command.js";
+import { registryHandler } from "../core/events/registry-handler.js";
 import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
@@ -23,12 +29,13 @@ import {
   type StelisMcpEndpointOptions,
 } from "../adapters/mcp/endpoint.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { combineTerminals } from "../core/runs/terminals.js";
+import { combineTerminals, type SessionReopens } from "../core/runs/terminals.js";
 import {
   RunStarted,
   StepExited,
   stelisCommands,
   stelisEvents,
+  stelisQueries,
   Started,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
@@ -39,6 +46,9 @@ import { BotSessionHost } from "../core/bots/bot-session-host.js";
 import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
 import { sendChatMessageHandler, sendBotReplyHandler } from "../core/bots/send-chat-message.js";
+import { chatHandlers } from "../core/bots/chat-handlers.js";
+import { runHandlers } from "../core/runs/run-handlers.js";
+import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
@@ -71,7 +81,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     config,
     events: projectEvents,
     commands: projectCommands,
-    queries: queryRegistry,
+    queries: projectQueries,
   } = await loadProject(cwd);
 
   const pool = new Pool({ connectionString: config.db });
@@ -101,6 +111,10 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       ...buildCommandRegistry(stelisCommands),
       ...projectCommands,
     ]);
+    const queryRegistry: QueryRegistry = new Map([
+      ...buildQueryRegistry(stelisQueries),
+      ...projectQueries,
+    ]);
     if (config.seedData.length > 0) {
       await seedProject({
         store,
@@ -110,6 +124,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     }
     const log = new EventLog({ store, registry: events, commands });
     const pluginSettings = new PluginSettings(config.plugins, log);
+    const pluginOptions = new PluginOptions(config.plugins, log, {
+      bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+    });
 
     const runBoard = new RunBoard({ log, warn });
     await runBoard.start();
@@ -167,6 +184,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     await sessionTypes.start();
     started.push(() => sessionTypes.stop());
     const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+    const reopens: SessionReopens = {
+      reopen: (runId) =>
+        runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE
+          ? botHost.reopen(runId)
+          : stepHost.reopen(runId),
+    };
     const handlers = [
       ...config.handlers,
       executeCliCommandHandler,
@@ -177,6 +200,18 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
             sendBotReplyHandler((): ChatService => chats),
           ]
         : []),
+      ...chatHandlers(
+        (): ChatService => chats,
+        () => `http://localhost:${port}`,
+      ),
+      ...runHandlers({
+        runs: runService,
+        runLogs,
+        reopens,
+        reactions: (): ReactionRouter => reactions,
+      }),
+      ...pluginHandlers(pluginSettings, pluginOptions, warn),
+      registryHandler({ events, commands, queries: queryRegistry }),
     ];
 
     const reactions = new ReactionRouter({
@@ -192,7 +227,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     const queries = new Queries({
       queries: queryRegistry,
-      handlers: config.handlers,
+      handlers,
       getState: createLogGetState(log),
       warn,
     });
@@ -258,24 +293,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const server = createStelisServer(
       {
         pluginSettings,
-        pluginOptions: new PluginOptions(config.plugins, log, {
-          bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
-        }),
         log,
-        events,
-        commands,
-        queryRegistry,
         queries,
         reactions,
         runService,
         sessions: combineTerminals([stepHost, botHost]),
-        reopens: {
-          reopen: (runId) =>
-            runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE
-              ? botHost.reopen(runId)
-              : stepHost.reopen(runId),
-        },
-        runLogs,
         chats: hasBots ? chats : undefined,
         sessionTypes,
         launcher,

@@ -1,5 +1,6 @@
 import { plainText } from "../shared/plain-text.js";
-import { CliError, request, resolveBaseUrl } from "./shared.js";
+import { ReadRunLogs } from "../core/system/stelis-events.js";
+import { CliError, query, resolveBaseUrl } from "./shared.js";
 
 export interface LogsOptions {
   server?: string;
@@ -19,8 +20,8 @@ export async function logs(runId: string | undefined, options: LogsOptions = {})
   }
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const body = await request<RunLogs>(baseUrl, `/api/runs/${encodeURIComponent(id)}/logs`);
-  const output = (body?.chunks ?? []).join("");
+  const { chunks } = await query<RunLogs>(baseUrl, ReadRunLogs.create({ runId: id }));
+  const output = chunks.join("");
 
   if (output === "") {
     console.error(`No run output recorded for run "${id}".`);

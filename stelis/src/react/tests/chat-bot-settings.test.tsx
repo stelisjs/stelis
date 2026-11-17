@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, submit, type Mounted } from "../../../test/helpers/react.js";
 import { Chat, StelisProvider } from "../index.js";
+import { done, json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -17,8 +18,6 @@ afterEach(async () => {
   mounted = undefined;
   vi.unstubAllGlobals();
 });
-
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const settings = {
   configurable: {
@@ -44,11 +43,12 @@ const button = (text: string) =>
 
 test("edits a configured bot's settings from its conversation header", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/api/bots")) {
+    const request = systemRequest(url, init);
+    if (request?.type === "stelis.ListBots") {
       return json({ bots: [{ id: "agent", name: "Agent", settings }, { id: "plain" }] });
     }
-    if (url.endsWith("/api/bots/agent/settings")) {
-      return json({ ...settings, ...JSON.parse(String(init!.body)), version: 3 });
+    if (request?.type === "stelis.UpdateBotSettings") {
+      return done({ ...settings, config: request.payload.config, version: 3 });
     }
     return json({ plugins: [] });
   });
@@ -78,12 +78,9 @@ test("edits a configured bot's settings from its conversation header", async () 
   await pick(inputFor("Model"), "sonnet");
   await submit(chatRoot().querySelector(".stelis-chat-create"));
 
-  const put = fetch.mock.calls.find(([url]) => url.endsWith("/api/bots/agent/settings"))!;
-  expect(put[1]!.method).toBe("PUT");
-  expect(JSON.parse(String(put[1]!.body))).toEqual({
-    config: { model: "sonnet", effort: "high" },
-    version: 2,
-  });
+  expect(payloads(fetch, "stelis.UpdateBotSettings")).toEqual([
+    { bot: "agent", config: { model: "sonnet", effort: "high" }, version: 2 },
+  ]);
   expect(chatRoot().querySelector("textarea")).not.toBeNull();
 
   await click(button("Settings"));

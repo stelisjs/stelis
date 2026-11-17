@@ -67,7 +67,7 @@ function server(sessionTypes = types) {
     if (url.endsWith("/api/session-types/implement/settings")) {
       return json({ configurable, ...JSON.parse(String(init!.body)), version: 1 });
     }
-    if (url.endsWith("/api/bots")) {
+    if (url.includes("/api/queries/stelis.ListBots?")) {
       return json({ bots: [] });
     }
     return json({ plugins: [], queuedMessageIds: [] });

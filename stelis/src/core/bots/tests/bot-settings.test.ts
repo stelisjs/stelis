@@ -3,18 +3,36 @@ import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import { createStelisServer } from "../../../adapters/http/app.js";
+import {
+  buildCommandRegistry,
+  buildQueryRegistry,
+  type PendingCommand,
+} from "../../events/command.js";
 import { buildEventRegistry } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
+import { createLogGetState } from "../../events/get-state.js";
 import { ConcurrencyError, type AppendToStream } from "../../events/ports.js";
-import type { RunService } from "../../runs/run-service.js";
-import { BotSettingsUpdated, stelisEvents } from "../../system/stelis-events.js";
+import { Queries } from "../../events/queries.js";
+import type { Emit } from "../../runs/reaction.js";
+import { ReactionRouter } from "../../runs/reaction-router.js";
+import {
+  BotSettingsUpdated,
+  ListBots,
+  OpenChat,
+  SendChatMessage,
+  stelisCommands,
+  stelisEvents,
+  stelisQueries,
+  UpdateBotSettings,
+} from "../../system/stelis-events.js";
 import { AttachmentUrls } from "../attachment-urls.js";
 import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
 import { BotSessionHost } from "../bot-session-host.js";
 import { ChatBoard } from "../chat-board.js";
+import { chatHandlers } from "../chat-handlers.js";
 import { ChatService } from "../chat-service.js";
 import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
+import { sendChatMessageHandler } from "../send-chat-message.js";
 
 const settings = {
   model: z.enum(["opus", "sonnet"]).default("opus"),
@@ -46,7 +64,18 @@ class VersionedStore extends MemoryStore {
 }
 
 const makeLog = () =>
-  new EventLog({ store: new VersionedStore(), registry: buildEventRegistry(stelisEvents) });
+  new EventLog({
+    store: new VersionedStore(),
+    registry: buildEventRegistry(stelisEvents),
+    commands: buildCommandRegistry(stelisCommands),
+  });
+
+const emitTo =
+  (log: EventLog): Emit =>
+  async (pending, options) => {
+    const [envelope] = await log.append(pending, { origin: "test", ...options });
+    return envelope!;
+  };
 
 const registry = (log: EventLog, warn?: (message: string) => void) =>
   new DynamicBotRegistry({ log, bots: [reviewer, plain], templates: [], warn });
@@ -84,20 +113,26 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
     expect(initial.configurable.properties!.model).toMatchObject({ enum: ["opus", "sonnet"] });
 
     expect(
-      await bots.updateSettings("reviewer", { config: { model: "sonnet" }, version: 0 }),
+      await bots.updateSettings(
+        "reviewer",
+        { config: { model: "sonnet" }, version: 0 },
+        emitTo(log),
+      ),
     ).toMatchObject({ config: { model: "sonnet", effort: "low" }, version: 1 });
     expect(bots.get("reviewer")).toMatchObject({ config: { model: "sonnet", effort: "low" } });
 
     await expect(
-      bots.updateSettings("reviewer", { config: { effort: "high" }, version: 0 }),
+      bots.updateSettings("reviewer", { config: { effort: "high" }, version: 0 }, emitTo(log)),
     ).rejects.toMatchObject({ code: "bot_update_conflict" });
     await expect(
-      bots.updateSettings("reviewer", { config: { model: "haiku" }, version: 1 }),
+      bots.updateSettings("reviewer", { config: { model: "haiku" }, version: 1 }, emitTo(log)),
     ).rejects.toMatchObject({
       code: "invalid_bot_config",
       details: [expect.objectContaining({ path: ["config", "model"] })],
     });
-    await expect(bots.updateSettings("plain", { config: {}, version: 0 })).rejects.toMatchObject({
+    await expect(
+      bots.updateSettings("plain", { config: {}, version: 0 }, emitTo(log)),
+    ).rejects.toMatchObject({
       code: "no_bot_settings",
     });
   } finally {
@@ -135,7 +170,7 @@ test("runs a defined bot with its defaults when saved settings no longer validat
   }
 });
 
-test("starts the next session with settings saved through HTTP", async () => {
+test("starts the next session with settings saved through stelis.UpdateBotSettings", async () => {
   const processes = new FakeProcessHost();
   const log = makeLog();
   const bots = registry(log);
@@ -164,51 +199,65 @@ test("starts the next session with settings saved through HTTP", async () => {
     sessions: host,
     runBoard: { get: () => undefined },
   });
-  const server = createStelisServer({
+  const handlers = [
+    ...chatHandlers(
+      () => chats,
+      () => "http://stelis.test",
+    ),
+    sendChatMessageHandler(() => chats),
+  ];
+  const router = new ReactionRouter({
     log,
-    events: new Map(),
-    chats,
-    runService: {} as RunService,
+    handlers,
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
   });
-  const port = await server.listen(0);
-  await host.start(`http://localhost:${port}`);
+  await router.start();
+  const queries = new Queries({
+    queries: buildQueryRegistry(stelisQueries),
+    handlers,
+    getState: createLogGetState(log),
+  });
+  await host.start("http://stelis.test");
   chats.start();
-  const request = async (path: string, body?: unknown, method = "POST") => {
-    const response = await fetch(
-      `http://127.0.0.1:${port}${path}`,
-      body === undefined
-        ? {}
-        : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
-    );
-    return { status: response.status, body: (await response.json()) as any };
+  const send = async (pending: PendingCommand) => {
+    const [command] = await log.append(pending, { origin: "test" });
+    return router.awaitCommand(command!, AbortSignal.timeout(5_000));
   };
   try {
-    const listed = await request("/api/bots");
-    expect(listed.body.bots).toMatchObject([
+    const { bots: listed } = (await queries.query(ListBots.create({}))) as {
+      bots: { id: string; settings?: unknown }[];
+    };
+    expect(listed).toMatchObject([
       { id: "reviewer", settings: { config: { model: "opus" }, version: 0 } },
       { id: "plain" },
     ]);
-    expect(listed.body.bots[1].settings).toBeUndefined();
+    expect(listed[1]!.settings).toBeUndefined();
     expect(
-      await request(
-        "/api/bots/reviewer/settings",
-        { config: { model: "sonnet", effort: "high" }, version: 0 },
-        "PUT",
+      await send(
+        UpdateBotSettings.create({
+          bot: "reviewer",
+          config: { model: "sonnet", effort: "high" },
+          version: 0,
+        }),
       ),
-    ).toMatchObject({ status: 200, body: { config: { model: "sonnet" }, version: 1 } });
+    ).toMatchObject({ status: "done", result: { config: { model: "sonnet" }, version: 1 } });
     expect(
-      await request("/api/bots/plain/settings", { config: {}, version: 0 }, "PUT"),
-    ).toMatchObject({ status: 404, body: { error: { code: "no_bot_settings" } } });
+      await send(UpdateBotSettings.create({ bot: "plain", config: {}, version: 0 })),
+    ).toMatchObject({ status: "rejected", reason: 'Bot "plain" has no settings.' });
 
-    const { chatId } = (await request("/api/bots/reviewer/chats", {})).body;
-    await request(`/api/chats/${chatId}/messages`, { content: "hello" });
+    const opened = await send(OpenChat.create({ bot: "reviewer" }));
+    const { chatId } = opened.result as { chatId: string };
+    await send(SendChatMessage.create({ bot: "reviewer", chatId, content: "hello" }));
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
     expect(processes.specs[0]!.command).toContain("new sonnet high");
     expect(processes.specs[0]!.command).toContain("Review with sonnet at high.");
   } finally {
     chats.stop();
+    await router.stop();
     await host.stop();
-    await server.close();
     board.stop();
     bots.stop();
   }

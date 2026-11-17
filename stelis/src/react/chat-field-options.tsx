@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { ChevronDownIcon } from "lucide-react";
 import type { FieldOption, FieldOptionsSource } from "../core/plugins/plugin-options.js";
-import { requestJson } from "../client/http.js";
+import { ReadPluginOptions } from "../core/system/stelis-events.js";
 import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
 import type { StelisClient } from "./client.js";
 import { useChatPortal } from "./chat-portal.js";
 import { Input } from "./ui/input.js";
@@ -24,41 +25,47 @@ type Lookup = { options?: FieldOption[]; error?: string };
 
 const cache = new WeakMap<StelisClient, Map<string, Promise<FieldOption[]>>>();
 
-function fetchOptions(client: StelisClient, path: string, refresh: boolean) {
-  let byPath = cache.get(client);
-  if (!byPath) {
-    cache.set(client, (byPath = new Map()));
+function fetchOptions(client: StelisClient, plugin: string, source: string, refresh: boolean) {
+  let byKey = cache.get(client);
+  if (!byKey) {
+    cache.set(client, (byKey = new Map()));
   }
-  let pending = byPath.get(path);
+  const key = JSON.stringify([plugin, source]);
+  let pending = byKey.get(key);
   if (!pending || refresh) {
-    pending = requestJson<{ options: FieldOption[] }>(client.url, path).then(
-      ({ options }) => options,
-    );
+    pending = ask<{ options: FieldOption[] }>(
+      client,
+      ReadPluginOptions.create({ plugin, source }),
+    ).then(({ options }) => options);
     const entry = pending;
-    byPath.set(path, entry);
-    entry.catch(() => byPath.get(path) === entry && byPath.delete(path));
+    byKey.set(key, entry);
+    entry.catch(() => byKey.get(key) === entry && byKey.delete(key));
   }
   return pending;
 }
 
-function useOptions(source: FieldOptionsSource, revision: number) {
+function useOptions({ plugin, source }: FieldOptionsSource, revision: number) {
   const client = useStelisClient();
-  const path = `/api/plugins/${encodeURIComponent(source.plugin)}/options/${encodeURIComponent(source.source)}`;
   const [lookup, setLookup] = useState<Lookup>({});
-  const [request, setRequest] = useState({ client, path, revision });
-  if (request.client !== client || request.path !== path || request.revision !== revision) {
-    setRequest({ client, path, revision });
+  const [request, setRequest] = useState({ client, plugin, source, revision });
+  if (
+    request.client !== client ||
+    request.plugin !== plugin ||
+    request.source !== source ||
+    request.revision !== revision
+  ) {
+    setRequest({ client, plugin, source, revision });
     setLookup({});
   }
   useEffect(() => {
     let current = true;
-    void fetchOptions(client, path, revision > 0)
+    void fetchOptions(client, plugin, source, revision > 0)
       .then((options) => current && setLookup({ options }))
       .catch((error) => current && setLookup({ error: reason(error) }));
     return () => {
       current = false;
     };
-  }, [client, path, revision]);
+  }, [client, plugin, source, revision]);
   return lookup;
 }
 

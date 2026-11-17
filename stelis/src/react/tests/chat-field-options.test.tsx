@@ -7,6 +7,7 @@ import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
+import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => MockEventSource.install());
@@ -35,7 +36,12 @@ async function choose(search: string, option: string) {
 }
 function mockApi(options = [general, news, help]) {
   const fetch = vi.fn(async (url: string) => {
-    if (url.endsWith("/api/plugins/discord/options/channels")) {
+    const request = systemRequest(url);
+    if (
+      request?.type === "stelis.ReadPluginOptions" &&
+      request.payload.plugin === "discord" &&
+      request.payload.source === "channels"
+    ) {
       return Response.json({ options });
     }
     throw new Error(`Unexpected request ${url}`);

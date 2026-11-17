@@ -1,0 +1,81 @@
+import type { RunLogReads } from "./ports.js";
+import { defineHandler, type HandlerDef, type QueryHandlerDef } from "./reaction.js";
+import type { ReactionRouter } from "./reaction-router.js";
+import type { RunService } from "./run-service.js";
+import type { ReopenRefusal, SessionReopens } from "./terminals.js";
+import {
+  ListInFlightCommands,
+  ListProcessManagers,
+  ListRuns,
+  ReadLogEntries,
+  ReadRun,
+  ReadRunLogs,
+  ReopenRun,
+} from "../system/stelis-events.js";
+
+export interface RunHandlerDeps {
+  runs: RunService;
+  runLogs?: RunLogReads;
+  reopens?: SessionReopens;
+  reactions: () => Pick<ReactionRouter, "snapshot" | "definitions" | "inFlight">;
+}
+
+export function runHandlers({
+  runs,
+  runLogs,
+  reopens,
+  reactions,
+}: RunHandlerDeps): (HandlerDef | QueryHandlerDef)[] {
+  return [
+    defineHandler({
+      trigger: ListRuns,
+      handler: async ({ payload: { type } }) => ({ runs: runs.list(type) }),
+    }),
+    defineHandler({
+      trigger: ReadRun,
+      handler: async ({ payload: { runId } }) => ({ run: runs.get(runId) }),
+    }),
+    defineHandler({
+      trigger: ReadRunLogs,
+      handler: async ({ payload: { runId } }) => ({
+        chunks: (await runLogs?.read(runId)) ?? [],
+      }),
+    }),
+    defineHandler({
+      trigger: ReadLogEntries,
+      handler: async ({ payload }) => ({
+        ...((await runLogs?.entries?.(payload)) ?? { entries: [], hasMore: false }),
+        available: runLogs?.entries !== undefined,
+      }),
+    }),
+    defineHandler({
+      trigger: ListProcessManagers,
+      handler: async () => ({
+        processManagers: reactions().snapshot(),
+        definitions: reactions().definitions(),
+      }),
+    }),
+    defineHandler({
+      trigger: ListInFlightCommands,
+      handler: async () => ({ commands: reactions().inFlight() }),
+    }),
+    defineHandler({
+      trigger: ReopenRun,
+      handler: async ({ payload: { runId } }) => {
+        const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
+        if (refusal !== undefined) {
+          throw new Error(REOPEN_REFUSALS[refusal]);
+        }
+        return {};
+      },
+    }),
+  ];
+}
+
+const REOPEN_REFUSALS: Record<ReopenRefusal, string> = {
+  "unknown-run": "No run with this run id.",
+  "not-declared": 'No "reopen" command is held for this run.',
+  "not-finished": "The run has not reached an outcome; reopen is for finished runs.",
+  "already-open": "This run's terminal is already open.",
+  unavailable: "The step host is shutting down.",
+};

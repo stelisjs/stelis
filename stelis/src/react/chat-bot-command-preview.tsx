@@ -1,9 +1,10 @@
 import { Button } from "./ui/button.js";
 import { useEffect, useState } from "react";
-import { requestJson } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
 import type { ChatLabels } from "./chat.js";
 import type { DynamicBotPreview } from "../core/bots/dynamic-bot-preview.js";
+import { PreviewDynamicBot } from "../core/system/stelis-events.js";
 
 export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
   const client = useStelisClient();
@@ -19,7 +20,12 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
     }
     let current = true;
     const timer = setTimeout(() => {
-      void requestJson<DynamicBotPreview>(client.url, "/api/bots/preview", { method: "POST", body })
+      const input: unknown = JSON.parse(body);
+      void ask<DynamicBotPreview>(client, {
+        kind: "query",
+        type: PreviewDynamicBot.name,
+        payload: input,
+      })
         .then((result) => {
           if (current) {
             setSnapshot({ body, result });

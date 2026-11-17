@@ -56,7 +56,11 @@ test("initializes once, replays the bot, and preserves edits across subsequent s
   await registry.start();
   try {
     expect(registry.get("helper")?.name).toBe("Helper");
-    await registry.update("helper", { ...registry.instance("helper"), name: "Edited" });
+    await registry.update(
+      "helper",
+      { ...registry.instance("helper"), name: "Edited" },
+      async (pending, options) => (await log.append(pending, { origin: "test", ...options }))[0]!,
+    );
     await run(seed);
     expect(registry.instance("helper")).toMatchObject({ name: "Edited", version: 2 });
     expect(await read()).toHaveLength(3);

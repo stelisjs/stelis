@@ -9,6 +9,7 @@ import type { AppendOptions, EventLog } from "../events/event-log.js";
 import type { Queries } from "../events/queries.js";
 import { sendTool, type BotToolResult, type CommandRouter } from "../events/send-command.js";
 import { toolName as nameOfTool } from "./bot.js";
+import type { Emit } from "../runs/reaction.js";
 import {
   ChatNotReady,
   NotAChatSession,
@@ -174,28 +175,28 @@ export class ChatService {
     return this.#botRegistry?.settings(id);
   }
 
-  async updateBotSettings(id: string, input: unknown): Promise<BotSettings> {
+  async updateBotSettings(id: string, input: unknown, emit: Emit): Promise<BotSettings> {
     if (!this.#botRegistry) {
       throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
     }
-    return this.#botRegistry.updateSettings(id, input);
+    return this.#botRegistry.updateSettings(id, input, emit);
   }
 
-  async updateDynamicBot(name: string, input: unknown): Promise<DynamicBotInstance> {
+  async updateDynamicBot(name: string, input: unknown, emit: Emit): Promise<DynamicBotInstance> {
     if (!this.#botRegistry) {
       throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${name}" does not exist.`);
     }
-    return this.#botRegistry.update(name, input);
+    return this.#botRegistry.update(name, input, emit);
   }
 
-  async createDynamicBot(input: unknown): Promise<DynamicBotInstance> {
+  async createDynamicBot(input: unknown, emit: Emit): Promise<DynamicBotInstance> {
     if (!this.#botRegistry) {
       throw new DynamicBotError(
         "unknown_bot_template",
         "This server has no dynamic bot templates.",
       );
     }
-    return this.#botRegistry.create(input);
+    return this.#botRegistry.create(input, emit);
   }
 
   async previewDynamicBot(input: unknown, stelisUrl: string) {
@@ -237,38 +238,44 @@ export class ChatService {
     this.#pendingNotices.clear();
   }
 
-  async open(botId: string): Promise<{ chatId: string }> {
+  /** Without `emit`, the chat's events are appended as the bot's own. */
+  async open(botId: string, emit?: Emit): Promise<{ chatId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
-    const chat = await this.#openChat(bot);
+    const chat = await this.#openChat(bot, emit);
     return { chatId: chat.chatId };
   }
 
-  async #openChat(bot: BotDef, causationId?: string): Promise<ChatState> {
+  async #openChat(bot: BotDef, emit?: Emit): Promise<ChatState> {
     const chatId = uuidv7();
-    await this.#log.append(ChatOpened.create({ chatId, bot: bot.id }), {
-      origin: botOrigin(bot.id),
+    await (emit ?? this.#asBot(bot.id))(ChatOpened.create({ chatId, bot: bot.id }), {
       correlationId: chatId,
-      causationId,
     });
     await this.#folded(() => this.#board.get(chatId) !== undefined);
     return this.#board.get(chatId)!;
   }
 
+  #asBot(bot: string): Emit {
+    return async (pending, options) => {
+      const [envelope] = await this.#log.append(pending, { origin: botOrigin(bot), ...options });
+      return envelope!;
+    };
+  }
+
   async receiveForBot(
     botId: string,
     content: string,
-    causationId?: string,
     attachments?: Attachment[],
+    emit?: Emit,
   ): Promise<{ chatId: string; messageId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
-    const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, causationId));
-    const { messageId } = await this.receive(chat.chatId, content, causationId, attachments);
+    const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, emit));
+    const { messageId } = await this.receive(chat.chatId, content, attachments, emit);
     return { chatId: chat.chatId, messageId };
   }
 
@@ -322,7 +329,7 @@ export class ChatService {
       if (attachments.length === 0) {
         throw new UploadRefused("Attach at least one file.");
       }
-      return await this.receive(chatId, upload.content, undefined, attachments);
+      return await this.receive(chatId, upload.content, attachments);
     } catch (error) {
       await this.#attachments.remove(attachments);
       throw error;
@@ -332,8 +339,8 @@ export class ChatService {
   async receive(
     chatId: string,
     content: string,
-    causationId?: string,
     attachments?: Attachment[],
+    emit?: Emit,
   ): Promise<{ messageId: string }> {
     if (this.#unsubscribe === undefined) {
       throw new ChatNotReady();
@@ -343,7 +350,7 @@ export class ChatService {
       throw new UnknownBot(chat.bot);
     }
     const messageId = uuidv7();
-    await this.#log.append(
+    await (emit ?? this.#asBot(chat.bot))(
       ChatMessageReceived.create({
         chatId,
         bot: chat.bot,
@@ -351,7 +358,7 @@ export class ChatService {
         content,
         ...(attachments?.length ? { attachments } : {}),
       }),
-      { origin: botOrigin(chat.bot), correlationId: chatId, causationId },
+      { correlationId: chatId },
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { messageId };

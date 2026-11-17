@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { requestJson } from "../client/http.js";
 import { reason } from "../shared/reason.js";
 import type { RunLogPage } from "../core/runs/ports.js";
+import { ReadLogEntries } from "../core/system/stelis-events.js";
 import { plainText } from "../shared/plain-text.js";
 import type { LogItem } from "./chat-monitoring-data.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
 
 const POLL_MS = 1_000;
 
@@ -26,7 +27,7 @@ interface Entry {
 type Page = Omit<RunLogPage, "entries"> & { entries: Entry[] };
 
 export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
-  const { url } = useStelisClient();
+  const client = useStelisClient();
   const [feed, setFeed] = useState(idle);
   const older = useRef(() => {});
 
@@ -45,10 +46,7 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
     let failed = false;
 
     const read = (cursor?: { before: string } | { after: string }) =>
-      requestJson<Page>(
-        url,
-        `/api/logs/entries${cursor === undefined ? "" : `?${new URLSearchParams(cursor)}`}`,
-      );
+      ask<Page>(client, ReadLogEntries.create(cursor ?? {}));
     const add = (entries: readonly Entry[], where: "start" | "end") => {
       const runs = new Map<string, Entry[]>();
       for (const entry of entries) {
@@ -138,7 +136,7 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
       older.current = () => {};
       setFeed(idle);
     };
-  }, [url, enabled]);
+  }, [client, enabled]);
 
   return { ...feed, loadOlder: () => older.current() };
 }

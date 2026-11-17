@@ -39,7 +39,7 @@ import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { StatusBarStyle } from "../../shared/served-ui.js";
-import { stelisCommands } from "../system/stelis-events.js";
+import { stelisCommands, stelisQueries } from "../system/stelis-events.js";
 
 export const DEFAULT_PORT = 1234;
 
@@ -244,7 +244,11 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateSessionTypes(resolved.sessionTypes, configPath);
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
-    const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
+    const sendable = [
+      ...Object.values(resolved.commands),
+      ...Object.values(stelisCommands),
+      ...Object.values(stelisQueries),
+    ];
     for (const tool of resolved.mcp.tools) {
       if (!sendable.includes(toolDef(tool))) {
         throw new TypeError(`MCP tool "${toolName(tool)}" must be registered in commands.`);
@@ -287,6 +291,7 @@ function validateBots(
   const commands = new Set<CommandDef | QueryDef>([
     ...Object.values(config.commands).filter((def) => isCommandDef(def) || isQueryDef(def)),
     ...Object.values(stelisCommands),
+    ...Object.values(stelisQueries),
   ]);
   for (const bot of config[collection]) {
     if (collection === "bots" && !isBotDef(bot)) {

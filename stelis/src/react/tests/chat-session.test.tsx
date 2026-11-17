@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click as clickElement, mount, press, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";
+import { done, json, payloads, rejected, systemRequest } from "./system-fetch.js";
 
 vi.mock("../terminal.js", () => ({
   SessionTerminal: ({ runId, running }: { runId: string; running: boolean }) => (
@@ -38,15 +39,19 @@ let terminals: Run[] = [];
 function server(runs: Run[], chat: { running?: string; waitingForMessage?: boolean } = {}) {
   terminals = runs;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/reopen") && init?.method === "POST") {
-      const run = runs.find((entry) => url.includes(`/api/runs/${entry.runId}/`));
+    const request = systemRequest(url, init);
+    if (request?.type === "stelis.ReopenRun") {
+      const run = runs.find((entry) => entry.runId === request.payload.runId);
       if (run === undefined) {
-        return Response.json({ error: { message: "No run with this run id." } }, { status: 404 });
+        return rejected("No run with this run id.");
       }
       run.status = "running";
-      return Response.json({}, { status: 201 });
+      return done();
     }
-    return Response.json({ queuedMessageIds: [], ...chat });
+    if (request?.type === "stelis.ReadChat") {
+      return json({ chat: { queuedMessageIds: [], ...chat }, messages: [] });
+    }
+    return json({});
   });
   vi.stubGlobal("fetch", fetch);
   return fetch;
@@ -186,10 +191,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
   ]);
   await click(chatRoot().querySelectorAll('[role="menuitem"]')[1]!);
   await poll(20);
-  expect(fetch).toHaveBeenCalledWith(
-    "http://stelis.test/api/runs/done/reopen",
-    expect.objectContaining({ method: "POST" }),
-  );
+  expect(payloads(fetch, "stelis.ReopenRun")).toEqual([{ runId: "done" }]);
   expect(terminal("data-terminal")).toBe("done");
   expect(modal()?.querySelector("pre")?.textContent).toBe("claude");
   await publish();
@@ -202,9 +204,7 @@ test("a refused reopen is reported in the chat", async () => {
   await publish();
   const [message] = botMessages();
   await click(message!.querySelector('[aria-label="Session options"]'));
-  fetch.mockResolvedValueOnce(
-    Response.json({ error: { message: "No run with this run id." } }, { status: 404 }),
-  );
+  fetch.mockResolvedValueOnce(rejected("No run with this run id."));
   await click(chatRoot().querySelectorAll('[role="menuitem"]')[1]!);
   await poll(20);
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe("No run with this run id.");
@@ -240,9 +240,9 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
     "fetch",
     vi.fn(async (url: string) =>
       Response.json(
-        url.endsWith("/api/bots")
+        url.includes("/api/queries/stelis.ListBots?")
           ? { bots: [bot] }
-          : url.endsWith("/api/dynamic-bot-templates")
+          : url.includes("/api/queries/stelis.ListDynamicBotTemplates?")
             ? { templates: [] }
             : { queuedMessageIds: [] },
       ),
@@ -280,9 +280,9 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
     "fetch",
     vi.fn(async (url: string) =>
       Response.json(
-        url.endsWith("/api/bots")
+        url.includes("/api/queries/stelis.ListBots?")
           ? { bots: [{ id: "keeper", name: "Keeper" }] }
-          : url.endsWith("/api/dynamic-bot-templates")
+          : url.includes("/api/queries/stelis.ListDynamicBotTemplates?")
             ? { templates: [] }
             : { queuedMessageIds: [] },
       ),
@@ -330,8 +330,5 @@ test("a persisted completion offers reopening the completed Run", async () => {
       (item) => item.textContent === "Reopen session",
     )!,
   );
-  expect(fetch).toHaveBeenCalledWith(
-    "http://stelis.test/api/runs/done/reopen",
-    expect.objectContaining({ method: "POST" }),
-  );
+  expect(payloads(fetch, "stelis.ReopenRun")).toEqual([{ runId: "done" }]);
 });

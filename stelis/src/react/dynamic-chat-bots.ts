@@ -1,7 +1,6 @@
 import type { FieldOptionsSource } from "../core/plugins/plugin-options.js";
 import type { Envelope } from "../core/events/event.js";
 import { useEffect, useState } from "react";
-import { requestJson } from "../client/http.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
@@ -10,6 +9,8 @@ import {
   ChatToolStarted,
   DynamicBotCreated,
   DynamicBotUpdated,
+  ListBots,
+  ListDynamicBotTemplates,
   RunFailed,
   RunStarted,
   RunSucceeded,
@@ -17,6 +18,7 @@ import {
 import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
 import type { ChatBot, ChatEntry, ChatToolCall } from "./chat.js";
 import { useStelisClient } from "./provider.js";
+import { ask } from "./system-requests.js";
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { defaultBotAvatar } from "../core/bots/bot-avatars.js";
 import { botAvatarUrl } from "./chat-bot-avatars.js";
@@ -261,10 +263,10 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     }
     let current = true;
     void Promise.all([
-      requestJson<{ templates: ChatBotTemplate[] }>(client.url, "/api/dynamic-bot-templates"),
-      requestJson<{ bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[] }>(
-        client.url,
-        "/api/bots",
+      ask<{ templates: ChatBotTemplate[] }>(client, ListDynamicBotTemplates.create({})),
+      ask<{ bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[] }>(
+        client,
+        ListBots.create({}),
       ),
     ])
       .then(([definitions, instances]) => {

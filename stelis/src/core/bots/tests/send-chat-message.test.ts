@@ -10,8 +10,6 @@ import {
   ChatMessageSent,
   ChatOpened,
   CommandRejected,
-  ExecuteCliCommand,
-  RunAgentSession,
   SendChatMessage,
   SendBotReply,
   stelisCommands,
@@ -19,6 +17,7 @@ import {
 } from "../../system/stelis-events.js";
 import type { RunService } from "../../runs/run-service.js";
 import { ReactionRouter } from "../../runs/reaction-router.js";
+import type { Emit } from "../../runs/reaction.js";
 import { ChatBoard } from "../chat-board.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 import { defineDynamicBotTemplate } from "../dynamic-bot.js";
@@ -96,6 +95,11 @@ afterEach(async () => {
   registry.stop();
 });
 
+const emitted: Emit = async (pending, options) => {
+  const [envelope] = await log.append(pending, { origin: "test", ...options });
+  return envelope!;
+};
+
 const send = async (payload: unknown, type: string = SendChatMessage.name) => {
   const [command] = await log.append({ kind: "command", type, payload }, { origin: "test" });
   return router.awaitCommand(command!, AbortSignal.timeout(5_000));
@@ -107,7 +111,7 @@ const delivered = () => {
 };
 
 test("opens the bot's chat on the first message, reuses it after, and answers with the ids", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const first = await send({ bot: bot.id, content: "hello" });
   expect(first.status).toBe("done");
   const { chatId, messageId } = first.result as { chatId: string; messageId: string };
@@ -129,7 +133,7 @@ test("opens the bot's chat on the first message, reuses it after, and answers wi
 });
 
 test("explicit user-to-bot messages can target an older chat", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   const newer = await service.open(bot.id);
   const outcome = await send({ bot: bot.id, chatId, content: "here" });
@@ -141,7 +145,7 @@ test("explicit user-to-bot messages can target an older chat", async () => {
 });
 
 test("bot-to-user commands reply in the named chat without feeding the session", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   await service.open(bot.id);
   vi.mocked(sessions.session).mockImplementation((runId) =>
@@ -168,7 +172,7 @@ test("bot-to-user commands reply in the named chat without feeding the session",
 });
 
 test("rejects replies for a session from another chat or an unknown chat", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
     runId: "run-1",
@@ -197,7 +201,7 @@ test.each([
 });
 
 test("delivers valid attachments and drops invalid ones with a warning", async () => {
-  const bot = await registry.create({ name: "reader", template: "plain" });
+  const bot = await registry.create({ name: "reader", template: "plain" }, emitted);
   const attachments = [
     {
       attachmentId: "01991234-1234-7000-8000-000000000001",
@@ -233,7 +237,7 @@ test("an unknown bot rejects the command", async () => {
 });
 
 test("the bot's replies carry its id beside the chat's", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.receiveForBot(bot.id, "hi");
   const sessionsWithRun = { ...sessions, session: () => ({ chatId, lastMessageId: undefined }) };
   service.stop();
@@ -260,38 +264,15 @@ test("the bot's replies carry its id beside the chat's", async () => {
   expect(sessions.received).toHaveBeenCalledTimes(1);
 });
 
-test("is listed by /api/registry and accepted by /api/commands", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+test("is accepted by /api/commands", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const server = createStelisServer({
     log,
-    events: buildEventRegistry(stelisEvents),
-    commands: buildCommandRegistry(stelisCommands),
     reactions: router,
     runService: {} as RunService,
   });
   const port = await server.listen(0);
   try {
-    const listed = (await (await fetch(`http://127.0.0.1:${port}/api/registry`)).json()) as {
-      commands: { name: string; schema: { required?: string[] } }[];
-    };
-    expect(listed.commands).toEqual([
-      {
-        name: SendChatMessage.name,
-        schema: expect.objectContaining({ required: ["bot", "content"] }),
-      },
-      {
-        name: SendBotReply.name,
-        schema: expect.objectContaining({ required: ["chatId", "runId", "content"] }),
-      },
-      {
-        name: ExecuteCliCommand.name,
-        schema: expect.objectContaining({ required: ["command"] }),
-      },
-      {
-        name: RunAgentSession.name,
-        schema: expect.objectContaining({ required: ["sessionType"] }),
-      },
-    ]);
     const response = await fetch(`http://127.0.0.1:${port}/api/commands?await=1`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -321,8 +302,8 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
 });
 
 test("incoming messages reject a chat belonging to another bot", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
-  const other = await registry.create({ name: "reader", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
+  const other = await registry.create({ name: "reader", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   expect(await send({ bot: other.id, chatId, content: "wrong chat" })).toMatchObject({
     status: "rejected",
@@ -331,7 +312,7 @@ test("incoming messages reject a chat belonging to another bot", async () => {
 });
 
 test("reply notices reach history without feeding the bot", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
     runId: "run-1",
@@ -363,7 +344,7 @@ test("reply notices reach history without feeding the bot", async () => {
 });
 
 test("HTTP say answers 202 once the command is saved; a handler rejection stays in the log", async () => {
-  const bot = await registry.create({ name: "cook", template: "plain" });
+  const bot = await registry.create({ name: "cook", template: "plain" }, emitted);
   const { chatId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
     runId: "run-1",
@@ -374,7 +355,6 @@ test("HTTP say answers 202 once the command is saved; a handler rejection stays 
   const status = vi.spyOn(sessions, "status").mockReturnValue({ running: "run-1", queued: 0 });
   const server = createStelisServer({
     log,
-    events: buildEventRegistry(stelisEvents),
     runService: {} as RunService,
     chats: service,
   });

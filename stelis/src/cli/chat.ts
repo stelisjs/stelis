@@ -1,8 +1,15 @@
 import { createInterface } from "node:readline";
 import type { ChatMessage } from "../core/bots/bot.js";
 import type { ChatSummary } from "../core/bots/chat-service.js";
+import {
+  ListChats,
+  OpenChat,
+  ReadChat,
+  SendChatMessage,
+  StopChat,
+} from "../core/system/stelis-events.js";
 import { formatRows } from "./run-format.js";
-import { CliError, request, resolveBaseUrl } from "./shared.js";
+import { CliError, query, request, resolveBaseUrl, send } from "./shared.js";
 
 export interface ChatOptions {
   chat?: string;
@@ -34,11 +41,7 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   }
 
   const chatId = options.chat ?? (await openChat(baseUrl, bot));
-  const summary = await request<ChatSummary>(baseUrl, `/api/chats/${encodeURIComponent(chatId)}`);
-  if (summary === undefined) {
-    throw new CliError(`No chat "${chatId}".`);
-  }
-  const messages = await history(baseUrl, chatId);
+  const { chat: summary, messages } = await readChat(baseUrl, chatId);
   for (const message of messages) {
     console.log(formatMessage(message));
   }
@@ -63,25 +66,16 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
     if (line.trim() === "") {
       continue;
     }
-    await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/messages`, {
-      method: "POST",
-      body: { content: line },
-    });
+    await send(baseUrl, SendChatMessage.create({ bot: summary.bot, chatId, content: line }));
   }
   controller.abort();
   await follow;
 }
 
 async function stopChat(baseUrl: string, chatId: string): Promise<void> {
-  const stopped = await request<{ stopped: boolean }>(
-    baseUrl,
-    `/api/chats/${encodeURIComponent(chatId)}/stop`,
-    { method: "POST" },
-  );
+  const { stopped } = await send(baseUrl, StopChat.create({ chatId }));
   console.log(
-    stopped?.stopped
-      ? `stopped the running session of ${chatId}`
-      : `${chatId} has no running session`,
+    stopped ? `stopped the running session of ${chatId}` : `${chatId} has no running session`,
   );
 }
 
@@ -90,15 +84,7 @@ async function openChat(baseUrl: string, bot: string | undefined): Promise<strin
   if (name === undefined || name === "") {
     throw new CliError(`Usage: ${USAGE}`);
   }
-  const opened = await request<{ chatId: string }>(
-    baseUrl,
-    `/api/bots/${encodeURIComponent(name)}/chats`,
-    { method: "POST" },
-  );
-  if (opened === undefined) {
-    throw new CliError("The server opened the chat without an id.");
-  }
-  const chatId = opened.chatId;
+  const { chatId } = await send(baseUrl, OpenChat.create({ bot: name }));
   console.log(
     `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
   );
@@ -135,14 +121,14 @@ async function waitForChat(
   after: string | undefined,
   signal: AbortSignal,
 ): Promise<WaitResult | undefined> {
-  const query = new URLSearchParams({ from: "bot", status });
+  const params = new URLSearchParams({ from: "bot", status });
   if (after !== undefined) {
-    query.set("after", after);
+    params.set("after", after);
   }
   try {
     return await request<WaitResult>(
       baseUrl,
-      `/api/chats/${encodeURIComponent(chatId)}/wait?${query}`,
+      `/api/chats/${encodeURIComponent(chatId)}/wait?${params.toString()}`,
       { signal },
     );
   } catch (err) {
@@ -162,7 +148,7 @@ export async function chatHistory(
     throw new CliError("Usage: stelis chat history <chat-id>");
   }
   const baseUrl = await resolveBaseUrl(options.server);
-  const messages = await history(baseUrl, id);
+  const { messages } = await readChat(baseUrl, id);
   if (messages.length === 0) {
     console.log("no messages yet.");
     return;
@@ -172,19 +158,19 @@ export async function chatHistory(
   }
 }
 
-async function history(baseUrl: string, chatId: string): Promise<ChatMessage[]> {
-  const body = await request<{ messages: ChatMessage[] }>(
-    baseUrl,
-    `/api/chats/${encodeURIComponent(chatId)}/messages`,
-  );
-  return body?.messages ?? [];
+async function readChat(
+  baseUrl: string,
+  chatId: string,
+): Promise<{ chat: ChatSummary; messages: ChatMessage[] }> {
+  return await query(baseUrl, ReadChat.create({ chatId }));
 }
 
 export async function chats(options: ChatsOptions = {}): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);
-  const query = options.bot === undefined ? "" : `?bot=${encodeURIComponent(options.bot)}`;
-  const body = await request<{ chats: ChatSummary[] }>(baseUrl, `/api/chats${query}`);
-  const list = body?.chats ?? [];
+  const { chats: list } = await query<{ chats: ChatSummary[] }>(
+    baseUrl,
+    ListChats.create({ bot: options.bot }),
+  );
   if (list.length === 0) {
     console.log("no chats.");
     return;

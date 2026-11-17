@@ -1,7 +1,8 @@
 import { formatRows, recordSummary } from "./run-format.js";
 import type { RunStatus } from "../core/runs/run-fold.js";
 import type { RunView } from "../core/runs/run-view.js";
-import { request, resolveBaseUrl } from "./shared.js";
+import { ListRuns, ReadRun } from "../core/system/stelis-events.js";
+import { query, resolveBaseUrl } from "./shared.js";
 
 export interface RunsOptions {
   type?: string;
@@ -23,15 +24,15 @@ export async function runs(runId: string | undefined, options: RunsOptions = {})
   const baseUrl = await resolveBaseUrl(options.server);
   const id = runId?.trim();
   if (id !== undefined && id !== "") {
-    const body = await request<{ run: RunDetail }>(baseUrl, `/api/runs/${encodeURIComponent(id)}`);
-    if (body !== undefined) {
-      printDetail(body.run);
-    }
+    const { run } = await query<{ run: RunDetail }>(baseUrl, ReadRun.create({ runId: id }));
+    printDetail(run);
     return;
   }
-  const query = options.type === undefined ? "" : `?type=${encodeURIComponent(options.type)}`;
-  const body = await request<{ runs: RunView[] }>(baseUrl, `/api/runs${query}`);
-  printList(body?.runs ?? []);
+  const { runs: list } = await query<{ runs: RunView[] }>(
+    baseUrl,
+    ListRuns.create({ type: options.type }),
+  );
+  printList(list);
 }
 
 function printList(runs: readonly RunView[]): void {

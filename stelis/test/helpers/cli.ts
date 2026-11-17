@@ -5,7 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { EventLog } from "../../src/core/events/event-log.js";
 import { EventStore } from "../../src/adapters/postgres/event-store.js";
 import { buildEventRegistry } from "../../src/core/events/event.js";
-import { RunStarted, stelisEvents } from "../../src/core/system/stelis-events.js";
+import { ListRuns, RunStarted, stelisEvents } from "../../src/core/system/stelis-events.js";
 
 export const adminUrl =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
@@ -176,7 +176,7 @@ export async function startRebase(port: number): Promise<string> {
   }
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const response = await fetch(`${base}/api/runs`);
+    const response = await fetch(`${base}/api/queries/${ListRuns.name}`);
     const { runs } = (await response.json()) as { runs: { runId: string; status: string }[] };
     const running = runs.find((run) => run.status === "running");
     if (running !== undefined) {

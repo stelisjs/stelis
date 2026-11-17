@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, STEP_RUN_TYPE } from "../index.js";
+import { done, payloads, systemRequest } from "./system-fetch.js";
 
 vi.mock("../terminal.js", () => ({
   SessionTerminal: ({ runId, running }: { runId: string; running: boolean }) => (
@@ -27,8 +28,8 @@ afterEach(async () => {
 
 function server() {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/reopen") && init?.method === "POST") {
-      return Response.json({}, { status: 201 });
+    if (systemRequest(url, init)?.type === "stelis.ReopenRun") {
+      return done();
     }
     return Response.json({ plugins: [] });
   });
@@ -152,18 +153,21 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
   });
   const fetch = server();
   fetch.mockImplementation(async (url: string) => {
-    if (!url.includes("/api/logs/entries")) {
+    const request = systemRequest(url);
+    if (request?.type !== "stelis.ReadLogEntries") {
       return Response.json({ plugins: [] });
     }
-    const entries = url.endsWith("after=9")
-      ? [chunk(10, "step-1", "\x1b[32mdone\x1b[0m", 4600)]
-      : url.includes("after=")
-        ? []
-        : [
-            chunk(9, "session-1", "hello", 4500),
-            chunk(8, "step-1", "wrote a line\r\n", 2500),
-            chunk(7, "step-1", "\x1b[2K\r", 2400),
-          ];
+    const { after } = request.payload;
+    const entries =
+      after === "9"
+        ? [chunk(10, "step-1", "\x1b[32mdone\x1b[0m", 4600)]
+        : after !== undefined
+          ? []
+          : [
+              chunk(9, "session-1", "hello", 4500),
+              chunk(8, "step-1", "wrote a line\r\n", 2500),
+              chunk(7, "step-1", "\x1b[2K\r", 2400),
+            ];
     return Response.json({ entries, hasMore: false, available: true });
   });
   await openMonitoring();
@@ -171,8 +175,7 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   const titles = () => rows().map((row) => rowText(row).title);
-  const logRequests = () =>
-    fetch.mock.calls.filter(([url]) => String(url).includes("/api/logs")).length;
+  const logRequests = () => payloads(fetch, "stelis.ReadLogEntries").length;
 
   expect(filterCheckbox("Logs")?.checked).toBe(false);
   expect(counts()).toEqual(["1", "0", "2"]);

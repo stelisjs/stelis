@@ -9,7 +9,6 @@ test("say answers 202 once the reply command is saved", async () => {
   const done = vi.fn();
   const server = createStelisServer({
     log: {} as EventLog,
-    events: new Map(),
     runService: {} as RunService,
     chats: { say, done } as unknown as ChatService,
   });
@@ -33,7 +32,6 @@ test("activity passes the session's status along, and an empty text takes it dow
   const activity = vi.fn<ChatService["activity"]>(() => ({ shown: true }));
   const server = createStelisServer({
     log: {} as EventLog,
-    events: new Map(),
     runService: {} as RunService,
     chats: { activity } as unknown as ChatService,
   });
@@ -75,7 +73,6 @@ test("the done endpoint defers termination until after acknowledging completion"
   });
   const server = createStelisServer({
     log: {} as EventLog,
-    events: new Map(),
     runService: {} as RunService,
     chats: { done } as unknown as ChatService,
   });

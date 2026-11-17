@@ -16,6 +16,7 @@ import {
 } from "../../../test/helpers/react.js";
 import { SERVED_UI } from "../../shared/served-ui.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
+import { done, json, rejected, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -45,9 +46,12 @@ async function render(props: Partial<ChatProps> = {}) {
 const typeMessage = (container: ParentNode, value: string) =>
   type(container.querySelector("textarea"), value);
 
-const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
-  fetch.mock.calls.filter(([url]) => !/\/api\/(plugins|bots|session-types)$/.test(String(url)));
+  fetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
+const sent = (call: unknown[]) => systemRequest(call[0], call[1] as RequestInit | undefined);
+const status = (chat: Record<string, unknown>) => json({ chat, messages: [] });
+const isCommand = (type: string, url: unknown, init?: RequestInit) =>
+  systemRequest(url, init)?.type === type;
 
 test("shows a configured avatar in the bot list and conversation header", async () => {
   const container = await render({ open: true, bot: "Guesteau", avatar: "/chef.svg" });
@@ -62,7 +66,10 @@ test("shows a configured avatar in the bot list and conversation header", async 
 });
 
 test("opens the modal, remembers read replies, and opens a session terminal", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ waitingForMessage: false })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => status({ waitingForMessage: false })),
+  );
   const onWatch = vi.fn();
   const props = {
     chatId: "one",
@@ -95,7 +102,7 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      json({ waitingForMessage: false, running: "s1", activity: "Bash: npm test" }),
+      status({ waitingForMessage: false, running: "s1", activity: "Bash: npm test" }),
     ),
   );
   const container = await render({
@@ -117,7 +124,7 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
 test("tool calls stay in the conversation, show their details, and the running one is the status", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json({ waitingForMessage: false, running: "s1" })),
+    vi.fn(async () => status({ waitingForMessage: false, running: "s1" })),
   );
   const container = await render({
     chatId: "one",
@@ -169,10 +176,10 @@ test("tool calls stay in the conversation, show their details, and the running o
 });
 
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
-  const fetch = vi.fn(async (url: string) =>
-    url.endsWith("/stop")
-      ? json({ stopped: true })
-      : json({ waitingForMessage: false, running: "s1", queuedMessageIds: ["u2", "u3"] }),
+  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    isCommand("stelis.StopChat", url, init)
+      ? done({ stopped: true })
+      : status({ waitingForMessage: false, running: "s1", queuedMessageIds: ["u2", "u3"] }),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render({
@@ -193,15 +200,17 @@ test("marks queued messages while the bot works, and interrupt stops the running
   ).toEqual(["queued until the bot finishesinterrupt", "queued until the bot finishes"]);
   await click(container.querySelector(".stelis-chat-queued button"));
   await vi.waitFor(() =>
-    expect(fetch.mock.calls.some((call) => String(call[0]).endsWith("/api/chats/one/stop"))).toBe(
-      true,
-    ),
+    expect(chatCalls(fetch).map(sent)).toContainEqual({
+      kind: "command",
+      type: "stelis.StopChat",
+      payload: { chatId: "one" },
+    }),
   );
 });
 
 test("opens once and reuses the returned id before the event projection catches up", async () => {
-  const fetch = vi.fn(async (url: string) =>
-    url.endsWith("/chats") ? json({ chatId: "new/chat" }) : json({}),
+  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    isCommand("stelis.OpenChat", url, init) ? done({ chatId: "new/chat" }) : done(),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render();
@@ -210,25 +219,30 @@ test("opens once and reuses the returned id before the event projection catches 
   await typeMessage(container, "  Hello  ");
   await submit(container.querySelector("form"));
   const calls = () => chatCalls(fetch);
-  expect(calls()[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
-  expect(calls()[1][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
-  expect(JSON.parse(calls()[1][1].body)).toEqual({ content: "Hello" });
+  expect(sent(calls()[0])).toMatchObject({ type: "stelis.OpenChat", payload: { bot: "notes" } });
+  expect(sent(calls()[1])).toMatchObject({
+    type: "stelis.SendChatMessage",
+    payload: { bot: "notes", chatId: "new/chat", content: "Hello" },
+  });
   expect(container.querySelector("textarea")?.value).toBe("");
   await typeMessage(container, "Again");
   await submit(container.querySelector("form"));
   expect(calls()).toHaveLength(3);
-  expect(calls()[2][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
+  expect(sent(calls()[2])).toMatchObject({
+    type: "stelis.SendChatMessage",
+    payload: { chatId: "new/chat", content: "Again" },
+  });
 });
 
 test("preserves the draft on failure and retries against the app's shared conversation", async () => {
   const openChat = vi.fn().mockResolvedValue("shared");
-  let rejected = false;
-  const fetch = vi.fn(async (url: string) => {
-    if (!url.endsWith("/messages") || rejected) {
-      return json({});
+  let refused = false;
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (!isCommand("stelis.SendChatMessage", url, init) || refused) {
+      return done();
     }
-    rejected = true;
-    return json({ error: { message: "Rejected" } }, 500);
+    refused = true;
+    return rejected("Rejected");
   });
   vi.stubGlobal("fetch", fetch);
   const container = await render({ openChat, sendError: "Try again" });
@@ -240,9 +254,10 @@ test("preserves the draft on failure and retries against the app's shared conver
   expect(container.querySelector("textarea")?.value).toBe("Keep this");
   await submit(container.querySelector("form"));
   expect(openChat).toHaveBeenCalledOnce();
-  expect(
-    chatCalls(fetch).every((call) => call[0] === "http://stelis.test/api/chats/shared/messages"),
-  ).toBe(true);
+  expect(chatCalls(fetch).map((call) => sent(call)?.payload)).toEqual([
+    expect.objectContaining({ chatId: "shared", content: "Keep this" }),
+    expect.objectContaining({ chatId: "shared", content: "Keep this" }),
+  ]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -256,9 +271,9 @@ test("blocks sends during replay and while a request is pending", async () => {
   mounted = undefined;
   let finish!: (response: Response) => void;
   fetch.mockImplementation(
-    (url: string) =>
+    (url: string, init?: RequestInit) =>
       new Promise((resolve) => {
-        if (url.endsWith("/messages")) {
+        if (isCommand("stelis.SendChatMessage", url, init)) {
           finish = resolve;
         }
       }),
@@ -269,7 +284,7 @@ test("blocks sends during replay and while a request is pending", async () => {
   expect(chatCalls(fetch)).toHaveLength(1);
   expect(container.querySelector("textarea")?.disabled).toBe(true);
   await act(async () => {
-    finish(json({}));
+    finish(done());
   });
 });
 
@@ -313,7 +328,7 @@ test("app actions and recipe suggestions update the controlled composer", async 
 });
 
 test("Enter sends, while Shift+Enter and IME composition keep editing", async () => {
-  const fetch = vi.fn().mockResolvedValue(json({}));
+  const fetch = vi.fn(async () => done());
   vi.stubGlobal("fetch", fetch);
   const container = await render({ open: true, chatId: "one" });
   await click(container.querySelector(".stelis-chat-bot-row"));
@@ -410,8 +425,8 @@ test.each([false, true])(
 );
 
 test("keeps each bot's draft and newly opened chat through navigation and closing", async () => {
-  const fetch = vi.fn(async (url: string) =>
-    url.endsWith("/chats") ? json({ chatId: "notes-new" }) : json({}),
+  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    isCommand("stelis.OpenChat", url, init) ? done({ chatId: "notes-new" }) : done(),
   );
   vi.stubGlobal("fetch", fetch);
   const calls = () => chatCalls(fetch);
@@ -430,12 +445,12 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Notes draft");
   await submit(container.querySelector("form"));
-  expect(calls()[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
-  expect(calls()[1][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
+  expect(sent(calls()[0])).toMatchObject({ type: "stelis.OpenChat", payload: { bot: "notes" } });
+  expect(sent(calls()[1])?.payload).toMatchObject({ bot: "notes", chatId: "notes-new" });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("Cookbook draft");
   await submit(container.querySelector("form"));
-  expect(calls()[2][0]).toBe("http://stelis.test/api/chats/cookbook-shared/messages");
+  expect(sent(calls()[2])?.payload).toMatchObject({ bot: "cookbook", chatId: "cookbook-shared" });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Again");
   await click(container.querySelector('[title="close chat"]'));
@@ -443,15 +458,15 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   expect(container.querySelector("textarea")?.value).toBe("Again");
   await submit(container.querySelector("form"));
   expect(calls()).toHaveLength(4);
-  expect(calls()[3][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
+  expect(sent(calls()[3])?.payload).toMatchObject({ bot: "notes", chatId: "notes-new" });
 });
 
 test("finishing a send after switching bots leaves the other bot's draft untouched", async () => {
   let finish!: (response: Response) => void;
   const fetch = vi.fn(
-    (url: string) =>
+    (url: string, init?: RequestInit) =>
       new Promise<Response>((resolve) => {
-        if (url.endsWith("/messages")) {
+        if (isCommand("stelis.SendChatMessage", url, init)) {
           finish = resolve;
         }
       }),
@@ -470,7 +485,7 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   await typeMessage(container, "Keep cooking");
   await act(async () => {
-    finish(json({}));
+    finish(done());
   });
   expect(container.querySelector("textarea")?.value).toBe("Keep cooking");
   expect(container.querySelector("textarea")?.disabled).toBe(false);
@@ -630,10 +645,10 @@ test("attachment-only sends retain files after failure and clear them after succ
         ? json({ error: { message: "Upload failed" } }, 413)
         : json({ messageId: "sent" }, 202);
     }
-    if (url.endsWith("/chats")) {
-      return json({ chatId: "new" }, 201);
+    if (isCommand("stelis.OpenChat", url, init)) {
+      return done({ chatId: "new" });
     }
-    return json({ waitingForMessage: false });
+    return status({ waitingForMessage: false });
   });
   vi.stubGlobal("fetch", fetch);
   const container = await render({ open: true });
@@ -666,14 +681,14 @@ test("attachment-only sends retain files after failure and clear them after succ
   await submit(container.querySelector("form"));
   await settle();
   expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
-  expect(fetch.mock.calls.filter(([url]) => url.endsWith("/chats"))).toHaveLength(1);
+  expect(chatCalls(fetch).filter((call) => sent(call)?.type === "stelis.OpenChat")).toHaveLength(1);
 });
 
 test("dropped files can be removed and queued attachment cards link to downloads", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      json({ waitingForMessage: false, running: "s1", queuedMessageIds: ["queued"] }),
+      status({ waitingForMessage: false, running: "s1", queuedMessageIds: ["queued"] }),
     ),
   );
   const attachment = {
@@ -715,7 +730,7 @@ test.each(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"
   async (mediaType) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json({ waitingForMessage: false })),
+      vi.fn(async () => status({ waitingForMessage: false })),
     );
     const container = await render({
       open: true,
@@ -756,7 +771,7 @@ test.each(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"
 test("an image that cannot load falls back to a download", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json({ waitingForMessage: false })),
+    vi.fn(async () => status({ waitingForMessage: false })),
   );
   const container = await render({
     open: true,

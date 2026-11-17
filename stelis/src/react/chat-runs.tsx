@@ -1,6 +1,5 @@
 import { BracesIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { requestJson } from "../client/http.js";
 import type { Envelope } from "../core/events/event.js";
 import {
   foldRuns,
@@ -10,7 +9,7 @@ import {
   type RunListStatus,
   type RunSummary,
 } from "../core/runs/run-list.js";
-import { RunAgentSession } from "../core/system/stelis-events.js";
+import { ReopenRun, RunAgentSession } from "../core/system/stelis-events.js";
 import { ChatCloseButton } from "./chat-header-buttons.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { useRuns } from "./chat-session.js";
@@ -18,6 +17,7 @@ import { ClaudeAvatar } from "./chat-session-types.js";
 import type { ChatLabels } from "./chat.js";
 import type { TerminalRun } from "./client.js";
 import { useStelisClient } from "./provider.js";
+import { sendForResult } from "./system-requests.js";
 import { SessionTerminal } from "./terminal.js";
 import { Button } from "./ui/button.js";
 
@@ -247,10 +247,7 @@ function ChatRunTerminal({
   const [payloadShown, setPayloadShown] = useState(false);
   const reopen = async () => {
     try {
-      await requestJson(client.url, `/api/runs/${encodeURIComponent(run.runId)}/reopen`, {
-        method: "POST",
-        body: "{}",
-      });
+      await sendForResult(client, ReopenRun.create({ runId: run.runId }));
       setError(undefined);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));

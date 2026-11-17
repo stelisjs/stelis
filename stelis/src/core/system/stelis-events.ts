@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { attachmentSchema } from "../bots/attachment.js";
 import { systemEvent } from "../events/event.js";
-import { systemCommand } from "../events/command.js";
+import { systemCommand, systemQuery } from "../events/command.js";
 import { BOT_AVATAR_IDS } from "../bots/bot-avatars.js";
 import { SessionEnd, SessionOptions } from "../sessions/session-type.js";
 
@@ -184,11 +184,141 @@ export const RunAgentSession = systemCommand(
   { result: SessionEnd },
 );
 
+export const CreateDynamicBot = systemCommand(
+  "stelis.CreateDynamicBot",
+  z.strictObject({
+    name: z.string().trim().min(1),
+    template: z.string().min(1),
+    config: z.record(z.string(), z.json()).default({}),
+    newSessionPrompt: z.string().optional(),
+    avatar: z.enum(BOT_AVATAR_IDS).optional(),
+  }),
+);
+
+export const UpdateDynamicBot = systemCommand(
+  "stelis.UpdateDynamicBot",
+  z.strictObject({
+    id: z.string().min(1),
+    name: z.string().trim().min(1),
+    template: z.string().min(1),
+    config: z.record(z.string(), z.json()).default({}),
+    newSessionPrompt: z.string().optional(),
+    avatar: z.enum(BOT_AVATAR_IDS).optional(),
+    version: z.number().int().positive(),
+  }),
+);
+
+export const UpdateBotSettings = systemCommand(
+  "stelis.UpdateBotSettings",
+  z.strictObject({
+    bot: z.string().min(1),
+    config: z.record(z.string(), z.json()).default({}),
+    version: z.number().int().nonnegative(),
+  }),
+);
+
+export const OpenChat = systemCommand("stelis.OpenChat", z.object({ bot: z.string().min(1) }), {
+  result: z.object({ chatId: z.string() }),
+});
+
+export const StopChat = systemCommand("stelis.StopChat", z.object({ chatId: z.string().min(1) }), {
+  result: z.object({ stopped: z.boolean() }),
+});
+
+export const ReopenRun = systemCommand("stelis.ReopenRun", z.object({ runId: z.string().min(1) }));
+
 export const stelisCommands = {
   SendChatMessage,
   SendBotReply,
   ExecuteCliCommand,
   RunAgentSession,
+  CreateDynamicBot,
+  UpdateDynamicBot,
+  UpdateBotSettings,
+  OpenChat,
+  StopChat,
+  ReopenRun,
+} as const;
+
+export const ListBots = systemQuery("stelis.ListBots", z.object({}));
+
+export const ListDynamicBotTemplates = systemQuery("stelis.ListDynamicBotTemplates", z.object({}));
+
+/** The command a dynamic bot would start its sessions with; nothing is saved. */
+export const PreviewDynamicBot = systemQuery("stelis.PreviewDynamicBot", CreateDynamicBot.schema);
+
+export const ListChats = systemQuery(
+  "stelis.ListChats",
+  z.object({ bot: z.string().min(1).optional() }),
+);
+
+export const ReadChat = systemQuery(
+  "stelis.ReadChat",
+  z.object({
+    chatId: z.string().min(1),
+    after: z.string().min(1).optional().describe("Only messages after this message id."),
+    from: z.enum(["user", "bot"]).optional(),
+  }),
+);
+
+export const ListRuns = systemQuery(
+  "stelis.ListRuns",
+  z.object({ type: z.string().min(1).optional().describe("Only runs of this run type.") }),
+);
+
+export const ReadRun = systemQuery("stelis.ReadRun", z.object({ runId: z.string().min(1) }));
+
+export const ReadRunLogs = systemQuery(
+  "stelis.ReadRunLogs",
+  z.object({ runId: z.string().min(1) }),
+);
+
+const logCursor = z
+  .string()
+  .regex(/^[0-9]+$/, { abort: true })
+  .refine((value) => BigInt(value) <= 9223372036854775807n, "Log cursors are 64-bit.");
+
+export const ReadLogEntries = systemQuery(
+  "stelis.ReadLogEntries",
+  z
+    .object({
+      before: logCursor.optional(),
+      after: logCursor.optional(),
+      runIds: z.array(z.string().min(1)).optional(),
+    })
+    .refine((value) => value.before === undefined || value.after === undefined, {
+      message: "Use one cursor, before or after.",
+    }),
+);
+
+export const ListProcessManagers = systemQuery("stelis.ListProcessManagers", z.object({}));
+
+export const ListInFlightCommands = systemQuery("stelis.ListInFlightCommands", z.object({}));
+
+export const ListPlugins = systemQuery("stelis.ListPlugins", z.object({}));
+
+export const ReadPluginOptions = systemQuery(
+  "stelis.ReadPluginOptions",
+  z.object({ plugin: z.string().min(1), source: z.string().min(1) }),
+);
+
+export const ReadRegistry = systemQuery("stelis.ReadRegistry", z.object({}));
+
+export const stelisQueries = {
+  ListBots,
+  ListDynamicBotTemplates,
+  PreviewDynamicBot,
+  ListChats,
+  ReadChat,
+  ListRuns,
+  ReadRun,
+  ReadRunLogs,
+  ReadLogEntries,
+  ListProcessManagers,
+  ListInFlightCommands,
+  ListPlugins,
+  ReadPluginOptions,
+  ReadRegistry,
 } as const;
 
 export const DynamicBotCreated = systemEvent(

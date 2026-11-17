@@ -62,7 +62,6 @@ beforeEach(async () => {
   sessions = new StubSessions();
   server = createStelisServer({
     log,
-    events: registry,
     runService: new RunService({ log, runBoard }),
     sessions,
   });

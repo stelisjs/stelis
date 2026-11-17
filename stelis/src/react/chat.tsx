@@ -54,8 +54,10 @@ import {
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import { OpenChat, ReopenRun, SendChatMessage, StopChat } from "../core/system/stelis-events.js";
 import { reason } from "../shared/reason.js";
 import { servedUi } from "../shared/served-ui.js";
+import { sendForResult } from "./system-requests.js";
 
 export interface ChatToolCall {
   name: string;
@@ -989,18 +991,12 @@ function BotChat({
     }
   }, [visible, workspace, entries.length, thinking]);
 
-  const request = async <T,>(path: string, body?: unknown): Promise<T> => {
-    const form = body instanceof FormData;
-    const response = await fetch(`${client.url}${path}`, {
-      method: "POST",
-      headers: form ? undefined : { "content-type": "application/json" },
-      body: form ? body : JSON.stringify(body ?? {}),
-    });
-    const json = (await response.json()) as T & { error?: { message: string } };
+  const upload = async (path: string, form: FormData): Promise<void> => {
+    const response = await fetch(`${client.url}${path}`, { method: "POST", body: form });
     if (!response.ok) {
+      const json = (await response.json()) as { error?: { message: string } };
       throw new Error(json.error?.message ?? `${response.status}`);
     }
-    return json;
   };
 
   const failed = (err: unknown) => setError(reason(err));
@@ -1008,7 +1004,7 @@ function BotChat({
   const openChat = async () => {
     const id = createChat
       ? await createChat()
-      : (await request<{ chatId: string }>(`/api/bots/${encodeURIComponent(bot)}/chats`)).chatId;
+      : (await sendForResult(client, OpenChat.create({ bot }))).chatId;
     setOpened(id);
     return id;
   };
@@ -1022,8 +1018,11 @@ function BotChat({
     setSending(true);
     try {
       const id = chatId ?? (await openChat());
-      const body = files.length > 0 ? messageForm(content, files) : { content };
-      await request(`/api/chats/${encodeURIComponent(id)}/messages`, body);
+      if (files.length > 0) {
+        await upload(`/api/chats/${encodeURIComponent(id)}/messages`, messageForm(content, files));
+      } else {
+        await sendForResult(client, SendChatMessage.create({ bot, chatId: id, content }));
+      }
       setDraft("");
       setFiles([]);
       setError(undefined);
@@ -1040,7 +1039,7 @@ function BotChat({
       return;
     }
     try {
-      await request(`/api/chats/${encodeURIComponent(chatId)}/stop`);
+      await sendForResult(client, StopChat.create({ chatId }));
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -1049,7 +1048,7 @@ function BotChat({
 
   const reopen = async (runId: string, trigger: HTMLElement) => {
     try {
-      await request(`/api/runs/${encodeURIComponent(runId)}/reopen`);
+      await sendForResult(client, ReopenRun.create({ runId }));
       setError(undefined);
       watch(runId, trigger);
     } catch (err) {

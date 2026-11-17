@@ -45,7 +45,6 @@ test("a query tool is read-only and answers with its result, appending nothing",
   });
   const server = serveMcp({
     log,
-    events,
     queries,
     mcp: { tools: [Count] },
     runService: {} as RunService,
@@ -116,8 +115,6 @@ test("discovers and invokes project commands without a bot or routing arguments"
   await router.start();
   const server = serveMcp({
     log,
-    events,
-    commands,
     reactions: router,
     mcp: { tools: [Save] },
     runService: {} as RunService,

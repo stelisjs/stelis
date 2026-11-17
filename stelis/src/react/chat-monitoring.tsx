@@ -5,7 +5,7 @@ import {
   SquareChevronRightIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { requestJson } from "../client/http.js";
+import { ReopenRun } from "../core/system/stelis-events.js";
 import { reason } from "../shared/reason.js";
 import { StelisClient } from "./client.js";
 import type { ChatLabels } from "./chat.js";
@@ -30,6 +30,7 @@ import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { TerminalIcon, useRuns } from "./chat-session.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useStelisClient } from "./provider.js";
+import { sendForResult } from "./system-requests.js";
 import { Button } from "./ui/button.js";
 import { Checkbox } from "./ui/checkbox.js";
 import { Label } from "./ui/label.js";
@@ -504,9 +505,7 @@ function ActivityDetails({
     (item.session?.reopenable === true || runs.get(runId ?? "")?.reopenable === true);
   const reopen = async () => {
     try {
-      await requestJson(client.url, `/api/runs/${encodeURIComponent(runId!)}/reopen`, {
-        method: "POST",
-      });
+      await sendForResult(client, ReopenRun.create({ runId: runId! }));
       setError(undefined);
       setWatching(true);
     } catch (failure) {
