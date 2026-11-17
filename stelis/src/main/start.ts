@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Pool } from "pg";
 import type { z } from "zod";
 import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
@@ -15,6 +16,7 @@ import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import { StepHost } from "../core/runs/step-host.js";
 import { ReactionRouter } from "../core/runs/reaction-router.js";
+import { provideAsyncContext } from "../core/events/send-scope.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
 import {
   createStelisMcpEndpoint,
@@ -49,6 +51,8 @@ import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 export { ConfigError } from "../core/config/config.js";
 export { loadConfig } from "../adapters/fs/load-config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
+
+provideAsyncContext(new AsyncLocalStorage());
 
 export interface RunningStelis {
   port: number;

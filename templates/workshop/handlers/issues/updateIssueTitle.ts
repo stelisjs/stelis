@@ -7,14 +7,12 @@ export default defineHandler({
   trigger: UpdateIssueTitle,
   concurrency: { limit: 1, key: ({ payload }) => payload.issueNum },
   handler: async ({ payload: { issueNum } }, ctx) => {
-    const ran = await ctx.sendCommand(
-      stelisCommands.RunAgentSession.create({
-        sessionType: titleSession.id,
-        cwd: workshop.root,
-        values: { issueNum: String(issueNum) },
-        tags: { issueNum },
-      }),
-    );
+    const ran = await stelisCommands.RunAgentSession.send({
+      sessionType: titleSession.id,
+      cwd: workshop.root,
+      values: { issueNum: String(issueNum) },
+      tags: { issueNum },
+    });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

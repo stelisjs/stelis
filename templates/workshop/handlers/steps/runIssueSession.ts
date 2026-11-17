@@ -50,7 +50,7 @@ export default defineHandler({
     const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");
     const cwd = worktreeOf(issue);
     const start = await snapshot(cwd).catch(() => undefined);
-    const session = stelisCommands.RunAgentSession.create({
+    const ran = await stelisCommands.RunAgentSession.send({
       ...(resumed ? resumed.claude : issue.claude),
       ...payload.claude,
       values: { issueNum: String(issueNum), ...payload.values },
@@ -68,7 +68,6 @@ export default defineHandler({
       },
       endOn: feedsPlanApproval(issue, stage) ? UpsertPlan.name : undefined,
     });
-    const ran = await ctx.sendCommand(session);
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

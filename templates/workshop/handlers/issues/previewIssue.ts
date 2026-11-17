@@ -19,9 +19,11 @@ export default defineHandler({
     }
     const { issueNum } = issue;
     await emit(PreviewStarted.create({ issueNum }));
-    const ran = await ctx.sendCommand(
-      ExecuteCliCommand.create({ cwd: worktree, tags: { issueNum, purpose: "preview" }, command }),
-    );
+    const ran = await ExecuteCliCommand.send({
+      cwd: worktree,
+      tags: { issueNum, purpose: "preview" },
+      command,
+    });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

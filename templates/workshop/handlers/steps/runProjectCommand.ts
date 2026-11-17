@@ -16,9 +16,11 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
 
-    const ran = await ctx.sendCommand(
-      ExecuteCliCommand.create({ cwd: worktreeOf(issue), tags: { issueNum, stepId }, command }),
-    );
+    const ran = await ExecuteCliCommand.send({
+      cwd: worktreeOf(issue),
+      tags: { issueNum, stepId },
+      command,
+    });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }

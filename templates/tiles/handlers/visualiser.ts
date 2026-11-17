@@ -98,7 +98,7 @@ const failed = ({ visualisationId, enquiryId, clientId }: Asked, reason: string)
 
 export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
-  handler: async ({ payload }, { getState, emit, sendCommand }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     const { message, photo, ...asked } = payload;
     if (!(await getState(visualiserChats)).has(asked.chatId)) {
       throw new Error("This chat is not with the visualiser.");
@@ -115,14 +115,12 @@ export const requestVisualisation = defineHandler({
     }
     const visualisation = { visualisationId: randomUUID(), ...asked };
     await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
-    const delivered = await sendCommand(
-      SendChatMessage.create({
-        bot: VISUALISER,
-        chatId: asked.chatId,
-        content: message,
-        attachments: photo && [photo],
-      }),
-    );
+    const delivered = await SendChatMessage.send({
+      bot: VISUALISER,
+      chatId: asked.chatId,
+      content: message,
+      attachments: photo && [photo],
+    });
     if (delivered.status !== "done") {
       await emit(failed(visualisation, VISUALISATION_FAILED));
       throw new Error(delivered.reason ?? VISUALISATION_FAILED);
@@ -203,7 +201,7 @@ const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${gla
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
-  { getState, attachments, log, sendCommand, emit, signal },
+  { getState, attachments, log, emit, signal },
 ) => {
   const upload = (await getState(uploads)).get(`${chatId}/${payload.photoId}`);
   if (runId === undefined || !upload) {
@@ -276,13 +274,13 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     signal,
   );
   try {
-    await sendCommand(
-      SendBotReply.create({
+    await SendBotReply.send(
+      {
         chatId,
         runId,
         content: `${tile.naziv}, boje ${payload.colours.join(", ")}`,
         attachments: [file!],
-      }),
+      },
       { await: false },
     );
   } catch (error) {
@@ -319,14 +317,7 @@ export const generateImage = defineHandler({
         await context.emit(failed(visualisation, reason));
       }
       if (runId !== undefined && !context.signal.aborted) {
-        await context.sendCommand(
-          SendBotReply.create({
-            chatId,
-            runId,
-            content: reason,
-          }),
-          { await: false },
-        );
+        await SendBotReply.send({ chatId, runId, content: reason }, { await: false });
       }
       throw error;
     }

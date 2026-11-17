@@ -147,25 +147,26 @@ export interface Turn {
   values: Record<string, string>;
 }
 
-export async function takeTurn(
-  ctx: HandlerContext,
-  { issue, session, forStep, sessionType, values }: Turn,
-): Promise<StepResult | undefined> {
+export async function takeTurn({
+  issue,
+  session,
+  forStep,
+  sessionType,
+  values,
+}: Turn): Promise<StepResult | undefined> {
   const { issueNum } = issue;
-  const outcome = await ctx.sendCommand(
-    RunIssueSession.create({
-      issueNum,
-      ...(session?.sessionId
-        ? {
-            session: { stepId: session.stepId, sessionId: session.sessionId },
-            claude: session.claude,
-          }
-        : {}),
-      sessionType,
-      values,
-      forStep,
-    }),
-  );
+  const outcome = await RunIssueSession.send({
+    issueNum,
+    ...(session?.sessionId
+      ? {
+          session: { stepId: session.stepId, sessionId: session.sessionId },
+          claude: session.claude,
+        }
+      : {}),
+    sessionType,
+    values,
+    forStep,
+  });
   if (outcome.status !== "done") {
     throw new Error(outcome.reason ?? "The session did not start.");
   }

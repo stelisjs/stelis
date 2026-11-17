@@ -1,4 +1,4 @@
-import { defineHandler, type HandlerContext } from "stelisjs";
+import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
 import { issues, type Issue, type IssueStep } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
@@ -14,7 +14,6 @@ function committer(issue: Issue, session: string | undefined): IssueStep | undef
 }
 
 async function commit(
-  ctx: HandlerContext,
   issue: Issue,
   stepId: string,
   { session: chosen, sessionType }: { session?: string; sessionType: string },
@@ -32,7 +31,7 @@ async function commit(
     await git(worktree, ["add", "-A"]);
   }
 
-  const turn = await takeTurn(ctx, {
+  const turn = await takeTurn({
     issue,
     session,
     forStep: stepId,
@@ -72,7 +71,7 @@ export default defineHandler({
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
-    const result = await commit(ctx, issue, stepId, payload);
+    const result = await commit(issue, stepId, payload);
     return endStage(ctx, { issueNum, stage: payload.stage }, result);
   },
 });

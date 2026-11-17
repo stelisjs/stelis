@@ -3,7 +3,7 @@ import { RecordTurnChanges } from "../commands/commands.ts";
 
 export const recordChangesAtTurnEnd = defineProcessManager({
   trigger: [SessionTurnEnded],
-  handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(RecordTurnChanges.create({ runId: payload.runId }), { await: false });
+  handler: async ({ payload }) => {
+    await RecordTurnChanges.send({ runId: payload.runId }, { await: false });
   },
 });

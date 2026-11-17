@@ -5,8 +5,8 @@ import { IssueWritten, WorktreeCreated } from "../events/events.ts";
 export const titleStartedIssue = defineProcessManager({
   trigger: [WorktreeCreated],
   where: ({ payload }) => Boolean(payload.prompt.trim()),
-  handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(UpdateIssueTitle.create({ issueNum: payload.issueNum }), { await: false });
+  handler: async ({ payload }) => {
+    await UpdateIssueTitle.send({ issueNum: payload.issueNum }, { await: false });
   },
 });
 
@@ -15,7 +15,7 @@ export const titleEditedIssue = defineProcessManager({
   where: ({ payload }) => Boolean(payload.prompt?.trim()),
   debounce: 10_000,
   concurrency: { key: ({ payload }) => payload.issueNum },
-  handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(UpdateIssueTitle.create({ issueNum: payload.issueNum }), { await: false });
+  handler: async ({ payload }) => {
+    await UpdateIssueTitle.send({ issueNum: payload.issueNum }, { await: false });
   },
 });

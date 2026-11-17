@@ -49,8 +49,8 @@ whether anything happened:
 export const watchTrunk = defineProcessManager({
   trigger: cron("* * * * *"),
   concurrency: { onOverlap: "ignore" },
-  handler: async (_, { sendCommand }) => {
-    await sendCommand(CheckTrunk.create({}));
+  handler: async () => {
+    await CheckTrunk.send({});
   },
 });
 

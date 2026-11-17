@@ -61,8 +61,8 @@ Every event a project defines is appended by a command handler, and every reacti
 export const watchTrunk = defineProcessManager({
   trigger: cron("* * * * *"),
   concurrency: { onOverlap: "ignore" },
-  handler: async (_, { sendCommand }) => {
-    await sendCommand(CheckTrunk.create({}));
+  handler: async () => {
+    await CheckTrunk.send({});
   },
 });
 

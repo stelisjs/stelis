@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/app.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
@@ -42,6 +43,7 @@ import {
   type StepRunOptions,
 } from "../core/runs/reaction.js";
 import { ReactionRouter } from "../core/runs/reaction-router.js";
+import { provideAsyncContext } from "../core/events/send-scope.js";
 import {
   RunStarted,
   StepExited,
@@ -157,6 +159,8 @@ export interface ServedApp {
 const ORIGIN = "test";
 const QUIET_TICKS = 5;
 const IDLE_MS = 10_000;
+provideAsyncContext(new AsyncLocalStorage());
+
 const MAX_TICKS = 1_000;
 
 /**

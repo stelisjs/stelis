@@ -5,9 +5,9 @@ import { abandonedBy } from "../handlers/visualiser.ts";
 
 export const visualiserSessionEnded = defineProcessManager({
   trigger: [RunSucceeded, RunFailed],
-  handler: async ({ payload }, { getState, sendCommand }) => {
+  handler: async ({ payload }, { getState }) => {
     if (await abandonedBy(getState, payload.runId)) {
-      await sendCommand(EndVisualiserSession.create({ runId: payload.runId }), { await: false });
+      await EndVisualiserSession.send({ runId: payload.runId }, { await: false });
     }
   },
 });
