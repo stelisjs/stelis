@@ -53,6 +53,7 @@ const SAMPLE: Issue = {
   title: "",
   prompt: "",
   plans: [],
+  slides: [],
   updates: [],
   steps: [],
   turns: [],

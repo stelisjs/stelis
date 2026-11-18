@@ -279,5 +279,99 @@ export const workshop: Workshop = {
         },
       },
     },
+    {
+      id: "plan-sketch-implement",
+      name: "Plan, sketch, approve, implement",
+      stages: {
+        setup: {
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
+        },
+        plan: {
+          command: ({ issueNum }) =>
+            RunIssueSession.create({
+              issueNum,
+              sessionType: "plan",
+              claude: { model: "fable" },
+            }),
+        },
+        sketch: {
+          command: ({ issueNum }) =>
+            RunIssueSession.create({
+              issueNum,
+              sessionType: "sketch",
+              claude: { model: "fable" },
+            }),
+        },
+        approveSketch: {
+          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "sketch" }),
+        },
+        implement: {
+          command: ({ issueNum }) =>
+            RunIssueSession.create({
+              issueNum,
+              sessionType: "implementPlan",
+              claude: { model: "opus" },
+            }),
+          retryable: false,
+        },
+        format: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+        },
+        lint: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunIssueSession.create({
+                issueNum,
+                session: "last",
+                sessionType: "implement",
+                failure,
+              }),
+          },
+        },
+        test: {
+          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          onFail: {
+            stage: "implement",
+            command: ({ issueNum }, failure) =>
+              RunIssueSession.create({
+                issueNum,
+                session: "last",
+                sessionType: "implement",
+                failure,
+              }),
+          },
+        },
+        screenshots: {
+          command: ({ issueNum }) =>
+            RecordScreenshots.create({
+              issueNum,
+              sessionType: "screenshots",
+              claude: { model: "sonnet" },
+            }),
+        },
+        approveChanges: {
+          command: ({ issueNum }) =>
+            RequestApproval.create({
+              issueNum,
+              type: "review",
+              preview: sh`node ${join(root, "scripts/preview.ts")}`,
+            }),
+        },
+        commit: {
+          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+        },
+        merge: {
+          command: ({ issueNum, branch = "", worktree = "" }) =>
+            MergeIssue.create({
+              issueNum,
+              command: sh`node ${join(root, "scripts/merge.ts")} ${branch} ${worktree}`,
+            }),
+          onFail: "commit",
+        },
+      },
+    },
   ],
 };

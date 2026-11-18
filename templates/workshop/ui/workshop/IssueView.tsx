@@ -12,6 +12,8 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -85,6 +87,8 @@ import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, statusLabel, vscodeUrl, type Shade } from "./view.ts";
+
+const Sketch = lazy(() => import("./Sketch.tsx"));
 
 const LABELS: Record<Page, string> = { issue: "Issue", stage: "Stage" };
 
@@ -1161,6 +1165,52 @@ function Review({ issue, preview }: { issue: Issue; preview: boolean }) {
   );
 }
 
+function SketchReview({
+  issue,
+  reviewed,
+  label,
+  working,
+}: {
+  issue: Issue;
+  reviewed: IssueStep | undefined;
+  label: string;
+  working: boolean;
+}) {
+  const [tab, setTab] = useState<"sketch" | "plan">("sketch");
+  return (
+    <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+      <TabsList>
+        <TabsTrigger value="sketch">Sketch</TabsTrigger>
+        <TabsTrigger value="plan">Plan</TabsTrigger>
+      </TabsList>
+      <TabsContent value="sketch" className={REVIEW_PANEL}>
+        {issue.slides.length > 0 ? (
+          <Suspense>
+            <Sketch slides={issue.slides} />
+          </Suspense>
+        ) : (
+          <LastMessage
+            markdown={undefined}
+            reviewed={reviewed}
+            label={label}
+            working={working}
+            missing="Claude has not drawn a sketch. Ask for one below."
+          />
+        )}
+      </TabsContent>
+      <TabsContent value="plan" className={REVIEW_PANEL}>
+        <LastMessage
+          markdown={planOf(issue)}
+          reviewed={reviewed}
+          label="Plan"
+          working={working}
+          missing="There is no plan."
+        />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
 function ApprovalPage({
   issue,
   stage,
@@ -1180,10 +1230,14 @@ function ApprovalPage({
   const pending = awaitedApproval(issue) === stage;
   const approved = !pending && stepOf(issue, stage)?.status === "done";
   const plan = type === "plan";
+  const sketch = type === "sketch";
   const disabledReason =
     disabledReasonOf(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
-    (plan && planOf(issue) === undefined ? "There is no plan to approve." : undefined);
+    ((plan || sketch) && planOf(issue) === undefined
+      ? "There is no plan to approve."
+      : undefined) ??
+    (sketch && issue.slides.length === 0 ? "There is no sketch to approve." : undefined);
   const { issueNum } = issue;
   const approve = approved ? (
     <p className="m-0 text-muted-foreground">Approved</p>
@@ -1203,7 +1257,7 @@ function ApprovalPage({
     <Shell
       label={labelOf(stage)}
       actions={
-        plan && !approved && reviewed?.sessionId ? (
+        (plan || sketch) && !approved && reviewed?.sessionId ? (
           <Feedback issue={issue} reviewed={reviewed} label={label} working={working}>
             {approve}
           </Feedback>
@@ -1214,6 +1268,8 @@ function ApprovalPage({
     >
       {type === "review" ? (
         <Review issue={issue} preview={Boolean(preview)} />
+      ) : sketch ? (
+        <SketchReview issue={issue} reviewed={reviewed} label={label} working={working} />
       ) : (
         <LastMessage
           markdown={plan ? planOf(issue) : reviewed?.message}

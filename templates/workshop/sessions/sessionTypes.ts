@@ -1,9 +1,19 @@
 import { readFileSync } from "node:fs";
 import { defineSessionType } from "stelisjs";
-import { GetIssue, UpsertPlan, WriteIssueTitle } from "../commands/commands.ts";
+import {
+  AddSlide,
+  DeleteSlide,
+  GetIssue,
+  GetSlides,
+  UpdateSlide,
+  UpsertPlan,
+  WriteIssueTitle,
+} from "../commands/commands.ts";
 import { promptFile } from "../prompts.ts";
 
 export const SESSION_TOOLS = [GetIssue, UpsertPlan];
+
+export const SKETCH_TOOLS = [GetSlides, AddSlide, UpdateSlide, DeleteSlide];
 
 const sessionType = (id: string, prompt?: string) =>
   defineSessionType({
@@ -14,6 +24,12 @@ const sessionType = (id: string, prompt?: string) =>
 
 export const sessionTypes = {
   plan: sessionType("plan", "planPrompt"),
+  sketch: defineSessionType({
+    id: "sketch",
+    prompt: readFileSync(promptFile("sketchPrompt"), "utf8"),
+    model: "opus",
+    tools: [...SESSION_TOOLS, ...SKETCH_TOOLS],
+  }),
   implement: sessionType("implement", "implementPrompt"),
   implementPlan: sessionType("implementPlan", "implementPlanPrompt"),
   review: sessionType("review", "reviewPrompt"),

@@ -1,4 +1,4 @@
-import { isApproval, isMergeStage, type WorkflowStage } from "../events/schema.ts";
+import { isAgentStage, isApproval, isMergeStage, type WorkflowStage } from "../events/schema.ts";
 import type { Issue, Issues, IssueStep, Run, Turn } from "./issuesProjection.ts";
 
 export const UNSTAGED_SESSION = "empty";
@@ -115,9 +115,18 @@ export function awaitedApproval(issue: Issue): string | undefined {
   return next && isApproval(next) && settled ? next.name : undefined;
 }
 
+const approvalAfter = (issue: Issue, stage: WorkflowStage | undefined) => {
+  const next = stageNamed(issue, stage?.onSuccess);
+  return next && isApproval(next) ? next.approval : undefined;
+};
+
 export function feedsPlanApproval(issue: Issue, stage: string | undefined): boolean {
-  const next = stageNamed(issue, stageNamed(issue, stage)?.onSuccess);
-  return next !== undefined && isApproval(next) && next.approval === "plan";
+  const current = stageNamed(issue, stage);
+  const next = stageNamed(issue, current?.onSuccess);
+  return (
+    approvalAfter(issue, current) === "plan" ||
+    (next !== undefined && isAgentStage(next) && approvalAfter(issue, next) === "sketch")
+  );
 }
 
 export function runsOf(issue: Issue): string[] {

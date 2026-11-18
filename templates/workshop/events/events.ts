@@ -7,6 +7,10 @@ import {
   Repository,
   ScenarioScreenshots,
   SidebarOptions,
+  SlideElements,
+  SlideNum,
+  SlidePlan,
+  SlideTitle,
   StageName,
   StepId,
   StepResult,
@@ -56,6 +60,33 @@ export const StageEnded = event(
 export const PlanUpserted = event(
   "PlanUpserted",
   z.object({ issueNum: IssueNum, plan: z.string() }),
+);
+
+export const SlideAdded = event(
+  "SlideAdded",
+  z.object({
+    issueNum: IssueNum,
+    slide: SlideNum,
+    title: SlideTitle,
+    plan: SlidePlan,
+    elements: SlideElements,
+  }),
+);
+
+export const SlideUpdated = event(
+  "SlideUpdated",
+  z.object({
+    issueNum: IssueNum,
+    slide: SlideNum,
+    title: SlideTitle.optional(),
+    plan: SlidePlan.optional(),
+    elements: SlideElements.optional(),
+  }),
+);
+
+export const SlideDeleted = event(
+  "SlideDeleted",
+  z.object({ issueNum: IssueNum, slide: SlideNum }),
 );
 
 export const IssueRebased = event(

@@ -11,6 +11,7 @@ import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
 import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
+import getSlides from "./handlers/queries/getSlides.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
 import readScreenshot from "./handlers/queries/readScreenshot.ts";
@@ -27,12 +28,20 @@ import requestApproval from "./handlers/steps/requestApproval.ts";
 import runStage from "./handlers/steps/runStage.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
+import addSlide from "./handlers/sketch/addSlide.ts";
+import deleteSlide from "./handlers/sketch/deleteSlide.ts";
+import updateSlide from "./handlers/sketch/updateSlide.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { issues } from "./projections/issuesProjection.ts";
 import { workshop } from "./project.config.ts";
-import { SESSION_TOOLS, sessionTypes, titleSession } from "./sessions/sessionTypes.ts";
+import {
+  SESSION_TOOLS,
+  SKETCH_TOOLS,
+  sessionTypes,
+  titleSession,
+} from "./sessions/sessionTypes.ts";
 
 export default {
   port: workshop.port,
@@ -52,6 +61,7 @@ export default {
     readScreenshots,
     readScreenshot,
     getIssue,
+    getSlides,
     recordTurnChanges,
     stopRuns,
     setSidebarOptions,
@@ -64,6 +74,9 @@ export default {
     recordScreenshots,
     approveStage,
     upsertPlan,
+    addSlide,
+    updateSlide,
+    deleteSlide,
   ],
   processManagers: {
     startFirstStage,
@@ -76,7 +89,15 @@ export default {
   bots: [stelisBot],
   dynamicBotTemplates: [claudeTemplate],
   sessionTypes: [...Object.values(sessionTypes), titleSession],
-  mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.WriteIssueTitle, commands.DeleteIssue] },
+  mcp: {
+    tools: [
+      ...TOOLS,
+      ...SESSION_TOOLS,
+      ...SKETCH_TOOLS,
+      commands.WriteIssueTitle,
+      commands.DeleteIssue,
+    ],
+  },
   ui: [
     {
       port: workshop.uiPort,

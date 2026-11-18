@@ -26,6 +26,7 @@ import {
 import {
   isAgentStage,
   type IssueUpdate,
+  type Slide,
   StepResult,
   type ClaudeOptions,
   type StepKind,
@@ -42,6 +43,9 @@ import {
   MergeStarted,
   PlanUpserted,
   PreviewStarted,
+  SlideAdded,
+  SlideDeleted,
+  SlideUpdated,
   TurnChangesRecorded,
   WorktreeSnapshotTaken,
 } from "../events/events.ts";
@@ -66,6 +70,9 @@ export const IssueEvent = eventUnion(
   CommitIssue,
   RecordScreenshots,
   PlanUpserted,
+  SlideAdded,
+  SlideUpdated,
+  SlideDeleted,
   CommandHandled,
   CommandFailed,
   CommandRejected,
@@ -165,6 +172,7 @@ export interface Issue {
   workflow?: Workflow;
   interacted?: boolean;
   plans: PlanVersion[];
+  slides: Slide[];
   updates: IssueUpdate[];
   steps: IssueStep[];
   turns: Turn[];
@@ -477,6 +485,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         title: "",
         prompt: "",
         plans: [],
+        slides: [],
         updates: [{ time: createdAt, status: "issue created" }],
         steps: [],
         turns: [],
@@ -581,6 +590,35 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
           envelope,
         ),
       );
+    }
+    case "SlideAdded": {
+      const { issueNum, slide, title, plan, elements } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        slides: issue.slides.toSpliced(slide - 1, 0, { title, plan, elements }),
+      }));
+    }
+    case "SlideUpdated": {
+      const { issueNum, slide, title, plan, elements } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        slides: issue.slides.map((shown, at) =>
+          at === slide - 1
+            ? {
+                title: title ?? shown.title,
+                plan: plan ?? shown.plan,
+                elements: elements ?? shown.elements,
+              }
+            : shown,
+        ),
+      }));
+    }
+    case "SlideDeleted": {
+      const { issueNum, slide } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        slides: issue.slides.toSpliced(slide - 1, 1),
+      }));
     }
     case "IssueRebased": {
       const { issueNum, base } = event.payload;

@@ -27,8 +27,11 @@ export default defineHandler({
           : "The stage to approve has not finished.",
       );
     }
-    if (found.approval === "plan" && planOf(issue) === undefined) {
+    if ((found.approval === "plan" || found.approval === "sketch") && !planOf(issue)) {
       throw new Error("There is no plan to approve.");
+    }
+    if (found.approval === "sketch" && issue.slides.length === 0) {
+      throw new Error("There is no sketch to approve.");
     }
 
     return endStage(ctx, { issueNum, stage }, { outcome: "done" });

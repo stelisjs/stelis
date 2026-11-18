@@ -86,6 +86,12 @@ export function checkIfIssueIsReady(issue: Issue): void {
   }
 }
 
+export function checkIfSlideExists(issue: Issue, slide: number): void {
+  if (slide > issue.slides.length) {
+    throw new Error(`There is no slide ${slide}; the sketch has ${issue.slides.length}.`);
+  }
+}
+
 export function checkIfWorktreeIsReady(issue: Issue): void {
   worktreeOf(issue);
 }

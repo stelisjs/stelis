@@ -13,6 +13,11 @@ import {
   Screenshots,
   SessionTypeName,
   SidebarOptions,
+  Slide,
+  SlideElements,
+  SlideNum,
+  SlidePlan,
+  SlideTitle,
   StageFailure,
   StageName,
   StepId,
@@ -126,6 +131,40 @@ export const UpsertPlan = command(
     ),
 );
 
+export const AddSlide = command(
+  "AddSlide",
+  z
+    .object({
+      issueNum: IssueNum,
+      slide: SlideNum.optional().describe("Where to put it; after the last slide when left out."),
+      title: SlideTitle,
+      plan: SlidePlan,
+      elements: SlideElements,
+    })
+    .describe("Add a slide to the sketch of the issue this session works on."),
+  { result: z.object({ slide: SlideNum }) },
+);
+
+export const UpdateSlide = command(
+  "UpdateSlide",
+  z
+    .object({
+      issueNum: IssueNum,
+      slide: SlideNum,
+      title: SlideTitle.optional(),
+      plan: SlidePlan.optional(),
+      elements: SlideElements.optional(),
+    })
+    .describe("Replace any of a slide's title, explanation and elements."),
+);
+
+export const DeleteSlide = command(
+  "DeleteSlide",
+  z
+    .object({ issueNum: IssueNum, slide: SlideNum })
+    .describe("Delete a slide from the sketch; the slides after it move up one place."),
+);
+
 export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string()) }));
 
 export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));
@@ -161,6 +200,16 @@ export const GetIssue = query(
       "Read an issue: its title, its text, the plan saved for it when there is one, and what has happened to it so far, oldest first.",
     ),
   { result: IssueBrief },
+);
+
+export const GetSlides = query(
+  "GetSlides",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Read the slides of the issue's sketch, in order, each with its title, explanation and elements.",
+    ),
+  { result: z.object({ slides: z.array(Slide) }) },
 );
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));

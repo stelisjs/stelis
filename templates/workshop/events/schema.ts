@@ -28,7 +28,7 @@ export const SessionTypeName = z.string().regex(/^\w+$/);
 export const StageFailure = z.object({ stage: StageName, output: z.string() });
 export type StageFailure = z.infer<typeof StageFailure>;
 
-export const ApprovalType = z.enum(["default", "plan", "review"]);
+export const ApprovalType = z.enum(["default", "plan", "sketch", "review"]);
 export type ApprovalType = z.infer<typeof ApprovalType>;
 
 export const StageRuns = z.enum([
@@ -139,6 +139,126 @@ export const IssueUpdate = z.object({
   ]),
 });
 export type IssueUpdate = z.infer<typeof IssueUpdate>;
+
+const Coordinate = z.number().describe("Pixels on the slide's canvas; y grows downwards.");
+
+const Label = z
+  .object({ text: z.string().min(1), fontSize: z.number().positive().optional() })
+  .describe("Text centred inside the shape or along the arrow.");
+
+const Style = {
+  id: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Names the element so an arrow's start or end can bind to it."),
+  strokeColor: z.string().optional().describe('A CSS colour, such as "#1e1e1e".'),
+  backgroundColor: z.string().optional().describe('A CSS colour, or "transparent".'),
+  fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  strokeWidth: z.number().positive().optional(),
+  roughness: z.number().min(0).max(2).optional().describe("0 is crisp, 2 is sketchy."),
+  opacity: z.number().min(0).max(100).optional(),
+};
+
+const ShapeType = z.enum(["rectangle", "ellipse", "diamond"]);
+
+const Shape = z.object({
+  type: ShapeType,
+  x: Coordinate,
+  y: Coordinate,
+  width: z.number().positive(),
+  height: z.number().positive(),
+  label: Label.optional(),
+  ...Style,
+});
+
+const Text = z.object({
+  type: z.literal("text"),
+  x: Coordinate,
+  y: Coordinate,
+  text: z.string().min(1).describe("Free text; new lines break it."),
+  fontSize: z.number().positive().optional().describe("20 when left out."),
+  textAlign: z.enum(["left", "center", "right"]).optional(),
+  ...Style,
+});
+
+const Binding = z.object({
+  id: z.string().min(1).describe("The id of a shape on the same slide."),
+});
+
+const Linear = z.object({
+  type: z.enum(["arrow", "line"]),
+  x: Coordinate.describe("Where it starts."),
+  y: Coordinate.describe("Where it starts."),
+  points: z
+    .array(z.tuple([z.number(), z.number()]))
+    .min(2)
+    .optional()
+    .describe(
+      "Points relative to x and y, the first one [0, 0]. Defaults to a straight 100px line.",
+    ),
+  start: Binding.optional().describe("The shape the arrow leaves from."),
+  end: Binding.optional().describe("The shape the arrow points to."),
+  startArrowhead: z.enum(["arrow", "triangle", "dot", "bar"]).nullable().optional(),
+  endArrowhead: z
+    .enum(["arrow", "triangle", "dot", "bar"])
+    .nullable()
+    .optional()
+    .describe("An arrow ends in an arrowhead unless this is null."),
+  label: Label.optional(),
+  ...Style,
+});
+
+export const SlideElement = z.union([Shape, Text, Linear]);
+export type SlideElement = z.infer<typeof SlideElement>;
+
+export const SlideElements = z
+  .array(SlideElement)
+  .min(1)
+  .superRefine((elements, ctx) => {
+    const ids = elements.flatMap(({ id }) => (id === undefined ? [] : [id]));
+    const duplicate = ids.find((id, at) => ids.indexOf(id) !== at);
+    if (duplicate !== undefined) {
+      ctx.addIssue({ code: "custom", message: `Two elements have the id "${duplicate}".` });
+    }
+    const shapes = new Set(
+      elements.flatMap(({ type, id }) =>
+        ShapeType.safeParse(type).success && id !== undefined ? [id] : [],
+      ),
+    );
+    for (const element of elements) {
+      if (element.type !== "arrow" && element.type !== "line") {
+        continue;
+      }
+      for (const bound of [element.start, element.end]) {
+        if (bound && !shapes.has(bound.id)) {
+          ctx.addIssue({
+            code: "custom",
+            message: `An arrow binds to "${bound.id}", which is no shape on this slide.`,
+          });
+        }
+      }
+    }
+  })
+  .describe(
+    "Excalidraw elements drawn on the slide. Lay them out on a canvas about 1200 wide and 675 high; the slide is zoomed to fit them.",
+  );
+
+export const SlideTitle = z.string().trim().min(1);
+
+export const SlidePlan = z
+  .string()
+  .trim()
+  .min(1)
+  .describe(
+    "A short markdown explanation, in simple English, of the part of the plan this slide draws. It shows in a narrow column: code examples of a few lines under 40 characters each, and no tables.",
+  );
+
+export const Slide = z.object({ title: SlideTitle, plan: SlidePlan, elements: SlideElements });
+export type Slide = z.infer<typeof Slide>;
+
+export const SlideNum = z.number().int().positive().describe("The slide's place, from 1.");
 
 export const IssueBrief = z.object({
   title: z.string(),
