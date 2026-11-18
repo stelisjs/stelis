@@ -6,7 +6,9 @@ import type { Envelope } from "./event.js";
 export interface StoreClient {
   send(pending: PendingCommand, options: { await: false }): Promise<CommandReceipt>;
   query<Result>(pending: PendingQuery<unknown, Result>): Promise<Result>;
-  subscribe(listener: (snapshot: { events: readonly Envelope[] }) => void): () => void;
+  subscribe(
+    listener: (snapshot: { events: readonly Envelope[]; catchingUp?: boolean }) => void,
+  ): () => void;
 }
 
 export interface OpenStore extends PageStore {

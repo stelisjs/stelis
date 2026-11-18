@@ -69,6 +69,7 @@ export interface StoreSpec<State, Event, Defs extends CommandDefs> {
   initial: State;
   /**
    * Pure: it is replayed over the history whenever the provider mounts or its client changes.
+   * The page sees the history only once the client has caught up with the log, folded in one pass.
    * A throw on a server event stops the store, and `useStore` rethrows it to the nearest error boundary.
    * A server event also comes with the `envelope` it was logged in; a UI event has none.
    */
@@ -368,7 +369,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       },
       connect: () =>
         client.subscribe((snapshot) => {
-          if (broken) {
+          if (broken || snapshot.catchingUp) {
             return;
           }
           let next = state;

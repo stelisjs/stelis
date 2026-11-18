@@ -109,6 +109,12 @@ function press(testid: string): Promise<void> {
   return click(mounted?.container.querySelector(`[data-testid="${testid}"]`) ?? null);
 }
 
+function live(): MockEventSource {
+  const source = MockEventSource.last;
+  source.caughtUp();
+  return source;
+}
+
 function serverAcknowledges(handled = true) {
   const sent: { url: string; body: unknown }[] = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -178,7 +184,7 @@ afterEach(async () => {
 
 test("folds the server's events of the union's types through the reducer", async () => {
   mounted = await mount(<App />);
-  MockEventSource.last.deliver(
+  live().deliver(
     envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }),
     envelope(2, "SomethingElse"),
     envelope(3, "NoteAdded", { noteId: "n-2", text: "b" }),
@@ -186,6 +192,23 @@ test("folds the server's events of the union's types through the reducer", async
   await settle();
 
   expect(text("notes")).toBe("a,b");
+});
+
+test("shows the history only once the stream has caught up, folded in one pass", async () => {
+  mounted = await mount(<StatusApp />);
+  const source = MockEventSource.last;
+  source.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  source.deliver(envelope(2, "NoteAdded", { noteId: "n-2", text: "b" }));
+  await settle();
+
+  expect(text("notes")).toBe("");
+
+  source.caughtUp();
+  await settle();
+
+  expect(text("notes")).toBe("a,b");
+  expect(renders.map((render) => render.split("|")[0])).toEqual(["", "a,b"]);
 });
 
 test("folds a command of the union's types as the log records it, and streams commands", async () => {
@@ -208,7 +231,7 @@ test("folds a command of the union's types as the log records it, and streams co
       </asked.StoreProvider>
     </StelisProvider>,
   );
-  MockEventSource.last.deliver(
+  live().deliver(
     { ...envelope(1, "AddNote", { text: "a" }), kind: "command" },
     envelope(2, "NoteAdded", { noteId: "n-1", text: "a" }),
   );
@@ -241,7 +264,7 @@ test("a server event reaches the reducer with its envelope, a UI event without o
       </logged.StoreProvider>
     </StelisProvider>,
   );
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   await press("select");
   await settle();
@@ -277,9 +300,7 @@ test("a server command is posted without waiting, and its rejection in the log b
   ]);
   expect(text("error")).toBe("");
 
-  MockEventSource.last.deliver(
-    ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }),
-  );
+  live().deliver(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }));
   await settle();
   expect(text("error")).toBe("Notes are read-only.");
 });
@@ -303,12 +324,12 @@ test("a server command is sending, then acknowledged, then succeeded once its en
   await settle();
   expect(text("status")).toBe("acknowledged,-,flying,-");
 
-  MockEventSource.last.deliver(causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }));
+  live().deliver(causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }));
   await settle();
   expect(text("notes")).toBe("x");
   expect(text("status")).toBe("acknowledged,-,flying,-");
 
-  MockEventSource.last.deliver(ended("cmd-1", 2, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 2, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
 });
@@ -319,7 +340,7 @@ test("a command never shows succeeded before the state it produced", async () =>
 
   await press("add");
   await settle();
-  MockEventSource.last.deliver(
+  live().deliver(
     causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }),
     ended("cmd-1", 2, "stelis.CommandHandled"),
   );
@@ -341,7 +362,7 @@ test("an end that arrives before the receipt still ends the command", async () =
 
   await press("add");
   await settle();
-  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("sending,sending,flying,-");
 
@@ -356,7 +377,7 @@ test("each way a command fails ends it as failed, and all but a cancellation say
   const failsWith = async (...entries: Partial<Envelope>[]) => {
     await press("add");
     await settle();
-    MockEventSource.last.deliver(...entries);
+    live().deliver(...entries);
     await settle();
     expect(text("status")).toBe("failed,-,landed,idle");
   };
@@ -388,7 +409,7 @@ test("a command stays in flight for as long as its handler runs", async () => {
   }
   expect(text("status")).toBe("acknowledged,-,flying,-");
 
-  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
 });
@@ -410,11 +431,11 @@ test("the status is the latest send's, and the command is in flight while any se
   await press("add");
   await press("add");
   await settle();
-  MockEventSource.last.deliver(ended("cmd-2", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-2", 1, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("succeeded,-,flying,-");
 
-  MockEventSource.last.deliver(ended("cmd-1", 2, "stelis.CommandRejected", { reason: "Late." }));
+  live().deliver(ended("cmd-1", 2, "stelis.CommandRejected", { reason: "Late." }));
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
   expect(text("failures")).toBe("Late.");
@@ -425,13 +446,13 @@ test("a reload starts every command at idle", async () => {
   mounted = await mount(<StatusApp />);
   await press("add");
   await settle();
-  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
 
   await mounted.unmount();
   mounted = await mount(<StatusApp />);
-  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
 
   expect(text("status")).toBe("idle,-,landed,idle");
@@ -457,7 +478,7 @@ test("another component's send of the same command never shows, nor re-renders i
 
   await press("add");
   await settle();
-  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  live().deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
   await settle();
 
   expect(text("status")).toBe("succeeded,-,landed,idle");
@@ -511,7 +532,7 @@ test("a UI command is sending while its handler runs, and a command it awaits re
   await settle();
   expect(text("status")).toBe("sending");
 
-  MockEventSource.last.deliver(
+  live().deliver(
     causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "y" }),
     ended("cmd-1", 2, "stelis.CommandHandled", { result: { noteId: "n-1" } }),
   );
@@ -526,7 +547,7 @@ test("a UI command is sending while its handler runs, and a command it awaits re
 
   await press("add-select");
   await settle();
-  MockEventSource.last.deliver(
+  live().deliver(
     causedBy("cmd-2", 3, "NoteAdded", { noteId: "n-2", text: "y" }),
     ended("cmd-2", 4, "stelis.CommandFailed", { reason: "No disk." }),
   );
@@ -537,9 +558,7 @@ test("a UI command is sending while its handler runs, and a command it awaits re
 
   await press("add-select");
   await settle();
-  MockEventSource.last.deliver(
-    ended("cmd-3", 5, "stelis.CommandRejected", { reason: "Read-only." }),
-  );
+  live().deliver(ended("cmd-3", 5, "stelis.CommandRejected", { reason: "Read-only." }));
   await settle();
   expect(outcomes[2]).toMatchObject({ status: "rejected", reason: "Read-only.", caused: [] });
 });
@@ -607,9 +626,7 @@ test("without a failed event, a failure is logged", async () => {
 
   await press("add");
   await settle();
-  MockEventSource.last.deliver(
-    ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }),
-  );
+  live().deliver(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }));
   await settle();
 
   expect(errors).toHaveBeenCalledWith("Notes are read-only.");
@@ -657,13 +674,13 @@ test("a reducer's throw reaches the error boundary and leaves other stores foldi
       </StoreProvider>
     </StelisProvider>,
   );
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(text("brittle")).toBe("a");
 
-  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-2", text: "bad" }));
+  live().deliver(envelope(2, "NoteAdded", { noteId: "n-2", text: "bad" }));
   await settle();
-  MockEventSource.last.deliver(envelope(3, "NoteAdded", { noteId: "n-3", text: "b" }));
+  live().deliver(envelope(3, "NoteAdded", { noteId: "n-3", text: "b" }));
   await settle();
 
   expect(text("caught")).toBe("Cannot fold.");
@@ -697,12 +714,12 @@ test("a new provider url restarts the fold instead of appending to it", async ()
     );
   }
   mounted = await mount(<Switcher />);
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(text("notes")).toBe("a");
 
   await press("switch");
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-9", text: "x" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-9", text: "x" }));
   await settle();
 
   expect(text("notes")).toBe("x");
@@ -730,7 +747,7 @@ test("a selection re-renders on its own changes, commands when one takes off or 
   );
   const before = { ...renders };
 
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(renders).toEqual(before);
 
@@ -766,7 +783,7 @@ test("useShallow keeps an object selection while its values are unchanged", asyn
   );
   const before = renders;
 
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(renders).toBe(before);
 
@@ -798,12 +815,12 @@ test("useShallow compares Map entries, not own keys", async () => {
     </StelisProvider>,
   );
 
-  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(text("ids")).toBe("n-1");
 
   const renders = seen.length;
-  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(seen.length).toBe(renders);
 });
@@ -870,7 +887,7 @@ test("the page bridge dispatches a store's commands and reads its state", async 
   expect(sent).toHaveLength(1);
   expect(() => store!.dispatch("Nope", {})).toThrow('The store has no command "Nope".');
 
-  MockEventSource.last.deliver(envelope(7, "NoteAdded", { noteId: "n-1", text: "a" }));
+  live().deliver(envelope(7, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   expect(store!.position()).toBe(7);
 
