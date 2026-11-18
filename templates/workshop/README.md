@@ -18,7 +18,7 @@ An issue's text stays editable, in the issue page or through the bot, until the 
 
 ## Titles
 
-The workshop titles an issue in a Claude session of the `title` session type: when the issue starts, and again once its text has gone ten seconds without an edit. Its prompt holds the issue's text. The session writes the title with `WriteIssueTitle`, which cannot change the issue's text, and is closed when its turn ends. It uses `prompts/titlePrompt.md` and runs Claude Haiku at medium effort; both can be changed under Settings, Session types.
+The workshop titles an issue in a Claude session of the `title` session type: when the issue starts, and again once its text has gone ten seconds without an edit. Its prompt holds the issue's text. The session writes the title with `WriteIssueTitle`, which cannot change the issue's text but works on a merged issue too, and is closed when its turn ends. It uses `prompts/titlePrompt.md` and runs Claude Haiku at medium effort; both can be changed under Settings, Session types.
 
 ## Workflows
 
