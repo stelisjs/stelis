@@ -46,7 +46,11 @@ export function App() {
         event.ctrlKey ||
         event.altKey ||
         (event.target instanceof Element &&
-          event.target.closest("input, textarea, select, button, a, [contenteditable]"))
+          event.target.closest(
+            event.key === " "
+              ? "input, textarea, select, button, a, [contenteditable]"
+              : "input, textarea, select, [contenteditable]",
+          ))
       ) {
         return;
       }

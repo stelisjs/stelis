@@ -228,7 +228,7 @@ p {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2rem;
+  width: max(2rem, calc(50% - var(--page-w)));
   border: 0;
   background: transparent;
   color: transparent;
