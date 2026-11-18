@@ -193,6 +193,7 @@ function ConfigControl({
         source={source}
         label={title}
         value={typeof value === "string" ? value : ""}
+        required={required}
         invalid={common["aria-invalid"]}
         describedBy={common["aria-describedby"]}
         labels={optionsLabels}

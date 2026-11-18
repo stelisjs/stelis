@@ -6,7 +6,7 @@ import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
-import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
+import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
@@ -20,19 +20,16 @@ const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
 const news = { value: "11", label: "First server / #news" };
 const help = { value: "20", label: "Second server / #help" };
-const input = (label: string) => chatRoot().querySelector(`input[aria-label="${label}"]`);
-const channel = () => input("Channel") as HTMLInputElement;
+const channel = () => chatRoot().querySelector('[aria-label="Channel"]') as HTMLButtonElement;
+const option = (text: string) =>
+  [...chatRoot().querySelectorAll('[role="option"]')].find((node) => node.textContent === text) ??
+  null;
 const button = (label: string) =>
   [...chatRoot().querySelectorAll("button")].find((node) => node.textContent === label) ?? null;
-async function choose(search: string, option: string) {
+async function choose(text: string) {
   await click(channel());
-  await type(channel(), search);
   await settle();
-  await click(
-    [...chatRoot().querySelectorAll('[role="option"]')].find(
-      (node) => node.textContent === option,
-    ) ?? null,
-  );
+  await click(option(text));
 }
 function mockApi(options = [general, news, help]) {
   const fetch = vi.fn(async (url: string) => {
@@ -56,7 +53,7 @@ function mountShadow(children: React.ReactNode) {
     </StelisProvider>,
   );
 }
-async function render(value = "", invalid = false) {
+async function render(value = "", { invalid = false, required = false } = {}) {
   const change = vi.fn();
   function Field() {
     const [current, setCurrent] = useState(value);
@@ -65,6 +62,7 @@ async function render(value = "", invalid = false) {
         id="channel"
         source={source}
         value={current}
+        required={required}
         invalid={invalid}
         labels={labels}
         onChange={(value) => {
@@ -79,58 +77,61 @@ async function render(value = "", invalid = false) {
   return change;
 }
 
-test("searches by name and saves the channel ID", async () => {
+test("lists the channels by name and saves the chosen channel ID", async () => {
   mockApi();
   const change = await render();
-  await choose("help", help.label);
+  expect(channel().getAttribute("role")).toBe("combobox");
+  expect(channel().textContent).toBe(labels.chooseFieldOption);
+  await choose(help.label);
   expect(change).toHaveBeenLastCalledWith("20");
-  expect(channel().value).toBe(help.label);
+  expect(channel().textContent).toBe(help.label);
 });
 
 test("shows the saved channel by name without changing the value", async () => {
   mockApi();
   const change = await render("10");
-  expect(channel().value).toBe(general.label);
+  expect(channel().textContent).toBe(general.label);
   expect(change).not.toHaveBeenCalled();
 });
 
-test("keeps saved values through lookup errors and supports retry, empty lists, and typed IDs", async () => {
+test("an optional field can be cleared and a required one cannot", async () => {
+  mockApi();
+  const change = await render("10");
+  await choose(labels.noFieldOption);
+  expect(change).toHaveBeenLastCalledWith("");
+  expect(channel().textContent).toBe(labels.chooseFieldOption);
+  await mounted?.unmount();
+  await render("10", { required: true });
+  await click(channel());
+  await settle();
+  expect(option(labels.noFieldOption)).toBeNull();
+});
+
+test("keeps a saved ID through lookup errors and supports retry and empty lists", async () => {
   const fetch = mockApi();
   fetch.mockResolvedValue(
     Response.json({ error: { message: "Set the Discord token first." } }, { status: 400 }),
   );
   const change = await render("10");
-  expect(channel().value).toBe("10");
-  expect(channel().disabled).toBe(false);
+  expect(channel().textContent).toBe("10");
   expect(change).not.toHaveBeenCalled();
   await click(channel());
   await settle();
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
     "Set the Discord token",
   );
+  expect(option("10")?.getAttribute("aria-selected")).toBe("true");
   fetch.mockResolvedValue(Response.json({ options: [] }));
   await click(button(labels.retryFieldOptions));
   await settle();
   expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
   expect(chatRoot().textContent).toContain(labels.noFieldOptions);
-  expect(channel().value).toBe("10");
-  await type(channel(), "1234567890");
-  expect(change).toHaveBeenLastCalledWith("1234567890");
-  expect(channel().value).toBe("1234567890");
+  expect(channel().textContent).toBe("10");
+  expect(change).not.toHaveBeenCalled();
 });
 
-test("empty searches use field-specific copy", async () => {
+test("exposes its invalid state on the named trigger", async () => {
   mockApi();
-  await render("10");
-  await click(channel());
-  await type(channel(), "missing-channel");
-  await settle();
-  expect(chatRoot().textContent).toContain(labels.noMatchingFieldOptions);
-});
-
-test("exposes its invalid state on the named input", async () => {
-  mockApi();
-  await render("", true);
-  expect(channel().getAttribute("aria-label")).toBe("Channel");
+  await render("", { invalid: true });
   expect(channel().getAttribute("aria-invalid")).toBe("true");
 });

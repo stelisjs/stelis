@@ -298,23 +298,23 @@ test("a field with an options source renders the picker, saves the chosen ID, an
   await openPlugins();
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   await settle();
-  const picker = () => input("Reply channel") as HTMLInputElement;
+  const picker = () => chatRoot().querySelector('[aria-label="Reply channel"]')!;
+  const option = (text: string) =>
+    [...chatRoot().querySelectorAll('[role="option"]')].find((node) => node.textContent === text) ??
+    null;
   expect(picker().getAttribute("role")).toBe("combobox");
-  expect(picker().getAttribute("aria-label")).toBe("Reply channel");
   expect(chatRoot().getElementById(picker().getAttribute("aria-describedby")!)?.textContent).toBe(
     "Where replies go.",
   );
   await click(picker());
   await settle();
-  await click(
-    [...chatRoot().querySelectorAll('[role="option"]')].find(
-      (node) => node.textContent === "First server / #general",
-    ) ?? null,
-  );
+  await click(option("First server / #general"));
   await submit(form());
   expect(writes).toEqual([{ channelId: "10" }]);
-  expect(picker().value).toBe("First server / #general");
-  await typeInput(picker(), "");
+  expect(picker().textContent).toBe("First server / #general");
+  await click(picker());
+  await settle();
+  await click(option("None"));
   await submit(form());
   expect(writes[1]).toEqual({});
 });
