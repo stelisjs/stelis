@@ -20,12 +20,19 @@ import {
   type ReactNode,
 } from "react";
 import { SessionTerminal } from "stelisjs/react";
-import { type Issue, type IssueStep, type StepStatus } from "../../projections/issuesProjection.ts";
+import {
+  type Issue,
+  type IssueStep,
+  type PlanVersion,
+  type StepStatus,
+} from "../../projections/issuesProjection.ts";
 import {
   atStep,
   awaitedApproval,
+  feedsPlanApproval,
   labelOf,
   openClaude,
+  planOf,
   progress,
   sessionName,
   sessionsOf,
@@ -70,6 +77,7 @@ import {
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
 import { promptOf } from "./issueMarkdown.ts";
+import { lineDiff, type DiffLine } from "./lineDiff.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { useCommands, useStore } from "./store.ts";
@@ -702,6 +710,23 @@ const ENDED: Record<"done" | "failed" | "skipped", string> = {
   skipped: "Skipped",
 };
 
+function OpenSession({ issue, session }: { issue: Issue; session: IssueStep | undefined }) {
+  const { SelectIssue } = useCommands();
+  if (!session) {
+    return null;
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })}
+    >
+      <TerminalIcon />
+      Open session
+    </Button>
+  );
+}
+
 function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
   if (!step || step.status === "pending") {
     return <p className="m-0 text-muted-foreground">Claude has not worked on this stage yet.</p>;
@@ -710,10 +735,11 @@ function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined
   const where = session && ` in ${sessionName(issue, session)}`;
   if (step.status === "running") {
     return (
-      <p className="m-0 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <AgentStatus running className="size-4" />
-        In progress{where}
-      </p>
+        <p className="m-0">In progress{where}</p>
+        <OpenSession issue={issue} session={session} />
+      </div>
     );
   }
   const stale = step.kind === "agent" ? staleBy(issue, step) : undefined;
@@ -731,6 +757,7 @@ function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined
             </>
           )}
         </p>
+        <OpenSession issue={issue} session={session} />
         <RunChanges issue={issue} runId={changedIn(issue, step)} />
       </div>
       {step.kind === "commit" && step.status === "skipped" && (
@@ -820,8 +847,59 @@ function RunAgain({
   );
 }
 
+const DIFF_LINE: Record<DiffLine["change"], { sign: string; className?: string }> = {
+  kept: { sign: " ", className: "text-muted-foreground" },
+  added: { sign: "+", className: "bg-done/10 text-done" },
+  removed: { sign: "−", className: "bg-destructive/10 text-destructive" },
+};
+
+function PlanUpdate({ before, version }: { before: string | undefined; version: PlanVersion }) {
+  const lines: DiffLine[] =
+    before === undefined
+      ? version.plan.split("\n").map((text) => ({ change: "added", text }))
+      : lineDiff(before, version.plan);
+  const added = lines.filter(({ change }) => change === "added").length;
+  const removed = lines.filter(({ change }) => change === "removed").length;
+  return (
+    <li>
+      <details>
+        <summary className="cursor-pointer">
+          {before === undefined ? "Plan created" : "Plan updated"} at{" "}
+          <time dateTime={version.time}>{timeOf(version.time)}</time>{" "}
+          <span className="font-mono text-xs tabular-nums">
+            <span className="text-done">+{added}</span>{" "}
+            <span className="text-destructive">−{removed}</span>
+          </span>
+        </summary>
+        <pre className="m-0 mt-1 max-h-80 overflow-auto rounded-md bg-muted py-2 font-mono text-xs">
+          {lines.map(({ change, text }, at) => (
+            <div key={at} className={cn("px-3 whitespace-pre-wrap", DIFF_LINE[change].className)}>
+              {DIFF_LINE[change].sign} {text}
+            </div>
+          ))}
+        </pre>
+      </details>
+    </li>
+  );
+}
+
+function PlanLog({ issue }: { issue: Issue }) {
+  if (issue.plans.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-label="Plan updates" className="flex flex-col gap-1">
+      <h3 className="m-0 text-sm font-medium">Plan updates</h3>
+      <ol className="m-0 flex list-none flex-col gap-1 p-0">
+        {issue.plans.map((version, at) => (
+          <PlanUpdate key={version.time} before={issue.plans[at - 1]?.plan} version={version} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
-  const { SelectIssue } = useCommands();
   const step = stepOf(issue, stage);
   const session = sessionFor(issue, step);
   return (
@@ -829,15 +907,6 @@ function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
       label={labelOf(stage)}
       actions={
         <>
-          {session && (
-            <Button
-              variant="outline"
-              onClick={() => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })}
-            >
-              <TerminalIcon />
-              Open session
-            </Button>
-          )}
           <RunAgain issue={issue} stage={stage} step={step} session={session} />
           <Next issue={issue} step={step} />
         </>
@@ -845,6 +914,7 @@ function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
     >
       <StageState issue={issue} step={step} />
       <Failure step={step} />
+      {feedsPlanApproval(issue, stage) && <PlanLog issue={issue} />}
     </Shell>
   );
 }
@@ -988,7 +1058,7 @@ function ApprovalPage({
   const disabledReason =
     disabledReasonOf(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
-    (plan && issue.plan === undefined ? "There is no plan to approve." : undefined);
+    (plan && planOf(issue) === undefined ? "There is no plan to approve." : undefined);
   const { issueNum } = issue;
   const approve = approved ? (
     <p className="m-0 text-muted-foreground">Approved</p>
@@ -1024,7 +1094,7 @@ function ApprovalPage({
         </>
       ) : (
         <LastMessage
-          markdown={plan ? issue.plan : reviewed?.message}
+          markdown={plan ? planOf(issue) : reviewed?.message}
           reviewed={reviewed}
           label={label}
           working={working}

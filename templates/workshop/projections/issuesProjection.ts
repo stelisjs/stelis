@@ -140,6 +140,11 @@ export interface Merge extends Run {
   reason?: string;
 }
 
+export interface PlanVersion {
+  time: string;
+  plan: string;
+}
+
 export interface Issue {
   issueNum: number;
   createdAt: string;
@@ -152,7 +157,7 @@ export interface Issue {
   claude?: ClaudeOptions;
   workflow?: Workflow;
   interacted?: boolean;
-  plan?: string;
+  plans: PlanVersion[];
   updates: IssueUpdate[];
   steps: IssueStep[];
   turns: Turn[];
@@ -462,6 +467,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         status: "new",
         title: "",
         prompt: "",
+        plans: [],
         updates: [{ time: createdAt, status: "issue created" }],
         steps: [],
         turns: [],
@@ -554,10 +560,11 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "PlanUpserted": {
       const { issueNum, plan } = event.payload;
+      const time = envelope.timestamp.toISOString();
       return update(state, issueNum, (issue) =>
         noted(
-          { ...issue, plan },
-          issue.plan === undefined ? "plan created" : "plan updated",
+          { ...issue, plans: [...issue.plans, { time, plan }] },
+          issue.plans.length === 0 ? "plan created" : "plan updated",
           envelope,
         ),
       );

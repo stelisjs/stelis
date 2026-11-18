@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
-import { awaitedApproval, stageNamed, stepOf } from "../../projections/issuesSelectors.ts";
+import { awaitedApproval, planOf, stageNamed, stepOf } from "../../projections/issuesSelectors.ts";
 import { isApproval, type StepResult } from "../../events/schema.ts";
 import { checkIfIssueIsReady, endStage } from "../../workshop.ts";
 
@@ -27,7 +27,7 @@ export default defineHandler({
           : "The stage to approve has not finished.",
       );
     }
-    if (found.approval === "plan" && issue.plan === undefined) {
+    if (found.approval === "plan" && planOf(issue) === undefined) {
       throw new Error("There is no plan to approve.");
     }
 

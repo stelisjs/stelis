@@ -13,6 +13,8 @@ export const stageNamed = (issue: Issue, name: string | undefined): WorkflowStag
 export const stepOf = (issue: Issue, name: string): IssueStep | undefined =>
   issue.steps.findLast((step) => step.step === name);
 
+export const planOf = (issue: Issue): string | undefined => issue.plans.at(-1)?.plan;
+
 export const atStep = (issue: Issue): IssueStep | undefined =>
   issue.steps.find((step) => step.stepId === issue.at);
 

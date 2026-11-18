@@ -49,6 +49,7 @@ const SAMPLE: Issue = {
   status: "new",
   title: "",
   prompt: "",
+  plans: [],
   updates: [],
   steps: [],
   turns: [],
