@@ -7,10 +7,14 @@ import {
   DismissNotice,
   LoadDiff,
   LoadRepository,
+  LoadScreenshot,
+  LoadScreenshots,
   NewIssue,
   OpenSession,
   ReadDiff,
   ReadRepository,
+  ReadScreenshot,
+  ReadScreenshots,
   RestartSession,
   RestartStep,
   RunIssueSession,
@@ -25,6 +29,8 @@ import {
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
+  ScreenshotRead,
+  ScreenshotsRead,
 } from "../../events/events.ts";
 
 export const newIssue = defineUiHandler({
@@ -72,6 +78,22 @@ export const loadDiff = defineUiHandler({
   handler: async ({ payload }, { emit, query }) => {
     const diff = await query(ReadDiff.create(payload));
     await emit(DiffRead.create({ ...payload, ...diff }));
+  },
+});
+
+export const loadScreenshots = defineUiHandler({
+  trigger: LoadScreenshots,
+  handler: async ({ payload }, { emit, query }) => {
+    const { scenarios } = await query(ReadScreenshots.create(payload));
+    await emit(ScreenshotsRead.create({ ...payload, scenarios }));
+  },
+});
+
+export const loadScreenshot = defineUiHandler({
+  trigger: LoadScreenshot,
+  handler: async ({ payload }, { emit, query }) => {
+    const { url } = await query(ReadScreenshot.create(payload));
+    await emit(ScreenshotRead.create({ ...payload, url }));
   },
 });
 

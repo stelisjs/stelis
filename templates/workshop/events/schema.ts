@@ -18,7 +18,7 @@ export type PermissionMode = z.infer<typeof PermissionMode>;
 export const ClaudeOptions = SessionOptions;
 export type ClaudeOptions = z.infer<typeof ClaudeOptions>;
 
-export const StepKind = z.enum(["agent", "command", "commit", "approval"]);
+export const StepKind = z.enum(["agent", "command", "commit", "screenshots", "approval"]);
 export type StepKind = z.infer<typeof StepKind>;
 
 export const StageName = z.string().regex(/^\w+$/);
@@ -35,6 +35,7 @@ export const StageRuns = z.enum([
   "RunProjectCommand",
   "RunIssueSession",
   "CommitIssue",
+  "RecordScreenshots",
   "RequestApproval",
   "MergeIssue",
 ]);
@@ -60,6 +61,8 @@ export const isCommandStage = (stage: WorkflowStage) => stage.runs === "RunProje
 
 export const isCommitStage = (stage: WorkflowStage) => stage.runs === "CommitIssue";
 
+export const isScreenshotsStage = (stage: WorkflowStage) => stage.runs === "RecordScreenshots";
+
 export const isMergeStage = (stage: WorkflowStage) => stage.runs === "MergeIssue";
 
 export const isApproval = (stage: WorkflowStage) => stage.runs === "RequestApproval";
@@ -83,6 +86,17 @@ export type Repository = z.infer<typeof Repository>;
 
 export const DiffStat = z.object({ added: z.number().int(), removed: z.number().int() });
 export type DiffStat = z.infer<typeof DiffStat>;
+
+export const ScenarioScreenshots = z.object({
+  directory: z.string(),
+  name: z.string(),
+  screenshots: z.array(z.object({ command: z.string(), file: z.string() })),
+});
+export type ScenarioScreenshots = z.infer<typeof ScenarioScreenshots>;
+
+export const Screenshots = z.object({ scenarios: z.array(ScenarioScreenshots) });
+
+export const ScreenshotImage = z.object({ url: z.string() });
 
 export const IssueNum = z.number().int().positive();
 

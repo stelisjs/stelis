@@ -1,6 +1,7 @@
 import type {
   CommitIssue,
   MergeIssue,
+  RecordScreenshots,
   RequestApproval,
   RunIssueSession,
   RunProjectCommand,
@@ -23,6 +24,7 @@ export type StageCommand = PendingCommand<
   | Sent<typeof RunProjectCommand>
   | Sent<typeof RunIssueSession>
   | Sent<typeof CommitIssue>
+  | Sent<typeof RecordScreenshots>
   | Sent<typeof RequestApproval>
   | Sent<typeof MergeIssue>,
   StageRuns

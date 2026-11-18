@@ -4,6 +4,7 @@ import { sh } from "stelisjs";
 import {
   CommitIssue,
   MergeIssue,
+  RecordScreenshots,
   RequestApproval,
   RunIssueSession,
   RunProjectCommand,
@@ -27,6 +28,9 @@ export const workshop: Workshop = {
   uiPort,
   url: `http://localhost:${port}`,
   db,
+  recordings: ["todos", "tiles", "cookbook", "workshop"].map(
+    (template) => `templates/${template}/.stelis/recordings`,
+  ),
   workflows: [
     {
       id: "implement",
@@ -71,6 +75,14 @@ export const workshop: Workshop = {
         },
         commit: {
           command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+        },
+        screenshots: {
+          command: ({ issueNum }) =>
+            RecordScreenshots.create({
+              issueNum,
+              sessionType: "screenshots",
+              claude: { model: "sonnet" },
+            }),
         },
         approveChanges: {
           command: ({ issueNum }) =>
@@ -146,6 +158,14 @@ export const workshop: Workshop = {
         },
         commit: {
           command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+        },
+        screenshots: {
+          command: ({ issueNum }) =>
+            RecordScreenshots.create({
+              issueNum,
+              sessionType: "screenshots",
+              claude: { model: "sonnet" },
+            }),
         },
         approveChanges: {
           command: ({ issueNum }) =>
@@ -229,6 +249,14 @@ export const workshop: Workshop = {
                 failure,
               }),
           },
+        },
+        screenshots: {
+          command: ({ issueNum }) =>
+            RecordScreenshots.create({
+              issueNum,
+              sessionType: "screenshots",
+              claude: { model: "sonnet" },
+            }),
         },
         approveChanges: {
           command: ({ issueNum }) =>

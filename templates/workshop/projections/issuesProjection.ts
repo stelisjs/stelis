@@ -17,6 +17,7 @@ import { z } from "zod";
 import {
   ApproveStage,
   CommitIssue,
+  RecordScreenshots,
   RunProjectCommand,
   RunIssueSession,
   RunStage,
@@ -62,6 +63,7 @@ export const IssueEvent = eventUnion(
   RunStage,
   ApproveStage,
   CommitIssue,
+  RecordScreenshots,
   PlanUpserted,
   CommandHandled,
   CommandFailed,
@@ -545,6 +547,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "CommitIssue": {
       const { issueNum, stage = "commit" } = event.payload;
       return starts(state, envelope, issueNum, { step: stage, kind: "commit" }, { stage });
+    }
+    case "RecordScreenshots": {
+      const { issueNum, stage = "screenshots" } = event.payload;
+      return starts(state, envelope, issueNum, { step: stage, kind: "screenshots" }, { stage });
     }
     case "stelis.CommandHandled": {
       const { commandId, result } = event.payload;

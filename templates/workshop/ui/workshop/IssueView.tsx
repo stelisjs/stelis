@@ -41,7 +41,6 @@ import {
   stagesOf,
   staleBy,
   stepOf,
-  turnsOf,
 } from "../../projections/issuesSelectors.ts";
 import {
   isAgentStage,
@@ -50,12 +49,14 @@ import {
   isCommitStage,
   isMergeStage,
   isRetryable,
+  isScreenshotsStage,
   type ApprovalType,
   type ClaudeOptions,
   type Effort,
   type Model,
   type Page,
   type PermissionMode,
+  type ScenarioScreenshots,
   type Workflow,
   type WorkflowStage,
 } from "../../events/schema.ts";
@@ -74,6 +75,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
 import { promptOf } from "./issueMarkdown.ts";
@@ -1003,15 +1005,9 @@ function Feedback({
 }
 
 function ReviewDetails({ issue }: { issue: Issue }) {
-  const { LoadDiff } = useCommands();
   const missing = useMissingWorktree(issue);
   const { issueNum, worktree } = issue;
   const sha = stepOf(issue, "commit")?.sha;
-  useEffect(() => {
-    if (worktree) {
-      LoadDiff({ issueNum });
-    }
-  }, [LoadDiff, issueNum, worktree]);
   if (missing || !worktree) {
     return missing;
   }
@@ -1033,6 +1029,134 @@ function ReviewDetails({ issue }: { issue: Issue }) {
         </Button>
       </div>
     </>
+  );
+}
+
+function Screenshot({ issueNum, file, alt }: { issueNum: number; file: string; alt: string }) {
+  const { LoadScreenshot } = useCommands();
+  const url = useStore((state) => state.screenshots[issueNum]?.images[file]);
+  const loaded = url !== undefined;
+  useEffect(() => {
+    if (!loaded) {
+      LoadScreenshot({ issueNum, file });
+    }
+  }, [LoadScreenshot, issueNum, file, loaded]);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 items-start overflow-auto rounded-lg border bg-muted">
+      {url && <img src={url} alt={alt} className="max-w-full" />}
+    </div>
+  );
+}
+
+const scenarioTitle = (name: string) => name.replaceAll("-", " ");
+
+function Screenshots({
+  issueNum,
+  scenarios,
+  message,
+}: {
+  issueNum: number;
+  scenarios: ScenarioScreenshots[];
+  message: string | undefined;
+}) {
+  const [picked, setPicked] = useState<string>();
+  const saved = scenarios.flatMap(({ name, screenshots }) =>
+    screenshots.map((screenshot) => ({ ...screenshot, scenario: scenarioTitle(name) })),
+  );
+  const shown = saved.find(({ file }) => file === picked) ?? saved[0];
+  if (!shown) {
+    return (
+      <>
+        <p className="m-0 text-muted-foreground">The worktree holds no screenshots.</p>
+        {message && (
+          <section aria-label="Screenshots message" className="markdown-view">
+            <MarkdownView markdown={message} />
+          </section>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="flex min-h-0 flex-1 gap-4">
+      <div className="no-scrollbar flex w-64 shrink-0 flex-col gap-3 overflow-y-auto">
+        {scenarios.map(({ directory, name, screenshots }) => (
+          <section key={directory} aria-label={scenarioTitle(name)} className="flex flex-col gap-1">
+            <h3 className="m-0 text-sm font-medium" title={directory}>
+              {scenarioTitle(name)}
+            </h3>
+            <ol className="m-0 flex list-none flex-col p-0">
+              {screenshots.map(({ command, file }, at) => (
+                <li key={file}>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+                      file === shown.file && "bg-muted hover:bg-muted",
+                    )}
+                    aria-current={file === shown.file ? "true" : undefined}
+                    onClick={() => setPicked(file)}
+                  >
+                    <span className="text-xs text-muted-foreground tabular-nums">{at + 1}</span>
+                    <span className="truncate">{labelOf(command)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+      <Screenshot
+        issueNum={issueNum}
+        file={shown.file}
+        alt={`${shown.scenario}: ${labelOf(shown.command)}`}
+      />
+    </div>
+  );
+}
+
+type ReviewTab = "screenshots" | "files" | "preview";
+
+const REVIEW_PANEL = "flex min-h-0 flex-col gap-3";
+
+function Review({ issue, preview }: { issue: Issue; preview: boolean }) {
+  const { LoadDiff, LoadScreenshots } = useCommands();
+  const { issueNum, worktree } = issue;
+  const scenarios = useStore((state) => state.screenshots[issueNum]?.scenarios);
+  const recorded = issue.steps.findLast((step) => step.kind === "screenshots");
+  const recordedAt = recorded?.endedAt;
+  const [picked, setPicked] = useState<ReviewTab>();
+  useEffect(() => {
+    if (worktree) {
+      LoadDiff({ issueNum });
+    }
+  }, [LoadDiff, issueNum, worktree]);
+  useEffect(() => {
+    if (worktree) {
+      LoadScreenshots({ issueNum });
+    }
+  }, [LoadScreenshots, issueNum, worktree, recordedAt]);
+  const tab = picked ?? (scenarios?.length === 0 ? "files" : "screenshots");
+  return (
+    <Tabs value={tab} onValueChange={setPicked} className="min-h-0 flex-1">
+      <TabsList>
+        <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
+        <TabsTrigger value="files">Files</TabsTrigger>
+        {preview && <TabsTrigger value="preview">Preview</TabsTrigger>}
+      </TabsList>
+      <TabsContent value="screenshots" className={REVIEW_PANEL}>
+        {scenarios && (
+          <Screenshots issueNum={issueNum} scenarios={scenarios} message={recorded?.message} />
+        )}
+      </TabsContent>
+      <TabsContent value="files" className={REVIEW_PANEL}>
+        <ReviewDetails issue={issue} />
+      </TabsContent>
+      {preview && (
+        <TabsContent value="preview" className={REVIEW_PANEL}>
+          <PreviewPanel issue={issue} />
+        </TabsContent>
+      )}
+    </Tabs>
   );
 }
 
@@ -1088,10 +1212,7 @@ function ApprovalPage({
       }
     >
       {type === "review" ? (
-        <>
-          <ReviewDetails issue={issue} />
-          {preview && <PreviewPanel issue={issue} />}
-        </>
+        <Review issue={issue} preview={Boolean(preview)} />
       ) : (
         <LastMessage
           markdown={plan ? planOf(issue) : reviewed?.message}
@@ -1120,7 +1241,7 @@ function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
       />
     );
   }
-  if (isAgentStage(found) || isCommitStage(found)) {
+  if (isAgentStage(found) || isCommitStage(found) || isScreenshotsStage(found)) {
     return <SessionStagePage issue={issue} stage={stage} />;
   }
   if (isMergeStage(found)) {
@@ -1301,7 +1422,6 @@ function PreviewPanel({ issue }: { issue: Issue }) {
   return (
     <section className="flex min-h-80 flex-1 flex-col gap-2" aria-label="Preview">
       <div className="flex items-center gap-2">
-        <h3 className="m-0 text-xs font-medium text-muted-foreground">Preview</h3>
         <Controls
           runId={preview?.running ? preview.runId : undefined}
           start={start}
@@ -1544,11 +1664,9 @@ function reviewApproval(issue: Issue, stage: string): boolean {
 
 function spotOf(issue: Issue, session: IssueStep): Spot | undefined {
   const latest = issue.turns.findLast((turn) => turn.session === session.stepId);
-  const commit = stagesOf(issue).find(isCommitStage)?.name;
-  if (commit && latest && turnsOf(issue, "commit").includes(latest)) {
-    return { page: "stage", stage: commit };
-  }
-  return stageNamed(issue, session.step) ? { page: "stage", stage: session.step } : undefined;
+  const served = issue.steps.find(({ stepId }) => stepId === latest?.forStep)?.step;
+  const stage = stageNamed(issue, served) ?? stageNamed(issue, session.step);
+  return stage && { page: "stage", stage: stage.name };
 }
 
 function Nav({

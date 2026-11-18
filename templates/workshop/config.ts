@@ -13,11 +13,14 @@ import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
+import readScreenshot from "./handlers/queries/readScreenshot.ts";
+import readScreenshots from "./handlers/queries/readScreenshots.ts";
 import recordTurnChanges from "./handlers/runs/recordTurnChanges.ts";
 import stopRuns from "./handlers/runs/stopRuns.ts";
 import setSidebarOptions from "./handlers/setSidebarOptions.ts";
 import approveStage from "./handlers/steps/approveStage.ts";
 import commitIssue from "./handlers/steps/commitIssue.ts";
+import recordScreenshots from "./handlers/steps/recordScreenshots.ts";
 import runProjectCommand from "./handlers/steps/runProjectCommand.ts";
 import runIssueSession from "./handlers/steps/runIssueSession.ts";
 import requestApproval from "./handlers/steps/requestApproval.ts";
@@ -46,6 +49,8 @@ export default {
     deleteIssue,
     readRepository,
     readDiff,
+    readScreenshots,
+    readScreenshot,
     getIssue,
     recordTurnChanges,
     stopRuns,
@@ -56,6 +61,7 @@ export default {
     runStage,
     requestApproval,
     commitIssue,
+    recordScreenshots,
     approveStage,
     upsertPlan,
   ],

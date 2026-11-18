@@ -5,7 +5,7 @@ import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
 import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
-import { StepResult } from "./events/schema.ts";
+import { StepResult, type ClaudeOptions, type StepKind } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
@@ -20,6 +20,7 @@ export interface Workshop {
   uiPort: number;
   url: string;
   db: string;
+  recordings: string[];
   workflows: WorkflowConfig[];
 }
 
@@ -136,11 +137,24 @@ export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep |
   return session;
 }
 
+export function servingSession(
+  issue: Issue,
+  kind: StepKind,
+  chosen: string | undefined,
+): IssueStep | undefined {
+  if (chosen === "new") {
+    return undefined;
+  }
+  const last = issue.steps.findLast((step) => step.kind === kind && step.session !== undefined);
+  return sessionOf(issue, chosen ?? last?.session);
+}
+
 export interface Turn {
   issue: Issue;
   session: IssueStep | undefined;
   forStep: string;
   sessionType: string;
+  claude?: ClaudeOptions;
   values: Record<string, string>;
 }
 
@@ -149,6 +163,7 @@ export async function takeTurn({
   session,
   forStep,
   sessionType,
+  claude,
   values,
 }: Turn): Promise<StepResult | undefined> {
   const { issueNum } = issue;
@@ -159,7 +174,7 @@ export async function takeTurn({
           session: { stepId: session.stepId, sessionId: session.sessionId },
           claude: session.claude,
         }
-      : {}),
+      : { claude }),
     sessionType,
     values,
     forStep,

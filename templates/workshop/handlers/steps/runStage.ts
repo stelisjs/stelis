@@ -24,7 +24,9 @@ export default defineHandler({
     }
     const chosen =
       session !== undefined &&
-      (command.type === "CommitIssue" || command.type === "RunIssueSession")
+      (command.type === "CommitIssue" ||
+        command.type === "RecordScreenshots" ||
+        command.type === "RunIssueSession")
         ? { ...command, payload: { ...command.payload, session } }
         : command;
     const outcome = await sendCommand(chosen);

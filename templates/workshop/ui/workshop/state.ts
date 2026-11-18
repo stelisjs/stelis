@@ -7,6 +7,8 @@ import {
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
+  ScreenshotRead,
+  ScreenshotsRead,
   SidebarOptionsChanged,
 } from "../../events/events.ts";
 import type {
@@ -14,6 +16,7 @@ import type {
   DiffStat,
   Page,
   Repository,
+  ScenarioScreenshots,
   SidebarOptions,
 } from "../../events/schema.ts";
 import {
@@ -27,6 +30,8 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   RepositoryRead,
   DiffRead,
+  ScreenshotsRead,
+  ScreenshotRead,
   IssueSelected,
   IssueViewClosed,
   CommandFailed,
@@ -47,10 +52,16 @@ export interface Notice {
   message: string;
 }
 
+export interface IssueScreenshots {
+  scenarios: ScenarioScreenshots[];
+  images: Record<string, string>;
+}
+
 export interface State extends Issues {
   runs: Record<string, RunView>;
   repository?: Repository;
   diffs: Record<number, DiffStat>;
+  screenshots: Record<number, IssueScreenshots>;
   selected?: number;
   page?: Page;
   stage?: string;
@@ -66,6 +77,7 @@ export const initial: State = {
   ...noIssues(),
   runs: {},
   diffs: {},
+  screenshots: {},
   notices: [],
   noticed: 0,
   claude: {},
@@ -111,6 +123,20 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     case "DiffRead": {
       const { issueNum, ...diff } = event.payload;
       return { ...state, diffs: { ...state.diffs, [issueNum]: diff } };
+    }
+    case "ScreenshotsRead": {
+      const { issueNum, scenarios } = event.payload;
+      const screenshots = { ...state.screenshots, [issueNum]: { scenarios, images: {} } };
+      return { ...state, screenshots };
+    }
+    case "ScreenshotRead": {
+      const { issueNum, file, url } = event.payload;
+      const read = state.screenshots[issueNum];
+      if (!read) {
+        return state;
+      }
+      const images = { ...read.images, [file]: url };
+      return { ...state, screenshots: { ...state.screenshots, [issueNum]: { ...read, images } } };
     }
     case "IssueSelected": {
       const { issueNum, page, stage, stepId } = event.payload;

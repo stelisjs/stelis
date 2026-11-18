@@ -19,6 +19,7 @@ export const sessionTypes = {
   review: sessionType("review", "reviewPrompt"),
   reviewPlan: sessionType("reviewPlan", "reviewPlanPrompt"),
   commit: sessionType("commit", "commitPrompt"),
+  screenshots: sessionType("screenshots", "screenshotsPrompt"),
   session: sessionType("session"),
 };
 

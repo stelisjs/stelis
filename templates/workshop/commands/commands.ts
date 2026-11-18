@@ -9,6 +9,8 @@ import {
   IssueRef,
   Page,
   Repository,
+  ScreenshotImage,
+  Screenshots,
   SessionTypeName,
   SidebarOptions,
   StageFailure,
@@ -69,7 +71,7 @@ export const RunIssueSession = command(
   { result: StepResult },
 );
 
-const CommitSession = z.union([z.literal("new"), StepId]);
+const ServingSession = z.union([z.literal("new"), StepId]);
 
 export const RunStage = command(
   "RunStage",
@@ -98,7 +100,19 @@ export const CommitIssue = command(
     issueNum: IssueNum,
     stage: StageName.optional(),
     sessionType: SessionTypeName,
-    session: CommitSession.optional(),
+    session: ServingSession.optional(),
+  }),
+  { result: StepResult },
+);
+
+export const RecordScreenshots = command(
+  "RecordScreenshots",
+  z.object({
+    issueNum: IssueNum,
+    stage: StageName.optional(),
+    sessionType: SessionTypeName,
+    session: ServingSession.optional(),
+    claude: ClaudeOptions.optional(),
   }),
   { result: StepResult },
 );
@@ -131,6 +145,14 @@ export const ReadRepository = query("ReadRepository", z.object({}), { result: Re
 
 export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), { result: DiffStat });
 
+const ScreenshotFile = z.object({ issueNum: IssueNum, file: z.string().min(1) });
+
+export const ReadScreenshots = query("ReadScreenshots", z.object({ issueNum: IssueNum }), {
+  result: Screenshots,
+});
+
+export const ReadScreenshot = query("ReadScreenshot", ScreenshotFile, { result: ScreenshotImage });
+
 export const GetIssue = query(
   "GetIssue",
   z
@@ -154,6 +176,8 @@ export const SelectIssue = uiCommand(
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
 export const LoadDiff = uiCommand("LoadDiff", z.object({ issueNum: IssueNum }));
+export const LoadScreenshots = uiCommand("LoadScreenshots", z.object({ issueNum: IssueNum }));
+export const LoadScreenshot = uiCommand("LoadScreenshot", ScreenshotFile);
 export const DiscardIssue = uiCommand(
   "DiscardIssue",
   z.object({ issueNum: IssueNum, runIds: z.array(z.string()) }),

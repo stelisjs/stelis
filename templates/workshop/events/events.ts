@@ -5,6 +5,7 @@ import {
   IssueNum,
   Page,
   Repository,
+  ScenarioScreenshots,
   SidebarOptions,
   StageName,
   StepId,
@@ -97,6 +98,14 @@ export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const DiffRead = uiEvent(
   "DiffRead",
   z.object({ added: z.number().int(), removed: z.number().int(), issueNum: IssueNum }),
+);
+export const ScreenshotsRead = uiEvent(
+  "ScreenshotsRead",
+  z.object({ issueNum: IssueNum, scenarios: z.array(ScenarioScreenshots) }),
+);
+export const ScreenshotRead = uiEvent(
+  "ScreenshotRead",
+  z.object({ issueNum: IssueNum, file: z.string(), url: z.string() }),
 );
 export const IssueSelected = uiEvent(
   "IssueSelected",

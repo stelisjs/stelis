@@ -1,17 +1,16 @@
 import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
-import { issues, type Issue, type IssueStep } from "../../projections/issuesProjection.ts";
+import { issues, type Issue } from "../../projections/issuesProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
-import { checkIfIssueIsReady, endStage, sessionOf, takeTurn, worktreeOf } from "../../workshop.ts";
-
-const lastCommitSession = (issue: Issue) =>
-  issue.steps.findLast((step) => step.kind === "commit" && step.session !== undefined)?.session;
-
-function committer(issue: Issue, session: string | undefined): IssueStep | undefined {
-  return session === "new" ? undefined : sessionOf(issue, session ?? lastCommitSession(issue));
-}
+import {
+  checkIfIssueIsReady,
+  endStage,
+  servingSession,
+  takeTurn,
+  worktreeOf,
+} from "../../workshop.ts";
 
 async function commit(
   issue: Issue,
@@ -20,7 +19,7 @@ async function commit(
 ): Promise<StepResult> {
   const worktree = worktreeOf(issue);
   const { mainBranch } = workshop;
-  const session = committer(issue, chosen);
+  const session = servingSession(issue, "commit", chosen);
   const rebased = () => isAncestor(worktree, mainBranch, "HEAD");
 
   if (await isClean(worktree)) {
