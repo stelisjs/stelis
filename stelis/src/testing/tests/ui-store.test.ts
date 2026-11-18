@@ -6,6 +6,7 @@ import { eventUnion } from "../../core/events/event-union.js";
 import { projection } from "../../core/events/projection.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
 import { defineHandler } from "../../core/runs/reaction.js";
+import { CloseChat, ShowChat } from "../../core/system/stelis-events.js";
 import { createStore } from "../../react/store.js";
 import {
   dispatch,
@@ -117,6 +118,18 @@ test("a scenario plays through the store", async () => {
     when: [AddNote.create({ text: "Buy milk" }), SelectNote.create({ text: "Buy milk" })],
     expectProjection: [notes, ["Buy bread", "Buy milk"]],
     expectUiState: { notes: ["Buy bread", "Buy milk"], selected: "Buy milk" },
+  });
+});
+
+test("a scenario navigates the chat widget beside the app's store", async () => {
+  await play({
+    description: "selects a note and opens the plugin settings",
+    when: [
+      SelectNote.create({ text: "Buy milk" }),
+      ShowChat.create({ screen: "settings", plugin: "discord" }),
+      CloseChat.create({}),
+    ],
+    expectUiState: { selected: "Buy milk" },
   });
 });
 

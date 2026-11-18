@@ -9,6 +9,7 @@ export type PageDispatch = { commandId: string; handled: boolean } | { outcome: 
 
 export interface PageStore {
   readonly commands: readonly string[];
+  readonly system?: boolean;
   dispatch(type: string, payload: unknown): Promise<PageDispatch>;
   state(): unknown;
   position(): number;

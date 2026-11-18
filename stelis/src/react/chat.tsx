@@ -26,6 +26,12 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/t
 import { Button } from "./ui/button.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Textarea } from "./ui/textarea.js";
+import {
+  chatNavigation,
+  type ChatScreen,
+  type SettingsSection,
+} from "../core/system/chat-navigation.js";
+import { createSystemStore } from "./store.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { SessionMenu, TerminalIcon, useRuns } from "./chat-session.js";
@@ -52,7 +58,6 @@ import {
   type PluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
-import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import type { ChatEntry, ChatToolCall } from "../core/bots/chat-projection.js";
 import { OpenChat, ReopenRun, SendChatMessage, StopChat } from "../core/system/stelis-events.js";
 import { reason } from "../shared/reason.js";
@@ -298,14 +303,18 @@ export interface ChatWidgetProps {
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
-type Screen = "chat" | "runs" | "monitoring" | "settings";
-type SettingsSection = "plugins" | "sessionTypes";
+const chatStore = createSystemStore(chatNavigation);
 
-/** Chat includes its own styles and isolates all content in a shadow root. */
+/**
+ * Chat includes its own styles and isolates all content in a shadow root. The
+ * `stelis.ShowChat` and `stelis.CloseChat` UI commands navigate it.
+ */
 export function Chat(props: ChatProps) {
   return (
     <ChatShadow inline={props.launcher === "bar"}>
-      <ChatWidget {...props} />
+      <chatStore.StoreProvider>
+        <ChatWidget {...props} />
+      </chatStore.StoreProvider>
     </ChatShadow>
   );
 }
@@ -313,8 +322,10 @@ export function Chat(props: ChatProps) {
 function ChatWidget(props: ChatProps) {
   const configuredBots = configuredBotsOf(props);
   const labels = { ...defaultLabels, ...props.labels };
-  const [localOpen, setLocalOpen] = useState(false);
-  const open = props.open ?? localOpen;
+  const view = chatStore.useStore();
+  const { ShowChat, CloseChat } = chatStore.useCommands();
+  const open = props.open ?? view.open;
+  const { screen } = view;
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
   const sessionTypes = useSessionTypes(open);
@@ -323,14 +334,13 @@ function ChatWidget(props: ChatProps) {
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
   ];
-  const [screen, setScreen] = useState<Screen>("chat");
-  const screens: [Screen, string, LucideIcon][] = [
+  const screens: [ChatScreen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
     ["runs", labels.runs, SquareTerminalIcon],
     ["monitoring", labels.monitoring, RotateCcwClockIcon],
     ["settings", labels.settings, SettingsIcon],
   ];
-  const [section, setSection] = useState<SettingsSection>("plugins");
+  const { section, plugin, sessionType } = view.settings;
   const sections: [SettingsSection, string][] = [
     ["plugins", labels.plugins],
     ...(sessionTypes.types.length > 0
@@ -339,14 +349,18 @@ function ChatWidget(props: ChatProps) {
   ];
   const pluginList = usePluginList(open);
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
-  const [plugin, setPlugin] = useState<string>();
-  const [sessionType, setSessionType] = useState<string>();
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<DynamicBotInstance>();
-  const [configuring, setConfiguring] = useState<string>();
-  const [selected, setSelected] = useState<string>();
+  const { bot: selected, newBot: creating } = view.chat;
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
-  const configured = bots.find((bot) => bot.bot === configuring);
+  const liveEdit = view.chat.settings && selected ? dynamic.editable[selected] : undefined;
+  const [edited, setEdited] = useState(liveEdit);
+  if (liveEdit?.id !== edited?.id) {
+    setEdited(liveEdit);
+  }
+  const editing = liveEdit && edited?.id === liveEdit.id ? edited : liveEdit;
+  const configured =
+    view.chat.settings && !editing && selected && botSettings.settings[selected]
+      ? bots.find((bot) => bot.bot === selected)
+      : undefined;
   const active = creating || editing || configured ? undefined : current;
   const activeBot = active?.bot;
   const panel = useRef<HTMLDivElement>(null);
@@ -361,31 +375,51 @@ function ChatWidget(props: ChatProps) {
     );
   };
   const unread = bots.reduce((total, bot) => total + (unreadByBot[bot.bot] ?? 0), 0);
+  const showBot = (bot?: string) => ShowChat({ screen: "chat", bot });
+  const latest = useRef(view);
+  useEffect(() => {
+    latest.current = view;
+  });
+  const leaveForm = (bot: string) => {
+    const { open, chat } = latest.current;
+    if (open && (chat.newBot || chat.settings)) {
+      showBot(bot);
+    }
+  };
   const setOpen = (value: boolean) => {
     openedFromLauncher.current = value;
-    setLocalOpen(value);
-    props.onOpenChange?.(value);
-  };
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (!open) {
-      setScreen("chat");
-      setSection("plugins");
-      setPlugin(undefined);
-      setSelected(undefined);
-      setCreating(false);
-      setEditing(undefined);
-      setConfiguring(undefined);
+    if (value) {
+      ShowChat({ screen: "chat" });
+    } else {
+      CloseChat();
     }
-  }
+  };
+  const reportedOpen = useRef(view.open);
+  useEffect(() => {
+    if (reportedOpen.current === view.open) {
+      return;
+    }
+    reportedOpen.current = view.open;
+    if (props.open !== view.open) {
+      props.onOpenChange?.(view.open);
+    }
+  }, [view.open]);
+  useEffect(() => {
+    if (props.open === undefined || props.open === view.open) {
+      return;
+    }
+    if (props.open) {
+      ShowChat({ screen: "chat" });
+    } else {
+      CloseChat();
+    }
+  }, [props.open]);
   const preparedBot = preparedBotOf(props);
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
   useEffect(() => {
     if (open && preparedName !== undefined && !openedFromLauncher.current) {
-      setScreen("chat");
-      setSelected(preparedName);
+      showBot(preparedName);
     }
     openedFromLauncher.current = false;
   }, [open, preparedName, preparedDraft]);
@@ -446,7 +480,15 @@ function ChatWidget(props: ChatProps) {
             screen={screen}
             attention={attention}
             labels={labels}
-            onSelect={setScreen}
+            onSelect={(key) =>
+              ShowChat(
+                key === "chat"
+                  ? { screen: key, ...view.chat }
+                  : key === "settings"
+                    ? { screen: key, ...view.settings }
+                    : { screen: key },
+              )
+            }
           />
           <div className="stelis-chat-screen" hidden={screen !== "chat"}>
             <ChatBotsSidebar
@@ -456,12 +498,7 @@ function ChatWidget(props: ChatProps) {
               loading={props.dynamicBots === true && dynamic.loading}
               empty={bots.length === 0}
               list={setSidebar}
-              onCreate={() => {
-                setCreating(true);
-                setEditing(undefined);
-                setConfiguring(undefined);
-                setSelected(undefined);
-              }}
+              onCreate={() => ShowChat({ screen: "chat", newBot: true })}
               onRetry={dynamic.retry}
             />
             <div ref={setWorkspace} className="stelis-chat-workspace">
@@ -471,16 +508,11 @@ function ChatWidget(props: ChatProps) {
                   instance={editing}
                   templates={dynamic.templates}
                   labels={labels}
-                  onCancel={() => {
-                    setCreating(false);
-                    setEditing(undefined);
-                  }}
+                  onCancel={() => showBot(editing?.id)}
                   onClose={() => setOpen(false)}
                   onSaved={(instance) => {
                     dynamic.saved(instance);
-                    setCreating(false);
-                    setEditing(undefined);
-                    setSelected(instance.id);
+                    leaveForm(instance.id);
                   }}
                 />
               ) : configured ? (
@@ -489,11 +521,11 @@ function ChatWidget(props: ChatProps) {
                   bot={configured}
                   settings={botSettings.settings[configured.bot]!}
                   labels={labels}
-                  onCancel={() => setConfiguring(undefined)}
+                  onCancel={() => showBot(configured.bot)}
                   onClose={() => setOpen(false)}
                   onSaved={(saved) => {
                     botSettings.saved(configured.bot, saved);
-                    setConfiguring(undefined);
+                    leaveForm(configured.bot);
                   }}
                 />
               ) : active === undefined ? (
@@ -518,13 +550,13 @@ function ChatWidget(props: ChatProps) {
               sessionType={sessionType}
               sessionTypes={sessionTypes}
               labels={labels}
-              onSection={(key) => {
-                setSection(key);
-                setPlugin(undefined);
-                setSessionType(undefined);
-              }}
-              onPlugin={setPlugin}
-              onSessionType={setSessionType}
+              onSection={(key) => ShowChat({ screen: "settings", section: key })}
+              onPlugin={(name) =>
+                ShowChat({ screen: "settings", section: "plugins", plugin: name })
+              }
+              onSessionType={(type) =>
+                ShowChat({ screen: "settings", section: "sessionTypes", sessionType: type })
+              }
               onClose={() => setOpen(false)}
             />
           ) : null}
@@ -554,16 +586,12 @@ function ChatWidget(props: ChatProps) {
             selected={!creating && current?.bot === bot.bot}
             workspace={workspace}
             sidebar={sidebar}
-            onSelect={() => {
-              setCreating(false);
-              setEditing(undefined);
-              setConfiguring(undefined);
-              setSelected(bot.bot);
-            }}
-            onEdit={editAction(bot.bot, dynamic.editable, botSettings.settings, {
-              edit: setEditing,
-              configure: setConfiguring,
-            })}
+            onSelect={() => showBot(bot.bot)}
+            onEdit={
+              dynamic.editable[bot.bot] || botSettings.settings[bot.bot]
+                ? () => ShowChat({ screen: "chat", bot: bot.bot, settings: true })
+                : undefined
+            }
             onClose={() => setOpen(false)}
             onUnreadChange={reportUnread}
           />
@@ -574,8 +602,8 @@ function ChatWidget(props: ChatProps) {
 }
 
 function panelTitle(
-  screen: Screen,
-  screens: [Screen, string, LucideIcon][],
+  screen: ChatScreen,
+  screens: [ChatScreen, string, LucideIcon][],
   labels: ChatLabels,
   active?: ChatBot,
 ) {
@@ -583,22 +611,6 @@ function panelTitle(
     return screens.find(([key]) => key === screen)![1];
   }
   return active?.title ?? active?.bot ?? labels.bots;
-}
-
-function editAction(
-  bot: string,
-  editable: Record<string, DynamicBotInstance>,
-  settings: Record<string, unknown>,
-  { edit, configure }: { edit(instance: DynamicBotInstance): void; configure(bot: string): void },
-) {
-  const instance = editable[bot];
-  if (instance) {
-    return () => edit(instance);
-  }
-  if (settings[bot]) {
-    return () => configure(bot);
-  }
-  return undefined;
 }
 
 function preparedBotOf(props: ChatProps): ChatBot | undefined {
@@ -648,11 +660,11 @@ function ChatNavigation({
   labels,
   onSelect,
 }: {
-  screens: [Screen, string, LucideIcon][];
-  screen: Screen;
+  screens: [ChatScreen, string, LucideIcon][];
+  screen: ChatScreen;
   attention: number;
   labels: ChatLabels;
-  onSelect(screen: Screen): void;
+  onSelect(screen: ChatScreen): void;
 }) {
   return (
     <nav className="stelis-chat-navigation" aria-label={labels.navigation}>

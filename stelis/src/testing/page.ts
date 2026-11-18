@@ -88,7 +88,9 @@ export function page(): Page {
 
 async function storeState(): Promise<unknown> {
   return await page().evaluate((key) => {
-    const store = (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores[0];
+    const store = (globalThis as unknown as Record<string, PageBridge | undefined>)[
+      key
+    ]?.stores.find((candidate) => !candidate.system);
     if (store === undefined) {
       throw new Error("The page has no store.");
     }

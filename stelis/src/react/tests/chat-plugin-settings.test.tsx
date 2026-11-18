@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, dispatchChat } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -150,6 +150,25 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
   expect(form()).toBeNull();
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   expect((input("Count") as HTMLInputElement).value).toBe("6");
+});
+
+test("stelis.ShowChat opens a plugin's settings, and Back returns to the plugin list", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ plugins: [demo], bots: [], sessions: [] })),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat bots={[]} />
+    </StelisProvider>,
+  );
+  await dispatchChat("stelis.ShowChat", { screen: "settings", plugin: "demo" });
+  await settle();
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Plugins › demo");
+  expect(input("Bot token")).not.toBeNull();
+  await click(button("Back"));
+  expect(form()).toBeNull();
+  expect(chatRoot().querySelector(".stelis-chat-plugin-row")).not.toBeNull();
 });
 
 test("shows field validation without discarding the draft and recovers on retry", async () => {

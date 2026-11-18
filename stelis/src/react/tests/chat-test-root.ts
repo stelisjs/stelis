@@ -1,4 +1,7 @@
+import { act } from "react";
 import { click } from "../../../test/helpers/react.js";
+import type { ChatView } from "../../core/system/stelis-events.js";
+import { pageBridge } from "../../shared/page-bridge.js";
 
 export function chatRoot(): ShadowRoot {
   const root = document.querySelector("stelis-chat")?.shadowRoot;
@@ -19,4 +22,17 @@ export async function pick(trigger: Element, option: string): Promise<void> {
     [...popup().querySelectorAll('[role="option"]')].find((node) => node.textContent === option) ??
       null,
   );
+}
+
+export async function dispatchChat(
+  type: "stelis.ShowChat" | "stelis.CloseChat",
+  payload: ChatView | Record<string, never> = {},
+): Promise<void> {
+  const store = pageBridge().stores.find((candidate) => candidate.commands.includes(type));
+  if (!store) {
+    throw new Error("No chat store is on the page.");
+  }
+  await act(async () => {
+    await store.dispatch(type, payload);
+  });
 }

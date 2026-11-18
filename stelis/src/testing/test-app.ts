@@ -12,6 +12,8 @@ import { sendBotReplyHandler, sendChatMessageHandler } from "../core/bots/send-c
 import { chatHandlers } from "../core/bots/chat-handlers.js";
 import { runHandlers } from "../core/runs/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
+import { PluginOptions } from "../core/plugins/plugin-options.js";
+import { PluginSettings } from "../core/plugins/plugin-settings.js";
 import { registryHandler } from "../core/events/registry-handler.js";
 import { resolveConfig, type StelisConfig } from "../core/config/config.js";
 import {
@@ -318,6 +320,10 @@ export async function testApp(
   started.push(() => launcher.stop());
   launcher.serveAt(STELIS_URL);
   const steps = new ScriptedSteps(log, runBoard, runService, options);
+  const pluginSettings = new PluginSettings(resolved.plugins, log);
+  const pluginOptions = new PluginOptions(resolved.plugins, getState, {
+    bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+  });
   const handlers = [
     ...resolved.handlers,
     sendChatMessageHandler((): ChatService => chats),
@@ -330,7 +336,7 @@ export async function testApp(
       () => STELIS_URL,
     ),
     ...runHandlers({ runs: runService, reactions: (): ReactionRouter => router }),
-    ...pluginHandlers(undefined, undefined),
+    ...pluginHandlers(pluginSettings, pluginOptions),
     registryHandler({ events, commands, queries: queryRegistry }),
   ];
   const router = new ReactionRouter({
@@ -464,6 +470,7 @@ export async function testApp(
     },
     async serve() {
       const server = createStelisServer({
+        pluginSettings,
         log,
         snapshots: await buildSnapshots(log, resolved.ui),
         roleSnapshots: await buildRoleSnapshots(log, resolved.ui, resolved.roles),

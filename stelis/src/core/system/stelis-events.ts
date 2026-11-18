@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { attachmentSchema } from "../bots/attachment.js";
 import { systemEvent } from "../events/event.js";
-import { systemCommand, systemQuery } from "../events/command.js";
+import { systemCommand, systemQuery, uiCommand } from "../events/command.js";
 import { BOT_AVATAR_IDS } from "../bots/bot-avatars.js";
 import { SessionEnd, SessionOptions } from "../sessions/session-type.js";
 
@@ -269,6 +269,30 @@ export const ReadSessionTitle = systemCommand(
   z.object({ runId: z.string().min(1) }),
   { result: z.object({ title: z.string().optional() }) },
 );
+
+export const ChatView = z.discriminatedUnion("screen", [
+  z.object({
+    screen: z.literal("chat"),
+    bot: z.string().min(1).optional(),
+    /** The bot's settings instead of its conversation. */
+    settings: z.boolean().optional(),
+    newBot: z.boolean().optional(),
+  }),
+  z.object({ screen: z.literal("runs") }),
+  z.object({ screen: z.literal("monitoring") }),
+  z.object({
+    screen: z.literal("settings"),
+    section: z.enum(["plugins", "sessionTypes"]).optional(),
+    plugin: z.string().min(1).optional(),
+    sessionType: z.string().min(1).optional(),
+  }),
+]);
+export type ChatView = z.infer<typeof ChatView>;
+
+/** Opens the `Chat` widget on the view, as clicking through to it does. */
+export const ShowChat = uiCommand("stelis.ShowChat", ChatView);
+
+export const CloseChat = uiCommand("stelis.CloseChat", z.object({}));
 
 export const stelisCommands = {
   SendChatMessage,

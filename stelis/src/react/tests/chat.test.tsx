@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, dispatchChat } from "./chat-test-root.js";
 import { act, useState } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -632,6 +632,57 @@ test("opens Chat first and preserves the selected bot and draft through Settings
       ?.getAttribute("aria-current"),
   ).toBe("page");
   expect(container.querySelector(".stelis-chat-settings")).toBeNull();
+});
+
+test("stelis.ShowChat opens the chat on the screen it names and stelis.CloseChat closes it", async () => {
+  const container = await render();
+  await dispatchChat("stelis.ShowChat", { screen: "settings" });
+  expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(
+    container
+      .querySelector('.stelis-chat-navigation [aria-label="Settings"]')
+      ?.getAttribute("aria-current"),
+  ).toBe("page");
+  await dispatchChat("stelis.CloseChat");
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  await click(container.querySelector(".stelis-chat-launcher"));
+  expect(
+    container
+      .querySelector('.stelis-chat-navigation [aria-label="Chat"]')
+      ?.getAttribute("aria-current"),
+  ).toBe("page");
+});
+
+test("a controlled chat asks the app to open and close it for stelis.ShowChat and stelis.CloseChat", async () => {
+  const changes: boolean[] = [];
+  function App() {
+    const [open, setOpen] = useState(false);
+    return (
+      <StelisProvider url="http://stelis.test">
+        <Chat
+          bot="notes"
+          entries={[]}
+          catchingUp={false}
+          open={open}
+          onOpenChange={(value) => {
+            changes.push(value);
+            setOpen(value);
+          }}
+        />
+      </StelisProvider>
+    );
+  }
+  mounted = await mount(<App />);
+  await dispatchChat("stelis.ShowChat", { screen: "runs" });
+  expect(chatRoot().querySelector('[role="dialog"]')).not.toBeNull();
+  expect(
+    chatRoot()
+      .querySelector('.stelis-chat-navigation [aria-label="Runs"]')
+      ?.getAttribute("aria-current"),
+  ).toBe("page");
+  await dispatchChat("stelis.CloseChat");
+  expect(chatRoot().querySelector('[role="dialog"]')).toBeNull();
+  expect(changes).toEqual([true, false]);
 });
 
 test("attachment-only sends retain files after failure and clear them after success", async () => {

@@ -16,6 +16,8 @@ import { CommandHandled } from "../core/system/stelis-events.js";
 import type { OpenStore, StoreClient } from "../core/events/store-client.js";
 import type { PageDispatch, PageOutcome } from "../shared/page-bridge.js";
 import { reason as reasonOf } from "../shared/reason.js";
+import { chatNavigation } from "../core/system/chat-navigation.js";
+import { uiStore } from "../core/events/ui-store.js";
 import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
 
@@ -71,6 +73,8 @@ export interface AppOptions {
   /**
    * The UI store that `dispatch`, `play` and `expectUiState` go through. It
    * runs in this process on the test app's log, with no page and no React.
+   * `stelis.ShowChat` and `stelis.CloseChat` go to the `Chat` widget's store
+   * beside it.
    */
   store?: UiStore;
 }
@@ -414,7 +418,7 @@ function openStore(store: UiStore): void {
       listener(snapshot());
     }
   });
-  const opened = store.open({
+  const client: StoreClient = {
     send: (command) => running.append(command),
     query: (query) => running.query(query),
     subscribe(listener) {
@@ -422,13 +426,20 @@ function openStore(store: UiStore): void {
       listener(snapshot());
       return () => listeners.delete(listener);
     },
-  });
+  };
+  const opened = store.open(client);
+  const stores = [opened, uiStore(chatNavigation).open(client)];
   closeStore = () => {
-    opened.close();
+    for (const each of stores) {
+      each.close();
+    }
     unsubscribe();
   };
   drive({
-    dispatch: (type, payload) => opened.dispatch(type, payload),
+    dispatch(type, payload) {
+      const owner = stores.find((each) => each.commands.includes(type)) ?? opened;
+      return owner.dispatch(type, payload);
+    },
     async settled() {},
     async played() {},
     async uiState() {
