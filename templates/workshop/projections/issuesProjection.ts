@@ -8,6 +8,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  SessionTurnStarted,
   sessionTagOf,
   stelisCommands,
   type Envelope,
@@ -18,6 +19,7 @@ import {
   CommitIssue,
   RunProjectCommand,
   RunIssueSession,
+  RunStage,
 } from "../commands/commands.ts";
 import {
   isAgentStage,
@@ -57,6 +59,7 @@ export const IssueEvent = eventUnion(
   WorktreeCreated,
   RunProjectCommand,
   RunIssueSession,
+  RunStage,
   ApproveStage,
   CommitIssue,
   PlanUpserted,
@@ -72,6 +75,7 @@ export const IssueEvent = eventUnion(
   RunStarted,
   RunSucceeded,
   RunFailed,
+  SessionTurnStarted,
   TurnChangesRecorded,
   WorktreeSnapshotTaken,
   ExecuteCliCommand,
@@ -125,6 +129,7 @@ export interface Turn extends Run {
   prompt?: string;
   snapshot?: string;
   changes?: string;
+  stagePromptPending?: boolean;
 }
 
 export interface Merge extends Run {
@@ -146,6 +151,7 @@ export interface Issue {
   base?: string;
   claude?: ClaudeOptions;
   workflow?: Workflow;
+  interacted?: boolean;
   plan?: string;
   updates: IssueUpdate[];
   steps: IssueStep[];
@@ -171,6 +177,7 @@ interface RunOwner {
   stepId?: string;
   forStep?: string;
   snapshot?: string;
+  staged?: boolean;
   purpose?: "merge" | "preview";
 }
 
@@ -382,7 +389,7 @@ function started(state: Issues, runId: string, tags: Record<string, unknown>): I
     return state;
   }
   const next = forgotten(state, commandId);
-  const { issueNum, stepId, forStep, snapshot, purpose } = owner;
+  const { issueNum, stepId, forStep, snapshot, staged, purpose } = owner;
   switch (purpose) {
     case "merge":
       return update(next, issueNum, (issue) =>
@@ -419,11 +426,24 @@ function started(state: Issues, runId: string, tags: Record<string, unknown>): I
     sessionsOf(issue).some((session) => session.stepId === stepId)
       ? {
           ...issue,
-          turns: [...issue.turns, { runId, session: stepId, forStep, prompt, snapshot }],
+          turns: [
+            ...issue.turns,
+            {
+              runId,
+              session: stepId,
+              forStep,
+              prompt,
+              snapshot,
+              ...(staged && prompt ? { stagePromptPending: true } : {}),
+            },
+          ],
         }
       : issue,
   );
 }
+
+const handedBack = (state: Issues, issueNum: number): Issues =>
+  update(state, issueNum, (issue) => ({ ...issue, interacted: undefined }));
 
 const FAILURES = new Set<string>([CommandFailed.name, CommandRejected.name]);
 
@@ -479,7 +499,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       if (!issue) {
         return state;
       }
-      const owned = forStep === undefined ? state : owns(state, envelope.id, { issueNum, forStep });
+      const owned =
+        stage === undefined && forStep === undefined
+          ? state
+          : owns(state, envelope.id, { issueNum, forStep, staged: true });
       const serving = forStep !== undefined;
       const resumed =
         typeof session === "object"
@@ -506,9 +529,12 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       );
       return serves(started, issueNum, forStep, envelope.id);
     }
+    case "RunStage":
+      return handedBack(state, event.payload.issueNum);
     case "ApproveStage": {
       const { issueNum, stage } = event.payload;
-      return starts(state, envelope, issueNum, { step: stage, kind: "approval" }, { stage });
+      const step = { step: stage, kind: "approval" as const };
+      return handedBack(starts(state, envelope, issueNum, step, { stage }), issueNum);
     }
     case "CommitIssue": {
       const { issueNum, stage = "commit" } = event.payload;
@@ -571,6 +597,23 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "IssueDeleted": {
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };
+    }
+    case "stelis.SessionTurnStarted": {
+      const { runId } = event.payload;
+      const found = findTurn(state)(runId);
+      if (!found) {
+        return state;
+      }
+      return update(state, found.issue.issueNum, (issue) =>
+        found.turn.stagePromptPending
+          ? {
+              ...issue,
+              turns: issue.turns.map((turn) =>
+                turn.runId === runId ? { ...turn, stagePromptPending: undefined } : turn,
+              ),
+            }
+          : { ...issue, interacted: true },
+      );
     }
     case "TurnChangesRecorded": {
       const { runId, changes } = event.payload;

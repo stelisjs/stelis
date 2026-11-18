@@ -23,6 +23,9 @@ export const startNextStage = defineProcessManager({
     const { issueNum, stage, outcome, output = "" } = payload;
     const { findIssue } = await getState(issues);
     const issue = findIssue(issueNum);
+    if (issue.interacted) {
+      return;
+    }
 
     const command =
       outcome === "failed"
