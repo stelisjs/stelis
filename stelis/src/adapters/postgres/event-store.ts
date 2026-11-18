@@ -1,4 +1,4 @@
-import { Client, type Pool } from "pg";
+import { Client, type Pool, type PoolClient } from "pg";
 import { DEFAULT_STREAM, type EventKind } from "../../core/events/event.js";
 import {
   AppendConflictError,
@@ -9,6 +9,7 @@ import {
   type ExpectedVersion,
   type NewEventRow,
   type ReadOptions,
+  type SchemaVersionCount,
   type StoredEventRow,
 } from "../../core/events/ports.js";
 import { assertSafeIdentifier } from "./sql.js";
@@ -22,9 +23,13 @@ interface DatabaseEventRow {
   payload: unknown;
   metadata: unknown;
   created_at: Date;
+  schema_version: number | null;
 }
 
 type Queryable = Pick<Pool, "query">;
+
+const COLUMNS =
+  "global_position, stream_id, version, kind, type, payload, metadata, created_at, schema_version";
 
 function storedRow(row: DatabaseEventRow): StoredEventRow {
   return {
@@ -36,6 +41,7 @@ function storedRow(row: DatabaseEventRow): StoredEventRow {
     payload: row.payload,
     metadata: row.metadata,
     createdAt: row.created_at,
+    schemaVersion: row.schema_version,
   };
 }
 
@@ -99,8 +105,32 @@ function pushRowParams(params: unknown[], row: NewEventRow): string {
     row.type,
     JSON.stringify(row.payload),
     JSON.stringify(row.metadata),
+    row.schemaVersion ?? null,
   );
-  return `$${i + 1}, $${i + 2}, $${i + 3}::jsonb, $${i + 4}::jsonb`;
+  return `$${i + 1}, $${i + 2}, $${i + 3}::jsonb, $${i + 4}::jsonb, $${i + 5}::integer`;
+}
+
+function pushStoredRowParams(params: unknown[], row: StoredEventRow): string {
+  const i = params.length;
+  params.push(
+    row.globalPosition,
+    row.streamId,
+    row.version,
+    row.kind,
+    row.type,
+    JSON.stringify(row.payload),
+    JSON.stringify(row.metadata),
+    row.createdAt,
+    row.schemaVersion ?? null,
+  );
+  return Array.from({ length: 9 }, (_, n) => `$${i + n + 1}`).join(", ");
+}
+
+export type LockMode = "shared" | "exclusive";
+
+export interface RewriteResult {
+  archive: string;
+  copied: number;
 }
 
 export class EventStore implements EventLogStore {
@@ -135,11 +165,15 @@ export class EventStore implements EventLogStore {
         payload jsonb not null,
         metadata jsonb not null,
         created_at timestamptz not null default now(),
+        schema_version integer,
         unique (stream_id, version)
       )
     `);
     await this.#queryable.query(
       `alter table ${this.#table} add column if not exists kind text not null default 'event'`,
+    );
+    await this.#queryable.query(
+      `alter table ${this.#table} add column if not exists schema_version integer`,
     );
     await this.#queryable.query(
       `create index if not exists events_type_position_idx
@@ -177,7 +211,7 @@ export class EventStore implements EventLogStore {
 
   async readLast(type: string): Promise<StoredEventRow | undefined> {
     const result = await this.#queryable.query<DatabaseEventRow>(
-      `select global_position, stream_id, version, kind, type, payload, metadata, created_at
+      `select ${COLUMNS}
        from ${this.#table}
        where type = $1 and kind = 'event'
        order by global_position desc
@@ -283,7 +317,7 @@ export class EventStore implements EventLogStore {
     }
 
     const result = await queryable.query<{ global_position: string }>(
-      `insert into ${this.#table} (kind, type, payload, metadata)
+      `insert into ${this.#table} (kind, type, payload, metadata, schema_version)
        values ${values.join(", ")}
        returning global_position`,
       params,
@@ -345,13 +379,13 @@ export class EventStore implements EventLogStore {
     }
 
     const sql = `
-      insert into ${this.#table} (stream_id, version, kind, type, payload, metadata)
+      insert into ${this.#table} (stream_id, version, kind, type, payload, metadata, schema_version)
       select
         $1,
         coalesce((select max(version) from ${this.#table} where stream_id = $1), 0)
           + row_number() over (order by t.ord),
-        t.kind, t.type, t.payload, t.metadata
-      from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata)
+        t.kind, t.type, t.payload, t.metadata, t.schema_version
+      from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata, schema_version)
       ${expectedVersionGate}
       returning global_position, version`;
 
@@ -385,6 +419,10 @@ export class EventStore implements EventLogStore {
   }
 
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
+    yield* this.#readTable(this.#table, options);
+  }
+
+  async *#readTable(table: string, options: ReadOptions): AsyncGenerator<StoredEventRow> {
     const batchSize = options.batchSize ?? this.#batchSize;
     assertPositiveBatchSize(batchSize);
     const { types, kinds, streamId, correlationId } = options;
@@ -400,8 +438,8 @@ export class EventStore implements EventLogStore {
       params.push(batchSize);
 
       const result = await this.#queryable.query<DatabaseEventRow>(
-        `select global_position, stream_id, version, kind, type, payload, metadata, created_at
-         from ${this.#table}
+        `select ${COLUMNS}
+         from ${table}
          where global_position > $1${filter}
          order by global_position
          limit $${params.length}`,
@@ -420,6 +458,158 @@ export class EventStore implements EventLogStore {
       }
       after = Number(result.rows[result.rows.length - 1]!.global_position);
     }
+  }
+
+  async countSchemaVersions(): Promise<SchemaVersionCount[]> {
+    const result = await this.#queryable.query<{
+      type: string;
+      schema_version: number;
+      count: string;
+    }>(
+      `select type, coalesce(schema_version, 1) as schema_version, count(*) as count
+       from ${this.#table}
+       where kind = 'event'
+       group by 1, 2
+       order by 1, 2`,
+    );
+    return result.rows.map((row) => ({
+      type: row.type,
+      schemaVersion: row.schema_version,
+      count: Number(row.count),
+    }));
+  }
+
+  /**
+   * Holds an advisory lock on the log until the returned release runs, or
+   * returns undefined when another session holds it in a conflicting mode.
+   */
+  async lock(mode: LockMode): Promise<(() => Promise<void>) | undefined> {
+    const suffix = mode === "shared" ? "_shared" : "";
+    const client = await this.#pool.connect();
+    const ignore = () => {};
+    client.on("error", ignore);
+    const release = (err?: Error) => {
+      client.off("error", ignore);
+      client.release(err);
+    };
+    try {
+      const result = await client.query<{ locked: boolean }>(
+        `select pg_try_advisory_lock${suffix}(hashtext($1)) as locked`,
+        [this.#table],
+      );
+      if (!result.rows[0]!.locked) {
+        release();
+        return undefined;
+      }
+    } catch (err) {
+      release(err as Error);
+      throw err;
+    }
+    return async () => {
+      try {
+        await client.query(`select pg_advisory_unlock${suffix}(hashtext($1))`, [this.#table]);
+        release();
+      } catch (err) {
+        release(err as Error);
+      }
+    };
+  }
+
+  /**
+   * Copies every row in position order, through `transform`, into a new events
+   * table and keeps the previous one as `events_<suffix>`, in one transaction.
+   */
+  async rewrite(
+    transform: (row: StoredEventRow) => StoredEventRow,
+    suffix: string,
+  ): Promise<RewriteResult> {
+    const client = await this.#pool.connect();
+    const on = (queryable: PoolClient) => {
+      const store = new EventStore(this.#pool, {
+        schema: this.#schema,
+        batchSize: this.#batchSize,
+      });
+      store.#queryable = queryable;
+      return store;
+    };
+    try {
+      await client.query("begin");
+      await client.query(`lock table ${this.#table} in access exclusive mode`);
+      const archive = await this.#freeTableName(client, `events_${suffix}`);
+      await this.#archive(client, archive);
+      await on(client).ensureSchema();
+
+      let copied = 0;
+      let batch: StoredEventRow[] = [];
+      const flush = async () => {
+        const params: unknown[] = [];
+        const values = batch.map((row) => `(${pushStoredRowParams(params, row)})`);
+        await client.query(
+          `insert into ${this.#table} (${COLUMNS}) values ${values.join(", ")}`,
+          params,
+        );
+        copied += batch.length;
+        batch = [];
+      };
+      for await (const row of on(client).#readTable(`"${this.#schema}"."${archive}"`, {})) {
+        batch.push(transform(row));
+        if (batch.length >= this.#batchSize) {
+          await flush();
+        }
+      }
+      if (batch.length > 0) {
+        await flush();
+      }
+
+      await client.query(
+        `select setval(pg_get_serial_sequence($1, 'global_position'), last_value, is_called)
+         from "${this.#schema}"."${archive}_global_position_seq"`,
+        [this.#table],
+      );
+      await client.query("commit");
+      return { archive, copied };
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async #freeTableName(client: PoolClient, base: string): Promise<string> {
+    assertSafeIdentifier(base);
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? base : `${base}_${n}`;
+      const taken = await client.query(
+        `select 1 from pg_class c join pg_namespace s on s.oid = c.relnamespace
+         where s.nspname = $1 and c.relname = $2`,
+        [this.#schema, name],
+      );
+      if (taken.rows.length === 0) {
+        return name;
+      }
+    }
+  }
+
+  async #archive(client: PoolClient, archive: string): Promise<void> {
+    const sequence = await client.query<{ name: string }>(
+      `select pg_get_serial_sequence($1, 'global_position') as name`,
+      [this.#table],
+    );
+    const indexes = await client.query<{ indexname: string }>(
+      `select indexname from pg_indexes where schemaname = $1 and tablename = 'events'`,
+      [this.#schema],
+    );
+    await client.query(`alter table ${this.#table} rename to "${archive}"`);
+    for (const { indexname } of indexes.rows) {
+      const renamed = indexname.startsWith("events")
+        ? `${archive}${indexname.slice("events".length)}`
+        : `${archive}_${indexname}`;
+      await client.query(`alter index "${this.#schema}"."${indexname}" rename to "${renamed}"`);
+    }
+    await client.query(
+      `alter sequence ${sequence.rows[0]!.name} rename to "${archive}_global_position_seq"`,
+    );
   }
 
   async close(): Promise<void> {

@@ -1,7 +1,9 @@
 import {
   ConfigError,
+  LogInUse,
   PostgresUnreachable,
   start as startStelis,
+  UnreadableLog,
   type RunningStelis,
 } from "../main/start.js";
 import { isQueryHandler, ROLES, type Role } from "../core/runs/reaction.js";
@@ -64,8 +66,8 @@ function parsePort(port: string | undefined): number | undefined {
   return parsed;
 }
 
-function explained(err: unknown): unknown {
-  if (err instanceof ConfigError) {
+export function explained(err: unknown): unknown {
+  if (err instanceof ConfigError || err instanceof UnreadableLog || err instanceof LogInUse) {
     return new CliError(err.message);
   }
   if (err instanceof PostgresUnreachable) {

@@ -11,6 +11,8 @@
 | **Envelope**          | The metadata the framework adds to every Event and Command: identity, lineage, origin   | Headers                     |
 | **Stream**            | The Events of one aggregate, ordered by Version                                         | Partition                   |
 | **Version**           | An Event's 1-based position in its Stream, used for optimistic concurrency              | Revision, sequence number   |
+| **Schema version**    | The shape version a stored payload was written in; a row without one is at 1            | Event version               |
+| **Upcaster**          | A function that moves a payload from one Schema version to the next                     | Migration, converter        |
 | **Bus**               | Live, in-memory delivery of newly appended Events                                       | Broker                      |
 | **Projection**        | State derived by folding Events through a pure reducer                                  | View model, read model      |
 | **Cached projection** | A Projection the server keeps in memory so a read folds only the newer Events           | Snapshot                    |

@@ -44,6 +44,8 @@ import { machinePlaceholders, noSteps, startUis, webTerminals } from "./web.js";
 
 export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
+export { UnreadableLog } from "../core/events/upcast.js";
+export { LogInUse } from "./log-in-use.js";
 
 provideAsyncContext(new AsyncLocalStorage());
 

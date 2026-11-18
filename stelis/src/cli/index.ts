@@ -6,6 +6,7 @@ import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { endSession, type EndSessionOptions } from "./end-session.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
+import { migrate, type MigrateOptions } from "./migrate.js";
 import { run, type RunOptions } from "./run.js";
 import { runs, type RunsOptions } from "./runs.js";
 import { say, type SayOptions } from "./say.js";
@@ -42,6 +43,13 @@ program
     await shutdown(running.stop);
     process.exit();
   });
+
+program
+  .command("migrate")
+  .description("rewrite the event log so every event is at its current schema version")
+  .usage("[--dry-run]")
+  .option("--dry-run", "print what would be upcast and write nothing")
+  .action(async (options: MigrateOptions) => await migrate(options));
 
 const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)";
 

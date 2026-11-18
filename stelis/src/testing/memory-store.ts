@@ -53,6 +53,7 @@ export class MemoryStore implements EventLogStore {
         payload: row.payload,
         metadata: row.metadata,
         createdAt: new Date(),
+        schemaVersion: row.schemaVersion ?? null,
       });
       return { position: globalPosition, version };
     });

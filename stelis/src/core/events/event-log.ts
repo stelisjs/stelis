@@ -9,6 +9,7 @@ import {
 } from "./event.js";
 import type { EventLogStore, ExpectedVersion, NewEventRow, StoredEventRow } from "./ports.js";
 import { reason } from "../../shared/reason.js";
+import { storedVersion, upcast } from "./upcast.js";
 
 export interface EventLogOptions {
   store: EventLogStore;
@@ -72,6 +73,21 @@ function rowToEnvelope(row: StoredEventRow): Envelope {
     streamId: row.streamId,
     version: row.version ?? undefined,
   };
+}
+
+function readable(row: StoredEventRow, registry: EventRegistry): Envelope {
+  const envelope = rowToEnvelope(row);
+  const def = row.kind === "event" ? registry.get(row.type) : undefined;
+  if (def === undefined) {
+    return envelope;
+  }
+  try {
+    return { ...envelope, payload: upcast(def, row.payload, storedVersion(row.schemaVersion)) };
+  } catch (err) {
+    throw new Error(`Cannot read the event at position ${row.globalPosition}: ${reason(err)}`, {
+      cause: err,
+    });
+  }
 }
 
 function notifyIgnoringFailure(handler: Subscriber, envelope: Envelope): void {
@@ -191,6 +207,7 @@ export class EventLog {
       kind: e.kind,
       type: e.type,
       payload: e.payload,
+      schemaVersion: e.kind === "event" ? this.#registry.get(e.type)?.version : undefined,
       metadata: {
         id: e.id,
         origin: e.origin,
@@ -278,13 +295,13 @@ export class EventLog {
 
   async readLast(type: string): Promise<Envelope | undefined> {
     const row = await this.#store.readLast(type);
-    return row === undefined ? undefined : rowToEnvelope(row);
+    return row === undefined ? undefined : readable(row, this.#registry);
   }
 
   async *read(options: LogReadOptions = {}): AsyncGenerator<Envelope> {
     const kinds = options.kinds ?? DEFAULT_KINDS;
     for await (const row of this.#store.read({ ...options, kinds })) {
-      yield rowToEnvelope(row);
+      yield readable(row, this.#registry);
     }
   }
 
@@ -337,7 +354,7 @@ export class EventLog {
         if (overflowed) {
           throw new Error("readThenLive live buffer overflowed");
         }
-        const envelope = rowToEnvelope(row);
+        const envelope = readable(row, this.#registry);
         lastPosition = envelope.position;
         yield envelope;
       }

@@ -16,6 +16,7 @@ import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PostgresSignals } from "../adapters/postgres/signals.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
+import { UnreadableLog, unreadableVersions } from "../core/events/upcast.js";
 import { stelisCommands, stelisEvents, stelisQueries } from "../core/system/stelis-events.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
@@ -23,6 +24,7 @@ import type { ReactionRouter } from "../core/runs/reaction-router.js";
 import { PluginSettings } from "../core/plugins/plugin-settings.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 import { reason } from "../shared/reason.js";
+import { LogInUse } from "./log-in-use.js";
 import { seedProject } from "./seed.js";
 
 export interface Base {
@@ -73,7 +75,12 @@ export async function openBase(cwd: string, { split }: { split: boolean }): Prom
 
   try {
     const store = new EventStore(pool);
-    await reachingPostgres(config.db, () => store.ensureSchema());
+    const unlock = await reachingPostgres(config.db, () => store.lock("shared"));
+    if (unlock === undefined) {
+      throw new LogInUse("`stelis migrate` is rewriting the event log. Start again once it ends.");
+    }
+    defer(unlock);
+    await store.ensureSchema();
 
     const runLogs = new RunLogStore(pool);
     await reachingPostgres(config.db, () => runLogs.ensureSchema());
@@ -89,6 +96,10 @@ export async function openBase(cwd: string, { split }: { split: boolean }): Prom
       ...buildQueryRegistry(stelisQueries),
       ...projectQueries,
     ]);
+    const unreadable = unreadableVersions(await store.countSchemaVersions(), events);
+    if (unreadable.length > 0) {
+      throw new UnreadableLog(unreadable);
+    }
     if (config.seedData.length > 0) {
       await seedProject({ store, events, seedData: config.seedData });
     }

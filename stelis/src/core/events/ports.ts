@@ -5,6 +5,7 @@ export interface NewEventRow {
   type: string;
   payload: unknown;
   metadata: unknown;
+  schemaVersion?: number;
 }
 
 export type ExpectedVersion = number | "any";
@@ -29,6 +30,14 @@ export interface StoredEventRow {
   payload: unknown;
   metadata: unknown;
   createdAt: Date;
+  /** The event schema version the payload was written against; absent means 1. */
+  schemaVersion?: number | null;
+}
+
+export interface SchemaVersionCount {
+  type: string;
+  schemaVersion: number;
+  count: number;
 }
 
 export interface ReadOptions {

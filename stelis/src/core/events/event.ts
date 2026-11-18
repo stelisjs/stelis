@@ -27,10 +27,22 @@ export interface PendingEvent<Payload = unknown, Name extends string = string> {
   payload: Payload;
 }
 
+/** Moves a payload stored at one schema version to the next. */
+export type Upcaster = (payload: any) => unknown;
+
+export interface EventOptions {
+  /** The current schema version; it defaults to 1. */
+  version?: number;
+  /** One upcaster per older version, keyed by the version it reads. */
+  upcast?: Readonly<Record<number, Upcaster>>;
+}
+
 export interface EventDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
   readonly kind: "event";
   readonly name: Name;
   readonly schema: Schema;
+  readonly version: number;
+  readonly upcast: Readonly<Record<number, Upcaster>>;
   create(payload: z.input<Schema>): PendingEvent<z.infer<Schema>, Name>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
@@ -38,11 +50,17 @@ export interface EventDef<Name extends string = string, Schema extends z.ZodType
 function makeEventDef<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
+  options: EventOptions,
 ): EventDef<Name, Schema> {
+  const version = options.version ?? 1;
+  const upcast = options.upcast ?? {};
+  checkVersions(name, version, upcast);
   return {
     kind: "event",
     name,
     schema,
+    version,
+    upcast,
     create(payload) {
       return { type: name, payload: schema.parse(payload) };
     },
@@ -50,6 +68,20 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
       return e.type === name;
     },
   };
+}
+
+function checkVersions(name: string, version: number, upcast: Record<number, Upcaster>): void {
+  if (!Number.isInteger(version) || version < 1) {
+    throw new Error(`Event "${name}" has version ${version}; a version is an integer from 1.`);
+  }
+  for (const key of Object.keys(upcast)) {
+    const from = Number(key);
+    if (!Number.isInteger(from) || from < 1 || from >= version) {
+      throw new Error(
+        `Event "${name}" has an upcaster from v${key}, but only v1 to v${version - 1} are older than its version ${version}.`,
+      );
+    }
+  }
 }
 
 export const RESERVED_EVENT_PREFIX = "stelis.";
@@ -61,20 +93,22 @@ export function isReservedEventName(name: string): boolean {
 export function event<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
+  options: EventOptions = {},
 ): EventDef<Name, Schema> {
   if (isReservedEventName(name)) {
     throw new Error(
       `Event name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis system events.`,
     );
   }
-  return makeEventDef(name, schema);
+  return makeEventDef(name, schema, options);
 }
 
 export function systemEvent<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
+  options: EventOptions = {},
 ): EventDef<Name, Schema> {
-  return makeEventDef(name, schema);
+  return makeEventDef(name, schema, options);
 }
 
 export interface UiEventDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {

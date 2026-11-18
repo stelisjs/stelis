@@ -13,6 +13,8 @@ export type {
   EventKind,
   PendingEvent,
   EventRegistry,
+  EventOptions,
+  Upcaster,
 } from "./core/events/event.js";
 export {
   command,

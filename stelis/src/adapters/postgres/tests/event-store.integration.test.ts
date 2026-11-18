@@ -508,3 +508,38 @@ describe("following the store", () => {
     }
   });
 });
+
+describe("schema versions", () => {
+  test("are kept on both insert paths, and a row without one counts as v1", async () => {
+    await store.append({ events: [{ ...newRow("a", 1), schemaVersion: 2 }, newRow("a", 2)] });
+    await store.append({
+      streamId: "s",
+      events: [{ ...newRow("b", 3), schemaVersion: 3 }],
+    });
+    await store.append({ events: [{ ...newRow("a", 4), kind: "command", schemaVersion: 7 }] });
+
+    expect((await drain(store.read())).map((row) => row.schemaVersion)).toEqual([2, null, 3, 7]);
+    expect(await store.countSchemaVersions()).toEqual([
+      { type: "a", schemaVersion: 1, count: 1 },
+      { type: "a", schemaVersion: 2, count: 1 },
+      { type: "b", schemaVersion: 3, count: 1 },
+    ]);
+  });
+});
+
+describe("lock", () => {
+  test("shared holders coexist and keep an exclusive one out until they release", async () => {
+    const first = await store.lock("shared");
+    const second = await store.lock("shared");
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(await store.lock("exclusive")).toBeUndefined();
+
+    await first!();
+    await second!();
+    const exclusive = await store.lock("exclusive");
+    expect(exclusive).toBeDefined();
+    expect(await store.lock("shared")).toBeUndefined();
+    await exclusive!();
+  });
+});
