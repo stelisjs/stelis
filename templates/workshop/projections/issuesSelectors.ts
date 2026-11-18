@@ -15,6 +15,15 @@ export const stepOf = (issue: Issue, name: string): IssueStep | undefined =>
 
 export const planOf = (issue: Issue): string | undefined => issue.plans.at(-1)?.plan;
 
+export function issueValues(issue: Issue): Record<string, string> {
+  const plan = planOf(issue);
+  return {
+    issueNum: String(issue.issueNum),
+    issue: issue.prompt,
+    ...(plan === undefined ? {} : { plan }),
+  };
+}
+
 export const atStep = (issue: Issue): IssueStep | undefined =>
   issue.steps.find((step) => step.stepId === issue.at);
 

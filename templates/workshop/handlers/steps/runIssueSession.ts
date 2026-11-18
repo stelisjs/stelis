@@ -2,7 +2,11 @@ import { defineHandler, stelisCommands } from "stelisjs";
 import { RunIssueSession, UpsertPlan } from "../../commands/commands.ts";
 import { WorktreeSnapshotTaken } from "../../events/events.ts";
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
-import { feedsPlanApproval, sessionToResume } from "../../projections/issuesSelectors.ts";
+import {
+  feedsPlanApproval,
+  issueValues,
+  sessionToResume,
+} from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
 import { snapshot } from "../../git/git.ts";
 import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
@@ -57,7 +61,7 @@ export default defineHandler({
     const ran = await stelisCommands.RunAgentSession.send({
       ...(resumed ? resumed.claude : issue.claude),
       ...payload.claude,
-      values: { issueNum: String(issueNum), ...payload.values },
+      values: { ...issueValues(issue), ...payload.values },
       prompt:
         payload.prompt ??
         (failure ? failurePrompt(issue, failure.stage, failure.output) : undefined),

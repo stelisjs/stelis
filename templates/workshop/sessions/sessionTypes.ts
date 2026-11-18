@@ -29,7 +29,7 @@ export const titleSession = defineSessionType({
   model: "haiku",
   effort: "medium",
   permissionMode: "dontAsk",
-  tools: [GetIssue, WriteIssueTitle],
+  tools: [WriteIssueTitle],
 });
 
 export type SessionTypeName = keyof typeof sessionTypes;
