@@ -40,6 +40,14 @@
       "types": "./stelis/dist/plugins/google-calendar/schemas.d.ts",
       "import": "./stelis/dist/plugins/google-calendar/schemas.js"
     },
+    "./plugins/openrouter": {
+      "types": "./stelis/dist/plugins/openrouter/config.d.ts",
+      "import": "./stelis/dist/plugins/openrouter/config.js"
+    },
+    "./plugins/openrouter/commands": {
+      "types": "./stelis/dist/plugins/openrouter/commands.d.ts",
+      "import": "./stelis/dist/plugins/openrouter/commands.js"
+    },
     ".": {
       "types": "./stelis/dist/index.d.ts",
       "import": "./stelis/dist/index.js"

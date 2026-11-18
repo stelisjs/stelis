@@ -4,6 +4,6 @@
     "rootDir": ".",
     "outDir": "../stelis/dist/plugins"
   },
-  "include": ["discord", "google-calendar"],
+  "include": ["discord", "google-calendar", "openrouter"],
   "exclude": ["**/tests/**"]
 }

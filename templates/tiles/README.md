@@ -27,6 +27,14 @@ The studio's calendar can show an owner's Google Calendar. It needs an OAuth cli
 GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… GOOGLE_TOKEN_KEY=… pnpm stelis start
 ```
 
+## OpenRouter
+
+The room visualiser needs an OpenRouter API key. Create one at openrouter.ai/keys and start the server with it:
+
+```sh
+OPENROUTER_API_KEY=… pnpm stelis start
+```
+
 ## Tests
 
 ```sh

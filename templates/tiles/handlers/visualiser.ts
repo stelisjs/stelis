@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { Readable } from "node:stream";
+import { createReadStream } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineHandler, type GetState, type HandlerSpec } from "stelisjs";
+import { GenerateImage as RenderImage } from "stelisjs/plugins/openrouter/commands";
 import {
   BOT_SESSION_RUN_TYPE,
   ChatMessageReceived,
@@ -27,7 +27,6 @@ import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
 import { SAMPLES, type Sample } from "../samples.ts";
 
 const MODEL = "meta/muse-image";
-const IMAGES = "https://openrouter.ai/api/v1/images";
 
 export const samplePath = (file: string) =>
   fileURLToPath(new URL(`../ui/showroom/images/${file}`, import.meta.url));
@@ -148,53 +147,6 @@ export const endVisualiserSession = defineHandler({
 
 class Refusal extends Error {}
 
-interface Picture {
-  bytes: Uint8Array;
-  mediaType: string;
-}
-
-interface Generation {
-  data?: { b64_json?: string; media_type?: string }[];
-  error?: { message?: string };
-}
-
-async function render(
-  prompt: string,
-  pictures: Picture[],
-  signal: AbortSignal,
-  log: (text: string) => void,
-): Promise<Picture> {
-  const key = process.env["OPENROUTER_API_KEY"];
-  if (!key) {
-    throw new Error("OPENROUTER_API_KEY is not set on the server.");
-  }
-  const response = await fetch(IMAGES, {
-    method: "POST",
-    signal,
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: MODEL,
-      prompt,
-      input_references: pictures.map(({ bytes, mediaType }) => ({
-        type: "image_url",
-        image_url: { url: `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}` },
-      })),
-    }),
-  });
-  const raw = response.clone();
-  const body = (await response.json().catch(() => ({}))) as Generation;
-  const image = body.data?.find((item) => item.b64_json);
-  if (!response.ok || !image?.b64_json) {
-    log(`${MODEL} answered HTTP ${response.status}:\n${await raw.text()}`);
-    const why = body.error?.message ?? `HTTP ${response.status}`;
-    throw new Error(`The image model returned no picture: ${why}`);
-  }
-  return {
-    bytes: Buffer.from(image.b64_json, "base64"),
-    mediaType: image.media_type ?? "image/png",
-  };
-}
-
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;
 
 const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${glaze}`;
@@ -243,48 +195,47 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     `The first image is the client's room; edit it. The other images show the ${tile.naziv} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.dimenzije}.`,
     `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours instead, in this order: ${colours.map(swatch).join(", ")}.`,
   ].join("\n\n");
-  const pictures = [
-    { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
-    ...(await Promise.all(
-      samples.map(async ({ file }) => ({
-        bytes: await readFile(samplePath(file)),
-        mediaType: "image/jpeg",
-      })),
-    )),
-  ];
+  const references = await attachments.write(
+    samples.map(({ file }) => ({
+      filename: file,
+      mediaType: "image/jpeg",
+      open: async () => createReadStream(samplePath(file)),
+    })),
+    signal,
+  );
+  const pictures = [upload, ...references];
   log(
     [
       `${MODEL} request for chat ${chatId}`,
-      ...[upload.filename, ...payload.samples].map(
-        (name, index) =>
-          `image ${index + 1}: ${name} (${pictures[index]!.mediaType}, ${pictures[index]!.bytes.byteLength} bytes)`,
+      ...pictures.map(
+        ({ filename, mediaType, size }, index) =>
+          `image ${index + 1}: ${filename} (${mediaType}, ${size} bytes)`,
       ),
       `prompt:\n${prompt}`,
     ].join("\n"),
   );
-  const image = await render(prompt, pictures, signal, log);
-  const [file] = await attachments.write(
-    [
-      {
-        filename: `${tile.naziv.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}.${image.mediaType.split("/")[1] ?? "png"}`,
-        mediaType: image.mediaType,
-        open: async () => Readable.from([image.bytes]),
-      },
-    ],
-    signal,
-  );
+  const rendered = await RenderImage.send({
+    model: MODEL,
+    prompt,
+    images: pictures,
+    filename: `${tile.naziv.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}`,
+  }).finally(() => attachments.remove(references));
+  if (rendered.status !== "done" || !rendered.result) {
+    throw new Error(`The image model returned no picture: ${rendered.reason ?? rendered.status}`);
+  }
+  const file = rendered.result.image;
   try {
     await SendBotReply.send(
       {
         chatId,
         runId,
         content: `${tile.naziv}, boje ${payload.colours.join(", ")}`,
-        attachments: [file!],
+        attachments: [file],
       },
       { await: false },
     );
   } catch (error) {
-    await attachments.remove([file!]);
+    await attachments.remove([file]);
     throw error;
   }
   const visualisation = pendingIn(await getState(visualisations), chatId);
@@ -296,12 +247,12 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
         enquiryId,
         clientId,
         photoId: upload.attachmentId,
-        imageId: file!.attachmentId,
+        imageId: file.attachmentId,
         at: now(),
       }),
     );
   }
-  return { attachmentId: file!.attachmentId };
+  return { attachmentId: file.attachmentId };
 };
 
 export const generateImage = defineHandler({
