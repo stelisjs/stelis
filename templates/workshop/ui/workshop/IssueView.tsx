@@ -3,7 +3,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FileDiffIcon,
-  InfoIcon,
   LoaderIcon,
   PlayIcon,
   PlusIcon,
@@ -21,12 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { SessionTerminal } from "stelisjs/react";
-import {
-  type Issue,
-  type IssueStep,
-  type StepStatus,
-  type Turn,
-} from "../../projections/issuesProjection.ts";
+import { type Issue, type IssueStep, type StepStatus } from "../../projections/issuesProjection.ts";
 import {
   atStep,
   awaitedApproval,
@@ -48,6 +42,7 @@ import {
   isCommandStage,
   isCommitStage,
   isMergeStage,
+  isRetryable,
   type ApprovalType,
   type ClaudeOptions,
   type Effort,
@@ -59,29 +54,12 @@ import {
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "./components/ui/dialog.tsx";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "./components/ui/item.tsx";
 import {
   Select,
   SelectContent,
@@ -676,56 +654,6 @@ function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
   );
 }
 
-function optionsLabel({ model, effort, permissionMode }: ClaudeOptions = {}): string {
-  return [
-    model && MODELS[model],
-    effort && EFFORTS[effort],
-    `Permissions: ${permissionMode ? PERMISSION_MODES[permissionMode] : "Default"}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function Excerpt({ label, children }: { label: string; children: string }) {
-  return (
-    <section className="flex flex-col gap-1.5" aria-label={label}>
-      <h3 className="m-0 text-xs font-medium text-muted-foreground">{label}</h3>
-      <pre className="m-0 rounded-md bg-muted px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap">
-        {children}
-      </pre>
-    </section>
-  );
-}
-
-function TurnCommand({ name, options, turn }: { name: string; options: string; turn: Turn }) {
-  const command = useStore((state) => state.runs[turn.runId]?.command);
-  if (!command) {
-    return null;
-  }
-  return (
-    <Dialog>
-      <DialogTrigger
-        render={<Button variant="ghost" size="xs" className="font-normal text-muted-foreground" />}
-      >
-        <InfoIcon />
-        CLI command
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{name}</DialogTitle>
-          <DialogDescription>{options}</DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-[70vh] min-w-0 flex-col gap-3 overflow-y-auto">
-          <Excerpt label="Command">{command}</Excerpt>
-          {turn.prompt && <Excerpt label="Prompt">{turn.prompt}</Excerpt>}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-const AGENTS_USED = "Agents used";
-
 const CLAUDE_ICON = new URL("./claude.svg", import.meta.url).href;
 
 const agentStatus = (running: boolean) => (running ? "Running" : "Idle");
@@ -748,68 +676,11 @@ function AgentStatus({
   );
 }
 
-function AgentTurns({ issue, turns }: { issue: Issue; turns: Turn[] }) {
-  const { SelectIssue } = useCommands();
-  return (
-    <ItemGroup className="gap-0 p-1" aria-label={AGENTS_USED}>
-      {turns.map((turn) => {
-        const session = issue.steps.find((step) => step.stepId === turn.session);
-        if (!session) {
-          return null;
-        }
-        const name = sessionName(issue, session);
-        const options = optionsLabel(session.claude);
-        const running = openClaude(turn) !== undefined;
-        const open = () => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId });
-        return (
-          <Item key={turn.runId} role="listitem" className="relative hover:bg-muted">
-            <ItemMedia variant="icon">
-              <AgentStatus running={running} className="size-4" />
-            </ItemMedia>
-            <ItemContent className="min-w-0">
-              <ItemTitle>
-                <button
-                  type="button"
-                  className="cursor-pointer font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                  title="Open the agent session"
-                  onClick={open}
-                >
-                  {name}
-                </button>
-              </ItemTitle>
-              <ItemDescription>
-                {agentStatus(running)} · {options}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions className="relative z-10">
-              <TurnCommand name={name} options={options} turn={turn} />
-            </ItemActions>
-          </Item>
-        );
-      })}
-    </ItemGroup>
-  );
-}
-
-function AgentsUsed({ issue, turns }: { issue: Issue; turns: Turn[] }) {
-  if (turns.length === 0) {
-    return null;
-  }
-  return (
-    <section className="flex shrink-0 flex-col gap-1.5">
-      <h3 className="m-0 text-xs font-medium text-muted-foreground">{AGENTS_USED}</h3>
-      <div className="rounded-lg border">
-        <AgentTurns issue={issue} turns={turns} />
-      </div>
-    </section>
-  );
-}
-
 function useRunStage(issueNum: number, stage: string) {
   const { RunStage, SelectIssue } = useCommands();
-  const run = () => {
+  const run = (session?: "new") => {
     SelectIssue({ issueNum, page: "stage", stage });
-    RunStage({ issueNum, stage });
+    RunStage({ issueNum, stage, session });
   };
   return { run, busy: RunStage.isInFlight };
 }
@@ -817,37 +688,59 @@ function useRunStage(issueNum: number, stage: string) {
 const timeOf = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function SessionState({ issue, session }: { issue: Issue; session: IssueStep | undefined }) {
-  if (!session) {
+const sessionFor = (issue: Issue, step: IssueStep | undefined): IssueStep | undefined =>
+  step?.kind === "agent" ? step : issue.steps.find(({ stepId }) => stepId === step?.session);
+
+const changedIn = (issue: Issue, step: IssueStep): string | undefined =>
+  step.kind === "agent"
+    ? step.runId
+    : issue.turns.findLast((turn) => turn.forStep === step.stepId)?.runId;
+
+const ENDED: Record<"done" | "failed" | "skipped", string> = {
+  done: "Completed",
+  failed: "Failed",
+  skipped: "Skipped",
+};
+
+function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
+  if (!step || step.status === "pending") {
     return <p className="m-0 text-muted-foreground">Claude has not worked on this stage yet.</p>;
   }
-  const name = sessionName(issue, session);
-  if (session.status === "running") {
+  const session = sessionFor(issue, step);
+  const where = session && ` in ${sessionName(issue, session)}`;
+  if (step.status === "running") {
     return (
       <p className="m-0 flex items-center gap-2">
         <AgentStatus running className="size-4" />
-        In progress in {name} since{" "}
-        <time dateTime={session.startedAt}>{timeOf(session.startedAt)}</time>
+        In progress{where}
       </p>
     );
   }
-  const stale = staleBy(issue, session);
-  const label = session.status === "failed" ? "Failed" : "Completed";
+  const stale = step.kind === "agent" ? staleBy(issue, step) : undefined;
   return (
     <>
       <div className="flex items-center gap-2">
         <AgentStatus running={false} className="size-4" />
         <p className="m-0">
-          {label} in {name}
-          {session.endedAt && (
+          {ENDED[step.status]}
+          {where}
+          {step.endedAt && (
             <>
               {" "}
-              at <time dateTime={session.endedAt}>{timeOf(session.endedAt)}</time>
+              at <time dateTime={step.endedAt}>{timeOf(step.endedAt)}</time>
             </>
           )}
         </p>
-        <RunChanges issue={issue} runId={session.runId} />
+        <RunChanges issue={issue} runId={changedIn(issue, step)} />
       </div>
+      {step.kind === "commit" && step.status === "skipped" && (
+        <p className="m-0 text-muted-foreground">There was nothing to commit or rebase.</p>
+      )}
+      {step.sha && (
+        <p className="m-0 text-muted-foreground">
+          Committed <code className="font-mono text-xs">{step.sha.slice(0, 7)}</code>
+        </p>
+      )}
       {stale && (
         <p className="m-0 text-muted-foreground">
           Stale: {sessionName(issue, stale)} changed the code after this session.
@@ -857,13 +750,80 @@ function SessionState({ issue, session }: { issue: Issue; session: IssueStep | u
   );
 }
 
-function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
-  const { SelectIssue } = useCommands();
+function RunAgain({
+  issue,
+  stage,
+  step,
+  session,
+}: {
+  issue: Issue;
+  stage: string;
+  step: IssueStep | undefined;
+  session: IssueStep | undefined;
+}) {
   const { run, busy } = useRunStage(issue.issueNum, stage);
-  const session = stageSession(issue, stage);
+  const found = stageNamed(issue, stage);
+  if (step?.status === "running") {
+    return null;
+  }
+  const merged = disabledReasonOf(issue);
+  if (!step) {
+    return (
+      <Action
+        icon={<PlayIcon />}
+        busy={busy}
+        disabled={Boolean(merged)}
+        title={merged}
+        onClick={() => run()}
+      >
+        Start
+      </Action>
+    );
+  }
+  if (!found || !isRetryable(found)) {
+    return null;
+  }
   const disabledReason =
-    disabledReasonOf(issue) ??
-    (openClaude(session) ? "Claude is still working in this session." : undefined);
+    merged ?? (openClaude(session) ? "Claude is still working in this session." : undefined);
+  return (
+    <div className="flex">
+      <Action
+        variant="outline"
+        className="rounded-r-none"
+        icon={<RotateCwIcon />}
+        busy={busy}
+        disabled={Boolean(disabledReason)}
+        title={disabledReason}
+        onClick={() => run()}
+      >
+        Run again
+      </Action>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              className="rounded-l-none border-l-0"
+              aria-label="Run options"
+              disabled={busy || Boolean(merged)}
+            />
+          }
+        >
+          <ChevronDownIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => run("new")}>Run in new session</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
+  const { SelectIssue } = useCommands();
+  const step = stepOf(issue, stage);
+  const session = sessionFor(issue, step);
   return (
     <Shell
       label={labelOf(stage)}
@@ -878,24 +838,13 @@ function AgentStagePage({ issue, stage }: { issue: Issue; stage: string }) {
               Open session
             </Button>
           )}
-          {session?.status !== "running" && (
-            <Action
-              variant={session ? "outline" : "default"}
-              icon={<PlayIcon />}
-              busy={busy}
-              disabled={Boolean(disabledReason)}
-              title={disabledReason}
-              onClick={run}
-            >
-              {session ? "Run again" : "Start"}
-            </Action>
-          )}
-          <Next issue={issue} step={session} />
+          <RunAgain issue={issue} stage={stage} step={step} session={session} />
+          <Next issue={issue} step={step} />
         </>
       }
     >
-      <SessionState issue={issue} session={session} />
-      <Failure step={session} />
+      <StageState issue={issue} step={step} />
+      <Failure step={step} />
     </Shell>
   );
 }
@@ -1101,11 +1050,8 @@ function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
       />
     );
   }
-  if (isAgentStage(found)) {
-    return <AgentStagePage issue={issue} stage={stage} />;
-  }
-  if (isCommitStage(found)) {
-    return <CommitPage issue={issue} stage={stage} />;
+  if (isAgentStage(found) || isCommitStage(found)) {
+    return <SessionStagePage issue={issue} stage={stage} />;
   }
   if (isMergeStage(found)) {
     return <MergePage issue={issue} stage={stage} />;
@@ -1189,7 +1135,9 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
   const step = stepOf(issue, name);
   const { issueNum } = issue;
   const open = openClaude(step);
-  const start = () => RunStage({ issueNum, stage: name });
+  const found = stageNamed(issue, name);
+  const startable = !step || !found || isRetryable(found);
+  const start = startable ? () => RunStage({ issueNum, stage: name }) : undefined;
   const starting = RunStage.isInFlight || step?.status === "running";
   const disabledReason = disabledReasonOf(issue);
   return (
@@ -1201,7 +1149,11 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
           <Controls
             runId={open}
             start={start}
-            restart={() => open && RestartStep({ issueNum, step: name, runIds: [open] })}
+            restart={
+              startable
+                ? () => open && RestartStep({ issueNum, step: name, runIds: [open] })
+                : undefined
+            }
             starting={starting}
             restarting={RestartStep.isInFlight}
             disabledReason={disabledReason}
@@ -1219,45 +1171,6 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
         starting={starting}
         disabledReason={disabledReason}
       />
-    </Shell>
-  );
-}
-
-function CommitPage({ issue, stage }: { issue: Issue; stage: string }) {
-  const { RunStage } = useCommands();
-  const step = stepOf(issue, stage);
-  const { issueNum } = issue;
-  const running = step?.status === "running";
-  return (
-    <Shell
-      label={labelOf(stage)}
-      actions={
-        <>
-          {!running && (
-            <SessionMenu
-              issue={issue}
-              label="Commit and rebase"
-              busy={RunStage.isInFlight}
-              disabledReason={disabledReasonOf(issue)}
-              prominent={statusOf(step) === "pending"}
-              onPick={(session) => RunStage({ issueNum, stage, session: session?.stepId ?? "new" })}
-            />
-          )}
-          <SendToClaude issue={issue} name={stage} />
-          <Next issue={issue} step={step} />
-        </>
-      }
-    >
-      {step?.status === "skipped" && (
-        <p className="m-0 text-muted-foreground">There was nothing to commit or rebase.</p>
-      )}
-      {step?.sha && (
-        <p className="m-0 text-muted-foreground">
-          Committed <code className="font-mono text-xs">{step.sha.slice(0, 7)}</code>
-        </p>
-      )}
-      <Failure step={step} />
-      <AgentsUsed issue={issue} turns={turnsOf(issue, "commit")} />
     </Shell>
   );
 }
@@ -1367,7 +1280,7 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
 function StageItem({ issueNum, stage }: { issueNum: number; stage: string }) {
   const { run, busy } = useRunStage(issueNum, stage);
   return (
-    <DropdownMenuItem disabled={busy} onClick={run}>
+    <DropdownMenuItem disabled={busy} onClick={() => run()}>
       {labelOf(stage)}
     </DropdownMenuItem>
   );

@@ -73,7 +73,7 @@ const CommitSession = z.union([z.literal("new"), StepId]);
 
 export const RunStage = command(
   "RunStage",
-  z.object({ issueNum: IssueNum, stage: StageName, session: CommitSession.optional() }),
+  z.object({ issueNum: IssueNum, stage: StageName, session: z.literal("new").optional() }),
 );
 
 export const RequestApproval = command(

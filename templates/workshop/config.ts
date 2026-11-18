@@ -68,7 +68,7 @@ export default {
   bots: [stelisBot],
   dynamicBotTemplates: [claudeTemplate],
   sessionTypes: [...Object.values(sessionTypes), titleSession],
-  mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.DeleteIssue] },
+  mcp: { tools: [...TOOLS, ...SESSION_TOOLS, commands.WriteIssueTitle, commands.DeleteIssue] },
   ui: [
     {
       port: workshop.uiPort,

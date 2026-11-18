@@ -46,10 +46,13 @@ export const WorkflowStage = z.object({
   approval: ApprovalType.optional(),
   preview: z.string().min(1).optional(),
   claude: ClaudeOptions.optional(),
+  retryable: z.boolean().optional(),
   onSuccess: StageName.optional(),
   onFail: StageName.optional(),
 });
 export type WorkflowStage = z.infer<typeof WorkflowStage>;
+
+export const isRetryable = (stage: WorkflowStage) => stage.retryable !== false;
 
 export const isAgentStage = (stage: WorkflowStage) => stage.runs === "RunIssueSession";
 

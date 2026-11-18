@@ -30,6 +30,7 @@ export type StageCommand = PendingCommand<
 
 export interface StageConfig {
   command: (issue: Issue) => StageCommand;
+  retryable?: boolean;
   onSuccess?: string;
   onFail?:
     | string
@@ -83,6 +84,7 @@ export function outlineOf(config: WorkflowConfig): Workflow {
       approval: "type" in payload ? payload.type : undefined,
       preview: "preview" in payload ? payload.preview : undefined,
       claude: "claude" in payload ? ClaudeOptions.parse(payload.claude ?? {}) : undefined,
+      retryable: stage.retryable,
       onSuccess: known(stage.onSuccess, name) ?? names[at + 1],
       onFail: known(onFail, name),
     };

@@ -38,6 +38,7 @@ export const workshop: Workshop = {
         },
         implement: {
           command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "implement" }),
+          retryable: false,
         },
         format: {
           command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
@@ -104,6 +105,7 @@ export const workshop: Workshop = {
               sessionType: "implement",
               claude: { model: "opus" },
             }),
+          retryable: false,
         },
         review: {
           command: ({ issueNum }) =>
@@ -189,6 +191,7 @@ export const workshop: Workshop = {
               sessionType: "implementPlan",
               claude: { model: "opus" },
             }),
+          retryable: false,
         },
         review: {
           command: ({ issueNum }) =>
