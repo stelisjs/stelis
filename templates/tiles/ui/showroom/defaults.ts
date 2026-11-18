@@ -34,9 +34,9 @@ function distance(a: string, b: string): number {
 
 export function colourOrder(tile: PlocicaUKatalogu): string[] {
   const curated = CURATED[tile.plocicaId] ?? [];
-  const nearest = [...COLOUR_CHART]
-    .sort((a, b) => distance(a.hex, tile.boja) - distance(b.hex, tile.boja))
-    .map((colour) => colour.code);
+  const nearest = COLOUR_CHART.toSorted(
+    (a, b) => distance(a.hex, tile.boja) - distance(b.hex, tile.boja),
+  ).map((colour) => colour.code);
   return [...curated, ...nearest.filter((code) => !curated.includes(code))];
 }
 

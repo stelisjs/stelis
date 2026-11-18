@@ -325,7 +325,7 @@ function DeliveryInput({
         className="text-right tabular-nums"
         onChange={(event) => setDraft(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             receive();
           }
           if (event.key === "Escape") {

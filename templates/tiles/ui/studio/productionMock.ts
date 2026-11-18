@@ -225,7 +225,7 @@ export type PlanSettings = z.infer<typeof PlanSettings>;
 const byPlaced = (a: PlanOrder, b: PlanOrder) => a.placedDay - b.placedDay;
 
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
-  priority: [...ORDERS].sort(byPlaced).map((order) => order.orderId),
+  priority: ORDERS.toSorted(byPlaced).map((order) => order.orderId),
   orders: {},
 };
 
