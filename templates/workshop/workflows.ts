@@ -48,6 +48,7 @@ export interface WorkflowConfig {
 const SAMPLE: Issue = {
   issueNum: 1,
   createdAt: "",
+  modifiedAt: "",
   status: "new",
   title: "",
   prompt: "",

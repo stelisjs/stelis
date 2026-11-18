@@ -150,6 +150,7 @@ export interface PlanVersion {
 export interface Issue {
   issueNum: number;
   createdAt: string;
+  modifiedAt: string;
   status: IssueStatus;
   title: string;
   prompt: string;
@@ -454,9 +455,21 @@ const handedBack = (state: Issues, issueNum: number): Issues =>
 
 const FAILURES = new Set<string>([CommandFailed.name, CommandRejected.name]);
 
+function touched(before: Issues, after: Issues, envelope: Envelope): Issues {
+  const modifiedAt = envelope.timestamp.toISOString();
+  let issues = after.issues;
+  for (const issue of Object.values(after.issues)) {
+    if (issue !== before.issues[issue.issueNum]) {
+      issues = { ...issues, [issue.issueNum]: { ...issue, modifiedAt } };
+    }
+  }
+  return issues === after.issues ? after : { ...after, issues };
+}
+
 export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
   const next = FAILURES.has(event.type) ? state : activated(state, envelope.causationId);
-  return reduceEntry(next, event, envelope);
+  const reduced = reduceEntry(next, event, envelope);
+  return reduced.issues === state.issues ? reduced : touched(state, reduced, envelope);
 }
 
 function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
@@ -466,6 +479,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const issue: Issue = {
         ...event.payload,
         createdAt,
+        modifiedAt: createdAt,
         status: "new",
         title: "",
         prompt: "",

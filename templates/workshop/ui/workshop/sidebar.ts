@@ -23,10 +23,13 @@ export function grouped(
   issues: Readonly<Record<number, Issue>>,
 ): { group: Group; issues: Issue[] }[] {
   const list = listed(issues);
-  return (Object.keys(GROUPS) as Group[]).map((group) => ({
-    group,
-    issues: list.filter((issue) => groupOf(issue) === group),
-  }));
+  return (Object.keys(GROUPS) as Group[]).map((group) => {
+    const members = list.filter((issue) => groupOf(issue) === group);
+    if (group === "done") {
+      members.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    }
+    return { group, issues: members };
+  });
 }
 
 export const open = (issue: Issue) => issue.status !== "merged";
