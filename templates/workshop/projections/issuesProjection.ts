@@ -107,6 +107,7 @@ export interface IssueStep extends Run {
   kind: StepKind;
   status: StepStatus;
   startedAt: string;
+  endedAt?: string;
   prompt?: string;
   claude?: ClaudeOptions;
   sessionId?: string;
@@ -294,7 +295,12 @@ function activated(state: Issues, commandId: string | undefined): Issues {
   const settled = acts(state, commandId, { issueNum, stepId });
   const running = draft
     ? update(settled, issueNum, (issue) => ({ ...issue, steps: [...issue.steps, draft] }))
-    : updateStep(settled, command, (step) => ({ ...step, status: "running", output: undefined }));
+    : updateStep(settled, command, (step) => ({
+        ...step,
+        status: "running",
+        output: undefined,
+        endedAt: undefined,
+      }));
   if (serving) {
     return running;
   }
@@ -306,6 +312,7 @@ function activated(state: Issues, commandId: string | undefined): Issues {
 
 function ended(
   state: Issues,
+  envelope: Envelope,
   commandId: string | undefined,
   end: { rejected: true } | { result?: unknown } | { reason: string },
 ): Issues {
@@ -318,10 +325,12 @@ function ended(
     return { ...state, commands };
   }
   const next = { ...activated(state, commandId), commands };
+  const endedAt = envelope.timestamp.toISOString();
   if ("reason" in end) {
     return updateStep(next, command, (step) => ({
       ...step,
       status: "failed",
+      endedAt,
       output: end.reason,
     }));
   }
@@ -333,6 +342,7 @@ function ended(
   return updateStep(next, command, (step) => ({
     ...step,
     status: outcome,
+    endedAt,
     output,
     sha,
     message: command.serving ? step.message : message,
@@ -464,7 +474,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return starts(state, envelope, issueNum, { step: stage, kind: "command" }, { stage });
     }
     case "RunIssueSession": {
-      const { issueNum, stage, forStage, forStep, session } = event.payload;
+      const { issueNum, stage, forStep, session } = event.payload;
       const issue = state.issues[issueNum];
       if (!issue) {
         return state;
@@ -472,7 +482,9 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const owned = forStep === undefined ? state : owns(state, envelope.id, { issueNum, forStep });
       const serving = forStep !== undefined;
       const resumed =
-        typeof session === "object" ? session.stepId : sessionToResume(issue, session)?.stepId;
+        typeof session === "object"
+          ? session.stepId
+          : sessionToResume(issue, session, stage)?.stepId;
       if (resumed) {
         return serves(
           acts(owned, envelope.id, { issueNum, stepId: resumed, stage, resuming: true, serving }),
@@ -483,14 +495,14 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       }
       const claude = { ...issue.claude, ...event.payload.claude };
       const name = event.payload.name ?? issue.steps.find(({ stepId }) => stepId === forStep)?.step;
-      const step = stage ?? forStage ?? UNSTAGED_SESSION;
+      const step = stage ?? UNSTAGED_SESSION;
       const { prompt } = event.payload;
       const started = starts(
         owned,
         envelope,
         issueNum,
         { step, name, kind: "agent", prompt, claude },
-        { stage: stage ?? forStage, serving },
+        { stage, serving },
       );
       return serves(started, issueNum, forStep, envelope.id);
     }
@@ -504,15 +516,15 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "stelis.CommandHandled": {
       const { commandId, result } = event.payload;
-      return ended(forgotten(state, commandId), commandId, { result });
+      return ended(forgotten(state, commandId), envelope, commandId, { result });
     }
     case "stelis.CommandFailed": {
       const { commandId, reason } = event.payload;
-      return ended(forgotten(state, commandId), commandId, { reason });
+      return ended(forgotten(state, commandId), envelope, commandId, { reason });
     }
     case "stelis.CommandRejected": {
       const { commandId } = event.payload;
-      return ended(forgotten(state, commandId), commandId, { rejected: true });
+      return ended(forgotten(state, commandId), envelope, commandId, { rejected: true });
     }
     case "PlanUpserted": {
       const { issueNum, plan } = event.payload;

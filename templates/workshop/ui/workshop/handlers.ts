@@ -47,11 +47,9 @@ export const selectIssue = defineUiHandler({
 export const openSession = defineUiHandler({
   trigger: OpenSession,
   handler: async ({ payload }, { emit, sendCommand }) => {
-    const { issueNum, stage, claude } = payload;
-    const sent = await sendCommand(RunIssueSession.create({ issueNum, forStage: stage, claude }), {
-      await: false,
-    });
-    await emit(IssueSelected.create({ issueNum: payload.issueNum, stepId: sent.id }));
+    const { issueNum } = payload;
+    const sent = await sendCommand(RunIssueSession.create({ issueNum }), { await: false });
+    await emit(IssueSelected.create({ issueNum, stepId: sent.id }));
   },
 });
 

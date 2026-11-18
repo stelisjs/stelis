@@ -57,7 +57,6 @@ export const RunIssueSession = command(
   z.object({
     issueNum: IssueNum,
     stage: StageName.optional().describe("The stage it runs; its turn end ends the stage."),
-    forStage: StageName.optional().describe("The stage it is listed under, without ending it."),
     sessionType: SessionTypeName.optional(),
     name: StageName.optional(),
     session: z.union([z.enum(["last", "new"]), ResumedSession]).optional(),
@@ -169,14 +168,7 @@ export const RestartSession = uiCommand(
     runIds: z.array(z.string()),
   }),
 );
-export const OpenSession = uiCommand(
-  "OpenSession",
-  z.object({
-    issueNum: IssueNum,
-    stage: StageName.optional(),
-    claude: ClaudeOptions.optional(),
-  }),
-);
+export const OpenSession = uiCommand("OpenSession", z.object({ issueNum: IssueNum }));
 export const RestartStep = uiCommand(
   "RestartStep",
   z.object({ issueNum: IssueNum, step: StageName, runIds: z.array(z.string()) }),

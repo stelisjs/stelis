@@ -24,9 +24,10 @@ interface Resumed {
 function resumedOf(
   issue: Issue,
   session: "last" | "new" | { stepId: string; sessionId: string } | undefined,
+  stage: string | undefined,
 ): Resumed | undefined {
   if (typeof session !== "object") {
-    const last = sessionToResume(issue, session);
+    const last = sessionToResume(issue, session, stage);
     return last?.sessionId ? { ...last, sessionId: last.sessionId } : undefined;
   }
   const step = issue.steps.find(({ stepId }) => stepId === session.stepId);
@@ -46,7 +47,7 @@ export default defineHandler({
     checkIfIssueIsReady(issue);
     checkIfWorktreeIsReady(issue);
 
-    const resumed = resumedOf(issue, payload.session);
+    const resumed = resumedOf(issue, payload.session, stage);
     const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");
     const cwd = worktreeOf(issue);
     const start = await snapshot(cwd).catch(() => undefined);
