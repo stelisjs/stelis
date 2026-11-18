@@ -30,11 +30,12 @@ import {
   type StelisMcpEndpointOptions,
 } from "../adapters/mcp/endpoint.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { combineTerminals, type SessionReopens } from "../core/runs/terminals.js";
+import { combineTerminals, watchKeys, type SessionReopens } from "../core/runs/terminals.js";
 import {
   RunStarted,
   StepExited,
   stelisCommands,
+  TerminalKeyPressed,
   stelisEvents,
   stelisQueries,
   Started,
@@ -311,7 +312,13 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         queries,
         reactions,
         runService,
-        sessions: combineTerminals([stepHost, botHost]),
+        sessions: watchKeys(combineTerminals([stepHost, botHost]), (runId, key) => {
+          log
+            .append(TerminalKeyPressed.create({ runId, key }), { origin: "api", runId })
+            .catch((err: unknown) =>
+              warn(`Recording a key pressed in run ${runId} failed: ${reason(err)}`),
+            );
+        }),
         chats: hasBots ? chats : undefined,
         sessionTypes,
         launcher,

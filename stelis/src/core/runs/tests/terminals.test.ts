@@ -3,6 +3,7 @@ import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import {
   combineTerminals,
   RunTerminal,
+  watchKeys,
   type SessionHealth,
   type SessionTerminals,
 } from "../terminals.js";
@@ -87,4 +88,20 @@ describe("RunTerminal", () => {
     expect(seen).toEqual(["one", "two"]);
     expect(terminal.scrollback()).toEqual(["one", "two"]);
   });
+});
+
+test("watchKeys reports Enter and Esc keypresses and passes every input on", () => {
+  const host = stubHost(["s-1"], "implement");
+  const pressed: [string, string][] = [];
+  const watched = watchKeys(host, (runId, key) => pressed.push([runId, key]));
+
+  for (const data of ["a", "\r", "\x1b", "\x1b[I", "\x1b\r", "\x1b[200~one\rtwo\x1b[201~"]) {
+    watched.input("s-1", data);
+  }
+
+  expect(pressed).toEqual([
+    ["s-1", "enter"],
+    ["s-1", "escape"],
+  ]);
+  expect(host.inputs).toHaveLength(6);
 });

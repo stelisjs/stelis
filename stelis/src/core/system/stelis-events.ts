@@ -49,6 +49,12 @@ export const StepExited = systemEvent(
   z.object({ runId: z.string(), exitCode: z.number().int() }),
 );
 
+/** Someone pressed Enter or Esc in a run's terminal. */
+export const TerminalKeyPressed = systemEvent(
+  "stelis.TerminalKeyPressed",
+  z.object({ runId: z.string(), key: z.enum(["enter", "escape"]) }),
+);
+
 export const CommandRejected = systemEvent(
   "stelis.CommandRejected",
   z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
@@ -420,6 +426,7 @@ export const stelisEvents = {
   BotSettingsUpdated,
   ...runLifecycleEvents,
   StepExited,
+  TerminalKeyPressed,
   ...commandEvents,
   ...chatEvents,
   ...chatToolEvents,

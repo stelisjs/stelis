@@ -104,6 +104,31 @@ export interface SessionReopens {
   reopen(runId: string): ReopenRefusal | undefined;
 }
 
+export type TerminalKey = "enter" | "escape";
+
+const KEYS: Partial<Record<string, TerminalKey>> = { "\r": "enter", "\x1b": "escape" };
+
+export function watchKeys(
+  host: SessionTerminals,
+  pressed: (runId: string, key: TerminalKey) => void,
+): SessionTerminals {
+  return {
+    has: (name) => host.has(name),
+    snapshot: () => host.snapshot(),
+    onChange: (listener) => host.onChange(listener),
+    scrollback: (name) => host.scrollback(name),
+    subscribe: (name, listener) => host.subscribe(name, listener),
+    resize: (name, cols, rows) => host.resize(name, cols, rows),
+    input: (name, data) => {
+      host.input(name, data);
+      const key = KEYS[data];
+      if (key !== undefined) {
+        pressed(name, key);
+      }
+    },
+  };
+}
+
 export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTerminals {
   const owner = (name: string): SessionTerminals | undefined =>
     hosts.find((host) => host.has(name));
