@@ -87,6 +87,16 @@ export function projection(
   return { types: source, initial, reduce: reduce as Reducer<unknown>, getters };
 }
 
+export function isProjection(value: unknown): value is Projection<unknown, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as Projection<unknown>).types) &&
+    typeof (value as Projection<unknown>).initial === "function" &&
+    typeof (value as Projection<unknown>).reduce === "function"
+  );
+}
+
 function isEventUnion(source: EventUnion | readonly (EntryDef | string)[]): source is EventUnion {
   return !Array.isArray(source);
 }
@@ -125,7 +135,7 @@ export function getStateFrom(read: StateRead): GetState {
   };
 }
 
-function bindGetters<State, Getters>(
+export function bindGetters<State, Getters>(
   source: Projection<State, Getters>,
   state: State,
 ): State & Bound<Getters> {

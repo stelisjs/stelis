@@ -202,7 +202,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `event-log.ts`        | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                                                                                    |
 | `ports.ts`            | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
 | `projection.ts`       | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
-| `get-state.ts`        | `createLogGetState(log)`: reduces projections over the log                                                                                                                                                                        |
+| `get-state.ts`        | `createLogGetState(log, cached)`: reduces projections over the log. Keeps the state of each projection in `cached` in memory at a log position, so a read folds only the events after it                                          |
 | `external-append.ts`  | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
 | `send-command.ts`     | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
 | `event-query.ts`      | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |
@@ -349,10 +349,10 @@ The MCP endpoint never imports the HTTP adapter. It only fits the `Mount` shape,
 
 ## `main/`
 
-| File       | What it holds                                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `start.ts` | `start(cwd)`: loads config, connects to Postgres, builds every service with its adapters, mounts MCP and returns `RunningStelis { port, uis, config, stop }` |
-| `seed.ts`  | `seedProject`: appends `config.seedData` when the store is empty                                                                                             |
+| File       | What it holds                                                                                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `start.ts` | `start(cwd)`: loads config, connects to Postgres, builds every service with its adapters, mounts MCP and returns `RunningStelis { port, uis, config, stop }`. One `getState` serves handlers, queries and plugin options; it folds each of `cacheProjections` before reactions start |
+| `seed.ts`  | `seedProject`: appends `config.seedData` when the store is empty                                                                                                                                                                                                                     |
 
 This is the only directory that names concrete adapters next to each other, so swapping an implementation only touches `start.ts`.
 

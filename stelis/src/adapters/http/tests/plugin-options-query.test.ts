@@ -18,6 +18,7 @@ test("lookups read settings without appending events and keep provider failures 
   const events = buildEventRegistry({ Saved });
   const log = new EventLog({ store: new MemoryStore(), registry: events });
   await log.append(Saved.create({ token: "secret-token" }), { origin: "test" });
+  const getState = createLogGetState(log);
   const pluginOptions = new PluginOptions(
     [
       {
@@ -40,7 +41,7 @@ test("lookups read settings without appending events and keep provider failures 
         },
       },
     ],
-    log,
+    getState,
   );
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
@@ -49,7 +50,7 @@ test("lookups read settings without appending events and keep provider failures 
     queries: new Queries({
       queries: buildQueryRegistry(stelisQueries),
       handlers: pluginHandlers(undefined, pluginOptions, warn),
-      getState: createLogGetState(log),
+      getState,
       warn,
     }),
     runService: {} as RunService,

@@ -33,6 +33,7 @@ import {
   type DynamicBotTemplateSpec,
   type DynamicBotTemplateDef,
 } from "../bots/dynamic-bot.js";
+import { isProjection, type Projection } from "../events/projection.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
 import { isSessionTypeDef, type SessionTypeDef } from "../sessions/session-type.js";
 import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
@@ -64,6 +65,8 @@ export interface StelisConfig {
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
   sessionTypes?: SessionTypeDef[];
+  /** Kept in memory so `getState` folds only new events; state must be plain data, as reads get a `structuredClone`. */
+  cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
 }
@@ -99,6 +102,14 @@ const seedData = z
 const events = z.record(z.string(), z.custom<EventDef | UiEventDef>(), {
   error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
 });
+
+const cacheProjections = z
+  .array(
+    z.custom<Projection<any, any>>(isProjection, {
+      error: 'each entry in "cacheProjections" must be a projection.',
+    }),
+  )
+  .default([]);
 
 const mcp = z
   .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
@@ -143,6 +154,7 @@ const configSchema = z.object({
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
+  cacheProjections,
   mcp,
   ui,
 });
@@ -158,6 +170,7 @@ const pluginSchema = z.strictObject({
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  cacheProjections,
   mcp,
   ui,
   name: z.string(),

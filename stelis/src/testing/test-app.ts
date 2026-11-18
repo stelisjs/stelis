@@ -202,7 +202,7 @@ export async function testApp(
     await log.append(event, { origin: "seedData", streamId });
   }
   const seeds = new Map<Projection<unknown>, { state: unknown; from: number }>();
-  const logGetState = createLogGetState(log);
+  const logGetState = createLogGetState(log, resolved.cacheProjections);
   const getState = ((source: Projection<unknown>, options?: GetStateOptions) => {
     const seed = seeds.get(source);
     if (seed === undefined) {

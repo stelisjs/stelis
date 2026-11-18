@@ -27,6 +27,7 @@ import upsertPlan from "./handlers/steps/upsertPlan.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
+import { issues } from "./projections/issuesProjection.ts";
 import { workshop } from "./project.config.ts";
 import { SESSION_TOOLS, sessionTypes, titleSession } from "./sessions/sessionTypes.ts";
 
@@ -65,6 +66,7 @@ export default {
     titleEditedIssue,
     recordChangesAtTurnEnd,
   },
+  cacheProjections: [issues],
   bots: [stelisBot],
   dynamicBotTemplates: [claudeTemplate],
   sessionTypes: [...Object.values(sessionTypes), titleSession],

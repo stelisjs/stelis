@@ -4,6 +4,7 @@ import { z } from "zod";
 import { resolveConfig, ConfigError } from "../config.js";
 import { definePlugin, type StelisPlugin } from "../plugin.js";
 import { event } from "../../events/event.js";
+import { projection } from "../../events/projection.js";
 import { command } from "../../events/command.js";
 import { defineHandler, defineProcessManager, type HandlerDef } from "../../runs/reaction.js";
 import { defineBot } from "../../bots/bot.js";
@@ -108,6 +109,22 @@ describe("plugins", () => {
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
+  });
+
+  test("appends a plugin's cached projections to the host's", () => {
+    const own = plugin("own");
+    const hostCount = projection([own.events.Happened], {
+      initial: () => 0,
+      reduce: (total) => total + 1,
+    });
+    const pluginCount = projection([own.events.Happened], {
+      initial: () => 0,
+      reduce: (total) => total + 1,
+    });
+    const loaded = resolve([{ ...own, cacheProjections: [pluginCount] }], {
+      cacheProjections: [hostCount],
+    });
+    expect(loaded.config.cacheProjections).toEqual([hostCount, pluginCount]);
   });
 
   test("loads nested plugins before their parent", () => {

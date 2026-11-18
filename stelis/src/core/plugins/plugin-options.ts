@@ -1,6 +1,4 @@
-import { createLogGetState } from "../events/get-state.js";
 import { pluginTree, type StelisPlugin } from "../config/plugin.js";
-import type { EventLog } from "../events/event-log.js";
 import type { GetState } from "../runs/reaction.js";
 import { UnknownFieldOptions } from "../runs/errors.js";
 
@@ -27,7 +25,7 @@ export class PluginOptions {
 
   constructor(
     plugins: readonly StelisPlugin[],
-    log: EventLog,
+    getState: GetState,
     builtIn?: Record<string, PluginOptionsProvider>,
   ) {
     if (builtIn) {
@@ -38,7 +36,7 @@ export class PluginOptions {
         this.providers.set(plugin.name, plugin.fieldOptions);
       }
     }
-    this.getState = createLogGetState(log);
+    this.getState = getState;
   }
 
   async get(pluginName: string, source: string): Promise<{ options: FieldOption[] }> {

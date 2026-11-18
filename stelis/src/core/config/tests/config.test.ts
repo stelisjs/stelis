@@ -4,6 +4,8 @@ import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { assertOneHandlerPerCommand, resolveConfig } from "../config.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
+import { event } from "../../events/event.js";
+import { projection } from "../../events/projection.js";
 import { defineHandler, type ProcessManagerTrigger } from "../../runs/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/session-type.js";
@@ -332,4 +334,16 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
     resolveConfig({ ...config, sessionTypes: [{ id: "fix" } as never] }, "config.ts"),
   ).toThrow(/must come from defineSessionType/);
   expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(/letters, digits/);
+});
+
+test("cacheProjections takes only projections", () => {
+  const config = { db: "unused", events: {} };
+  const Added = event("Added", z.object({}));
+  const count = projection([Added], { initial: () => 0, reduce: (total) => total + 1 });
+  expect(
+    resolveConfig({ ...config, cacheProjections: [count] }, "config.ts").config.cacheProjections,
+  ).toEqual([count]);
+  expect(() =>
+    resolveConfig({ ...config, cacheProjections: [{ initial: () => 0 }] }, "config.ts"),
+  ).toThrow(/must be a projection/);
 });

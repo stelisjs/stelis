@@ -124,7 +124,8 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     }
     const log = new EventLog({ store, registry: events, commands });
     const pluginSettings = new PluginSettings(config.plugins, log);
-    const pluginOptions = new PluginOptions(config.plugins, log, {
+    const getState = createLogGetState(log, config.cacheProjections);
+    const pluginOptions = new PluginOptions(config.plugins, getState, {
       bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
     });
 
@@ -219,6 +220,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       log,
       processManagers: config.processManagers,
       handlers,
+      getState,
       executor: stepHost,
       runs: runService,
       recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
@@ -228,7 +230,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const queries = new Queries({
       queries: queryRegistry,
       handlers,
-      getState: createLogGetState(log),
+      getState,
       warn,
     });
 
@@ -323,6 +325,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     await stepHost.start(`http://localhost:${port}`);
     started.push(async () => await stepHost.stop());
+    await Promise.all(config.cacheProjections.map((cached) => getState(cached)));
     await reactions.start();
     started.push(() => reactions.stop());
 

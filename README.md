@@ -63,6 +63,22 @@ export const checkTrunk = defineHandler({
 });
 ```
 
+A projection that many handlers read can be kept on the server, so each
+`getState` folds only the events appended since the last read:
+
+```ts
+export default {
+  events,
+  commands,
+  handlers: [addTodo, editTodo],
+  cacheProjections: [todoList],
+} satisfies StelisConfig;
+```
+
+The server builds each listed state when it starts and keeps it in memory, so a
+restart builds it again. `getState` returns a copy, so the state must be plain
+data: objects, arrays, `Map`, `Set` and `Date`.
+
 ## What runs
 
 - One Node process hosts the API, event delivery, command handlers, and process managers.
