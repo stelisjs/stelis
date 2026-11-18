@@ -1,4 +1,4 @@
-Implement issue {{issueNum}}:
+Implement issue:
 
 <issue>
 {{issue}}

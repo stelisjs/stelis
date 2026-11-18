@@ -1,4 +1,4 @@
-Write an implementation plan for issue {{issueNum}}:
+Write an implementation plan for:
 
 <issue>
 {{issue}}

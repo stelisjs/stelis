@@ -1,4 +1,4 @@
-This worktree is a branch off {{mainBranch}} that implements issue {{issueNum}}:
+This worktree is a branch off {{mainBranch}} that implements:
 
 <issue>
 {{issue}}
