@@ -3,6 +3,7 @@ import { toolName } from "../bots/bot.js";
 import type { EventLog } from "../events/event-log.js";
 import type { Envelope } from "../events/event.js";
 import {
+  defineHandler,
   defineRunHandler,
   type HandlerDef,
   type StepEnd,
@@ -10,7 +11,14 @@ import {
 } from "../runs/reaction.js";
 import type { RunState } from "../runs/run-fold.js";
 import { UnknownRun } from "../runs/errors.js";
-import { RunAgentSession, SessionTurnEnded, SessionTurnStarted } from "../system/stelis-events.js";
+import {
+  ReadSessionTitle,
+  RunAgentSession,
+  SessionTitled,
+  SessionTurnEnded,
+  SessionTurnStarted,
+  StepExited,
+} from "../system/stelis-events.js";
 import { sh } from "../../shared/shell-quote.js";
 import {
   fillPrompt,
@@ -31,23 +39,43 @@ const hookInput = z.looseObject({
   last_assistant_message: z.string().optional(),
 });
 
+/** Where the titles Claude Code gives its sessions are read from. */
+export interface SessionTitles {
+  title(sessionId: string): Promise<string | undefined>;
+}
+
 export interface SessionLauncherOptions {
   log: EventLog;
   types: SessionTypeRegistry;
   runs: { get(runId: string): RunState | undefined; all(): RunState[] };
+  /** Without it, sessions keep no title. */
+  titles?: SessionTitles;
+  /**
+   * Milliseconds before the first two title reads of a running session; each later wait is the
+   * sum of the two before it, since a title settles as the conversation goes on.
+   */
+  titleInterval?: number;
 }
+
+const TITLE_INTERVAL = 10_000;
 
 /** Starts and resumes Claude Code sessions for handlers and records their turns. */
 export class SessionLauncher {
   readonly #log: EventLog;
   readonly #types: SessionTypeRegistry;
   readonly #runs: SessionLauncherOptions["runs"];
+  readonly #titles: SessionTitles | undefined;
+  readonly #titleInterval: number;
+  readonly #titled = new Map<string, string>();
+  readonly #watches = new Map<string, () => void>();
   #url?: string;
 
   constructor(options: SessionLauncherOptions) {
     this.#log = options.log;
     this.#types = options.types;
     this.#runs = options.runs;
+    this.#titles = options.titles;
+    this.#titleInterval = options.titleInterval ?? TITLE_INTERVAL;
   }
 
   serveAt(url: string): void {
@@ -96,13 +124,17 @@ export class SessionLauncher {
       },
       command: ({ runId }) => {
         started = runId;
+        this.#watchTitle(runId);
         return claude(
           runId,
           ...(resume === undefined ? ["--session-id", runId] : ["--resume", resume]),
           ...(prompt ? [prompt] : []),
         );
       },
-      reopen: ({ runId }) => claude(runId, "--resume", resume ?? runId),
+      reopen: ({ runId }) => {
+        this.#watchTitle(runId);
+        return claude(runId, "--resume", resume ?? runId);
+      },
       endOn: endsOn(options.endOn ?? SessionTurnEnded.name),
       keepAlive: true,
     });
@@ -144,6 +176,60 @@ export class SessionLauncher {
     });
   }
 
+  /** The session's title, and whether it differs from the one last read for `runId`. */
+  async readTitle(
+    runId: string,
+  ): Promise<{ sessionId: string; title: string; changed: boolean } | undefined> {
+    const sessionId = this.#sessionOf(runId);
+    const title = await this.#titles?.title(sessionId);
+    if (title === undefined) {
+      return undefined;
+    }
+    const changed = this.#titled.get(runId) !== title;
+    this.#titled.set(runId, title);
+    return { sessionId, title, changed };
+  }
+
+  /** Stops every scheduled title read. */
+  stop(): void {
+    for (const unwatch of [...this.#watches.values()]) {
+      unwatch();
+    }
+  }
+
+  #watchTitle(runId: string): void {
+    if (this.#titles === undefined || this.#watches.has(runId)) {
+      return;
+    }
+    const read = () => {
+      void this.#log
+        .append(ReadSessionTitle.create({ runId }), { origin: "stelis", runId })
+        .catch(() => undefined);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const after = (wait: number, then: number) => {
+      timer = setTimeout(() => {
+        read();
+        after(then, wait + then);
+      }, wait);
+    };
+    after(this.#titleInterval, this.#titleInterval);
+    const unsubscribe = this.#log.subscribe((entry) => {
+      if (SessionTurnEnded.is(entry) && entry.payload.runId === runId) {
+        read();
+      } else if (StepExited.is(entry) && entry.payload.runId === runId) {
+        unwatch();
+        read();
+      }
+    });
+    const unwatch = () => {
+      clearTimeout(timer);
+      unsubscribe();
+      this.#watches.delete(runId);
+    };
+    this.#watches.set(runId, unwatch);
+  }
+
   #sessionOf(runId: string): string {
     const run = this.#runs.get(runId);
     const session = run && sessionTagOf(run.tags);
@@ -160,6 +246,25 @@ export function runAgentSessionHandler(launcher: Pick<SessionLauncher, "run">): 
     trigger: RunAgentSession,
     concurrency: { limit: Infinity },
     handler: async ({ payload }, ctx) => ({ ...(await launcher.run(ctx, payload)) }),
+  });
+}
+
+/** Records the title Claude Code gave a session's run whenever it changes. */
+export function readSessionTitleHandler(launcher: Pick<SessionLauncher, "readTitle">): HandlerDef {
+  return defineHandler({
+    trigger: ReadSessionTitle,
+    concurrency: { limit: 1, key: ({ payload }) => payload.runId },
+    handler: async ({ payload: { runId } }, { emit }) => {
+      const read = await launcher.readTitle(runId);
+      if (read === undefined) {
+        return {};
+      }
+      const { sessionId, title, changed } = read;
+      if (changed) {
+        await emit(SessionTitled.create({ runId, sessionId, title }));
+      }
+      return { title };
+    },
   });
 }
 

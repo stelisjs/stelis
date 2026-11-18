@@ -4,6 +4,7 @@ import {
   ExecuteCliCommand,
   RunAgentSession,
   RunStarted,
+  SessionTitled,
   SessionTurnEnded,
   SessionTurnStarted,
   StepExited,
@@ -20,6 +21,8 @@ export interface RunSummary {
   command: RunListCommand;
   /** The session type, model and effort of an agent session; the command line of a CLI command. */
   detail: string;
+  /** The title Claude Code gave an agent session's conversation. */
+  title?: string;
   commandId?: string;
   startedAt: Date;
   status: RunListStatus;
@@ -37,6 +40,13 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
   }
   if (StepExited.is(entry)) {
     return withStatus(list, entry.payload.runId, "exited");
+  }
+  if (SessionTitled.is(entry)) {
+    const { runId, title } = entry.payload;
+    const run = list.get(runId);
+    return run === undefined || run.title === title
+      ? list
+      : new Map(list).set(runId, { ...run, title });
   }
   if (!RunStarted.is(entry)) {
     return list;

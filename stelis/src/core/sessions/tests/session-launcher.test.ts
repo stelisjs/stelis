@@ -3,12 +3,19 @@ import { z } from "zod";
 import { command, query } from "../../events/command.js";
 import { defineHandler } from "../../runs/reaction.js";
 import {
+  ReadSessionTitle,
   RunAgentSession,
   RunStarted,
+  SessionTitled,
   SessionTurnEnded,
   StepExited,
 } from "../../system/stelis-events.js";
-import { testApp, type TestApp, type TestStep } from "../../../testing/test-app.js";
+import {
+  testApp,
+  type TestApp,
+  type TestAppOptions,
+  type TestStep,
+} from "../../../testing/test-app.js";
 import { sessionCommand, type RunAgentSessionOptions } from "../session-launcher.js";
 import { defineSessionType } from "../session-type.js";
 
@@ -44,13 +51,17 @@ afterEach(async () => {
   await app.stop();
 });
 
-async function started(script: (step: TestStep) => Record<string, unknown> | Promise<never>) {
+async function started(
+  script: (step: TestStep) => Record<string, unknown> | Promise<never>,
+  titles?: TestAppOptions["titles"],
+) {
   ran = [];
   app = await testApp(config, {
     steps: (step) => {
       ran.push(step);
       return script(step);
     },
+    titles,
   });
 }
 
@@ -99,6 +110,56 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
       entry: { type: SessionTurnEnded.name },
     },
   });
+});
+
+const titled = async () =>
+  (await app.events()).filter((entry) => SessionTitled.is(entry)).map((entry) => entry.payload);
+
+test("a running session's title is read on a schedule and recorded each time it changes", async () => {
+  let title: string | undefined;
+  await started(pending, { interval: 10, title: async () => title });
+  void run({ values: { issueNum: "1" } });
+  const step = await nth(1);
+
+  title = "Fix issue 1";
+  await vi.waitFor(async () =>
+    expect(await titled()).toEqual([{ runId: step.runId, sessionId: step.runId, title }]),
+  );
+  title = "Fix the parser";
+  await vi.waitFor(async () =>
+    expect((await titled()).map((entry) => entry.title)).toEqual(["Fix issue 1", "Fix the parser"]),
+  );
+});
+
+test("a session's title is read at its turn end and when its process exits", async () => {
+  const read = vi.fn(async (sessionId: string) => `Session ${sessionId}`);
+  await started(pending, { interval: 3_600_000, title: read });
+  void run({ values: { issueNum: "1" } });
+  const opened = await nth(1);
+  const reads = async () =>
+    (await app.events()).filter((entry) => ReadSessionTitle.is(entry)).map(({ runId }) => runId);
+
+  await app.endTurn(opened.runId);
+  await vi.waitFor(async () => expect(await reads()).toEqual([opened.runId]));
+  await vi.waitFor(async () =>
+    expect(await titled()).toEqual([
+      { runId: opened.runId, sessionId: opened.runId, title: `Session ${opened.runId}` },
+    ]),
+  );
+
+  void run({ prompt: "Go on.", resume: opened.runId });
+  await nth(2);
+  await vi.waitFor(async () => expect(await reads()).toEqual([opened.runId, opened.runId]));
+  expect(await titled()).toHaveLength(1);
+});
+
+test("without titles, no session title is read", async () => {
+  await started(pending);
+  void run({ values: { issueNum: "1" } });
+  const step = await nth(1);
+  await app.endTurn(step.runId);
+  await app.settled();
+  expect((await app.events()).some((entry) => ReadSessionTitle.is(entry))).toBe(false);
 });
 
 test("a call's model, effort, permission mode and prompt win over the type's", async () => {

@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import type { Envelope } from "../../events/event.js";
 import {
   RunStarted,
+  SessionTitled,
   SessionTurnEnded,
   SessionTurnStarted,
   StepExited,
@@ -68,4 +69,22 @@ test("a session is idle once its turn ends, in progress again when the next turn
     log(StepExited.create({ runId: "r1", exitCode: 0 })),
   ].map((_, index, entries) => fold(entries.slice(0, index + 1)).get("r1")!.status);
   expect(statuses).toEqual(["inProgress", "inProgress", "idle", "inProgress", "idle", "exited"]);
+});
+
+test("an agent session's run takes the title Claude gave its conversation", () => {
+  const session = { handler: "stelis.RunAgentSession", session: { id: "s1", type: "implement" } };
+  const list = fold([
+    started("r1", session),
+    log(SessionTitled.create({ runId: "r1", sessionId: "s1", title: "Fix the parser" })),
+  ]);
+  expect(list.get("r1")).toMatchObject({ detail: "implement", title: "Fix the parser" });
+  expect(
+    foldRuns(
+      list,
+      log(SessionTitled.create({ runId: "r1", sessionId: "s1", title: "Fix the parser" })),
+    ),
+  ).toBe(list);
+  expect(
+    foldRuns(list, log(SessionTitled.create({ runId: "r2", sessionId: "s2", title: "Other" }))),
+  ).toBe(list);
 });

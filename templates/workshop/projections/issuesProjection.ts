@@ -8,6 +8,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  SessionTitled,
   SessionTurnStarted,
   sessionTagOf,
   stelisCommands,
@@ -78,6 +79,7 @@ export const IssueEvent = eventUnion(
   RunSucceeded,
   RunFailed,
   SessionTurnStarted,
+  SessionTitled,
   TurnChangesRecorded,
   WorktreeSnapshotTaken,
   ExecuteCliCommand,
@@ -118,6 +120,7 @@ export interface IssueStep extends Run {
   claude?: ClaudeOptions;
   sessionId?: string;
   sessionType?: string;
+  title?: string;
   session?: string;
   output?: string;
   message?: string;
@@ -658,6 +661,20 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return launched(state, envelope);
     case "stelis.RunStarted":
       return started(state, event.payload.runId, event.payload.tags);
+    case "stelis.SessionTitled": {
+      const { sessionId, title } = event.payload;
+      const owner = Object.values(state.issues).find((issue) =>
+        issue.steps.some((step) => step.sessionId === sessionId),
+      );
+      return owner
+        ? update(state, owner.issueNum, (issue) => ({
+            ...issue,
+            steps: issue.steps.map((step) =>
+              step.sessionId === sessionId ? { ...step, title } : step,
+            ),
+          }))
+        : state;
+    }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;

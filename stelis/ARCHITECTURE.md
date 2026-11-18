@@ -64,7 +64,7 @@ GET /api/queries/stelis.ReadChat?input={"chatId":"…"}
 | `core/bots/send-chat-message.ts`    | `SendChatMessage`, `SendBotReply`                                                   |                                                                                                       |
 | `core/runs/run-handlers.ts`         | `ReopenRun`                                                                         | `ListRuns`, `ReadRun`, `ReadRunLogs`, `ReadLogEntries`, `ListProcessManagers`, `ListInFlightCommands` |
 | `core/runs/execute-cli-command.ts`  | `ExecuteCliCommand`                                                                 |                                                                                                       |
-| `core/sessions/session-launcher.ts` | `RunAgentSession`                                                                   |                                                                                                       |
+| `core/sessions/session-launcher.ts` | `RunAgentSession`, `ReadSessionTitle`                                               |                                                                                                       |
 | `core/plugins/plugin-handlers.ts`   |                                                                                     | `ListPlugins`, `ReadPluginOptions`                                                                    |
 | `core/events/registry-handler.ts`   |                                                                                     | `ReadRegistry`                                                                                        |
 
@@ -267,6 +267,8 @@ An upload reaches the store as an async iterable of sources, each of which opens
 
 A session is a kept-alive Step that ends on `stelis.SessionTurnEnded`, or on the entry `endOn` names. Claude's `UserPromptSubmit` and `Stop` hooks post to `/api/runs/:id/turn-start` and `/api/runs/:id/turn-end`, which append `stelis.SessionTurnStarted` and `stelis.SessionTurnEnded` with the last message.
 
+While a session's process runs, the launcher appends `stelis.ReadSessionTitle` after 10 s, 10 s, 20 s, 30 s, 50 s and so on, at every turn end, and once when the process exits. Its handler reads the title Claude Code keeps in the session's transcript, through the `SessionTitles` port, and appends `stelis.SessionTitled` when the title differs from the one last read for that run.
+
 ### `core/plugins/`
 
 | File                 | What it holds                                                                                                                      |
@@ -315,12 +317,13 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 `main/` creates one host for `handlers` and one for `bots`, so a missing node-pty error points at the config key that needs it.
 
-### `adapters/fs/`: implements `AttachmentStore`, loads config
+### `adapters/fs/`: implements `AttachmentStore` and `SessionTitles`, loads config
 
-| File                  | What it holds                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `attachment-store.ts` | `FileAttachmentStore`: uploads on disk under `.stelis/`, size limits, sweeping orphans                                    |
-| `load-config.ts`      | `loadConfig(cwd)`: imports `stelis.config.ts`; `assertSingleStelisCopy` refuses a second copy of stelis in `node_modules` |
+| File                    | What it holds                                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attachment-store.ts`   | `FileAttachmentStore`: uploads on disk under `.stelis/`, size limits, sweeping orphans                                                                                       |
+| `claude-transcripts.ts` | `ClaudeTranscripts`: a session's title from `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/*/<session id>.jsonl`, the last `/rename` title or else the last one Claude generated |
+| `load-config.ts`        | `loadConfig(cwd)`: imports `stelis.config.ts`; `assertSingleStelisCopy` refuses a second copy of stelis in `node_modules`                                                    |
 
 ### `adapters/http/`: drives the use cases over HTTP
 

@@ -191,7 +191,9 @@ export function ChatRuns({
                     <RunIcon command={run.command} labels={labels} />
                     <span className="stelis-chat-run-text">
                       <span className="stelis-chat-run-line">
-                        <span className="stelis-chat-run-name">{commandName(run.command)}</span>
+                        <span className="stelis-chat-run-name">
+                          {run.title ?? commandName(run.command)}
+                        </span>
                         <span className="stelis-chat-preview">
                           {runAge(run.startedAt, now, labels)}
                         </span>
@@ -258,7 +260,7 @@ function ChatRunTerminal({
       <header className="stelis-chat-header stelis-chat-toolbar">
         <RunIcon command={run.command} labels={labels} />
         <div className="stelis-chat-title">
-          <strong>{run.detail}</strong>
+          <strong>{run.title ?? run.detail}</strong>
         </div>
         {!live && terminal?.reopenable ? (
           <Button variant="ghost" type="button" onClick={() => void reopen()}>

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Pool } from "pg";
 import type { z } from "zod";
 import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
+import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import type { ResolvedStelisConfig } from "../core/config/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
@@ -54,7 +55,11 @@ import { seedProject } from "./seed.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
 import { PluginSettings } from "../core/plugins/plugin-settings.js";
-import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/session-launcher.js";
+import {
+  readSessionTitleHandler,
+  runAgentSessionHandler,
+  SessionLauncher,
+} from "../core/sessions/session-launcher.js";
 import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 
@@ -184,7 +189,13 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const sessionTypes = new SessionTypeRegistry({ log, types: config.sessionTypes, warn });
     await sessionTypes.start();
     started.push(() => sessionTypes.stop());
-    const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+    const launcher = new SessionLauncher({
+      log,
+      types: sessionTypes,
+      runs: runBoard,
+      titles: new ClaudeTranscripts(),
+    });
+    started.push(() => launcher.stop());
     const reopens: SessionReopens = {
       reopen: (runId) =>
         runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE
@@ -195,6 +206,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       ...config.handlers,
       executeCliCommandHandler,
       runAgentSessionHandler(launcher),
+      readSessionTitleHandler(launcher),
       ...(hasBots
         ? [
             sendChatMessageHandler((): ChatService => chats, warn),

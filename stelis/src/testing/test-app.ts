@@ -57,7 +57,12 @@ import {
   stelisQueries,
 } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
-import { runAgentSessionHandler, SessionLauncher } from "../core/sessions/session-launcher.js";
+import {
+  readSessionTitleHandler,
+  runAgentSessionHandler,
+  SessionLauncher,
+  type SessionTitles,
+} from "../core/sessions/session-launcher.js";
 import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
 import { reason } from "../shared/reason.js";
@@ -105,6 +110,8 @@ export interface TestAppOptions {
   steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
   bots?: Record<string, FakeBot>;
+  /** Claude's session titles; without them, sessions keep no title and none is read. */
+  titles?: SessionTitles & { interval?: number };
 }
 
 export interface TestApp {
@@ -300,7 +307,14 @@ export async function testApp(
   const sessionTypes = new SessionTypeRegistry({ log, types: resolved.sessionTypes });
   await sessionTypes.start();
   started.push(() => sessionTypes.stop());
-  const launcher = new SessionLauncher({ log, types: sessionTypes, runs: runBoard });
+  const launcher = new SessionLauncher({
+    log,
+    types: sessionTypes,
+    runs: runBoard,
+    titles: options.titles,
+    titleInterval: options.titles?.interval,
+  });
+  started.push(() => launcher.stop());
   launcher.serveAt(STELIS_URL);
   const steps = new ScriptedSteps(log, runBoard, runService, options);
   const handlers = [
@@ -309,6 +323,7 @@ export async function testApp(
     sendBotReplyHandler((): ChatService => chats),
     executeCliCommandHandler,
     runAgentSessionHandler(launcher),
+    readSessionTitleHandler(launcher),
     ...chatHandlers(
       (): ChatService => chats,
       () => STELIS_URL,

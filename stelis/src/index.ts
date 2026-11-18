@@ -55,6 +55,7 @@ export type { ReadLastEventOptions, EventSelector } from "./client/stelis-api.js
 export { StelisError } from "./client/http.js";
 export { ConfigError, DEFAULT_PORT } from "./core/config/config.js";
 export { loadConfig } from "./adapters/fs/load-config.js";
+export { ClaudeTranscripts } from "./adapters/fs/claude-transcripts.js";
 export type { StelisMcpConfig, McpTool } from "./core/config/mcp-tools.js";
 export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./core/config/config.js";
 export { definePlugin } from "./core/config/plugin.js";
@@ -186,9 +187,11 @@ export {
   SESSION_MCP_SERVER,
   sessionCommand,
   runAgentSessionHandler,
+  readSessionTitleHandler,
 } from "./core/sessions/session-launcher.js";
 export type {
   SessionLauncherOptions,
+  SessionTitles,
   RunAgentSessionOptions,
 } from "./core/sessions/session-launcher.js";
 export { executeCliCommandHandler } from "./core/runs/execute-cli-command.js";

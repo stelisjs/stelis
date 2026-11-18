@@ -227,6 +227,13 @@ export const StopChat = systemCommand("stelis.StopChat", z.object({ chatId: z.st
 
 export const ReopenRun = systemCommand("stelis.ReopenRun", z.object({ runId: z.string().min(1) }));
 
+/** Reads the title Claude Code gave a session's conversation and records it when it changed. */
+export const ReadSessionTitle = systemCommand(
+  "stelis.ReadSessionTitle",
+  z.object({ runId: z.string().min(1) }),
+  { result: z.object({ title: z.string().optional() }) },
+);
+
 export const stelisCommands = {
   SendChatMessage,
   SendBotReply,
@@ -238,6 +245,7 @@ export const stelisCommands = {
   OpenChat,
   StopChat,
   ReopenRun,
+  ReadSessionTitle,
 } as const;
 
 export const ListBots = systemQuery("stelis.ListBots", z.object({}));
@@ -362,10 +370,16 @@ export const SessionTurnEnded = systemEvent(
   z.object({ runId: z.string(), sessionId: z.string(), message: z.string().optional() }),
 );
 
+export const SessionTitled = systemEvent(
+  "stelis.SessionTitled",
+  z.object({ runId: z.string(), sessionId: z.string(), title: z.string().min(1) }),
+);
+
 export const sessionEvents = {
   SessionTypeSettingsUpdated,
   SessionTurnStarted,
   SessionTurnEnded,
+  SessionTitled,
 } as const;
 
 export const ProcessManagerSucceeded = systemEvent(
