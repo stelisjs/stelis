@@ -21,6 +21,7 @@ import {
 } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
+  MERGED,
   type Issue,
   type IssueStep,
   type PlanVersion,
@@ -547,7 +548,7 @@ function Controls({
 }
 
 function disabledReasonOf(issue: Issue): string | undefined {
-  return issue.status === "merged" ? "The issue is merged." : undefined;
+  return issue.status === "merged" ? MERGED : undefined;
 }
 
 function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {

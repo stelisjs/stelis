@@ -23,6 +23,7 @@ import {
   initial as noIssues,
   reduceIssues,
   IssueEvent,
+  MERGED,
   type Issues,
 } from "../../projections/issuesProjection.ts";
 
@@ -144,8 +145,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     }
     case "IssueViewClosed":
       return { ...state, ...CLOSED };
-    case "CommandFailed":
-      return notify(state, "error", event.payload.reason);
+    case "CommandFailed": {
+      const { reason } = event.payload;
+      return notify(state, reason === MERGED ? "info" : "error", reason);
+    }
     case "NoticeDismissed":
       return { ...state, notices: state.notices.filter(({ id }) => id !== event.payload.id) };
     case "SidebarOptionsChanged":

@@ -89,6 +89,8 @@ export type IssueEvent = z.infer<typeof IssueEvent>;
 
 export type IssueStatus = "new" | "open" | "merged";
 
+export const MERGED = "The issue is merged.";
+
 export interface Exit {
   finished?: boolean;
   exitCode?: number;

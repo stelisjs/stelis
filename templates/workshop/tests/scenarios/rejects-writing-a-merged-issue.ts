@@ -17,6 +17,6 @@ export default {
   rejected: "The issue is merged.",
   expectUiState: {
     issues: { [issueNum]: { status: "merged", title: "Add a log" } },
-    notices: [{ type: "error", message: "The issue is merged." }],
+    notices: [{ type: "info", message: "The issue is merged." }],
   },
 } satisfies Scenario<State>;

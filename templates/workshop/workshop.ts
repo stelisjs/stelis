@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { HandlerContext } from "stelisjs";
 import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
-import type { Issue, IssueStep } from "./projections/issuesProjection.ts";
+import { MERGED, type Issue, type IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
 import { StepResult, type ClaudeOptions, type StepKind } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
@@ -82,7 +82,7 @@ export function checkIfIssueIsReady(issue: Issue): void {
     throw new Error("The issue is not started yet.");
   }
   if (issue.status === "merged") {
-    throw new Error("The issue is merged.");
+    throw new Error(MERGED);
   }
 }
 
