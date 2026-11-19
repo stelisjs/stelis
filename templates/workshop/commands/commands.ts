@@ -13,6 +13,7 @@ import {
   Screenshots,
   SessionTypeName,
   SidebarOptions,
+  Sketches,
   Slide,
   SlideElements,
   SlideNum,
@@ -128,6 +129,27 @@ export const UpsertPlan = command(
     .object({ issueNum: IssueNum, plan: z.string().trim().min(1) })
     .describe(
       "Save the whole implementation plan for the issue this session works on, replacing any earlier one. Call it again with the whole revised plan after every change.",
+    ),
+);
+
+export const UpsertMarkdown = command(
+  "UpsertMarkdown",
+  z
+    .object({
+      issueNum: IssueNum,
+      markdown: z
+        .string()
+        .trim()
+        .min(1)
+        .describe(
+          "The whole document. A fenced code block with the language excalidraw and a sketch's name as its only line draws that sketch in its place.",
+        ),
+      sketches: Sketches.optional().describe(
+        "Sketches by name. A name given here replaces the sketch saved under it; the ones left out keep what was saved before. Every name the markdown draws must have a sketch.",
+      ),
+    })
+    .describe(
+      "Save the whole markdown document for the issue this session works on, replacing any earlier one. Call it again with the whole revised document after every change.",
     ),
 );
 

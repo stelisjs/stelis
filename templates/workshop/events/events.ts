@@ -7,6 +7,7 @@ import {
   Repository,
   ScenarioScreenshots,
   SidebarOptions,
+  Sketches,
   SlideElements,
   SlideNum,
   SlidePlan,
@@ -47,6 +48,17 @@ export const WorktreeCreated = event(
   }),
 );
 
+export const IssueStarted = event(
+  "IssueStarted",
+  z.object({
+    issueNum: IssueNum,
+    prompt: z.string(),
+    title: z.string(),
+    claude: ClaudeOptions,
+    workflow: Workflow,
+  }),
+);
+
 export const StageEnded = event(
   "StageEnded",
   z.object({
@@ -60,6 +72,11 @@ export const StageEnded = event(
 export const PlanUpserted = event(
   "PlanUpserted",
   z.object({ issueNum: IssueNum, plan: z.string() }),
+);
+
+export const MarkdownUpserted = event(
+  "MarkdownUpserted",
+  z.object({ issueNum: IssueNum, markdown: z.string(), sketches: Sketches }),
 );
 
 export const SlideAdded = event(

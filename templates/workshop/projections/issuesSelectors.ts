@@ -1,5 +1,5 @@
 import { isAgentStage, isApproval, isMergeStage, type WorkflowStage } from "../events/schema.ts";
-import type { Issue, Issues, IssueStep, Run, Turn } from "./issuesProjection.ts";
+import type { Issue, Issues, IssueStep, MarkdownVersion, Run, Turn } from "./issuesProjection.ts";
 
 export const UNSTAGED_SESSION = "empty";
 
@@ -14,6 +14,8 @@ export const stepOf = (issue: Issue, name: string): IssueStep | undefined =>
   issue.steps.findLast((step) => step.step === name);
 
 export const planOf = (issue: Issue): string | undefined => issue.plans.at(-1)?.plan;
+
+export const documentOf = (issue: Issue): MarkdownVersion | undefined => issue.documents.at(-1);
 
 export function issueValues(issue: Issue): Record<string, string> {
   const plan = planOf(issue);
@@ -120,13 +122,17 @@ const approvalAfter = (issue: Issue, stage: WorkflowStage | undefined) => {
   return next && isApproval(next) ? next.approval : undefined;
 };
 
-export function feedsPlanApproval(issue: Issue, stage: string | undefined): boolean {
+export function savedFor(issue: Issue, stage: string | undefined): "plan" | "markdown" | undefined {
   const current = stageNamed(issue, stage);
   const next = stageNamed(issue, current?.onSuccess);
-  return (
-    approvalAfter(issue, current) === "plan" ||
+  const approval = approvalAfter(issue, current);
+  if (
+    approval === "plan" ||
     (next !== undefined && isAgentStage(next) && approvalAfter(issue, next) === "sketch")
-  );
+  ) {
+    return "plan";
+  }
+  return approval === "markdown" ? "markdown" : undefined;
 }
 
 export function runsOf(issue: Issue): string[] {

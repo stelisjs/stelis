@@ -1,7 +1,13 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
 import { issues } from "../../projections/issuesProjection.ts";
-import { awaitedApproval, planOf, stageNamed, stepOf } from "../../projections/issuesSelectors.ts";
+import {
+  awaitedApproval,
+  documentOf,
+  planOf,
+  stageNamed,
+  stepOf,
+} from "../../projections/issuesSelectors.ts";
 import { isApproval, type StepResult } from "../../events/schema.ts";
 import { checkIfIssueIsReady, endStage } from "../../workshop.ts";
 
@@ -32,6 +38,9 @@ export default defineHandler({
     }
     if (found.approval === "sketch" && issue.slides.length === 0) {
       throw new Error("There is no sketch to approve.");
+    }
+    if (found.approval === "markdown" && !documentOf(issue)) {
+      throw new Error("There is no document to approve.");
     }
 
     return endStage(ctx, { issueNum, stage }, { outcome: "done" });

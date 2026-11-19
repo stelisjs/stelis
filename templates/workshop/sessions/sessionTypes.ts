@@ -6,6 +6,7 @@ import {
   GetIssue,
   GetSlides,
   UpdateSlide,
+  UpsertMarkdown,
   UpsertPlan,
   WriteIssueTitle,
 } from "../commands/commands.ts";
@@ -14,6 +15,8 @@ import { promptFile } from "../prompts.ts";
 export const SESSION_TOOLS = [GetIssue, UpsertPlan];
 
 export const SKETCH_TOOLS = [GetSlides, AddSlide, UpdateSlide, DeleteSlide];
+
+export const MARKDOWN_TOOLS = [UpsertMarkdown];
 
 const sessionType = (id: string, prompt?: string) =>
   defineSessionType({
@@ -29,6 +32,11 @@ export const sessionTypes = {
     prompt: readFileSync(promptFile("sketchPrompt"), "utf8"),
     model: "opus",
     tools: [...SESSION_TOOLS, ...SKETCH_TOOLS],
+  }),
+  markdown: defineSessionType({
+    id: "markdown",
+    prompt: readFileSync(promptFile("markdownPrompt"), "utf8"),
+    tools: [GetIssue, ...MARKDOWN_TOOLS],
   }),
   implement: sessionType("implement", "implementPrompt"),
   implementPlan: sessionType("implementPlan", "implementPlanPrompt"),

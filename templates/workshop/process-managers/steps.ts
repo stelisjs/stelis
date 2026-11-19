@@ -1,11 +1,11 @@
 import { defineProcessManager } from "stelisjs";
-import { StageEnded, WorktreeCreated } from "../events/events.ts";
+import { IssueStarted, StageEnded, WorktreeCreated } from "../events/events.ts";
 import { issues } from "../projections/issuesProjection.ts";
 import { stageNamed } from "../projections/issuesSelectors.ts";
 import { commandAfterFailure, commandForStage } from "../workflows.ts";
 
 export const startFirstStage = defineProcessManager({
-  trigger: [WorktreeCreated],
+  trigger: [WorktreeCreated, IssueStarted],
   handler: async ({ payload }, { getState, sendCommand }) => {
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);

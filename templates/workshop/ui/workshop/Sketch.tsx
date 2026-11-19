@@ -3,19 +3,19 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { ChevronLeftIcon, ChevronRightIcon, MaximizeIcon, MinimizeIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Slide } from "../../events/schema.ts";
+import type { Slide, SlideElement } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 
 type Skeletons = Parameters<typeof convertToExcalidrawElements>[0];
 
-const drawn = (slide: Slide) => convertToExcalidrawElements(slide.elements as Skeletons);
+const drawn = (elements: SlideElement[]) => convertToExcalidrawElements(elements as Skeletons);
 
 const fit = (api: ExcalidrawImperativeAPI) =>
   api.scrollToContent(api.getSceneElements(), { fitToViewport: true, viewportZoomFactor: 0.9 });
 
-function Canvas({ slide }: { slide: Slide }) {
-  const [initial] = useState(() => ({ elements: drawn(slide) }));
+export function Canvas({ elements }: { elements: SlideElement[] }) {
+  const [initial] = useState(() => ({ elements: drawn(elements) }));
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -38,10 +38,10 @@ function Canvas({ slide }: { slide: Slide }) {
   }, [api]);
   useEffect(() => {
     if (api && loaded) {
-      api.updateScene({ elements: drawn(slide) });
+      api.updateScene({ elements: drawn(elements) });
       fit(api);
     }
-  }, [api, loaded, slide]);
+  }, [api, loaded, elements]);
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border [&_.App-bottom-bar]:hidden!">
       <Excalidraw initialData={initial} excalidrawAPI={setApi} viewModeEnabled zenModeEnabled />
@@ -105,7 +105,7 @@ export default function Sketch({ slides }: { slides: Slide[] }) {
         <aside aria-label="Plan" className="markdown-view w-1/3 max-w-md shrink-0 overflow-y-auto">
           <MarkdownView markdown={shown.plan} />
         </aside>
-        <Canvas slide={shown} />
+        <Canvas elements={shown.elements} />
       </div>
       <div className="flex justify-center gap-2">
         <Button

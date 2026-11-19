@@ -9,6 +9,7 @@ import type {
 import type { PendingCommand } from "stelisjs/events";
 import {
   ClaudeOptions,
+  isAgentOrApproval,
   type StageFailure,
   type StageRuns,
   type Workflow,
@@ -42,6 +43,7 @@ export interface StageConfig {
 export interface WorkflowConfig {
   id: string;
   name: string;
+  worktree?: false;
   stages: Record<string, StageConfig>;
 }
 
@@ -53,6 +55,7 @@ const SAMPLE: Issue = {
   title: "",
   prompt: "",
   plans: [],
+  documents: [],
   slides: [],
   updates: [],
   steps: [],
@@ -94,7 +97,11 @@ export function outlineOf(config: WorkflowConfig): Workflow {
       onFail: known(onFail, name),
     };
   });
-  return { id: config.id, name: config.name, stages };
+  const needsWorktree = stages.find((stage) => !isAgentOrApproval(stage));
+  if (config.worktree === false && needsWorktree) {
+    throw new Error(`${config.name}: ${needsWorktree.name} needs a worktree.`);
+  }
+  return { id: config.id, name: config.name, worktree: config.worktree, stages };
 }
 
 function configOf(issue: Issue, name: string): StageConfig {

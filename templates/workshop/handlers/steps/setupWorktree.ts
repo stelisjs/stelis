@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
-import { WorktreeCreated } from "../../events/events.ts";
+import { IssueStarted, WorktreeCreated } from "../../events/events.ts";
 import { issues } from "../../projections/issuesProjection.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
@@ -39,18 +39,23 @@ export default defineHandler({
       throw new Error(`${chosen.name}: there is no session type "${missing}".`);
     }
 
+    const { prompt, claude } = payload;
+    if (workflow.worktree === false) {
+      await ctx.emit(IssueStarted.create({ issueNum, prompt, title, claude, workflow }));
+      return;
+    }
     const { branch, directory } = branchOf(issueNum, title);
     const worktree = join(workshop.worktreeRoot, directory);
     await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
     await ctx.emit(
       WorktreeCreated.create({
         issueNum,
-        prompt: payload.prompt,
+        prompt,
         title,
         branch,
         worktree,
         base: await revParse(workshop.target, workshop.mainBranch),
-        claude: payload.claude,
+        claude,
         workflow,
       }),
     );

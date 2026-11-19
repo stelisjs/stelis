@@ -28,6 +28,7 @@ import requestApproval from "./handlers/steps/requestApproval.ts";
 import runStage from "./handlers/steps/runStage.ts";
 import setupWorktree from "./handlers/steps/setupWorktree.ts";
 import upsertPlan from "./handlers/steps/upsertPlan.ts";
+import upsertMarkdown from "./handlers/markdown/upsertMarkdown.ts";
 import addSlide from "./handlers/sketch/addSlide.ts";
 import deleteSlide from "./handlers/sketch/deleteSlide.ts";
 import updateSlide from "./handlers/sketch/updateSlide.ts";
@@ -37,6 +38,7 @@ import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { issues } from "./projections/issuesProjection.ts";
 import { workshop } from "./project.config.ts";
 import {
+  MARKDOWN_TOOLS,
   SESSION_TOOLS,
   SKETCH_TOOLS,
   sessionTypes,
@@ -74,6 +76,7 @@ export default {
     recordScreenshots,
     approveStage,
     upsertPlan,
+    upsertMarkdown,
     addSlide,
     updateSlide,
     deleteSlide,
@@ -94,6 +97,7 @@ export default {
       ...TOOLS,
       ...SESSION_TOOLS,
       ...SKETCH_TOOLS,
+      ...MARKDOWN_TOOLS,
       commands.WriteIssueTitle,
       commands.DeleteIssue,
     ],

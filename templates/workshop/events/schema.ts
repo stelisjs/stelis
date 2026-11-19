@@ -28,7 +28,7 @@ export const SessionTypeName = z.string().regex(/^\w+$/);
 export const StageFailure = z.object({ stage: StageName, output: z.string() });
 export type StageFailure = z.infer<typeof StageFailure>;
 
-export const ApprovalType = z.enum(["default", "plan", "sketch", "review"]);
+export const ApprovalType = z.enum(["default", "plan", "sketch", "markdown", "review"]);
 export type ApprovalType = z.infer<typeof ApprovalType>;
 
 export const StageRuns = z.enum([
@@ -72,6 +72,7 @@ export const isAgentOrApproval = (stage: WorkflowStage) => isAgentStage(stage) |
 export const Workflow = z.object({
   id: z.string().min(1),
   name: z.string(),
+  worktree: z.literal(false).optional(),
   stages: z.array(WorkflowStage),
 });
 export type Workflow = z.infer<typeof Workflow>;
@@ -136,6 +137,8 @@ export const IssueUpdate = z.object({
     "issue started",
     "plan created",
     "plan updated",
+    "document created",
+    "document updated",
   ]),
 });
 export type IssueUpdate = z.infer<typeof IssueUpdate>;
@@ -259,6 +262,14 @@ export const Slide = z.object({ title: SlideTitle, plan: SlidePlan, elements: Sl
 export type Slide = z.infer<typeof Slide>;
 
 export const SlideNum = z.number().int().positive().describe("The slide's place, from 1.");
+
+export const SketchName = z
+  .string()
+  .regex(/^[\w-]+$/)
+  .describe("Letters, digits, _ and -.");
+
+export const Sketches = z.record(SketchName, SlideElements);
+export type Sketches = z.infer<typeof Sketches>;
 
 export const IssueBrief = z.object({
   title: z.string(),

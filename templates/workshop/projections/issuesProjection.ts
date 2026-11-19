@@ -26,6 +26,7 @@ import {
 import {
   isAgentStage,
   type IssueUpdate,
+  type Sketches,
   type Slide,
   StepResult,
   type ClaudeOptions,
@@ -35,10 +36,12 @@ import {
 import {
   WorktreeCreated,
   IssueCreated,
+  IssueStarted,
   IssueDeleted,
   IssueMerged,
   IssueRebased,
   IssueWritten,
+  MarkdownUpserted,
   MergeFailed,
   MergeStarted,
   PlanUpserted,
@@ -63,6 +66,7 @@ export const IssueEvent = eventUnion(
   IssueCreated,
   IssueWritten,
   WorktreeCreated,
+  IssueStarted,
   RunProjectCommand,
   RunIssueSession,
   RunStage,
@@ -70,6 +74,7 @@ export const IssueEvent = eventUnion(
   CommitIssue,
   RecordScreenshots,
   PlanUpserted,
+  MarkdownUpserted,
   SlideAdded,
   SlideUpdated,
   SlideDeleted,
@@ -158,6 +163,12 @@ export interface PlanVersion {
   plan: string;
 }
 
+export interface MarkdownVersion {
+  time: string;
+  markdown: string;
+  sketches: Sketches;
+}
+
 export interface Issue {
   issueNum: number;
   createdAt: string;
@@ -172,6 +183,7 @@ export interface Issue {
   workflow?: Workflow;
   interacted?: boolean;
   plans: PlanVersion[];
+  documents: MarkdownVersion[];
   slides: Slide[];
   updates: IssueUpdate[];
   steps: IssueStep[];
@@ -485,6 +497,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         title: "",
         prompt: "",
         plans: [],
+        documents: [],
         slides: [],
         updates: [{ time: createdAt, status: "issue created" }],
         steps: [],
@@ -506,7 +519,8 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         ),
       );
     }
-    case "WorktreeCreated": {
+    case "WorktreeCreated":
+    case "IssueStarted": {
       const { issueNum, ...started } = event.payload;
       const next = started.workflow.stages[0]?.name;
       return update(state, issueNum, (issue) =>
@@ -587,6 +601,17 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         noted(
           { ...issue, plans: [...issue.plans, { time, plan }] },
           issue.plans.length === 0 ? "plan created" : "plan updated",
+          envelope,
+        ),
+      );
+    }
+    case "MarkdownUpserted": {
+      const { issueNum, markdown, sketches } = event.payload;
+      const time = envelope.timestamp.toISOString();
+      return update(state, issueNum, (issue) =>
+        noted(
+          { ...issue, documents: [...issue.documents, { time, markdown, sketches }] },
+          issue.documents.length === 0 ? "document created" : "document updated",
           envelope,
         ),
       );

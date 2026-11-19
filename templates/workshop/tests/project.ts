@@ -95,6 +95,12 @@ export async function testProject(): Promise<{ workshop: Workshop }> {
           merge,
         },
       },
+      {
+        id: "markdown",
+        name: "Markdown",
+        worktree: false,
+        stages: { document: agent("markdown"), read: approval("markdown") },
+      },
     ],
   };
   return { workshop };

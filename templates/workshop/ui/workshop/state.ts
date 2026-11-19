@@ -100,7 +100,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
       : state;
   switch (event.type) {
-    case "WorktreeCreated": {
+    case "WorktreeCreated":
+    case "IssueStarted": {
       const { claude, workflow } = event.payload;
       return { ...next, claude, workflow: workflow.id };
     }

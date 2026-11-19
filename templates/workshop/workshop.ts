@@ -5,7 +5,7 @@ import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
 import { MERGED, type Issue, type IssueStep } from "./projections/issuesProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
-import { StepResult, type ClaudeOptions, type StepKind } from "./events/schema.ts";
+import { StepResult, type ClaudeOptions, type Sketches, type StepKind } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
@@ -94,6 +94,44 @@ export function checkIfSlideExists(issue: Issue, slide: number): void {
 
 export function checkIfWorktreeIsReady(issue: Issue): void {
   worktreeOf(issue);
+}
+
+export const sessionDirectoryOf = (issue: Issue): string =>
+  issue.workflow?.worktree === false ? workshop.target : worktreeOf(issue);
+
+const OPENING = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/;
+const CLOSING = /^ {0,3}(`{3,}|~{3,})\s*$/;
+
+export function sketchNamesIn(markdown: string): string[] {
+  const names: string[] = [];
+  let open: { fence: string; sketch: boolean; lines: string[] } | undefined;
+  for (const line of markdown.split("\n")) {
+    if (!open) {
+      const opening = OPENING.exec(line);
+      if (opening) {
+        open = { fence: opening[1]!, sketch: opening[2] === "excalidraw", lines: [] };
+      }
+      continue;
+    }
+    const closing = CLOSING.exec(line)?.[1];
+    if (closing && closing[0] === open.fence[0] && closing.length >= open.fence.length) {
+      if (open.sketch) {
+        names.push(open.lines.join("\n").trim());
+      }
+      open = undefined;
+      continue;
+    }
+    open.lines.push(line);
+  }
+  return names;
+}
+
+export function checkIfSketchesResolve(markdown: string, sketches: Sketches): void {
+  const missing = sketchNamesIn(markdown).filter((name) => !Object.hasOwn(sketches, name));
+  if (missing.length > 0) {
+    const names = missing.map((name) => `"${name}"`).join(", ");
+    throw new Error(`The markdown draws sketches that are not saved: ${names}.`);
+  }
 }
 
 export async function endStage(

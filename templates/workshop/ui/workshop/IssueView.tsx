@@ -26,17 +26,17 @@ import {
   MERGED,
   type Issue,
   type IssueStep,
-  type PlanVersion,
   type StepStatus,
 } from "../../projections/issuesProjection.ts";
 import {
   atStep,
   awaitedApproval,
-  feedsPlanApproval,
+  documentOf,
   labelOf,
   openClaude,
   planOf,
   progress,
+  savedFor,
   sessionName,
   sessionsOf,
   stageNamed,
@@ -60,6 +60,7 @@ import {
   type Page,
   type PermissionMode,
   type ScenarioScreenshots,
+  type Sketches,
   type Workflow,
   type WorkflowStage,
 } from "../../events/schema.ts";
@@ -860,18 +861,31 @@ const DIFF_LINE: Record<DiffLine["change"], { sign: string; className?: string }
   removed: { sign: "−", className: "bg-destructive/10 text-destructive" },
 };
 
-function PlanUpdate({ before, version }: { before: string | undefined; version: PlanVersion }) {
+interface Version {
+  time: string;
+  text: string;
+}
+
+function Update({
+  noun,
+  before,
+  version,
+}: {
+  noun: string;
+  before: string | undefined;
+  version: Version;
+}) {
   const lines: DiffLine[] =
     before === undefined
-      ? version.plan.split("\n").map((text) => ({ change: "added", text }))
-      : lineDiff(before, version.plan);
+      ? version.text.split("\n").map((text) => ({ change: "added", text }))
+      : lineDiff(before, version.text);
   const added = lines.filter(({ change }) => change === "added").length;
   const removed = lines.filter(({ change }) => change === "removed").length;
   return (
     <li>
       <details>
         <summary className="cursor-pointer">
-          {before === undefined ? "Plan created" : "Plan updated"} at{" "}
+          {noun} {before === undefined ? "created" : "updated"} at{" "}
           <time dateTime={version.time}>{timeOf(version.time)}</time>{" "}
           <span className="font-mono text-xs tabular-nums">
             <span className="text-done">+{added}</span>{" "}
@@ -890,20 +904,46 @@ function PlanUpdate({ before, version }: { before: string | undefined; version: 
   );
 }
 
-function PlanLog({ issue }: { issue: Issue }) {
-  if (issue.plans.length === 0) {
+function UpdateLog({ noun, versions }: { noun: string; versions: Version[] }) {
+  if (versions.length === 0) {
     return null;
   }
   return (
-    <section aria-label="Plan updates" className="flex flex-col gap-1">
-      <h3 className="m-0 text-sm font-medium">Plan updates</h3>
+    <section aria-label={`${noun} updates`} className="flex flex-col gap-1">
+      <h3 className="m-0 text-sm font-medium">{noun} updates</h3>
       <ol className="m-0 flex list-none flex-col gap-1 p-0">
-        {issue.plans.map((version, at) => (
-          <PlanUpdate key={version.time} before={issue.plans[at - 1]?.plan} version={version} />
+        {versions.map((version, at) => (
+          <Update
+            key={version.time}
+            noun={noun}
+            before={versions[at - 1]?.text}
+            version={version}
+          />
         ))}
       </ol>
     </section>
   );
+}
+
+function SavedLog({ issue, stage }: { issue: Issue; stage: string }) {
+  switch (savedFor(issue, stage)) {
+    case "plan":
+      return (
+        <UpdateLog
+          noun="Plan"
+          versions={issue.plans.map(({ time, plan }) => ({ time, text: plan }))}
+        />
+      );
+    case "markdown":
+      return (
+        <UpdateLog
+          noun="Document"
+          versions={issue.documents.map(({ time, markdown }) => ({ time, text: markdown }))}
+        />
+      );
+    case undefined:
+      return null;
+  }
 }
 
 function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
@@ -921,19 +961,21 @@ function SessionStagePage({ issue, stage }: { issue: Issue; stage: string }) {
     >
       <StageState issue={issue} step={step} />
       <Failure step={step} />
-      {feedsPlanApproval(issue, stage) && <PlanLog issue={issue} />}
+      <SavedLog issue={issue} stage={stage} />
     </Shell>
   );
 }
 
 function LastMessage({
   markdown,
+  sketches,
   reviewed,
   label,
   working,
   missing,
 }: {
   markdown: string | undefined;
+  sketches?: Sketches;
   reviewed: IssueStep | undefined;
   label: string;
   working: boolean;
@@ -942,7 +984,7 @@ function LastMessage({
   if (markdown) {
     return (
       <section aria-label={label} className="markdown-view min-h-0 flex-1 overflow-y-auto">
-        <MarkdownView markdown={markdown} />
+        <MarkdownView markdown={markdown} sketches={sketches} />
       </section>
     );
   }
@@ -1231,13 +1273,16 @@ function ApprovalPage({
   const approved = !pending && stepOf(issue, stage)?.status === "done";
   const plan = type === "plan";
   const sketch = type === "sketch";
+  const written = type === "markdown";
+  const saved = documentOf(issue);
   const disabledReason =
     disabledReasonOf(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
     ((plan || sketch) && planOf(issue) === undefined
       ? "There is no plan to approve."
       : undefined) ??
-    (sketch && issue.slides.length === 0 ? "There is no sketch to approve." : undefined);
+    (sketch && issue.slides.length === 0 ? "There is no sketch to approve." : undefined) ??
+    (written && saved === undefined ? "There is no document to approve." : undefined);
   const { issueNum } = issue;
   const approve = approved ? (
     <p className="m-0 text-muted-foreground">Approved</p>
@@ -1257,7 +1302,7 @@ function ApprovalPage({
     <Shell
       label={labelOf(stage)}
       actions={
-        (plan || sketch) && !approved && reviewed?.sessionId ? (
+        (plan || sketch || written) && !approved && reviewed?.sessionId ? (
           <Feedback issue={issue} reviewed={reviewed} label={label} working={working}>
             {approve}
           </Feedback>
@@ -1272,11 +1317,18 @@ function ApprovalPage({
         <SketchReview issue={issue} reviewed={reviewed} label={label} working={working} />
       ) : (
         <LastMessage
-          markdown={plan ? planOf(issue) : reviewed?.message}
+          markdown={plan ? planOf(issue) : written ? saved?.markdown : reviewed?.message}
+          sketches={written ? saved?.sketches : undefined}
           reviewed={reviewed}
           label={label}
           working={working}
-          missing={plan ? "Claude has not saved a plan. Ask for one below." : undefined}
+          missing={
+            plan
+              ? "Claude has not saved a plan. Ask for one below."
+              : written
+                ? "Claude has not saved a document. Ask for one below."
+                : undefined
+          }
         />
       )}
     </Shell>
@@ -1661,7 +1713,7 @@ function Row({
 }
 
 const pageDisabledReason = (issue: Issue, page: Page): string | undefined =>
-  page === "issue" || issue.worktree ? undefined : "Start the issue first.";
+  page === "issue" || issue.status !== "new" ? undefined : "Start the issue first.";
 
 function stageAgent(issue: Issue, stage: string): string | undefined {
   const found = stageNamed(issue, stage);

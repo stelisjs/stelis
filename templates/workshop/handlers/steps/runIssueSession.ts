@@ -1,23 +1,20 @@
 import { defineHandler, stelisCommands } from "stelisjs";
-import { RunIssueSession, UpsertPlan } from "../../commands/commands.ts";
+import { RunIssueSession, UpsertMarkdown, UpsertPlan } from "../../commands/commands.ts";
 import { WorktreeSnapshotTaken } from "../../events/events.ts";
 import { issues, type Issue } from "../../projections/issuesProjection.ts";
-import {
-  feedsPlanApproval,
-  issueValues,
-  sessionToResume,
-} from "../../projections/issuesSelectors.ts";
+import { issueValues, savedFor, sessionToResume } from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
 import { snapshot } from "../../git/git.ts";
 import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
 import {
   checkIfIssueIsReady,
-  checkIfWorktreeIsReady,
   endStage,
   failurePrompt,
   recordRebase,
-  worktreeOf,
+  sessionDirectoryOf,
 } from "../../workshop.ts";
+
+const SAVES = { plan: UpsertPlan, markdown: UpsertMarkdown };
 
 interface Resumed {
   sessionId: string;
@@ -49,12 +46,13 @@ export default defineHandler({
     const { findIssue } = await ctx.getState(issues);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
-    checkIfWorktreeIsReady(issue);
 
     const resumed = resumedOf(issue, payload.session, stage);
+    const saved = savedFor(issue, stage);
+    const saves = saved && SAVES[saved];
     const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");
-    const cwd = worktreeOf(issue);
-    const start = await snapshot(cwd).catch(() => undefined);
+    const cwd = sessionDirectoryOf(issue);
+    const start = issue.worktree ? await snapshot(cwd).catch(() => undefined) : undefined;
     if (start !== undefined) {
       await ctx.emit(WorktreeSnapshotTaken.create({ issueNum, snapshot: start }));
     }
@@ -68,7 +66,7 @@ export default defineHandler({
       resume: resumed?.sessionId,
       sessionType: type.id,
       cwd,
-      endOn: feedsPlanApproval(issue, stage) ? UpsertPlan.name : undefined,
+      endOn: saves?.name,
     });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
@@ -81,7 +79,12 @@ export default defineHandler({
       await recordRebase(ctx, issue);
     }
     const { outcome, entry } = end;
-    const message = entry && UpsertPlan.is(entry) ? entry.payload.plan : end.message;
+    const message =
+      entry && UpsertPlan.is(entry)
+        ? entry.payload.plan
+        : entry && UpsertMarkdown.is(entry)
+          ? entry.payload.markdown
+          : end.message;
     const result: StepResult =
       outcome === "failed"
         ? { outcome, output: "Claude exited before its turn ended." }

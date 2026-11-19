@@ -373,5 +373,23 @@ export const workshop: Workshop = {
         },
       },
     },
+    {
+      id: "markdown",
+      name: "Markdown",
+      worktree: false,
+      stages: {
+        document: {
+          command: ({ issueNum }) =>
+            RunIssueSession.create({
+              issueNum,
+              sessionType: "markdown",
+              claude: { model: "fable" },
+            }),
+        },
+        read: {
+          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "markdown" }),
+        },
+      },
+    },
   ],
 };
