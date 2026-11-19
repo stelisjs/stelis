@@ -1,5 +1,20 @@
 # {{name}}
 
+## Discord
+
+The Discord plugin reads its bot token from `DISCORD_BOT_TOKEN`:
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application.
+2. On the **Bot** page, select **Reset Token** and copy the token. On the same page, turn on **Message Content Intent**.
+3. On the **OAuth2** page, under **OAuth2 URL Generator**, select the `bot` scope and the **View Channels**, **Send Messages** and **Read Message History** permissions. Open the generated URL and add the bot to your server.
+4. Start the app with the token:
+
+   ```sh
+   DISCORD_BOT_TOKEN=<your token> pnpm start
+   ```
+
+Then open the plugin settings in the chat and pick the channel and the bot that answers it.
+
 ## Tests
 
 ```sh

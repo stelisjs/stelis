@@ -138,7 +138,7 @@ export function ChatBotConfigField({
       />
       {schema.description && (
         <p id={`${id}-help`} className="stelis-chat-config-help">
-          {descriptionLinks(schema.description)}
+          {inlineMarkdown(schema.description)}
         </p>
       )}
       {error && (
@@ -295,19 +295,23 @@ function inputValue(input: HTMLInputElement, numeric: boolean): unknown {
   return input.value === "" ? undefined : input.valueAsNumber;
 }
 
-function descriptionLinks(description: string): ReactNode[] {
+export function inlineMarkdown(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let offset = 0;
-  for (const match of description.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
-    parts.push(description.slice(offset, match.index));
+  for (const match of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`/g)) {
+    parts.push(text.slice(offset, match.index));
     parts.push(
-      <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer">
-        {match[1]}
-      </a>,
+      match[3] === undefined ? (
+        <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer">
+          {match[1]}
+        </a>
+      ) : (
+        <code key={match.index}>{match[3]}</code>
+      ),
     );
     offset = match.index + match[0].length;
   }
-  parts.push(description.slice(offset));
+  parts.push(text.slice(offset));
   return parts;
 }
 

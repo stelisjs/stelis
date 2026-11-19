@@ -23,6 +23,7 @@ function fixture() {
     name: "demo",
     description: "Send and receive messages",
     icon: "https://example.com/demo.svg",
+    setupGuide: { title: "How to get a token?", steps: ["Copy the token."] },
     events: { SettingsChanged },
     userSettings: SettingsChanged,
   });
@@ -51,6 +52,7 @@ test("uses the declared event schema and restores settings from committed events
   expect(await settings.get("demo")).toMatchObject({
     description: "Send and receive messages",
     icon: "https://example.com/demo.svg",
+    setupGuide: { title: "How to get a token?", steps: ["Copy the token."] },
     configured: false,
     values: {},
   });

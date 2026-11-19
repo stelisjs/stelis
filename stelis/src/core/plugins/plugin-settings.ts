@@ -42,6 +42,7 @@ export class PluginSettings {
       name,
       description: plugin.description,
       icon: plugin.icon,
+      setupGuide: plugin.setupGuide,
       schema: schema ?? null,
       values: Object.fromEntries(
         Object.entries(values).filter(([key]) => Object.hasOwn(properties, key)),

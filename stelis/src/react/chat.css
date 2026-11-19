@@ -1021,6 +1021,9 @@
 .stelis-chat-config-help {
   white-space: pre-line;
 }
+.stelis-chat-config-help code {
+  font-family: ui-monospace, monospace;
+}
 .stelis-chat-config-field > p a {
   color: var(--stelis-chat-accent);
 }
@@ -1358,6 +1361,35 @@
   font-weight: 600;
   line-height: 1.4;
   text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-plugin-guide {
+  max-width: 640px;
+  margin-bottom: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.stelis-chat-plugin-guide > summary {
+  width: fit-content;
+  color: var(--stelis-chat-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.stelis-chat-plugin-guide ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.stelis-chat-plugin-guide a {
+  color: var(--stelis-chat-accent);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-plugin-guide code {
+  font-family: ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
 .stelis-chat-plugin-description {

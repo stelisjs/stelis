@@ -176,6 +176,9 @@ const pluginSchema = z.strictObject({
   name: z.string(),
   description: z.string().optional(),
   icon: z.string().min(1).optional(),
+  setupGuide: z
+    .strictObject({ title: z.string().min(1), steps: z.array(z.string().min(1)).min(1) })
+    .optional(),
   userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
   fieldOptions: z
     .record(

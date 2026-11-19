@@ -5,10 +5,16 @@ import { z } from "zod";
 import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 
+export interface PluginSetupGuide {
+  title: string;
+  steps: string[];
+}
+
 export type StelisPlugin = Omit<StelisConfig, HostOnlyKey> & {
   name: string;
   description?: string;
   icon?: string;
+  setupGuide?: PluginSetupGuide;
   userSettings?: EventDef<string, z.ZodObject>;
   fieldOptions?: Record<string, PluginOptionsProvider>;
 };
@@ -55,6 +61,7 @@ type ResolvedPlugin = Omit<ResolvedStelisConfig, HostOnlyKey> & {
   name: string;
   description?: string;
   icon?: string;
+  setupGuide?: PluginSetupGuide;
   userSettings?: EventDef<string, z.ZodObject>;
   fieldOptions?: Record<string, PluginOptionsProvider>;
 };

@@ -8,6 +8,7 @@ import { ListPlugins } from "../core/system/stelis-events.js";
 import {
   ChatBotConfigField,
   configFormValues,
+  inlineMarkdown,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
@@ -40,6 +41,7 @@ export interface PluginView {
   name: string;
   description?: string;
   icon?: string;
+  setupGuide?: { title: string; steps: string[] };
   schema: BotConfigSchema | null;
   values: Record<string, unknown>;
   configured: boolean;
@@ -192,6 +194,22 @@ function PluginIcon({
   );
 }
 
+function PluginSetupGuide({ guide }: { guide: PluginView["setupGuide"] }) {
+  if (!guide) {
+    return null;
+  }
+  return (
+    <details className="stelis-chat-plugin-guide">
+      <summary>{guide.title}</summary>
+      <ol>
+        {guide.steps.map((step) => (
+          <li key={step}>{inlineMarkdown(step)}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function formValues(plugin: PluginView) {
   return configFormValues(
     plugin.schema?.properties ?? {},
@@ -218,6 +236,7 @@ function PluginForm({
   if (!plugin.schema) {
     return (
       <div className="stelis-chat-plugin-scroll">
+        <PluginSetupGuide guide={plugin.setupGuide} />
         <p>{labels.noPluginSettings}</p>
       </div>
     );
@@ -276,6 +295,7 @@ function PluginForm({
       }}
     >
       <div className="stelis-chat-plugin-scroll">
+        <PluginSetupGuide guide={plugin.setupGuide} />
         <fieldset disabled={saving}>
           {Object.entries(properties).map(([name, schema]) => (
             <ChatBotConfigField

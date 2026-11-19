@@ -40,6 +40,13 @@ const input = (name: string) => {
 };
 const demo = {
   name: "demo",
+  setupGuide: {
+    title: "How to get a token?",
+    steps: [
+      "Open the [developer portal](https://discord.com/developers/applications).",
+      "Start the app with `TOKEN=<token> pnpm start`",
+    ],
+  },
   configured: false,
   values: {} as Record<string, unknown>,
   schema: {
@@ -94,6 +101,16 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
   expect(settingsBadge()).not.toBeNull();
   expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings, 1 needing configuration");
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
+  const guide = chatRoot().querySelector("details.stelis-chat-plugin-guide");
+  expect(guide?.querySelector("summary")?.textContent).toBe("How to get a token?");
+  expect([...guide!.querySelectorAll("li")].map((step) => step.textContent)).toEqual([
+    "Open the developer portal.",
+    "Start the app with TOKEN=<token> pnpm start",
+  ]);
+  expect(guide?.querySelector("a")?.getAttribute("href")).toBe(
+    "https://discord.com/developers/applications",
+  );
+  expect(guide?.querySelector("code")?.textContent).toBe("TOKEN=<token> pnpm start");
   expect(input("Bot token")?.getAttribute("type")).toBe("password");
   const help = chatRoot().getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
   expect(help?.textContent).toBe("Token from the Bot page in the Discord developer portal");

@@ -59,7 +59,7 @@ export { ClaudeTranscripts } from "./adapters/fs/claude-transcripts.js";
 export type { StelisMcpConfig, McpTool } from "./core/config/mcp-tools.js";
 export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./core/config/config.js";
 export { definePlugin } from "./core/config/plugin.js";
-export type { StelisPlugin } from "./core/config/plugin.js";
+export type { PluginSetupGuide, StelisPlugin } from "./core/config/plugin.js";
 export type {
   FieldOption,
   FieldOptionsSource,
