@@ -2,6 +2,7 @@ import { eventUnion, projection } from "stelisjs/events";
 import {
   GodisnjiOdobren,
   GodisnjiOtkazan,
+  GodisnjiPomaknut,
   VjestinaDodijeljena,
   VjestinaOduzeta,
 } from "../events/events.ts";
@@ -12,6 +13,7 @@ export const EmployeeEvent = eventUnion(
   VjestinaDodijeljena,
   VjestinaOduzeta,
   GodisnjiOdobren,
+  GodisnjiPomaknut,
   GodisnjiOtkazan,
 );
 
@@ -59,6 +61,14 @@ export function reduceEmployees(state: Zaposlenici, event: DomainEvent): Zaposle
         ...state,
         godisnji: { ...state.godisnji, [event.payload.godisnjiId]: event.payload },
       };
+    case "GodisnjiPomaknut": {
+      const { godisnjiId, od, do: do_ } = event.payload;
+      const leave = state.godisnji[godisnjiId];
+      if (!leave) {
+        return state;
+      }
+      return { ...state, godisnji: { ...state.godisnji, [godisnjiId]: { ...leave, od, do: do_ } } };
+    }
     case "GodisnjiOtkazan": {
       const { [event.payload.godisnjiId]: _, ...godisnji } = state.godisnji;
       return { ...state, godisnji };

@@ -42,6 +42,7 @@ import {
   odobriGodisnji,
   oduzmiVjestinu,
   otkaziGodisnji,
+  pomakniGodisnji,
 } from "./handlers/employees.ts";
 import { readStudio } from "./handlers/studio.ts";
 import {
@@ -82,6 +83,7 @@ export default {
     dodijeliVjestinu,
     oduzmiVjestinu,
     odobriGodisnji,
+    pomakniGodisnji,
     otkaziGodisnji,
     draftQuote,
     reviseQuote,

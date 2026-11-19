@@ -5,14 +5,16 @@ import {
   OdobriGodisnji,
   OduzmiVjestinu,
   OtkaziGodisnji,
+  PomakniGodisnji,
 } from "../commands/commands.ts";
 import {
   GodisnjiOdobren,
   GodisnjiOtkazan,
+  GodisnjiPomaknut,
   VjestinaDodijeljena,
   VjestinaOduzeta,
 } from "../events/events.ts";
-import { employees, knows } from "../projections/employees.ts";
+import { employees, knows, type Zaposlenici } from "../projections/employees.ts";
 
 export const dodijeliVjestinu = defineHandler({
   trigger: DodijeliVjestinu,
@@ -34,23 +36,46 @@ export const oduzmiVjestinu = defineHandler({
   },
 });
 
+function checkSpan(
+  { godisnji }: Zaposlenici,
+  span: { zaposlenik: string; od: string; do: string },
+  skip?: string,
+) {
+  if (span.do < span.od) {
+    throw new Error("Godisnji ends before it starts.");
+  }
+  const overlapping = Object.values(godisnji).some(
+    (leave) =>
+      leave.godisnjiId !== skip &&
+      leave.zaposlenik === span.zaposlenik &&
+      leave.od <= span.do &&
+      span.od <= leave.do,
+  );
+  if (overlapping) {
+    throw new Error(`${span.zaposlenik} is already on godisnji then.`);
+  }
+}
+
 export const odobriGodisnji = defineHandler({
   trigger: OdobriGodisnji,
   handler: async ({ payload }, { getState, emit }) => {
-    if (payload.do < payload.od) {
-      throw new Error("Godisnji ends before it starts.");
-    }
-    const { godisnji } = await getState(employees);
-    const overlapping = Object.values(godisnji).some(
-      (leave) =>
-        leave.zaposlenik === payload.zaposlenik && leave.od <= payload.do && payload.od <= leave.do,
-    );
-    if (overlapping) {
-      throw new Error(`${payload.zaposlenik} is already on godisnji then.`);
-    }
+    checkSpan(await getState(employees), payload);
     const godisnjiId = randomUUID();
     await emit(GodisnjiOdobren.create({ godisnjiId, ...payload }));
     return { godisnjiId };
+  },
+});
+
+export const pomakniGodisnji = defineHandler({
+  trigger: PomakniGodisnji,
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(employees);
+    const leave = state.godisnji[payload.godisnjiId];
+    if (!leave) {
+      throw new Error("Godisnji not found.");
+    }
+    checkSpan(state, { ...payload, zaposlenik: leave.zaposlenik }, leave.godisnjiId);
+    await emit(GodisnjiPomaknut.create(payload));
   },
 });
 

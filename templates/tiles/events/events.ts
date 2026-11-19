@@ -71,6 +71,10 @@ export const GodisnjiOdobren = event(
   "GodisnjiOdobren",
   z.object({ godisnjiId: Id, zaposlenik: Text, od: Day, do: Day }),
 );
+export const GodisnjiPomaknut = event(
+  "GodisnjiPomaknut",
+  z.object({ godisnjiId: Id, od: Day, do: Day }),
+);
 export const GodisnjiOtkazan = event("GodisnjiOtkazan", z.object({ godisnjiId: Id }));
 
 export const UzorakZatrazen = event(

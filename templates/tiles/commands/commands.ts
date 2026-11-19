@@ -93,6 +93,10 @@ export const OdobriGodisnji = command(
   z.object({ zaposlenik: Text, od: Day, do: Day }),
   { result: z.object({ godisnjiId: Id }) },
 );
+export const PomakniGodisnji = command(
+  "PomakniGodisnji",
+  z.object({ godisnjiId: Id, od: Day, do: Day }),
+);
 export const OtkaziGodisnji = command("OtkaziGodisnji", z.object({ godisnjiId: Id }));
 
 export const SastaviPonudu = command(
