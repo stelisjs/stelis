@@ -34,8 +34,8 @@ export interface Bar {
   firing?: Firing;
 }
 
-const PLAN_EPOCH = Date.UTC(2026, 9, 5);
 const DAY_MS = 86_400_000;
+const PLAN_EPOCH = Math.floor(Date.now() / DAY_MS) * DAY_MS;
 
 export const PLAN_DAYS = 91;
 export const dateOf = (day: number) => new Date(PLAN_EPOCH + (day - 1) * DAY_MS);

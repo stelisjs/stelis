@@ -58,7 +58,7 @@ import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
 
 export default {
   plugins: [googleCalendar],
-  port: 1234,
+  port: 2220,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   commands,
@@ -105,7 +105,7 @@ export default {
   bots: [assistant, visualiser],
   mcp: { tools: [...TOOLS, ...VISUALISER_TOOLS] },
   ui: [
-    { port: 1237, entrypoint: "./ui/studio" },
-    { port: 1238, entrypoint: "./ui/showroom" },
+    { port: 2221, entrypoint: "./ui/studio" },
+    { port: 2222, entrypoint: "./ui/showroom" },
   ],
 } satisfies StelisConfig;
