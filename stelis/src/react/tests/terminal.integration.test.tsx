@@ -6,7 +6,7 @@ import { buildEventRegistry } from "../../core/events/event.js";
 import { EventLog } from "../../core/events/event-log.js";
 import { stelisEvents } from "../../core/system/stelis-events.js";
 import { createStelisServer, type StelisServer } from "../../adapters/http/app.js";
-import { type SessionTerminals } from "../../core/runs/terminals.js";
+import { replayThenFollow, type SessionTerminals } from "../../core/runs/terminals.js";
 import { RunBoard } from "../../core/runs/run-board.js";
 import { RunService } from "../../core/runs/run-service.js";
 import { MemoryStore } from "../../testing/memory-store.js";
@@ -29,6 +29,9 @@ class StubSessions implements SessionTerminals {
   subscribe(_name: string, listener: (chunk: string) => void) {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+  attach(name: string, listener: (chunk: string) => void) {
+    return replayThenFollow(this, name, listener);
   }
   input(_name: string, data: string) {
     this.inputs.push(data);

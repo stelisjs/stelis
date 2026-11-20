@@ -1,10 +1,12 @@
 import type { RunLogReads } from "./ports.js";
 import { defineHandler, type HandlerDef, type QueryHandlerDef } from "./reaction.js";
 import type { ReactionRouter } from "./reaction-router.js";
+import type { Machines } from "./machines.js";
 import type { RunService } from "./run-service.js";
 import type { ReopenRefusal, SessionReopens } from "./terminals.js";
 import {
   ListInFlightCommands,
+  ListMachines,
   ListProcessManagers,
   ListRuns,
   ReadLogEntries,
@@ -18,6 +20,7 @@ export interface RunHandlerDeps {
   runLogs?: RunLogReads;
   reopens?: SessionReopens;
   reactions: () => Pick<ReactionRouter, "snapshot" | "definitions" | "inFlight">;
+  machines?: Pick<Machines, "list">;
 }
 
 export function runHandlers({
@@ -25,6 +28,7 @@ export function runHandlers({
   runLogs,
   reopens,
   reactions,
+  machines,
 }: RunHandlerDeps): (HandlerDef | QueryHandlerDef)[] {
   return [
     defineHandler({
@@ -60,7 +64,13 @@ export function runHandlers({
       handler: async () => ({ commands: reactions().inFlight() }),
     }),
     defineHandler({
+      trigger: ListMachines,
+      handler: async () => ({ machines: machines?.list() ?? [] }),
+    }),
+    defineHandler({
       trigger: ReopenRun,
+      runsOn: "machine",
+      machine: ({ payload: { runId } }) => runs.find(runId)?.machine,
       handler: async ({ payload: { runId } }) => {
         const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
         if (refusal !== undefined) {

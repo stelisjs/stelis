@@ -40,10 +40,7 @@ export function serveTerminals(
 }
 
 function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
-  for (const chunk of host.scrollback(name)) {
-    ws.send(chunk);
-  }
-  const unsubscribe = host.subscribe(name, (chunk) => ws.send(chunk));
+  const unsubscribe = host.attach(name, (chunk) => ws.send(chunk));
   ws.on("close", unsubscribe);
   ws.on("error", () => {});
   ws.on("message", (raw) => {

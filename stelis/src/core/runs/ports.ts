@@ -48,3 +48,8 @@ export interface RunLogReads {
   entries?(query?: RunLogQuery): Promise<RunLogPage>;
   read(runId: string): Promise<readonly string[]>;
 }
+
+export interface Signals {
+  publish(channel: string, message: unknown): Promise<void>;
+  subscribe(channel: string, listener: (message: unknown) => void): () => void;
+}

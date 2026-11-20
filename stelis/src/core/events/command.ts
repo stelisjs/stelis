@@ -319,6 +319,8 @@ export interface CommandOutcome<Result = Record<string, unknown>> {
   caused: Envelope[];
   result?: Result;
   reason?: string;
+  /** Set on a `pending` outcome while no machine has claimed the command. */
+  waiting?: true;
 }
 
 export function commandReply(

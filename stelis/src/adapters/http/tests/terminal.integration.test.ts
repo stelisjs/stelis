@@ -8,7 +8,7 @@ import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
-import type { SessionTerminals } from "../../../core/runs/terminals.js";
+import { replayThenFollow, type SessionTerminals } from "../../../core/runs/terminals.js";
 
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];
@@ -26,6 +26,9 @@ class StubSessions implements SessionTerminals {
   subscribe(_name: string, listener: (chunk: string) => void) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+  attach(name: string, listener: (chunk: string) => void) {
+    return replayThenFollow(this, name, listener);
   }
   input(_name: string, data: string) {
     this.inputs.push(data);

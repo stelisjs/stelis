@@ -22,13 +22,16 @@
 
 ## Reactions
 
-| Term                | Definition                                                                                      | Aliases to avoid   |
-| ------------------- | ----------------------------------------------------------------------------------------------- | ------------------ |
-| **Command handler** | The one reaction to a Command (`defineHandler`); it may append Events and send Commands         | Listener, action   |
-| **Handler**         | Short for Command handler; a Query's Handler only reads                                         | Listener           |
-| **Process manager** | A reaction to Events or a cron schedule that sends Commands and never appends Events itself     | Saga, watcher      |
-| **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager | Subscription, rule |
-| **getState**        | Reading a Projection's current state from inside the server                                     | Read model         |
+| Term                | Definition                                                                                                  | Aliases to avoid   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------ |
+| **Command handler** | The one reaction to a Command (`defineHandler`); it may append Events and send Commands                     | Listener, action   |
+| **Handler**         | Short for Command handler; a Query's Handler only reads                                                     | Listener           |
+| **Process manager** | A reaction to Events or a cron schedule that sends Commands and never appends Events itself                 | Saga, watcher      |
+| **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager             | Subscription, rule |
+| **getState**        | Reading a Projection's current state from inside the server                                                 | Read model         |
+| **Role**            | Which half a `stelis start` process runs: `web`, `machine`, or both when no role is given                   | Mode, side         |
+| **Machine**         | A process started with `--role machine` that runs the Handlers marked `runsOn: "machine"`                   | Worker, agent host |
+| **Claim**           | The one Machine's `stelis.CommandClaimed` at version 1 of a Command's stream, which lets it run the Handler | Lock, lease        |
 
 ## Runs and agents
 

@@ -24,6 +24,11 @@ function stubHost(
       listener(`live from ${runType}`);
       return () => {};
     },
+    attach: (name, listener) => {
+      listener(`${runType}:${name}`);
+      listener(`live from ${runType}`);
+      return () => {};
+    },
     input: (_name, data) => {
       inputs.push(data);
     },

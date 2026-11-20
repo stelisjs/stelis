@@ -91,8 +91,21 @@ export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
   subscribe(name: string, listener: (chunk: string) => void): () => void;
+  /** Sends the scrollback to `listener`, then live output until the returned function is called. */
+  attach(name: string, listener: (chunk: string) => void): () => void;
   input(name: string, data: string): void;
   resize(name: string, cols: number, rows: number): void;
+}
+
+export function replayThenFollow(
+  host: Pick<TerminalHost, "scrollback" | "subscribe">,
+  name: string,
+  listener: (chunk: string) => void,
+): () => void {
+  for (const chunk of host.scrollback(name)) {
+    listener(chunk);
+  }
+  return host.subscribe(name, listener);
 }
 
 export interface SessionTerminals extends TerminalHost {
@@ -118,6 +131,7 @@ export function watchKeys(
     onChange: (listener) => host.onChange(listener),
     scrollback: (name) => host.scrollback(name),
     subscribe: (name, listener) => host.subscribe(name, listener),
+    attach: (name, listener) => host.attach(name, listener),
     resize: (name, cols, rows) => host.resize(name, cols, rows),
     input: (name, data) => {
       host.input(name, data);
@@ -149,6 +163,7 @@ export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTer
     },
     scrollback: (name) => required(name).scrollback(name),
     subscribe: (name, listener) => required(name).subscribe(name, listener),
+    attach: (name, listener) => required(name).attach(name, listener),
     input: (name, data) => required(name).input(name, data),
     resize: (name, cols, rows) => required(name).resize(name, cols, rows),
   };

@@ -44,6 +44,8 @@ export interface EventLogStore {
   append(batch: AppendToStream): Promise<AppendResult[]>;
   read(options?: ReadOptions): AsyncGenerator<StoredEventRow>;
   readLast(type: string): Promise<StoredEventRow | undefined>;
+  head(): Promise<number>;
+  watch?(wake: () => void): () => void;
 }
 
 export class ConcurrencyError extends Error {

@@ -269,9 +269,18 @@ export interface HandlerContext {
   kill(runId: string): Promise<void>;
 }
 
+/** The process that runs a handler: the one serving the web, or a machine that does the work. */
+export type Role = "web" | "machine";
+
+export const ROLES: readonly Role[] = ["web", "machine"];
+
 export interface HandlerSpec<Trigger extends CommandDef> {
   trigger: Trigger;
   concurrency?: Concurrency<Envelope<z.infer<Trigger["schema"]>>>;
+  /** Where the handler runs; `"web"` by default. */
+  runsOn?: Role;
+  /** The name of the one machine that must claim the command; `undefined` lets any machine claim it. */
+  machine?: (command: Envelope<z.infer<Trigger["schema"]>>) => string | undefined;
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
     ctx: HandlerContext,
@@ -281,6 +290,8 @@ export interface HandlerSpec<Trigger extends CommandDef> {
 export interface HandlerDef {
   readonly trigger: CommandDef;
   readonly concurrency: ResolvedConcurrency;
+  readonly runsOn?: Role;
+  readonly machine?: (command: Envelope) => string | undefined;
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
   readonly [STARTS_RUNS]?: true;
 }
@@ -294,6 +305,8 @@ export interface RunHandlerContext extends HandlerContext {
 export interface RunHandlerSpec<Trigger extends CommandDef> {
   trigger: Trigger;
   concurrency?: Concurrency<Envelope<z.infer<Trigger["schema"]>>>;
+  runsOn?: Role;
+  machine?: (command: Envelope<z.infer<Trigger["schema"]>>) => string | undefined;
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
     ctx: RunHandlerContext,
@@ -303,7 +316,13 @@ export interface RunHandlerSpec<Trigger extends CommandDef> {
 export function defineRunHandler<Trigger extends CommandDef>(
   spec: RunHandlerSpec<Trigger>,
 ): HandlerDef {
-  return { ...defineHandler(spec as unknown as HandlerSpec<Trigger>), [STARTS_RUNS]: true };
+  return {
+    ...defineHandler({
+      runsOn: "machine",
+      ...(spec as unknown as HandlerSpec<Trigger>),
+    }),
+    [STARTS_RUNS]: true,
+  };
 }
 
 export type QueryContext = Pick<HandlerContext, "getState" | "signal">;
@@ -334,6 +353,8 @@ export function isQueryHandler(def: HandlerDef | QueryHandlerDef): def is QueryH
 export function validateHandler(def: {
   trigger?: { kind?: unknown; name?: unknown };
   concurrency?: Concurrency<never>;
+  runsOn?: unknown;
+  machine?: unknown;
 }): void {
   const { kind, name } = def.trigger ?? {};
   if (kind === "event" || kind === "cron") {
@@ -348,6 +369,22 @@ export function validateHandler(def: {
   const label = `Handler for "${String(name)}"`;
   if (kind === "query" && def.concurrency !== undefined) {
     throw new TypeError(`${label} answers a query, which takes no concurrency.`);
+  }
+  if (def.runsOn !== undefined) {
+    if (kind === "query") {
+      throw new TypeError(`${label} answers a query, which runs where it is asked.`);
+    }
+    if (!ROLES.includes(def.runsOn as Role)) {
+      throw new TypeError(`${label} runsOn must be "web" or "machine".`);
+    }
+  }
+  if (def.machine !== undefined) {
+    if (typeof def.machine !== "function") {
+      throw new TypeError(`${label} machine must be a function.`);
+    }
+    if (def.runsOn !== "machine") {
+      throw new TypeError(`${label} names a machine, so it needs runsOn: "machine".`);
+    }
   }
   validateConcurrency(def.concurrency, label);
 }
@@ -375,6 +412,10 @@ export function defineHandler(
   return {
     trigger: command.trigger,
     concurrency: resolveConcurrency(command.concurrency),
+    ...(command.runsOn === undefined ? {} : { runsOn: command.runsOn }),
+    ...(command.machine === undefined
+      ? {}
+      : { machine: command.machine as NonNullable<HandlerDef["machine"]> }),
     handler: command.handler,
   };
 }

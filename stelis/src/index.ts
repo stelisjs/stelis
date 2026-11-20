@@ -124,6 +124,7 @@ export type {
   QueryHandlerDef,
   QueryHandlerSpec,
   Lineage,
+  Role,
 } from "./core/runs/reaction.js";
 export { ReactionRouter, UNKNOWN_PROCESS_MANAGER_NAME } from "./core/runs/reaction-router.js";
 export type {

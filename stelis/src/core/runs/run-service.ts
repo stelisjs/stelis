@@ -72,6 +72,15 @@ export class RunService {
     this.#log = options.log;
     this.#board = options.runBoard;
     this.#isCommandRunning = options.isCommandRunning ?? (() => false);
+    this.#log.subscribe((event) => {
+      if (RunSucceeded.is(event) || RunFailed.is(event)) {
+        const { runId, data } = event.payload;
+        this.#wakeWaiters(runId, {
+          status: RunSucceeded.is(event) ? "succeeded" : "failed",
+          data,
+        });
+      }
+    });
   }
 
   list(runType?: string): RunState[] {
@@ -89,6 +98,10 @@ export class RunService {
       throw new UnknownRun(runId);
     }
     return run;
+  }
+
+  find(runId: string): RunState | undefined {
+    return this.#board.get(runId);
   }
 
   get waiterCount(): number {

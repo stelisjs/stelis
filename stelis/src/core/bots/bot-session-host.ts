@@ -4,7 +4,12 @@ import { isTerminal, type RunState } from "../runs/run-fold.js";
 import type { Lineage } from "../runs/reaction.js";
 import { BOT_SESSION_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "../runs/ports.js";
-import { RunTerminal, type ReopenRefusal, type SessionHealth } from "../runs/terminals.js";
+import {
+  RunTerminal,
+  replayThenFollow,
+  type ReopenRefusal,
+  type SessionHealth,
+} from "../runs/terminals.js";
 import {
   botOrigin,
   botMessages,
@@ -355,6 +360,10 @@ export class BotSessionHost {
 
   scrollback(runId: string): readonly string[] {
     return this.#existing(runId).terminal.scrollback();
+  }
+
+  attach(runId: string, listener: (chunk: string) => void): () => void {
+    return replayThenFollow(this, runId, listener);
   }
 
   /**

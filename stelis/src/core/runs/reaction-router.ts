@@ -3,10 +3,12 @@ import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope, PendingEvent } from "../events/event.js";
 import type { CommandOutcome, PendingCommand } from "../events/command.js";
-import type { EventLog } from "../events/event-log.js";
+import type { AppendOptions, EventLog } from "../events/event-log.js";
+import { ConcurrencyError } from "../events/ports.js";
 import { withSender } from "../events/send-scope.js";
 import {
   CronTriggered,
+  CommandClaimed,
   CommandFailed,
   CommandHandled,
   CommandRejected,
@@ -15,7 +17,8 @@ import {
   ProcessManagerFailed,
   ProcessManagerSucceeded,
 } from "../system/stelis-events.js";
-import { isHandlerEnd } from "../system/command-end.js";
+import { commandEnd, isHandlerEnd } from "../system/command-end.js";
+import { commandStream, type CommandClaims } from "./command-claims.js";
 import { UnknownProcessManager, UnknownRun } from "./errors.js";
 import type { WarningHook } from "./run-board.js";
 import {
@@ -41,6 +44,7 @@ import {
   type QueryHandlerDef,
   type RegisteredProcessManager,
   type ResolvedConcurrency,
+  type Role,
   type SendCommand,
   type StepCommand,
   type StepEnd,
@@ -77,13 +81,18 @@ export interface ProcessManagerOutcome {
   reason?: string;
 }
 
-/** A command whose handler has not ended yet, with the runs its steps started. */
+/**
+ * A command whose handler has not ended yet, with the runs its steps started.
+ * A command `waiting` for a machine to claim it has no `machine` yet.
+ */
 export interface CommandInstance {
   commandId: string;
   command: string;
-  status: "queued" | "running";
+  status: "waiting" | "queued" | "running";
   startedAtPosition: number;
   runIds: string[];
+  machineId?: string;
+  machine?: string;
 }
 
 export const UNKNOWN_PROCESS_MANAGER_NAME = "unknown";
@@ -91,6 +100,10 @@ export const UNKNOWN_PROCESS_MANAGER_NAME = "unknown";
 const SETTLED_COMMANDS_KEPT = 100;
 
 const STOPPED = "stelis stopped before the command finished.";
+
+const DEFAULT_CLAIM_DEADLINE_MS = 20 * 60_000;
+
+const BOTH_ROLES: ReadonlySet<Role> = new Set(["web", "machine"]);
 
 const noop: WarningHook = () => {};
 
@@ -141,6 +154,12 @@ export interface ReactionRouterOptions {
     succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
   };
+  /** Which handlers run in this process; both roles by default. */
+  roles?: ReadonlySet<Role>;
+  /** Makes this process claim each machine command before it runs it. */
+  claims?: CommandClaims;
+  /** How long a machine command may wait for a claim before it is rejected; 20 minutes by default. */
+  claimDeadlineMs?: number;
 }
 
 /**
@@ -161,6 +180,13 @@ export class ReactionRouter {
   readonly #executor: StepExecutor;
   readonly #warn: WarningHook;
   readonly #recordOutput: ReactionRouterOptions["recordOutput"];
+  readonly #roles: ReadonlySet<Role>;
+  readonly #claims: CommandClaims | undefined;
+  readonly #claimDeadlineMs: number;
+  readonly #remote = new Set<string>();
+  readonly #claimedHere = new Set<string>();
+  readonly #deadlines = new Map<string, ReturnType<typeof setTimeout>>();
+  #claiming: Promise<void> = Promise.resolve();
   readonly #byTrigger = new Map<string, RegisteredProcessManager[]>();
   readonly #handlers = new Map<string, HandlerDef>();
   readonly #instances = new Map<string, ProcessManagerInstance>();
@@ -190,6 +216,9 @@ export class ReactionRouter {
     this.#executor = options.executor;
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
+    this.#roles = options.roles ?? BOTH_ROLES;
+    this.#claims = options.claims;
+    this.#claimDeadlineMs = options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
 
     this.#processManagers = registerProcessManagers(options.processManagers ?? {});
     this.#scheduler = new CronScheduler(this.#log, this.#processManagers, this.#warn);
@@ -236,14 +265,69 @@ export class ReactionRouter {
       }
     }
 
+    const open = new Map<string, OpenCommand>();
     for await (const event of this.#log.read({ kinds: ["event", "command"] })) {
       this.#abandon(event);
+      if (this.#split) {
+        this.#replayOpen(open, event);
+      }
+    }
+    for (const entry of open.values()) {
+      this.#reopen(entry);
     }
 
     this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`ReactionRouter live tail stopped: ${reason(err)}`);
     });
-    this.#scheduler.start(controller.signal);
+    if (this.#roles.has("web")) {
+      this.#scheduler.start(controller.signal);
+    }
+  }
+
+  get #split(): boolean {
+    return this.#claims !== undefined || !this.#roles.has("machine");
+  }
+
+  #replayOpen(open: Map<string, OpenCommand>, event: Envelope): void {
+    const def = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
+    if (def?.runsOn === "machine") {
+      open.set(event.id, { def, command: event, runIds: [] });
+      return;
+    }
+    if (CommandClaimed.is(event)) {
+      const entry = open.get(event.payload.commandId);
+      if (entry !== undefined) {
+        entry.claimedBy = { machineId: event.payload.machineId, machine: event.payload.machine };
+      }
+      return;
+    }
+    if (RunStarted.is(event)) {
+      const commandId = event.payload.tags["commandId"];
+      if (typeof commandId === "string") {
+        open.get(commandId)?.runIds.push(event.payload.runId);
+      }
+      return;
+    }
+    const ended = commandEnd(event);
+    if (ended !== undefined) {
+      open.delete(ended.commandId);
+    }
+  }
+
+  #reopen({ def, command, claimedBy, runIds }: OpenCommand): void {
+    if (claimedBy === undefined) {
+      this.#receive(def, command);
+      return;
+    }
+    this.#remote.add(command.id);
+    this.#commands.set(command.id, {
+      commandId: command.id,
+      command: command.type,
+      status: "running",
+      startedAtPosition: command.position,
+      runIds,
+      ...claimedBy,
+    });
   }
 
   async #follow(signal: AbortSignal): Promise<void> {
@@ -270,6 +354,10 @@ export class ReactionRouter {
       clearTimeout(timer);
     }
     this.#debounced.clear();
+    for (const timer of this.#deadlines.values()) {
+      clearTimeout(timer);
+    }
+    this.#deadlines.clear();
     const queued = [...this.#queued.values()].flat();
     this.#queued.clear();
     for (const waiting of queued) {
@@ -289,6 +377,7 @@ export class ReactionRouter {
     this.#stopping = (async () => {
       await this.#scheduler.drain();
       await this.#following;
+      await this.#claiming;
       while (this.#running.size > 0) {
         await Promise.allSettled([...this.#running]);
       }
@@ -338,15 +427,17 @@ export class ReactionRouter {
   }
 
   /**
-   * Resolves once the command's handler has returned or thrown, with what it
-   * appended; `pending` when `signal` fires first. The command must already be
-   * in the log.
+   * Resolves once the command's handler has returned or thrown, here or in
+   * another process, with what it appended; `pending` when `signal` fires
+   * first, `waiting` while no machine has claimed it. The command must already
+   * be in the log.
    */
   async awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
     const settled =
       this.#settled.get(command.id) ?? (await awaitKeyed(this.#waiters, command.id, signal));
     if (settled === undefined) {
-      return { command, status: "pending", caused: [] };
+      const waiting = this.#commands.get(command.id)?.status === "waiting";
+      return { command, status: "pending", caused: [], ...(waiting ? { waiting } : {}) };
     }
     return {
       command,
@@ -389,20 +480,20 @@ export class ReactionRouter {
   async #causedBy(command: Envelope): Promise<Envelope[]> {
     const caused: Envelope[] = [];
     for await (const event of this.#log.read({ fromPosition: command.position })) {
-      if (event.causationId === command.id && !isHandlerEnd(event)) {
+      if (event.causationId === command.id && !isHandlerEnd(event) && !CommandClaimed.is(event)) {
         caused.push(event);
       }
     }
     return caused;
   }
 
-  #settle(command: Envelope, settled: Settled): void {
-    this.#settled.set(command.id, settled);
+  #settle(commandId: string, settled: Settled): void {
+    this.#settled.set(commandId, settled);
     if (this.#settled.size > SETTLED_COMMANDS_KEPT) {
       const [oldest] = this.#settled.keys();
       this.#settled.delete(oldest!);
     }
-    for (const waiter of this.#waiters.get(command.id) ?? []) {
+    for (const waiter of this.#waiters.get(commandId) ?? []) {
       waiter(settled);
     }
   }
@@ -449,7 +540,12 @@ export class ReactionRouter {
     try {
       const handler = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
       if (handler !== undefined) {
-        this.#handle(handler, event);
+        this.#receive(handler, event);
+      }
+      this.#observe(event);
+      if (!this.#roles.has("web")) {
+        this.#watch(event);
+        return;
       }
       const triggered = event.kind === "event" ? (this.#byTrigger.get(event.type) ?? []) : [];
       for (const def of triggered) {
@@ -473,6 +569,157 @@ export class ReactionRouter {
       this.#watch(event);
     } catch (err) {
       this.#warn(`ReactionRouter failed to route "${event.type}": ${reason(err)}`);
+    }
+  }
+
+  #receive(def: HandlerDef, command: Envelope): void {
+    if (!this.#runsHere(def, command)) {
+      this.#wait(def, command);
+      return;
+    }
+    const claims = this.#claims;
+    if (claims === undefined) {
+      this.#handle(def, command);
+      return;
+    }
+    const claimed = def.runsOn === "machine";
+    if (claimed) {
+      this.#wait(def, command);
+      if (this.#expired(command)) {
+        return;
+      }
+    }
+    this.#claiming = this.#claiming.then(async () => {
+      if (claimed) {
+        let won = false;
+        try {
+          won = await claims.claim(command);
+        } catch (err) {
+          this.#warn(`Claiming "${command.type}" (${command.id}) failed: ${reason(err)}`);
+        }
+        if (!won || this.#controller === undefined) {
+          return;
+        }
+        this.#unwait(command.id);
+        this.#claimedHere.add(command.id);
+      }
+      if (this.#controller !== undefined) {
+        this.#handle(def, command);
+      }
+    });
+  }
+
+  #runsHere(def: HandlerDef, command: Envelope): boolean {
+    const role = def.runsOn ?? "web";
+    if (!this.#roles.has(role)) {
+      return false;
+    }
+    if (this.#claims === undefined || role !== "machine" || def.machine === undefined) {
+      return true;
+    }
+    let pinned: string | undefined;
+    try {
+      pinned = def.machine(command);
+    } catch (err) {
+      this.#warn(`Handler for "${command.type}" could not name its machine: ${reason(err)}`);
+    }
+    return pinned === undefined || pinned === this.#claims.owner.machine;
+  }
+
+  #expired(command: Envelope): boolean {
+    return Date.now() - command.timestamp.getTime() >= this.#claimDeadlineMs;
+  }
+
+  #wait(def: HandlerDef, command: Envelope): void {
+    if (def.runsOn !== "machine" || this.#commands.has(command.id)) {
+      return;
+    }
+    this.#remote.add(command.id);
+    this.#commands.set(command.id, {
+      commandId: command.id,
+      command: command.type,
+      status: "waiting",
+      startedAtPosition: command.position,
+      runIds: [],
+    });
+    if (this.#roles.has("web")) {
+      const due = command.timestamp.getTime() + this.#claimDeadlineMs - Date.now();
+      this.#deadlines.set(
+        command.id,
+        setTimeout(() => this.#reject(command), Math.max(0, due)),
+      );
+    }
+  }
+
+  #unwait(commandId: string): void {
+    this.#remote.delete(commandId);
+    this.#commands.delete(commandId);
+    clearTimeout(this.#deadlines.get(commandId));
+    this.#deadlines.delete(commandId);
+  }
+
+  #reject(command: Envelope): void {
+    this.#deadlines.delete(command.id);
+    if (this.#controller === undefined) {
+      return;
+    }
+    const rejection = CommandRejected.create({
+      commandId: command.id,
+      command: command.type,
+      reason: `No machine claimed the command within ${duration(this.#claimDeadlineMs)}.`,
+    });
+    this.#track(
+      this.#log
+        .append(rejection, {
+          origin: "stelis",
+          causationId: command.id,
+          correlationId: command.correlationId,
+          streamId: commandStream(command.id),
+          expectedVersion: 0,
+        })
+        .then(
+          () => {},
+          (err: unknown) => {
+            if (!(err instanceof ConcurrencyError)) {
+              this.#warn(`Rejecting unclaimed "${command.type}" failed: ${reason(err)}`);
+            }
+          },
+        ),
+    );
+  }
+
+  #observe(event: Envelope): void {
+    if (CommandClaimed.is(event)) {
+      const { commandId, machineId, machine } = event.payload;
+      const instance = this.#remote.has(commandId) ? this.#commands.get(commandId) : undefined;
+      if (instance !== undefined) {
+        Object.assign(instance, { status: "running", machineId, machine });
+        clearTimeout(this.#deadlines.get(commandId));
+        this.#deadlines.delete(commandId);
+      }
+      return;
+    }
+    if (RunStarted.is(event)) {
+      const commandId = event.payload.tags["commandId"];
+      const instance =
+        typeof commandId === "string" && this.#remote.has(commandId)
+          ? this.#commands.get(commandId)
+          : undefined;
+      if (instance !== undefined && !instance.runIds.includes(event.payload.runId)) {
+        instance.runIds.push(event.payload.runId);
+      }
+      return;
+    }
+    const ended = commandEnd(event);
+    if (ended === undefined) {
+      return;
+    }
+    if (this.#remote.has(ended.commandId)) {
+      this.#unwait(ended.commandId);
+    }
+    if (!this.#settled.has(ended.commandId)) {
+      const { cancelled: _, ...settled } = ended.end as Settled & { cancelled?: true };
+      this.#settle(ended.commandId, settled);
     }
   }
 
@@ -612,6 +859,7 @@ export class ReactionRouter {
       status: "queued",
       startedAtPosition: command.position,
       runIds: [],
+      ...(this.#claimedHere.has(command.id) ? this.#claims?.owner : {}),
     };
     this.#commands.set(command.id, instance);
     const start = () => this.#startHandler(def, command, slot, concurrency, instance, lineage);
@@ -704,9 +952,16 @@ export class ReactionRouter {
               reason: end.reason,
               ...(end.cancelled ? { cancelled: end.cancelled } : {}),
             });
-    const recorded = this.#recordEnd(pending, lineage).then(() => {
+    const claimed = this.#claimedHere.delete(command.id);
+    const recorded = this.#recordEnd(
+      pending,
+      claimed ? { ...lineage, streamId: commandStream(command.id), expectedVersion: 1 } : lineage,
+    ).then((written) => {
+      if (!written) {
+        return;
+      }
       const { cancelled: _, ...settled } = end as typeof end & { cancelled?: true };
-      this.#settle(command, settled);
+      this.#settle(command.id, settled);
     });
     this.#track(recorded);
     await recorded;
@@ -1000,12 +1255,19 @@ export class ReactionRouter {
     };
   }
 
-  async #recordEnd(pending: PendingEvent, lineage: Lineage): Promise<void> {
+  async #recordEnd(
+    pending: PendingEvent,
+    options: Lineage & Pick<AppendOptions, "streamId" | "expectedVersion">,
+  ): Promise<boolean> {
     try {
-      await this.#log.append(pending, lineage);
+      await this.#log.append(pending, options);
     } catch (err) {
-      this.#warn(`"${lineage.origin}" could not record its end: ${reason(err)}`);
+      if (err instanceof ConcurrencyError) {
+        return false;
+      }
+      this.#warn(`"${options.origin}" could not record its end: ${reason(err)}`);
     }
+    return true;
   }
 
   #ended(record: ProcessManagerInstance): void {
@@ -1020,6 +1282,24 @@ export class ReactionRouter {
 }
 
 const DEFAULT_CONCURRENCY: ResolvedConcurrency = { limit: 1, onOverlap: "queue" };
+
+interface OpenCommand {
+  def: HandlerDef;
+  command: Envelope;
+  claimedBy?: { machineId: string; machine: string };
+  runIds: string[];
+}
+
+function duration(ms: number): string {
+  const unit = (count: number, name: string) => `${count} ${name}${count === 1 ? "" : "s"}`;
+  if (ms % 60_000 === 0) {
+    return unit(ms / 60_000, "minute");
+  }
+  if (ms % 1_000 === 0) {
+    return unit(ms / 1_000, "second");
+  }
+  return `${ms} ms`;
+}
 
 function slotOf(base: string, concurrency: Concurrency, trigger: Envelope): string {
   const { key } = concurrency;

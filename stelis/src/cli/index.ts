@@ -10,7 +10,7 @@ import { run, type RunOptions } from "./run.js";
 import { runs, type RunsOptions } from "./runs.js";
 import { say, type SayOptions } from "./say.js";
 import { activity, type ActivityOptions } from "./activity.js";
-import { start } from "./start.js";
+import { start, type StartOptions } from "./start.js";
 import { exitWithError, stelisVersion } from "./shared.js";
 
 const program = new Command();
@@ -31,10 +31,14 @@ program
 program
   .command("start")
   .description("run the composed server: event log, handlers, process managers, bots, HTTP API")
-  .action(async () => {
+  .usage("[--role web|machine] [--name <machine>] [--port <n>]")
+  .option("--role <role>", "run only the web side or only a machine (default: both in one process)")
+  .option("--name <machine>", "this machine's name (default: the host name)")
+  .option("--port <n>", "the port to serve on (default: the config's port)")
+  .action(async (options: StartOptions) => {
     const controller = new AbortController();
     const shutdown = onSignal(controller);
-    const running = await start(process.cwd(), controller.signal);
+    const running = await start(process.cwd(), controller.signal, options);
     await shutdown(running.stop);
     process.exit();
   });

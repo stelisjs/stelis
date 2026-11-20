@@ -450,3 +450,61 @@ describe("readLast", () => {
     expect(await store.readLast("keep' or true --")).toBeUndefined();
   });
 });
+
+describe("following the store", () => {
+  test("two stores appending at once on one database give a follower every position in order", async () => {
+    const other = new EventStore(new Pool({ connectionString }), { schema });
+    const seen: number[] = [];
+    let delivered = 0;
+    let pumping = Promise.resolve();
+    const pump = () => {
+      pumping = pumping.then(async () => {
+        for await (const row of store.read({ fromPosition: delivered })) {
+          delivered = row.globalPosition;
+          seen.push(row.globalPosition);
+        }
+      });
+    };
+    const unwatch = store.watch(pump);
+    try {
+      await Promise.all(
+        Array.from({ length: 40 }, (_, i) =>
+          (i % 2 === 0 ? store : other).append({
+            streamId: i % 3 === 0 ? `stream-${i}` : undefined,
+            events: [newRow("Concurrent", i)],
+          }),
+        ),
+      );
+      const head = await store.head();
+      await vi.waitFor(
+        async () => {
+          pump();
+          await pumping;
+          expect(delivered).toBe(head);
+        },
+        { timeout: 5_000 },
+      );
+      const all = (await drain(store.read())).map((row) => row.globalPosition);
+      expect(seen).toEqual(all);
+      expect(all).toHaveLength(40);
+    } finally {
+      unwatch();
+      await other.close();
+    }
+  });
+
+  test("watch wakes on an append from another store", async () => {
+    const other = new EventStore(new Pool({ connectionString }), { schema });
+    let wakes = 0;
+    const unwatch = store.watch(() => wakes++);
+    try {
+      await vi.waitFor(() => expect(wakes).toBeGreaterThan(0));
+      const before = wakes;
+      await other.append({ events: [newRow("Woken", 1)] });
+      await vi.waitFor(() => expect(wakes).toBeGreaterThan(before), { timeout: 1_500 });
+    } finally {
+      unwatch();
+      await other.close();
+    }
+  });
+});

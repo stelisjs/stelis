@@ -11,7 +11,12 @@ import {
 } from "./reaction.js";
 import { STEP_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "./ports.js";
-import { RunTerminal, type ReopenRefusal, type SessionHealth } from "./terminals.js";
+import {
+  RunTerminal,
+  replayThenFollow,
+  type ReopenRefusal,
+  type SessionHealth,
+} from "./terminals.js";
 import { reason } from "../../shared/reason.js";
 import { note } from "./run-log-recorder.js";
 import { OutputTail } from "./output-tail.js";
@@ -43,6 +48,7 @@ export interface StepHostOptions {
   waitForOutcome(runId: string, options?: WaitOptions): Promise<WaitResult>;
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
+  sweep?: boolean;
   killTimeoutMs?: number;
   reportGraceMs?: number;
   completionGraceMs?: number;
@@ -93,7 +99,9 @@ export class StepHost implements StepExecutor {
     }
     this.#started = true;
     this.#stelisUrl = stelisUrl;
-    await this.sweep();
+    if (this.#options.sweep !== false) {
+      await this.sweep();
+    }
   }
 
   async stop(): Promise<void> {
@@ -145,6 +153,10 @@ export class StepHost implements StepExecutor {
 
   scrollback(runId: string): readonly string[] {
     return this.#existing(runId).terminal.scrollback();
+  }
+
+  attach(runId: string, listener: (chunk: string) => void): () => void {
+    return replayThenFollow(this, runId, listener);
   }
 
   subscribe(runId: string, listener: (chunk: string) => void): () => void {

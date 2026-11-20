@@ -1,0 +1,577 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { afterEach, describe, expect, test } from "vite-plus/test";
+import { uuidv7 } from "uuidv7";
+import { z } from "zod";
+import { buildCommandRegistry, command } from "../../events/command.js";
+import { buildEventRegistry, type Envelope } from "../../events/event.js";
+import { EventLog } from "../../events/event-log.js";
+import { provideAsyncContext } from "../../events/send-scope.js";
+import {
+  CommandClaimed,
+  CommandFailed,
+  CommandRejected,
+  MachineStopped,
+  ReopenRun,
+  RunFailed,
+  RunStarted,
+  stelisCommands,
+  stelisEvents,
+} from "../../system/stelis-events.js";
+import { commandEnd } from "../../system/command-end.js";
+import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
+import { logClaims, type MachineIdentity } from "../command-claims.js";
+import { Machines } from "../machines.js";
+import type { Signals } from "../ports.js";
+import { defineHandler, type HandlerDef, type Role, type StepExecutor } from "../reaction.js";
+import { ReactionRouter } from "../reaction-router.js";
+import { publishTerminals, remoteTerminals } from "../remote-terminals.js";
+import { RunBoard } from "../run-board.js";
+import { runHandlers } from "../run-handlers.js";
+import { RunService } from "../run-service.js";
+import { replayThenFollow, type TerminalHost } from "../terminals.js";
+import { MemorySignals } from "../../../testing/memory-signals.js";
+import { MemoryStore, tick } from "../../../testing/memory-store.js";
+
+provideAsyncContext(new AsyncLocalStorage());
+
+const Build = command("Build", z.object({ target: z.string() }), {
+  result: z.object({ builtBy: z.string() }),
+});
+const BuildOn = command("BuildOn", z.object({ on: z.string() }), {
+  result: z.object({ builtBy: z.string() }),
+});
+const Hang = command("Hang", z.object({}));
+const Note = command("Note", z.object({}));
+
+const registry = buildEventRegistry(stelisEvents);
+const commands = buildCommandRegistry({ ...stelisCommands, Build, BuildOn, Hang, Note });
+
+const noSteps: StepExecutor = {
+  run: () => Promise.reject(new Error("No steps here.")),
+  kill: () => Promise.resolve(),
+};
+
+interface Proc {
+  name: string;
+  log: EventLog;
+  router: ReactionRouter;
+  runBoard: RunBoard;
+  identity?: MachineIdentity;
+  ran: string[];
+  reopened: string[];
+  stop(): Promise<void>;
+}
+
+interface ProcOptions {
+  roles: Role[];
+  name?: string;
+  claimDeadlineMs?: number;
+}
+
+const running: Proc[] = [];
+
+afterEach(async () => {
+  for (const proc of running.splice(0).reverse()) {
+    await proc.stop();
+  }
+});
+
+function handlersFor(name: string, ran: string[]): HandlerDef[] {
+  return [
+    defineHandler({
+      trigger: Build,
+      runsOn: "machine",
+      handler: async () => {
+        ran.push("Build");
+        return { builtBy: name };
+      },
+    }),
+    defineHandler({
+      trigger: BuildOn,
+      runsOn: "machine",
+      machine: ({ payload }) => payload.on,
+      handler: async () => {
+        ran.push("BuildOn");
+        return { builtBy: name };
+      },
+    }),
+    defineHandler({
+      trigger: Hang,
+      runsOn: "machine",
+      handler: async (_command, { signal }) => {
+        ran.push("Hang");
+        await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      },
+    }),
+    defineHandler({
+      trigger: Note,
+      handler: async () => {
+        ran.push("Note");
+      },
+    }),
+  ];
+}
+
+async function spawn(store: MemoryStore, options: ProcOptions): Promise<Proc> {
+  const name = options.name ?? options.roles.join("+");
+  const log = new EventLog({ store, registry, commands });
+  const unfollow = await log.follow();
+  const runBoard = new RunBoard({ log });
+  await runBoard.start();
+  const runService = new RunService({ log, runBoard });
+  const ran: string[] = [];
+  const reopened: string[] = [];
+  const identity =
+    options.roles.includes("machine") && options.roles.length === 1
+      ? { machineId: uuidv7(), machine: name }
+      : undefined;
+  const router: ReactionRouter = new ReactionRouter({
+    log,
+    handlers: [
+      ...handlersFor(name, ran),
+      ...runHandlers({
+        runs: runService,
+        reopens: {
+          reopen: () => {
+            reopened.push(name);
+            return undefined;
+          },
+        },
+        reactions: () => router,
+      }),
+    ],
+    executor: noSteps,
+    roles: new Set(options.roles),
+    ...(identity === undefined ? {} : { claims: logClaims(log, identity) }),
+    ...(options.claimDeadlineMs === undefined ? {} : { claimDeadlineMs: options.claimDeadlineMs }),
+    runs: runService,
+  });
+  await router.start();
+  const proc: Proc = {
+    name,
+    log,
+    router,
+    runBoard,
+    ...(identity === undefined ? {} : { identity }),
+    ran,
+    reopened,
+    async stop() {
+      await router.stop();
+      runBoard.stop();
+      unfollow();
+    },
+  };
+  running.push(proc);
+  return proc;
+}
+
+async function until(predicate: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 2_000; attempt++) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  throw new Error(`Timed out waiting for ${what}.`);
+}
+
+async function send(proc: Proc, pending: Parameters<EventLog["append"]>[0]): Promise<Envelope> {
+  const [envelope] = await proc.log.append(pending, { origin: "test" });
+  return envelope!;
+}
+
+function entries(store: MemoryStore, type: string): StoredLike[] {
+  return store.committed.filter((row) => row.type === type) as StoredLike[];
+}
+
+type StoredLike = { payload: Record<string, unknown>; streamId: string; version: number | null };
+
+describe("claiming a machine command", () => {
+  test("two machines see one command and only one of them runs its handler", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const b = await spawn(store, { roles: ["machine"], name: "b" });
+
+    const sent = await send(web, Build.create({ target: "app" }));
+    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome.status).toBe("done");
+    expect([...a.ran, ...b.ran]).toEqual(["Build"]);
+    expect(outcome.result).toEqual({ builtBy: a.ran.length === 1 ? "a" : "b" });
+    expect(entries(store, CommandClaimed.name)).toHaveLength(1);
+    expect(outcome.caused).toEqual([]);
+  });
+
+  test("the command's stream holds its claim at version 1 and its end at version 2", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    await spawn(store, { roles: ["machine"], name: "a" });
+
+    const sent = await send(web, Build.create({ target: "app" }));
+    await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(
+      store.committed
+        .filter((row) => row.streamId === `stelis.command-${sent.id}`)
+        .map((row) => [row.type, row.version]),
+    ).toEqual([
+      ["stelis.CommandClaimed", 1],
+      ["stelis.CommandHandled", 2],
+    ]);
+  });
+
+  test("a command waits for a machine, and a machine that starts later claims it", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+
+    const sent = await send(web, Build.create({ target: "app" }));
+    const early = await web.router.awaitCommand(sent, AbortSignal.timeout(20));
+    expect(early).toMatchObject({ status: "pending", waiting: true });
+    expect(web.router.inFlight()).toEqual([
+      expect.objectContaining({ commandId: sent.id, status: "waiting" }),
+    ]);
+
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome).toMatchObject({ status: "done", result: { builtBy: "a" } });
+    expect(a.ran).toEqual(["Build"]);
+    expect(web.router.inFlight()).toEqual([]);
+  });
+
+  test("the web process lists a claimed command as running on its machine", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+
+    const sent = await send(web, Hang.create({}));
+    await until(() => web.router.inFlight()[0]?.status === "running", "the claim");
+
+    expect(web.router.inFlight()).toEqual([
+      expect.objectContaining({
+        commandId: sent.id,
+        status: "running",
+        machine: "a",
+        machineId: a.identity!.machineId,
+      }),
+    ]);
+  });
+
+  test("a command no machine claims before the deadline is rejected, and a later claim loses", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"], claimDeadlineMs: 30 });
+
+    const sent = await send(web, Build.create({ target: "app" }));
+    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason: "No machine claimed the command within 30 ms.",
+    });
+    const a = await spawn(store, { roles: ["machine"], name: "a", claimDeadlineMs: 30 });
+    expect(await logClaims(a.log, a.identity!).claim(sent)).toBe(false);
+    await tick();
+    expect(a.ran).toEqual([]);
+    expect(entries(store, CommandRejected.name)).toHaveLength(1);
+  });
+
+  test("a command that names a machine is claimed by that machine only", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const b = await spawn(store, { roles: ["machine"], name: "b" });
+
+    for (let i = 0; i < 3; i++) {
+      const sent = await send(web, BuildOn.create({ on: "b" }));
+      const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+      expect(outcome.result).toEqual({ builtBy: "b" });
+    }
+    expect(a.ran).toEqual([]);
+    expect(b.ran).toEqual(["BuildOn", "BuildOn", "BuildOn"]);
+  });
+
+  test("ReopenRun goes to the machine that started the run", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const b = await spawn(store, { roles: ["machine"], name: "b" });
+    await web.log.append(
+      RunStarted.create({
+        runId: "run-1",
+        runType: STEP_RUN_TYPE,
+        tags: {},
+        ...b.identity!,
+      }),
+      { origin: "test", runId: "run-1" },
+    );
+    await until(
+      () => [web, a, b].every((proc) => proc.runBoard.get("run-1") !== undefined),
+      "the run on every board",
+    );
+
+    const sent = await send(web, ReopenRun.create({ runId: "run-1" }));
+    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome.status).toBe("done");
+    expect([...a.reopened, ...b.reopened]).toEqual(["b"]);
+  });
+
+  test("a web command runs on the web process, and a machine awaiting it hears its end", async () => {
+    const store = new MemoryStore();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+
+    const sent = await send(a, Note.create({}));
+    const outcome = await a.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome.status).toBe("done");
+    expect(web.ran).toEqual(["Note"]);
+    expect(a.ran).toEqual([]);
+  });
+
+  test("a process with both roles claims nothing", async () => {
+    const store = new MemoryStore();
+    const both = await spawn(store, { roles: ["web", "machine"] });
+
+    const sent = await send(both, Build.create({ target: "app" }));
+    const outcome = await both.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+
+    expect(outcome).toMatchObject({ status: "done", result: { builtBy: "web+machine" } });
+    expect(entries(store, CommandClaimed.name)).toEqual([]);
+    expect(store.committed.every((row) => !row.streamId.startsWith("stelis.command-"))).toBe(true);
+  });
+});
+
+class MutableSignals implements Signals {
+  readonly #inner: Signals;
+  muted = false;
+
+  constructor(inner: Signals) {
+    this.#inner = inner;
+  }
+
+  async publish(channel: string, message: unknown): Promise<void> {
+    if (!this.muted) {
+      await this.#inner.publish(channel, message);
+    }
+  }
+
+  subscribe(channel: string, listener: (message: unknown) => void): () => void {
+    return this.#inner.subscribe(channel, listener);
+  }
+}
+
+describe("losing a machine", () => {
+  test("a silent machine's commands and runs fail, and nothing runs them again", async () => {
+    const store = new MemoryStore();
+    const signals = new MemorySignals();
+    const web = await spawn(store, { roles: ["web"] });
+    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const mutable = new MutableSignals(signals);
+    const timing = { heartbeatMs: 10, lostAfterMs: 60 };
+    const runsOf = (proc: Proc) => ({
+      all: () => proc.runBoard.all(),
+      fail: async (runId: string, data: Record<string, unknown>) => {
+        await new RunService({ log: proc.log, runBoard: proc.runBoard }).fail(runId, data);
+      },
+    });
+    const watching = new Machines({
+      log: web.log,
+      signals,
+      commands: () => web.router.inFlight(),
+      runs: runsOf(web),
+      ...timing,
+    });
+    await watching.start();
+    const announcing = new Machines({
+      log: a.log,
+      signals: mutable,
+      commands: () => a.router.inFlight(),
+      runs: runsOf(a),
+      ...timing,
+    });
+    await announcing.start();
+    let lost = false;
+    await announcing.announce(
+      a.identity!,
+      { snapshot: () => [], onChange: () => () => {} },
+      () => (lost = true),
+    );
+    watching.watch();
+
+    const sent = await send(web, Hang.create({}));
+    await until(() => web.router.inFlight()[0]?.status === "running", "the claim");
+    await web.log.append(
+      RunStarted.create({
+        runId: "run-1",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: sent.id },
+        ...a.identity!,
+      }),
+      { origin: "test", runId: "run-1" },
+    );
+    await until(() => web.runBoard.get("run-1") !== undefined, "the run on the web board");
+    const awaiting = web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    mutable.muted = true;
+
+    expect(await awaiting).toMatchObject({
+      status: "failed",
+      reason: 'Machine "a" was lost before the command finished.',
+    });
+    await until(() => lost, "the machine to hear it was lost");
+    await until(() => web.runBoard.get("run-1")?.status === "failed", "the run to fail");
+    expect(entries(store, RunFailed.name).map((row) => row.payload)).toEqual([
+      { runId: "run-1", data: { reason: 'Machine "a" was lost before the run finished.' } },
+    ]);
+    expect(entries(store, MachineStopped.name).map((row) => row.payload["reason"])).toEqual([
+      "lost",
+    ]);
+
+    await watching.stop();
+    await announcing.stop();
+    await a.stop();
+    expect(store.committed.filter((row) => commandEndFor(row, sent.id))).toHaveLength(1);
+    expect(entries(store, CommandFailed.name)).toHaveLength(1);
+  });
+
+  test("a machine that starts under the name of one that never stopped loses the earlier one", async () => {
+    const store = new MemoryStore();
+    const signals = new MemorySignals();
+    const web = await spawn(store, { roles: ["web"] });
+    const first = await spawn(store, { roles: ["machine"], name: "a" });
+    const machinesOf = (proc: Proc) =>
+      new Machines({
+        log: proc.log,
+        signals,
+        commands: () => proc.router.inFlight(),
+        runs: { all: () => [], fail: async () => {} },
+      });
+    const firstMachines = machinesOf(first);
+    await firstMachines.start();
+    await firstMachines.announce(
+      first.identity!,
+      { snapshot: () => [], onChange: () => () => {} },
+      () => {},
+    );
+    const sent = await send(web, Hang.create({}));
+    await until(() => first.ran.length === 1, "the first machine to run it");
+
+    const second = await spawn(store, { roles: ["machine"], name: "a" });
+    const secondMachines = machinesOf(second);
+    await secondMachines.start();
+    await secondMachines.announce(
+      second.identity!,
+      { snapshot: () => [], onChange: () => () => {} },
+      () => {},
+    );
+
+    expect(await web.router.awaitCommand(sent, AbortSignal.timeout(5_000))).toMatchObject({
+      status: "failed",
+    });
+    expect(second.ran).toEqual([]);
+    expect(entries(store, MachineStopped.name).map((row) => row.payload)).toEqual([
+      { machineId: first.identity!.machineId, machine: "a", reason: "lost" },
+    ]);
+    await firstMachines.stop();
+    await secondMachines.stop();
+  });
+});
+
+function commandEndFor(row: MemoryStore["committed"][number], commandId: string): boolean {
+  const envelope = { type: row.type, payload: row.payload } as Envelope;
+  return commandEnd(envelope)?.commandId === commandId;
+}
+
+describe("terminals of a run on another machine", () => {
+  class LocalTerminal implements TerminalHost {
+    readonly inputs: string[] = [];
+    readonly resizes: [number, number][] = [];
+    readonly #listeners = new Set<(chunk: string) => void>();
+
+    has(name: string): boolean {
+      return name === "run-1";
+    }
+    scrollback(): readonly string[] {
+      return ["earlier "];
+    }
+    subscribe(_name: string, listener: (chunk: string) => void): () => void {
+      this.#listeners.add(listener);
+      return () => this.#listeners.delete(listener);
+    }
+    attach(name: string, listener: (chunk: string) => void): () => void {
+      return replayThenFollow(this, name, listener);
+    }
+    input(_name: string, data: string): void {
+      this.inputs.push(data);
+    }
+    resize(_name: string, cols: number, rows: number): void {
+      this.resizes.push([cols, rows]);
+    }
+    emit(chunk: string): void {
+      for (const listener of this.#listeners) {
+        listener(chunk);
+      }
+    }
+  }
+
+  test("attaching replays the scrollback, then live output; input and resize reach the process", async () => {
+    const signals = new MemorySignals();
+    const local = new LocalTerminal();
+    const stopPublishing = publishTerminals(signals, local);
+    const web = remoteTerminals(signals, {
+      terminals: () => [{ runId: "run-1", runType: STEP_RUN_TYPE, status: "running" }],
+      onChange: () => () => {},
+    });
+    const received: string[] = [];
+
+    expect(web.has("run-1")).toBe(true);
+    const detach = web.attach("run-1", (chunk) => received.push(chunk));
+    await until(() => received.length === 1, "the scrollback");
+    await tick();
+    local.emit("now");
+    await until(() => received.length === 2, "live output");
+    web.input("run-1", "ls\r");
+    web.resize("run-1", 80, 24);
+    await until(() => local.inputs.length === 1 && local.resizes.length === 1, "the input");
+
+    expect(received).toEqual(["earlier ", "now"]);
+    expect(local.inputs).toEqual(["ls\r"]);
+    expect(local.resizes).toEqual([[80, 24]]);
+
+    detach();
+    await tick();
+    local.emit("after");
+    await tick();
+    expect(received).toEqual(["earlier ", "now"]);
+    web.close();
+    stopPublishing();
+  });
+
+  test("a second attach gets its own scrollback and no output from before it", async () => {
+    const signals = new MemorySignals();
+    const local = new LocalTerminal();
+    const stopPublishing = publishTerminals(signals, local);
+    const web = remoteTerminals(signals, {
+      terminals: () => [{ runId: "run-1", runType: STEP_RUN_TYPE, status: "running" }],
+      onChange: () => () => {},
+    });
+    const first: string[] = [];
+    const second: string[] = [];
+
+    web.attach("run-1", (chunk) => first.push(chunk));
+    await until(() => first.length === 1, "the first scrollback");
+    await tick();
+    local.emit("one ");
+    web.attach("run-1", (chunk) => second.push(chunk));
+    await until(() => second.length === 1, "the second scrollback");
+    await tick();
+    local.emit("two");
+    await until(() => second.length === 2, "live output");
+
+    expect(first).toEqual(["earlier ", "one ", "two"]);
+    expect(second).toEqual(["earlier ", "two"]);
+    web.close();
+    stopPublishing();
+  });
+});

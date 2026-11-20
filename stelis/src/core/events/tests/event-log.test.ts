@@ -34,6 +34,10 @@ class StubStore implements EventLogStore {
     return undefined;
   }
 
+  async head(): Promise<number> {
+    return this.next - 1;
+  }
+
   async *read(): AsyncGenerator<StoredEventRow> {}
 }
 
@@ -280,6 +284,10 @@ describe("subscribe", () => {
         return undefined;
       }
 
+      async head(): Promise<number> {
+        return this.next - 1;
+      }
+
       async *read(): AsyncGenerator<StoredEventRow> {}
     }
 
@@ -306,6 +314,7 @@ describe("readThenLive", () => {
     const trackingStore: EventLogStore = {
       append: (batch) => store.append(batch),
       readLast: () => store.readLast(),
+      head: () => store.head(),
       read: () => {
         readCalls++;
         return (async function* (): AsyncGenerator<StoredEventRow> {})();
@@ -512,5 +521,43 @@ describe("reading by kind", () => {
     controller.abort();
     await reading;
     expect(seen).toEqual(["OrderPlaced", "OrderShipped", "OrderPlaced"]);
+  });
+});
+
+describe("follow", () => {
+  test("subscribers hear what another log appends to the same store, in position order", async () => {
+    const shared = new MemoryStore();
+    const here = new EventLog({ store: shared, registry });
+    const there = new EventLog({ store: shared, registry });
+    await here.append(OrderPlaced.create({ orderId: "before", amount: 1 }), { origin: "cli" });
+    const unfollow = await here.follow();
+    const seen: number[] = [];
+    here.subscribe((entry) => seen.push(entry.position));
+
+    await there.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+    const [own] = await here.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
+      origin: "cli",
+    });
+    await there.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), { origin: "cli" });
+    for (let i = 0; i < 10 && seen.length < 3; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    expect(seen).toEqual([2, 3, 4]);
+    expect(own!.position).toBe(3);
+    unfollow();
+  });
+
+  test("an append resolves after the log's own subscribers heard it", async () => {
+    const shared = new MemoryStore();
+    const here = new EventLog({ store: shared, registry });
+    const unfollow = await here.follow();
+    const seen: string[] = [];
+    here.subscribe((entry) => seen.push(entry.type));
+
+    await here.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+
+    expect(seen).toEqual(["OrderPlaced"]);
+    unfollow();
   });
 });

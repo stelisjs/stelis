@@ -17,6 +17,8 @@ export interface RunState {
   startedPosition: number;
   status: RunStatus;
   data?: Record<string, unknown>;
+  machineId?: string;
+  machine?: string;
 }
 
 export type RunMap = ReadonlyMap<string, RunState>;
@@ -57,6 +59,7 @@ export function foldRunState(
       warn(`Ignoring ${event.type} for already-started run "${run.runId}".`);
       return run;
     }
+    const { machineId, machine } = event.payload;
     return {
       runId: event.payload.runId,
       runType: event.payload.runType,
@@ -65,6 +68,8 @@ export function foldRunState(
       startedAt: event.timestamp,
       startedPosition: event.position,
       status: "running",
+      ...(machineId === undefined ? {} : { machineId }),
+      ...(machine === undefined ? {} : { machine }),
     };
   }
 

@@ -15,6 +15,8 @@ export const RunStarted = systemEvent(
     runId: z.string(),
     runType: z.string(),
     tags: inputObject,
+    machineId: z.string().optional(),
+    machine: z.string().optional(),
   }),
 );
 
@@ -75,7 +77,35 @@ export const CommandFailed = systemEvent(
   }),
 );
 
-export const commandEvents = { CommandRejected, CommandHandled, CommandFailed } as const;
+/** A machine process took the command; no other process runs its handler. */
+export const CommandClaimed = systemEvent(
+  "stelis.CommandClaimed",
+  z.object({
+    commandId: z.string(),
+    command: z.string(),
+    machineId: z.string(),
+    machine: z.string(),
+  }),
+);
+
+export const commandEvents = {
+  CommandRejected,
+  CommandHandled,
+  CommandFailed,
+  CommandClaimed,
+} as const;
+
+export const MachineStarted = systemEvent(
+  "stelis.MachineStarted",
+  z.object({ machineId: z.string(), machine: z.string() }),
+);
+
+export const MachineStopped = systemEvent(
+  "stelis.MachineStopped",
+  z.object({ machineId: z.string(), machine: z.string(), reason: z.enum(["stopped", "lost"]) }),
+);
+
+export const machineEvents = { MachineStarted, MachineStopped } as const;
 
 export const ChatOpened = systemEvent(
   "stelis.ChatOpened",
@@ -309,6 +339,8 @@ export const ListProcessManagers = systemQuery("stelis.ListProcessManagers", z.o
 
 export const ListInFlightCommands = systemQuery("stelis.ListInFlightCommands", z.object({}));
 
+export const ListMachines = systemQuery("stelis.ListMachines", z.object({}));
+
 export const ListPlugins = systemQuery("stelis.ListPlugins", z.object({}));
 
 export const ReadPluginOptions = systemQuery(
@@ -330,6 +362,7 @@ export const stelisQueries = {
   ReadLogEntries,
   ListProcessManagers,
   ListInFlightCommands,
+  ListMachines,
   ListPlugins,
   ReadPluginOptions,
   ReadRegistry,
@@ -428,6 +461,7 @@ export const stelisEvents = {
   StepExited,
   TerminalKeyPressed,
   ...commandEvents,
+  ...machineEvents,
   ...chatEvents,
   ...chatToolEvents,
   ...processManagerEvents,

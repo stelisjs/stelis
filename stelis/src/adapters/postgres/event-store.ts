@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import { Client, type Pool } from "pg";
 import { DEFAULT_STREAM, type EventKind } from "../../core/events/event.js";
 import {
   AppendConflictError,
@@ -24,6 +24,8 @@ interface DatabaseEventRow {
   created_at: Date;
 }
 
+type Queryable = Pick<Pool, "query">;
+
 function storedRow(row: DatabaseEventRow): StoredEventRow {
   return {
     globalPosition: Number(row.global_position),
@@ -40,6 +42,9 @@ function storedRow(row: DatabaseEventRow): StoredEventRow {
 const PG_UNIQUE_VIOLATION = "23505";
 
 const MAX_ANY_ATTEMPTS = 10;
+
+const WATCH_FALLBACK_MS = 2_000;
+const RECONNECT_MS = 1_000;
 
 function isUniqueViolation(err: unknown): boolean {
   return (
@@ -100,10 +105,12 @@ function pushRowParams(params: unknown[], row: NewEventRow): string {
 
 export class EventStore implements EventLogStore {
   readonly #pool: Pool;
-  #queryable: Pick<Pool, "query">;
+  #queryable: Queryable;
+  #seeding = false;
   readonly #schema: string;
   readonly #batchSize: number;
   readonly #table: string;
+  readonly #channel: string;
 
   constructor(pool: Pool, options: EventStoreOptions = {}) {
     this.#pool = pool;
@@ -113,6 +120,7 @@ export class EventStore implements EventLogStore {
     assertSafeIdentifier(this.#schema);
     assertPositiveBatchSize(this.#batchSize);
     this.#table = `"${this.#schema}"."events"`;
+    this.#channel = `stelis_events_${this.#schema}`;
   }
 
   async ensureSchema(): Promise<void> {
@@ -155,6 +163,7 @@ export class EventStore implements EventLogStore {
           batchSize: this.#batchSize,
         });
         store.#queryable = client;
+        store.#seeding = true;
         await seed(store);
       }
       await client.query("commit");
@@ -179,6 +188,53 @@ export class EventStore implements EventLogStore {
     return row === undefined ? undefined : storedRow(row);
   }
 
+  async head(): Promise<number> {
+    const result = await this.#queryable.query<{ head: string }>(
+      `select coalesce(max(global_position), 0) as head from ${this.#table}`,
+    );
+    return Number(result.rows[0]!.head);
+  }
+
+  watch(wake: () => void): () => void {
+    let stopped = false;
+    let client: Client | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const fallback = setInterval(wake, WATCH_FALLBACK_MS);
+    const connect = async (): Promise<void> => {
+      const next = new Client(this.#pool.options);
+      const lost = () => {
+        if (client !== next) {
+          return;
+        }
+        client = undefined;
+        void next.end().catch(() => {});
+        if (!stopped) {
+          retry = setTimeout(() => void connect(), RECONNECT_MS);
+        }
+      };
+      next.on("error", lost);
+      next.on("end", lost);
+      next.on("notification", () => wake());
+      client = next;
+      try {
+        await next.connect();
+        await next.query(`listen "${this.#channel}"`);
+        wake();
+      } catch {
+        lost();
+      }
+    };
+    void connect();
+    return () => {
+      stopped = true;
+      clearInterval(fallback);
+      clearTimeout(retry);
+      const open = client;
+      client = undefined;
+      void open?.end().catch(() => {});
+    };
+  }
+
   async append(batch: AppendToStream): Promise<AppendResult[]> {
     const { events } = batch;
     if (events.length === 0) {
@@ -194,19 +250,39 @@ export class EventStore implements EventLogStore {
           `Optimistic concurrency (expectedVersion) is not supported on the unversioned "${DEFAULT_STREAM}" stream.`,
         );
       }
-      return this.#appendUnversioned(events);
+      return this.#ordered((queryable) => this.#appendUnversioned(queryable, events));
     }
     return this.#appendVersioned(streamId, expectedVersion, events);
   }
 
-  async #appendUnversioned(events: NewEventRow[]): Promise<AppendResult[]> {
+  async #ordered<T>(work: (queryable: Queryable) => Promise<T>): Promise<T> {
+    if (this.#seeding) {
+      return work(this.#queryable);
+    }
+    const client = await this.#pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [this.#channel]);
+      const result = await work(client);
+      await client.query("select pg_notify($1, '')", [this.#channel]);
+      await client.query("commit");
+      return result;
+    } catch (err) {
+      await client.query("rollback").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async #appendUnversioned(queryable: Queryable, events: NewEventRow[]): Promise<AppendResult[]> {
     const values: string[] = [];
     const params: unknown[] = [];
     for (const row of events) {
       values.push(`(${pushRowParams(params, row)})`);
     }
 
-    const result = await this.#queryable.query<{ global_position: string }>(
+    const result = await queryable.query<{ global_position: string }>(
       `insert into ${this.#table} (kind, type, payload, metadata)
        values ${values.join(", ")}
        returning global_position`,
@@ -228,7 +304,9 @@ export class EventStore implements EventLogStore {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
-        return await this.#insertVersioned(streamId, expectedVersion, events);
+        return await this.#ordered((queryable) =>
+          this.#insertVersioned(queryable, streamId, expectedVersion, events),
+        );
       } catch (err) {
         if (!isUniqueViolation(err)) {
           throw err;
@@ -249,6 +327,7 @@ export class EventStore implements EventLogStore {
   }
 
   async #insertVersioned(
+    queryable: Queryable,
     streamId: string,
     expectedVersion: ExpectedVersion,
     events: NewEventRow[],
@@ -276,7 +355,7 @@ export class EventStore implements EventLogStore {
       ${expectedVersionGate}
       returning global_position, version`;
 
-    const result = await this.#queryable.query<{
+    const result = await queryable.query<{
       global_position: string;
       version: string;
     }>(sql, params);
@@ -285,7 +364,7 @@ export class EventStore implements EventLogStore {
       throw new ConcurrencyError(
         streamId,
         expectedVersion,
-        await this.#streamVersion(this.#queryable, streamId),
+        await this.#streamVersion(queryable, streamId),
       );
     }
 
@@ -297,7 +376,7 @@ export class EventStore implements EventLogStore {
       .sort((a, b) => a.version - b.version);
   }
 
-  async #streamVersion(queryable: Pick<Pool, "query">, streamId: string): Promise<number> {
+  async #streamVersion(queryable: Queryable, streamId: string): Promise<number> {
     const result = await queryable.query<{ version: string }>(
       `select coalesce(max(version), 0) as version from ${this.#table} where stream_id = $1`,
       [streamId],

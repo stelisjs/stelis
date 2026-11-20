@@ -17,6 +17,13 @@ docker compose up -d
 pnpm stelis start
 ```
 
+To serve the web from one host and run the work on a machine that has the repository and the tools, start the two roles against the same `db`:
+
+```bash
+pnpm stelis start --role web
+pnpm stelis start --role machine --name laptop
+```
+
 ## Work on Stelis
 
 ```bash

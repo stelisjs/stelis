@@ -1,49 +1,28 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Pool } from "pg";
-import type { z } from "zod";
+import { hostname } from "node:os";
+import { uuidv7 } from "uuidv7";
 import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
-import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import type { ResolvedStelisConfig } from "../core/config/config.js";
-import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
-import { EventLog } from "../core/events/event-log.js";
-import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
-import { EventStore } from "../adapters/postgres/event-store.js";
-import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
-import {
-  buildCommandRegistry,
-  buildQueryRegistry,
-  type CommandRegistry,
-  type QueryRegistry,
-} from "../core/events/command.js";
 import { registryHandler } from "../core/events/registry-handler.js";
-import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
-import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import { StepHost } from "../core/runs/step-host.js";
-import { ReactionRouter } from "../core/runs/reaction-router.js";
+import { ReactionRouter, type CommandInstance } from "../core/runs/reaction-router.js";
 import { provideAsyncContext } from "../core/events/send-scope.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
 import {
   createStelisMcpEndpoint,
   type StelisMcpEndpointOptions,
 } from "../adapters/mcp/endpoint.js";
-import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { combineTerminals, watchKeys, type SessionReopens } from "../core/runs/terminals.js";
 import {
-  RunStarted,
-  StepExited,
-  stelisCommands,
-  TerminalKeyPressed,
-  stelisEvents,
-  stelisQueries,
-  Started,
-} from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
-import { RunBoard } from "../core/runs/run-board.js";
-import { RunService } from "../core/runs/run-service.js";
-import { UiHost, type ServedUi } from "../adapters/http/ui-host.js";
+  combineTerminals,
+  watchKeys,
+  type SessionReopens,
+  type SessionTerminals,
+} from "../core/runs/terminals.js";
+import { RunStarted, TerminalKeyPressed, Started } from "../core/system/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
+import type { ServedUi } from "../adapters/http/ui-host.js";
 import { BotSessionHost } from "../core/bots/bot-session-host.js";
 import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
@@ -52,28 +31,34 @@ import { chatHandlers } from "../core/bots/chat-handlers.js";
 import { runHandlers } from "../core/runs/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
-import { seedProject } from "./seed.js";
 import { buildSnapshots } from "../core/events/snapshots.js";
+import { logClaims, type MachineIdentity } from "../core/runs/command-claims.js";
+import { Machines } from "../core/runs/machines.js";
+import { ROLES, type Role } from "../core/runs/reaction.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
-import { PluginSettings } from "../core/plugins/plugin-settings.js";
-import {
-  readSessionTitleHandler,
-  runAgentSessionHandler,
-  SessionLauncher,
-} from "../core/sessions/session-launcher.js";
-import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
-import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
+import { openBase } from "./base.js";
+import { announceMachine, machineSide } from "./machine.js";
+import { machinePlaceholders, noSteps, startUis, webTerminals } from "./web.js";
 
 export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
 
 provideAsyncContext(new AsyncLocalStorage());
 
+export interface StartOptions {
+  roles?: readonly Role[];
+  name?: string;
+  port?: number;
+  onLost?(): void;
+}
+
 export interface RunningStelis {
   port: number;
   uis: readonly ServedUi[];
   config: ResolvedStelisConfig;
+  roles: readonly Role[];
+  machine?: string;
   stop(): Promise<void>;
 }
 
@@ -83,132 +68,56 @@ export function mcpMount(
   return { path: "/mcp", ...createStelisMcpEndpoint({ version: packageVersion(), ...options }) };
 }
 
-export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<RunningStelis> {
-  const {
-    config,
-    events: projectEvents,
-    commands: projectCommands,
-    queries: projectQueries,
-  } = await loadProject(cwd);
-
-  const pool = new Pool({ connectionString: config.db });
-  const started: (() => void | Promise<void>)[] = [async () => await pool.end()];
-  const unwind = async () => {
-    while (started.length > 0) {
-      const undo = started.pop()!;
-      try {
-        await undo();
-      } catch (err) {
-        warn(`Shutdown step failed: ${reason(err)}`);
-      }
-    }
-  };
+export async function start(
+  cwd = process.cwd(),
+  signal?: AbortSignal,
+  options: StartOptions = {},
+): Promise<RunningStelis> {
+  const roles: ReadonlySet<Role> = new Set(options.roles ?? ROLES);
+  const split = roles.size < ROLES.length;
+  const base = await openBase(cwd, { split });
+  const { config, log, getState, runBoard, runService, runLogs, runLogRecorder, warn } = base;
 
   try {
-    const store = new EventStore(pool);
-    await reachingPostgres(config.db, () => store.ensureSchema());
+    const identity: MachineIdentity | undefined =
+      split && roles.has("machine")
+        ? { machineId: uuidv7(), machine: options.name ?? hostname() }
+        : undefined;
+    const machine = roles.has("machine") ? machineSide(base, identity) : undefined;
 
-    const runLogs = new RunLogStore(pool);
-    await reachingPostgres(config.db, () => runLogs.ensureSchema());
-    const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
-    started.push(async () => await runLogRecorder.close());
-
-    const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
-    const commands: CommandRegistry = new Map([
-      ...buildCommandRegistry(stelisCommands),
-      ...projectCommands,
-    ]);
-    const queryRegistry: QueryRegistry = new Map([
-      ...buildQueryRegistry(stelisQueries),
-      ...projectQueries,
-    ]);
-    if (config.seedData.length > 0) {
-      await seedProject({
-        store,
-        events,
-        seedData: config.seedData,
-      });
-    }
-    const log = new EventLog({ store, registry: events, commands });
-    const pluginSettings = new PluginSettings(config.plugins, log);
-    const getState = createLogGetState(log, config.cacheProjections);
     const pluginOptions = new PluginOptions(config.plugins, getState, {
       bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
     });
-
-    const runBoard = new RunBoard({ log, warn });
-    await runBoard.start();
-    started.push(() => runBoard.stop());
-
-    const runService = new RunService({
-      log,
-      runBoard,
-      isCommandRunning: (commandId): boolean => reactions.isRunning(commandId),
-    });
-
-    const stepHost = new StepHost({
-      processes: new PtyProcessHost({ projectRoot: cwd, configKey: "handlers" }),
-      runBoard,
-      stepLog: {
-        started: async ({ runId, tags }, lineage) => {
-          await log.append(
-            RunStarted.create({
-              runId,
-              runType: STEP_RUN_TYPE,
-              tags: { ...tags },
-            }),
-            {
-              origin: lineage.origin,
-              runId,
-              causationId: lineage.causationId,
-              correlationId: lineage.correlationId,
-            },
-          );
-        },
-        exited: async ({ runId, exitCode }, lineage) => {
-          await log.append(StepExited.create({ runId, exitCode }), {
-            origin: lineage.origin,
-            runId,
-            causationId: lineage.causationId,
-            correlationId: lineage.correlationId,
-          });
-        },
-        succeeded: async (runId, data) => {
-          await runService.succeed(runId, data);
-        },
-        failed: async (runId, data) => {
-          await runService.fail(runId, data);
-        },
-      },
-      waitForOutcome: (runId, options) => runService.waitForOutcome(runId, options),
-      recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
-      warn,
-    });
-
     const attachments = new FileAttachmentStore(cwd, config.uploads);
     const attachmentUrls = new AttachmentUrls(attachments);
-    const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
-    const sessionTypes = new SessionTypeRegistry({ log, types: config.sessionTypes, warn });
-    await sessionTypes.start();
-    started.push(() => sessionTypes.stop());
-    const launcher = new SessionLauncher({
-      log,
-      types: sessionTypes,
-      runs: runBoard,
-      titles: new ClaudeTranscripts(),
-    });
-    started.push(() => launcher.stop());
+    const configuresBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
+    if (split && configuresBots) {
+      warn("Bots run only in a process with both roles; this process starts none.");
+    }
+    const hasBots = !split && configuresBots;
     const reopens: SessionReopens = {
-      reopen: (runId) =>
-        runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE
-          ? botHost.reopen(runId)
-          : stepHost.reopen(runId),
+      reopen: (runId) => {
+        if (runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE) {
+          return botHost.reopen(runId);
+        }
+        return machine === undefined ? "unavailable" : machine.stepHost.reopen(runId);
+      },
     };
+    const machines = split
+      ? new Machines({
+          log,
+          signals: base.signals!,
+          commands: (): CommandInstance[] => reactions.inFlight(),
+          runs: {
+            all: () => runService.list(),
+            fail: (runId, data) => runService.fail(runId, data),
+          },
+          warn,
+        })
+      : undefined;
     const handlers = [
       ...config.handlers,
-      executeCliCommandHandler,
-      runAgentSessionHandler(launcher),
-      readSessionTitleHandler(launcher),
+      ...(machine?.handlers ?? machinePlaceholders()),
       ...(hasBots
         ? [
             sendChatMessageHandler((): ChatService => chats, warn),
@@ -224,9 +133,10 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         runLogs,
         reopens,
         reactions: (): ReactionRouter => reactions,
+        machines,
       }),
-      ...pluginHandlers(pluginSettings, pluginOptions, warn),
-      registryHandler({ events, commands, queries: queryRegistry }),
+      ...pluginHandlers(base.pluginSettings, pluginOptions, warn),
+      registryHandler({ events: base.events, commands: base.commands, queries: base.queries }),
     ];
 
     const reactions = new ReactionRouter({
@@ -235,18 +145,16 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       processManagers: config.processManagers,
       handlers,
       getState,
-      executor: stepHost,
+      executor: machine?.stepHost ?? noSteps,
       runs: runService,
       recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
+      roles,
+      ...(identity === undefined ? {} : { claims: logClaims(log, identity) }),
       warn,
     });
+    base.reactions = reactions;
 
-    const queries = new Queries({
-      queries: queryRegistry,
-      handlers,
-      getState,
-      warn,
-    });
+    const queries = new Queries({ queries: base.queries, handlers, getState, warn });
 
     const botRegistry = new DynamicBotRegistry({
       log,
@@ -255,12 +163,14 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
     await botRegistry.start();
-    started.push(() => botRegistry.stop());
+    base.defer(() => botRegistry.stop());
     const chatBoard = new ChatBoard({ log, warn });
     await chatBoard.start(signal);
-    started.push(() => chatBoard.stop());
+    base.defer(() => chatBoard.stop());
 
-    await attachments.sweep(chatBoard.all());
+    if (!split) {
+      await attachments.sweep(chatBoard.all());
+    }
 
     const botHost = new BotSessionHost({
       attachmentUrls,
@@ -306,25 +216,37 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
+    if (machines !== undefined) {
+      await machines.start();
+      base.defer(() => machines.stop());
+    }
+    const local = machine === undefined ? undefined : combineTerminals([machine.stepHost, botHost]);
+    const shown: SessionTerminals | undefined =
+      roles.has("web") && machines !== undefined ? webTerminals(base, machines) : local;
+
     const snapshots = await buildSnapshots(log, config.ui);
+
     const server = createStelisServer(
       {
-        pluginSettings,
+        pluginSettings: base.pluginSettings,
         log,
         snapshots,
         queries,
         reactions,
         runService,
-        sessions: watchKeys(combineTerminals([stepHost, botHost]), (runId, key) => {
-          log
-            .append(TerminalKeyPressed.create({ runId, key }), { origin: "api", runId })
-            .catch((err: unknown) =>
-              warn(`Recording a key pressed in run ${runId} failed: ${reason(err)}`),
-            );
-        }),
+        sessions:
+          shown === undefined
+            ? undefined
+            : watchKeys(shown, (runId, key) => {
+                log
+                  .append(TerminalKeyPressed.create({ runId, key }), { origin: "api", runId })
+                  .catch((err: unknown) =>
+                    warn(`Recording a key pressed in run ${runId} failed: ${reason(err)}`),
+                  );
+              }),
         chats: hasBots ? chats : undefined,
-        sessionTypes,
-        launcher,
+        sessionTypes: base.sessionTypes,
+        launcher: machine?.launcher,
         uploads: config.uploads,
         warn,
       },
@@ -340,49 +262,51 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         }),
       ],
     );
-    const port = await server.listen(config.port);
-    attachmentUrls.serveAt(`http://localhost:${port}`);
-    launcher.serveAt(`http://localhost:${port}`);
-    started.push(async () => await server.close());
+    const port = await server.listen(options.port ?? config.port);
+    const url = `http://localhost:${port}`;
+    attachmentUrls.serveAt(url);
+    machine?.launcher.serveAt(url);
+    base.defer(async () => await server.close());
 
-    await stepHost.start(`http://localhost:${port}`);
-    started.push(async () => await stepHost.stop());
+    if (machine !== undefined) {
+      await machine.stepHost.start(url);
+      base.defer(async () => await machine.stepHost.stop());
+    }
     await Promise.all(config.cacheProjections.map((cached) => getState(cached)));
     await reactions.start();
-    started.push(() => reactions.stop());
+    base.defer(() => reactions.stop());
 
     if (hasBots) {
-      await botHost.start(`http://localhost:${port}`);
-      started.push(async () => await botHost.stop());
+      await botHost.start(url);
+      base.defer(async () => await botHost.stop());
       chats.start();
-      started.push(() => chats.stop());
-    } else {
+      base.defer(() => chats.stop());
+    } else if (!split) {
       await botHost.sweep();
     }
 
-    const uiHost = new UiHost({
-      uis: config.ui,
-      projectRoot: cwd,
-      stelisUrl: `http://localhost:${port}`,
-      warn,
-    });
-    const uis = await uiHost.start();
-    started.push(async () => await uiHost.stop());
+    if (machines !== undefined && identity !== undefined && local !== undefined) {
+      await announceMachine(base, machines, identity, local, () => options.onLost?.());
+    }
+    if (machines !== undefined && roles.has("web")) {
+      machines.watch();
+    }
 
-    await log.append(Started.create({}), { origin: "stelis" });
+    const uis = roles.has("web") ? await startUis(base, url) : [];
+    if (roles.has("web")) {
+      await log.append(Started.create({}), { origin: "stelis" });
+    }
 
-    return { port, uis, config, stop: unwind };
+    return {
+      port,
+      uis,
+      config,
+      roles: [...roles],
+      ...(identity === undefined ? {} : { machine: identity.machine }),
+      stop: base.unwind,
+    };
   } catch (err) {
-    await unwind();
+    await base.unwind();
     throw err;
   }
-}
-
-function warn(message: string): void {
-  console.warn(message);
-}
-
-async function loadProject(cwd: string) {
-  assertSingleStelisCopy(cwd);
-  return await loadConfig(cwd);
 }

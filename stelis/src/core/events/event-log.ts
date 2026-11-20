@@ -100,6 +100,9 @@ export class EventLog {
   readonly #subscribers = new Set<Subscriber>();
 
   #lastAppend: Promise<void> = Promise.resolve();
+  #following = false;
+  #delivered = 0;
+  #pumpQueued = false;
 
   constructor(options: EventLogOptions) {
     this.#store = options.store;
@@ -209,13 +212,61 @@ export class EventLog {
       envelopes[i]!.version = results[i]!.version ?? undefined;
     }
 
+    if (this.#following) {
+      await this.#pump().catch(() => {});
+      return envelopes;
+    }
     for (const envelope of envelopes) {
-      for (const handler of this.#subscribers) {
-        notifyIgnoringFailure(handler, envelope);
-      }
+      this.#notify(envelope);
     }
 
     return envelopes;
+  }
+
+  #notify(envelope: Envelope): void {
+    for (const handler of this.#subscribers) {
+      notifyIgnoringFailure(handler, envelope);
+    }
+  }
+
+  /**
+   * From now on subscribers hear every entry in the store in position order,
+   * including those other processes append. Returns a function that stops it.
+   */
+  async follow(): Promise<() => void> {
+    if (this.#following) {
+      throw new Error("EventLog is already following its store.");
+    }
+    this.#following = true;
+    await this.#enqueue(async () => {
+      this.#delivered = await this.#store.head();
+    });
+    const unwatch =
+      this.#store.watch?.(() => {
+        if (this.#pumpQueued) {
+          return;
+        }
+        this.#pumpQueued = true;
+        void this.#enqueue(() => {
+          this.#pumpQueued = false;
+          return this.#pump();
+        }).catch(() => {});
+      }) ?? (() => {});
+    return () => {
+      unwatch();
+      this.#following = false;
+    };
+  }
+
+  async #pump(): Promise<void> {
+    const rows = this.#store.read({ fromPosition: this.#delivered, kinds: ["event", "command"] });
+    for await (const row of rows) {
+      if (!this.#following) {
+        return;
+      }
+      this.#delivered = row.globalPosition;
+      this.#notify(rowToEnvelope(row));
+    }
   }
 
   subscribe(handler: Subscriber): () => void {
