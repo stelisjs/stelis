@@ -12,6 +12,7 @@ export interface StatusBarStyle {
 export interface ServedUiSettings {
   url: string;
   statusBar?: StatusBarStyle;
+  snapshot?: string;
 }
 
 export function servedUi(): ServedUiSettings | undefined {

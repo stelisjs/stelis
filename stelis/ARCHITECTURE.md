@@ -180,14 +180,14 @@ Two checks enforce this, and both run in `pnpm lint`:
 
 ## `shared/`
 
-| File             | What it holds                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| `reason.ts`      | `reason(err)`: a readable message from any thrown value                              |
-| `sse.ts`         | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream         |
-| `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output                |
-| `served-ui.ts`   | `servedUi()`: the server URL and status bar style the UI host hands a page it serves |
-| `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page           |
-| `shell-quote.ts` | `shellQuote` for one word and the `sh` template tag for a whole command line         |
+| File             | What it holds                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `reason.ts`      | `reason(err)`: a readable message from any thrown value                                                                               |
+| `sse.ts`         | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream, and `SSE_SNAPSHOT`, the frame a UI's stream starts with |
+| `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output                                                                 |
+| `served-ui.ts`   | `servedUi()`: the server URL, status bar style and snapshot name the UI host hands a page it serves                                   |
+| `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page                                                            |
+| `shell-quote.ts` | `shellQuote` for one word and the `sh` template tag for a whole command line                                                          |
 
 ## `core/`
 
@@ -203,6 +203,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `ports.ts`            | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
 | `projection.ts`       | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
 | `get-state.ts`        | `createLogGetState(log, cached)`: reduces projections over the log. Keeps the state of each projection in `cached` in memory at a log position, so a read folds only the events after it                                          |
+| `snapshots.ts`        | `buildSnapshots(log, uis)`: folds the `snapshots` of every `ui` entry in one pass over the log, as JSON per entrypoint at one log position                                                                                        |
 | `external-append.ts`  | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
 | `send-command.ts`     | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
 | `event-query.ts`      | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |
@@ -217,7 +218,8 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `run-fold.ts`                 | `foldRun`: run state from `RunStarted` / `RunSucceeded` / `RunFailed`                                                                            |
 | `run-board.ts`                | `RunBoard`: the live run map kept up to date from the log                                                                                        |
 | `run-view.ts`                 | `RunView`: the shape a run is served in                                                                                                          |
-| `run-list.ts`                 | `foldRuns`: the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first                         |
+| `run-list.ts`                 | `foldRuns` and `runProjection`, the chat's Runs list, the runs `stelis.RunAgentSession` and `stelis.ExecuteCliCommand` started, latest first     |
+| `run-session.ts`              | `sessionFromRun`: the `ChatSession` a chat shows for a bot session or step run                                                                   |
 | `execute-cli-command.ts`      | The built-in handler behind `stelis.ExecuteCliCommand`: runs its command line as a step                                                          |
 | `run-service.ts`              | **Use case.** `RunService`: list, read and inspect runs, wait for an outcome; `complete()` reports one                                           |
 | `run-handlers.ts`             | The handlers behind `stelis.ReopenRun` and the run, run log, process manager and in-flight command queries                                       |
@@ -243,6 +245,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `bot-session-host.ts`     | `BotSessionHost`: runs one session process per chat through a `ProcessHost`                                                                   |
 | `chat-board.ts`           | `ChatBoard`: chat state folded from the log                                                                                                   |
 | `chat-history.ts`         | Paged chat history reads                                                                                                                      |
+| `chat-projection.ts`      | `chatProjection`, what `<Chat>` folds: entries, bots, running sessions, dynamic bot instances. `chatSnapshots` for a UI's `snapshots`         |
 | `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools                                                   |
 | `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                                                                          |
 | `chat-handlers.ts`        | The handlers behind the bot, dynamic bot and chat commands and queries                                                                        |
@@ -352,10 +355,10 @@ The MCP endpoint never imports the HTTP adapter. It only fits the `Mount` shape,
 
 ## `main/`
 
-| File       | What it holds                                                                                                                                                                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `start.ts` | `start(cwd)`: loads config, connects to Postgres, builds every service with its adapters, mounts MCP and returns `RunningStelis { port, uis, config, stop }`. One `getState` serves handlers, queries and plugin options; it folds each of `cacheProjections` before reactions start |
-| `seed.ts`  | `seedProject`: appends `config.seedData` when the store is empty                                                                                                                                                                                                                     |
+| File       | What it holds                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start.ts` | `start(cwd)`: loads config, connects to Postgres, builds every service with its adapters, mounts MCP and returns `RunningStelis { port, uis, config, stop }`. One `getState` serves handlers, queries and plugin options; it folds each of `cacheProjections` before reactions start. The `snapshots` of every `ui` entry are folded in one pass before the HTTP server starts, so they share one log position |
+| `seed.ts`  | `seedProject`: appends `config.seedData` when the store is empty                                                                                                                                                                                                                                                                                                                                               |
 
 This is the only directory that names concrete adapters next to each other, so swapping an implementation only touches `start.ts`.
 

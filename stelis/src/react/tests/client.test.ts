@@ -81,6 +81,35 @@ describe("the shared stream", () => {
     both.close();
   });
 
+  test("asks for the UI's snapshot and hands its states to every listener with the entries after it", async () => {
+    const ui = new StelisClient({ url: "http://stelis.test", snapshot: "./ui/app" });
+    ui.subscribe((snapshot) => snapshots.push(snapshot));
+    expect(MockEventSource.last.url).toBe(
+      "http://stelis.test/api/events/stream?snapshot=.%2Fui%2Fapp",
+    );
+
+    MockEventSource.last.snapshot(5, { page: { count: 2 } });
+    MockEventSource.last.deliver(envelope(5, "Old"), envelope(6, "New"));
+    await flush();
+
+    expect(snapshots.at(-1)!.start).toEqual({ position: 5, states: { page: { count: 2 } } });
+    expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["New"]);
+    ui.close();
+  });
+
+  test("reopens after what it already holds, without asking for the snapshot again", async () => {
+    const ui = new StelisClient({ url: "http://stelis.test", snapshot: "./ui/app" });
+    ui.subscribe(() => {});
+    MockEventSource.last.snapshot(5, { page: {} });
+    MockEventSource.last.deliver(envelope(6, "New"));
+    await flush();
+    ui.close();
+
+    ui.subscribe(() => {});
+    expect(MockEventSource.last.url).toBe("http://stelis.test/api/events/stream?from=6");
+    ui.close();
+  });
+
   test("hands a late subscriber the events it missed", async () => {
     client.subscribe(() => {});
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"));

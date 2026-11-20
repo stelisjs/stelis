@@ -53,6 +53,7 @@ import { runHandlers } from "../core/runs/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
+import { buildSnapshots } from "../core/events/snapshots.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/plugin-options.js";
 import { PluginSettings } from "../core/plugins/plugin-settings.js";
@@ -305,10 +306,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
+    const snapshots = await buildSnapshots(log, config.ui);
     const server = createStelisServer(
       {
         pluginSettings,
         log,
+        snapshots,
         queries,
         reactions,
         runService,

@@ -1844,6 +1844,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const page = useStore((state) => state.page);
   const stage = useStore((state) => state.stage);
   const stepId = useStore((state) => state.stepId);
+  const gone = useStore((state) => state.last >= issueNum && !state.issues[issueNum]);
   const { LoadRepository, SelectIssue, CloseIssueView } = useCommands();
   const worktree = issue?.worktree;
   const label = issue ? statusLabel(issue) : undefined;
@@ -1860,6 +1861,11 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       SelectIssue({ issueNum });
     }
   }, [SelectIssue, issueNum, label, pinned]);
+  useEffect(() => {
+    if (gone) {
+      CloseIssueView();
+    }
+  }, [CloseIssueView, gone]);
   if (!issue) {
     return null;
   }

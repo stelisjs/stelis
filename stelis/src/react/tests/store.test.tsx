@@ -2,7 +2,7 @@
 
 import { act, Component, useState, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
@@ -10,6 +10,7 @@ import { command, query, uiCommand } from "../../core/events/command.js";
 import { event, uiEvent } from "../../core/events/event.js";
 import { eventUnion } from "../../core/events/event-union.js";
 import type { Envelope } from "../../core/events/event.js";
+import type { StoreClient } from "../../core/events/store-client.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
 import { pageBridge } from "../../shared/page-bridge.js";
 import { StelisProvider } from "../provider.js";
@@ -950,4 +951,74 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
     outcome: { status: "rejected", reason: "The notes are offline." },
   });
   expect(bridge!.state()).toMatchObject({ notes: ["buy clay"], error: "The notes are offline." });
+});
+
+describe("a store that starts from a snapshot", () => {
+  const snapshotted = createStore({
+    commands,
+    handlers: [selectNote, clearSelection],
+    events: StoreEvent,
+    initial,
+    reduce,
+    snapshot: "notes",
+  });
+
+  type Listener = Parameters<StoreClient["subscribe"]>[0];
+
+  function streamed() {
+    let listener: Listener = () => {};
+    const client: StoreClient = {
+      send: () => Promise.reject(new Error("nothing is sent here")),
+      query: () => Promise.reject(new Error("nothing is asked here")),
+      subscribe: (next) => {
+        listener = next;
+        return () => {};
+      },
+    };
+    return { client, push: (snapshot: Parameters<Listener>[0]) => listener(snapshot) };
+  }
+
+  const added = (position: number, text: string) =>
+    envelope(position, "NoteAdded", { noteId: `n-${position}`, text }) as Envelope;
+  const start = { position: 7, states: { notes: { notes: ["a", "b"] } } };
+
+  test("starts from the named state at its position and folds the entries after it", () => {
+    const { client, push } = streamed();
+    const store = snapshotted.open(client);
+    push({ events: [], catchingUp: true, start });
+    push({ events: [added(8, "c")], catchingUp: false, start });
+
+    expect(store.state()).toEqual({ notes: ["a", "b", "c"], failures: [] });
+    expect(store.position()).toBe(8);
+    store.close();
+  });
+
+  test("keeps a UI event emitted before the stream is live", async () => {
+    const { client, push } = streamed();
+    const store = snapshotted.open(client);
+    await store.dispatch("SelectNote", { noteId: "n-1" });
+    push({ events: [], catchingUp: false, start });
+
+    expect(store.state()).toEqual({ notes: ["a", "b"], selected: "n-1", failures: [] });
+    expect(store.position()).toBe(7);
+    store.close();
+  });
+
+  test("breaks when the snapshot has no state by its name", () => {
+    const { client, push } = streamed();
+    const store = snapshotted.open(client);
+    push({ events: [], catchingUp: false, start: { position: 7, states: {} } });
+
+    expect(() => store.state()).toThrow(`The UI's "snapshots" in the config has no "notes".`);
+    store.close();
+  });
+
+  test("folds from its initial state when the stream began without a snapshot", () => {
+    const { client, push } = streamed();
+    const store = snapshotted.open(client);
+    push({ events: [added(1, "a")], catchingUp: false });
+
+    expect(store.state()).toEqual({ notes: ["a"], failures: [] });
+    store.close();
+  });
 });

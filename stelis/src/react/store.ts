@@ -74,6 +74,11 @@ export interface StoreSpec<State, Event, Defs extends CommandDefs> {
    * A server event also comes with the `envelope` it was logged in; a UI event has none.
    */
   reduce: (state: State, event: Event, envelope?: Envelope) => State;
+  /**
+   * The name under the UI's `snapshots` in the config whose state the store starts from,
+   * merged over `initial`, when the stream begins with snapshots.
+   */
+  snapshot?: string;
   /** Receives the reason when a command the page sent is rejected or fails, or a UI handler throws. */
   failed?: { name: string; create(payload: { reason: string }): PendingUiEvent };
 }
@@ -146,6 +151,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
   function openStore(client: StoreClient): Opened<State, Defs> {
     const listeners = new Set<() => void>();
     let state = spec.initial;
+    let started = false;
     let folded = 0;
     let position = 0;
     let history: readonly Envelope[] = [];
@@ -375,6 +381,17 @@ export function createStore<State, Event, Defs extends CommandDefs>(
           let next = state;
           const ends: { commandId: string; end: CommandEnd }[] = [];
           try {
+            if (!started) {
+              started = true;
+              if (spec.snapshot !== undefined && snapshot.start !== undefined) {
+                const loaded = snapshot.start.states[spec.snapshot];
+                if (loaded === undefined) {
+                  throw new Error(`The UI's "snapshots" in the config has no "${spec.snapshot}".`);
+                }
+                next = { ...next, ...(loaded as Partial<State>) };
+                position = snapshot.start.position;
+              }
+            }
             for (const event of snapshot.events.slice(folded)) {
               const ending = commandEnd(event);
               if (ending !== undefined) {

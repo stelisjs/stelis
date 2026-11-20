@@ -1,0 +1,225 @@
+import type { Envelope } from "../events/event.js";
+import { projection } from "../events/projection.js";
+import { runProjection } from "../runs/run-list.js";
+import { sessionFromRun, type ChatSession } from "../runs/run-session.js";
+import {
+  ChatMessageReceived,
+  ChatMessageSent,
+  ChatOpened,
+  ChatToolFinished,
+  ChatToolStarted,
+  DynamicBotCreated,
+  DynamicBotUpdated,
+  RunFailed,
+  RunStarted,
+  RunSucceeded,
+} from "../system/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../system/stelis-runs.js";
+import type { Attachment } from "./attachment.js";
+import type { DynamicBotInstance } from "./dynamic-bot-registry.js";
+
+export interface ChatToolCall {
+  name: string;
+  input?: Record<string, unknown>;
+  status: "running" | "done" | "failed";
+  output?: string;
+}
+
+export interface ChatEntry {
+  id: string;
+  from: "user" | "bot" | "system" | "tool";
+  text: string;
+  notice?: "session-finished";
+  attachments?: Attachment[];
+  /** Localized system notice, rendered using the corresponding chat label. */
+  status?: "failed";
+  /** The bot session that sent this message, offered for attaching or reopening. */
+  runId?: string;
+  /** The call a "tool" entry records; `text` is its one-line summary. */
+  tool?: ChatToolCall;
+}
+
+export interface Chats {
+  chats: Record<string, ChatEntry[]>;
+  /** Every bot that opened a chat or was created, in the order first seen. */
+  bots: string[];
+  /** Each bot's latest chat. */
+  latest: Record<string, string>;
+  /** The chat of each bot session still running. */
+  running: Record<string, string>;
+  instances: Record<string, DynamicBotInstance>;
+  /** The sessions and step runs started under each correlation id, which a chat's id is. */
+  sessions: Record<string, ChatSession[]>;
+}
+
+const emptyChats = (): Chats => ({
+  chats: {},
+  bots: [],
+  latest: {},
+  running: {},
+  instances: {},
+  sessions: {},
+});
+
+function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | undefined {
+  if (ChatMessageReceived.is(event)) {
+    const { chatId, messageId, content, attachments } = event.payload;
+    return {
+      chatId,
+      entry: {
+        id: messageId,
+        from: "user",
+        text: content,
+        ...(attachments ? { attachments } : {}),
+      },
+    };
+  }
+  if (ChatMessageSent.is(event)) {
+    const { chatId, messageId, content, notice, attachments } = event.payload;
+    return {
+      chatId,
+      entry: {
+        id: messageId,
+        from: "bot",
+        text: content,
+        ...(notice ? { notice } : {}),
+        ...(attachments ? { attachments } : {}),
+        ...(event.runId !== undefined ? { runId: event.runId } : {}),
+      },
+    };
+  }
+  return undefined;
+}
+
+function withBot(state: Chats, bot: string): Chats {
+  return state.bots.includes(bot) ? state : { ...state, bots: [...state.bots, bot] };
+}
+
+function appendEntry(state: Chats, chatId: string, entry: ChatEntry): Chats {
+  const entries = state.chats[chatId];
+  return entries ? { ...state, chats: { ...state.chats, [chatId]: [...entries, entry] } } : state;
+}
+
+function finishTools(
+  state: Chats,
+  chatId: string,
+  callId: string | undefined,
+  result: Partial<ChatToolCall>,
+): Chats {
+  const entries = state.chats[chatId];
+  if (!entries) {
+    return state;
+  }
+  const finished = entries.map((entry) =>
+    entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
+      ? { ...entry, tool: { ...entry.tool, ...result } }
+      : entry,
+  );
+  return { ...state, chats: { ...state.chats, [chatId]: finished } };
+}
+
+function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
+  if (error !== undefined) {
+    return { status: "failed", output: error };
+  }
+  return output === undefined ? { status: "done" } : { status: "done", output };
+}
+
+function withSession(state: Chats, event: Envelope): Chats {
+  if (!RunStarted.is(event)) {
+    return state;
+  }
+  const { runId, runType } = event.payload;
+  const started = state.sessions[event.correlationId] ?? [];
+  if (
+    (runType !== BOT_SESSION_RUN_TYPE && runType !== STEP_RUN_TYPE) ||
+    started.some((session) => session.runId === runId)
+  ) {
+    return state;
+  }
+  const steps = new Map<string, number>();
+  for (const { commandId, step } of started) {
+    if (commandId !== undefined && step !== undefined) {
+      steps.set(commandId, step);
+    }
+  }
+  const session = sessionFromRun(event.payload, steps);
+  return {
+    ...state,
+    sessions: { ...state.sessions, [event.correlationId]: [...started, session] },
+  };
+}
+
+function reduceChat(state: Chats, event: Envelope): Chats {
+  if (ChatOpened.is(event)) {
+    const { chatId, bot } = event.payload;
+    const chats = state.chats[chatId] ? state.chats : { ...state.chats, [chatId]: [] };
+    return withBot({ ...state, chats, latest: { ...state.latest, [bot]: chatId } }, bot);
+  }
+  if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
+    const { id } = event.payload;
+    const version = event.version ?? (state.instances[id]?.version ?? 0) + 1;
+    const instance = { ...event.payload, id, version } as DynamicBotInstance;
+    return withBot({ ...state, instances: { ...state.instances, [id]: instance } }, id);
+  }
+  const message = chatMessage(event);
+  if (message) {
+    return appendEntry(state, message.chatId, message.entry);
+  }
+  if (ChatToolStarted.is(event)) {
+    const { chatId, callId, tool, summary, input } = event.payload;
+    return appendEntry(state, chatId, {
+      id: callId,
+      from: "tool",
+      text: summary,
+      tool: { name: tool, status: "running", ...(input ? { input } : {}) },
+    });
+  }
+  if (ChatToolFinished.is(event)) {
+    const { chatId, callId, output, error } = event.payload;
+    return finishTools(state, chatId, callId, toolResult(output, error));
+  }
+  if (RunStarted.is(event)) {
+    const { runId, runType, tags } = event.payload;
+    const next = withSession(state, event);
+    return runType === BOT_SESSION_RUN_TYPE
+      ? { ...next, running: { ...next.running, [runId]: String(tags.chatId) } }
+      : next;
+  }
+  if (RunSucceeded.is(event) || RunFailed.is(event)) {
+    const { runId } = event.payload;
+    const chatId = state.running[runId];
+    if (chatId === undefined) {
+      return state;
+    }
+    const { [runId]: _, ...running } = state.running;
+    const finished = finishTools({ ...state, running }, chatId, undefined, { status: "done" });
+    return RunFailed.is(event)
+      ? appendEntry(finished, chatId, { id: event.id, from: "system", text: "", status: "failed" })
+      : finished;
+  }
+  return state;
+}
+
+/** Every chat's entries, bots and sessions, as `<Chat>` shows them. */
+export const chatProjection = projection(
+  [
+    ChatOpened,
+    ChatMessageReceived,
+    ChatMessageSent,
+    ChatToolStarted,
+    ChatToolFinished,
+    DynamicBotCreated,
+    DynamicBotUpdated,
+    RunStarted,
+    RunSucceeded,
+    RunFailed,
+  ],
+  { initial: emptyChats, reduce: reduceChat },
+);
+
+export const CHAT_SNAPSHOT = "stelis.chat";
+export const RUNS_SNAPSHOT = "stelis.runs";
+
+/** What a UI that renders `<Chat>` spreads into its `snapshots` in the config. */
+export const chatSnapshots = { [CHAT_SNAPSHOT]: chatProjection, [RUNS_SNAPSHOT]: runProjection };

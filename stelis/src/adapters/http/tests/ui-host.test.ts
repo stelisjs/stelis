@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
-import { resolveUiEntrypoint } from "../ui-host.js";
+import { projection } from "../../../core/events/projection.js";
+import { resolveUiEntrypoint, servedSettings } from "../ui-host.js";
 
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));
 
@@ -43,5 +44,19 @@ describe("resolveUiEntrypoint", () => {
 
     expect(resolved.root).toBeUndefined();
     expect(resolved.problem).toContain("index.html");
+  });
+});
+
+describe("servedSettings", () => {
+  const url = "http://localhost:1234";
+
+  test("names the UI's entrypoint as its snapshot when it lists snapshots", () => {
+    const page = projection(["Added"], { initial: () => 0, reduce: (count) => count + 1 });
+    const entry = { port: 0, entrypoint: "./ui/app", snapshots: { page } };
+    expect(servedSettings(entry, url)).toEqual({ url, snapshot: "./ui/app" });
+  });
+
+  test("leaves the snapshot out for a UI without snapshots", () => {
+    expect(servedSettings({ port: 0, entrypoint: "./ui/app" }, url)).toEqual({ url });
   });
 });

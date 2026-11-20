@@ -9,7 +9,7 @@ import {
   RunSucceeded,
   ProcessManagerFailed,
 } from "../core/system/stelis-events.js";
-import { sessionFromRun, type ChatSession } from "./run-session.js";
+import { sessionFromRun, type ChatSession } from "../core/runs/run-session.js";
 
 export type ActivityStatus = "running" | "succeeded" | "failed" | "recorded" | "sent";
 

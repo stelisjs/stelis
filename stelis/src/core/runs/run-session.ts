@@ -1,5 +1,5 @@
-import type { RunState } from "../core/runs/run-fold.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import type { RunState } from "./run-fold.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../system/stelis-runs.js";
 
 export interface ChatSession {
   runId: string;

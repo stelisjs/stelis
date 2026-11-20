@@ -1,9 +1,11 @@
 import { BracesIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { requestJson, reviveEnvelope } from "../client/http.js";
+import { RUNS_SNAPSHOT } from "../core/bots/chat-projection.js";
 import type { Envelope } from "../core/events/event.js";
 import {
-  foldRuns,
   newestRuns,
+  runProjection,
   type RunList,
   type RunListCommand,
   type RunListStatus,
@@ -17,6 +19,7 @@ import { ClaudeAvatar } from "./chat-session-types.js";
 import type { ChatLabels } from "./chat.js";
 import type { TerminalRun } from "./client.js";
 import { useStelisClient } from "./provider.js";
+import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { sendForResult } from "./system-requests.js";
 import { SessionTerminal } from "./terminal.js";
 import { Button } from "./ui/button.js";
@@ -54,7 +57,7 @@ export interface RunFeed {
   catchingUp: boolean;
 }
 
-const none: RunFeed = { runs: new Map(), catchingUp: true };
+const none: RunFeed = { runs: {}, catchingUp: true };
 
 export function useRunList(enabled: boolean): RunFeed {
   const client = useStelisClient();
@@ -63,35 +66,53 @@ export function useRunList(enabled: boolean): RunFeed {
     if (!enabled) {
       return;
     }
-    let folded = 0;
-    let current = none.runs;
-    return client.subscribe(({ events, catchingUp }) => {
-      for (; folded < events.length; folded++) {
-        current = foldRuns(current, events[folded]!);
-      }
-      setFeed({ runs: current, catchingUp });
+    const fold = foldFromSnapshot(RUNS_SNAPSHOT, runProjection);
+    return client.subscribe((stream) => {
+      setFeed({ runs: fold(stream), catchingUp: stream.catchingUp });
     });
   }, [client, enabled]);
   return feed;
 }
 
-function useRunCommand(commandId: string | undefined): Envelope | undefined {
+function useRunCommand(run: RunSummary): Envelope | undefined {
   const client = useStelisClient();
   const [command, setCommand] = useState<Envelope>();
+  const { commandId, correlationId, command: type } = run;
   useEffect(() => {
     if (commandId === undefined) {
       return;
     }
     let scanned = 0;
-    return client.subscribe(({ events }) => {
+    let found = false;
+    let snapshotted = false;
+    const unsubscribe = client.subscribe(({ events, start }) => {
+      snapshotted ||= start !== undefined;
       for (; scanned < events.length; scanned++) {
         const entry = events[scanned]!;
         if (entry.kind === "command" && entry.id === commandId) {
+          found = true;
           setCommand(entry);
         }
       }
     });
-  }, [client, commandId]);
+    if (found || !snapshotted) {
+      return unsubscribe;
+    }
+    let current = true;
+    const query = new URLSearchParams({ correlationId, kinds: "command", types: type });
+    requestJson<{ events: Envelope[] }>(client.url, `/api/events?${query.toString()}`)
+      .then(({ events }) => {
+        const entry = events.find(({ id }) => id === commandId);
+        if (current && !found && entry !== undefined) {
+          setCommand(reviveEnvelope(entry));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, [client, commandId, correlationId, type]);
   return command;
 }
 
@@ -104,8 +125,8 @@ function useMinuteClock(): number {
   return now;
 }
 
-function runAge(startedAt: Date, now: number, labels: RunLabels): string {
-  const minutes = Math.floor((now - startedAt.getTime()) / 60_000);
+function runAge(startedAt: string, now: number, labels: RunLabels): string {
+  const minutes = Math.floor((now - Date.parse(startedAt)) / 60_000);
   if (minutes < 1) {
     return labels.runJustNow;
   }
@@ -162,7 +183,7 @@ export function ChatRuns({
   const now = useMinuteClock();
   const terminals = useRuns(true);
   const [selected, setSelected] = useState<string>();
-  const viewed = selected === undefined ? undefined : runs.get(selected);
+  const viewed = selected === undefined ? undefined : runs[selected];
   const newest = newestRuns(runs);
   return (
     <div className="stelis-chat-screen stelis-chat-runs">
@@ -206,7 +227,7 @@ export function ChatRuns({
             );
           })}
         </nav>
-        {runs.size === 0 ? (
+        {newest.length === 0 ? (
           <p className="stelis-chat-empty" role="status">
             {catchingUp ? labels.loading : labels.noRuns}
           </p>
@@ -245,7 +266,7 @@ function ChatRunTerminal({
   const client = useStelisClient();
   const live = terminal?.status === "running";
   const [error, setError] = useState<string>();
-  const command = useRunCommand(run.commandId);
+  const command = useRunCommand(run);
   const [payloadShown, setPayloadShown] = useState(false);
   const reopen = async () => {
     try {

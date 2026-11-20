@@ -11,6 +11,7 @@ export const store = createStore({
   events: StoreEvent,
   initial: { ...initial, ...routeOf(location.pathname) },
   reduce,
+  snapshot: "page",
   failed: CommandFailed,
 });
 

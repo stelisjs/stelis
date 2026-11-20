@@ -79,6 +79,20 @@ The server builds each listed state when it starts and keeps it in memory, so a
 restart builds it again. `getState` returns a copy, so the state must be plain
 data: objects, arrays, `Map`, `Set` and `Date`.
 
+A UI's page folds the log too. Listing projections under `snapshots` in its `ui`
+entry lets the page start from their state instead of replaying the whole log:
+
+```ts
+import { chatSnapshots } from "stelisjs";
+
+ui: [{ port: 1236, entrypoint: "./ui/app", snapshots: { page, ...chatSnapshots } }],
+```
+
+The server folds them once when it starts, and the page's stream begins with
+them, followed by only the entries appended since. A store reads its state with
+`createStore({ ..., snapshot: "page" })`; `chatSnapshots` holds what `<Chat>`
+reads. The state must be plain JSON: no `Map`, `Set` or `Date`.
+
 ## What runs
 
 - One Node process hosts the API, event delivery, command handlers, and process managers.

@@ -37,7 +37,12 @@ export function StelisProvider(props: StelisProviderProps) {
 }
 
 function connect(url: string, app: string | undefined) {
-  return new StelisClient({ url, app, kinds: ["event", "command"] });
+  return new StelisClient({
+    url,
+    app,
+    kinds: ["event", "command"],
+    snapshot: servedUi()?.snapshot,
+  });
 }
 
 export function useStelisClient(): StelisClient {

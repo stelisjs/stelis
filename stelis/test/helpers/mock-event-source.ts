@@ -1,4 +1,4 @@
-import { SSE_CAUGHT_UP } from "../../src/shared/sse.js";
+import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../src/shared/sse.js";
 import type { Envelope } from "../../src/core/events/event.js";
 
 export class MockEventSource extends EventTarget {
@@ -46,6 +46,15 @@ export class MockEventSource extends EventTarget {
 
   publish(data: unknown): void {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
+  }
+
+  snapshot(position: number, states: Record<string, unknown>): void {
+    this.dispatchEvent(
+      new MessageEvent(SSE_SNAPSHOT, {
+        data: JSON.stringify(states),
+        lastEventId: String(position),
+      }),
+    );
   }
 
   caughtUp(): void {

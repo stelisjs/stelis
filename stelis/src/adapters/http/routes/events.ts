@@ -1,7 +1,7 @@
 import type { Router } from "express";
 import { z } from "zod";
 import { queryEvents } from "../../../core/events/event-query.js";
-import { SSE_CAUGHT_UP } from "../../../shared/sse.js";
+import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import type { RouteDeps } from "../app.js";
 import { fromQuery, kindsOf, many, parseQuery, position, single } from "../parse.js";
 
@@ -26,7 +26,7 @@ const eventsQuery = z
 
 const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
 
-export function eventRoutes(router: Router, { log, streams }: RouteDeps): void {
+export function eventRoutes(router: Router, { log, streams, snapshots }: RouteDeps): void {
   router.get("/api/events", async (req, res) => {
     const { from, types, kinds, limit, correlationId, causationId, streamId, origin, ...rest } =
       parseQuery(eventsQuery, req.query);
@@ -50,10 +50,24 @@ export function eventRoutes(router: Router, { log, streams }: RouteDeps): void {
   });
 
   router.get("/api/events/stream", async (req, res) => {
-    const fromPosition = fromQuery(req.query.from) ?? position(req.header("last-event-id")) ?? 0;
+    const resumed = fromQuery(req.query.from) ?? position(req.header("last-event-id"));
     const kinds = kindsOf(req.query.kinds);
+    const ui = single(req.query.snapshot);
+    const start =
+      resumed === undefined &&
+      snapshots !== undefined &&
+      ui !== undefined &&
+      Object.hasOwn(snapshots.data, ui)
+        ? { position: snapshots.position, data: snapshots.data[ui] }
+        : undefined;
+    const fromPosition = start?.position ?? resumed ?? 0;
     const stream = streams.open(res);
     try {
+      if (start !== undefined) {
+        await stream.write(
+          `id: ${start.position}\nevent: ${SSE_SNAPSHOT}\ndata: ${start.data}\n\n`,
+        );
+      }
       for await (const event of log.readThenLive({
         fromPosition,
         kinds,

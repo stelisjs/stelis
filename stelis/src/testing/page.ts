@@ -112,8 +112,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
   }
 
   const served = await app().serve();
+  const snapshots = config.ui?.find((entry) => entry.entrypoint === entrypoint)?.snapshots;
   const host = new UiHost({
-    uis: [{ entrypoint, port: 0 }],
+    uis: [{ entrypoint, port: 0, snapshots }],
     projectRoot: root,
     stelisUrl: served.url,
     warn: console.warn,

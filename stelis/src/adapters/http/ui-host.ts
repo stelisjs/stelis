@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { reason } from "../../shared/reason.js";
-import { SERVED_UI, type ServedUiSettings, type StatusBarStyle } from "../../shared/served-ui.js";
+import { SERVED_UI, type ServedUiSettings } from "../../shared/served-ui.js";
 import type { UiEntry } from "../../core/config/config.js";
 
 const HOST = "127.0.0.1";
@@ -95,7 +95,7 @@ export class UiHost {
     const creating =
       root === undefined
         ? Promise.resolve(undefined)
-        : this.#createViteServer(root, appName, index, server, entry.statusBar).catch((err) => {
+        : this.#createViteServer(root, appName, index, server, entry).catch((err) => {
             this.#warn(`UI "${appName}" failed to start: ${reason(err)}`);
             return undefined;
           });
@@ -125,7 +125,7 @@ export class UiHost {
     appName: string,
     index: number,
     server: Server,
-    statusBar: StatusBarStyle | undefined,
+    entry: UiEntry,
   ): Promise<ViteDevServer> {
     const { createServer } = await import("vite");
     const stelisUrl = process.env.VITE_STELIS_URL ?? this.#options.stelisUrl;
@@ -133,7 +133,7 @@ export class UiHost {
       root,
       configFile: false,
       appType: "spa",
-      plugins: [servedUiScript({ url: stelisUrl, statusBar })],
+      plugins: [servedUiScript(servedSettings(entry, stelisUrl))],
       cacheDir: join(
         this.#options.projectRoot,
         "node_modules",
@@ -166,6 +166,14 @@ export class UiHost {
 
 interface RunningUi extends ServedUi {
   close(): Promise<void>;
+}
+
+export function servedSettings(entry: UiEntry, url: string): ServedUiSettings {
+  return {
+    url,
+    ...(entry.statusBar && { statusBar: entry.statusBar }),
+    ...(entry.snapshots && { snapshot: entry.entrypoint }),
+  };
 }
 
 function servedUiScript(settings: ServedUiSettings): Plugin {

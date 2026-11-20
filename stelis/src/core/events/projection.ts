@@ -151,6 +151,14 @@ export function kindsOf(types: readonly (EntryDef | string)[]): EventKind[] {
   return types.some(isCommandDef) ? ["event", "command"] : ["event"];
 }
 
+export function readsEntry(
+  source: Pick<Projection<unknown>, "types">,
+): (entry: Envelope) => boolean {
+  const types = new Set(typeNames(source.types));
+  const kinds = new Set(kindsOf(source.types));
+  return (entry) => types.has(entry.type) && kinds.has(entry.kind);
+}
+
 export function typeNames(types: ReadOptions["types"]): string[] | undefined {
   return types?.map((type) => (typeof type === "string" ? type : type.name));
 }

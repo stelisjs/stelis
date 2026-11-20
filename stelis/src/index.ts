@@ -195,7 +195,9 @@ export type {
   RunAgentSessionOptions,
 } from "./core/sessions/session-launcher.js";
 export { executeCliCommandHandler } from "./core/runs/execute-cli-command.js";
-export { foldRuns, newestRuns } from "./core/runs/run-list.js";
+export { foldRuns, newestRuns, runProjection } from "./core/runs/run-list.js";
+export { chatProjection, chatSnapshots } from "./core/bots/chat-projection.js";
+export type { Chats } from "./core/bots/chat-projection.js";
 export type { RunList, RunSummary, RunListCommand, RunListStatus } from "./core/runs/run-list.js";
 export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
 export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";

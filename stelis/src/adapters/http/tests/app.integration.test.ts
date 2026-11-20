@@ -44,7 +44,8 @@ import {
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
-import { SSE_CAUGHT_UP } from "../../../shared/sse.js";
+import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
+import { buildSnapshots, type Snapshots } from "../../../core/events/snapshots.js";
 import { readLastEvent } from "../../../client/stelis-api.js";
 
 const connectionString =
@@ -148,14 +149,14 @@ afterAll(async () => {
 
 const appended = (pending: PendingEvent) => log.append(pending, { origin: "test" });
 
-function serve(runLogs?: RunLogReads): StelisServer {
+function serve(runLogs?: RunLogReads, snapshots?: Snapshots): StelisServer {
   const runService = new RunService({ log, runBoard });
   const queries = new Queries({
     queries: buildQueryRegistry(stelisQueries),
     handlers: runHandlers({ runs: runService, runLogs, reactions: () => reactions }),
     getState: createLogGetState(log),
   });
-  return createStelisServer({ log, queries, reactions, runService, heartbeatMs: 20 });
+  return createStelisServer({ log, snapshots, queries, reactions, runService, heartbeatMs: 20 });
 }
 
 const ask = (url: string, type: string, input: Record<string, unknown> = {}) =>
@@ -171,6 +172,7 @@ async function history(): Promise<Envelope[]> {
 
 interface Frame {
   id: number;
+  type?: string;
   event: Envelope;
 }
 
@@ -190,8 +192,10 @@ async function* frames(res: Response): AsyncGenerator<Frame> {
       buffer = buffer.slice(boundary + 2);
       const data = lines.find((line) => line.startsWith("data: "));
       const id = lines.find((line) => line.startsWith("id: "));
+      const type = lines.find((line) => line.startsWith("event: "))?.slice(7);
       if (data && id) {
-        yield { id: Number(id.slice(4)), event: JSON.parse(data.slice(6)) as Envelope };
+        const event = JSON.parse(data.slice(6)) as Envelope;
+        yield { id: Number(id.slice(4)), ...(type && { type }), event };
       }
       boundary = buffer.indexOf("\n\n");
     }
@@ -898,6 +902,46 @@ describe("GET /api/events/stream", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("invalid_from");
+  });
+});
+
+describe("GET /api/events/stream?snapshot=", () => {
+  const ui = "./ui/app";
+
+  beforeEach(async () => {
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
+    const snapshots = await buildSnapshots(log, [{ entrypoint: ui, snapshots: { counted } }]);
+    await server.close();
+    server = serve(undefined, snapshots);
+    base = `http://127.0.0.1:${await server.listen(0)}`;
+    await appended(Counted.create({ n: 2 }));
+  });
+
+  test("starts with the UI's snapshot, then the entries appended after it", async () => {
+    const iter = frames(await openStream({}, `?snapshot=${encodeURIComponent(ui)}`));
+    const [start, next] = await take(iter, 2);
+    expect(start).toEqual({ id: 2, type: SSE_SNAPSHOT, event: { counted: [0, 1] } });
+    expect(next!.id).toBe(3);
+    expect(next!.event.payload).toEqual({ n: 2 });
+
+    await appended(Counted.create({ n: 3 }));
+    expect((await take(iter, 1))[0]!.event.payload).toEqual({ n: 3 });
+  });
+
+  test("an unknown UI gets the whole log and no snapshot", async () => {
+    const replayed = await take(frames(await openStream({}, "?snapshot=constructor")), 3);
+    expect(replayed.map((frame) => [frame.type, frame.id])).toEqual([
+      [undefined, 1],
+      [undefined, 2],
+      [undefined, 3],
+    ]);
+  });
+
+  test("a resumed stream gets no second snapshot", async () => {
+    const query = `?snapshot=${encodeURIComponent(ui)}`;
+    const [resumed] = await take(frames(await openStream({ "last-event-id": "2" }, query)), 1);
+    expect(resumed).toMatchObject({ id: 3, event: { payload: { n: 2 } } });
+    expect(resumed!.type).toBeUndefined();
   });
 });
 

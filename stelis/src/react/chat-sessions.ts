@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { RunStarted } from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { CHAT_SNAPSHOT, chatProjection } from "../core/bots/chat-projection.js";
+import type { ChatSession } from "../core/runs/run-session.js";
 import { useStelisClient } from "./provider.js";
-import { sessionFromRun, type ChatSession } from "./run-session.js";
+import { foldFromSnapshot } from "./fold-from-snapshot.js";
 
 const none: ReadonlyMap<string, ChatSession> = new Map();
 
@@ -18,34 +18,19 @@ export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSessio
     setSnapshot({ chatId, sessions: none });
   }
   useEffect(() => {
-    let folded = 0;
-    const sessions = new Map<string, ChatSession>();
-    const steps = new Map<string, number>();
     if (chatId === undefined) {
       return;
     }
-    return client.subscribe(({ events }) => {
-      let changed = false;
-      for (; folded < events.length; folded++) {
-        const event = events[folded]!;
-        if (event.kind !== "event" || event.correlationId !== chatId) {
-          continue;
-        }
-        if (!RunStarted.is(event)) {
-          continue;
-        }
-        const { runId, runType } = event.payload;
-        if (
-          sessions.has(runId) ||
-          (runType !== BOT_SESSION_RUN_TYPE && runType !== STEP_RUN_TYPE)
-        ) {
-          continue;
-        }
-        sessions.set(runId, sessionFromRun(event.payload, steps));
-        changed = true;
-      }
-      if (changed) {
-        setSnapshot({ chatId, sessions: new Map(sessions) });
+    const fold = foldFromSnapshot(CHAT_SNAPSHOT, chatProjection);
+    let shown: readonly ChatSession[] | undefined;
+    return client.subscribe((stream) => {
+      const started = fold(stream).sessions[chatId];
+      if (started !== undefined && started !== shown) {
+        shown = started;
+        setSnapshot({
+          chatId,
+          sessions: new Map(started.map((session) => [session.runId, session])),
+        });
       }
     });
   }, [client, chatId]);

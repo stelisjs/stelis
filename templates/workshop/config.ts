@@ -1,4 +1,4 @@
-import type { StelisConfig } from "stelisjs";
+import { chatSnapshots, type StelisConfig } from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import { stelisBot } from "./bots/stelis.ts";
 import * as events from "./events/events.ts";
@@ -36,6 +36,7 @@ import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { issues } from "./projections/issuesProjection.ts";
+import { page } from "./projections/pageProjection.ts";
 import { workshop } from "./project.config.ts";
 import {
   MARKDOWN_TOOLS,
@@ -106,6 +107,7 @@ export default {
     {
       port: workshop.uiPort,
       entrypoint: "./ui/workshop",
+      snapshots: { page, ...chatSnapshots },
       statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
     },
   ],

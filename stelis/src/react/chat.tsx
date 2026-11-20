@@ -18,7 +18,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
-import type { Attachment } from "../core/bots/attachment.js";
 import { ChatAttachment } from "./chat-attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { stelisVersion } from "./generated/stelis-version.js";
@@ -54,31 +53,13 @@ import {
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import type { ChatEntry, ChatToolCall } from "../core/bots/chat-projection.js";
 import { OpenChat, ReopenRun, SendChatMessage, StopChat } from "../core/system/stelis-events.js";
 import { reason } from "../shared/reason.js";
 import { servedUi } from "../shared/served-ui.js";
 import { sendForResult } from "./system-requests.js";
 
-export interface ChatToolCall {
-  name: string;
-  input?: Record<string, unknown>;
-  status: "running" | "done" | "failed";
-  output?: string;
-}
-
-export interface ChatEntry {
-  id: string;
-  from: "user" | "bot" | "system" | "tool";
-  text: string;
-  notice?: "session-finished";
-  attachments?: Attachment[];
-  /** Localized system notice, rendered using the corresponding chat label. */
-  status?: "failed";
-  /** The bot session that sent this message, offered for attaching or reopening. */
-  runId?: string;
-  /** The call a "tool" entry records; `text` is its one-line summary. */
-  tool?: ChatToolCall;
-}
+export type { ChatEntry, ChatToolCall } from "../core/bots/chat-projection.js";
 
 export interface ChatLabels
   extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, RunLabels, SessionTypeLabels {
@@ -337,7 +318,7 @@ function ChatWidget(props: ChatProps) {
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
   const sessionTypes = useSessionTypes(open);
-  const runFeed = useRunList(open);
+  const runProjection = useRunList(open);
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
@@ -523,7 +504,7 @@ function ChatWidget(props: ChatProps) {
             </div>
           </div>
           {screen === "runs" ? (
-            <ChatRuns feed={runFeed} labels={labels} onClose={() => setOpen(false)} />
+            <ChatRuns feed={runProjection} labels={labels} onClose={() => setOpen(false)} />
           ) : null}
           {screen === "monitoring" ? (
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />

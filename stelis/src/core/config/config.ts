@@ -49,6 +49,8 @@ export interface UiEntry {
   entrypoint: string;
   /** How the status bar of `<Chat launcher="bar">` looks on this UI. */
   statusBar?: StatusBarStyle;
+  /** Folded once when the server starts; the UI's stream begins with them. State must be plain JSON. */
+  snapshots?: Record<string, Projection<any, any>>;
 }
 
 export interface StelisConfig {
@@ -130,6 +132,14 @@ const ui = z
             .max(1, { error: '"statusBar.versionOpacity" must be between 0 and 1.' })
             .optional(),
         })
+        .optional(),
+      snapshots: z
+        .record(
+          z.string(),
+          z.custom<Projection<any, any>>(isProjection, {
+            error: 'each entry in "snapshots" must be a projection.',
+          }),
+        )
         .optional(),
     }),
   )

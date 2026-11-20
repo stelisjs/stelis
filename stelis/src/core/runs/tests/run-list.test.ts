@@ -15,7 +15,7 @@ const log = testLog();
 const started = (runId: string, tags: Record<string, unknown>, runType = "stelis.step") =>
   log(RunStarted.create({ runId, runType, tags }));
 
-const fold = (entries: Envelope[]): RunList => entries.reduce(foldRuns, new Map() as RunList);
+const fold = (entries: Envelope[]): RunList => entries.reduce(foldRuns, {} as RunList);
 
 test("lists agent sessions by their type, model and effort and CLI commands by their command line, latest first", () => {
   const implement = started("r1", {
@@ -32,11 +32,12 @@ test("lists agent sessions by their type, model and effort and CLI commands by t
       session: { id: "s1", type: "commit" },
     }),
   ]);
-  expect(list.get("r1")).toEqual({
+  expect(list["r1"]).toEqual({
     runId: "r1",
     command: "stelis.RunAgentSession",
     detail: "implement · opus · medium",
-    startedAt: implement.timestamp,
+    correlationId: implement.correlationId,
+    startedAt: implement.timestamp.toISOString(),
     status: "inProgress",
   });
   expect(newestRuns(list).map(({ detail }) => detail)).toEqual([
@@ -67,7 +68,7 @@ test("a session is idle once its turn ends, in progress again when the next turn
     log(SessionTurnStarted.create({ runId: "r1", sessionId: "s1" })),
     log(SessionTurnEnded.create({ runId: "r1", sessionId: "s1", message: "Done." })),
     log(StepExited.create({ runId: "r1", exitCode: 0 })),
-  ].map((_, index, entries) => fold(entries.slice(0, index + 1)).get("r1")!.status);
+  ].map((_, index, entries) => fold(entries.slice(0, index + 1))["r1"]!.status);
   expect(statuses).toEqual(["inProgress", "inProgress", "idle", "inProgress", "idle", "exited"]);
 });
 
@@ -77,7 +78,7 @@ test("an agent session's run takes the title Claude gave its conversation", () =
     started("r1", session),
     log(SessionTitled.create({ runId: "r1", sessionId: "s1", title: "Fix the parser" })),
   ]);
-  expect(list.get("r1")).toMatchObject({ detail: "implement", title: "Fix the parser" });
+  expect(list["r1"]).toMatchObject({ detail: "implement", title: "Fix the parser" });
   expect(
     foldRuns(
       list,

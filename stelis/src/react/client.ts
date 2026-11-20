@@ -6,14 +6,20 @@ import type {
   PendingCommand,
   PendingQuery,
 } from "../core/events/command.js";
-import { SSE_CAUGHT_UP } from "../shared/sse.js";
+import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../shared/sse.js";
 
 export { StelisError } from "../client/http.js";
 export { reason } from "../shared/reason.js";
 
+export interface StreamStart {
+  position: number;
+  states: Record<string, unknown>;
+}
+
 export interface StelisSnapshot {
   events: readonly Envelope[];
   catchingUp: boolean;
+  start?: StreamStart;
 }
 
 export type StelisListener = (snapshot: StelisSnapshot) => void;
@@ -30,6 +36,8 @@ export interface StelisClientOptions {
   url: string;
   app?: string;
   kinds?: EventKind[];
+  /** The `config.ui` entrypoint whose snapshots the stream starts from. */
+  snapshot?: string;
 }
 
 const ANONYMOUS_UI_ORIGIN = "ui";
@@ -43,6 +51,7 @@ export class StelisClient {
   readonly url: string;
   readonly origin: string;
   readonly #kinds: EventKind[] | undefined;
+  readonly #ui: string | undefined;
 
   readonly #listeners = new Set<StelisListener>();
   readonly #events: Envelope[] = [];
@@ -51,6 +60,7 @@ export class StelisClient {
   #terminalSource: EventSource | undefined;
   #terminals: readonly TerminalRun[] = [];
   #catchingUp = true;
+  #start: StreamStart | undefined;
   #lastPosition = 0;
   #flushing = false;
 
@@ -58,6 +68,7 @@ export class StelisClient {
     this.url = trimTrailingSlash(options.url);
     this.origin = options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
     this.#kinds = options.kinds;
+    this.#ui = options.snapshot;
   }
 
   subscribe(listener: StelisListener): () => void {
@@ -161,14 +172,30 @@ export class StelisClient {
     for (const kind of this.#kinds ?? []) {
       query.append("kinds", kind);
     }
+    if (this.#start !== undefined || this.#lastPosition > 0) {
+      query.set("from", String(this.#lastPosition));
+    } else if (this.#ui !== undefined) {
+      query.set("snapshot", this.#ui);
+    }
     const suffix = query.size === 0 ? "" : `?${query.toString()}`;
     const source = new EventSource(`${this.url}/api/events/stream${suffix}`);
     source.addEventListener("message", (message) => this.#receive(message.data as string));
+    source.addEventListener(SSE_SNAPSHOT, (message) => this.#begin(message));
     source.addEventListener(SSE_CAUGHT_UP, () => {
       this.#catchingUp = false;
       this.#schedule();
     });
     this.#source = source;
+  }
+
+  #begin(message: MessageEvent): void {
+    if (this.#start !== undefined) {
+      return;
+    }
+    const position = Number(message.lastEventId);
+    this.#start = { position, states: JSON.parse(message.data as string) as StreamStart["states"] };
+    this.#lastPosition = position;
+    this.#schedule();
   }
 
   #receive(data: string): void {
@@ -196,7 +223,11 @@ export class StelisClient {
   }
 
   #snapshot(): StelisSnapshot {
-    return { events: this.#events, catchingUp: this.#catchingUp };
+    return {
+      events: this.#events,
+      catchingUp: this.#catchingUp,
+      ...(this.#start && { start: this.#start }),
+    };
   }
 }
 

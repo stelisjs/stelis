@@ -6,6 +6,7 @@ import { DEFAULT_UPLOADS } from "../../core/bots/attachment.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import type { Queries } from "../../core/events/queries.js";
+import type { Snapshots } from "../../core/events/snapshots.js";
 import type { PluginSettings } from "../../core/plugins/plugin-settings.js";
 import type { WarningHook } from "../../core/runs/run-board.js";
 import type { RunService } from "../../core/runs/run-service.js";
@@ -35,6 +36,7 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 export interface StelisServerDeps {
   pluginSettings?: PluginSettings;
   log: EventLog;
+  snapshots?: Snapshots;
   queries?: Queries;
   reactions?: ReactionRouter;
   runService: RunService;

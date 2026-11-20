@@ -7,7 +7,12 @@ export interface StoreClient {
   send(pending: PendingCommand, options: { await: false }): Promise<CommandReceipt>;
   query<Result>(pending: PendingQuery<unknown, Result>): Promise<Result>;
   subscribe(
-    listener: (snapshot: { events: readonly Envelope[]; catchingUp?: boolean }) => void,
+    listener: (snapshot: {
+      events: readonly Envelope[];
+      catchingUp?: boolean;
+      /** States folded up to `position`, which `events` starts after. */
+      start?: { position: number; states: Record<string, unknown> };
+    }) => void,
   ): () => void;
 }
 

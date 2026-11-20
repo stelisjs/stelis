@@ -1,4 +1,5 @@
 import type { Envelope } from "../events/event.js";
+import { projection } from "../events/projection.js";
 import { sessionTagOf, type SessionTag } from "../sessions/session-type.js";
 import {
   ExecuteCliCommand,
@@ -24,11 +25,14 @@ export interface RunSummary {
   /** The title Claude Code gave an agent session's conversation. */
   title?: string;
   commandId?: string;
-  startedAt: Date;
+  /** The correlation id of the run, which the command that started it shares. */
+  correlationId: string;
+  /** ISO timestamp. */
+  startedAt: string;
   status: RunListStatus;
 }
 
-export type RunList = ReadonlyMap<string, RunSummary>;
+export type RunList = Readonly<Record<string, RunSummary>>;
 
 /** Folds one entry into the list; returns `list` itself when the entry changes no listed run. */
 export function foldRuns(list: RunList, entry: Envelope): RunList {
@@ -43,10 +47,10 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
   }
   if (SessionTitled.is(entry)) {
     const { runId, title } = entry.payload;
-    const run = list.get(runId);
+    const run = list[runId];
     return run === undefined || run.title === title
       ? list
-      : new Map(list).set(runId, { ...run, title });
+      : { ...list, [runId]: { ...run, title } };
   }
   if (!RunStarted.is(entry)) {
     return list;
@@ -62,21 +66,25 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
   if (typeof detail !== "string") {
     return list;
   }
-  return new Map(list).set(runId, {
+  const run: RunSummary = {
     runId,
     command: command as RunListCommand,
     detail,
-    commandId: typeof tags["commandId"] === "string" ? tags["commandId"] : undefined,
-    startedAt: entry.timestamp,
+    correlationId: entry.correlationId,
+    startedAt: entry.timestamp.toISOString(),
     status: "inProgress",
-  });
+  };
+  if (typeof tags["commandId"] === "string") {
+    run.commandId = tags["commandId"];
+  }
+  return { ...list, [runId]: run };
 }
 
 function withStatus(list: RunList, runId: string, status: RunListStatus): RunList {
-  const run = list.get(runId);
+  const run = list[runId];
   return run === undefined || run.status === status
     ? list
-    : new Map(list).set(runId, { ...run, status });
+    : { ...list, [runId]: { ...run, status } };
 }
 
 function sessionDetail(session: SessionTag | undefined): string | undefined {
@@ -85,5 +93,11 @@ function sessionDetail(session: SessionTag | undefined): string | undefined {
 
 /** Every listed run, the latest started first. */
 export function newestRuns(list: RunList): RunSummary[] {
-  return [...list.values()].sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+  return Object.values(list).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
+
+/** The runs `<Chat>` lists. */
+export const runProjection = projection(
+  [RunStarted, SessionTurnStarted, SessionTurnEnded, StepExited, SessionTitled],
+  { initial: (): RunList => ({}), reduce: foldRuns },
+);
