@@ -38,6 +38,7 @@ import {
   IssueCreated,
   IssueStarted,
   IssueDeleted,
+  IssueMarkedDone,
   IssueMerged,
   IssueRebased,
   IssueWritten,
@@ -86,6 +87,7 @@ export const IssueEvent = eventUnion(
   MergeStarted,
   IssueMerged,
   MergeFailed,
+  IssueMarkedDone,
   IssueDeleted,
   RunStarted,
   RunSucceeded,
@@ -99,9 +101,18 @@ export const IssueEvent = eventUnion(
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
-export type IssueStatus = "new" | "open" | "merged";
+export type IssueStatus = "new" | "open" | "merged" | "done";
 
 export const MERGED = "The issue is merged.";
+
+export const DONE = "The issue is done.";
+
+export function closedReason(issue: Issue): string | undefined {
+  if (issue.status === "merged") {
+    return MERGED;
+  }
+  return issue.status === "done" ? DONE : undefined;
+}
 
 export interface Exit {
   finished?: boolean;
@@ -677,6 +688,8 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         issue.merge ? { ...issue, merge: { ...issue.merge, running: false, reason } } : issue,
       );
     }
+    case "IssueMarkedDone":
+      return update(state, event.payload.issueNum, (issue) => ({ ...issue, status: "done" }));
     case "IssueDeleted": {
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };

@@ -1,7 +1,7 @@
-import type { Issue } from "../../projections/issuesProjection.ts";
+import { closedReason, type Issue } from "../../projections/issuesProjection.ts";
 import { atStep, awaitedApproval, labelOf, progress } from "../../projections/issuesSelectors.ts";
 
-export type Tone = "planned" | "active" | "done" | "merged" | "failed";
+export type Tone = "planned" | "active" | "done" | "closed" | "failed";
 
 export type Shade = Tone | "skipped" | "waiting";
 
@@ -11,7 +11,7 @@ export const DOT: Record<Shade, string> = {
   waiting: "bg-progress",
   active: "bg-progress animate-blink motion-reduce:animate-none",
   done: "bg-done",
-  merged: "bg-border",
+  closed: "bg-border",
   failed: "bg-destructive",
 };
 
@@ -19,8 +19,8 @@ export function tone(issue: Issue): Tone {
   if (issue.status === "new") {
     return "planned";
   }
-  if (issue.status === "merged") {
-    return "merged";
+  if (closedReason(issue)) {
+    return "closed";
   }
   if (issue.merge?.running) {
     return "active";
@@ -43,8 +43,8 @@ export function statusLabel(issue: Issue): string {
   if (issue.status === "new") {
     return "new";
   }
-  if (issue.status === "merged") {
-    return "merged";
+  if (closedReason(issue)) {
+    return issue.status;
   }
   if (issue.merge?.running) {
     return "merging";

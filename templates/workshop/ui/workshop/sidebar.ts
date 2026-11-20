@@ -1,4 +1,4 @@
-import type { Issue } from "../../projections/issuesProjection.ts";
+import { closedReason, type Issue } from "../../projections/issuesProjection.ts";
 
 export function listed(issues: Readonly<Record<number, Issue>>): Issue[] {
   return Object.values(issues).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -13,7 +13,7 @@ export const GROUPS: Record<Group, string> = {
 };
 
 function groupOf(issue: Issue): Group {
-  if (issue.status === "merged") {
+  if (closedReason(issue)) {
     return "done";
   }
   return issue.status === "new" ? "todo" : "progress";
@@ -32,7 +32,7 @@ export function grouped(
   });
 }
 
-export const open = (issue: Issue) => issue.status !== "merged";
+export const open = (issue: Issue) => !closedReason(issue);
 
 export const ROW = { card: 56, line: 36 };
 

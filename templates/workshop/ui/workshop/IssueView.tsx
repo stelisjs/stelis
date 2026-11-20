@@ -23,7 +23,7 @@ import {
 } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
-  MERGED,
+  closedReason,
   type Issue,
   type IssueStep,
   type StepStatus,
@@ -115,7 +115,7 @@ function defaultPick(issue: Issue): Picked {
     return { page: "issue" };
   }
   const merge = stagesOf(issue).find(isMergeStage)?.name;
-  if (issue.status === "merged" || issue.merge?.running) {
+  if (closedReason(issue) || issue.merge?.running) {
     return pageOf(merge);
   }
   const approval = awaitedApproval(issue);
@@ -422,7 +422,7 @@ function RunChanges({ issue, runId }: { issue: Issue; runId: string | undefined 
 function IssuePage({ issue }: { issue: Issue }) {
   return (
     <Shell label={LABELS.issue}>
-      {issue.status !== "merged" ? (
+      {!closedReason(issue) ? (
         <Prompt key={issue.issueNum} issue={issue} />
       ) : (
         <pre className="m-0 font-sans text-sm whitespace-pre-wrap">{issue.prompt.trimEnd()}</pre>
@@ -552,10 +552,6 @@ function Controls({
   );
 }
 
-function disabledReasonOf(issue: Issue): string | undefined {
-  return issue.status === "merged" ? MERGED : undefined;
-}
-
 function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
   const { RunStage, SelectIssue } = useCommands();
   const next = stageNamed(issue, issue.next);
@@ -572,7 +568,7 @@ function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
       </Button>
     );
   }
-  const disabledReason = disabledReasonOf(issue);
+  const disabledReason = closedReason(issue);
   return (
     <Action
       variant={variant}
@@ -664,7 +660,7 @@ function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
       issue={issue}
       label="Fix in session"
       busy={RunIssueSession.isInFlight}
-      disabledReason={disabledReasonOf(issue)}
+      disabledReason={closedReason(issue)}
       onPick={send}
     />
   );
@@ -801,14 +797,14 @@ function RunAgain({
   if (step?.status === "running") {
     return null;
   }
-  const merged = disabledReasonOf(issue);
+  const closed = closedReason(issue);
   if (!step) {
     return (
       <Action
         icon={<PlayIcon />}
         busy={busy}
-        disabled={Boolean(merged)}
-        title={merged}
+        disabled={Boolean(closed)}
+        title={closed}
         onClick={() => run()}
       >
         Start
@@ -819,7 +815,7 @@ function RunAgain({
     return null;
   }
   const disabledReason =
-    merged ?? (openClaude(session) ? "Claude is still working in this session." : undefined);
+    closed ?? (openClaude(session) ? "Claude is still working in this session." : undefined);
   return (
     <div className="flex">
       <Action
@@ -841,7 +837,7 @@ function RunAgain({
               size="icon"
               className="rounded-l-none border-l-0"
               aria-label="Run options"
-              disabled={busy || Boolean(merged)}
+              disabled={busy || Boolean(closed)}
             />
           }
         >
@@ -1039,7 +1035,7 @@ function Feedback({
           <Action
             type="submit"
             busy={RunIssueSession.isInFlight}
-            disabled={working || Boolean(disabledReasonOf(issue))}
+            disabled={working || Boolean(closedReason(issue))}
           >
             Send feedback
           </Action>
@@ -1276,7 +1272,7 @@ function ApprovalPage({
   const written = type === "markdown";
   const saved = documentOf(issue);
   const disabledReason =
-    disabledReasonOf(issue) ??
+    closedReason(issue) ??
     (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
     ((plan || sketch) && planOf(issue) === undefined
       ? "There is no plan to approve."
@@ -1372,7 +1368,7 @@ function SessionControls({
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, claude } = session;
   const open = openClaude(session);
-  const busy = disabledReasonOf(issue) !== undefined && session.status !== "running";
+  const busy = closedReason(issue) !== undefined && session.status !== "running";
   const resumable = sessionId !== undefined && !open && !busy;
   const resume = () => {
     if (sessionId) {
@@ -1439,7 +1435,7 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
   const startable = !step || !found || isRetryable(found);
   const start = startable ? () => RunStage({ issueNum, stage: name }) : undefined;
   const starting = RunStage.isInFlight || step?.status === "running";
-  const disabledReason = disabledReasonOf(issue);
+  const disabledReason = closedReason(issue);
   return (
     <Shell
       label={labelOf(name)}
@@ -1548,12 +1544,12 @@ function MergePage({ issue, stage }: { issue: Issue; stage: string }) {
   const { RunStage } = useCommands();
   const missing = useMissingWorktree(issue);
   const { merge } = issue;
-  const merged = issue.status === "merged";
-  if (!merged && missing) {
+  const closed = Boolean(closedReason(issue));
+  if (!closed && missing) {
     return <Shell label={labelOf(stage)}>{missing}</Shell>;
   }
   const start = () => RunStage({ issueNum: issue.issueNum, stage });
-  const startable = !merged && !merge?.running;
+  const startable = !closed && !merge?.running;
   return (
     <Shell
       label={labelOf(stage)}
@@ -1603,8 +1599,7 @@ function NewSessionItems({ issue }: { issue: Issue }) {
 }
 
 function NewSession({ issue }: { issue: Issue }) {
-  const disabledReason =
-    issue.status === "new" ? "Start the issue first." : disabledReasonOf(issue);
+  const disabledReason = issue.status === "new" ? "Start the issue first." : closedReason(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -1650,6 +1645,9 @@ function pageShade(issue: Issue, { page, stage }: NavSpot): Shade {
   if (found && isMergeStage(found)) {
     if (issue.status === "merged") {
       return "done";
+    }
+    if (issue.status === "done") {
+      return "skipped";
     }
     if (issue.merge?.running) {
       return "active";
@@ -1839,6 +1837,21 @@ function Nav({
   );
 }
 
+function MarkDone({ issueNum }: { issueNum: number }) {
+  const { MarkIssueDone } = useCommands();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={MarkIssueDone.isInFlight}
+      onClick={() => MarkIssueDone({ issueNum })}
+    >
+      {MarkIssueDone.isInFlight ? <LoaderIcon className="animate-spin" /> : <CheckIcon />}
+      Mark done
+    </Button>
+  );
+}
+
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
   const page = useStore((state) => state.page);
@@ -1878,13 +1891,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-5">
         <h1 className="m-0 min-w-0 truncate text-base font-medium">{issue.title || "New issue"}</h1>
         <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          aria-label="Close"
-          onClick={CloseIssueView}
-        >
+        <span className="ml-auto" />
+        {issue.status === "open" && <MarkDone issueNum={issueNum} />}
+        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={CloseIssueView}>
           <XIcon />
         </Button>
       </header>

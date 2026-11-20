@@ -138,6 +138,8 @@ export const TurnChangesRecorded = event(
   z.object({ runId: z.string(), changes: z.string() }),
 );
 
+export const IssueMarkedDone = event("IssueMarkedDone", z.object({ issueNum: IssueNum }));
+
 export const IssueDeleted = event("IssueDeleted", z.object({ issueNum: IssueNum }));
 
 export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptions.partial());

@@ -5,6 +5,7 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
 import deleteIssue from "./handlers/issues/deleteIssue.ts";
+import markIssueDone from "./handlers/issues/markIssueDone.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
 import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
@@ -58,6 +59,7 @@ export default {
     updateIssueTitle,
     previewIssue,
     mergeIssue,
+    markIssueDone,
     deleteIssue,
     readRepository,
     readDiff,

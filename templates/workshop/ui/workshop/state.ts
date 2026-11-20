@@ -11,7 +11,7 @@ import {
   ScreenshotsRead,
 } from "../../events/events.ts";
 import type { DiffStat, Page, Repository, ScenarioScreenshots } from "../../events/schema.ts";
-import { MERGED } from "../../projections/issuesProjection.ts";
+import { DONE, MERGED } from "../../projections/issuesProjection.ts";
 import {
   initialPage,
   PageEvent,
@@ -110,7 +110,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, ...CLOSED };
     case "CommandFailed": {
       const { reason } = event.payload;
-      return notify(state, reason === MERGED ? "info" : "error", reason);
+      return notify(state, reason === MERGED || reason === DONE ? "info" : "error", reason);
     }
     case "NoticeDismissed":
       return { ...state, notices: state.notices.filter(({ id }) => id !== event.payload.id) };

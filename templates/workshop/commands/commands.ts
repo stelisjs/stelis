@@ -198,6 +198,8 @@ export const MergeIssue = command(
 
 export const RecordTurnChanges = command("RecordTurnChanges", z.object({ runId: z.string() }));
 
+export const MarkIssueDone = command("MarkIssueDone", z.object({ issueNum: IssueNum }));
+
 export const DeleteIssue = command("DeleteIssue", z.object({ issueNum: IssueNum }));
 
 export const SetSidebarOptions = command("SetSidebarOptions", SidebarOptions.partial());
