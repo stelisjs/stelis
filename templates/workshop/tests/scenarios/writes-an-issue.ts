@@ -16,6 +16,6 @@ export default {
   expectUiState: {
     selected: issueNum,
     issues: { [issueNum]: { status: "new", title: "Add a login page" } },
-    opened: { issueNum, state: { issues: { [issueNum]: { prompt: "With email." } } } },
+    loaded: { [issueNum]: { state: { issues: { [issueNum]: { prompt: "With email." } } } } },
   },
 } satisfies Scenario<State>;

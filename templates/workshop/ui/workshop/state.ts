@@ -53,8 +53,7 @@ export interface IssueScreenshots {
   images: Record<string, string>;
 }
 
-export interface OpenedIssue {
-  issueNum: number;
+export interface LoadedIssue {
   state?: IssueState;
   pending: { event: IssueEvent; envelope: Envelope }[];
 }
@@ -67,7 +66,7 @@ export interface State extends PageState {
   page?: Page;
   stage?: string;
   stepId?: string;
-  opened?: OpenedIssue;
+  loaded: Record<number, LoadedIssue>;
   notices: Notice[];
   noticed: number;
 }
@@ -76,17 +75,12 @@ export const initial: State = {
   ...initialPage(),
   diffs: {},
   screenshots: {},
+  loaded: {},
   notices: [],
   noticed: 0,
 };
 
-const CLOSED = {
-  selected: undefined,
-  page: undefined,
-  stage: undefined,
-  stepId: undefined,
-  opened: undefined,
-};
+const CLOSED = { selected: undefined, page: undefined, stage: undefined, stepId: undefined };
 
 function notify(state: State, type: Notice["type"], message: string): State {
   const noticed = state.noticed + 1;
@@ -98,25 +92,24 @@ const PAGE_TYPES = new Set(PageEvent.events.map((def) => def.name));
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
 function follow(state: State, event: IssueEvent, envelope: Envelope): State {
-  const { opened } = state;
-  if (opened === undefined) {
+  const issues = Object.entries(state.loaded);
+  if (issues.length === 0) {
     return state;
   }
-  if (opened.state === undefined) {
-    return { ...state, opened: { ...opened, pending: [...opened.pending, { event, envelope }] } };
-  }
-  const followed = reduceIssue(opened.issueNum, opened.state, event, envelope);
-  return { ...state, opened: { ...opened, state: followed } };
+  const loaded = issues.map(([issueNum, issue]): [string, LoadedIssue] => [
+    issueNum,
+    issue.state === undefined
+      ? { pending: [...issue.pending, { event, envelope }] }
+      : { state: reduceIssue(Number(issueNum), issue.state, event, envelope), pending: [] },
+  ]);
+  return { ...state, loaded: Object.fromEntries(loaded) };
 }
 
-function loaded(opened: OpenedIssue, state: IssueState): OpenedIssue {
-  const caught = opened.pending
+function caughtUp(issueNum: number, loading: LoadedIssue, state: IssueState): LoadedIssue {
+  const caught = loading.pending
     .filter(({ envelope }) => envelope.position > state.position)
-    .reduce(
-      (folded, { event, envelope }) => reduceIssue(opened.issueNum, folded, event, envelope),
-      state,
-    );
-  return { issueNum: opened.issueNum, state: caught, pending: [] };
+    .reduce((folded, { event, envelope }) => reduceIssue(issueNum, folded, event, envelope), state);
+  return { state: caught, pending: [] };
 }
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
@@ -127,10 +120,14 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
   const next =
     envelope && ISSUE_TYPES.has(event.type) ? follow(paged, event as IssueEvent, envelope) : paged;
   switch (event.type) {
-    case "IssueDeleted":
-      return event.payload.issueNum === state.selected
-        ? notify({ ...next, ...CLOSED }, "info", `Issue #${event.payload.issueNum} was deleted.`)
-        : next;
+    case "IssueDeleted": {
+      const { issueNum } = event.payload;
+      const { [issueNum]: _, ...loaded } = next.loaded;
+      const kept = { ...next, loaded };
+      return issueNum === state.selected
+        ? notify({ ...kept, ...CLOSED }, "info", `Issue #${issueNum} was deleted.`)
+        : kept;
+    }
     case "RepositoryRead":
       return { ...state, repository: event.payload };
     case "DiffRead": {
@@ -159,16 +156,18 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, ...CLOSED };
     case "IssueLoading": {
       const { issueNum } = event.payload;
-      return state.opened?.issueNum === issueNum
+      return state.loaded[issueNum]
         ? state
-        : { ...state, opened: { issueNum, pending: [] } };
+        : { ...state, loaded: { ...state.loaded, [issueNum]: { pending: [] } } };
     }
     case "IssueLoaded": {
-      const { opened } = state;
-      if (opened?.issueNum !== event.payload.issueNum || opened.state !== undefined) {
+      const { issueNum } = event.payload;
+      const loading = state.loaded[issueNum];
+      if (!loading || loading.state !== undefined) {
         return state;
       }
-      return { ...state, opened: loaded(opened, event.payload.state) };
+      const issue = caughtUp(issueNum, loading, event.payload.state);
+      return { ...state, loaded: { ...state.loaded, [issueNum]: issue } };
     }
     case "CommandFailed": {
       const { reason } = event.payload;

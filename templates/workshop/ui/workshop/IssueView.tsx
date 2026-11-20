@@ -1854,10 +1854,8 @@ function MarkDone({ issueNum }: { issueNum: number }) {
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const card = useStore((state) => state.issues[issueNum]);
-  const issue = useStore((state) =>
-    state.opened?.issueNum === issueNum ? state.opened.state?.issues[issueNum] : undefined,
-  );
-  const unopened = useStore((state) => state.opened?.issueNum !== issueNum);
+  const issue = useStore((state) => state.loaded[issueNum]?.state?.issues[issueNum]);
+  const unloaded = useStore((state) => !state.loaded[issueNum]);
   const page = useStore((state) => state.page);
   const stage = useStore((state) => state.stage);
   const stepId = useStore((state) => state.stepId);
@@ -1867,10 +1865,10 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const label = card ? statusLabel(card) : undefined;
   const seen = useRef({ issueNum, label });
   useEffect(() => {
-    if (unopened) {
+    if (unloaded) {
       LoadIssue({ issueNum });
     }
-  }, [LoadIssue, issueNum, unopened]);
+  }, [LoadIssue, issueNum, unloaded]);
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);
