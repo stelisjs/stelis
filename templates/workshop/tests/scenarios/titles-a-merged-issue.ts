@@ -1,7 +1,7 @@
 import type { Scenario } from "stelisjs/testing";
 import { WriteIssueTitle } from "../../commands/commands.ts";
 import { IssueCreated, IssueMerged, IssueWritten, MergeStarted } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 
 const issueNum = 1;
 
@@ -15,7 +15,7 @@ export default {
   ],
   when: [WriteIssueTitle.create({ issueNum, title: "Add a login page" })],
   expectProjection: [
-    issues,
+    issueList,
     { issues: { [issueNum]: { status: "merged", title: "Add a login page" } } },
   ],
 } satisfies Scenario;

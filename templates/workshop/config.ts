@@ -12,6 +12,7 @@ import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
 import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
 import getIssue from "./handlers/queries/getIssue.ts";
+import readIssue from "./handlers/queries/readIssue.ts";
 import getSlides from "./handlers/queries/getSlides.ts";
 import readDiff from "./handlers/queries/readDiff.ts";
 import readRepository from "./handlers/queries/readRepository.ts";
@@ -36,7 +37,7 @@ import updateSlide from "./handlers/sketch/updateSlide.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
 import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
-import { issues } from "./projections/issuesProjection.ts";
+import { issueList } from "./projections/issueListProjection.ts";
 import { page } from "./projections/pageProjection.ts";
 import { workshop } from "./project.config.ts";
 import {
@@ -66,6 +67,7 @@ export default {
     readScreenshots,
     readScreenshot,
     getIssue,
+    readIssue,
     getSlides,
     recordTurnChanges,
     stopRuns,
@@ -91,7 +93,7 @@ export default {
     titleEditedIssue,
     recordChangesAtTurnEnd,
   },
-  cacheProjections: [issues],
+  cacheProjections: [issueList],
   bots: [stelisBot],
   dynamicBotTemplates: [claudeTemplate],
   sessionTypes: [...Object.values(sessionTypes), titleSession],

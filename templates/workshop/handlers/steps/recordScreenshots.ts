@@ -2,7 +2,7 @@ import { defineHandler } from "stelisjs";
 import { RecordScreenshots } from "../../commands/commands.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { workshop } from "../../project.config.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import { clearScreenshots } from "../../screenshots/screenshots.ts";
 import {
   checkIfIssueIsReady,
@@ -20,7 +20,7 @@ export default defineHandler({
   },
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult> => {
     const { issueNum, stage, sessionType, claude } = payload;
-    const { findIssue } = await ctx.getState(issues);
+    const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const session = servingSession(issue, "screenshots", payload.session);

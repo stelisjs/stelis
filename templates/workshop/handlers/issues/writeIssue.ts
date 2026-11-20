@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { WriteIssue } from "../../commands/commands.ts";
 import { IssueWritten } from "../../events/events.ts";
-import { closedReason, issues } from "../../projections/issuesProjection.ts";
+import { closedReason, readIssue } from "../../projections/issueProjection.ts";
 
 const changed = (written: string | undefined, kept: string) =>
   written === kept ? undefined : written;
@@ -9,8 +9,7 @@ const changed = (written: string | undefined, kept: string) =>
 export default defineHandler({
   trigger: WriteIssue,
   handler: async ({ payload }, { getState, emit }) => {
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
+    const issue = await readIssue(getState, payload.issueNum);
     const closed = closedReason(issue);
     if (closed) {
       throw new Error(closed);

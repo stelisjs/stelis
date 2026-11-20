@@ -1,7 +1,8 @@
 import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { MergeIssue } from "../../commands/commands.ts";
 import { IssueMerged, MergeFailed, MergeStarted, StageEnded } from "../../events/events.ts";
-import { issues, type Issue } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
+import type { IssueCard } from "../../projections/issueProjection.ts";
 import { checkedOutBranch, isAncestor, isClean, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import {
@@ -11,7 +12,7 @@ import {
   recordRebase,
 } from "../../workshop.ts";
 
-async function mergeable(issue: Issue): Promise<Issue> {
+async function mergeable(issue: IssueCard): Promise<IssueCard> {
   const { worktree = "", branch } = issue;
   if (!(await isClean(worktree))) {
     throw new Error(`${worktree} has uncommitted changes.`);
@@ -26,7 +27,7 @@ export default defineHandler({
   trigger: MergeIssue,
   handler: async ({ payload }, ctx) => {
     const { getState, emit } = ctx;
-    const { findIssue } = await getState(issues);
+    const { findIssue } = await getState(issueList);
     const found = findIssue(payload.issueNum);
     checkIfIssueIsReady(found);
     checkIfWorktreeIsReady(found);

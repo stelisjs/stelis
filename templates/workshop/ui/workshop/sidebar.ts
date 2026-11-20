@@ -1,6 +1,6 @@
-import { closedReason, type Issue } from "../../projections/issuesProjection.ts";
+import { closedReason, type IssueCard } from "../../projections/issueProjection.ts";
 
-export function listed(issues: Readonly<Record<number, Issue>>): Issue[] {
+export function listed(issues: Readonly<Record<number, IssueCard>>): IssueCard[] {
   return Object.values(issues).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -12,7 +12,7 @@ export const GROUPS: Record<Group, string> = {
   done: "Done",
 };
 
-function groupOf(issue: Issue): Group {
+function groupOf(issue: IssueCard): Group {
   if (closedReason(issue)) {
     return "done";
   }
@@ -20,8 +20,8 @@ function groupOf(issue: Issue): Group {
 }
 
 export function grouped(
-  issues: Readonly<Record<number, Issue>>,
-): { group: Group; issues: Issue[] }[] {
+  issues: Readonly<Record<number, IssueCard>>,
+): { group: Group; issues: IssueCard[] }[] {
   const list = listed(issues);
   return (Object.keys(GROUPS) as Group[]).map((group) => {
     const members = list.filter((issue) => groupOf(issue) === group);
@@ -32,13 +32,13 @@ export function grouped(
   });
 }
 
-export const open = (issue: Issue) => !closedReason(issue);
+export const open = (issue: IssueCard) => !closedReason(issue);
 
 export const ROW = { card: 56, line: 36 };
 
-export const rowHeight = (issue: Issue) => (open(issue) ? ROW.card : ROW.line);
+export const rowHeight = (issue: IssueCard) => (open(issue) ? ROW.card : ROW.line);
 
-export function layout(issues: readonly Issue[]): { centers: number[]; height: number } {
+export function layout(issues: readonly IssueCard[]): { centers: number[]; height: number } {
   let height = 0;
   const centers = issues.map((issue) => {
     const center = height + rowHeight(issue) / 2;

@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { RunStage } from "../../commands/commands.ts";
 import { isRetryable } from "../../events/schema.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import { stageNamed, stepOf } from "../../projections/issuesSelectors.ts";
 import { commandForStage } from "../../workflows.ts";
 import { checkIfIssueIsReady } from "../../workshop.ts";
@@ -11,7 +11,7 @@ export default defineHandler({
   concurrency: { limit: Infinity },
   handler: async ({ payload }, { getState, sendCommand }) => {
     const { issueNum, stage, session } = payload;
-    const { findIssue } = await getState(issues);
+    const { findIssue } = await getState(issueList);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const found = stageNamed(issue, stage);

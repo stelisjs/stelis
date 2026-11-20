@@ -1,6 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
-import { issues, type Issue } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
+import type { IssueCard } from "../../projections/issueProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
@@ -13,7 +14,7 @@ import {
 } from "../../workshop.ts";
 
 async function commit(
-  issue: Issue,
+  issue: IssueCard,
   stepId: string,
   { session: chosen, sessionType }: { session?: string; sessionType: string },
 ): Promise<StepResult> {
@@ -67,7 +68,7 @@ export default defineHandler({
   },
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum } = payload;
-    const { findIssue } = await ctx.getState(issues);
+    const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const result = await commit(issue, stepId, payload);

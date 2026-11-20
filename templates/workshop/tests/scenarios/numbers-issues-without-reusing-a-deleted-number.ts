@@ -1,6 +1,6 @@
 import type { Scenario } from "stelisjs/testing";
 import { CreateIssue, DeleteIssue } from "../../commands/commands.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 
 export default {
   description: "numbers issues from 1 and never reuses a deleted issue's number",
@@ -11,7 +11,7 @@ export default {
     CreateIssue.create({}),
   ],
   expectProjection: [
-    issues,
+    issueList,
     { issues: { 1: { status: "new" }, 2: undefined, 3: { status: "new" } }, last: 3 },
   ],
 } satisfies Scenario;

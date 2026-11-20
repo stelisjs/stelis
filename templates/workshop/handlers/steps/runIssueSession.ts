@@ -1,7 +1,7 @@
 import { defineHandler, stelisCommands } from "stelisjs";
 import { RunIssueSession, UpsertMarkdown, UpsertPlan } from "../../commands/commands.ts";
 import { WorktreeSnapshotTaken } from "../../events/events.ts";
-import { issues, type Issue } from "../../projections/issuesProjection.ts";
+import { readIssue, type Issue } from "../../projections/issueProjection.ts";
 import { issueValues, savedFor, sessionToResume } from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
 import { snapshot } from "../../git/git.ts";
@@ -43,8 +43,7 @@ export default defineHandler({
   },
   handler: async ({ payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stage, failure } = payload;
-    const { findIssue } = await ctx.getState(issues);
-    const issue = findIssue(issueNum);
+    const issue = await readIssue(ctx.getState, issueNum);
     checkIfIssueIsReady(issue);
 
     const resumed = resumedOf(issue, payload.session, stage);

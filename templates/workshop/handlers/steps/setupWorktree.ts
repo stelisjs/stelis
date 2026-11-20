@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { SetupWorktree } from "../../commands/commands.ts";
 import { IssueStarted, WorktreeCreated } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import { addWorktree, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { isSessionTypeName } from "../../sessions/sessionTypes.ts";
@@ -17,7 +17,7 @@ export default defineHandler({
   },
   handler: async ({ payload }, ctx) => {
     const { issueNum } = payload;
-    const { findIssue } = await ctx.getState(issues);
+    const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(issueNum);
     if (issue.status !== "new") {
       throw new Error("The issue is already being implemented.");

@@ -27,7 +27,7 @@ import {
   type Issue,
   type IssueStep,
   type StepStatus,
-} from "../../projections/issuesProjection.ts";
+} from "../../projections/issueProjection.ts";
 import {
   atStep,
   awaitedApproval,
@@ -1853,15 +1853,24 @@ function MarkDone({ issueNum }: { issueNum: number }) {
 }
 
 export function IssueView({ issueNum }: { issueNum: number }) {
-  const issue = useStore((state) => state.issues[issueNum]);
+  const card = useStore((state) => state.issues[issueNum]);
+  const issue = useStore((state) =>
+    state.opened?.issueNum === issueNum ? state.opened.state?.issues[issueNum] : undefined,
+  );
+  const unopened = useStore((state) => state.opened?.issueNum !== issueNum);
   const page = useStore((state) => state.page);
   const stage = useStore((state) => state.stage);
   const stepId = useStore((state) => state.stepId);
   const gone = useStore((state) => state.last >= issueNum && !state.issues[issueNum]);
-  const { LoadRepository, SelectIssue, CloseIssueView } = useCommands();
-  const worktree = issue?.worktree;
-  const label = issue ? statusLabel(issue) : undefined;
+  const { LoadIssue, LoadRepository, SelectIssue, CloseIssueView } = useCommands();
+  const worktree = card?.worktree;
+  const label = card ? statusLabel(card) : undefined;
   const seen = useRef({ issueNum, label });
+  useEffect(() => {
+    if (unopened) {
+      LoadIssue({ issueNum });
+    }
+  }, [LoadIssue, issueNum, unopened]);
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);

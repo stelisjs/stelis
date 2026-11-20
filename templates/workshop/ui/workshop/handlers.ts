@@ -6,12 +6,14 @@ import {
   DiscardIssue,
   DismissNotice,
   LoadDiff,
+  LoadIssue,
   LoadRepository,
   LoadScreenshot,
   LoadScreenshots,
   NewIssue,
   OpenSession,
   ReadDiff,
+  ReadIssue,
   ReadRepository,
   ReadScreenshot,
   ReadScreenshots,
@@ -27,6 +29,8 @@ import {
   DiffRead,
   NoticeDismissed,
   RepositoryRead,
+  IssueLoaded,
+  IssueLoading,
   IssueSelected,
   IssueViewClosed,
   ScreenshotRead,
@@ -63,6 +67,15 @@ export const closeIssueView = defineUiHandler({
   trigger: CloseIssueView,
   handler: async (_, { emit }) => {
     await emit(IssueViewClosed.create({}));
+  },
+});
+
+export const loadIssue = defineUiHandler({
+  trigger: LoadIssue,
+  handler: async ({ payload }, { emit, query }) => {
+    await emit(IssueLoading.create(payload));
+    const { state } = await query(ReadIssue.create(payload));
+    await emit(IssueLoaded.create({ ...payload, state }));
   },
 });
 

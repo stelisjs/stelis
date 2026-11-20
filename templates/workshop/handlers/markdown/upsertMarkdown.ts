@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { UpsertMarkdown } from "../../commands/commands.ts";
 import { MarkdownUpserted } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { readIssue } from "../../projections/issueProjection.ts";
 import { documentOf } from "../../projections/issuesSelectors.ts";
 import { checkIfIssueIsReady, checkIfSketchesResolve, sketchNamesIn } from "../../workshop.ts";
 
@@ -13,8 +13,7 @@ export default defineHandler({
   },
   handler: async ({ payload }, { getState, emit }) => {
     const { issueNum, markdown } = payload;
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(issueNum);
+    const issue = await readIssue(getState, issueNum);
     checkIfIssueIsReady(issue);
     const saved = { ...documentOf(issue)?.sketches, ...payload.sketches };
     checkIfSketchesResolve(markdown, saved);

@@ -2,7 +2,8 @@ import { eventUnion, projection, StepExited, type Envelope } from "stelisjs/even
 import type { z } from "zod";
 import { SidebarOptionsChanged } from "../events/events.ts";
 import type { ClaudeOptions, SidebarOptions } from "../events/schema.ts";
-import { initial as noIssues, IssueEvent, reduceIssues, type Issues } from "./issuesProjection.ts";
+import { IssueEvent } from "./issueProjection.ts";
+import { initialList, reduceIssueList, type IssueList } from "./issueListProjection.ts";
 
 export const PageEvent = eventUnion(IssueEvent, StepExited, SidebarOptionsChanged);
 export type PageEvent = z.infer<typeof PageEvent>;
@@ -12,7 +13,7 @@ export interface RunView {
   command?: string;
 }
 
-export interface PageState extends Issues {
+export interface PageState extends IssueList {
   runs: Record<string, RunView>;
   claude: ClaudeOptions;
   workflow?: string;
@@ -20,7 +21,7 @@ export interface PageState extends Issues {
 }
 
 export const initialPage = (): PageState => ({
-  ...noIssues(),
+  ...initialList(),
   runs: {},
   claude: {},
   sidebar: { grouped: true },
@@ -34,7 +35,7 @@ export function reducePage<State extends PageState>(
   envelope: Envelope,
 ): State {
   const next = ISSUE_TYPES.has(event.type)
-    ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
+    ? { ...state, ...reduceIssueList(state, event as IssueEvent, envelope) }
     : state;
   switch (event.type) {
     case "WorktreeCreated":

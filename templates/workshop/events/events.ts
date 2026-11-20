@@ -17,6 +17,7 @@ import {
   StepResult,
   Workflow,
 } from "./schema.ts";
+import type { IssueState } from "../projections/issueProjection.ts";
 
 export const IssueCreated = event(
   "IssueCreated",
@@ -167,5 +168,10 @@ export const IssueSelected = uiEvent(
   }),
 );
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
+export const IssueLoading = uiEvent("IssueLoading", z.object({ issueNum: IssueNum }));
+export const IssueLoaded = uiEvent(
+  "IssueLoaded",
+  z.object({ issueNum: IssueNum, state: z.custom<IssueState>() }),
+);
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const NoticeDismissed = uiEvent("NoticeDismissed", z.object({ id: z.string() }));

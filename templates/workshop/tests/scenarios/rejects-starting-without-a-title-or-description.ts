@@ -1,7 +1,7 @@
 import type { Scenario } from "stelisjs/testing";
 import { SetupWorktree } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 
 const issueNum = 1;
 
@@ -10,5 +10,5 @@ export default {
   given: [IssueCreated.create({ issueNum })],
   when: [SetupWorktree.create({ issueNum, title: " ", prompt: " " })],
   rejected: /title or a description/,
-  expectProjection: [issues, { issues: { [issueNum]: { status: "new" } } }],
+  expectProjection: [issueList, { issues: { [issueNum]: { status: "new" } } }],
 } satisfies Scenario;

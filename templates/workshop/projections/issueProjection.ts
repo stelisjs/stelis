@@ -14,6 +14,7 @@ import {
   TerminalKeyPressed,
   type Envelope,
 } from "stelisjs/events";
+import type { GetState } from "stelisjs";
 import { z } from "zod";
 import {
   ApproveStage,
@@ -107,7 +108,7 @@ export const MERGED = "The issue is merged.";
 
 export const DONE = "The issue is done.";
 
-export function closedReason(issue: Issue): string | undefined {
+export function closedReason(issue: IssueCard): string | undefined {
   if (issue.status === "merged") {
     return MERGED;
   }
@@ -205,6 +206,8 @@ export interface Issue {
   preview?: Preview;
   merge?: Merge;
 }
+
+export type IssueCard = Omit<Issue, "prompt" | "plans" | "documents" | "slides" | "updates">;
 
 interface StepCommand {
   issueNum: number;
@@ -746,9 +749,31 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
   }
 }
 
-export const issues = projection(IssueEvent, {
-  initial,
-  reduce: reduceIssues,
-  findIssue,
-  findTurn,
-});
+export interface IssueState extends Issues {
+  position: number;
+}
+
+const concerns = (issueNum: number, event: IssueEvent) =>
+  !("issueNum" in event.payload) || event.payload.issueNum === issueNum;
+
+export function reduceIssue(
+  issueNum: number,
+  state: IssueState,
+  event: IssueEvent,
+  envelope: Envelope,
+): IssueState {
+  const next = concerns(issueNum, event) ? reduceIssues(state, event, envelope) : state;
+  return { ...next, position: envelope.position };
+}
+
+export const issue = (issueNum: number) =>
+  projection(IssueEvent, {
+    initial: (): IssueState => ({ ...initial(), position: 0 }),
+    reduce: (state: IssueState, event: IssueEvent, envelope: Envelope) =>
+      reduceIssue(issueNum, state, event, envelope),
+  });
+
+export async function readIssue(getState: GetState, issueNum: number): Promise<Issue> {
+  const state = await getState(issue(issueNum));
+  return findIssue(state)(issueNum);
+}

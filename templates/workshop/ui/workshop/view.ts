@@ -1,4 +1,4 @@
-import { closedReason, type Issue } from "../../projections/issuesProjection.ts";
+import { closedReason, type IssueCard } from "../../projections/issueProjection.ts";
 import { atStep, awaitedApproval, labelOf, progress } from "../../projections/issuesSelectors.ts";
 
 export type Tone = "planned" | "active" | "done" | "closed" | "failed";
@@ -15,7 +15,7 @@ export const DOT: Record<Shade, string> = {
   failed: "bg-destructive",
 };
 
-export function tone(issue: Issue): Tone {
+export function tone(issue: IssueCard): Tone {
   if (issue.status === "new") {
     return "planned";
   }
@@ -39,7 +39,7 @@ export function tone(issue: Issue): Tone {
 
 const named = (name: string) => labelOf(name).toLowerCase();
 
-export function statusLabel(issue: Issue): string {
+export function statusLabel(issue: IssueCard): string {
   if (issue.status === "new") {
     return "new";
   }

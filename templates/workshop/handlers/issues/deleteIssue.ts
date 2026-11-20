@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { DeleteIssue } from "../../commands/commands.ts";
 import { IssueDeleted } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import { deleteBranch, removeWorktree } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import { closeSessions } from "../../workshop.ts";
@@ -9,7 +9,7 @@ import { closeSessions } from "../../workshop.ts";
 export default defineHandler({
   trigger: DeleteIssue,
   handler: async ({ payload }, ctx) => {
-    const { findIssue } = await ctx.getState(issues);
+    const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(payload.issueNum);
     await closeSessions(ctx, issue);
     if (issue.worktree) {

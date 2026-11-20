@@ -3,7 +3,7 @@ import type { Scenario } from "stelisjs/testing";
 import { AddSlide, DeleteSlide, UpdateSlide } from "../../commands/commands.ts";
 import { IssueCreated, WorktreeCreated } from "../../events/events.ts";
 import { workshop } from "../../project.config.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
 import { branchOf } from "../../workshop.ts";
 
@@ -49,7 +49,7 @@ export default {
     DeleteSlide.create({ issueNum, slide: 3 }),
   ],
   expectProjection: [
-    issues,
+    issue(issueNum),
     {
       issues: {
         [issueNum]: {

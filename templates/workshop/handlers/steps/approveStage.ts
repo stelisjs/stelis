@@ -1,6 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { readIssue } from "../../projections/issueProjection.ts";
 import {
   awaitedApproval,
   documentOf,
@@ -19,8 +19,7 @@ export default defineHandler({
   },
   handler: async ({ payload }, ctx): Promise<StepResult> => {
     const { issueNum, stage } = payload;
-    const { findIssue } = await ctx.getState(issues);
-    const issue = findIssue(issueNum);
+    const issue = await readIssue(ctx.getState, issueNum);
     checkIfIssueIsReady(issue);
     const found = stageNamed(issue, stage);
     if (!found || !isApproval(found)) {

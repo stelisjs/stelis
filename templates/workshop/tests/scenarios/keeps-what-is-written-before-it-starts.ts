@@ -1,7 +1,7 @@
 import type { Scenario } from "stelisjs/testing";
 import { WriteIssue } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issue } from "../../projections/issueProjection.ts";
 
 const issueNum = 1;
 
@@ -13,7 +13,7 @@ export default {
     WriteIssue.create({ issueNum, title: "Add a login page", prompt: "With email." }),
   ],
   expectProjection: [
-    issues,
+    issue(issueNum),
     { issues: { [issueNum]: { status: "new", title: "Add a login page", prompt: "With email." } } },
   ],
 } satisfies Scenario;

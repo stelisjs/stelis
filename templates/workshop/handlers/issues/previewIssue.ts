@@ -1,7 +1,7 @@
 import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { PreviewIssue } from "../../commands/commands.ts";
 import { PreviewStarted } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import { stagesOf } from "../../projections/issuesSelectors.ts";
 import { worktreeOf } from "../../workshop.ts";
 
@@ -10,7 +10,7 @@ export default defineHandler({
   concurrency: { limit: Infinity },
   handler: async ({ payload }, ctx) => {
     const { getState, emit } = ctx;
-    const { findIssue } = await getState(issues);
+    const { findIssue } = await getState(issueList);
     const issue = findIssue(payload.issueNum);
     const worktree = worktreeOf(issue);
     const command = stagesOf(issue).find((stage) => stage.preview !== undefined)?.preview;

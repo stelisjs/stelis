@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { AddSlide } from "../../commands/commands.ts";
 import { SlideAdded } from "../../events/events.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { readIssue } from "../../projections/issueProjection.ts";
 import { checkIfIssueIsReady } from "../../workshop.ts";
 
 export default defineHandler({
@@ -11,8 +11,7 @@ export default defineHandler({
     key: (command) => command.payload.issueNum,
   },
   handler: async ({ payload }, { getState, emit }) => {
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
+    const issue = await readIssue(getState, payload.issueNum);
     checkIfIssueIsReady(issue);
     const last = issue.slides.length + 1;
     const slide = payload.slide ?? last;

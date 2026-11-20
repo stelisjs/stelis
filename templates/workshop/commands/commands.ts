@@ -24,6 +24,7 @@ import {
   StepId,
   StepResult,
 } from "../events/schema.ts";
+import type { IssueState } from "../projections/issueProjection.ts";
 
 export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
 
@@ -236,6 +237,10 @@ export const GetSlides = query(
   { result: z.object({ slides: z.array(Slide) }) },
 );
 
+export const ReadIssue = query("ReadIssue", z.object({ issueNum: IssueNum }), {
+  result: z.object({ state: z.custom<IssueState>() }),
+});
+
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand(
   "SelectIssue",
@@ -247,6 +252,7 @@ export const SelectIssue = uiCommand(
   }),
 );
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
+export const LoadIssue = uiCommand("LoadIssue", z.object({ issueNum: IssueNum }));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
 export const LoadDiff = uiCommand("LoadDiff", z.object({ issueNum: IssueNum }));
 export const LoadScreenshots = uiCommand("LoadScreenshots", z.object({ issueNum: IssueNum }));

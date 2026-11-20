@@ -2,7 +2,7 @@ import type { Scenario } from "stelisjs/testing";
 import { UpsertMarkdown } from "../../commands/commands.ts";
 import { IssueCreated, IssueStarted } from "../../events/events.ts";
 import { workshop } from "../../project.config.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
 
 const issueNum = 1;
@@ -34,7 +34,7 @@ export default {
     UpsertMarkdown.create({ issueNum, markdown: `# The log page\n\n${drawn("page")}` }),
   ],
   expectProjection: [
-    issues,
+    issue(issueNum),
     {
       issues: {
         [issueNum]: {

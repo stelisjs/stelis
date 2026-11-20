@@ -3,7 +3,7 @@ import type { Scenario } from "stelisjs/testing";
 import { WriteIssue } from "../../commands/commands.ts";
 import { IssueCreated, WorktreeCreated } from "../../events/events.ts";
 import { workshop } from "../../project.config.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
 import { branchOf } from "../../workshop.ts";
 
@@ -28,7 +28,7 @@ export default {
   ],
   when: [WriteIssue.create({ issueNum, title: "Add a login page", prompt: "With email." })],
   expectProjection: [
-    issues,
+    issue(issueNum),
     {
       issues: {
         [issueNum]: {

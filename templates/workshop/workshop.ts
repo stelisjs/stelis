@@ -3,7 +3,12 @@ import { dirname, join } from "node:path";
 import type { HandlerContext } from "stelisjs";
 import { RunIssueSession } from "./commands/commands.ts";
 import { IssueRebased, StageEnded } from "./events/events.ts";
-import { closedReason, type Issue, type IssueStep } from "./projections/issuesProjection.ts";
+import {
+  closedReason,
+  type Issue,
+  type IssueCard,
+  type IssueStep,
+} from "./projections/issueProjection.ts";
 import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
 import { StepResult, type ClaudeOptions, type Sketches, type StepKind } from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
@@ -41,7 +46,7 @@ function failed(worktree: string, step: string, output: string) {
   return { step, log, output: excerpt(output) };
 }
 
-export function failurePrompt(issue: Issue, step: string, output: string): string {
+export function failurePrompt(issue: IssueCard, step: string, output: string): string {
   return readPrompt("failurePrompt", {
     issueNum: String(issue.issueNum),
     mainBranch: workshop.mainBranch,
@@ -67,7 +72,7 @@ export function branchOf(issueNum: number, title: string): { branch: string; dir
   return { branch: `issue/${slug}`, directory: slug };
 }
 
-export function worktreeOf(issue: Issue): string {
+export function worktreeOf(issue: IssueCard): string {
   if (!issue.worktree) {
     throw new Error("The issue has no worktree yet.");
   }
@@ -77,7 +82,7 @@ export function worktreeOf(issue: Issue): string {
   return issue.worktree;
 }
 
-export function checkIfIssueIsReady(issue: Issue): void {
+export function checkIfIssueIsReady(issue: IssueCard): void {
   if (issue.status === "new") {
     throw new Error("The issue is not started yet.");
   }
@@ -93,11 +98,11 @@ export function checkIfSlideExists(issue: Issue, slide: number): void {
   }
 }
 
-export function checkIfWorktreeIsReady(issue: Issue): void {
+export function checkIfWorktreeIsReady(issue: IssueCard): void {
   worktreeOf(issue);
 }
 
-export const sessionDirectoryOf = (issue: Issue): string =>
+export const sessionDirectoryOf = (issue: IssueCard): string =>
   issue.workflow?.worktree === false ? workshop.target : worktreeOf(issue);
 
 const OPENING = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/;
@@ -147,7 +152,7 @@ export async function endStage(
   return result;
 }
 
-export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<void> {
+export async function recordRebase(ctx: HandlerContext, issue: IssueCard): Promise<void> {
   const { issueNum, worktree } = issue;
   if (worktree && existsSync(worktree)) {
     const base = await mergeBase(worktree, workshop.mainBranch);
@@ -157,7 +162,7 @@ export async function recordRebase(ctx: HandlerContext, issue: Issue): Promise<v
   }
 }
 
-export async function closeSessions(ctx: HandlerContext, issue: Issue): Promise<void> {
+export async function closeSessions(ctx: HandlerContext, issue: IssueCard): Promise<void> {
   for (const { runId } of sessionsOf(issue)) {
     if (runId) {
       await ctx.kill(runId);
@@ -165,7 +170,7 @@ export async function closeSessions(ctx: HandlerContext, issue: Issue): Promise<
   }
 }
 
-export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep | undefined {
+export function sessionOf(issue: IssueCard, stepId: string | undefined): IssueStep | undefined {
   if (stepId === undefined) {
     return undefined;
   }
@@ -183,7 +188,7 @@ export function sessionOf(issue: Issue, stepId: string | undefined): IssueStep |
 }
 
 export function servingSession(
-  issue: Issue,
+  issue: IssueCard,
   kind: StepKind,
   chosen: string | undefined,
 ): IssueStep | undefined {
@@ -195,7 +200,7 @@ export function servingSession(
 }
 
 export interface Turn {
-  issue: Issue;
+  issue: IssueCard;
   session: IssueStep | undefined;
   forStep: string;
   sessionType: string;

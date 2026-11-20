@@ -1,13 +1,12 @@
 import { defineHandler } from "stelisjs";
 import { GetIssue } from "../../commands/commands.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { readIssue } from "../../projections/issueProjection.ts";
 import { planOf } from "../../projections/issuesSelectors.ts";
 
 export default defineHandler({
   trigger: GetIssue,
   handler: async ({ payload }, { getState }) => {
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
+    const issue = await readIssue(getState, payload.issueNum);
     const plan = planOf(issue);
     return {
       title: issue.title,

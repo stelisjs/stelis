@@ -15,7 +15,7 @@ import {
   type Workflow,
 } from "./events/schema.ts";
 import { workshop } from "./project.config.ts";
-import type { Issue } from "./projections/issuesProjection.ts";
+import type { IssueCard } from "./projections/issueProjection.ts";
 
 type Sent<Def extends { create: (payload: never) => { payload: unknown } }> = ReturnType<
   Def["create"]
@@ -32,12 +32,12 @@ export type StageCommand = PendingCommand<
 >;
 
 export interface StageConfig {
-  command: (issue: Issue) => StageCommand;
+  command: (issue: IssueCard) => StageCommand;
   retryable?: boolean;
   onSuccess?: string;
   onFail?:
     | string
-    | { stage: string; command: (issue: Issue, failure: StageFailure) => StageCommand };
+    | { stage: string; command: (issue: IssueCard, failure: StageFailure) => StageCommand };
 }
 
 export interface WorkflowConfig {
@@ -47,17 +47,12 @@ export interface WorkflowConfig {
   stages: Record<string, StageConfig>;
 }
 
-const SAMPLE: Issue = {
+const SAMPLE: IssueCard = {
   issueNum: 1,
   createdAt: "",
   modifiedAt: "",
   status: "new",
   title: "",
-  prompt: "",
-  plans: [],
-  documents: [],
-  slides: [],
-  updates: [],
   steps: [],
   turns: [],
 };
@@ -104,7 +99,7 @@ export function outlineOf(config: WorkflowConfig): Workflow {
   return { id: config.id, name: config.name, worktree: config.worktree, stages };
 }
 
-function configOf(issue: Issue, name: string): StageConfig {
+function configOf(issue: IssueCard, name: string): StageConfig {
   const id = issue.workflow?.id;
   const stage = workshop.workflows.find((workflow) => workflow.id === id)?.stages[name];
   if (!stage) {
@@ -118,14 +113,20 @@ const inStage = (command: StageCommand, stage: string): StageCommand => ({
   payload: { ...command.payload, stage },
 });
 
-export function commandForStage(issue: Issue, name: string | undefined): StageCommand | undefined {
+export function commandForStage(
+  issue: IssueCard,
+  name: string | undefined,
+): StageCommand | undefined {
   if (name === undefined) {
     return undefined;
   }
   return inStage(configOf(issue, name).command(issue), name);
 }
 
-export function commandAfterFailure(issue: Issue, failure: StageFailure): StageCommand | undefined {
+export function commandAfterFailure(
+  issue: IssueCard,
+  failure: StageFailure,
+): StageCommand | undefined {
   const { onFail } = configOf(issue, failure.stage);
   if (typeof onFail === "object") {
     return inStage(onFail.command(issue, failure), onFail.stage);

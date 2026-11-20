@@ -1,6 +1,6 @@
 import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { RunProjectCommand } from "../../commands/commands.ts";
-import { issues } from "../../projections/issuesProjection.ts";
+import { issueList } from "../../projections/issueListProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { checkIfIssueIsReady, endStage, worktreeOf } from "../../workshop.ts";
 
@@ -12,7 +12,7 @@ export default defineHandler({
   },
   handler: async ({ payload }, ctx): Promise<StepResult> => {
     const { issueNum, stage, command } = payload;
-    const { findIssue } = await ctx.getState(issues);
+    const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
 

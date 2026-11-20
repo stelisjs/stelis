@@ -14,7 +14,7 @@ import {
   rowHeight,
   type Group,
 } from "./sidebar.ts";
-import type { Issue } from "../../projections/issuesProjection.ts";
+import type { IssueCard } from "../../projections/issueProjection.ts";
 import { runsOf } from "../../projections/issuesSelectors.ts";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, statusLabel, tone, type Shade } from "./view.ts";
@@ -23,7 +23,7 @@ function useSections() {
   const { issues, sidebar } = useStore(
     useShallow((state) => ({ issues: state.issues, sidebar: state.sidebar })),
   );
-  const sections: { group?: Group; issues: Issue[] }[] = sidebar.grouped
+  const sections: { group?: Group; issues: IssueCard[] }[] = sidebar.grouped
     ? grouped(issues).filter((section) => section.issues.length > 0)
     : [{ issues: listed(issues) }];
   return sections;
@@ -33,7 +33,7 @@ export function Sidebar({ selected }: { selected?: number }) {
   const sections = useSections();
   const { SelectIssue } = useCommands();
   const [hovered, setHovered] = useState<number>();
-  const open = (issue: Issue) => SelectIssue({ issueNum: issue.issueNum });
+  const open = (issue: IssueCard) => SelectIssue({ issueNum: issue.issueNum });
   return (
     <section aria-label="Issues">
       {sections.map(({ group, issues }, index) => (
@@ -71,7 +71,7 @@ const INSET = 16;
 const CENTER = EDGE + INSET;
 const TEXT = INSET + DOT_SIZE / 2 + 10;
 
-function shadeOf(issue: Issue): Shade {
+function shadeOf(issue: IssueCard): Shade {
   const shade = tone(issue);
   return shade === "planned" && issue.status !== "new" ? "waiting" : shade;
 }
@@ -81,8 +81,8 @@ function Dots({
   onSelect,
   onHover,
 }: {
-  issues: readonly Issue[];
-  onSelect: (issue: Issue) => void;
+  issues: readonly IssueCard[];
+  onSelect: (issue: IssueCard) => void;
   onHover: (issueNum?: number) => void;
 }) {
   const { centers, height } = layout(issues);
@@ -127,10 +127,10 @@ function Rows({
   onSelect,
   onHover,
 }: {
-  issues: readonly Issue[];
+  issues: readonly IssueCard[];
   selected?: number;
   hovered?: number;
-  onSelect: (issue: Issue) => void;
+  onSelect: (issue: IssueCard) => void;
   onHover: (issueNum?: number) => void;
 }) {
   return (
