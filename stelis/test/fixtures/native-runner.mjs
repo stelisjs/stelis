@@ -5,7 +5,7 @@ const loaded = await loadConfig(dir);
 
 process.stdout.write(
   JSON.stringify({
-    db: loaded.config.db,
+    db: loaded.config.api.db,
     events: [...loaded.events.keys()].sort(),
   }),
 );

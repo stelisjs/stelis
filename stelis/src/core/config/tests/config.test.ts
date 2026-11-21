@@ -32,6 +32,7 @@ import {
   readSessionTitleHandler,
   runAgentSessionHandler,
 } from "../../sessions/handlers/session-handlers.js";
+import { central, local } from "../definitions/api.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -40,14 +41,20 @@ describe("loadConfig", () => {
   test("loads and validates a valid config on Node 24", async () => {
     const loaded = await loadConfig(fixture("valid"));
 
-    expect(loaded.config.db).toContain("postgres://");
+    expect(loaded.config.api).toMatchObject({
+      kind: "local",
+      db: "postgres://stelis:stelis@localhost:5432/stelis",
+    });
     expect([...loaded.events.keys()].sort()).toEqual(["OrderPlaced", "OrderShipped"]);
   });
 
   test("loads a plain config.js", async () => {
     const loaded = await loadConfig(fixture("valid-js"));
 
-    expect(loaded.config.db).toContain("postgres://");
+    expect(loaded.config.api).toMatchObject({
+      kind: "local",
+      db: "postgres://stelis:stelis@localhost:5432/stelis",
+    });
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
@@ -58,7 +65,7 @@ describe("loadConfig", () => {
     expect(loaded.config.processManagers).toEqual({});
     expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
-    expect(loaded.config.port).toBe(DEFAULT_PORT);
+    expect(loaded.config.api).toMatchObject({ port: DEFAULT_PORT });
   });
 
   test("rejects initial events that are not a list", async () => {
@@ -205,12 +212,12 @@ describe("loadConfig", () => {
   });
 
   test("keeps a declared port", async () => {
-    expect((await loadConfig(fixture("valid"))).config.port).toBe(4321);
+    expect((await loadConfig(fixture("valid"))).config.api).toMatchObject({ port: 4321 });
   });
 
   test("rejects a port outside the valid range", async () => {
     await expect(loadConfig(fixture("bad-port"))).rejects.toThrow(
-      /port: "port" must be a whole number between 0 and 65535/,
+      /api\.port: "port" must be a whole number between 0 and 65535/,
     );
   });
 
@@ -283,9 +290,36 @@ describe("loadConfig", () => {
     await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(/"events"/);
   });
 
-  test("rejects a config missing the required db field", async () => {
-    await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(/"db"/);
+  test("rejects a config missing the required api field", async () => {
+    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(ConfigError);
+    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(/"api" is required/);
+  });
+});
+
+describe("api", () => {
+  test("a top-level db or port fails and points to api", () => {
+    expect(() => resolveConfig({ db: "postgres://localhost/stelis", events: {} }, "c.ts")).toThrow(
+      'Config at "c.ts" declares "db": Set the database in `api`: `api: local({ db, port })`, with `local` from "stelisjs".',
+    );
+    expect(() =>
+      resolveConfig(
+        { api: local({ db: "postgres://localhost/stelis" }), port: 1, events: {} },
+        "c.ts",
+      ),
+    ).toThrow(/declares "port": Set the port in `api`/);
+  });
+
+  test("a central API keeps its URL and app", () => {
+    const api = central({ url: "https://api.example.com", app: "tiles" });
+
+    expect(resolveConfig({ api, events: {} }, "c.ts").config.api).toEqual({
+      kind: "central",
+      url: "https://api.example.com",
+      app: "tiles",
+    });
+    expect(() =>
+      resolveConfig({ api: central({ url: "not a url", app: "tiles" }), events: {} }, "c.ts"),
+    ).toThrow(/api\.url: "api\.url" is the URL of the central API/);
   });
 });
 
@@ -322,7 +356,7 @@ test("command ownership checks every handler against the commands", () => {
 });
 
 test("a UI entry keeps its status bar style, with the version opacity between 0 and 1", () => {
-  const config = { db: "unused", events: {} };
+  const config = { api: local({ db: "unused" }), events: {} };
   const ui = {
     port: 5000,
     entrypoint: "./ui",
@@ -337,7 +371,7 @@ test("a UI entry keeps its status bar style, with the version opacity between 0 
 test("session types need their own ids and tools listed in mcp.tools", () => {
   const Read = command("Read", z.object({}));
   const config = {
-    db: "unused",
+    api: local({ db: "unused" }),
     events: {},
     commands: { Read },
     handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
@@ -360,7 +394,7 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
 });
 
 test("cacheProjections takes only projections", () => {
-  const config = { db: "unused", events: {} };
+  const config = { api: local({ db: "unused" }), events: {} };
   const Added = event("Added", z.object({}));
   const count = projection([Added], { initial: () => 0, reduce: (total) => total + 1 });
   expect(
@@ -377,7 +411,7 @@ describe("roles", () => {
   const add = defineHandler({ trigger: Add, handler: async () => {} });
   const readUserRole = defineHandler({ trigger: ReadUserRole, handler: async () => ({}) });
   const config = {
-    db: "unused",
+    api: local({ db: "unused" }),
     events: { Added },
     commands: { Add },
     handlers: [add, readUserRole],
@@ -426,7 +460,7 @@ describe("groups", () => {
   const note = defineHandler({ trigger: Note, handler: async () => {} });
   const startNext = defineProcessManager({ trigger: Ended, handler: async () => {} });
   const listen = defineProcessManager({ trigger: Ended, handler: async () => {} });
-  const base = { db: "unused", events: { Ended }, commands: { Build, Note } };
+  const base = { api: local({ db: "unused" }), events: { Ended }, commands: { Build, Note } };
 
   test("each group keeps its handlers and process managers, and the config holds every one", () => {
     const { config } = resolveConfig(

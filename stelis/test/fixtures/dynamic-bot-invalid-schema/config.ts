@@ -1,5 +1,6 @@
+import { local } from "stelisjs";
 export default {
-  db: "postgres://localhost/stelis",
+  api: local({ db: "postgres://localhost/stelis" }),
   events: {},
   dynamicBotTemplates: [{ name: "claude", configurable: { model: "string" }, newSession: "true" }],
 };

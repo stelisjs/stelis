@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  local,
   command,
   cron,
   defineHandler,
@@ -12,7 +13,7 @@ const RefreshFeed = command("RefreshFeed", z.object({}));
 const WriteReport = command("WriteReport", z.object({}));
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: {},
   commands: { RefreshFeed, WriteReport },
   handlers: [

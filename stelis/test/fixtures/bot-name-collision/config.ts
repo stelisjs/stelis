@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { defineBot, event, type StelisConfig } from "stelisjs";
+import { local, defineBot, event, type StelisConfig } from "stelisjs";
 
 const Done = event("Done", z.object({}));
 const Undone = event("Undone", z.object({}));
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Done, Undone },
   bots: [
     defineBot({ id: "first", name: "helper", newSession: "true" }),

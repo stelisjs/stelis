@@ -7,6 +7,7 @@ import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { buildEventRegistry, event } from "../../eventsourcing/definitions/event.js";
 import { command } from "../../eventsourcing/definitions/command.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
+import { local } from "../../config/definitions/api.js";
 
 function fixture() {
   const SettingsChanged = event(
@@ -29,7 +30,7 @@ function fixture() {
   });
   const loaded = resolveConfig(
     {
-      db: "unused",
+      api: local({ db: "unused" }),
       events: {},
       plugins: [definePlugin({ name: "parent", events: {}, plugins: [child] })],
     },
@@ -172,7 +173,7 @@ test("requires a registered plugin event with an object schema", () => {
     expect(() =>
       resolveConfig(
         {
-          db: "unused",
+          api: local({ db: "unused" }),
           events: {},
           plugins: [{ name: "demo", events: {}, userSettings: settings }],
         },

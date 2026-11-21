@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { event } from "stelisjs";
+import { local, event } from "stelisjs";
 
 const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { OrderPlaced },
 };

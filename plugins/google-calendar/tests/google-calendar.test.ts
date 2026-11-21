@@ -7,6 +7,7 @@ import {
   ReadConsentUrl,
   ReadEvents,
 } from "../config.js";
+import { local } from "stelisjs";
 
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOKE = "https://oauth2.googleapis.com/revoke";
@@ -48,7 +49,7 @@ const form = (call: Parameters<typeof fetch>) =>
 
 setupApp(
   {
-    db: "postgres://localhost/test",
+    api: local({ db: "postgres://localhost/test" }),
     plugins: [createGoogleCalendarPlugin()],
     events: {},
   },

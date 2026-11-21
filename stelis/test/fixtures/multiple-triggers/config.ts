@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineProcessManager, event, cron, type StelisConfig } from "stelisjs";
+import { local, defineProcessManager, event, cron, type StelisConfig } from "stelisjs";
 
 const First = event("First", z.object({ value: z.string() }));
 const Second = event("Second", z.object({ count: z.number() }));
@@ -30,7 +30,7 @@ const combined = defineProcessManager({
 });
 
 export default {
-  db: "postgres://localhost/stelis",
+  api: local({ db: "postgres://localhost/stelis" }),
   events: { First, Second },
   processManagers: { combined },
 } satisfies StelisConfig;

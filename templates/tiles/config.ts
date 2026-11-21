@@ -1,4 +1,5 @@
 import {
+  local,
   chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
@@ -66,8 +67,10 @@ import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
 
 export default {
   plugins: [googleCalendar, openRouter],
-  port: 2220,
-  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({
+    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    port: 2220,
+  }),
   events,
   commands,
   seedData: [...seedData, ...demoData],

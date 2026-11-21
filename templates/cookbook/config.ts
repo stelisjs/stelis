@@ -1,4 +1,5 @@
 import {
+  local,
   chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
@@ -18,8 +19,10 @@ import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handle
 
 export default {
   plugins: [discord],
-  port: 1234,
-  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({
+    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    port: 1234,
+  }),
   events,
   seedData,
   commands,

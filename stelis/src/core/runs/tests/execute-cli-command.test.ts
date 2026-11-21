@@ -3,6 +3,7 @@ import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
 import { RunStarted } from "../../system/events/stelis-events.js";
 import { testApp, type TestApp, type TestStep } from "../../../testing/test-app.js";
 import { executeCliCommandHandler } from "../handlers/execute-cli-command.js";
+import { local } from "../../config/definitions/api.js";
 
 let app: TestApp;
 
@@ -13,7 +14,12 @@ afterEach(async () => {
 test("runs its command line as a step with its cwd, and answers with its exit code and output", async () => {
   const ran: TestStep[] = [];
   app = await testApp(
-    { db: "postgres://unused", events: {}, commands: {}, handlers: [executeCliCommandHandler] },
+    {
+      api: local({ db: "postgres://unused" }),
+      events: {},
+      commands: {},
+      handlers: [executeCliCommandHandler],
+    },
     {
       steps: (step) => {
         ran.push(step);

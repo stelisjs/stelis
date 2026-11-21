@@ -1,5 +1,6 @@
 import type { StelisConfig } from "stelisjs";
+import { local } from "stelisjs";
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
 } as StelisConfig;

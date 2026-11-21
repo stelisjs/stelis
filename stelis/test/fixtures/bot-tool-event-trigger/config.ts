@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { defineBot, defineProcessManager, event, type StelisConfig } from "stelisjs";
+import { local, defineBot, defineProcessManager, event, type StelisConfig } from "stelisjs";
 
 const Ticked = event("Ticked", z.object({}));
 const onTick = defineProcessManager({ trigger: Ticked, async handler() {} });
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Ticked },
   processManagers: { onTick },
   bots: [

@@ -17,6 +17,7 @@ import { ReadUserRole, stelisQueries } from "../../../core/system/commands/steli
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import { testApp, type ServedApp } from "../../../testing/test-app.js";
 import { createStelisServer } from "../app.js";
+import { local } from "../../../core/config/definitions/api.js";
 
 const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
 const RecipeCosted = event("RecipeCosted", z.object({ title: z.string(), cost: z.number() }));
@@ -49,7 +50,7 @@ const handlers: HandlerList = [
 ];
 
 const config: StelisConfig = {
-  db: "postgres://unused",
+  api: local({ db: "postgres://unused" }),
   events: { RecipeAdded, RecipeCosted },
   commands: { AddRecipe, CostRecipe, ReadCookbook, ReadCosts },
   handlers,

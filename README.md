@@ -17,7 +17,7 @@ docker compose up -d
 pnpm stelis start
 ```
 
-To run some handlers and process managers on a machine that has the repository and the tools, list them under `groups` and start each group against the same `db`:
+To run some handlers and process managers on a machine that has the repository and the tools, list them under `groups` and start each group against the same `api`:
 
 ```bash
 pnpm stelis start --api local

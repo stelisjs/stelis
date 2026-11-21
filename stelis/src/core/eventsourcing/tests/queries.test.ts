@@ -12,6 +12,7 @@ import { command, query } from "../definitions/command.js";
 import { event } from "../definitions/event.js";
 import { eventUnion } from "../definitions/event-union.js";
 import { testApp, type TestApp } from "../../../testing/index.js";
+import { local } from "../../config/definitions/api.js";
 
 const Noted = event("Noted", z.object({ text: z.string() }));
 const AddNote = command("AddNote", z.object({ text: z.string() }));
@@ -52,7 +53,7 @@ const handlers = [
 ];
 
 const config = {
-  db: "postgres://unused",
+  api: local({ db: "postgres://unused" }),
   events: { Noted },
   commands: { AddNote, ReadNotes, ReadBroken },
   handlers,

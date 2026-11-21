@@ -5,6 +5,7 @@ import type {
   AppendToStream,
   EventLogStore,
   ReadOptions,
+  SchemaVersionCount,
   StoredEventRow,
 } from "../core/eventsourcing/ports/event-log-store.js";
 
@@ -77,6 +78,23 @@ export class MemoryStore implements EventLogStore {
 
   async readLast(type: string): Promise<StoredEventRow | undefined> {
     return this.committed.findLast((row) => row.type === type && row.kind === "event");
+  }
+
+  async countSchemaVersions(): Promise<SchemaVersionCount[]> {
+    const counts = new Map<string, SchemaVersionCount>();
+    for (const row of this.committed) {
+      if (row.kind !== "event") {
+        continue;
+      }
+      const schemaVersion = row.schemaVersion ?? 1;
+      const key = JSON.stringify([row.type, schemaVersion]);
+      const count = counts.get(key) ?? { type: row.type, schemaVersion, count: 0 };
+      count.count += 1;
+      counts.set(key, count);
+    }
+    return [...counts.values()].sort((a, b) =>
+      a.type === b.type ? a.schemaVersion - b.schemaVersion : a.type < b.type ? -1 : 1,
+    );
   }
 
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {

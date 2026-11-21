@@ -39,6 +39,7 @@ import { isSessionTypeDef, type SessionTypeDef } from "../../sessions/definition
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
+import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
 import {
@@ -86,8 +87,8 @@ export interface ResolvedGroup {
 
 export interface StelisConfig {
   plugins?: StelisPlugin[];
-  port?: number;
-  db: string;
+  /** Where the project's API and log live: `local({ db, port })` or `central({ url, app })`. */
+  api: ApiConfig;
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef | UiEventDef>;
@@ -110,9 +111,10 @@ export interface StelisConfig {
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "groups" | "dynamicBotTemplates" | "uploads" | "roles"
+  "api" | "groups" | "dynamicBotTemplates" | "uploads" | "roles"
 > &
   Pick<StelisConfig, "roles"> & {
+    api: ResolvedApi;
     /** Every handler, from every group and plugin. */
     handlers: HandlerList;
     /** Every process manager, from every group and plugin. */
@@ -208,8 +210,25 @@ const configSchema = z.object({
       maxFiles: z.number().int().positive().default(DEFAULT_UPLOADS.maxFiles),
     })
     .prefault({}),
-  port: portNumber.default(DEFAULT_PORT),
-  db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
+  api: z.discriminatedUnion(
+    "kind",
+    [
+      z.strictObject({
+        kind: z.literal("local"),
+        db: z.string({ error: '"api.db" is a Postgres connection URL string.' }),
+        port: portNumber.default(DEFAULT_PORT),
+      }),
+      z.strictObject({
+        kind: z.literal("central"),
+        url: z.url({ error: '"api.url" is the URL of the central API.' }),
+        app: z.string().min(1, { error: '"api.app" names the app on the central API.' }),
+      }),
+    ],
+    {
+      error:
+        '"api" is required: `local({ db, port })` from "stelisjs" or `central({ url, app })` from "stelisjs/central".',
+    },
+  ),
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   processManagers: processManagerRecord.default({}),
@@ -228,7 +247,7 @@ const configSchema = z.object({
   roles: z.record(z.string(), z.array(z.custom<UserRoles[string][number]>())).optional(),
 });
 
-export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes" | "roles";
+export type HostOnlyKey = "api" | "uploads" | "sessionTypes" | "roles";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),

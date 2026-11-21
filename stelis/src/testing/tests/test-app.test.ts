@@ -8,6 +8,7 @@ import { ExecuteCliCommand, SendChatMessage } from "../../core/system/commands/s
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import { testApp, type TestApp } from "../test-app.js";
+import { local } from "../../core/config/definitions/api.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Ask = command("Ask", z.object({ question: z.string() }));
@@ -17,7 +18,7 @@ const Planned = event("Planned", z.object({ plan: z.string() }));
 const Answered = event("Answered", z.object({ text: z.string() }));
 
 const config = {
-  db: "postgres://unused",
+  api: local({ db: "postgres://unused" }),
   events: { Planned, Answered },
   mcp: { tools: [Answer] },
   commands: { Plan, Ask, Answer, Finish },

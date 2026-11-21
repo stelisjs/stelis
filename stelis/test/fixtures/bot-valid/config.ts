@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { command, defineBot, defineHandler, event, type StelisConfig } from "stelisjs";
+import { local, command, defineBot, defineHandler, event, type StelisConfig } from "stelisjs";
 
 export const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
@@ -21,7 +21,7 @@ export const helper = defineBot({
 
 export default {
   mcp: { tools: [Rebase] },
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Rebased },
   commands: { Rebase },
   handlers: [rebase],

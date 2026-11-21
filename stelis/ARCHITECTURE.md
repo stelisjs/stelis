@@ -15,7 +15,8 @@ stelis/src/
 ├── react/        React components over HTTP
 ├── testing/      fakes published as `stelisjs/testing`
 ├── index.ts      `stelisjs`
-└── events.ts     `stelisjs/events`
+├── events.ts     `stelisjs/events`
+└── central.ts    `stelisjs/central`
 ```
 
 Each adapter implements a port from `core/` or drives a use case over HTTP or MCP.

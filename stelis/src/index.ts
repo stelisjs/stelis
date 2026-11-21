@@ -57,6 +57,8 @@ export type { ReadLastEventOptions, EventSelector } from "./client/stelis-api.js
 export { StelisError } from "./client/http.js";
 export { ConfigError } from "./core/config/errors/config-errors.js";
 export { DEFAULT_PORT } from "./core/config/services/config.js";
+export { local } from "./core/config/definitions/api.js";
+export type { ApiConfig, LocalApi } from "./core/config/definitions/api.js";
 export { loadConfig } from "./adapters/fs/load-config.js";
 export { ClaudeTranscripts } from "./adapters/fs/claude-transcripts.js";
 export type { StelisMcpConfig, McpTool } from "./core/config/services/mcp-tools.js";

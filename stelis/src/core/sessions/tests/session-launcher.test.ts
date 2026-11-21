@@ -18,6 +18,7 @@ import {
 import { sessionCommand, type RunAgentSessionOptions } from "../services/session-launcher.js";
 import { defineSessionType } from "../definitions/session-type.js";
 import { readSessionTitleHandler, runAgentSessionHandler } from "../handlers/session-handlers.js";
+import { local } from "../../config/definitions/api.js";
 
 const Lookup = query("Lookup", z.object({}));
 const Saved = command("Saved", z.object({}));
@@ -31,7 +32,7 @@ const fix = defineSessionType({
 });
 
 const config = {
-  db: "postgres://unused",
+  api: local({ db: "postgres://unused" }),
   events: {},
   commands: { Lookup, Saved },
   mcp: { tools: [Lookup] },

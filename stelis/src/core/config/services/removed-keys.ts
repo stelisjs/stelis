@@ -1,4 +1,6 @@
 export const REMOVED_CONFIG_KEYS: Record<string, string> = {
+  db: 'Set the database in `api`: `api: local({ db, port })`, with `local` from "stelisjs".',
+  port: 'Set the port in `api`: `api: local({ db, port })`, with `local` from "stelisjs".',
   crons:
     "Use `processManagers` with `trigger: cron(expression)` and a handler that sends a command.",
   emitFromUi:

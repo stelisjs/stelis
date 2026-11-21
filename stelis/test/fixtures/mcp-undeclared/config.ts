@@ -1,4 +1,8 @@
 import { z } from "zod";
-import { command } from "stelisjs";
+import { local, command } from "stelisjs";
 const Read = command("Read", z.object({}));
-export default { db: "postgres://localhost/stelis", events: {}, mcp: { tools: [Read] } };
+export default {
+  api: local({ db: "postgres://localhost/stelis" }),
+  events: {},
+  mcp: { tools: [Read] },
+};

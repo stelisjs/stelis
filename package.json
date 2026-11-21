@@ -56,6 +56,10 @@
       "types": "./stelis/dist/events.d.ts",
       "import": "./stelis/dist/events.js"
     },
+    "./central": {
+      "types": "./stelis/dist/central.d.ts",
+      "import": "./stelis/dist/central.js"
+    },
     "./react": {
       "types": "./stelis/dist/react/index.d.ts",
       "import": "./stelis/dist/react/index.js"

@@ -4,6 +4,7 @@ import { resolveConfig } from "../../../stelis/src/core/config/services/config.j
 import { inspectInputSchema } from "../../../stelis/src/core/runs/services/schema-inspection.js";
 import { testGetState } from "stelisjs/testing";
 import type { PluginOptionsContext } from "stelisjs";
+import { local } from "stelisjs";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -73,7 +74,7 @@ test("asks for the bot token before requesting anything from Discord", async () 
 test("config loading preserves the provider and channel fields point at it", () => {
   const { plugin } = setup();
   const loaded = resolveConfig(
-    { db: "postgres://localhost/test", events: {}, plugins: [plugin] },
+    { api: local({ db: "postgres://localhost/test" }), events: {}, plugins: [plugin] },
     "test/config.ts",
   );
   expect(loaded.config.plugins[0].fieldOptions?.channels).toBe(plugin.fieldOptions.channels);

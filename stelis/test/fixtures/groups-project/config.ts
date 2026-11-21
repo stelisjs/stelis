@@ -1,4 +1,5 @@
 import {
+  local,
   command,
   defineBot,
   defineHandler,
@@ -18,8 +19,7 @@ const StageEnded = event("StageEnded", z.object({}));
 const StartStage = command("StartStage", z.object({}));
 
 export default {
-  db: process.env.DATABASE_URL!,
-  port: Number(process.env.STELIS_PORT ?? 0),
+  api: local({ db: process.env.DATABASE_URL!, port: Number(process.env.STELIS_PORT ?? 0) }),
   events: { StageEnded },
   commands: { StartStage },
   bots: [

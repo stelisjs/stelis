@@ -27,6 +27,7 @@ import {
   type Scenario,
 } from "../harness.js";
 import { MatchError, matches } from "../match.js";
+import { local } from "../../core/config/definitions/api.js";
 
 const AddTodo = command("AddTodo", z.object({ text: z.string() }), {
   result: z.object({ todoId: z.string() }),
@@ -64,7 +65,7 @@ let next = 0;
 
 setupApp(
   {
-    db: "postgres://unused",
+    api: local({ db: "postgres://unused" }),
     events: { TodoAdded, TodoArchived, Planned },
     commands: { AddTodo, ArchiveTodo, Plan, Forget, Stall },
     handlers: [

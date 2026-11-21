@@ -1,9 +1,7 @@
-import { Pool } from "pg";
 import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
-import { EventStore } from "../adapters/postgres/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
 import {
   buildCommandRegistry,
@@ -13,9 +11,8 @@ import {
 } from "../core/eventsourcing/definitions/command.js";
 import type { GetState } from "../core/eventsourcing/definitions/projection.js";
 import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
-import { RunLogStore } from "../adapters/postgres/run-log-store.js";
-import { PostgresSignals } from "../adapters/postgres/signals.js";
-import { reachingPostgres } from "../adapters/postgres/sql.js";
+import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
+import type { Signals } from "../core/runs/ports/signals.js";
 import { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 import { unreadableVersions } from "../core/eventsourcing/services/upcast.js";
 import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
@@ -26,9 +23,9 @@ import type { ReactionRouter } from "../core/runs/services/reaction-router.js";
 import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
 import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
-import { LogInUse } from "./log-in-use.js";
-import { seedProject } from "./seed.js";
 import type { Placement } from "./placement.js";
+import { openPostgres } from "./postgres.js";
+import type { Stores } from "./stores.js";
 
 export interface Base {
   cwd: string;
@@ -38,14 +35,14 @@ export interface Base {
   events: EventRegistry;
   commands: CommandRegistry;
   queries: QueryRegistry;
-  runLogs: RunLogStore;
+  runLogs: RunLogSink & RunLogReads;
   runLogRecorder: RunLogRecorder;
   pluginSettings: PluginSettings;
   getState: GetState;
   runBoard: RunBoard;
   runService: RunService;
   sessionTypes: SessionTypeRegistry;
-  signals?: PostgresSignals;
+  signals?: Signals;
   reactions?: ReactionRouter;
   defer: (undo: () => void | Promise<void>) => void;
   unwind: () => Promise<void>;
@@ -66,8 +63,7 @@ export async function openBase(
   const placement = place(config);
   const { split } = placement;
 
-  const pool = new Pool({ connectionString: config.db });
-  const started: (() => void | Promise<void>)[] = [async () => await pool.end()];
+  const started: (() => void | Promise<void>)[] = [];
   const defer = (undo: () => void | Promise<void>) => {
     started.push(undo);
   };
@@ -83,16 +79,11 @@ export async function openBase(
   };
 
   try {
-    const store = new EventStore(pool);
-    const unlock = await reachingPostgres(config.db, () => store.lock("shared"));
-    if (unlock === undefined) {
-      throw new LogInUse("`stelis migrate` is rewriting the event log. Start again once it ends.");
-    }
-    defer(unlock);
-    await store.ensureSchema();
-
-    const runLogs = new RunLogStore(pool);
-    await reachingPostgres(config.db, () => runLogs.ensureSchema());
+    const stores: Stores =
+      config.api.kind === "local"
+        ? await openPostgres(config.api, defer)
+        : (await import("./central.js")).openCentral(config.api, warn);
+    const { store, runLogs } = stores;
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     defer(async () => await runLogRecorder.close());
 
@@ -109,15 +100,13 @@ export async function openBase(
     if (unreadable.length > 0) {
       throw new UnreadableLog(unreadable);
     }
-    if (config.seedData.length > 0) {
-      await seedProject({ store, events, seedData: config.seedData });
-    }
+    await stores.seed(events, config.seedData);
     const log = new EventLog({ store, registry: events, commands });
-    let signals: PostgresSignals | undefined;
+    let signals: Signals | undefined;
     if (split) {
       defer(await log.follow());
-      signals = new PostgresSignals(pool, { warn });
-      const opened = signals;
+      const opened = stores.openSignals(warn);
+      signals = opened;
       defer(async () => await opened.close());
     }
     const pluginSettings = new PluginSettings(config.plugins, log);

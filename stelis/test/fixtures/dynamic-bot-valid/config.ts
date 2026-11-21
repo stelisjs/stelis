@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDynamicBotTemplate, type ChatMessage, type StelisConfig } from "stelisjs";
+import { local, defineDynamicBotTemplate, type ChatMessage, type StelisConfig } from "stelisjs";
 
 export const claude = defineDynamicBotTemplate({
   name: "claude",
@@ -15,7 +15,7 @@ export const claude = defineDynamicBotTemplate({
 });
 
 export default {
-  db: "postgres://localhost/stelis",
+  api: local({ db: "postgres://localhost/stelis" }),
   events: {},
   dynamicBotTemplates: [
     claude,

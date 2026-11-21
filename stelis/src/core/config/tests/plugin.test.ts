@@ -14,6 +14,7 @@ import {
 } from "../../runs/definitions/reaction.js";
 import { defineBot } from "../../bots/definitions/bot.js";
 import { testGetState, testLog } from "../../../testing/index.js";
+import { local } from "../definitions/api.js";
 
 const shape = z.object({ value: z.string() });
 function plugin(name = "demo") {
@@ -29,7 +30,7 @@ function plugin(name = "demo") {
 }
 const resolve = (plugins: StelisPlugin[], extra: object = {}) =>
   resolveConfig(
-    { db: "postgres://localhost/test", events: {}, plugins, ...extra },
+    { api: local({ db: "postgres://localhost/test" }), events: {}, plugins, ...extra },
     "test/config.ts",
   );
 
@@ -105,7 +106,10 @@ describe("plugins", () => {
       newSession: "true",
       mcpTools: [base.commands.Act],
     });
-    const loaded = resolve([spec], { bots: [hostBot], port: 4321 });
+    const loaded = resolve([spec], {
+      bots: [hostBot],
+      api: local({ db: "postgres://localhost/test", port: 4321 }),
+    });
     expect(loaded.config.processManagers).toEqual({ "demo.tick": scheduled });
     expect(loaded.config.handlers).toEqual([...base.handlers, work]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
@@ -113,7 +117,7 @@ describe("plugins", () => {
     expect(loaded.config.mcp.tools).toEqual([Work, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
-    expect(loaded.config.port).toBe(4321);
+    expect(loaded.config.api).toMatchObject({ port: 4321 });
   });
 
   test("appends a plugin's cached projections to the host's", () => {
@@ -170,7 +174,7 @@ describe("plugins", () => {
     null,
     "./plugin",
     {},
-    { name: "demo", events: {}, db: "ignored" },
+    { name: "demo", events: {}, api: local({ db: "ignored" }) },
     { name: "demo", events: {}, port: 42 },
     { name: "demo", events: {}, emitFromUi: true },
   ])("rejects malformed plugin %j", (input) => {

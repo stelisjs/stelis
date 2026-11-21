@@ -1,5 +1,6 @@
 import {
   chatSnapshots,
+  local,
   type StelisConfig,
   chatHandlers,
   executeCliCommandHandler,
@@ -57,8 +58,7 @@ import {
 } from "./sessions/sessionTypes.ts";
 
 export default {
-  port: workshop.port,
-  db: workshop.db,
+  api: local({ db: workshop.db, port: workshop.port }),
   events,
   commands,
   handlers: [

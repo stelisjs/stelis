@@ -11,6 +11,7 @@ import type {
   ProcessManagerContext,
 } from "stelisjs";
 import {
+  local,
   buildCommandRegistry,
   buildEventRegistry,
   command,
@@ -357,7 +358,7 @@ describe("Discord plugin", () => {
     const Note = command("Note", z.object({ messageId: z.string() }));
     const loaded = resolveConfig(
       {
-        db: "postgres://localhost/test",
+        api: local({ db: "postgres://localhost/test" }),
         events: { Noted },
         commands: { Note },
         plugins: [plugin],

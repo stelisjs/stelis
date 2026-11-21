@@ -292,7 +292,9 @@ export async function start(
         }),
       ],
     );
-    const port = await server.listen(options.port ?? config.port);
+    const port = await server.listen(
+      options.port ?? (config.api.kind === "local" ? config.api.port : 0),
+    );
     const url = `http://localhost:${port}`;
     attachmentUrls.serveAt(url);
     launcher.serveAt(url);

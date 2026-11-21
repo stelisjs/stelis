@@ -1,4 +1,5 @@
 import {
+  local,
   chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
@@ -11,8 +12,10 @@ import * as commands from "./commands/commands.ts";
 import { addTodo, archiveTodo, completeTodo, editTodo, reopenTodo } from "./handlers/todos.ts";
 
 export default {
-  port: 1234,
-  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({
+    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    port: 1234,
+  }),
   events,
   commands,
   handlers: [

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event, type StelisConfig } from "stelisjs";
+import { local, event, type StelisConfig } from "stelisjs";
 
 const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
 
@@ -8,7 +8,6 @@ const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carri
 const events = { OrderPlaced, OrderShipped };
 
 export default {
-  port: 4321,
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis", port: 4321 }),
   events,
 } satisfies StelisConfig;

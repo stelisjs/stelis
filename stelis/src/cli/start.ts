@@ -71,14 +71,14 @@ export function explained(err: unknown): unknown {
   if (err instanceof PostgresUnreachable) {
     return new CliError(
       `Cannot connect to Postgres at ${redactUrl(err.url)}.\n` +
-        `Start it with \`docker compose up -d\`, or point \`db\` in your config elsewhere.`,
+        `Start it with \`docker compose up -d\`, or point \`db\` in \`api: local(...)\` elsewhere.`,
     );
   }
   const { code, port } = (err ?? {}) as { code?: string; port?: number };
   if (code === "EADDRINUSE") {
     return new CliError(
       `Port ${port} is already in use. Another \`stelis start\` may be running. ` +
-        `Change \`port\` in your config, pass --port, or stop the other process.`,
+        `Change \`port\` in \`api: local(...)\`, pass --port, or stop the other process.`,
     );
   }
   return err;

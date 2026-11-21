@@ -21,6 +21,7 @@
 | **Registry**          | Every Event, Command and Query that may be appended, sent or asked                      | Schema list                 |
 | **Causation**         | The link from an entry to the one entry that directly caused it                         | Parent                      |
 | **Correlation**       | The group of all entries descending from one initial entry                              | Trace                       |
+| **Central API**       | A service that holds a project's Log and API for processes on other machines            | Hosted backend, cloud       |
 
 ## Reactions
 
@@ -42,6 +43,7 @@
 | ----------------- | --------------------------------------------------------------------------------- | --------------------- |
 | **User role**     | A named list of the Events, Commands and Queries a request may read, send and ask | Permission set, group |
 | **Machine token** | The secret that gives the processes Stelis starts full access                     | API key, admin token  |
+| **App token**     | The secret a process sends with every request to the Central API for one app      | API key, DB password  |
 
 ## Runs and agents
 
@@ -49,7 +51,7 @@
 | ---------------- | --------------------------------------------------------------------------------------- | ---------------------- |
 | **Run**          | One process stelis hosts, a Step or a Bot session, which ends in success or failure     | Execution, task        |
 | **Step**         | A Run started by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession` for a Command   | Stage                  |
-| **Run log**      | Everything a Run wrote to its terminal, kept in Postgres for reading back               | Event log, audit trail |
+| **Run log**      | Everything a Run wrote to its terminal, kept beside the Log for reading back            | Event log, audit trail |
 | **Session type** | A configured kind of Claude Code session: its prompt, model, effort and permission mode | Agent type, profile    |
 | **Session**      | One Claude Code conversation of a Session type, started or resumed as a Step            | Agent session          |
 | **Bot**          | A configured chat participant that runs an agent per batch of messages                  | Agent, assistant       |

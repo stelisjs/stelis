@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { app, appended, dispatch, expectRejected, setupApp, testApp } from "stelisjs/testing";
 import { createOpenRouterPlugin, GenerateImage } from "../config.js";
+import { local } from "stelisjs";
 
 const IMAGES = "https://openrouter.ai/api/v1/images";
 const KEY = "sk-or-env-key";
@@ -29,7 +30,11 @@ const upload = async (text: string, mediaType: string) => {
 };
 
 setupApp(
-  { db: "postgres://localhost/test", plugins: [createOpenRouterPlugin()], events: {} },
+  {
+    api: local({ db: "postgres://localhost/test" }),
+    plugins: [createOpenRouterPlugin()],
+    events: {},
+  },
   { beforeEach, afterEach },
 );
 
@@ -110,7 +115,7 @@ describe("generating an image", () => {
 
 test("takes the API key from the plugin's option before the environment", async () => {
   const configured = await testApp({
-    db: "postgres://localhost/test",
+    api: local({ db: "postgres://localhost/test" }),
     plugins: [createOpenRouterPlugin({ apiKey: "sk-or-option-key" })],
     events: {},
   });

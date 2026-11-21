@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  local,
   command,
   defineHandler,
   event,
@@ -22,8 +23,10 @@ const addItem = defineHandler({
 });
 
 export default {
-  port: Number(process.env.STELIS_PORT ?? 0),
-  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({
+    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    port: Number(process.env.STELIS_PORT ?? 0),
+  }),
   events: { ItemAdded },
   commands: { AddItem },
   handlers: [

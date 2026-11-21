@@ -1,0 +1,17 @@
+import type { StelisConfig } from "../core/config/services/config.js";
+import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
+import type {
+  EventLogStore,
+  SchemaVersionCount,
+} from "../core/eventsourcing/ports/event-log-store.js";
+import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
+import type { Signals } from "../core/runs/ports/signals.js";
+
+export type SeedData = NonNullable<StelisConfig["seedData"]>;
+
+export interface Stores {
+  store: EventLogStore & { countSchemaVersions(): Promise<SchemaVersionCount[]> };
+  runLogs: RunLogSink & RunLogReads;
+  openSignals(warn: (message: string) => void): Signals & { close(): Promise<void> };
+  seed(events: EventRegistry, seedData: SeedData): Promise<void>;
+}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { command, defineHandler, event, type StelisConfig } from "stelisjs";
+import { local, command, defineHandler, event, type StelisConfig } from "stelisjs";
 
 const Hide = command("Hide", z.object({ id: z.string() }));
 const Hidden = event("Hidden", z.object({ id: z.string() }));
@@ -12,7 +12,7 @@ const hide = defineHandler({
 });
 
 export default {
-  db: "postgres://stelis:stelis@localhost:5432/stelis",
+  api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Hidden },
   commands: { Hide },
   handlers: [hide],

@@ -9,6 +9,7 @@ import {
   type MigrationPlan,
 } from "../core/eventsourcing/services/migration.js";
 import { stelisEvents } from "../core/system/events/stelis-events.js";
+import { ConfigError } from "../core/config/errors/config-errors.js";
 import { LogInUse } from "./log-in-use.js";
 
 export type {
@@ -43,11 +44,17 @@ export async function migrate(
 ): Promise<MigrationReport> {
   assertSingleStelisCopy(cwd);
   const { config, events: projectEvents } = await loadConfig(cwd);
+  if (config.api.kind !== "local") {
+    throw new ConfigError(
+      "`stelis migrate` rewrites a Postgres log, so it needs `api: local(...)`.",
+    );
+  }
+  const { db } = config.api;
   const registry: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
-  const pool = new Pool({ connectionString: config.db });
+  const pool = new Pool({ connectionString: db });
   try {
     const store = new EventStore(pool);
-    const unlock = await reachingPostgres(config.db, () => store.lock("exclusive"));
+    const unlock = await reachingPostgres(db, () => store.lock("exclusive"));
     if (unlock === undefined) {
       throw new LogInUse("`stelis start` is running against this database. Stop it, then migrate.");
     }

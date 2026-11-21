@@ -17,6 +17,7 @@ import {
   play,
   setupApp,
 } from "../harness.js";
+import { local } from "../../core/config/definitions/api.js";
 
 const AddNote = command("AddNote", z.object({ text: z.string() }));
 const SelectNote = uiCommand("SelectNote", z.object({ text: z.string() }));
@@ -72,7 +73,7 @@ const notes = projection([NoteAdded], {
 
 setupApp(
   {
-    db: "postgres://unused",
+    api: local({ db: "postgres://unused" }),
     events: { NoteAdded },
     commands: { AddNote },
     handlers: [
