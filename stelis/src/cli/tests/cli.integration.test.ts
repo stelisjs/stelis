@@ -110,6 +110,28 @@ describe("integration: stelis start", () => {
     }
   });
 
+  test("each process runs the process managers of its groups, and a group with process managers runs once", async () => {
+    const cwd = fileURLToPath(new URL("../../../test/fixtures/groups-project", import.meta.url));
+    const env = serverEnv();
+    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd, env });
+    await waitForOutput(laptop, /myMac\s+process managers listenForMessages/);
+    expect(laptop.output()).not.toContain("startNextStage");
+
+    const api = spawnCli(["start", "--api", "local"], { cwd, env });
+    await waitForOutput(api, /local\s+process managers startNextStage\n\s+handlers StartStage/);
+    await waitForOutput(laptop, /listening for messages/);
+    expect(api.output()).not.toContain("listenForMessages");
+
+    const desktop = spawnCli(["start", "myMac", "--name", "desktop"], { cwd, env });
+    expect(await desktop.exited).not.toBe(0);
+    expect(desktop.output()).toContain(
+      'Group "myMac" holds process managers and already runs in "laptop".',
+    );
+
+    expect(await stopCli(api)).toBe(0);
+    expect(await stopCli(laptop)).toBe(0);
+  });
+
   test("registers Stelis's own events alongside the project's", async () => {
     const cli = await startCli();
     const runId = await startRebase(cli.port);

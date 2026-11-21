@@ -46,7 +46,7 @@ import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
-import { announceMachine, createStepHost } from "./machine.js";
+import { announceMachine, assertGroupsFree, createStepHost } from "./machine.js";
 import { placeProcess, type PlacementOptions } from "./placement.js";
 import { noSteps, startUis, webTerminals } from "./web.js";
 
@@ -54,6 +54,7 @@ export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
 export { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 export { LogInUse } from "./log-in-use.js";
+export { GroupInUse } from "./group-in-use.js";
 
 provideAsyncContext(new AsyncLocalStorage());
 
@@ -87,14 +88,14 @@ export async function start(
 ): Promise<RunningStelis> {
   const base = await openBase(cwd, (config) => placeProcess(config, options));
   const { config, log, getState, runBoard, runService, runLogs, runLogRecorder, warn } = base;
-  const { api, groups, split, runsHere } = base.placement;
+  const { api, groups, split, runsHandler, runsProcessManager } = base.placement;
 
   try {
     const stepsHere = config.handlers.some(
-      (def) => !isQueryHandler(def) && def[STARTS_RUNS] === true && runsHere(def),
+      (def) => !isQueryHandler(def) && def[STARTS_RUNS] === true && runsHandler(def),
     );
     const identity: MachineIdentity | undefined =
-      split && (!api || stepsHere)
+      split && (!api || stepsHere || groups.length > 0)
         ? { machineId: uuidv7(), machine: options.name ?? hostname() }
         : undefined;
     const stepHost = stepsHere ? createStepHost(base, identity) : undefined;
@@ -113,7 +114,7 @@ export async function start(
     const attachmentUrls = new AttachmentUrls(attachments);
     const configuresBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const botsElsewhere =
-      "Bots run only in a process that runs the API and every handler group; this process starts none.";
+      "Bots run only in a process that runs the API and every group; this process starts none.";
     if (split && api && configuresBots) {
       warn(botsElsewhere);
     }
@@ -167,7 +168,8 @@ export async function start(
       log,
       processManagers: config.processManagers,
       handlers,
-      local: new Set(handlers.filter(runsHere)),
+      local: new Set(handlers.filter(runsHandler)),
+      localProcessManagers: new Set(Object.keys(config.processManagers).filter(runsProcessManager)),
       api,
       host,
       getState,
@@ -244,6 +246,9 @@ export async function start(
     if (machines !== undefined) {
       await machines.start();
       base.defer(() => machines.stop());
+      if (identity !== undefined) {
+        assertGroupsFree(config, machines, identity, groups);
+      }
     }
     const local = combineTerminals(stepHost === undefined ? [botHost] : [stepHost, botHost]);
     const shown: SessionTerminals =
@@ -312,7 +317,7 @@ export async function start(
     }
 
     if (machines !== undefined && identity !== undefined) {
-      await announceMachine(base, machines, identity, local, () => options.onLost?.());
+      await announceMachine(base, machines, identity, groups, local, () => options.onLost?.());
     }
     if (machines !== undefined && api) {
       machines.watch();

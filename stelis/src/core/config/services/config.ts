@@ -66,6 +66,16 @@ export interface UiEntry {
 
 export type HandlerList = (HandlerDef | QueryHandlerDef)[];
 
+export interface Group {
+  handlers?: HandlerList;
+  processManagers?: ProcessManagerRecord;
+}
+
+export interface ResolvedGroup {
+  handlers: HandlerList;
+  processManagers: ProcessManagerRecord;
+}
+
 export interface StelisConfig {
   plugins?: StelisPlugin[];
   port?: number;
@@ -75,8 +85,9 @@ export interface StelisConfig {
   events: Record<string, EventDef | UiEventDef>;
   commands?: CommandRecord;
   processManagers?: ProcessManagerRecord;
-  /** One list, or lists keyed by handler group; `stelis start <group>` runs one group. */
-  handlers?: HandlerList | Record<string, HandlerList>;
+  handlers?: HandlerList;
+  /** Keyed by group name; `stelis start <group>` runs one group. */
+  groups?: Record<string, Group>;
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
@@ -91,13 +102,15 @@ export interface StelisConfig {
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "handlers" | "dynamicBotTemplates" | "uploads" | "roles"
+  "groups" | "dynamicBotTemplates" | "uploads" | "roles"
 > &
   Pick<StelisConfig, "roles"> & {
     /** Every handler, from every group and plugin. */
     handlers: HandlerList;
-    /** Empty when `handlers` is one list. */
-    handlerGroups: Record<string, HandlerList>;
+    /** Every process manager, from every group and plugin. */
+    processManagers: ProcessManagerRecord;
+    /** Empty when the config names no group. */
+    groups: Record<string, ResolvedGroup>;
     uploads: Required<UploadOptions>;
     dynamicBotTemplates: DynamicBotTemplateDef[];
   };
@@ -168,6 +181,13 @@ const ui = z
 
 const handlerList = z.array(z.custom<HandlerDef | QueryHandlerDef>());
 
+const processManagerRecord = z.record(z.string(), z.custom<ProcessManagerDef>());
+
+const group = z.strictObject({
+  handlers: handlerList.default([]),
+  processManagers: processManagerRecord.default({}),
+});
+
 const GROUP_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 const configSchema = z.object({
@@ -184,12 +204,13 @@ const configSchema = z.object({
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
-  processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
+  processManagers: processManagerRecord.default({}),
   handlers: z
-    .union([handlerList, z.record(z.string(), handlerList)], {
-      error: '"handlers" must be a list of handlers, or lists keyed by group name.',
+    .array(z.custom<HandlerDef | QueryHandlerDef>(), {
+      error: '"handlers" must be a list. To place handlers in a group, list them under `groups`.',
     })
     .default([]),
+  groups: z.record(z.string(), group).optional(),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
@@ -206,7 +227,7 @@ const pluginSchema = z.strictObject({
   seedData,
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
-  processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
+  processManagers: processManagerRecord.default({}),
   handlers: handlerList.default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
@@ -279,8 +300,8 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     for (const def of resolved.handlers) {
       validateHandler(def);
     }
-    validateHandlerGroups(resolved.handlerGroups);
   });
+  inSection("groups", configPath, () => validateGroups(resolved.groups));
 
   try {
     assertOneHandlerPerCommand(resolved, commands);
@@ -333,9 +354,10 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   };
 }
 
-function validateHandlerGroups(groups: Record<string, HandlerList>): void {
+function validateGroups(groups: Record<string, ResolvedGroup>): void {
   const groupOf = new Map<HandlerDef | QueryHandlerDef, string>();
-  for (const [group, handlers] of Object.entries(groups)) {
+  const managedBy = new Map<string, string>();
+  for (const [group, { handlers, processManagers }] of Object.entries(groups)) {
     if (!GROUP_NAME.test(group)) {
       throw new TypeError(
         `Group name "${group}" must start with a letter and hold only letters, digits, underscores or hyphens.`,
@@ -349,6 +371,15 @@ function validateHandlerGroups(groups: Record<string, HandlerList>): void {
         );
       }
       groupOf.set(def, group);
+    }
+    for (const name of Object.keys(processManagers)) {
+      const other = managedBy.get(name);
+      if (other !== undefined) {
+        throw new TypeError(
+          `Process manager "${name}" is in groups "${other}" and "${group}". A process manager name is unique across groups.`,
+        );
+      }
+      managedBy.set(name, group);
     }
   }
 }
@@ -574,10 +605,28 @@ function parseConfig(config: unknown, configPath: string): ResolvedStelisConfig 
       .join("; ");
     throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
   }
-  const { handlers, ...rest } = result.data;
-  return Array.isArray(handlers)
-    ? { ...rest, handlers, handlerGroups: {} }
-    : { ...rest, handlers: Object.values(handlers).flat(), handlerGroups: handlers };
+  const { groups, ...rest } = result.data;
+  if (groups === undefined) {
+    return { ...rest, groups: {} };
+  }
+  const topLevel = (["handlers", "processManagers"] as const).filter(
+    (key) => (config as Record<string, unknown>)[key] !== undefined,
+  );
+  if (topLevel.length > 0) {
+    throw new ConfigError(
+      `Config at "${configPath}" sets \`groups\` and \`${topLevel.join("` and `")}\`. ` +
+        `With \`groups\`, every handler and process manager belongs in a group.`,
+    );
+  }
+  const members = Object.values(groups);
+  return {
+    ...rest,
+    handlers: members.flatMap((member) => member.handlers),
+    processManagers: Object.fromEntries(
+      members.flatMap((member) => Object.entries(member.processManagers)),
+    ),
+    groups,
+  };
 }
 
 function inSection<T>(section: string, configPath: string, build: () => T): T {

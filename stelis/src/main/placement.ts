@@ -11,14 +11,15 @@ export interface Placement {
   api: boolean;
   groups: readonly string[];
   split: boolean;
-  runsHere(def: HandlerDef | QueryHandlerDef): boolean;
+  runsHandler(def: HandlerDef | QueryHandlerDef): boolean;
+  runsProcessManager(name: string): boolean;
 }
 
 export function placeProcess(
-  config: Pick<ResolvedStelisConfig, "handlerGroups">,
+  config: Pick<ResolvedStelisConfig, "groups">,
   options: PlacementOptions,
 ): Placement {
-  const known = Object.keys(config.handlerGroups);
+  const known = Object.keys(config.groups);
   const everything = options.groups === undefined && options.api === undefined;
   const api = everything || options.api === true;
   const groups = everything ? known : [...new Set(options.groups ?? [])];
@@ -26,17 +27,21 @@ export function placeProcess(
     if (!known.includes(group)) {
       throw new ConfigError(
         known.length === 0
-          ? `The config lists its handlers in one list, so \`stelis start\` takes no group; "${group}" is not one.`
-          : `Group "${group}" is not in \`handlers\`. The groups are: ${known.join(", ")}.`,
+          ? `The config names no group, so \`stelis start\` takes no group; "${group}" is not one.`
+          : `Group "${group}" is not in \`groups\`. The groups are: ${known.join(", ")}.`,
       );
     }
   }
-  const here = new Set(groups.flatMap((group) => config.handlerGroups[group]!));
-  const grouped = new Set(Object.values(config.handlerGroups).flat());
+  const runs = <T>(members: (group: string) => readonly T[]) => {
+    const here = new Set(groups.flatMap(members));
+    const grouped = new Set(known.flatMap(members));
+    return (member: T): boolean => (grouped.has(member) ? here.has(member) : api);
+  };
   return {
     api,
     groups,
     split: !api || groups.length < known.length,
-    runsHere: (def) => (grouped.has(def) ? here.has(def) : api),
+    runsHandler: runs((group) => config.groups[group]!.handlers),
+    runsProcessManager: runs((group) => Object.keys(config.groups[group]!.processManagers)),
   };
 }

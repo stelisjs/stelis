@@ -1,5 +1,6 @@
 import {
   ConfigError,
+  GroupInUse,
   LogInUse,
   PostgresUnreachable,
   start as startStelis,
@@ -59,7 +60,12 @@ function parsePort(port: string | undefined): number | undefined {
 }
 
 export function explained(err: unknown): unknown {
-  if (err instanceof ConfigError || err instanceof UnreadableLog || err instanceof LogInUse) {
+  if (
+    err instanceof ConfigError ||
+    err instanceof UnreadableLog ||
+    err instanceof LogInUse ||
+    err instanceof GroupInUse
+  ) {
     return new CliError(err.message);
   }
   if (err instanceof PostgresUnreachable) {
@@ -99,23 +105,38 @@ function printSummary({ port, uis, config, api, groups, split, machine }: Runnin
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
-  const grouped = new Set(Object.values(config.handlerGroups).flat());
-  const sections: readonly (readonly [string, readonly string[]])[] = [
-    ["process managers", api ? Object.keys(config.processManagers) : []],
+  const members = Object.values(config.groups);
+  const groupedHandlers = new Set(members.flatMap((member) => member.handlers));
+  const groupedManagers = new Set(members.flatMap((member) => Object.keys(member.processManagers)));
+  const sections: readonly (readonly [string, string, readonly string[]])[] = [
+    [
+      "process managers",
+      "",
+      api ? Object.keys(config.processManagers).filter((name) => !groupedManagers.has(name)) : [],
+    ],
     [
       "handlers",
-      api ? config.handlers.filter((def) => !grouped.has(def)).map((def) => def.trigger.name) : [],
+      "",
+      api
+        ? config.handlers.filter((def) => !groupedHandlers.has(def)).map((def) => def.trigger.name)
+        : [],
     ],
-    ...groups.map(
-      (group) =>
-        [`handlers ${group}`, config.handlerGroups[group]!.map((def) => def.trigger.name)] as const,
-    ),
-    ["bots", split ? [] : config.bots.map((bot) => bot.name)],
-    ["bot templates", split ? [] : config.dynamicBotTemplates.map((template) => template.name)],
+    ...groups.flatMap((group) => {
+      const { handlers, processManagers } = config.groups[group]!;
+      return [
+        [group, "process managers ", Object.keys(processManagers)],
+        [group, "handlers ", handlers.map((def) => def.trigger.name)],
+      ] as const;
+    }),
+    ["bots", "", split ? [] : config.bots.map((bot) => bot.name)],
+    ["bot templates", "", split ? [] : config.dynamicBotTemplates.map((template) => template.name)],
   ];
-  for (const [label, values] of sections) {
+  let previous: string | undefined;
+  for (const [label, kind, values] of sections) {
     if (values.length > 0) {
-      console.log(`${label.padEnd(16)} ${values.join(", ")}`);
+      const shown = label === previous ? "" : label;
+      previous = label;
+      console.log(`${shown.padEnd(16)} ${kind}${values.join(", ")}`);
     }
   }
 }

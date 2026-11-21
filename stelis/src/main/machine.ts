@@ -6,7 +6,9 @@ import { StepHost } from "../core/runs/services/step-host.js";
 import type { SessionTerminals } from "../core/runs/services/terminals.js";
 import { RunStarted, StepExited } from "../core/system/events/stelis-events.js";
 import { STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
+import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import type { Base } from "./base.js";
+import { GroupInUse } from "./group-in-use.js";
 
 export function createStepHost(base: Base, identity: MachineIdentity | undefined): StepHost {
   const { cwd, log, runBoard, runService, runLogRecorder, warn } = base;
@@ -51,6 +53,7 @@ export async function announceMachine(
   base: Base,
   machines: Machines,
   identity: MachineIdentity,
+  groups: readonly string[],
   terminals: SessionTerminals,
   onLost: () => void,
 ): Promise<void> {
@@ -59,5 +62,27 @@ export async function announceMachine(
     throw new Error("A machine needs signals to reach the API process.");
   }
   base.defer(publishTerminals(signals, terminals, { warn }));
-  await machines.announce(identity, terminals, onLost);
+  await machines.announce(identity, groups, terminals, onLost);
+}
+
+export function assertGroupsFree(
+  config: Pick<ResolvedStelisConfig, "groups">,
+  machines: Machines,
+  identity: MachineIdentity,
+  groups: readonly string[],
+): void {
+  for (const group of groups) {
+    if (Object.keys(config.groups[group]!.processManagers).length === 0) {
+      continue;
+    }
+    const other = machines
+      .list()
+      .find((view) => view.machine !== identity.machine && view.groups.includes(group));
+    if (other !== undefined) {
+      throw new GroupInUse(
+        `Group "${group}" holds process managers and already runs in "${other.machine}". ` +
+          `Stop that process, or start this one with \`--name ${other.machine}\` to replace it.`,
+      );
+    }
+  }
 }

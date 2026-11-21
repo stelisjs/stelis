@@ -95,7 +95,8 @@ export const commandEvents = {
 
 export const MachineStarted = systemEvent(
   "stelis.MachineStarted",
-  z.object({ machineId: z.string(), machine: z.string() }),
+  z.object({ machineId: z.string(), machine: z.string(), groups: z.array(z.string()) }),
+  { version: 2, upcast: { 1: (payload) => ({ ...payload, groups: [] }) } },
 );
 
 export const MachineStopped = systemEvent(

@@ -36,6 +36,7 @@ const Heartbeat = z.object({
 export interface MachineView {
   machineId: string;
   machine: string;
+  groups: string[];
   startedAt: string;
   lastSeenAt?: string;
   terminals: SessionHealth[];
@@ -62,7 +63,7 @@ interface Seen {
 export class Machines {
   readonly #options: MachinesOptions;
   readonly #warn: (message: string) => void;
-  readonly #started = new Map<string, { machine: string; startedAt: Date }>();
+  readonly #started = new Map<string, { machine: string; groups: string[]; startedAt: Date }>();
   readonly #seen = new Map<string, Seen>();
   readonly #losing = new Set<string>();
   readonly #listeners = new Set<() => void>();
@@ -103,12 +104,13 @@ export class Machines {
 
   async announce(
     self: MachineIdentity,
+    groups: readonly string[],
     terminals: Pick<SessionTerminals, "snapshot" | "onChange">,
     onLost: () => void,
   ): Promise<void> {
     this.#self = self;
     this.#onLost = onLost;
-    await this.#options.log.append(MachineStarted.create(self), {
+    await this.#options.log.append(MachineStarted.create({ ...self, groups: [...groups] }), {
       origin: "stelis",
       streamId: machineStream(self.machineId),
       expectedVersion: 0,
@@ -176,11 +178,12 @@ export class Machines {
   }
 
   list(): MachineView[] {
-    return [...this.#started].map(([machineId, { machine, startedAt }]) => {
+    return [...this.#started].map(([machineId, { machine, groups, startedAt }]) => {
       const seen = this.#seen.get(machineId);
       return {
         machineId,
         machine,
+        groups,
         startedAt: startedAt.toISOString(),
         ...(seen === undefined ? {} : { lastSeenAt: new Date(seen.at).toISOString() }),
         terminals: seen?.terminals ?? [],
@@ -274,8 +277,8 @@ export class Machines {
 
   #fold(event: Envelope): void {
     if (MachineStarted.is(event)) {
-      const { machineId, machine } = event.payload;
-      this.#started.set(machineId, { machine, startedAt: event.timestamp });
+      const { machineId, machine, groups } = event.payload;
+      this.#started.set(machineId, { machine, groups, startedAt: event.timestamp });
     } else if (MachineStopped.is(event)) {
       const { machineId } = event.payload;
       this.#started.delete(machineId);

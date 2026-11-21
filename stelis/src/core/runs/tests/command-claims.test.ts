@@ -404,6 +404,7 @@ describe("losing a machine", () => {
     let lost = false;
     await announcing.announce(
       a.identity!,
+      [],
       { snapshot: () => [], onChange: () => () => {} },
       () => (lost = true),
     );
@@ -460,6 +461,7 @@ describe("losing a machine", () => {
     await firstMachines.start();
     await firstMachines.announce(
       first.identity!,
+      [],
       { snapshot: () => [], onChange: () => () => {} },
       () => {},
     );
@@ -471,6 +473,7 @@ describe("losing a machine", () => {
     await secondMachines.start();
     await secondMachines.announce(
       second.identity!,
+      [],
       { snapshot: () => [], onChange: () => () => {} },
       () => {},
     );

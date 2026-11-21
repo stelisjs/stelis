@@ -33,8 +33,8 @@ program
   .command("start")
   .description("run the composed server: event log, handlers, process managers, bots, HTTP API")
   .usage("[group...] [--api] [--name <machine>] [--port <n>]")
-  .argument("[group...]", "the handler groups to run (default: the API and every group)")
-  .option("--api", "run the API: process managers, crons, UIs and the handlers outside every group")
+  .argument("[group...]", "the groups to run (default: the API and every group)")
+  .option("--api", "run the API: UIs, and the handlers and process managers outside every group")
   .option(
     "--name <machine>",
     "this process's name for a handler's `machine` (default: the host name)",

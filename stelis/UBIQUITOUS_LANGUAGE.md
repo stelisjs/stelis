@@ -24,17 +24,17 @@
 
 ## Reactions
 
-| Term                | Definition                                                                                                            | Aliases to avoid          |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| **Command handler** | The one reaction to a Command (`defineHandler`); it may append Events and send Commands                               | Listener, action          |
-| **Handler**         | Short for Command handler; a Query's Handler only reads                                                               | Listener                  |
-| **Process manager** | A reaction to Events or a cron schedule that sends Commands and never appends Events itself                           | Saga, watcher             |
-| **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager                       | Subscription, rule        |
-| **getState**        | Reading a Projection's current state from inside the server                                                           | Read model                |
-| **Handler group**   | A named list of Handlers in config; a `stelis start` process runs the Handler groups it is given                      | Role, pool, worker group  |
-| **API process**     | The `stelis start` process that runs Process managers, crons, Bots and UIs, and every Handler outside a Handler group | Web process, main process |
-| **Machine**         | A `stelis start` process without the API that runs its Handler groups and claims their Commands                       | Worker, agent host        |
-| **Claim**           | The `stelis.CommandClaimed` a Machine appends at version 1 of a Command's stream, so that it alone runs the Handler   | Lock, lease               |
+| Term                | Definition                                                                                                          | Aliases to avoid                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| **Command handler** | The one reaction to a Command (`defineHandler`); it may append Events and send Commands                             | Listener, action                        |
+| **Handler**         | Short for Command handler; a Query's Handler only reads                                                             | Listener                                |
+| **Process manager** | A reaction to Events or a cron schedule that sends Commands and never appends Events itself                         | Saga, watcher                           |
+| **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager                     | Subscription, rule                      |
+| **getState**        | Reading a Projection's current state from inside the server                                                         | Read model                              |
+| **Group**           | A named set of Handlers and Process managers in config; a `stelis start` process runs the Groups it is given        | Handler group, role, pool, worker group |
+| **API process**     | The `stelis start` process that runs Bots and UIs, and every Handler and Process manager outside a Group            | Web process, main process               |
+| **Machine**         | A `stelis start` process without the API that runs its Groups and claims their Commands                             | Worker, agent host                      |
+| **Claim**           | The `stelis.CommandClaimed` a Machine appends at version 1 of a Command's stream, so that it alone runs the Handler | Lock, lease                             |
 
 ## Access
 

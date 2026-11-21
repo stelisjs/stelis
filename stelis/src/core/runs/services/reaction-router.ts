@@ -156,7 +156,9 @@ export interface ReactionRouterOptions {
   host?: StelisHost;
   /** The handlers this process runs; every one in `handlers` by default. */
   local?: ReadonlySet<HandlerDef | QueryHandlerDef>;
-  /** Whether this process is the API process, which runs process managers and crons; true by default. */
+  /** The process managers this process starts, and whose crons it schedules; every one by default. */
+  localProcessManagers?: ReadonlySet<string>;
+  /** Whether this process is the API process, which rejects commands no machine claims; true by default. */
   api?: boolean;
   /** Makes this process claim each command it runs; only a process without the API claims. */
   claims?: CommandClaims;
@@ -196,6 +198,7 @@ export class ReactionRouter {
   readonly #byTrigger = new Map<string, RegisteredProcessManager[]>();
   readonly #handlers = new Map<string, HandlerDef>();
   readonly #instances = new Map<string, ProcessManagerInstance>();
+  readonly #elsewhere = new Set<string>();
   readonly #commands = new Map<string, CommandInstance>();
   readonly #live = new Set<Live>();
   readonly #liveBySlot = new Map<string, Set<Live>>();
@@ -233,8 +236,11 @@ export class ReactionRouter {
     this.#claimDeadlineMs = options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
 
     this.#processManagers = registerProcessManagers(options.processManagers ?? {});
-    this.#scheduler = new CronScheduler(this.#log, this.#processManagers, this.#warn);
-    for (const def of this.#processManagers) {
+    const here = this.#processManagers.filter(
+      (def) => options.localProcessManagers?.has(def.name) ?? true,
+    );
+    this.#scheduler = new CronScheduler(this.#log, here, this.#warn);
+    for (const def of here) {
       for (const trigger of processManagerTriggers(def)) {
         if (trigger.kind === "cron") {
           this.#scheduled.set(def.name, def);
@@ -294,9 +300,7 @@ export class ReactionRouter {
     this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`ReactionRouter live tail stopped: ${reason(err)}`);
     });
-    if (this.#api) {
-      this.#scheduler.start(controller.signal);
-    }
+    this.#scheduler.start(controller.signal);
   }
 
   #runsLocally(def: HandlerDef): boolean {
@@ -519,9 +523,36 @@ export class ReactionRouter {
 
   #abandon(event: Envelope): void {
     this.#position = Math.max(this.#position, event.position);
+    this.#foldInstance(event, "abandoned");
+  }
+
+  #observeElsewhere(event: Envelope): void {
     const { processManagerId } = event;
     if (processManagerId === undefined) {
       return;
+    }
+    const known = this.#instances.get(processManagerId);
+    if (
+      known !== undefined &&
+      known.status !== "abandoned" &&
+      !this.#elsewhere.has(processManagerId)
+    ) {
+      return;
+    }
+    this.#elsewhere.add(processManagerId);
+    const record = this.#foldInstance(event, "running");
+    if (record !== undefined && outcomeOf(record) !== undefined) {
+      this.#ended(record);
+    }
+  }
+
+  #foldInstance(
+    event: Envelope,
+    status: "abandoned" | "running",
+  ): ProcessManagerInstance | undefined {
+    const { processManagerId } = event;
+    if (processManagerId === undefined) {
+      return undefined;
     }
 
     let known = this.#instances.get(processManagerId);
@@ -529,13 +560,18 @@ export class ReactionRouter {
       known = {
         processManagerId,
         name: processManagerNameFromOrigin(event.origin) ?? UNKNOWN_PROCESS_MANAGER_NAME,
-        status: "abandoned",
+        status,
         startedAtPosition: event.position,
         triggerEventId: event.causationId,
       };
       this.#instances.set(processManagerId, known);
-    } else if (known.name === UNKNOWN_PROCESS_MANAGER_NAME) {
-      known.name = processManagerNameFromOrigin(event.origin) ?? known.name;
+    } else {
+      if (known.name === UNKNOWN_PROCESS_MANAGER_NAME) {
+        known.name = processManagerNameFromOrigin(event.origin) ?? known.name;
+      }
+      if (known.status === "abandoned") {
+        known.status = status;
+      }
     }
     if (ProcessManagerSucceeded.is(event)) {
       known.status = "done";
@@ -545,6 +581,7 @@ export class ReactionRouter {
       known.endedAtPosition = event.position;
       known.error = event.payload.reason;
     }
+    return known;
   }
 
   #route(event: Envelope): void {
@@ -562,10 +599,7 @@ export class ReactionRouter {
         this.#receive(handler, event);
       }
       this.#observe(event);
-      if (!this.#api) {
-        this.#watch(event);
-        return;
-      }
+      this.#observeElsewhere(event);
       const triggered = event.kind === "event" ? (this.#byTrigger.get(event.type) ?? []) : [];
       for (const def of triggered) {
         if (this.#accepts(def, event)) {

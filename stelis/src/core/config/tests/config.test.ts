@@ -10,7 +10,11 @@ import {
 import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
 import { event } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
-import { defineHandler, type ProcessManagerTrigger } from "../../runs/definitions/reaction.js";
+import {
+  defineHandler,
+  defineProcessManager,
+  type ProcessManagerTrigger,
+} from "../../runs/definitions/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/definitions/session-type.js";
 import { CommandHandled } from "../../system/events/stelis-events.js";
@@ -413,47 +417,122 @@ describe("roles", () => {
   });
 });
 
-describe("handler groups", () => {
+describe("groups", () => {
   const Build = command("Build", z.object({}));
   const Note = command("Note", z.object({}));
+  const Ended = event("Ended", z.object({}));
   const build = defineHandler({ trigger: Build, handler: async () => {} });
   const note = defineHandler({ trigger: Note, handler: async () => {} });
-  const base = { db: "unused", events: {}, commands: { Build, Note } };
+  const startNext = defineProcessManager({ trigger: Ended, handler: async () => {} });
+  const listen = defineProcessManager({ trigger: Ended, handler: async () => {} });
+  const base = { db: "unused", events: { Ended }, commands: { Build, Note } };
 
-  test("a record of lists keeps each group and flattens into every handler", () => {
+  test("each group keeps its handlers and process managers, and the config holds every one", () => {
     const { config } = resolveConfig(
-      { ...base, handlers: { local: [note], macOs: [build, executeCliCommandHandler] } },
+      {
+        ...base,
+        groups: {
+          local: { handlers: [note], processManagers: { startNext } },
+          macOs: { handlers: [build, executeCliCommandHandler], processManagers: { listen } },
+        },
+      },
       "config.ts",
     );
 
-    expect(config.handlerGroups).toEqual({
-      local: [note],
-      macOs: [build, executeCliCommandHandler],
+    expect(config.groups).toEqual({
+      local: { handlers: [note], processManagers: { startNext } },
+      macOs: { handlers: [build, executeCliCommandHandler], processManagers: { listen } },
     });
     expect(config.handlers).toEqual([note, build, executeCliCommandHandler]);
+    expect(config.processManagers).toEqual({ startNext, listen });
   });
 
-  test("a flat list is no named group", () => {
-    const { config } = resolveConfig({ ...base, handlers: [note, build] }, "config.ts");
+  test("a group may leave out handlers or process managers", () => {
+    const { config } = resolveConfig(
+      {
+        ...base,
+        groups: { local: { handlers: [note, build] }, discord: { processManagers: { listen } } },
+      },
+      "config.ts",
+    );
 
-    expect(config.handlerGroups).toEqual({});
+    expect(config.groups).toEqual({
+      local: { handlers: [note, build], processManagers: {} },
+      discord: { handlers: [], processManagers: { listen } },
+    });
+  });
+
+  test("a config without groups names none", () => {
+    const { config } = resolveConfig(
+      { ...base, handlers: [note, build], processManagers: { startNext } },
+      "config.ts",
+    );
+
+    expect(config.groups).toEqual({});
     expect(config.handlers).toEqual([note, build]);
+    expect(config.processManagers).toEqual({ startNext });
+  });
+
+  test("handlers keyed by group name point to groups", () => {
+    expect(() =>
+      resolveConfig({ ...base, handlers: { local: [note], macOs: [build] } }, "config.ts"),
+    ).toThrow(/"handlers" must be a list. To place handlers in a group, list them under `groups`/);
+  });
+
+  test("a config with groups lists no top-level handlers or process managers", () => {
+    const groups = { local: { handlers: [note, build] } };
+    expect(() => resolveConfig({ ...base, groups, handlers: [] }, "config.ts")).toThrow(
+      /sets `groups` and `handlers`. With `groups`, every handler and process manager belongs in a group/,
+    );
+    expect(() =>
+      resolveConfig({ ...base, groups, processManagers: { startNext } }, "config.ts"),
+    ).toThrow(/sets `groups` and `processManagers`/);
   });
 
   test("a handler is in exactly one group, and a command has one handler across groups", () => {
     expect(() =>
-      resolveConfig({ ...base, handlers: { a: [note, build], b: [build] } }, "config.ts"),
+      resolveConfig(
+        { ...base, groups: { a: { handlers: [note, build] }, b: { handlers: [build] } } },
+        "config.ts",
+      ),
     ).toThrow(/Handler for "Build" is in groups "a" and "b"/);
     const again = defineHandler({ trigger: Build, handler: async () => {} });
     expect(() =>
-      resolveConfig({ ...base, handlers: { a: [note, build], b: [again] } }, "config.ts"),
+      resolveConfig(
+        { ...base, groups: { a: { handlers: [note, build] }, b: { handlers: [again] } } },
+        "config.ts",
+      ),
     ).toThrow(/Command "Build" has two handlers/);
+  });
+
+  test("a process manager name is unique across groups", () => {
+    expect(() =>
+      resolveConfig(
+        {
+          ...base,
+          groups: {
+            a: { handlers: [note, build], processManagers: { watch: startNext } },
+            b: { processManagers: { watch: listen } },
+          },
+        },
+        "config.ts",
+      ),
+    ).toThrow(/Process manager "watch" is in groups "a" and "b"/);
   });
 
   test("a group name is a word the command line can pass", () => {
     expect(() =>
-      resolveConfig({ ...base, handlers: { "mac os": [note, build] } }, "config.ts"),
+      resolveConfig({ ...base, groups: { "mac os": { handlers: [note, build] } } }, "config.ts"),
     ).toThrow(/Group name "mac os" must start with a letter/);
+  });
+
+  test("a group holds only handlers and process managers", () => {
+    expect(() =>
+      resolveConfig(
+        { ...base, groups: { local: { handlers: [note, build], bots: [] } } },
+        "config.ts",
+      ),
+    ).toThrow(/groups.local: Unrecognized key/);
   });
 
   test("a handler for a stelis command that stelis handles itself is not listed", () => {
