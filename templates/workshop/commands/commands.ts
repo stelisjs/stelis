@@ -216,6 +216,15 @@ export const MarkIssueDone = command("MarkIssueDone", z.object({ issueNum: Issue
 
 export const DeleteIssue = command("DeleteIssue", z.object({ issueNum: IssueNum }));
 
+const Duplicate = z.object({
+  issueNum: IssueNum,
+  workflow: z.string().optional(),
+  close: z.boolean().default(true),
+  replace: z.boolean().default(true),
+});
+
+export const DuplicateIssue = command("DuplicateIssue", Duplicate, { result: IssueRef });
+
 export const SetSidebarOptions = command("SetSidebarOptions", SidebarOptions.partial());
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
@@ -264,6 +273,7 @@ export const SelectIssue = uiCommand(
     stepId: StepId.optional(),
   }),
 );
+export const StartOver = uiCommand("StartOver", Duplicate);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadIssue = uiCommand("LoadIssue", z.object({ issueNum: IssueNum }));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));

@@ -5,6 +5,7 @@ import {
   DeleteIssue,
   DiscardIssue,
   DismissNotice,
+  DuplicateIssue,
   LoadDiff,
   LoadIssue,
   LoadRepository,
@@ -22,6 +23,7 @@ import {
   RunIssueSession,
   RunStage,
   SelectIssue,
+  StartOver,
   StopRuns,
 } from "../../commands/commands.ts";
 import { IssueRef } from "../../events/schema.ts";
@@ -41,6 +43,16 @@ export const newIssue = defineUiHandler({
   trigger: NewIssue,
   handler: async ({ payload }, { emit, sendCommand }) => {
     const outcome = await sendCommand(CreateIssue.create(payload));
+    if (outcome.status === "done") {
+      await emit(IssueSelected.create(IssueRef.parse(outcome.result)));
+    }
+  },
+});
+
+export const startOver = defineUiHandler({
+  trigger: StartOver,
+  handler: async ({ payload }, { emit, sendCommand }) => {
+    const outcome = await sendCommand(DuplicateIssue.create(payload));
     if (outcome.status === "done") {
       await emit(IssueSelected.create(IssueRef.parse(outcome.result)));
     }

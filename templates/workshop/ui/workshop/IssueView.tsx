@@ -2,6 +2,7 @@ import { cn } from "cn";
 import {
   CheckIcon,
   ChevronDownIcon,
+  CopyIcon,
   FileDiffIcon,
   LoaderIcon,
   PlayIcon,
@@ -67,6 +68,16 @@ import {
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/ui/dialog.tsx";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -80,6 +91,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select.tsx";
+import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group.tsx";
+import { Switch } from "./components/ui/switch.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
@@ -1878,6 +1891,79 @@ function MarkDone({ issueNum }: { issueNum: number }) {
   );
 }
 
+function Duplicate({ issue }: { issue: Issue }) {
+  const { StartOver } = useCommands();
+  const workflows = useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(issue.workflow?.id);
+  const [close, setClose] = useState(true);
+  const [replace, setReplace] = useState(true);
+  const workflow = workflows.find(({ id }) => id === picked) ?? workflows[0];
+  const names = Object.fromEntries(workflows.map(({ id, name }) => [id, name]));
+  const { issueNum } = issue;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    StartOver({ issueNum, workflow: workflow?.id, close, replace });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" disabled={StartOver.isInFlight} />}>
+        {StartOver.isInFlight ? <LoaderIcon className="animate-spin" /> : <CopyIcon />}
+        Duplicate
+      </DialogTrigger>
+      <DialogContent>
+        <form className="grid gap-4" onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>Duplicate issue</DialogTitle>
+            <DialogDescription>Starts a new issue with the same title and text.</DialogDescription>
+          </DialogHeader>
+          <Choice
+            name="Workflow"
+            labels={names}
+            optional={false}
+            value={workflow?.id}
+            onChange={setPicked}
+          />
+          {!closedReason(issue) && (
+            <RadioGroup
+              aria-label="This issue"
+              value={close ? "close" : "keep"}
+              onValueChange={(value) => setClose(value === "close")}
+            >
+              <label className="flex items-center gap-2">
+                <RadioGroupItem value="close" />
+                Close this issue
+              </label>
+              <label className="flex items-center gap-2">
+                <RadioGroupItem value="keep" />
+                Keep this issue open
+              </label>
+            </RadioGroup>
+          )}
+          <label className="flex items-start gap-2">
+            <Switch className="mt-0.5" checked={replace} onCheckedChange={setReplace} />
+            <span className="grid gap-1">
+              Update issue dependencies
+              <span className="text-muted-foreground">
+                The new issue takes this issue's parent and sub-issues.
+              </span>
+            </span>
+          </label>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" size="sm" />}>
+              Cancel
+            </DialogClose>
+            <Button type="submit" size="sm" disabled={!workflow}>
+              Duplicate
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function IssueView({ issueNum }: { issueNum: number }) {
   const card = useStore((state) => state.issues[issueNum]);
   const issue = useStore((state) => state.loaded[issueNum]?.state?.issues[issueNum]);
@@ -1926,6 +2012,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
         <span className="ml-auto" />
         <Parent issueNum={issueNum} />
+        {issue.status !== "new" && <Duplicate key={issueNum} issue={issue} />}
         {issue.status === "open" && <MarkDone issueNum={issueNum} />}
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={CloseIssueView}>
           <XIcon />
