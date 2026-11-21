@@ -25,9 +25,11 @@ function useSections() {
   const { issues, sidebar } = useStore(
     useShallow((state) => ({ issues: state.issues, sidebar: state.sidebar })),
   );
+  const all = Object.values(issues);
+  const shown = sidebar.hideDone ? all.filter(isOpen) : all;
   const sections: { group?: Group; issues: IssueCard[] }[] = sidebar.grouped
-    ? grouped(issues).filter((section) => section.issues.length > 0)
-    : [{ issues: listed(issues) }];
+    ? grouped(shown).filter((section) => section.issues.length > 0)
+    : [{ issues: listed(shown) }];
   return sections.map(({ group, issues: section }) => ({ group, rows: tree(section, issues) }));
 }
 

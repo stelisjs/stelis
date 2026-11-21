@@ -1,8 +1,8 @@
 import { closedReason, type IssueCard } from "../../projections/issueProjection.ts";
 import { lineage } from "../../projections/issuesSelectors.ts";
 
-export function listed(issues: Readonly<Record<number, IssueCard>>): IssueCard[] {
-  return Object.values(issues).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export function listed(issues: readonly IssueCard[]): IssueCard[] {
+  return issues.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export type Group = "todo" | "progress" | "done";
@@ -20,9 +20,7 @@ function groupOf(issue: IssueCard): Group {
   return issue.status === "new" ? "todo" : "progress";
 }
 
-export function grouped(
-  issues: Readonly<Record<number, IssueCard>>,
-): { group: Group; issues: IssueCard[] }[] {
+export function grouped(issues: readonly IssueCard[]): { group: Group; issues: IssueCard[] }[] {
   const list = listed(issues);
   return (Object.keys(GROUPS) as Group[]).map((group) => {
     const members = list.filter((issue) => groupOf(issue) === group);

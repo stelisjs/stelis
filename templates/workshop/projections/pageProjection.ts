@@ -24,7 +24,7 @@ export const initialPage = (): PageState => ({
   ...initialList(),
   runs: {},
   claude: {},
-  sidebar: { grouped: true },
+  sidebar: { grouped: true, hideDone: false },
 });
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));

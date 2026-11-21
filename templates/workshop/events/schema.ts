@@ -126,6 +126,7 @@ export type IssueLocation = z.infer<typeof IssueLocation>;
 
 export const SidebarOptions = z.object({
   grouped: z.boolean(),
+  hideDone: z.boolean(),
 });
 export type SidebarOptions = z.infer<typeof SidebarOptions>;
 

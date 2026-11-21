@@ -96,6 +96,12 @@ function SidebarOptionsMenu() {
         >
           Group by status
         </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={sidebar.hideDone}
+          onCheckedChange={(hideDone) => SetSidebarOptions({ hideDone })}
+        >
+          Hide done issues
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
