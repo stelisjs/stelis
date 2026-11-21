@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HandlerContext } from "stelisjs";
 import { RunIssueSession } from "./commands/commands.ts";
-import { IssueRebased, StageEnded } from "./events/events.ts";
+import { IssueRebased, StageEnded, StepEnded } from "./events/events.ts";
 import {
   closedReason,
   type Issue,
@@ -142,9 +142,10 @@ export function checkIfSketchesResolve(markdown: string, sketches: Sketches): vo
 
 export async function endStage(
   ctx: HandlerContext,
-  { issueNum, stage }: { issueNum: number; stage?: string },
+  { issueNum, stepId, stage }: { issueNum: number; stepId: string; stage?: string },
   result: StepResult,
 ): Promise<StepResult> {
+  await ctx.emit(StepEnded.create({ issueNum, stepId, ...result }));
   const { outcome, output } = result;
   if (stage !== undefined) {
     await ctx.emit(StageEnded.create({ issueNum, stage, outcome, output }));

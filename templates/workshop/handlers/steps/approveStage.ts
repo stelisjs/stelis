@@ -1,5 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { ApproveStage } from "../../commands/commands.ts";
+import { StepStarted } from "../../events/events.ts";
 import { readIssue } from "../../projections/issueProjection.ts";
 import {
   awaitedApproval,
@@ -17,7 +18,7 @@ export default defineHandler({
     limit: 1,
     key: (command) => command.payload.issueNum,
   },
-  handler: async ({ payload }, ctx): Promise<StepResult> => {
+  handler: async ({ id: stepId, payload }, ctx): Promise<StepResult> => {
     const { issueNum, stage } = payload;
     const issue = await readIssue(ctx.getState, issueNum);
     checkIfIssueIsReady(issue);
@@ -42,6 +43,7 @@ export default defineHandler({
       throw new Error("There is no document to approve.");
     }
 
-    return endStage(ctx, { issueNum, stage }, { outcome: "done" });
+    await ctx.emit(StepStarted.create({ issueNum, stepId, step: stage, kind: "approval", stage }));
+    return endStage(ctx, { issueNum, stepId, stage }, { outcome: "done" });
   },
 });

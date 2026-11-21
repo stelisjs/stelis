@@ -60,6 +60,8 @@ export interface Scenario<UiState = unknown> {
   when: PendingCommand[];
   /** The reason the last `when` command is rejected with. */
   rejected?: string | RegExp;
+  /** The reason the last `when` command fails with after its first append. */
+  failed?: string | RegExp;
   expectProjection?: [projection: AnyProjection, expected: unknown];
   expectUiState?: DeepPartial<UiState>;
 }
@@ -239,6 +241,8 @@ export async function play(scenario: Scenario): Promise<void> {
     const last = index === scenario.when.length - 1;
     if (last && scenario.rejected !== undefined) {
       expectEnded(command.type, "rejected", outcome, scenario.rejected);
+    } else if (last && scenario.failed !== undefined) {
+      expectEnded(command.type, "failed", outcome, scenario.failed);
     } else {
       expectDone(command.type, outcome);
     }

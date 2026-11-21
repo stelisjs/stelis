@@ -1,7 +1,8 @@
 import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
+import { StepStarted } from "../../events/events.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
-import type { IssueCard } from "../../projections/issueProjection.ts";
+import type { IssueCard, IssueStep } from "../../projections/issueProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
@@ -13,14 +14,22 @@ import {
   worktreeOf,
 } from "../../workshop.ts";
 
-async function commit(
-  issue: IssueCard,
-  stepId: string,
-  { session: chosen, sessionType }: { session?: string; sessionType: string },
-): Promise<StepResult> {
-  const worktree = worktreeOf(issue);
+interface Commit {
+  issue: IssueCard;
+  stepId: string;
+  worktree: string;
+  session: IssueStep | undefined;
+  sessionType: string;
+}
+
+async function commit({
+  issue,
+  stepId,
+  worktree,
+  session,
+  sessionType,
+}: Commit): Promise<StepResult> {
   const { mainBranch } = workshop;
-  const session = servingSession(issue, "commit", chosen);
   const rebased = () => isAncestor(worktree, mainBranch, "HEAD");
 
   if (await isClean(worktree)) {
@@ -67,11 +76,15 @@ export default defineHandler({
     key: (command) => command.payload.issueNum,
   },
   handler: async ({ id: stepId, payload }, ctx): Promise<StepResult | void> => {
-    const { issueNum } = payload;
+    const { issueNum, stage, sessionType } = payload;
     const { findIssue } = await ctx.getState(issueList);
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
-    const result = await commit(issue, stepId, payload);
-    return endStage(ctx, { issueNum, stage: payload.stage }, result);
+    const worktree = worktreeOf(issue);
+    const session = servingSession(issue, "commit", payload.session);
+    const step = stage ?? "commit";
+    await ctx.emit(StepStarted.create({ issueNum, stepId, step, kind: "commit", stage: step }));
+    const result = await commit({ issue, stepId, worktree, session, sessionType });
+    return endStage(ctx, { issueNum, stepId, stage }, result);
   },
 });

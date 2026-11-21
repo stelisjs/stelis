@@ -1,5 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { RecordScreenshots } from "../../commands/commands.ts";
+import { StepStarted } from "../../events/events.ts";
 import type { StepResult } from "../../events/schema.ts";
 import { workshop } from "../../project.config.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
@@ -24,7 +25,12 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const session = servingSession(issue, "screenshots", payload.session);
-    await clearScreenshots(worktreeOf(issue));
+    const worktree = worktreeOf(issue);
+    const step = stage ?? "screenshots";
+    await ctx.emit(
+      StepStarted.create({ issueNum, stepId, step, kind: "screenshots", stage: step }),
+    );
+    await clearScreenshots(worktree);
 
     const turn = await takeTurn({
       issue,
@@ -39,6 +45,6 @@ export default defineHandler({
       : turn.outcome === "failed"
         ? { outcome: "failed", output: "Claude exited before recording the screenshots." }
         : { outcome: "done", message: turn.message };
-    return endStage(ctx, { issueNum, stage }, result);
+    return endStage(ctx, { issueNum, stepId, stage }, result);
   },
 });

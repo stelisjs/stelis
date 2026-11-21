@@ -278,6 +278,15 @@ test("a scenario fails when its rejected command is done", async () => {
   ).rejects.toThrow("Expected AddTodo to be rejected, but it was done");
 });
 
+test("a scenario expects its last command failed when it names the reason", async () => {
+  fakePage();
+  const forgets: Scenario = { description: "forgets", when: [Forget.create({})] };
+  await play({ ...forgets, failed: "after appending" });
+  await expect(play({ ...forgets, rejected: "after appending" })).rejects.toThrow(
+    "Expected Forget to be rejected, but it was failed",
+  );
+});
+
 test("a scenario needs a UI store", async () => {
   await expect(play(archiving)).rejects.toThrow("play() needs a UI store");
 });

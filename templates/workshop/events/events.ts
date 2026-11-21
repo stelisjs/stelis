@@ -14,6 +14,7 @@ import {
   SlideTitle,
   StageName,
   StepId,
+  StepKind,
   StepResult,
   Workflow,
 } from "./schema.ts";
@@ -57,6 +58,33 @@ export const IssueStarted = event(
     title: z.string(),
     claude: ClaudeOptions,
     workflow: Workflow,
+  }),
+);
+
+export const StepStarted = event(
+  "StepStarted",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    step: z.string(),
+    kind: StepKind,
+    name: z.string().optional(),
+    prompt: z.string().optional(),
+    claude: ClaudeOptions.optional(),
+    stage: z.string().optional(),
+    forStep: StepId.optional(),
+  }),
+);
+
+export const StepEnded = event(
+  "StepEnded",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    outcome: StepResult.shape.outcome,
+    output: z.string().optional(),
+    sha: z.string().optional(),
+    message: z.string().optional(),
   }),
 );
 
