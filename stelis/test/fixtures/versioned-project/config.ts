@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { event, type StelisConfig, type Upcaster } from "stelisjs";
+import {
+  event,
+  type StelisConfig,
+  type Upcaster,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 
 const upcasters: Record<string, Record<number, Upcaster>> = {
   present: { 1: ({ orderId, ...rest }) => ({ ...rest, enquiryId: orderId }) },
@@ -17,4 +25,10 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { VisualisationRequested },
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+  ],
 } satisfies StelisConfig;

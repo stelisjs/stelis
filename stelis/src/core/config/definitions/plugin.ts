@@ -1,4 +1,9 @@
-import type { HostOnlyKey, ResolvedStelisConfig, StelisConfig } from "../services/config.js";
+import type {
+  HandlerList,
+  HostOnlyKey,
+  ResolvedStelisConfig,
+  StelisConfig,
+} from "../services/config.js";
 import {
   buildEventRegistry,
   isEventDef,
@@ -14,7 +19,8 @@ export interface PluginSetupGuide {
   steps: string[];
 }
 
-export type StelisPlugin = Omit<StelisConfig, HostOnlyKey> & {
+export type StelisPlugin = Omit<StelisConfig, HostOnlyKey | "handlers"> & {
+  handlers?: HandlerList;
   name: string;
   description?: string;
   icon?: string;
@@ -61,7 +67,7 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
   return config;
 }
 
-type ResolvedPlugin = Omit<ResolvedStelisConfig, HostOnlyKey> & {
+type ResolvedPlugin = Omit<ResolvedStelisConfig, HostOnlyKey | "handlerGroups"> & {
   name: string;
   description?: string;
   icon?: string;

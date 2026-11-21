@@ -32,14 +32,18 @@ program
 program
   .command("start")
   .description("run the composed server: event log, handlers, process managers, bots, HTTP API")
-  .usage("[--role web|machine] [--name <machine>] [--port <n>]")
-  .option("--role <role>", "run only the web side or only a machine (default: both in one process)")
-  .option("--name <machine>", "this machine's name (default: the host name)")
+  .usage("[group...] [--api] [--name <machine>] [--port <n>]")
+  .argument("[group...]", "the handler groups to run (default: the API and every group)")
+  .option("--api", "run the API: process managers, crons, UIs and the handlers outside every group")
+  .option(
+    "--name <machine>",
+    "this process's name for a handler's `machine` (default: the host name)",
+  )
   .option("--port <n>", "the port to serve on (default: the config's port)")
-  .action(async (options: StartOptions) => {
+  .action(async (groups: string[], options: StartOptions) => {
     const controller = new AbortController();
     const shutdown = onSignal(controller);
-    const running = await start(process.cwd(), controller.signal, options);
+    const running = await start(process.cwd(), controller.signal, options, groups);
     await shutdown(running.stop);
     process.exit();
   });

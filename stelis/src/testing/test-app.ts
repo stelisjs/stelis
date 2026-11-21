@@ -62,12 +62,7 @@ import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.j
 import { RunStarted, StepExited, stelisEvents } from "../core/system/events/stelis-events.js";
 import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
-import {
-  readSessionTitleHandler,
-  runAgentSessionHandler,
-} from "../core/sessions/handlers/session-handlers.js";
 import { SessionLauncher, type SessionTitles } from "../core/sessions/services/session-launcher.js";
-import { executeCliCommandHandler } from "../core/runs/handlers/execute-cli-command.js";
 import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
@@ -329,9 +324,6 @@ export async function testApp(
     ...resolved.handlers,
     sendChatMessageHandler((): ChatService => chats),
     sendBotReplyHandler((): ChatService => chats),
-    executeCliCommandHandler,
-    runAgentSessionHandler(launcher),
-    readSessionTitleHandler(launcher),
     ...chatHandlers(
       (): ChatService => chats,
       () => STELIS_URL,
@@ -346,6 +338,7 @@ export async function testApp(
     log,
     processManagers: resolved.processManagers,
     handlers,
+    host: { sessions: launcher },
     executor: steps,
     runs: runService,
   });

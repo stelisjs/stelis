@@ -17,6 +17,7 @@ import {
 } from "../../../testing/test-app.js";
 import { sessionCommand, type RunAgentSessionOptions } from "../services/session-launcher.js";
 import { defineSessionType } from "../definitions/session-type.js";
+import { readSessionTitleHandler, runAgentSessionHandler } from "../handlers/session-handlers.js";
 
 const Lookup = query("Lookup", z.object({}));
 const Saved = command("Saved", z.object({}));
@@ -38,6 +39,8 @@ const config = {
   handlers: [
     defineHandler({ trigger: Lookup, handler: async () => ({}) }),
     defineHandler({ trigger: Saved, handler: async () => {} }),
+    runAgentSessionHandler,
+    readSessionTitleHandler,
   ],
 };
 

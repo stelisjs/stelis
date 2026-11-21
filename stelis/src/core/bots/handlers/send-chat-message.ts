@@ -43,3 +43,9 @@ export function sendBotReplyHandler(chats: () => Pick<ChatService, "deliverReply
     handler: (command) => chats().deliverReply(command),
   });
 }
+
+export function noBotHandlers(why: string): HandlerDef[] {
+  return [SendChatMessage, SendBotReply].map((trigger) =>
+    defineHandler({ trigger, handler: () => Promise.reject(new Error(why)) }),
+  );
+}

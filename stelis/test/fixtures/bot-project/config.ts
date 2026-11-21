@@ -8,6 +8,10 @@ import {
   readLastEvent,
   shellQuote,
   type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
 } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
@@ -131,7 +135,15 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
   commands: { Rebase, SaveBranch, ChangeLanguage },
-  handlers: [saveBranch, changeLanguage, rebase],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+    saveBranch,
+    changeLanguage,
+    rebase,
+  ],
   bots: [
     attachmentReader,
     directRunner,

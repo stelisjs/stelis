@@ -3,7 +3,6 @@ import { defineHandler, type HandlerDef, type QueryHandlerDef } from "../definit
 import type { ReactionRouter } from "../services/reaction-router.js";
 import type { Machines } from "../services/machines.js";
 import type { RunService } from "../services/run-service.js";
-import type { ReopenRefusal, SessionReopens } from "../services/terminals.js";
 import {
   ListInFlightCommands,
   ListMachines,
@@ -12,13 +11,11 @@ import {
   ReadLogEntries,
   ReadRun,
   ReadRunLogs,
-  ReopenRun,
 } from "../../system/commands/stelis-commands.js";
 
 export interface RunHandlerDeps {
   runs: RunService;
   runLogs?: RunLogReads;
-  reopens?: SessionReopens;
   reactions: () => Pick<ReactionRouter, "snapshot" | "definitions" | "inFlight">;
   machines?: Pick<Machines, "list">;
 }
@@ -26,7 +23,6 @@ export interface RunHandlerDeps {
 export function runHandlers({
   runs,
   runLogs,
-  reopens,
   reactions,
   machines,
 }: RunHandlerDeps): (HandlerDef | QueryHandlerDef)[] {
@@ -67,25 +63,5 @@ export function runHandlers({
       trigger: ListMachines,
       handler: async () => ({ machines: machines?.list() ?? [] }),
     }),
-    defineHandler({
-      trigger: ReopenRun,
-      runsOn: "machine",
-      machine: ({ payload: { runId } }) => runs.find(runId)?.machine,
-      handler: async ({ payload: { runId } }) => {
-        const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
-        if (refusal !== undefined) {
-          throw new Error(REOPEN_REFUSALS[refusal]);
-        }
-        return {};
-      },
-    }),
   ];
 }
-
-const REOPEN_REFUSALS: Record<ReopenRefusal, string> = {
-  "unknown-run": "No run with this run id.",
-  "not-declared": 'No "reopen" command is held for this run.',
-  "not-finished": "The run has not reached an outcome; reopen is for finished runs.",
-  "already-open": "This run's terminal is already open.",
-  unavailable: "The step host is shutting down.",
-};

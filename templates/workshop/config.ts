@@ -1,4 +1,11 @@
-import { chatSnapshots, type StelisConfig } from "stelisjs";
+import {
+  chatSnapshots,
+  type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import { stelisBot } from "./bots/stelis.ts";
 import * as events from "./events/events.ts";
@@ -54,6 +61,10 @@ export default {
   events,
   commands,
   handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
     createIssue,
     writeIssue,
     writeIssueTitle,

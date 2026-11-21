@@ -24,13 +24,14 @@ import type { Signals } from "../ports/signals.js";
 import {
   defineHandler,
   type HandlerDef,
-  type Role,
+  type QueryHandlerDef,
   type StepExecutor,
 } from "../definitions/reaction.js";
 import { ReactionRouter } from "../services/reaction-router.js";
 import { publishTerminals, remoteTerminals } from "../services/remote-terminals.js";
 import { RunBoard } from "../services/run-board.js";
 import { runHandlers } from "../handlers/run-handlers.js";
+import { reopenRunHandler } from "../handlers/reopen-run.js";
 import { RunService } from "../services/run-service.js";
 import { replayThenFollow, type TerminalHost } from "../services/terminals.js";
 import { MemorySignals } from "../../../testing/memory-signals.js";
@@ -67,7 +68,7 @@ interface Proc {
 }
 
 interface ProcOptions {
-  roles: Role[];
+  runs: ("api" | "machine")[];
   name?: string;
   claimDeadlineMs?: number;
 }
@@ -80,11 +81,10 @@ afterEach(async () => {
   }
 });
 
-function handlersFor(name: string, ran: string[]): HandlerDef[] {
+function machineHandlers(name: string, ran: string[]): HandlerDef[] {
   return [
     defineHandler({
       trigger: Build,
-      runsOn: "machine",
       handler: async () => {
         ran.push("Build");
         return { builtBy: name };
@@ -92,7 +92,6 @@ function handlersFor(name: string, ran: string[]): HandlerDef[] {
     }),
     defineHandler({
       trigger: BuildOn,
-      runsOn: "machine",
       machine: ({ payload }) => payload.on,
       handler: async () => {
         ran.push("BuildOn");
@@ -101,23 +100,17 @@ function handlersFor(name: string, ran: string[]): HandlerDef[] {
     }),
     defineHandler({
       trigger: Hang,
-      runsOn: "machine",
       handler: async (_command, { signal }) => {
         ran.push("Hang");
         await new Promise((resolve) => signal.addEventListener("abort", resolve));
       },
     }),
-    defineHandler({
-      trigger: Note,
-      handler: async () => {
-        ran.push("Note");
-      },
-    }),
+    reopenRunHandler,
   ];
 }
 
 async function spawn(store: MemoryStore, options: ProcOptions): Promise<Proc> {
-  const name = options.name ?? options.roles.join("+");
+  const name = options.name ?? options.runs.join("+");
   const log = new EventLog({ store, registry, commands });
   const unfollow = await log.follow();
   const runBoard = new RunBoard({ log });
@@ -125,27 +118,39 @@ async function spawn(store: MemoryStore, options: ProcOptions): Promise<Proc> {
   const runService = new RunService({ log, runBoard });
   const ran: string[] = [];
   const reopened: string[] = [];
-  const identity =
-    options.roles.includes("machine") && options.roles.length === 1
-      ? { machineId: uuidv7(), machine: name }
-      : undefined;
+  const api = options.runs.includes("api");
+  const identity = api ? undefined : { machineId: uuidv7(), machine: name };
+  const onMachine = machineHandlers(name, ran);
+  const withApi: (HandlerDef | QueryHandlerDef)[] = [
+    defineHandler({
+      trigger: Note,
+      handler: async () => {
+        ran.push("Note");
+      },
+    }),
+    ...runHandlers({ runs: runService, reactions: () => router }),
+  ];
   const router: ReactionRouter = new ReactionRouter({
     log,
-    handlers: [
-      ...handlersFor(name, ran),
-      ...runHandlers({
-        runs: runService,
-        reopens: {
-          reopen: () => {
-            reopened.push(name);
-            return undefined;
-          },
+    handlers: [...onMachine, ...withApi],
+    local: new Set([
+      ...(options.runs.includes("machine") ? onMachine : []),
+      ...(api ? withApi : []),
+    ]),
+    api,
+    host: {
+      sessions: {
+        run: () => Promise.reject(new Error("No sessions here.")),
+        readTitle: () => Promise.resolve(undefined),
+      },
+      reopens: {
+        reopen: () => {
+          reopened.push(name);
+          return undefined;
         },
-        reactions: () => router,
-      }),
-    ],
+      },
+    },
     executor: noSteps,
-    roles: new Set(options.roles),
     ...(identity === undefined ? {} : { claims: logClaims(log, identity) }),
     ...(options.claimDeadlineMs === undefined ? {} : { claimDeadlineMs: options.claimDeadlineMs }),
     runs: runService,
@@ -193,12 +198,12 @@ type StoredLike = { payload: Record<string, unknown>; streamId: string; version:
 describe("claiming a machine command", () => {
   test("two machines see one command and only one of them runs its handler", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
-    const b = await spawn(store, { roles: ["machine"], name: "b" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const b = await spawn(store, { runs: ["machine"], name: "b" });
 
-    const sent = await send(web, Build.create({ target: "app" }));
-    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    const sent = await send(apiProc, Build.create({ target: "app" }));
+    const outcome = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(outcome.status).toBe("done");
     expect([...a.ran, ...b.ran]).toEqual(["Build"]);
@@ -209,11 +214,11 @@ describe("claiming a machine command", () => {
 
   test("the command's stream holds its claim at version 1 and its end at version 2", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    await spawn(store, { roles: ["machine"], name: "a" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    await spawn(store, { runs: ["machine"], name: "a" });
 
-    const sent = await send(web, Build.create({ target: "app" }));
-    await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    const sent = await send(apiProc, Build.create({ target: "app" }));
+    await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(
       store.committed
@@ -227,32 +232,32 @@ describe("claiming a machine command", () => {
 
   test("a command waits for a machine, and a machine that starts later claims it", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
+    const apiProc = await spawn(store, { runs: ["api"] });
 
-    const sent = await send(web, Build.create({ target: "app" }));
-    const early = await web.router.awaitCommand(sent, AbortSignal.timeout(20));
+    const sent = await send(apiProc, Build.create({ target: "app" }));
+    const early = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(20));
     expect(early).toMatchObject({ status: "pending", waiting: true });
-    expect(web.router.inFlight()).toEqual([
+    expect(apiProc.router.inFlight()).toEqual([
       expect.objectContaining({ commandId: sent.id, status: "waiting" }),
     ]);
 
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
-    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const outcome = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(outcome).toMatchObject({ status: "done", result: { builtBy: "a" } });
     expect(a.ran).toEqual(["Build"]);
-    expect(web.router.inFlight()).toEqual([]);
+    expect(apiProc.router.inFlight()).toEqual([]);
   });
 
-  test("the web process lists a claimed command as running on its machine", async () => {
+  test("the API process lists a claimed command as running on its machine", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
 
-    const sent = await send(web, Hang.create({}));
-    await until(() => web.router.inFlight()[0]?.status === "running", "the claim");
+    const sent = await send(apiProc, Hang.create({}));
+    await until(() => apiProc.router.inFlight()[0]?.status === "running", "the claim");
 
-    expect(web.router.inFlight()).toEqual([
+    expect(apiProc.router.inFlight()).toEqual([
       expect.objectContaining({
         commandId: sent.id,
         status: "running",
@@ -264,16 +269,16 @@ describe("claiming a machine command", () => {
 
   test("a command no machine claims before the deadline is rejected, and a later claim loses", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"], claimDeadlineMs: 30 });
+    const apiProc = await spawn(store, { runs: ["api"], claimDeadlineMs: 30 });
 
-    const sent = await send(web, Build.create({ target: "app" }));
-    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    const sent = await send(apiProc, Build.create({ target: "app" }));
+    const outcome = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(outcome).toMatchObject({
       status: "rejected",
       reason: "No machine claimed the command within 30 ms.",
     });
-    const a = await spawn(store, { roles: ["machine"], name: "a", claimDeadlineMs: 30 });
+    const a = await spawn(store, { runs: ["machine"], name: "a", claimDeadlineMs: 30 });
     expect(await logClaims(a.log, a.identity!).claim(sent)).toBe(false);
     await tick();
     expect(a.ran).toEqual([]);
@@ -282,13 +287,13 @@ describe("claiming a machine command", () => {
 
   test("a command that names a machine is claimed by that machine only", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
-    const b = await spawn(store, { roles: ["machine"], name: "b" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const b = await spawn(store, { runs: ["machine"], name: "b" });
 
     for (let i = 0; i < 3; i++) {
-      const sent = await send(web, BuildOn.create({ on: "b" }));
-      const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+      const sent = await send(apiProc, BuildOn.create({ on: "b" }));
+      const outcome = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
       expect(outcome.result).toEqual({ builtBy: "b" });
     }
     expect(a.ran).toEqual([]);
@@ -297,10 +302,10 @@ describe("claiming a machine command", () => {
 
   test("ReopenRun goes to the machine that started the run", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
-    const b = await spawn(store, { roles: ["machine"], name: "b" });
-    await web.log.append(
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const b = await spawn(store, { runs: ["machine"], name: "b" });
+    await apiProc.log.append(
       RunStarted.create({
         runId: "run-1",
         runType: STEP_RUN_TYPE,
@@ -310,38 +315,38 @@ describe("claiming a machine command", () => {
       { origin: "test", runId: "run-1" },
     );
     await until(
-      () => [web, a, b].every((proc) => proc.runBoard.get("run-1") !== undefined),
+      () => [apiProc, a, b].every((proc) => proc.runBoard.get("run-1") !== undefined),
       "the run on every board",
     );
 
-    const sent = await send(web, ReopenRun.create({ runId: "run-1" }));
-    const outcome = await web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    const sent = await send(apiProc, ReopenRun.create({ runId: "run-1" }));
+    const outcome = await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(outcome.status).toBe("done");
     expect([...a.reopened, ...b.reopened]).toEqual(["b"]);
   });
 
-  test("a web command runs on the web process, and a machine awaiting it hears its end", async () => {
+  test("a command in the API's group runs on the API process, and a machine awaiting it hears its end", async () => {
     const store = new MemoryStore();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
 
     const sent = await send(a, Note.create({}));
     const outcome = await a.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
     expect(outcome.status).toBe("done");
-    expect(web.ran).toEqual(["Note"]);
+    expect(apiProc.ran).toEqual(["Note"]);
     expect(a.ran).toEqual([]);
   });
 
-  test("a process with both roles claims nothing", async () => {
+  test("a process that runs the API and every group claims nothing", async () => {
     const store = new MemoryStore();
-    const both = await spawn(store, { roles: ["web", "machine"] });
+    const both = await spawn(store, { runs: ["api", "machine"] });
 
     const sent = await send(both, Build.create({ target: "app" }));
     const outcome = await both.router.awaitCommand(sent, AbortSignal.timeout(5_000));
 
-    expect(outcome).toMatchObject({ status: "done", result: { builtBy: "web+machine" } });
+    expect(outcome).toMatchObject({ status: "done", result: { builtBy: "api+machine" } });
     expect(entries(store, CommandClaimed.name)).toEqual([]);
     expect(store.committed.every((row) => !row.streamId.startsWith("stelis.command-"))).toBe(true);
   });
@@ -370,8 +375,8 @@ describe("losing a machine", () => {
   test("a silent machine's commands and runs fail, and nothing runs them again", async () => {
     const store = new MemoryStore();
     const signals = new MemorySignals();
-    const web = await spawn(store, { roles: ["web"] });
-    const a = await spawn(store, { roles: ["machine"], name: "a" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
     const mutable = new MutableSignals(signals);
     const timing = { heartbeatMs: 10, lostAfterMs: 60 };
     const runsOf = (proc: Proc) => ({
@@ -381,10 +386,10 @@ describe("losing a machine", () => {
       },
     });
     const watching = new Machines({
-      log: web.log,
+      log: apiProc.log,
       signals,
-      commands: () => web.router.inFlight(),
-      runs: runsOf(web),
+      commands: () => apiProc.router.inFlight(),
+      runs: runsOf(apiProc),
       ...timing,
     });
     await watching.start();
@@ -404,9 +409,9 @@ describe("losing a machine", () => {
     );
     watching.watch();
 
-    const sent = await send(web, Hang.create({}));
-    await until(() => web.router.inFlight()[0]?.status === "running", "the claim");
-    await web.log.append(
+    const sent = await send(apiProc, Hang.create({}));
+    await until(() => apiProc.router.inFlight()[0]?.status === "running", "the claim");
+    await apiProc.log.append(
       RunStarted.create({
         runId: "run-1",
         runType: STEP_RUN_TYPE,
@@ -415,8 +420,8 @@ describe("losing a machine", () => {
       }),
       { origin: "test", runId: "run-1" },
     );
-    await until(() => web.runBoard.get("run-1") !== undefined, "the run on the web board");
-    const awaiting = web.router.awaitCommand(sent, AbortSignal.timeout(5_000));
+    await until(() => apiProc.runBoard.get("run-1") !== undefined, "the run on the API board");
+    const awaiting = apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
     mutable.muted = true;
 
     expect(await awaiting).toMatchObject({
@@ -424,7 +429,7 @@ describe("losing a machine", () => {
       reason: 'Machine "a" was lost before the command finished.',
     });
     await until(() => lost, "the machine to hear it was lost");
-    await until(() => web.runBoard.get("run-1")?.status === "failed", "the run to fail");
+    await until(() => apiProc.runBoard.get("run-1")?.status === "failed", "the run to fail");
     expect(entries(store, RunFailed.name).map((row) => row.payload)).toEqual([
       { runId: "run-1", data: { reason: 'Machine "a" was lost before the run finished.' } },
     ]);
@@ -442,8 +447,8 @@ describe("losing a machine", () => {
   test("a machine that starts under the name of one that never stopped loses the earlier one", async () => {
     const store = new MemoryStore();
     const signals = new MemorySignals();
-    const web = await spawn(store, { roles: ["web"] });
-    const first = await spawn(store, { roles: ["machine"], name: "a" });
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const first = await spawn(store, { runs: ["machine"], name: "a" });
     const machinesOf = (proc: Proc) =>
       new Machines({
         log: proc.log,
@@ -458,10 +463,10 @@ describe("losing a machine", () => {
       { snapshot: () => [], onChange: () => () => {} },
       () => {},
     );
-    const sent = await send(web, Hang.create({}));
+    const sent = await send(apiProc, Hang.create({}));
     await until(() => first.ran.length === 1, "the first machine to run it");
 
-    const second = await spawn(store, { roles: ["machine"], name: "a" });
+    const second = await spawn(store, { runs: ["machine"], name: "a" });
     const secondMachines = machinesOf(second);
     await secondMachines.start();
     await secondMachines.announce(
@@ -470,7 +475,7 @@ describe("losing a machine", () => {
       () => {},
     );
 
-    expect(await web.router.awaitCommand(sent, AbortSignal.timeout(5_000))).toMatchObject({
+    expect(await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000))).toMatchObject({
       status: "failed",
     });
     expect(second.ran).toEqual([]);
@@ -523,20 +528,20 @@ describe("terminals of a run on another machine", () => {
     const signals = new MemorySignals();
     const local = new LocalTerminal();
     const stopPublishing = publishTerminals(signals, local);
-    const web = remoteTerminals(signals, {
+    const apiProc = remoteTerminals(signals, {
       terminals: () => [{ runId: "run-1", runType: STEP_RUN_TYPE, status: "running" }],
       onChange: () => () => {},
     });
     const received: string[] = [];
 
-    expect(web.has("run-1")).toBe(true);
-    const detach = web.attach("run-1", (chunk) => received.push(chunk));
+    expect(apiProc.has("run-1")).toBe(true);
+    const detach = apiProc.attach("run-1", (chunk) => received.push(chunk));
     await until(() => received.length === 1, "the scrollback");
     await tick();
     local.emit("now");
     await until(() => received.length === 2, "live output");
-    web.input("run-1", "ls\r");
-    web.resize("run-1", 80, 24);
+    apiProc.input("run-1", "ls\r");
+    apiProc.resize("run-1", 80, 24);
     await until(() => local.inputs.length === 1 && local.resizes.length === 1, "the input");
 
     expect(received).toEqual(["earlier ", "now"]);
@@ -548,7 +553,7 @@ describe("terminals of a run on another machine", () => {
     local.emit("after");
     await tick();
     expect(received).toEqual(["earlier ", "now"]);
-    web.close();
+    apiProc.close();
     stopPublishing();
   });
 
@@ -556,18 +561,18 @@ describe("terminals of a run on another machine", () => {
     const signals = new MemorySignals();
     const local = new LocalTerminal();
     const stopPublishing = publishTerminals(signals, local);
-    const web = remoteTerminals(signals, {
+    const apiProc = remoteTerminals(signals, {
       terminals: () => [{ runId: "run-1", runType: STEP_RUN_TYPE, status: "running" }],
       onChange: () => () => {},
     });
     const first: string[] = [];
     const second: string[] = [];
 
-    web.attach("run-1", (chunk) => first.push(chunk));
+    apiProc.attach("run-1", (chunk) => first.push(chunk));
     await until(() => first.length === 1, "the first scrollback");
     await tick();
     local.emit("one ");
-    web.attach("run-1", (chunk) => second.push(chunk));
+    apiProc.attach("run-1", (chunk) => second.push(chunk));
     await until(() => second.length === 1, "the second scrollback");
     await tick();
     local.emit("two");
@@ -575,7 +580,7 @@ describe("terminals of a run on another machine", () => {
 
     expect(first).toEqual(["earlier ", "one ", "two"]);
     expect(second).toEqual(["earlier ", "two"]);
-    web.close();
+    apiProc.close();
     stopPublishing();
   });
 });

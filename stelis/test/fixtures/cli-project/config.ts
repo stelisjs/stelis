@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { command, defineHandler, event, ExecuteCliCommand, type StelisConfig } from "stelisjs";
+import {
+  command,
+  defineHandler,
+  event,
+  ExecuteCliCommand,
+  type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ repo: z.string(), branch: z.string() }));
 const BranchRebased = event(
@@ -25,5 +35,11 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { BranchRebased, RunSucceeded },
   commands: { Rebase },
-  handlers: [rebase],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+    rebase,
+  ],
 } satisfies StelisConfig;

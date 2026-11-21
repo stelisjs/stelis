@@ -51,6 +51,15 @@ export interface SessionLauncherOptions {
 
 const TITLE_INTERVAL = 10_000;
 
+export function latestSessionRun(
+  runs: readonly RunState[],
+  sessionId: string,
+): RunState | undefined {
+  return runs
+    .filter((run) => sessionTagOf(run.tags)?.id === sessionId)
+    .sort((a, b) => b.startedPosition - a.startedPosition)[0];
+}
+
 /** Starts and resumes Claude Code sessions for handlers and records their turns. */
 export class SessionLauncher {
   readonly #log: EventLog;
@@ -94,7 +103,7 @@ export class SessionLauncher {
       fillPrompt(config.prompt.trimEnd(), options.values ?? {}, `The ${type.id} prompt`);
     const { resume } = options;
     if (resume !== undefined) {
-      const previous = this.latestRun(resume);
+      const previous = latestSessionRun(this.#runs.all(), resume)?.runId;
       if (previous !== undefined) {
         await kill(previous);
       }
@@ -141,24 +150,6 @@ export class SessionLauncher {
       return { outcome: "stopped", sessionId, runId };
     }
     return { outcome: ending.exitCode === 0 ? "done" : "failed", sessionId, runId };
-  }
-
-  /** The newest run of a session, which is the one whose process a resume replaces. */
-  latestRun(sessionId: string): string | undefined {
-    return this.#runs
-      .all()
-      .filter((run) => sessionTagOf(run.tags)?.id === sessionId)
-      .sort((a, b) => b.startedPosition - a.startedPosition)[0]?.runId;
-  }
-
-  /** The machine that ran the session's newest run, where a resume must run too. */
-  sessionMachine(sessionId: string): string | undefined {
-    const runId = this.latestRun(sessionId);
-    return runId === undefined ? undefined : this.#runs.get(runId)?.machine;
-  }
-
-  runMachine(runId: string): string | undefined {
-    return this.#runs.get(runId)?.machine;
   }
 
   async startTurn(runId: string): Promise<void> {

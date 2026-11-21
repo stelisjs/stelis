@@ -6,6 +6,7 @@ import { defineBot } from "../../core/bots/definitions/bot.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
 import { ExecuteCliCommand, SendChatMessage } from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
+import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import { testApp, type TestApp } from "../test-app.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
@@ -21,6 +22,7 @@ const config = {
   mcp: { tools: [Answer] },
   commands: { Plan, Ask, Answer, Finish },
   handlers: [
+    executeCliCommandHandler,
     defineHandler({
       trigger: Plan,
       handler: async ({ payload }, { sendCommand, emit }) => {

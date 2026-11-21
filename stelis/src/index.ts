@@ -61,6 +61,7 @@ export { loadConfig } from "./adapters/fs/load-config.js";
 export { ClaudeTranscripts } from "./adapters/fs/claude-transcripts.js";
 export type { StelisMcpConfig, McpTool } from "./core/config/services/mcp-tools.js";
 export type {
+  HandlerList,
   StelisConfig,
   ResolvedStelisConfig,
   LoadedConfig,
@@ -129,7 +130,8 @@ export type {
   QueryHandlerDef,
   QueryHandlerSpec,
   Lineage,
-  Role,
+  MachineContext,
+  PickMachine,
 } from "./core/runs/definitions/reaction.js";
 export {
   ReactionRouter,
@@ -211,6 +213,7 @@ export type {
   RunAgentSessionOptions,
 } from "./core/sessions/services/session-launcher.js";
 export { executeCliCommandHandler } from "./core/runs/handlers/execute-cli-command.js";
+export { reopenRunHandler } from "./core/runs/handlers/reopen-run.js";
 export { foldRuns, newestRuns, runProjection } from "./core/runs/projections/run-list.js";
 export { chatProjection, chatSnapshots } from "./core/bots/projections/chat-projection.js";
 export type { Chats } from "./core/bots/projections/chat-projection.js";

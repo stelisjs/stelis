@@ -1,4 +1,10 @@
-import type { StelisConfig } from "stelisjs";
+import {
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+  type StelisConfig,
+} from "stelisjs";
 import googleCalendar from "stelisjs/plugins/google-calendar";
 import openRouter from "stelisjs/plugins/openrouter";
 import * as events from "./events/events.ts";
@@ -65,6 +71,10 @@ export default {
   commands,
   seedData: [...seedData, ...demoData],
   handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
     readStudio,
     dodajVrstuPlocice,
     izmijeniVrstuPlocice,

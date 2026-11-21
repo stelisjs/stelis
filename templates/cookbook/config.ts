@@ -1,4 +1,10 @@
-import type { StelisConfig } from "stelisjs";
+import {
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+  type StelisConfig,
+} from "stelisjs";
 import discord from "stelisjs/plugins/discord";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
@@ -17,6 +23,10 @@ export default {
   seedData,
   commands,
   handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
     changeLanguage,
     readCookbook,
     addRecipe,

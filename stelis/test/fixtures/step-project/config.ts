@@ -6,6 +6,10 @@ import {
   ExecuteCliCommand,
   type HandlerContext,
   type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
 } from "stelisjs";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
@@ -48,5 +52,12 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { IssueAssigned, PlanShipped },
   commands: { SlowRequested, AssignIssue },
-  handlers: [assignIssue, slow],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+    assignIssue,
+    slow,
+  ],
 } satisfies StelisConfig;

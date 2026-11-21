@@ -36,14 +36,16 @@ import {
   type HandlerContext,
   type HandlerDef,
   STARTS_RUNS,
+  STELIS_HOST,
+  type MachineContext,
   type RunHandlerContext,
+  type StelisHost,
   type Lineage,
   type ProcessManagerContext,
   type ProcessManagerRecord,
   type QueryHandlerDef,
   type RegisteredProcessManager,
   type ResolvedConcurrency,
-  type Role,
   type SendCommand,
   type StepCommand,
   type StepEnd,
@@ -102,8 +104,6 @@ const STOPPED = "stelis stopped before the command finished.";
 
 const DEFAULT_CLAIM_DEADLINE_MS = 20 * 60_000;
 
-const BOTH_ROLES: ReadonlySet<Role> = new Set(["web", "machine"]);
-
 const noop: WarningHook = () => {};
 
 interface Live {
@@ -152,12 +152,15 @@ export interface ReactionRouterOptions {
   runs?: {
     succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
-  };
-  /** Which handlers run in this process; both roles by default. */
-  roles?: ReadonlySet<Role>;
-  /** Makes this process claim each machine command before it runs it. */
+  } & Partial<MachineContext["runs"]>;
+  host?: StelisHost;
+  /** The handlers this process runs; every one in `handlers` by default. */
+  local?: ReadonlySet<HandlerDef | QueryHandlerDef>;
+  /** Whether this process is the API process, which runs process managers and crons; true by default. */
+  api?: boolean;
+  /** Makes this process claim each command it runs; only a process without the API claims. */
   claims?: CommandClaims;
-  /** How long a machine command may wait for a claim before it is rejected; 20 minutes by default. */
+  /** How long a command may wait for a claim before it is rejected; 20 minutes by default. */
   claimDeadlineMs?: number;
 }
 
@@ -179,7 +182,11 @@ export class ReactionRouter {
   readonly #executor: StepExecutor;
   readonly #warn: WarningHook;
   readonly #recordOutput: ReactionRouterOptions["recordOutput"];
-  readonly #roles: ReadonlySet<Role>;
+  readonly #api: boolean;
+  readonly #local: ReadonlySet<HandlerDef | QueryHandlerDef> | undefined;
+  readonly #host: StelisHost | undefined;
+  readonly #machineContext: MachineContext;
+  readonly #split: boolean;
   readonly #claims: CommandClaims | undefined;
   readonly #claimDeadlineMs: number;
   readonly #remote = new Set<string>();
@@ -215,7 +222,13 @@ export class ReactionRouter {
     this.#executor = options.executor;
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
-    this.#roles = options.roles ?? BOTH_ROLES;
+    this.#api = options.api ?? true;
+    this.#local = options.local;
+    this.#host = options.host;
+    const runs = options.runs;
+    this.#machineContext = {
+      runs: { find: (runId) => runs?.find?.(runId), list: () => runs?.list?.() ?? [] },
+    };
     this.#claims = options.claims;
     this.#claimDeadlineMs = options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
 
@@ -239,6 +252,9 @@ export class ReactionRouter {
       }
       this.#handlers.set(def.trigger.name, def);
     }
+    this.#split =
+      this.#claims !== undefined ||
+      [...this.#handlers.values()].some((def) => !this.#runsLocally(def));
   }
 
   /**
@@ -278,18 +294,22 @@ export class ReactionRouter {
     this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`ReactionRouter live tail stopped: ${reason(err)}`);
     });
-    if (this.#roles.has("web")) {
+    if (this.#api) {
       this.#scheduler.start(controller.signal);
     }
   }
 
-  get #split(): boolean {
-    return this.#claims !== undefined || !this.#roles.has("machine");
+  #runsLocally(def: HandlerDef): boolean {
+    return this.#local?.has(def) ?? true;
+  }
+
+  #waitsForClaim(def: HandlerDef): boolean {
+    return this.#api ? !this.#runsLocally(def) : this.#runsLocally(def);
   }
 
   #replayOpen(open: Map<string, OpenCommand>, event: Envelope): void {
     const def = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
-    if (def?.runsOn === "machine") {
+    if (def !== undefined && this.#waitsForClaim(def)) {
       open.set(event.id, { def, command: event, runIds: [] });
       return;
     }
@@ -542,7 +562,7 @@ export class ReactionRouter {
         this.#receive(handler, event);
       }
       this.#observe(event);
-      if (!this.#roles.has("web")) {
+      if (!this.#api) {
         this.#watch(event);
         return;
       }
@@ -572,8 +592,10 @@ export class ReactionRouter {
   }
 
   #receive(def: HandlerDef, command: Envelope): void {
-    if (!this.#runsHere(def, command)) {
-      this.#wait(def, command);
+    if (!this.#runsLocally(def)) {
+      if (this.#api) {
+        this.#wait(command);
+      }
       return;
     }
     const claims = this.#claims;
@@ -581,56 +603,45 @@ export class ReactionRouter {
       this.#handle(def, command);
       return;
     }
-    const claimed = def.runsOn === "machine";
-    if (claimed) {
-      this.#wait(def, command);
-      if (this.#expired(command)) {
-        return;
-      }
+    this.#wait(command);
+    if (!this.#pinnedHere(def, command, claims) || this.#expired(command)) {
+      return;
     }
     this.#claiming = this.#claiming.then(async () => {
-      if (claimed) {
-        let won = false;
-        try {
-          won = await claims.claim(command);
-        } catch (err) {
-          this.#warn(`Claiming "${command.type}" (${command.id}) failed: ${reason(err)}`);
-        }
-        if (!won || this.#controller === undefined) {
-          return;
-        }
-        this.#unwait(command.id);
-        this.#claimedHere.add(command.id);
+      let won = false;
+      try {
+        won = await claims.claim(command);
+      } catch (err) {
+        this.#warn(`Claiming "${command.type}" (${command.id}) failed: ${reason(err)}`);
       }
-      if (this.#controller !== undefined) {
-        this.#handle(def, command);
+      if (!won || this.#controller === undefined) {
+        return;
       }
+      this.#unwait(command.id);
+      this.#claimedHere.add(command.id);
+      this.#handle(def, command);
     });
   }
 
-  #runsHere(def: HandlerDef, command: Envelope): boolean {
-    const role = def.runsOn ?? "web";
-    if (!this.#roles.has(role)) {
-      return false;
-    }
-    if (this.#claims === undefined || role !== "machine" || def.machine === undefined) {
+  #pinnedHere(def: HandlerDef, command: Envelope, claims: CommandClaims): boolean {
+    if (def.machine === undefined) {
       return true;
     }
     let pinned: string | undefined;
     try {
-      pinned = def.machine(command);
+      pinned = def.machine(command, this.#machineContext);
     } catch (err) {
       this.#warn(`Handler for "${command.type}" could not name its machine: ${reason(err)}`);
     }
-    return pinned === undefined || pinned === this.#claims.owner.machine;
+    return pinned === undefined || pinned === claims.owner.machine;
   }
 
   #expired(command: Envelope): boolean {
     return Date.now() - command.timestamp.getTime() >= this.#claimDeadlineMs;
   }
 
-  #wait(def: HandlerDef, command: Envelope): void {
-    if (def.runsOn !== "machine" || this.#commands.has(command.id)) {
+  #wait(command: Envelope): void {
+    if (this.#commands.has(command.id)) {
       return;
     }
     this.#remote.add(command.id);
@@ -641,7 +652,7 @@ export class ReactionRouter {
       startedAtPosition: command.position,
       runIds: [],
     });
-    if (this.#roles.has("web")) {
+    if (this.#api) {
       const due = command.timestamp.getTime() + this.#claimDeadlineMs - Date.now();
       this.#deadlines.set(
         command.id,
@@ -1246,6 +1257,7 @@ export class ReactionRouter {
       getState: this.#getState,
       emit: this.#emitter(lineage, live),
       ...(def[STARTS_RUNS] ? { execute } : {}),
+      ...(this.#host === undefined ? {} : { [STELIS_HOST]: this.#host }),
       log: this.#logger(command.id, `handler for ${name} (${command.id})`),
       runs: this.#runs,
       sendCommand: this.#sender(lineage, live),

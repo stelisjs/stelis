@@ -2,7 +2,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { assertOneHandlerPerCommand, resolveConfig } from "../services/config.js";
+import {
+  assertEveryCommandHandled,
+  assertOneHandlerPerCommand,
+  resolveConfig,
+} from "../services/config.js";
 import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
 import { event } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
@@ -10,7 +14,18 @@ import { defineHandler, type ProcessManagerTrigger } from "../../runs/definition
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/definitions/session-type.js";
 import { CommandHandled } from "../../system/events/stelis-events.js";
-import { ReadRegistry } from "../../system/commands/stelis-commands.js";
+import {
+  ReadRegistry,
+  ReadSessionTitle,
+  SendChatMessage,
+  stelisCommands,
+} from "../../system/commands/stelis-commands.js";
+import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
+import { reopenRunHandler } from "../../runs/handlers/reopen-run.js";
+import {
+  readSessionTitleHandler,
+  runAgentSessionHandler,
+} from "../../sessions/handlers/session-handlers.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -375,5 +390,79 @@ test("roles need roleOf and list only registered definitions", () => {
   const Stray = command("Add", z.object({}));
   expect(() => resolveConfig({ ...config, roles: { user: [Stray] }, roleOf }, "config.ts")).toThrow(
     /Role "user" .* lists "Add", which is not in `events` or `commands`/,
+  );
+});
+
+describe("handler groups", () => {
+  const Build = command("Build", z.object({}));
+  const Note = command("Note", z.object({}));
+  const build = defineHandler({ trigger: Build, handler: async () => {} });
+  const note = defineHandler({ trigger: Note, handler: async () => {} });
+  const base = { db: "unused", events: {}, commands: { Build, Note } };
+
+  test("a record of lists keeps each group and flattens into every handler", () => {
+    const { config } = resolveConfig(
+      { ...base, handlers: { local: [note], macOs: [build, executeCliCommandHandler] } },
+      "config.ts",
+    );
+
+    expect(config.handlerGroups).toEqual({
+      local: [note],
+      macOs: [build, executeCliCommandHandler],
+    });
+    expect(config.handlers).toEqual([note, build, executeCliCommandHandler]);
+  });
+
+  test("a flat list is no named group", () => {
+    const { config } = resolveConfig({ ...base, handlers: [note, build] }, "config.ts");
+
+    expect(config.handlerGroups).toEqual({});
+    expect(config.handlers).toEqual([note, build]);
+  });
+
+  test("a handler is in exactly one group, and a command has one handler across groups", () => {
+    expect(() =>
+      resolveConfig({ ...base, handlers: { a: [note, build], b: [build] } }, "config.ts"),
+    ).toThrow(/Handler for "Build" is in groups "a" and "b"/);
+    const again = defineHandler({ trigger: Build, handler: async () => {} });
+    expect(() =>
+      resolveConfig({ ...base, handlers: { a: [note, build], b: [again] } }, "config.ts"),
+    ).toThrow(/Command "Build" has two handlers/);
+  });
+
+  test("a group name is a word the command line can pass", () => {
+    expect(() =>
+      resolveConfig({ ...base, handlers: { "mac os": [note, build] } }, "config.ts"),
+    ).toThrow(/Group name "mac os" must start with a letter/);
+  });
+
+  test("a handler for a stelis command that stelis handles itself is not listed", () => {
+    const own = defineHandler({ trigger: SendChatMessage, handler: async () => ({}) });
+    expect(() => resolveConfig({ ...base, handlers: [note, build, own] }, "config.ts")).toThrow(
+      /Handler for "stelis.SendChatMessage" .* not in `commands`/,
+    );
+  });
+});
+
+test("every stelis command whose handler is an import names the import when it has none", () => {
+  const commands = buildCommandRegistry(stelisCommands);
+  const others = [...commands.values()]
+    .filter(
+      (def) =>
+        ![
+          executeCliCommandHandler,
+          reopenRunHandler,
+          runAgentSessionHandler,
+          readSessionTitleHandler,
+        ].some((handler) => handler.trigger === def),
+    )
+    .map((trigger) => defineHandler({ trigger, handler: async () => {} }));
+  const imported = [executeCliCommandHandler, reopenRunHandler, runAgentSessionHandler];
+
+  expect(() =>
+    assertEveryCommandHandled(commands, [...others, ...imported, readSessionTitleHandler]),
+  ).not.toThrow();
+  expect(() => assertEveryCommandHandled(commands, [...others, ...imported])).toThrow(
+    `Command "${ReadSessionTitle.name}" has no handler. Import \`readSessionTitleHandler\` from "stelisjs" and list it in \`handlers\`.`,
   );
 });

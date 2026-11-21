@@ -6,6 +6,7 @@ import { projection } from "../../core/eventsourcing/definitions/projection.js";
 import { defineHandler, defineRunHandler } from "../../core/runs/definitions/reaction.js";
 import { CommandHandled } from "../../core/system/events/stelis-events.js";
 import { ExecuteCliCommand } from "../../core/system/commands/stelis-commands.js";
+import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import {
   app,
   appended,
@@ -67,6 +68,7 @@ setupApp(
     events: { TodoAdded, TodoArchived, Planned },
     commands: { AddTodo, ArchiveTodo, Plan, Forget, Stall },
     handlers: [
+      executeCliCommandHandler,
       defineHandler({
         trigger: AddTodo,
         handler: async ({ payload }, { emit }) => {

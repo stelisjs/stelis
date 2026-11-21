@@ -6,6 +6,10 @@ import {
   event,
   Started,
   type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
 } from "stelisjs";
 import { z } from "zod";
 
@@ -19,6 +23,10 @@ export default {
   events: { ListenerReady, ListenerClosed },
   commands: { Listen },
   handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
     defineHandler({
       trigger: Listen,
       async handler(_, { signal, emit }) {

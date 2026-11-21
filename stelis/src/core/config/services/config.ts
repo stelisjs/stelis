@@ -40,7 +40,14 @@ import type { PluginOptionsProvider } from "../../plugins/services/plugin-option
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
-import { stelisCommands, stelisQueries } from "../../system/commands/stelis-commands.js";
+import {
+  ExecuteCliCommand,
+  ReadSessionTitle,
+  ReopenRun,
+  RunAgentSession,
+  stelisCommands,
+  stelisQueries,
+} from "../../system/commands/stelis-commands.js";
 import { stelisEvents } from "../../system/events/stelis-events.js";
 import type { UserRoles } from "../../eventsourcing/services/access.js";
 import { ConfigError } from "../errors/config-errors.js";
@@ -56,6 +63,8 @@ export interface UiEntry {
   snapshots?: Record<string, Projection<any, any>>;
 }
 
+export type HandlerList = (HandlerDef | QueryHandlerDef)[];
+
 export interface StelisConfig {
   plugins?: StelisPlugin[];
   port?: number;
@@ -65,7 +74,8 @@ export interface StelisConfig {
   events: Record<string, EventDef | UiEventDef>;
   commands?: CommandRecord;
   processManagers?: ProcessManagerRecord;
-  handlers?: (HandlerDef | QueryHandlerDef)[];
+  /** One list, or lists keyed by handler group; `stelis start <group>` runs one group. */
+  handlers?: HandlerList | Record<string, HandlerList>;
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
@@ -82,9 +92,13 @@ export interface StelisConfig {
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "dynamicBotTemplates" | "uploads" | "roles" | "roleOf"
+  "handlers" | "dynamicBotTemplates" | "uploads" | "roles" | "roleOf"
 > &
   Pick<StelisConfig, "roles" | "roleOf"> & {
+    /** Every handler, from every group and plugin. */
+    handlers: HandlerList;
+    /** Empty when `handlers` is one list. */
+    handlerGroups: Record<string, HandlerList>;
     uploads: Required<UploadOptions>;
     dynamicBotTemplates: DynamicBotTemplateDef[];
   };
@@ -153,6 +167,10 @@ const ui = z
   )
   .default([]);
 
+const handlerList = z.array(z.custom<HandlerDef | QueryHandlerDef>());
+
+const GROUP_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
 const configSchema = z.object({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
   seedData,
@@ -168,7 +186,11 @@ const configSchema = z.object({
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
-  handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
+  handlers: z
+    .union([handlerList, z.record(z.string(), handlerList)], {
+      error: '"handlers" must be a list of handlers, or lists keyed by group name.',
+    })
+    .default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
@@ -191,7 +213,7 @@ const pluginSchema = z.strictObject({
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
-  handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
+  handlers: handlerList.default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   cacheProjections,
@@ -263,6 +285,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     for (const def of resolved.handlers) {
       validateHandler(def);
     }
+    validateHandlerGroups(resolved.handlerGroups);
   });
 
   try {
@@ -314,6 +337,26 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     commands,
     queries,
   };
+}
+
+function validateHandlerGroups(groups: Record<string, HandlerList>): void {
+  const groupOf = new Map<HandlerDef | QueryHandlerDef, string>();
+  for (const [group, handlers] of Object.entries(groups)) {
+    if (!GROUP_NAME.test(group)) {
+      throw new TypeError(
+        `Group name "${group}" must start with a letter and hold only letters, digits, underscores or hyphens.`,
+      );
+    }
+    for (const def of handlers) {
+      const other = groupOf.get(def);
+      if (other !== undefined) {
+        throw new TypeError(
+          `Handler for "${def.trigger.name}" is in groups "${other}" and "${group}". A handler is in exactly one group.`,
+        );
+      }
+      groupOf.set(def, group);
+    }
+  }
 }
 
 function validateBots(
@@ -412,6 +455,31 @@ function validateBotTools(
   }
 }
 
+const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
+  [ExecuteCliCommand.name]: "executeCliCommandHandler",
+  [ReadSessionTitle.name]: "readSessionTitleHandler",
+  [ReopenRun.name]: "reopenRunHandler",
+  [RunAgentSession.name]: "runAgentSessionHandler",
+};
+
+export function assertEveryCommandHandled(
+  commands: CommandRegistry,
+  handlers: readonly (HandlerDef | QueryHandlerDef)[],
+): void {
+  const handled = new Set(handlers.map((def) => def.trigger.name));
+  for (const name of commands.keys()) {
+    if (handled.has(name)) {
+      continue;
+    }
+    const imported = IMPORTED_HANDLERS[name];
+    throw new ConfigError(
+      imported === undefined
+        ? `Command "${name}" has no handler.`
+        : `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`,
+    );
+  }
+}
+
 export function assertOneHandlerPerCommand(
   declared: Pick<ResolvedStelisConfig, "handlers">,
   commands: CommandRegistry,
@@ -422,7 +490,7 @@ export function assertOneHandlerPerCommand(
       continue;
     }
     const name = def.trigger.name;
-    if (!commands.has(name)) {
+    if (!commands.has(name) && !Object.hasOwn(IMPORTED_HANDLERS, name)) {
       throw new Error(
         `Handler for "${name}" triggers on command "${name}", which is not in \`commands\`.`,
       );
@@ -500,7 +568,10 @@ function parseConfig(config: unknown, configPath: string): ResolvedStelisConfig 
       .join("; ");
     throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
   }
-  return result.data;
+  const { handlers, ...rest } = result.data;
+  return Array.isArray(handlers)
+    ? { ...rest, handlers, handlerGroups: {} }
+    : { ...rest, handlers: Object.values(handlers).flat(), handlerGroups: handlers };
 }
 
 function inSection<T>(section: string, configPath: string, build: () => T): T {

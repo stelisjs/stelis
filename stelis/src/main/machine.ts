@@ -1,30 +1,16 @@
-import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import type { MachineIdentity } from "../core/runs/services/command-claims.js";
-import { executeCliCommandHandler } from "../core/runs/handlers/execute-cli-command.js";
 import type { Machines } from "../core/runs/services/machines.js";
-import type { HandlerDef } from "../core/runs/definitions/reaction.js";
 import { publishTerminals } from "../core/runs/services/remote-terminals.js";
 import { StepHost } from "../core/runs/services/step-host.js";
 import type { SessionTerminals } from "../core/runs/services/terminals.js";
-import {
-  readSessionTitleHandler,
-  runAgentSessionHandler,
-} from "../core/sessions/handlers/session-handlers.js";
-import { SessionLauncher } from "../core/sessions/services/session-launcher.js";
 import { RunStarted, StepExited } from "../core/system/events/stelis-events.js";
 import { STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
 import type { Base } from "./base.js";
 
-export interface MachineSide {
-  stepHost: StepHost;
-  launcher: SessionLauncher;
-  handlers: HandlerDef[];
-}
-
-export function machineSide(base: Base, identity: MachineIdentity | undefined): MachineSide {
-  const { cwd, log, runBoard, runService, runLogRecorder, sessionTypes, warn } = base;
-  const stepHost = new StepHost({
+export function createStepHost(base: Base, identity: MachineIdentity | undefined): StepHost {
+  const { cwd, log, runBoard, runService, runLogRecorder, warn } = base;
+  return new StepHost({
     processes: new PtyProcessHost({ projectRoot: cwd, configKey: "handlers" }),
     runBoard,
     stepLog: {
@@ -59,22 +45,6 @@ export function machineSide(base: Base, identity: MachineIdentity | undefined): 
     sweep: identity === undefined,
     warn,
   });
-  const launcher = new SessionLauncher({
-    log,
-    types: sessionTypes,
-    runs: runBoard,
-    titles: new ClaudeTranscripts(),
-  });
-  base.defer(() => launcher.stop());
-  return {
-    stepHost,
-    launcher,
-    handlers: [
-      executeCliCommandHandler,
-      runAgentSessionHandler(launcher),
-      readSessionTitleHandler(launcher),
-    ],
-  };
 }
 
 export async function announceMachine(
@@ -86,7 +56,7 @@ export async function announceMachine(
 ): Promise<void> {
   const { signals, warn } = base;
   if (signals === undefined) {
-    throw new Error("A machine process needs signals to reach the web process.");
+    throw new Error("A machine needs signals to reach the API process.");
   }
   base.defer(publishTerminals(signals, terminals, { warn }));
   await machines.announce(identity, terminals, onLost);

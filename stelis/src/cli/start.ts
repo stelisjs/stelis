@@ -6,11 +6,10 @@ import {
   UnreadableLog,
   type RunningStelis,
 } from "../main/start.js";
-import { isQueryHandler, ROLES, type Role } from "../core/runs/definitions/reaction.js";
 import { CliError } from "./shared.js";
 
 export interface StartOptions {
-  role?: string;
+  api?: boolean;
   name?: string;
   port?: string;
 }
@@ -19,21 +18,24 @@ export async function start(
   cwd = process.cwd(),
   signal?: AbortSignal,
   options: StartOptions = {},
+  groups: readonly string[] = [],
 ): Promise<RunningStelis> {
-  const roles = parseRole(options.role);
   const port = parsePort(options.port);
-  if (options.name !== undefined && !roles.includes("machine")) {
-    throw new CliError("--name names a machine; it goes with --role machine.");
+  const everything = groups.length === 0 && options.api !== true;
+  if (options.name !== undefined && everything) {
+    throw new CliError(
+      "--name names this process among those that run a group; it goes with a group name or --api.",
+    );
   }
   let running: RunningStelis | undefined;
   try {
     running = await startStelis(cwd, signal, {
-      roles,
+      ...(everything ? {} : { groups, api: options.api === true }),
       ...(options.name === undefined ? {} : { name: options.name }),
       ...(port === undefined ? {} : { port }),
       onLost: () => {
         console.error(
-          "The web process recorded this machine as lost, and failed its commands and runs. Exiting.",
+          "The API process recorded this machine as lost, and failed its commands and runs. Exiting.",
         );
         void (running?.stop() ?? Promise.resolve()).finally(() => process.exit(1));
       },
@@ -43,16 +45,6 @@ export async function start(
   }
   printSummary(running);
   return running;
-}
-
-function parseRole(role: string | undefined): readonly Role[] {
-  if (role === undefined) {
-    return ROLES;
-  }
-  if (!ROLES.includes(role as Role)) {
-    throw new CliError(`--role is "web" or "machine", not "${role}".`);
-  }
-  return [role as Role];
 }
 
 function parsePort(port: string | undefined): number | undefined {
@@ -98,27 +90,28 @@ function redactUrl(db: string): string {
   }
 }
 
-function printSummary({ port, uis, config, roles, machine }: RunningStelis): void {
+function printSummary({ port, uis, config, api, groups, split, machine }: RunningStelis): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
-  if (roles.length === 1) {
-    console.log(`role             ${roles[0]}${machine === undefined ? "" : ` (${machine})`}`);
+  if (split) {
+    const runs = [...(api ? ["api"] : []), ...groups].join(", ");
+    console.log(`${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`);
   }
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
+  const grouped = new Set(Object.values(config.handlerGroups).flat());
   const sections: readonly (readonly [string, readonly string[]])[] = [
-    ["process managers", roles.includes("web") ? Object.keys(config.processManagers) : []],
+    ["process managers", api ? Object.keys(config.processManagers) : []],
     [
       "handlers",
-      config.handlers
-        .filter((def) => isQueryHandler(def) || roles.includes(def.runsOn ?? "web"))
-        .map((def) => def.trigger.name),
+      api ? config.handlers.filter((def) => !grouped.has(def)).map((def) => def.trigger.name) : [],
     ],
-    ["bots", roles.length > 1 ? config.bots.map((bot) => bot.name) : []],
-    [
-      "bot templates",
-      roles.length > 1 ? config.dynamicBotTemplates.map((template) => template.name) : [],
-    ],
+    ...groups.map(
+      (group) =>
+        [`handlers ${group}`, config.handlerGroups[group]!.map((def) => def.trigger.name)] as const,
+    ),
+    ["bots", split ? [] : config.bots.map((bot) => bot.name)],
+    ["bot templates", split ? [] : config.dynamicBotTemplates.map((template) => template.name)],
   ];
   for (const [label, values] of sections) {
     if (values.length > 0) {

@@ -28,10 +28,12 @@ import { SessionTypeRegistry } from "../core/sessions/services/session-type-regi
 import { reason } from "../shared/reason.js";
 import { LogInUse } from "./log-in-use.js";
 import { seedProject } from "./seed.js";
+import type { Placement } from "./placement.js";
 
 export interface Base {
   cwd: string;
   config: ResolvedStelisConfig;
+  placement: Placement;
   log: EventLog;
   events: EventRegistry;
   commands: CommandRegistry;
@@ -50,7 +52,10 @@ export interface Base {
   warn: (message: string) => void;
 }
 
-export async function openBase(cwd: string, { split }: { split: boolean }): Promise<Base> {
+export async function openBase(
+  cwd: string,
+  place: (config: ResolvedStelisConfig) => Placement,
+): Promise<Base> {
   assertSingleStelisCopy(cwd);
   const {
     config,
@@ -58,6 +63,8 @@ export async function openBase(cwd: string, { split }: { split: boolean }): Prom
     commands: projectCommands,
     queries: projectQueries,
   } = await loadConfig(cwd);
+  const placement = place(config);
+  const { split } = placement;
 
   const pool = new Pool({ connectionString: config.db });
   const started: (() => void | Promise<void>)[] = [async () => await pool.end()];
@@ -123,6 +130,7 @@ export async function openBase(cwd: string, { split }: { split: boolean }): Prom
     const base: Base = {
       cwd,
       config,
+      placement,
       log,
       events,
       commands,

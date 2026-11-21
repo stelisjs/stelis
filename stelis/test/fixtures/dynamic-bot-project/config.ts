@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { defineDynamicBotTemplate, shellQuote, type StelisConfig } from "stelisjs";
+import {
+  defineDynamicBotTemplate,
+  shellQuote,
+  type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 
 const echoTemplate = defineDynamicBotTemplate({
   name: "echo",
@@ -14,4 +22,10 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   events: {},
   dynamicBotTemplates: [echoTemplate],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+  ],
 } satisfies StelisConfig;

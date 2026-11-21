@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { command, defineHandler, event, type StelisConfig } from "stelisjs";
+import {
+  command,
+  defineHandler,
+  event,
+  type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 
 const ItemAdded = event("ItemAdded", z.object({ name: z.string() }));
 const AddItem = command("AddItem", z.object({ name: z.string() }));
@@ -16,7 +25,13 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { ItemAdded },
   commands: { AddItem },
-  handlers: [addItem],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
+    addItem,
+  ],
   ui: [
     { port: 0, entrypoint: "./ui/items" },
     { port: 0, entrypoint: "demo-ui" },

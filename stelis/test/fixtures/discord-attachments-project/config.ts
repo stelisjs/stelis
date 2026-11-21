@@ -1,4 +1,12 @@
-import { defineDynamicBotTemplate, DynamicBotCreated, type StelisConfig } from "stelisjs";
+import {
+  defineDynamicBotTemplate,
+  DynamicBotCreated,
+  type StelisConfig,
+  executeCliCommandHandler,
+  readSessionTitleHandler,
+  reopenRunHandler,
+  runAgentSessionHandler,
+} from "stelisjs";
 import { createDiscordPlugin, SettingsChanged } from "stelisjs/plugins/discord";
 import { attachmentReader } from "../bot-project/config.ts";
 
@@ -38,5 +46,11 @@ export default {
       streamId: "dynamic-bot:reader",
     },
     SettingsChanged.create({ channelId: "42", bot: "reader" }),
+  ],
+  handlers: [
+    executeCliCommandHandler,
+    reopenRunHandler,
+    runAgentSessionHandler,
+    readSessionTitleHandler,
   ],
 } satisfies StelisConfig;
