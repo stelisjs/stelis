@@ -8,7 +8,7 @@ import type {
   SchemaVersionCount,
   StoredEventRow,
 } from "../../core/eventsourcing/ports/event-log-store.js";
-import { CentralApiError, type CentralHttp } from "./http.js";
+import { ApiClientError, type ApiClient } from "./client.js";
 
 const DEFAULT_BATCH_SIZE = 500;
 
@@ -24,16 +24,16 @@ function storedRow(row: WireEventRow): StoredEventRow {
   return { ...row, createdAt: new Date(row.createdAt) };
 }
 
-export interface CentralEventStoreOptions {
+export interface ApiEventStoreOptions {
   batchSize?: number;
 }
 
-export class CentralEventStore implements EventLogStore {
-  readonly #http: CentralHttp;
+export class ApiEventStore implements EventLogStore {
+  readonly #client: ApiClient;
   readonly #batchSize: number;
 
-  constructor(http: CentralHttp, options: CentralEventStoreOptions = {}) {
-    this.#http = http;
+  constructor(client: ApiClient, options: ApiEventStoreOptions = {}) {
+    this.#client = client;
     this.#batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   }
 
@@ -50,10 +50,12 @@ export class CentralEventStore implements EventLogStore {
       );
     }
     try {
-      return await this.#http.request<AppendResult[]>("POST", "/store/append", { body: batch });
+      return await this.#client.request<AppendResult[]>("POST", "/store/append", { body: batch });
     } catch (err) {
-      if (err instanceof CentralApiError && err.status === 409) {
-        const { streamId, expectedVersion, actualVersion } = err.body as Conflict;
+      if (err instanceof ApiClientError && err.status === 409) {
+        const { streamId, expectedVersion, actualVersion } = (
+          err.body as { error: { details: Conflict } }
+        ).error.details;
         throw new ConcurrencyError(streamId, expectedVersion, actualVersion);
       }
       throw err;
@@ -68,7 +70,7 @@ export class CentralEventStore implements EventLogStore {
     const limit = options.batchSize ?? this.#batchSize;
     let from = options.fromPosition ?? 0;
     while (true) {
-      const rows = await this.#http.request<WireEventRow[]>("GET", "/store/events", {
+      const rows = await this.#client.request<WireEventRow[]>("GET", "/store/events", {
         query: { from, kinds, types, streamId, correlationId, limit },
       });
       for (const row of rows) {
@@ -82,22 +84,22 @@ export class CentralEventStore implements EventLogStore {
   }
 
   async readLast(type: string): Promise<StoredEventRow | undefined> {
-    const row = await this.#http.request<WireEventRow | null>("GET", "/store/last", {
+    const row = await this.#client.request<WireEventRow | null>("GET", "/store/last", {
       query: { type },
     });
     return row === null || row === undefined ? undefined : storedRow(row);
   }
 
   async head(): Promise<number> {
-    const { position } = await this.#http.request<{ position: number }>("GET", "/store/head");
+    const { position } = await this.#client.request<{ position: number }>("GET", "/store/head");
     return position;
   }
 
   watch(wake: () => void): () => void {
-    return this.#http.follow("/store/watch", { opened: wake, message: wake });
+    return this.#client.follow("/store/watch", { opened: wake, message: wake });
   }
 
   countSchemaVersions(): Promise<SchemaVersionCount[]> {
-    return this.#http.request<SchemaVersionCount[]>("GET", "/store/schema-versions");
+    return this.#client.request<SchemaVersionCount[]>("GET", "/store/schema-versions");
   }
 }

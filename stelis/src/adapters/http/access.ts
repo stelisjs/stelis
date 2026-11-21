@@ -25,10 +25,10 @@ export function requestAccess({ roles, token }: AccessOptions = {}, queries?: Qu
   const byRole = new Map(
     Object.entries(roles).map(([role, entries]) => [role, roleAccess(role, entries)]),
   );
-  const machine = token === undefined || token === "" ? undefined : digest(token);
+  const machine = token === undefined || token === "" ? undefined : tokenCheck(token);
   return async (req) => {
     const bearer = bearerOf(req);
-    if (machine !== undefined && bearer !== undefined && timingSafeEqual(digest(bearer), machine)) {
+    if (machine !== undefined && bearer !== undefined && machine(bearer)) {
       return FULL_ACCESS;
     }
     const role = await roleOf(req, queries);
@@ -48,7 +48,12 @@ function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
 }
 
-function bearerOf(req: IncomingMessage): string | undefined {
+export function tokenCheck(expected: string): (token: string) => boolean {
+  const wanted = digest(expected);
+  return (token) => timingSafeEqual(digest(token), wanted);
+}
+
+export function bearerOf(req: IncomingMessage): string | undefined {
   const match = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "");
   return match?.[1]?.trim() || undefined;
 }

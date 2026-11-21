@@ -13,9 +13,6 @@ export const noSteps: StepExecutor = {
 
 export function webTerminals(base: Base, machines: Machines): SessionTerminals {
   const { signals, warn } = base;
-  if (signals === undefined) {
-    throw new Error("The API process needs signals to reach its machines.");
-  }
   const terminals = remoteTerminals(signals, machines, { warn });
   base.defer(() => terminals.close());
   return terminals;

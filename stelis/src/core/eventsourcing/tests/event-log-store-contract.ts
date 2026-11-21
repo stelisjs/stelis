@@ -8,11 +8,12 @@ import type {
 } from "../ports/event-log-store.js";
 
 export interface ContractStore extends EventLogStore {
-  watch(wake: () => void): () => void;
   countSchemaVersions(): Promise<SchemaVersionCount[]>;
 }
 
 export type OpenContractStore = (options?: { batchSize?: number }) => ContractStore;
+
+export type OpenWatchedStore = () => ContractStore & { watch(wake: () => void): () => void };
 
 export function drain(iter: AsyncGenerator<StoredEventRow>): Promise<StoredEventRow[]> {
   return (async () => {
@@ -363,60 +364,34 @@ export function eventLogStoreContract(open: OpenContractStore): void {
     });
   });
 
-  describe("following the store", () => {
-    test("two stores appending at once on one database give a follower every position in order", async () => {
-      const other = open();
-      const seen: number[] = [];
-      let delivered = 0;
-      let pumping = Promise.resolve();
-      const pump = () => {
-        pumping = pumping.then(async () => {
-          for await (const row of store.read({ fromPosition: delivered })) {
-            delivered = row.globalPosition;
-            seen.push(row.globalPosition);
-          }
+  test("two stores appending at once on one database give a reader every position in order", async () => {
+    const other = open();
+    const seen: number[] = [];
+    let delivered = 0;
+    let pumping = Promise.resolve();
+    const pump = () => {
+      pumping = pumping.then(async () => {
+        for await (const row of store.read({ fromPosition: delivered })) {
+          delivered = row.globalPosition;
+          seen.push(row.globalPosition);
+        }
+      });
+      return pumping;
+    };
+    await Promise.all(
+      Array.from({ length: 40 }, async (_, i) => {
+        await (i % 2 === 0 ? store : other).append({
+          streamId: i % 3 === 0 ? `stream-${i}` : undefined,
+          events: [newRow("Concurrent", i)],
         });
-      };
-      const unwatch = store.watch(pump);
-      try {
-        await Promise.all(
-          Array.from({ length: 40 }, (_, i) =>
-            (i % 2 === 0 ? store : other).append({
-              streamId: i % 3 === 0 ? `stream-${i}` : undefined,
-              events: [newRow("Concurrent", i)],
-            }),
-          ),
-        );
-        const head = await store.head();
-        await vi.waitFor(
-          async () => {
-            pump();
-            await pumping;
-            expect(delivered).toBe(head);
-          },
-          { timeout: 5_000 },
-        );
-        const all = (await drain(store.read())).map((row) => row.globalPosition);
-        expect(seen).toEqual(all);
-        expect(all).toHaveLength(40);
-      } finally {
-        unwatch();
-      }
-    });
+        await pump();
+      }),
+    );
+    await pump();
 
-    test("watch wakes on an append from another store", async () => {
-      const other = open();
-      let wakes = 0;
-      const unwatch = store.watch(() => wakes++);
-      try {
-        await vi.waitFor(() => expect(wakes).toBeGreaterThan(0));
-        const before = wakes;
-        await other.append({ events: [newRow("Woken", 1)] });
-        await vi.waitFor(() => expect(wakes).toBeGreaterThan(before), { timeout: 1_500 });
-      } finally {
-        unwatch();
-      }
-    });
+    const all = (await drain(store.read())).map((row) => row.globalPosition);
+    expect(seen).toEqual(all);
+    expect(all).toHaveLength(40);
   });
 
   describe("schema versions", () => {
@@ -435,5 +410,22 @@ export function eventLogStoreContract(open: OpenContractStore): void {
         { type: "b", schemaVersion: 3, count: 1 },
       ]);
     });
+  });
+}
+
+export function watchContract(open: OpenWatchedStore): void {
+  test("watch wakes on an append from another store", async () => {
+    const store = open();
+    const other = open();
+    let wakes = 0;
+    const unwatch = store.watch(() => wakes++);
+    try {
+      await vi.waitFor(() => expect(wakes).toBeGreaterThan(0));
+      const before = wakes;
+      await other.append({ events: [newRow("Woken", 1)] });
+      await vi.waitFor(() => expect(wakes).toBeGreaterThan(before), { timeout: 1_500 });
+    } finally {
+      unwatch();
+    }
   });
 }

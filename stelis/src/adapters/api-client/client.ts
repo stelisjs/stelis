@@ -1,20 +1,19 @@
 import { reason } from "../../shared/reason.js";
 
-export interface CentralConnection {
+export interface ApiConnection {
   url: string;
-  app: string;
   token: string;
 }
 
 export type Query = Record<string, string | number | readonly string[] | undefined>;
 
-export class CentralApiError extends Error {
+export class ApiClientError extends Error {
   readonly status: number | undefined;
   readonly body: unknown;
 
   constructor(message: string, options: { status?: number; body?: unknown; cause?: unknown } = {}) {
     super(message, { cause: options.cause });
-    this.name = "CentralApiError";
+    this.name = "ApiClientError";
     this.status = options.status;
     this.body = options.body;
   }
@@ -27,13 +26,13 @@ export interface Follow {
   message(data: string): void;
 }
 
-export class CentralHttp {
+export class ApiClient {
   readonly #base: string;
   readonly #token: string;
   readonly #warn: (message: string) => void;
 
-  constructor(connection: CentralConnection, warn: (message: string) => void = () => {}) {
-    this.#base = `${connection.url.replace(/\/+$/, "")}/apps/${encodeURIComponent(connection.app)}`;
+  constructor(connection: ApiConnection, warn: (message: string) => void = () => {}) {
+    this.#base = connection.url.replace(/\/+$/, "");
     this.#token = connection.token;
     this.#warn = warn;
   }
@@ -54,9 +53,9 @@ export class CentralHttp {
     const text = await response.text();
     const body: unknown = text === "" ? undefined : parseJson(text);
     if (!response.ok) {
-      const message = (body as { error?: unknown } | undefined)?.error;
-      throw new CentralApiError(
-        `${method} ${path} on the central API answered ${response.status}` +
+      const message = (body as { error?: { message?: unknown } } | undefined)?.error?.message;
+      throw new ApiClientError(
+        `${method} ${this.#base}${path} answered ${response.status}` +
           (typeof message === "string" ? `: ${message}` : "."),
         { status: response.status, body },
       );
@@ -78,7 +77,7 @@ export class CentralHttp {
         });
         if (!response.ok || response.body === null) {
           await response.body?.cancel();
-          throw new CentralApiError(`GET ${path} on the central API answered ${response.status}.`, {
+          throw new ApiClientError(`GET ${this.#base}${path} answered ${response.status}.`, {
             status: response.status,
           });
         }
@@ -90,7 +89,7 @@ export class CentralHttp {
       } catch (err) {
         if (!stopped && !failing) {
           failing = true;
-          this.#warn(`Following ${path} on the central API failed, retrying: ${reason(err)}`);
+          this.#warn(`Following ${this.#base}${path} failed, retrying: ${reason(err)}`);
         }
       }
       if (!stopped) {
@@ -122,7 +121,7 @@ export class CentralHttp {
       if (init.signal?.aborted) {
         throw cause;
       }
-      throw new CentralApiError(`Cannot reach the central API at ${this.#base}: ${reason(cause)}`, {
+      throw new ApiClientError(`Cannot reach the API at ${this.#base}: ${reason(cause)}`, {
         cause,
       });
     }

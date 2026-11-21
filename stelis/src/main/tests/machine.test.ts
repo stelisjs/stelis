@@ -9,7 +9,7 @@ import {
   MachineStopped,
   stelisEvents,
 } from "../../core/system/events/stelis-events.js";
-import { MemorySignals } from "../../testing/memory-signals.js";
+import { MemorySignals } from "../../core/runs/services/memory-signals.js";
 import { MemoryStore } from "../../testing/memory-store.js";
 import { chatHandlers } from "../../core/bots/handlers/chat-handlers.js";
 import { assertGroupsFree } from "../machine.js";

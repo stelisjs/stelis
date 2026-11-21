@@ -59,9 +59,6 @@ export async function announceMachine(
   onLost: () => void,
 ): Promise<void> {
   const { signals, warn } = base;
-  if (signals === undefined) {
-    throw new Error("A machine needs signals to reach the API process.");
-  }
   base.defer(publishTerminals(signals, terminals, { warn }));
   await machines.announce(identity, groups, terminals, onLost);
 }

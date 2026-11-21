@@ -17,12 +17,14 @@ docker compose up -d
 pnpm stelis start
 ```
 
-To run some handlers and process managers on a machine that has the repository and the tools, list them under `groups` and start each group against the same `api`:
+To run some handlers and process managers on a machine that has the repository and the tools, list them under `groups`, start the API process, then start each group with the same `STELIS_TOKEN`:
 
 ```bash
-pnpm stelis start --api local
-pnpm stelis start macOs --name laptop
+STELIS_TOKEN=… pnpm stelis start --api local
+STELIS_TOKEN=… pnpm stelis start macOs --name laptop
 ```
+
+A group reaches the API process at `http://localhost:<port>`; set `STELIS_API_URL` to reach it elsewhere.
 
 ## Work on Stelis
 

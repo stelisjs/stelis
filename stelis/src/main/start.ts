@@ -11,6 +11,8 @@ import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import { ReactionRouter, type CommandInstance } from "../core/runs/services/reaction-router.js";
 import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
+import { tokenCheck } from "../adapters/http/access.js";
+import { storeRoutes } from "../adapters/http/store-routes.js";
 import {
   createStelisMcpEndpoint,
   type StelisMcpEndpointOptions,
@@ -44,10 +46,12 @@ import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
 import { announceMachine, assertGroupsFree, createStepHost } from "./machine.js";
 import { placeProcess, type PlacementOptions } from "./placement.js";
+import { servedStore } from "./stores.js";
 import { noSteps, startUis, webTerminals } from "./web.js";
 
 export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
+export { ApiClientError } from "../adapters/api-client/client.js";
 export { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 export { LogInUse } from "./log-in-use.js";
 export { GroupInUse } from "./group-in-use.js";
@@ -124,7 +128,7 @@ export async function start(
     const machines = split
       ? new Machines({
           log,
-          signals: base.signals!,
+          signals: base.signals,
           commands: (): CommandInstance[] => reactions.inFlight(),
           runs: {
             all: () => runService.list(),
@@ -278,6 +282,17 @@ export async function start(
         sessionTypes: base.sessionTypes,
         ...(stepHost === undefined ? {} : { launcher }),
         uploads: config.uploads,
+        ...(api
+          ? {
+              store: storeRoutes({
+                store: servedStore(log, base.store),
+                runLogs,
+                signals: base.signals,
+                checkToken: tokenCheck(token),
+                warn,
+              }),
+            }
+          : {}),
         warn,
       },
       [
@@ -293,7 +308,7 @@ export async function start(
       ],
     );
     const port = await server.listen(
-      options.port ?? (config.api.kind === "local" ? config.api.port : 0),
+      options.port ?? (api && config.api.kind === "local" ? config.api.port : 0),
     );
     const url = `http://localhost:${port}`;
     attachmentUrls.serveAt(url);

@@ -15,7 +15,7 @@ export type ApiConfig = LocalApi | CentralApi;
 
 export type ResolvedApi = (LocalApi & { readonly port: number }) | CentralApi;
 
-/** This process serves the API and opens the project's Postgres log itself. */
+/** The API process opens the project's Postgres log; a Machine reaches it at `STELIS_API_URL` with `STELIS_TOKEN`. */
 export function local(options: { db: string; port?: number }): LocalApi {
   return { kind: "local", ...options };
 }

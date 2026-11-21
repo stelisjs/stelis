@@ -54,6 +54,7 @@ export interface StelisServerDeps {
   sessionTypes?: SessionTypeRegistry;
   launcher?: SessionLauncher;
   uploads?: MultipartLimits;
+  store?: Router;
   heartbeatMs?: number;
   warn?: WarningHook;
 }
@@ -106,6 +107,9 @@ export function createStelisServer(
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, version });
   });
+  if (deps.store !== undefined) {
+    app.use("/api", deps.store);
+  }
 
   app.use(async (req, res, next) => {
     res.locals.access = await accessOf(req);

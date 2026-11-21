@@ -1,4 +1,5 @@
 import {
+  ApiClientError,
   ConfigError,
   GroupInUse,
   LogInUse,
@@ -64,7 +65,8 @@ export function explained(err: unknown): unknown {
     err instanceof ConfigError ||
     err instanceof UnreadableLog ||
     err instanceof LogInUse ||
-    err instanceof GroupInUse
+    err instanceof GroupInUse ||
+    err instanceof ApiClientError
   ) {
     return new CliError(err.message);
   }

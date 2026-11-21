@@ -8,6 +8,8 @@ import {
   type EventRegistry,
 } from "../definitions/event.js";
 import type {
+  AppendResult,
+  AppendToStream,
   EventLogStore,
   ExpectedVersion,
   NewEventRow,
@@ -243,6 +245,31 @@ export class EventLog {
     }
 
     return envelopes;
+  }
+
+  /** Appends rows another process built, and delivers them to subscribers like this log's own. */
+  async appendRows(batch: AppendToStream): Promise<AppendResult[]> {
+    return this.#enqueue(async () => {
+      const results = await this.#store.append(batch);
+      if (this.#following) {
+        await this.#pump().catch(() => {});
+        return results;
+      }
+      const createdAt = new Date();
+      for (const [i, row] of batch.events.entries()) {
+        this.#notify(
+          rowToEnvelope({
+            ...row,
+            kind: row.kind ?? "event",
+            globalPosition: results[i]!.position,
+            streamId: batch.streamId ?? DEFAULT_STREAM,
+            version: results[i]!.version,
+            createdAt,
+          }),
+        );
+      }
+      return results;
+    });
   }
 
   #notify(envelope: Envelope): void {

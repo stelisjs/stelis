@@ -34,7 +34,7 @@ import { runHandlers } from "../handlers/run-handlers.js";
 import { reopenRunHandler } from "../handlers/reopen-run.js";
 import { RunService } from "../services/run-service.js";
 import { replayThenFollow, type TerminalHost } from "../services/terminals.js";
-import { MemorySignals } from "../../../testing/memory-signals.js";
+import { MemorySignals } from "../services/memory-signals.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 provideAsyncContext(new AsyncLocalStorage());

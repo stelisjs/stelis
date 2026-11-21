@@ -1,4 +1,4 @@
-import type { Signals } from "../core/runs/ports/signals.js";
+import type { Signals } from "../ports/signals.js";
 
 export class MemorySignals implements Signals {
   readonly #listeners = new Map<string, Set<(message: unknown) => void>>();
@@ -23,5 +23,10 @@ export class MemorySignals implements Signals {
     return () => {
       listeners.delete(listener);
     };
+  }
+
+  async close(): Promise<void> {
+    this.#listeners.clear();
+    await this.#delivered;
   }
 }

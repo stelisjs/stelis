@@ -2,8 +2,8 @@ import { Pool } from "pg";
 import type { LocalApi } from "../core/config/definitions/api.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
-import { PostgresSignals } from "../adapters/postgres/signals.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
+import { MemorySignals } from "../core/runs/services/memory-signals.js";
 import { LogInUse } from "./log-in-use.js";
 import { seedProject } from "./seed.js";
 import type { Stores } from "./stores.js";
@@ -26,7 +26,7 @@ export async function openPostgres(
   return {
     store,
     runLogs,
-    openSignals: (warn) => new PostgresSignals(pool, { warn }),
+    openSignals: () => new MemorySignals(),
     seed: async (events, seedData) => {
       if (seedData.length > 0) {
         await seedProject({ store, events, seedData });

@@ -1,4 +1,4 @@
-import { Client, type Pool, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { DEFAULT_STREAM, type EventKind } from "../../core/eventsourcing/definitions/event.js";
 import {
   AppendConflictError,
@@ -50,9 +50,6 @@ function storedRow(row: DatabaseEventRow): StoredEventRow {
 const PG_UNIQUE_VIOLATION = "23505";
 
 const MAX_ANY_ATTEMPTS = 10;
-
-const WATCH_FALLBACK_MS = 2_000;
-const RECONNECT_MS = 1_000;
 
 function isUniqueViolation(err: unknown): boolean {
   return (
@@ -142,7 +139,7 @@ export class EventStore implements EventLogStore {
   readonly #schema: string;
   readonly #batchSize: number;
   readonly #table: string;
-  readonly #channel: string;
+  readonly #appendLock: string;
 
   constructor(pool: Pool, options: EventStoreOptions = {}) {
     this.#pool = pool;
@@ -152,7 +149,7 @@ export class EventStore implements EventLogStore {
     assertSafeIdentifier(this.#schema);
     assertPositiveBatchSize(this.#batchSize);
     this.#table = `"${this.#schema}"."events"`;
-    this.#channel = `stelis_events_${this.#schema}`;
+    this.#appendLock = `stelis_events_${this.#schema}`;
   }
 
   async ensureSchema(): Promise<void> {
@@ -231,46 +228,6 @@ export class EventStore implements EventLogStore {
     return Number(result.rows[0]!.head);
   }
 
-  watch(wake: () => void): () => void {
-    let stopped = false;
-    let client: Client | undefined;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const fallback = setInterval(wake, WATCH_FALLBACK_MS);
-    const connect = async (): Promise<void> => {
-      const next = new Client(this.#pool.options);
-      const lost = () => {
-        if (client !== next) {
-          return;
-        }
-        client = undefined;
-        void next.end().catch(() => {});
-        if (!stopped) {
-          retry = setTimeout(() => void connect(), RECONNECT_MS);
-        }
-      };
-      next.on("error", lost);
-      next.on("end", lost);
-      next.on("notification", () => wake());
-      client = next;
-      try {
-        await next.connect();
-        await next.query(`listen "${this.#channel}"`);
-        wake();
-      } catch {
-        lost();
-      }
-    };
-    void connect();
-    return () => {
-      stopped = true;
-      clearInterval(fallback);
-      clearTimeout(retry);
-      const open = client;
-      client = undefined;
-      void open?.end().catch(() => {});
-    };
-  }
-
   async append(batch: AppendToStream): Promise<AppendResult[]> {
     const { events } = batch;
     if (events.length === 0) {
@@ -298,9 +255,8 @@ export class EventStore implements EventLogStore {
     const client = await this.#pool.connect();
     try {
       await client.query("begin");
-      await client.query("select pg_advisory_xact_lock(hashtext($1))", [this.#channel]);
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [this.#appendLock]);
       const result = await work(client);
-      await client.query("select pg_notify($1, '')", [this.#channel]);
       await client.query("commit");
       return result;
     } catch (err) {

@@ -1,27 +1,27 @@
 import type { Signals } from "../../core/runs/ports/signals.js";
 import { reason } from "../../shared/reason.js";
-import type { CentralHttp } from "./http.js";
+import type { ApiClient } from "./client.js";
 
 interface Channel {
   listeners: Set<(message: unknown) => void>;
   stop: () => void;
 }
 
-export class CentralSignals implements Signals {
-  readonly #http: CentralHttp;
+export class ApiSignals implements Signals {
+  readonly #client: ApiClient;
   readonly #warn: (message: string) => void;
   readonly #channels = new Map<string, Channel>();
   #published: Promise<void> = Promise.resolve();
   #closed = false;
 
-  constructor(http: CentralHttp, options: { warn?: (message: string) => void } = {}) {
-    this.#http = http;
+  constructor(client: ApiClient, options: { warn?: (message: string) => void } = {}) {
+    this.#client = client;
     this.#warn = options.warn ?? (() => {});
   }
 
   publish(channel: string, message: unknown): Promise<void> {
     const sent = this.#published.then(async () => {
-      await this.#http.request("POST", `/signals/${encodeURIComponent(channel)}`, {
+      await this.#client.request("POST", `/signals/${encodeURIComponent(channel)}`, {
         body: { message },
       });
     });
@@ -35,7 +35,7 @@ export class CentralSignals implements Signals {
       const listeners = new Set<(message: unknown) => void>();
       open = {
         listeners,
-        stop: this.#http.follow(`/signals/${encodeURIComponent(channel)}`, {
+        stop: this.#client.follow(`/signals/${encodeURIComponent(channel)}`, {
           message: (data) => this.#receive(channel, listeners, data),
         }),
       };

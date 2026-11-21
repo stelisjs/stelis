@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
@@ -52,6 +53,47 @@ afterAll(async () => {
 
 const startCli = (env: Record<string, string> = {}): Promise<StartedCli> =>
   startServer(serverEnv(env));
+
+const groupsProject = fileURLToPath(
+  new URL("../../../test/fixtures/groups-project", import.meta.url),
+);
+
+const splitEnv = (port: number) =>
+  serverEnv({ STELIS_PORT: String(port), STELIS_TOKEN: "machine-secret" });
+
+const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+
+async function chat(base: string, content: string): Promise<string[]> {
+  const sent = await fetch(`${base}/api/commands?await=1`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "stelis.SendChatMessage", payload: { bot: "echo", content } }),
+  });
+  const outcome = (await sent.json()) as { status: string; result: { chatId: string } };
+  expect(outcome.status).toBe("done");
+  const input = encodeURIComponent(JSON.stringify({ chatId: outcome.result.chatId }));
+  let messages: string[] = [];
+  await expect
+    .poll(
+      async () => {
+        const read = await fetch(`${base}/api/queries/stelis.ReadChat?input=${input}`);
+        const chat = (await read.json()) as { messages: { from: string; content: string }[] };
+        messages = chat.messages.map((message) => `${message.from}:${message.content}`);
+        return messages.length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(2);
+  return messages;
+}
 
 const tables = async (): Promise<string[]> =>
   (
@@ -111,18 +153,19 @@ describe("integration: stelis start", () => {
   });
 
   test("each process runs the process managers of its groups, and a group with process managers runs once", async () => {
-    const cwd = fileURLToPath(new URL("../../../test/fixtures/groups-project", import.meta.url));
-    const env = serverEnv();
-    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd, env });
+    const env = splitEnv(await freePort());
+    let api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env });
+    await waitForOutput(api, /local\s+process managers startNextStage\n\s+handlers StartStage/);
+    expect(api.output()).not.toContain("listenForMessages");
+    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd: groupsProject, env });
     await waitForOutput(laptop, /myMac\s+process managers listenForMessages/);
     expect(laptop.output()).not.toContain("startNextStage");
 
-    const api = spawnCli(["start", "--api", "local"], { cwd, env });
-    await waitForOutput(api, /local\s+process managers startNextStage\n\s+handlers StartStage/);
+    expect(await stopCli(api)).toBe(0);
+    api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env });
     await waitForOutput(laptop, /listening for messages/);
-    expect(api.output()).not.toContain("listenForMessages");
 
-    const desktop = spawnCli(["start", "myMac", "--name", "desktop"], { cwd, env });
+    const desktop = spawnCli(["start", "myMac", "--name", "desktop"], { cwd: groupsProject, env });
     expect(await desktop.exited).not.toBe(0);
     expect(desktop.output()).toContain(
       'Group "myMac" holds process managers and already runs in "laptop".',
@@ -133,42 +176,58 @@ describe("integration: stelis start", () => {
   });
 
   test("the process that runs the group listing the chat handlers hosts the bots", async () => {
-    const cwd = fileURLToPath(new URL("../../../test/fixtures/groups-project", import.meta.url));
-    const env = serverEnv();
-    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd, env });
-    await waitForOutput(laptop, /bots\s+echo/);
-    const api = spawnCli(["start", "--api", "local"], { cwd, env });
+    const env = splitEnv(await freePort());
+    const api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env });
     const [, port] = await waitForOutput(api, /stelis server\s+http:\/\/localhost:(\d+)/);
     await waitForOutput(api, /local\s+process managers startNextStage/);
     expect(api.output()).not.toMatch(/^bots/m);
-    const base = `http://localhost:${port}`;
+    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd: groupsProject, env });
+    await waitForOutput(laptop, /bots\s+echo/);
 
-    const sent = await fetch(`${base}/api/commands?await=1`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "stelis.SendChatMessage",
-        payload: { bot: "echo", content: "ping" },
-      }),
-    });
-    const outcome = (await sent.json()) as { status: string; result: { chatId: string } };
-    expect(outcome.status).toBe("done");
-    const input = encodeURIComponent(JSON.stringify({ chatId: outcome.result.chatId }));
-    await expect
-      .poll(
-        async () => {
-          const read = await fetch(`${base}/api/queries/stelis.ReadChat?input=${input}`);
-          const { messages } = (await read.json()) as {
-            messages: { from: string; content: string }[];
-          };
-          return messages.map((message) => `${message.from}:${message.content}`);
-        },
-        { timeout: 15_000 },
-      )
-      .toEqual(["user:ping", "bot:pong"]);
+    expect(await chat(`http://localhost:${port}`, "ping")).toEqual(["user:ping", "bot:pong"]);
 
     expect(await stopCli(api)).toBe(0);
     expect(await stopCli(laptop)).toBe(0);
+  });
+
+  test("a machine joins over HTTP and claims a command without reaching the database", async () => {
+    const port = await freePort();
+    const api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env: splitEnv(port) });
+    await waitForOutput(api, /local\s+process managers startNextStage/);
+    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], {
+      cwd: groupsProject,
+      env: {
+        ...splitEnv(0),
+        DATABASE_URL: "postgres://nobody@127.0.0.1:1/nothing",
+        STELIS_API_URL: `http://127.0.0.1:${port}`,
+      },
+    });
+    await waitForOutput(laptop, /bots\s+echo/);
+
+    expect(await chat(`http://localhost:${port}`, "ping")).toEqual(["user:ping", "bot:pong"]);
+    const { rows } = await pool.query<{ machine: string }>(
+      `select payload->>'machine' as machine from events where type = 'stelis.CommandClaimed'`,
+    );
+    expect(rows.map((row) => row.machine)).toContain("laptop");
+
+    expect(await stopCli(api)).toBe(0);
+    expect(await stopCli(laptop)).toBe(0);
+  });
+
+  test("a machine needs the token and an API it can reach", async () => {
+    const noToken = spawnCli(["start", "myMac"], {
+      cwd: groupsProject,
+      env: { ...splitEnv(0), STELIS_TOKEN: "" },
+    });
+    expect(await noToken.exited).not.toBe(0);
+    expect(noToken.output()).toMatch(/STELIS_API_URL.*STELIS_TOKEN, which is not set/);
+
+    const noApi = spawnCli(["start", "myMac"], {
+      cwd: groupsProject,
+      env: { ...splitEnv(0), STELIS_API_URL: "http://127.0.0.1:1" },
+    });
+    expect(await noApi.exited).not.toBe(0);
+    expect(noApi.output()).toContain("Cannot reach the API at http://127.0.0.1:1/api");
   });
 
   test("registers Stelis's own events alongside the project's", async () => {

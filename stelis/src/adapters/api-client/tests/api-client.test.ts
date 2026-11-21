@@ -6,12 +6,15 @@ import {
   type Envelope,
 } from "../../../core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
-import { eventLogStoreContract } from "../../../core/eventsourcing/tests/event-log-store-contract.js";
+import {
+  eventLogStoreContract,
+  watchContract,
+} from "../../../core/eventsourcing/tests/event-log-store-contract.js";
 import { startCentralServer, type CentralServer } from "../../../testing/central-server.js";
-import { CentralEventStore } from "../event-store.js";
-import { CentralApiError, CentralHttp } from "../http.js";
-import { CentralRunLogs } from "../run-log-store.js";
-import { CentralSignals } from "../signals.js";
+import { ApiEventStore } from "../event-store.js";
+import { ApiClientError, ApiClient } from "../client.js";
+import { ApiRunLogs } from "../run-log-store.js";
+import { ApiSignals } from "../signals.js";
 
 let server: CentralServer;
 const stops: (() => void | Promise<void>)[] = [];
@@ -27,20 +30,21 @@ afterEach(async () => {
   await server.close();
 });
 
-function http(token = server.token): CentralHttp {
-  return new CentralHttp({ url: server.url, app: server.app, token });
+function client(token = server.token): ApiClient {
+  return new ApiClient({ url: `${server.url}/apps/${server.app}`, token });
 }
 
 describe("the event log store contract", () => {
-  eventLogStoreContract((options) => new CentralEventStore(http(), options));
+  eventLogStoreContract((options) => new ApiEventStore(client(), options));
+  watchContract(() => new ApiEventStore(client()));
 });
 
 test("a request with the wrong app token is refused", async () => {
-  const append = new CentralEventStore(http("wrong")).append({
+  const append = new ApiEventStore(client("wrong")).append({
     events: [{ type: "Noted", payload: {}, metadata: {} }],
   });
 
-  await expect(append).rejects.toBeInstanceOf(CentralApiError);
+  await expect(append).rejects.toBeInstanceOf(ApiClientError);
   await expect(append).rejects.toMatchObject({ status: 401 });
   expect(server.store.committed).toEqual([]);
 });
@@ -48,7 +52,7 @@ test("a request with the wrong app token is refused", async () => {
 test("a dropped watch reconnects and the log reads from its last position", async () => {
   const Noted = event("Noted", z.object({ n: z.number() }));
   const log = new EventLog({
-    store: new CentralEventStore(http()),
+    store: new ApiEventStore(client()),
     registry: buildEventRegistry({ Noted }),
   });
   const seen: number[] = [];
@@ -71,7 +75,7 @@ test("a dropped watch reconnects and the log reads from its last position", asyn
 });
 
 test("run logs are appended and read back in order", async () => {
-  const runLogs = new CentralRunLogs(http());
+  const runLogs = new ApiRunLogs(client());
 
   await runLogs.append("run/1", ["a", "b"]);
   await runLogs.append("run/1", []);
@@ -83,8 +87,8 @@ test("run logs are appended and read back in order", async () => {
 });
 
 test("signals reach a subscriber on another connection, also after the stream drops", async () => {
-  const listening = new CentralSignals(http());
-  const publishing = new CentralSignals(http());
+  const listening = new ApiSignals(client());
+  const publishing = new ApiSignals(client());
   stops.push(
     () => listening.close(),
     () => publishing.close(),

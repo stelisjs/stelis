@@ -24,6 +24,7 @@ import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
 import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import type { Placement } from "./placement.js";
+import { openCentral, openLocalApi } from "./api-client.js";
 import { openPostgres } from "./postgres.js";
 import type { Stores } from "./stores.js";
 
@@ -32,6 +33,7 @@ export interface Base {
   config: ResolvedStelisConfig;
   placement: Placement;
   log: EventLog;
+  store: Stores["store"];
   events: EventRegistry;
   commands: CommandRegistry;
   queries: QueryRegistry;
@@ -42,7 +44,7 @@ export interface Base {
   runBoard: RunBoard;
   runService: RunService;
   sessionTypes: SessionTypeRegistry;
-  signals?: Signals;
+  signals: Signals;
   reactions?: ReactionRouter;
   defer: (undo: () => void | Promise<void>) => void;
   unwind: () => Promise<void>;
@@ -61,7 +63,6 @@ export async function openBase(
     queries: projectQueries,
   } = await loadConfig(cwd);
   const placement = place(config);
-  const { split } = placement;
 
   const started: (() => void | Promise<void>)[] = [];
   const defer = (undo: () => void | Promise<void>) => {
@@ -80,9 +81,11 @@ export async function openBase(
 
   try {
     const stores: Stores =
-      config.api.kind === "local"
-        ? await openPostgres(config.api, defer)
-        : (await import("./central.js")).openCentral(config.api, warn);
+      config.api.kind === "central"
+        ? openCentral(config.api, warn)
+        : placement.api
+          ? await openPostgres(config.api, defer)
+          : openLocalApi(config.api, warn);
     const { store, runLogs } = stores;
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     defer(async () => await runLogRecorder.close());
@@ -102,13 +105,11 @@ export async function openBase(
     }
     await stores.seed(events, config.seedData);
     const log = new EventLog({ store, registry: events, commands });
-    let signals: Signals | undefined;
-    if (split) {
+    if (!placement.api) {
       defer(await log.follow());
-      const opened = stores.openSignals(warn);
-      signals = opened;
-      defer(async () => await opened.close());
     }
+    const signals = stores.openSignals(warn);
+    defer(async () => await signals.close());
     const pluginSettings = new PluginSettings(config.plugins, log);
     const getState = createLogGetState(log, config.cacheProjections);
 
@@ -121,6 +122,7 @@ export async function openBase(
       config,
       placement,
       log,
+      store,
       events,
       commands,
       queries,
@@ -135,7 +137,7 @@ export async function openBase(
         isCommandRunning: (commandId): boolean => base.reactions?.isRunning(commandId) ?? false,
       }),
       sessionTypes: new SessionTypeRegistry({ log, types: config.sessionTypes, warn }),
-      ...(signals === undefined ? {} : { signals }),
+      signals,
       defer,
       unwind,
       warn,
