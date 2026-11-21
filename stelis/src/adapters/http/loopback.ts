@@ -23,6 +23,7 @@ export function allowLoopbackOrigins(req: Request, res: Response, next: NextFunc
     return;
   }
   res.setHeader("access-control-allow-origin", origin);
+  res.setHeader("access-control-allow-credentials", "true");
   res.setHeader("vary", "origin");
 
   if (req.method === "OPTIONS") {
@@ -30,6 +31,7 @@ export function allowLoopbackOrigins(req: Request, res: Response, next: NextFunc
     res.setHeader(
       "access-control-allow-headers",
       [
+        "authorization",
         "content-type",
         "last-event-id",
         "mcp-protocol-version",

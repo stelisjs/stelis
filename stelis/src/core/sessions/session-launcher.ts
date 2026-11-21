@@ -314,14 +314,23 @@ export function sessionCommand(
   args: readonly string[],
 ): string {
   const hook = (path: string) => [
-    { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/${path}` }] },
+    {
+      hooks: [
+        {
+          type: "http",
+          url: `${url}/api/runs/${runId}/${path}`,
+          headers: { Authorization: "Bearer $STELIS_TOKEN" },
+          allowedEnvVars: ["STELIS_TOKEN"],
+        },
+      ],
+    },
   ];
   const mcp = {
     mcpServers: {
       [SESSION_MCP_SERVER]: {
         type: "http",
         url: `${url}/mcp`,
-        headers: { "X-Stelis-Run-Id": runId },
+        headers: { "X-Stelis-Run-Id": runId, Authorization: "Bearer ${STELIS_TOKEN:-}" },
       },
     },
   };

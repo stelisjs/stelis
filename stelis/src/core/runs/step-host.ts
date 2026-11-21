@@ -85,6 +85,7 @@ export class StepHost implements StepExecutor {
   readonly #listeners = new Set<() => void>();
   readonly #shutdown = new AbortController();
   #stelisUrl = "";
+  #token = "";
   #started = false;
   #stopping = false;
 
@@ -93,12 +94,13 @@ export class StepHost implements StepExecutor {
     this.#warn = options.warn ?? (() => {});
   }
 
-  async start(stelisUrl: string): Promise<void> {
+  async start(stelisUrl: string, token = ""): Promise<void> {
     if (this.#started) {
       throw new Error("StepHost is already started.");
     }
     this.#started = true;
     this.#stelisUrl = stelisUrl;
+    this.#token = token;
     if (this.#options.sweep !== false) {
       await this.sweep();
     }
@@ -261,7 +263,11 @@ export class StepHost implements StepExecutor {
         label: runId,
         command: reopen,
         cwd: run.cwd,
-        vars: { STELIS_URL: this.#stelisUrl, ...BLANK_INHERITED_RUN_ENV },
+        vars: {
+          STELIS_URL: this.#stelisUrl,
+          STELIS_TOKEN: this.#token,
+          ...BLANK_INHERITED_RUN_ENV,
+        },
       });
       run.exited = exited;
     } catch (err) {
@@ -357,6 +363,7 @@ export class StepHost implements StepExecutor {
           cwd: state.cwd,
           vars: {
             STELIS_URL: this.#stelisUrl,
+            STELIS_TOKEN: this.#token,
             STELIS_RUN_ID: runId,
             STELIS_CORRELATION_ID: step.lineage.correlationId,
           },

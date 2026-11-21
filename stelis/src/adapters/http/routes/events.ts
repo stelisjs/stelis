@@ -2,6 +2,7 @@ import type { Router } from "express";
 import { z } from "zod";
 import { queryEvents } from "../../../core/events/event-query.js";
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
+import { accessFor } from "../access.js";
 import type { RouteDeps } from "../app.js";
 import { fromQuery, kindsOf, many, parseQuery, position, single } from "../parse.js";
 
@@ -26,7 +27,10 @@ const eventsQuery = z
 
 const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
 
-export function eventRoutes(router: Router, { log, streams, snapshots }: RouteDeps): void {
+export function eventRoutes(
+  router: Router,
+  { log, streams, snapshots, roleSnapshots }: RouteDeps,
+): void {
   router.get("/api/events", async (req, res) => {
     const { from, types, kinds, limit, correlationId, causationId, streamId, origin, ...rest } =
       parseQuery(eventsQuery, req.query);
@@ -40,25 +44,29 @@ export function eventRoutes(router: Router, { log, streams, snapshots }: RouteDe
       streamId: single(streamId),
       origin: single(origin),
       payload: payloadFilters(rest),
+      reads: accessFor(res).reads,
     });
     res.json({ events });
   });
 
   router.get("/api/events/last", async (req, res) => {
     const { type } = parseQuery(lastEventQuery, req.query);
-    res.json({ event: (await log.readLast(type)) ?? null });
+    const event = await log.readLast(type);
+    res.json({ event: event !== undefined && accessFor(res).reads(event) ? event : null });
   });
 
   router.get("/api/events/stream", async (req, res) => {
     const resumed = fromQuery(req.query.from) ?? position(req.header("last-event-id"));
     const kinds = kindsOf(req.query.kinds);
     const ui = single(req.query.snapshot);
+    const access = accessFor(res);
+    const source = access.role === undefined ? snapshots : roleSnapshots?.get(access.role);
     const start =
       resumed === undefined &&
-      snapshots !== undefined &&
+      source !== undefined &&
       ui !== undefined &&
-      Object.hasOwn(snapshots.data, ui)
-        ? { position: snapshots.position, data: snapshots.data[ui] }
+      Object.hasOwn(source.data, ui)
+        ? { position: source.position, data: source.data[ui] }
         : undefined;
     const fromPosition = start?.position ?? resumed ?? 0;
     const stream = streams.open(res);
@@ -74,6 +82,9 @@ export function eventRoutes(router: Router, { log, streams, snapshots }: RouteDe
         signal: stream.signal,
         onCaughtUp: () => res.write(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`),
       })) {
+        if (!access.reads(event)) {
+          continue;
+        }
         await stream.write(`id: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`);
       }
     } finally {

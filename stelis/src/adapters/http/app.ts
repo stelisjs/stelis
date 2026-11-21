@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import express, {
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+  type Router,
+} from "express";
 import { DEFAULT_UPLOADS } from "../../core/bots/attachment.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
@@ -15,6 +21,7 @@ import type { ReactionRouter } from "../../core/runs/reaction-router.js";
 import type { SessionLauncher } from "../../core/sessions/session-launcher.js";
 import type { SessionTypeRegistry } from "../../core/sessions/session-type-registry.js";
 import { reason } from "../../shared/reason.js";
+import { accessFor, requestAccess, type AccessOptions } from "./access.js";
 import { asHttpError, HttpError, MAX_BODY_SIZE, sendError } from "./errors.js";
 import { allowLoopbackOrigins } from "./loopback.js";
 import type { MultipartLimits } from "./multipart.js";
@@ -37,6 +44,8 @@ export interface StelisServerDeps {
   pluginSettings?: PluginSettings;
   log: EventLog;
   snapshots?: Snapshots;
+  roleSnapshots?: ReadonlyMap<string, Snapshots>;
+  access?: AccessOptions;
   queries?: Queries;
   reactions?: ReactionRouter;
   runService: RunService;
@@ -65,10 +74,11 @@ export interface StelisServer {
   close(): Promise<void>;
 }
 
-const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
-  eventRoutes,
-  commandRoutes,
-  queryRoutes,
+type Routes = (router: Router, deps: RouteDeps) => void;
+
+const USER_ROUTES: readonly Routes[] = [eventRoutes, commandRoutes, queryRoutes];
+
+const MACHINE_ROUTES: readonly Routes[] = [
   runRoutes,
   processManagerRoutes,
   pluginRoutes,
@@ -84,18 +94,10 @@ export function createStelisServer(
   const streams = new SseStreams(deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
   const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS, streams };
   const version = packageVersion();
+  const accessOf = requestAccess(deps.access);
 
   const app = express();
   app.use(allowLoopbackOrigins);
-  for (const mount of mounts) {
-    app.all(
-      mount.path,
-      express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }),
-      (req, res) => mount.handle(req, res),
-    );
-  }
-  app.use(express.json({ limit: MAX_BODY_SIZE }));
-
   app.use("/api", (_req, res, next) => {
     res.setHeader("cache-control", "no-store");
     next();
@@ -105,7 +107,25 @@ export function createStelisServer(
     res.json({ ok: true, version });
   });
 
-  for (const routes of ROUTES) {
+  app.use(async (req, res, next) => {
+    res.locals.access = await accessOf(req);
+    next();
+  });
+  for (const mount of mounts) {
+    app.all(
+      mount.path,
+      fullOnly,
+      express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }),
+      (req, res) => mount.handle(req, res),
+    );
+  }
+  app.use(express.json({ limit: MAX_BODY_SIZE }));
+
+  for (const routes of USER_ROUTES) {
+    routes(app, routeDeps);
+  }
+  app.use(fullOnly);
+  for (const routes of MACHINE_ROUTES) {
     routes(app, routeDeps);
   }
 
@@ -127,7 +147,7 @@ export function createStelisServer(
   });
 
   const server = createServer(app);
-  const terminals = serveTerminals(server, deps.sessions);
+  const terminals = serveTerminals(server, deps.sessions, accessOf);
 
   return {
     async listen(port = 0) {
@@ -161,6 +181,13 @@ export function createStelisServer(
     },
   };
 }
+
+const fullOnly: RequestHandler = (_req, res, next) => {
+  if (accessFor(res).role !== undefined) {
+    throw new HttpError(403, "forbidden", "This route is closed to user roles.");
+  }
+  next();
+};
 
 export function packageVersion(): string {
   try {

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/app.js";
-import { buildSnapshots } from "../core/events/snapshots.js";
+import { buildRoleSnapshots, buildSnapshots } from "../core/events/snapshots.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import { toolName, type BotChatMessage } from "../core/bots/bot.js";
 import { BotSessionHost } from "../core/bots/bot-session-host.js";
@@ -466,6 +466,8 @@ export async function testApp(
       const server = createStelisServer({
         log,
         snapshots: await buildSnapshots(log, resolved.ui),
+        roleSnapshots: await buildRoleSnapshots(log, resolved.ui, resolved.roles),
+        access: { roles: resolved.roles, roleOf: resolved.roleOf },
         queries,
         reactions: router,
         runService,

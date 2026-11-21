@@ -77,3 +77,19 @@ test("an empty log gives each UI its initial states at position 0", async () => 
 
   expect(snapshots).toEqual({ position: 0, data: { "./ui/one": '{"items":[]}' } });
 });
+
+test("an entry the reader may not read is not folded, but the position passes it", async () => {
+  const log = newLog();
+  await log.append(Added.create({ item: "a" }), { origin: "test" });
+  await log.append(Added.create({ item: "hidden" }), { origin: "test" });
+  const items = seen([]);
+
+  const snapshots = await buildSnapshots(
+    log,
+    [{ entrypoint: "./ui", snapshots: { items } }],
+    (entry) => (entry.payload as { item: string }).item !== "hidden",
+  );
+
+  expect(snapshots.position).toBe(2);
+  expect(JSON.parse(snapshots.data["./ui"]!)).toEqual({ items: ["a"] });
+});

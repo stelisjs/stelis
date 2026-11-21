@@ -18,6 +18,7 @@ export class StelisError extends Error {
 export interface JsonRequestOptions {
   method?: string;
   body?: string;
+  token?: string;
 }
 
 export async function requestJson<T>(
@@ -25,10 +26,14 @@ export async function requestJson<T>(
   path: string,
   options: JsonRequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body } = options;
+  const { method = "GET", body, token } = options;
   const response = await fetch(`${baseUrl}${path}`, {
     method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    credentials: "include",
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
     body,
   });
   const parsed: unknown = await response.json().catch(() => undefined);

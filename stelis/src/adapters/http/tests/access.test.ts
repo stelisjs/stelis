@@ -1,0 +1,274 @@
+import { afterEach, describe, expect, test } from "vite-plus/test";
+import { z } from "zod";
+import type { StelisConfig } from "../../../core/config/config.js";
+import { command, query } from "../../../core/events/command.js";
+import { event, type Envelope } from "../../../core/events/event.js";
+import type { EventLog } from "../../../core/events/event-log.js";
+import { projection } from "../../../core/events/projection.js";
+import type { RunService } from "../../../core/runs/run-service.js";
+import { defineHandler } from "../../../core/runs/reaction.js";
+import { CommandHandled } from "../../../core/system/stelis-events.js";
+import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
+import { testApp, type ServedApp } from "../../../testing/test-app.js";
+import { createStelisServer } from "../app.js";
+
+const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
+const RecipeCosted = event("RecipeCosted", z.object({ title: z.string(), cost: z.number() }));
+const AddRecipe = command("AddRecipe", z.object({ title: z.string() }));
+const CostRecipe = command("CostRecipe", z.object({ title: z.string() }));
+const ReadCookbook = query("ReadCookbook", z.object({}));
+const ReadCosts = query("ReadCosts", z.object({}));
+
+const recipes = projection([RecipeAdded, RecipeCosted], {
+  initial: () => [] as string[],
+  reduce: (seen, entry: Envelope) => [...seen, entry.type],
+});
+
+const config: StelisConfig = {
+  db: "postgres://unused",
+  events: { RecipeAdded, RecipeCosted },
+  commands: { AddRecipe, CostRecipe, ReadCookbook, ReadCosts },
+  handlers: [
+    defineHandler({
+      trigger: AddRecipe,
+      handler: async ({ payload }, { emit }) => {
+        await emit(RecipeAdded.create(payload));
+        await emit(RecipeCosted.create({ ...payload, cost: 4 }));
+      },
+    }),
+    defineHandler({
+      trigger: CostRecipe,
+      handler: async ({ payload }, { emit }) => {
+        await emit(RecipeCosted.create({ ...payload, cost: 4 }));
+      },
+    }),
+    defineHandler({ trigger: ReadCookbook, handler: async () => ({ titles: [] }) }),
+    defineHandler({ trigger: ReadCosts, handler: async () => ({ costs: [] }) }),
+  ],
+  ui: [{ port: 0, entrypoint: "./ui", snapshots: { recipes } }],
+};
+
+const withRoles: StelisConfig = {
+  ...config,
+  roles: {
+    admin: [AddRecipe, CostRecipe, ReadCookbook, ReadCosts, RecipeAdded, RecipeCosted],
+    user: [AddRecipe, ReadCookbook, RecipeAdded],
+  },
+  roleOf: (request) => request.headers.get("x-role") ?? undefined,
+};
+
+const ENTRIES = "?kinds=event&kinds=command";
+
+const stops: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  while (stops.length > 0) {
+    await stops.pop()!();
+  }
+});
+
+async function serve(app: StelisConfig): Promise<ServedApp> {
+  const running = await testApp(app);
+  stops.push(() => running.stop());
+  return await running.serve();
+}
+
+function as(role: string | undefined): Record<string, string> {
+  return role === undefined ? {} : { "x-role": role };
+}
+
+async function send(
+  url: string,
+  role: string | undefined,
+  type: string,
+  path = "/api/commands",
+): Promise<Response> {
+  return await fetch(`${url}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...as(role) },
+    body: JSON.stringify({ type, payload: { title: "Soup" } }),
+  });
+}
+
+async function ask(url: string, role: string | undefined, name: string): Promise<Response> {
+  return await fetch(`${url}/api/queries/${name}`, { headers: as(role) });
+}
+
+async function readStream(
+  url: string,
+  role: string | undefined,
+  query = "",
+): Promise<{ snapshot?: unknown; types: string[] }> {
+  const controller = new AbortController();
+  const response = await fetch(`${url}/api/events/stream${query}`, {
+    headers: as(role),
+    signal: controller.signal,
+  });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  while (!text.includes(`event: ${SSE_CAUGHT_UP}`)) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    text += value;
+  }
+  controller.abort();
+  const frames = text.split("\n\n").filter((frame) => frame.includes("data: "));
+  const data = (frame: string) => JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) as unknown;
+  const snapshot = frames.find((frame) => frame.includes(`event: ${SSE_SNAPSHOT}`));
+  const types = frames
+    .filter((frame) => !frame.includes("event: "))
+    .map((frame) => (data(frame) as Envelope).type);
+  return { ...(snapshot === undefined ? {} : { snapshot: data(snapshot) }), types };
+}
+
+describe("without roles", () => {
+  test("every request has full access", async () => {
+    const { url } = await serve(config);
+
+    expect((await send(url, undefined, "CostRecipe")).status).toBe(200);
+    expect((await ask(url, undefined, "ReadCosts")).status).toBe(200);
+    expect((await fetch(`${url}/api/runs/unknown/success`, { method: "POST" })).status).toBe(404);
+  });
+});
+
+describe("with roles", () => {
+  test("a request with no role, or a role not in the config, is unauthenticated", async () => {
+    const { url } = await serve(withRoles);
+
+    const none = await fetch(`${url}/api/events`);
+    expect(none.status).toBe(401);
+    expect(((await none.json()) as { error: { code: string } }).error.code).toBe("unauthenticated");
+    expect((await fetch(`${url}/api/events`, { headers: as("guest") })).status).toBe(401);
+    expect((await fetch(`${url}/api/health`)).status).toBe(200);
+  });
+
+  test("a role sends only the commands it lists", async () => {
+    const { url } = await serve(withRoles);
+
+    expect((await send(url, "user", "AddRecipe")).status).toBe(200);
+    expect((await send(url, "user", "CostRecipe")).status).toBe(403);
+    expect((await send(url, "user", "CostRecipe", "/api/commands/CostRecipe")).status).toBe(403);
+    expect((await send(url, "user", "CostRecipe", "/api/runs/r1/commands/CostRecipe")).status).toBe(
+      403,
+    );
+    expect((await send(url, "admin", "CostRecipe")).status).toBe(200);
+  });
+
+  test("a role asks only the queries it lists", async () => {
+    const { url } = await serve(withRoles);
+
+    expect((await ask(url, "user", "ReadCookbook")).status).toBe(200);
+    expect((await ask(url, "user", "ReadCosts")).status).toBe(403);
+  });
+
+  test("an awaited command leaves out what the role may not read", async () => {
+    const { url } = await serve(withRoles);
+
+    const response = await send(url, "user", "AddRecipe", "/api/commands?await=1");
+    const outcome = (await response.json()) as { status: string; caused: Envelope[] };
+
+    expect(outcome.status).toBe("done");
+    expect(outcome.caused.map((entry) => entry.type)).toEqual(["RecipeAdded"]);
+  });
+
+  test("the event log and its stream hold only what the role may read", async () => {
+    const { url } = await serve(withRoles);
+    await send(url, "admin", "AddRecipe");
+    await send(url, "admin", "CostRecipe");
+
+    const listed = (await (await fetch(`${url}/api/events`, { headers: as("user") })).json()) as {
+      events: Envelope[];
+    };
+    expect(listed.events.map((entry) => entry.type)).toEqual(["RecipeAdded", CommandHandled.name]);
+    expect((await readStream(url, "user", ENTRIES)).types).toEqual([
+      "AddRecipe",
+      "RecipeAdded",
+      CommandHandled.name,
+    ]);
+    expect((await readStream(url, "admin", ENTRIES)).types).toEqual([
+      "AddRecipe",
+      "RecipeAdded",
+      "RecipeCosted",
+      CommandHandled.name,
+      "CostRecipe",
+      "RecipeCosted",
+      CommandHandled.name,
+    ]);
+
+    const last = async (role: string, type: string) =>
+      (
+        (await (
+          await fetch(`${url}/api/events/last?type=${type}`, { headers: as(role) })
+        ).json()) as { event: Envelope | null }
+      ).event?.type ?? null;
+    expect(await last("user", "RecipeAdded")).toBe("RecipeAdded");
+    expect(await last("user", "RecipeCosted")).toBe(null);
+  });
+
+  test("the UI snapshot of a role is folded over what it may read", async () => {
+    const running = await testApp(withRoles);
+    stops.push(() => running.stop());
+    await running.send(AddRecipe.create({ title: "Soup" }));
+    const { url } = await running.serve();
+
+    expect((await readStream(url, "user", "?snapshot=./ui")).snapshot).toEqual({
+      recipes: ["RecipeAdded"],
+    });
+    expect((await readStream(url, "admin", "?snapshot=./ui")).snapshot).toEqual({
+      recipes: ["RecipeAdded", "RecipeCosted"],
+    });
+  });
+
+  test("every other route is closed to a role", async () => {
+    const { url } = await serve(withRoles);
+
+    const response = await fetch(`${url}/api/runs/x/success`, {
+      method: "POST",
+      headers: as("admin"),
+    });
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("forbidden");
+  });
+});
+
+describe("the machine token", () => {
+  const TOKEN = "machine-secret";
+
+  async function serveMcp(): Promise<string> {
+    const server = createStelisServer(
+      {
+        log: {} as EventLog,
+        runService: {} as RunService,
+        access: { roles: withRoles.roles, roleOf: withRoles.roleOf, token: TOKEN },
+      },
+      [
+        {
+          path: "/mcp",
+          handle: (_req, res) => res.json({ ok: true }),
+          close: async () => {},
+        },
+      ],
+    );
+    const port = await server.listen();
+    stops.push(() => server.close());
+    return `http://127.0.0.1:${port}`;
+  }
+
+  const post = (url: string, headers: Record<string, string>) =>
+    fetch(`${url}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: "{}",
+    });
+
+  test("gives full access, where a role is refused", async () => {
+    const url = await serveMcp();
+
+    expect((await post(url, { authorization: `Bearer ${TOKEN}` })).status).toBe(200);
+    expect((await post(url, as("admin"))).status).toBe(403);
+    expect((await post(url, { authorization: "Bearer wrong" })).status).toBe(401);
+    expect((await post(url, { authorization: "Bearer " })).status).toBe(401);
+  });
+});

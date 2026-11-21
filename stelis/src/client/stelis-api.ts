@@ -47,7 +47,7 @@ function serverUrl(override: string | undefined): string {
 
 async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {
   try {
-    return await requestJson<T>(url, path, options);
+    return await requestJson<T>(url, path, { token: process.env.STELIS_TOKEN, ...options });
   } catch (err) {
     if (err instanceof StelisError) {
       throw err;

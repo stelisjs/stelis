@@ -126,6 +126,7 @@ export class BotSessionHost {
   readonly #inFlight = new Set<Promise<unknown>>();
   readonly #listeners = new Set<() => void>();
   #stelisUrl = "";
+  #token = "";
   #started = false;
   #stopping = false;
 
@@ -138,12 +139,13 @@ export class BotSessionHost {
     }
   }
 
-  async start(stelisUrl: string): Promise<void> {
+  async start(stelisUrl: string, token = ""): Promise<void> {
     if (this.#started) {
       throw new Error("BotSessionHost is already started.");
     }
     this.#started = true;
     this.#stelisUrl = stelisUrl;
+    this.#token = token;
     await this.sweep();
   }
 
@@ -430,7 +432,11 @@ export class BotSessionHost {
         label: runId,
         command,
         cwd: session.cwd,
-        vars: { STELIS_URL: this.#stelisUrl, ...BLANK_INHERITED_RUN_ENV },
+        vars: {
+          STELIS_URL: this.#stelisUrl,
+          STELIS_TOKEN: this.#token,
+          ...BLANK_INHERITED_RUN_ENV,
+        },
       });
     } catch (err) {
       this.#warn(`Reopen for bot session "${runId}" could not start: ${reason(err)}`);
@@ -629,6 +635,7 @@ export class BotSessionHost {
         cwd: session.cwd,
         vars: {
           STELIS_URL: this.#stelisUrl,
+          STELIS_TOKEN: this.#token,
           STELIS_RUN_ID: runId,
           STELIS_CHAT_ID: chatId,
           STELIS_CORRELATION_ID: chatId,

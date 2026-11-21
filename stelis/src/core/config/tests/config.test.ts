@@ -9,6 +9,7 @@ import { projection } from "../../events/projection.js";
 import { defineHandler, type ProcessManagerTrigger } from "../../runs/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/session-type.js";
+import { CommandHandled, ReadRegistry } from "../../system/stelis-events.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -346,4 +347,32 @@ test("cacheProjections takes only projections", () => {
   expect(() =>
     resolveConfig({ ...config, cacheProjections: [{ initial: () => 0 }] }, "config.ts"),
   ).toThrow(/must be a projection/);
+});
+
+test("roles need roleOf and list only registered definitions", () => {
+  const Added = event("Added", z.object({}));
+  const Add = command("Add", z.object({}));
+  const config = {
+    db: "unused",
+    events: { Added },
+    commands: { Add },
+    handlers: [defineHandler({ trigger: Add, handler: async () => {} })],
+  };
+  const roleOf = () => "user";
+  expect(
+    resolveConfig(
+      { ...config, roles: { user: [Add, Added, CommandHandled, ReadRegistry] }, roleOf },
+      "config.ts",
+    ).config.roles,
+  ).toEqual({ user: [Add, Added, CommandHandled, ReadRegistry] });
+  expect(() => resolveConfig({ ...config, roles: { user: [Add] } }, "config.ts")).toThrow(
+    /only one of `roles` and `roleOf`/,
+  );
+  expect(() => resolveConfig({ ...config, roleOf }, "config.ts")).toThrow(
+    /only one of `roles` and `roleOf`/,
+  );
+  const Stray = command("Add", z.object({}));
+  expect(() => resolveConfig({ ...config, roles: { user: [Stray] }, roleOf }, "config.ts")).toThrow(
+    /Role "user" .* lists "Add", which is not in `events` or `commands`/,
+  );
 });

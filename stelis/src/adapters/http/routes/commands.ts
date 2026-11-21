@@ -1,7 +1,9 @@
 import type { Router } from "express";
+import type { Access } from "../../../core/events/access.js";
 import type { CommandReceipt } from "../../../core/events/command.js";
 import { externalCommand, sendExternal } from "../../../core/events/external-append.js";
 import { sendAndAwait } from "../../../core/events/send-command.js";
+import { accessFor } from "../access.js";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";
 import {
@@ -27,6 +29,8 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
     const timeoutMs =
       req.query.timeoutMs === undefined ? undefined : waitTimeout(req.query.timeoutMs);
     const entry = parseBody(externalEntryBody, body, EXTERNAL_ENTRY_SHAPE);
+    const access = accessFor(res);
+    refuseUnlisted(access, entry.type);
     if (!awaited) {
       const command = await sendExternal(log, entry, DEFAULT_ORIGIN);
       const receipt: CommandReceipt = {
@@ -47,16 +51,26 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
     if (res.closed) {
       return;
     }
-    res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
+    res
+      .status(outcome.status === "pending" ? 202 : 200)
+      .json({ ...outcome, caused: outcome.caused.filter(access.reads) });
   });
 
   router.post("/api/commands/:type", async (req, res) => {
+    refuseUnlisted(accessFor(res), req.params.type);
     const entry = { type: req.params.type, payload: req.body ?? {} };
     res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
   });
 
   router.post("/api/runs/:runId/commands/:type", async (req, res) => {
+    refuseUnlisted(accessFor(res), req.params.type);
     const entry = { type: req.params.type, payload: req.body ?? {}, runId: req.params.runId };
     res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
   });
+}
+
+function refuseUnlisted(access: Access, type: string): void {
+  if (!access.allows(type)) {
+    throw new HttpError(403, "forbidden", `This user role may not send "${type}".`);
+  }
 }

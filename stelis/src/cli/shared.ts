@@ -68,7 +68,12 @@ export async function request<T>(
     response = await fetch(`${baseUrl}${path}`, {
       method,
       signal,
-      headers: typeof payload === "string" ? { "content-type": "application/json" } : undefined,
+      headers: {
+        ...(typeof payload === "string" ? { "content-type": "application/json" } : {}),
+        ...(process.env.STELIS_TOKEN
+          ? { authorization: `Bearer ${process.env.STELIS_TOKEN}` }
+          : {}),
+      },
       body: payload,
     });
   } catch (err) {

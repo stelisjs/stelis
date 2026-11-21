@@ -3,6 +3,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { SessionTerminals, TerminalHost } from "../../core/runs/terminals.js";
+import type { AccessOf } from "./access.js";
 import { isLoopbackOrigin } from "./loopback.js";
 
 const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
@@ -15,11 +16,24 @@ const terminalMessage = z.union([
 export function serveTerminals(
   server: Server,
   sessions: SessionTerminals | undefined,
+  accessOf: AccessOf,
 ): { close(): void } {
   const terminals = new WebSocketServer({ noServer: true });
-  server.on("upgrade", (req, socket, head) => {
+  server.on("upgrade", async (req, socket, head) => {
     const origin = req.headers.origin;
     if (origin === undefined || !isLoopbackOrigin(origin)) {
+      refuseUpgrade(socket, "403 Forbidden");
+      return;
+    }
+    const access = await accessOf(req).catch(() => undefined);
+    if (socket.destroyed) {
+      return;
+    }
+    if (access === undefined) {
+      refuseUpgrade(socket, "401 Unauthorized");
+      return;
+    }
+    if (access.role !== undefined) {
       refuseUpgrade(socket, "403 Forbidden");
       return;
     }

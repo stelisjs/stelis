@@ -33,6 +33,13 @@
 | **Machine**         | A process started with `--role machine` that runs the Handlers marked `runsOn: "machine"`                   | Worker, agent host |
 | **Claim**           | The one Machine's `stelis.CommandClaimed` at version 1 of a Command's stream, which lets it run the Handler | Lock, lease        |
 
+## Access
+
+| Term              | Definition                                                                        | Aliases to avoid      |
+| ----------------- | --------------------------------------------------------------------------------- | --------------------- |
+| **User role**     | A named list of the Events, Commands and Queries a request may read, send and ask | Permission set, group |
+| **Machine token** | The secret that gives the processes Stelis starts full access                     | API key, admin token  |
+
 ## Runs and agents
 
 | Term             | Definition                                                                              | Aliases to avoid       |

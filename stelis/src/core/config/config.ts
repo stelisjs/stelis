@@ -40,7 +40,8 @@ import type { PluginOptionsProvider } from "../plugins/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { StatusBarStyle } from "../../shared/served-ui.js";
-import { stelisCommands, stelisQueries } from "../system/stelis-events.js";
+import { stelisCommands, stelisEvents, stelisQueries } from "../system/stelis-events.js";
+import type { UserRoles } from "../events/access.js";
 
 export const DEFAULT_PORT = 1234;
 
@@ -71,15 +72,20 @@ export interface StelisConfig {
   cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
+  /** Without it, every request has full access. */
+  roles?: UserRoles;
+  /** Set together with `roles`. */
+  roleOf?: (request: Request) => string | undefined | Promise<string | undefined>;
 }
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "dynamicBotTemplates" | "uploads"
-> & {
-  uploads: Required<UploadOptions>;
-  dynamicBotTemplates: DynamicBotTemplateDef[];
-};
+  "dynamicBotTemplates" | "uploads" | "roles" | "roleOf"
+> &
+  Pick<StelisConfig, "roles" | "roleOf"> & {
+    uploads: Required<UploadOptions>;
+    dynamicBotTemplates: DynamicBotTemplateDef[];
+  };
 
 const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
 
@@ -167,9 +173,15 @@ const configSchema = z.object({
   cacheProjections,
   mcp,
   ui,
+  roles: z.record(z.string(), z.array(z.custom<UserRoles[string][number]>())).optional(),
+  roleOf: z
+    .custom<NonNullable<StelisConfig["roleOf"]>>((value) => typeof value === "function", {
+      error: '"roleOf" must be a function.',
+    })
+    .optional(),
 });
 
-export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes";
+export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes" | "roles" | "roleOf";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -268,6 +280,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
   validateSessionTypes(resolved.sessionTypes, configPath);
+  validateRoles(resolved, configPath);
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
     const sendable = [
@@ -333,6 +346,30 @@ function validateBots(
     }
     names.add(identity);
     validateBotTools(bot, configPath, commands);
+  }
+}
+
+function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
+  if ((config.roles === undefined) !== (config.roleOf === undefined)) {
+    throw new ConfigError(
+      `Config at "${configPath}" sets only one of \`roles\` and \`roleOf\`. Set both, or neither.`,
+    );
+  }
+  const known = new Set<unknown>([
+    ...Object.values(config.events),
+    ...Object.values(config.commands),
+    ...Object.values(stelisEvents),
+    ...Object.values(stelisCommands),
+    ...Object.values(stelisQueries),
+  ]);
+  for (const [role, entries] of Object.entries(config.roles ?? {})) {
+    for (const entry of entries) {
+      if (!known.has(entry)) {
+        throw new ConfigError(
+          `Role "${role}" in config at "${configPath}" lists "${(entry as { name?: unknown } | undefined)?.name}", which is not in \`events\` or \`commands\`.`,
+        );
+      }
+    }
   }
 }
 

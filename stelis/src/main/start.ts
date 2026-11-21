@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { uuidv7 } from "uuidv7";
 import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
@@ -31,7 +32,7 @@ import { chatHandlers } from "../core/bots/chat-handlers.js";
 import { runHandlers } from "../core/runs/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
-import { buildSnapshots } from "../core/events/snapshots.js";
+import { buildRoleSnapshots, buildSnapshots } from "../core/events/snapshots.js";
 import { logClaims, type MachineIdentity } from "../core/runs/command-claims.js";
 import { Machines } from "../core/runs/machines.js";
 import { ROLES, type Role } from "../core/runs/reaction.js";
@@ -225,12 +226,16 @@ export async function start(
       roles.has("web") && machines !== undefined ? webTerminals(base, machines) : local;
 
     const snapshots = await buildSnapshots(log, config.ui);
+    const roleSnapshots = await buildRoleSnapshots(log, config.ui, config.roles);
+    const token = process.env.STELIS_TOKEN || randomBytes(32).toString("hex");
 
     const server = createStelisServer(
       {
         pluginSettings: base.pluginSettings,
         log,
         snapshots,
+        roleSnapshots,
+        access: { roles: config.roles, roleOf: config.roleOf, token },
         queries,
         reactions,
         runService,
@@ -269,7 +274,7 @@ export async function start(
     base.defer(async () => await server.close());
 
     if (machine !== undefined) {
-      await machine.stepHost.start(url);
+      await machine.stepHost.start(url, token);
       base.defer(async () => await machine.stepHost.stop());
     }
     await Promise.all(config.cacheProjections.map((cached) => getState(cached)));
@@ -277,7 +282,7 @@ export async function start(
     base.defer(() => reactions.stop());
 
     if (hasBots) {
-      await botHost.start(url);
+      await botHost.start(url, token);
       base.defer(async () => await botHost.stop());
       chats.start();
       base.defer(() => chats.stop());

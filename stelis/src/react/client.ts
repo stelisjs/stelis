@@ -178,7 +178,9 @@ export class StelisClient {
       query.set("snapshot", this.#ui);
     }
     const suffix = query.size === 0 ? "" : `?${query.toString()}`;
-    const source = new EventSource(`${this.url}/api/events/stream${suffix}`);
+    const source = new EventSource(`${this.url}/api/events/stream${suffix}`, {
+      withCredentials: true,
+    });
     source.addEventListener("message", (message) => this.#receive(message.data as string));
     source.addEventListener(SSE_SNAPSHOT, (message) => this.#begin(message));
     source.addEventListener(SSE_CAUGHT_UP, () => {

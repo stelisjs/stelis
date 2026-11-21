@@ -11,6 +11,7 @@ export interface EventQuery {
   streamId?: string;
   origin?: string;
   payload?: Readonly<Record<string, string>>;
+  reads?: (entry: Envelope) => boolean;
 }
 
 export async function queryEvents(log: EventLog, query: EventQuery = {}): Promise<Envelope[]> {
@@ -18,7 +19,8 @@ export async function queryEvents(log: EventLog, query: EventQuery = {}): Promis
     (query.causationId === undefined || event.causationId === query.causationId) &&
     (query.streamId === undefined || event.streamId === query.streamId) &&
     (query.origin === undefined || event.origin === query.origin) &&
-    matchesPayload(event.payload, query.payload ?? {});
+    matchesPayload(event.payload, query.payload ?? {}) &&
+    (query.reads === undefined || query.reads(event));
 
   const collected: Envelope[] = [];
   for await (const event of log.read({

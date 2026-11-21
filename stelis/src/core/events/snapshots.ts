@@ -1,4 +1,5 @@
 import type { UiEntry } from "../config/config.js";
+import { roleAccess, type UserRoles } from "./access.js";
 import type { EventLog } from "./event-log.js";
 import type { Envelope } from "./event.js";
 import { readsEntry, type Projection } from "./projection.js";
@@ -16,6 +17,7 @@ interface Fold {
 export async function buildSnapshots(
   log: EventLog,
   uis: readonly Pick<UiEntry, "entrypoint" | "snapshots">[],
+  reads: (entry: Envelope) => boolean = () => true,
 ): Promise<Snapshots> {
   const folds = new Map<Projection<any, any>, Fold>();
   for (const source of uis.flatMap((ui) => Object.values(ui.snapshots ?? {}))) {
@@ -26,12 +28,15 @@ export async function buildSnapshots(
   let position = 0;
   if (folds.size > 0) {
     for await (const entry of log.read({ kinds: ["event", "command"] })) {
+      position = entry.position;
+      if (!reads(entry)) {
+        continue;
+      }
       for (const [source, fold] of folds) {
         if (fold.reads(entry)) {
           fold.state = source.reduce(fold.state, entry);
         }
       }
-      position = entry.position;
     }
   }
   const data: Record<string, string> = {};
@@ -45,4 +50,16 @@ export async function buildSnapshots(
     }
   }
   return { position, data };
+}
+
+export async function buildRoleSnapshots(
+  log: EventLog,
+  uis: readonly Pick<UiEntry, "entrypoint" | "snapshots">[],
+  roles: UserRoles = {},
+): Promise<Map<string, Snapshots>> {
+  const byRole = new Map<string, Snapshots>();
+  for (const [role, entries] of Object.entries(roles)) {
+    byRole.set(role, await buildSnapshots(log, uis, roleAccess(role, entries).reads));
+  }
+  return byRole;
 }
