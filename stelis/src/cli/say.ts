@@ -1,4 +1,4 @@
-import type { BotChatMessage } from "../core/bots/bot.js";
+import type { BotChatMessage } from "../core/bots/definitions/bot.js";
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface SayOptions {

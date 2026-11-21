@@ -1,23 +1,22 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { command, query } from "../../events/command.js";
-import { defineHandler } from "../../runs/reaction.js";
+import { command, query } from "../../eventsourcing/definitions/command.js";
+import { defineHandler } from "../../runs/definitions/reaction.js";
+import { ReadSessionTitle, RunAgentSession } from "../../system/commands/stelis-commands.js";
 import {
-  ReadSessionTitle,
-  RunAgentSession,
   RunStarted,
   SessionTitled,
   SessionTurnEnded,
   StepExited,
-} from "../../system/stelis-events.js";
+} from "../../system/events/stelis-events.js";
 import {
   testApp,
   type TestApp,
   type TestAppOptions,
   type TestStep,
 } from "../../../testing/test-app.js";
-import { sessionCommand, type RunAgentSessionOptions } from "../session-launcher.js";
-import { defineSessionType } from "../session-type.js";
+import { sessionCommand, type RunAgentSessionOptions } from "../services/session-launcher.js";
+import { defineSessionType } from "../definitions/session-type.js";
 
 const Lookup = query("Lookup", z.object({}));
 const Saved = command("Saved", z.object({}));

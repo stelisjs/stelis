@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ChatSummary } from "../core/bots/chat-service.js";
-import { ReadChat } from "../core/system/stelis-events.js";
+import type { ChatSummary } from "../core/bots/services/chat-service.js";
+import { ReadChat } from "../core/system/commands/stelis-commands.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 

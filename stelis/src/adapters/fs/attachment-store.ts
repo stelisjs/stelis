@@ -9,10 +9,14 @@ import {
   DEFAULT_UPLOADS,
   type Attachment,
   type UploadOptions,
-} from "../../core/bots/attachment.js";
-import type { ChatMessage } from "../../core/bots/bot.js";
-import type { AttachmentSource, AttachmentStore, AttachmentWriter } from "../../core/bots/ports.js";
-import { UnknownAttachment, UploadRefused } from "../../core/runs/errors.js";
+} from "../../core/bots/definitions/attachment.js";
+import type { ChatMessage } from "../../core/bots/definitions/bot.js";
+import type {
+  AttachmentSource,
+  AttachmentStore,
+  AttachmentWriter,
+} from "../../core/bots/ports/attachments.js";
+import { UnknownAttachment, UploadRefused } from "../../core/bots/errors/bot-errors.js";
 
 function isAttachmentId(name: string): boolean {
   return attachmentSchema.shape.attachmentId.safeParse(name).success;

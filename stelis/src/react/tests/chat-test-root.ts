@@ -1,6 +1,6 @@
 import { act } from "react";
 import { click } from "../../../test/helpers/react.js";
-import type { ChatView } from "../../core/system/stelis-events.js";
+import type { ChatView } from "../../core/system/commands/stelis-commands.js";
 import { pageBridge } from "../../shared/page-bridge.js";
 
 export function chatRoot(): ShadowRoot {

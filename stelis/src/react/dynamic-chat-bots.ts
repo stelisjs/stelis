@@ -1,13 +1,17 @@
-import type { FieldOptionsSource } from "../core/plugins/plugin-options.js";
+import type { FieldOptionsSource } from "../core/plugins/services/plugin-options.js";
 import { useEffect, useState } from "react";
-import { CHAT_SNAPSHOT, chatProjection, type Chats } from "../core/bots/chat-projection.js";
-import { ListBots, ListDynamicBotTemplates } from "../core/system/stelis-events.js";
+import {
+  CHAT_SNAPSHOT,
+  chatProjection,
+  type Chats,
+} from "../core/bots/projections/chat-projection.js";
+import { ListBots, ListDynamicBotTemplates } from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
-import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
-import { defaultBotAvatar } from "../core/bots/bot-avatars.js";
+import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
+import { defaultBotAvatar } from "../core/bots/definitions/bot-avatars.js";
 import { botAvatarUrl } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {

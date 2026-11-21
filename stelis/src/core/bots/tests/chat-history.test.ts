@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
-import type { ChatMessage } from "../bot.js";
-import { readChatHistory, UnknownChatMessage } from "../chat-history.js";
+import type { ChatMessage } from "../definitions/bot.js";
+import { readChatHistory } from "../projections/chat-history.js";
+import { UnknownChatMessage } from "../errors/bot-errors.js";
 
 const messages: ChatMessage[] = Array.from({ length: 25 }, (_, index) => ({
   chatId: "chat",

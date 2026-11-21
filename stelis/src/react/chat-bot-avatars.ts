@@ -1,4 +1,4 @@
-import type { BotAvatarId } from "../core/bots/bot-avatars.js";
+import type { BotAvatarId } from "../core/bots/definitions/bot-avatars.js";
 
 export const CHAT_BOT_AVATARS = [
   { id: "orbit", name: "Cook", src: new URL("./avatars/cook.svg", import.meta.url).href },

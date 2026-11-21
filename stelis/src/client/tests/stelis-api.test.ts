@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { DEFAULT_PORT } from "../../core/config/config.js";
-import { event } from "../../core/events/event.js";
+import { DEFAULT_PORT } from "../../core/config/services/config.js";
+import { event } from "../../core/eventsourcing/definitions/event.js";
 import { readLastEvent } from "../stelis-api.js";
 
 const Tick = event("Tick", z.object({ n: z.number() }));

@@ -5,27 +5,28 @@ import {
 } from "@modelcontextprotocol/server";
 import {
   CompletionValidationError,
-  NotAChatSession,
-  QueryRefused,
-  QueryRejected,
   RunAlreadyTerminal,
+  UnknownRun,
+  UnknownProcessManager,
+} from "../../core/runs/errors/run-errors.js";
+import {
+  NotAChatSession,
   ToolInputError,
   UnknownBot,
   UnknownChat,
-  UnknownRun,
   UnknownTool,
-  UnknownProcessManager,
-} from "../../core/runs/errors.js";
-import { toolDef, toolName } from "../../core/bots/bot.js";
-import type { ChatService } from "../../core/bots/chat-service.js";
-import type { EventLog } from "../../core/events/event-log.js";
-import { sendTool, type CommandRouter } from "../../core/events/send-command.js";
-import { isQueryDef } from "../../core/events/command.js";
-import type { Queries } from "../../core/events/queries.js";
-import type { McpTool, StelisMcpConfig } from "../../core/config/mcp-tools.js";
-import { inspectInputSchema } from "../../core/runs/schema-inspection.js";
-import { UnknownChatMessage } from "../../core/bots/chat-history.js";
-import type { RunService } from "../../core/runs/run-service.js";
+} from "../../core/bots/errors/bot-errors.js";
+import { QueryRefused, QueryRejected } from "../../core/eventsourcing/errors/event-errors.js";
+import { toolDef, toolName } from "../../core/bots/definitions/bot.js";
+import type { ChatService } from "../../core/bots/services/chat-service.js";
+import type { EventLog } from "../../core/eventsourcing/services/event-log.js";
+import { sendTool, type CommandRouter } from "../../core/eventsourcing/services/send-command.js";
+import { isQueryDef } from "../../core/eventsourcing/definitions/command.js";
+import type { Queries } from "../../core/eventsourcing/services/queries.js";
+import type { McpTool, StelisMcpConfig } from "../../core/config/services/mcp-tools.js";
+import { inspectInputSchema } from "../../core/runs/services/schema-inspection.js";
+import { UnknownChatMessage } from "../../core/bots/errors/bot-errors.js";
+import type { RunService } from "../../core/runs/services/run-service.js";
 import {
   chatHistoryInput,
   chatHistoryOutput,

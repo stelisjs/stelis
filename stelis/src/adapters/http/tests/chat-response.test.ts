@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vite-plus/test";
-import type { ChatService } from "../../../core/bots/chat-service.js";
-import type { EventLog } from "../../../core/events/event-log.js";
-import type { RunService } from "../../../core/runs/run-service.js";
+import type { ChatService } from "../../../core/bots/services/chat-service.js";
+import type { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
 import { createStelisServer } from "../app.js";
 
 test("say answers 202 once the reply command is saved", async () => {

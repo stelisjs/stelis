@@ -1,4 +1,4 @@
-import { DEFAULT_PORT } from "../core/config/config.js";
+import { DEFAULT_PORT } from "../core/config/services/config.js";
 import { loadConfig } from "../main/config.js";
 import { trimTrailingSlash } from "../client/http.js";
 

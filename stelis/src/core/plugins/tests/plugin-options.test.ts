@@ -1,10 +1,10 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { PluginOptions } from "../plugin-options.js";
-import { EventLog } from "../../events/event-log.js";
-import { createLogGetState } from "../../events/get-state.js";
-import { buildEventRegistry, event } from "../../events/event.js";
-import { UnknownFieldOptions } from "../../runs/errors.js";
+import { PluginOptions } from "../services/plugin-options.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { createLogGetState } from "../../eventsourcing/services/get-state.js";
+import { buildEventRegistry, event } from "../../eventsourcing/definitions/event.js";
+import { UnknownFieldOptions } from "../errors/plugin-errors.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 
 function options() {

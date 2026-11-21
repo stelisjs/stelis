@@ -6,27 +6,27 @@ import {
   event,
   type Envelope,
   type PendingEvent,
-} from "../../../core/events/event.js";
+} from "../../../core/eventsourcing/definitions/event.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
   command,
   type CommandOutcome,
   type CommandReceipt,
-} from "../../../core/events/command.js";
-import { createLogGetState } from "../../../core/events/get-state.js";
-import { Queries } from "../../../core/events/queries.js";
-import type { RunLogReads } from "../../../core/runs/ports.js";
-import { runHandlers } from "../../../core/runs/run-handlers.js";
+} from "../../../core/eventsourcing/definitions/command.js";
+import { createLogGetState } from "../../../core/eventsourcing/services/get-state.js";
+import { Queries } from "../../../core/eventsourcing/services/queries.js";
+import type { RunLogReads } from "../../../core/runs/ports/run-log.js";
+import { runHandlers } from "../../../core/runs/handlers/run-handlers.js";
 import { EventStore } from "../../postgres/event-store.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { projection } from "../../../core/events/projection.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { projection } from "../../../core/eventsourcing/definitions/projection.js";
 import {
   ReactionRouter,
   type CommandInstance,
   type ProcessManagerInstance,
-} from "../../../core/runs/reaction-router.js";
-import { defineHandler, defineProcessManager } from "../../../core/runs/reaction.js";
+} from "../../../core/runs/services/reaction-router.js";
+import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
 import { RunLogStore } from "../../postgres/run-log-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import {
@@ -36,16 +36,21 @@ import {
   ReadLogEntries,
   ReadRun,
   ReadRunLogs,
+  stelisQueries,
+} from "../../../core/system/commands/stelis-commands.js";
+import {
   RunStarted,
   RunSucceeded,
   stelisEvents,
-  stelisQueries,
-} from "../../../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
-import { RunBoard } from "../../../core/runs/run-board.js";
-import { RunService } from "../../../core/runs/run-service.js";
+} from "../../../core/system/events/stelis-events.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../../core/system/definitions/stelis-runs.js";
+import { RunBoard } from "../../../core/runs/services/run-board.js";
+import { RunService } from "../../../core/runs/services/run-service.js";
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
-import { buildSnapshots, type Snapshots } from "../../../core/events/snapshots.js";
+import { buildSnapshots, type Snapshots } from "../../../core/eventsourcing/services/snapshots.js";
 import { readLastEvent } from "../../../client/stelis-api.js";
 
 const connectionString =

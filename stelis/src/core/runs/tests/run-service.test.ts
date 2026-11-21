@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { buildEventRegistry, type Envelope } from "../../events/event.js";
+import { buildEventRegistry, type Envelope } from "../../eventsourcing/definitions/event.js";
 import {
   CompletionValidationError,
   RunAlreadyTerminal,
   UnknownRun,
   UnregisteredRunType,
-} from "../errors.js";
-import { EventLog } from "../../events/event-log.js";
+} from "../errors/run-errors.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
   RunCompletionRejected,
   RunStarted,
   RunSucceeded,
   stelisEvents,
-} from "../../system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/stelis-runs.js";
-import { RunBoard } from "../run-board.js";
-import { RunService } from "../run-service.js";
+} from "../../system/events/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { RunBoard } from "../services/run-board.js";
+import { RunService } from "../services/run-service.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);

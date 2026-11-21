@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { StelisConfig } from "../core/config/config.js";
+import type { StelisConfig } from "../core/config/services/config.js";
 import type {
   CommandDef,
   CommandResult,
@@ -8,16 +8,16 @@ import type {
   QueryDef,
   QueryResult,
   UiCommandDef,
-} from "../core/events/command.js";
-import type { Envelope, EventDef, PendingEvent } from "../core/events/event.js";
-import { typeNames, type Projection } from "../core/events/projection.js";
-import { commandEnd, type CommandEnd } from "../core/system/command-end.js";
-import { CommandHandled } from "../core/system/stelis-events.js";
-import type { OpenStore, StoreClient } from "../core/events/store-client.js";
+} from "../core/eventsourcing/definitions/command.js";
+import type { Envelope, EventDef, PendingEvent } from "../core/eventsourcing/definitions/event.js";
+import { typeNames, type Projection } from "../core/eventsourcing/definitions/projection.js";
+import { commandEnd, type CommandEnd } from "../core/system/projections/command-end.js";
+import { CommandHandled } from "../core/system/events/stelis-events.js";
+import type { OpenStore, StoreClient } from "../core/eventsourcing/ports/store-client.js";
 import type { PageDispatch, PageOutcome } from "../shared/page-bridge.js";
 import { reason as reasonOf } from "../shared/reason.js";
-import { chatNavigation } from "../core/system/chat-navigation.js";
-import { uiStore } from "../core/events/ui-store.js";
+import { chatNavigation } from "../core/system/ui/chat-navigation.js";
+import { uiStore } from "../core/eventsourcing/services/ui-store.js";
 import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
 

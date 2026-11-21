@@ -6,21 +6,21 @@ import {
   buildCommandRegistry,
   buildQueryRegistry,
   query,
-} from "../../../core/events/command.js";
-import { createLogGetState } from "../../../core/events/get-state.js";
-import { Queries } from "../../../core/events/queries.js";
-import { event, buildEventRegistry } from "../../../core/events/event.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { defineHandler, defineProcessManager } from "../../../core/runs/reaction.js";
-import { ReactionRouter } from "../../../core/runs/reaction-router.js";
-import type { RunService } from "../../../core/runs/run-service.js";
+} from "../../../core/eventsourcing/definitions/command.js";
+import { createLogGetState } from "../../../core/eventsourcing/services/get-state.js";
+import { Queries } from "../../../core/eventsourcing/services/queries.js";
+import { event, buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
+import { ReactionRouter } from "../../../core/runs/services/reaction-router.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
 import { createStelisServer, type StelisServerDeps } from "../../http/app.js";
-import type { StelisMcpConfig } from "../../../core/config/mcp-tools.js";
+import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
-import { stelisEvents } from "../../../core/system/stelis-events.js";
+import { stelisEvents } from "../../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
-import { validateMcpTools } from "../../../core/config/mcp-tools.js";
+import { validateMcpTools } from "../../../core/config/services/mcp-tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
   return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);

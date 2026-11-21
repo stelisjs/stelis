@@ -2,7 +2,7 @@ import { chmodSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import type { ProcessHandle, ProcessHost, ProcessSpec } from "../../core/runs/ports.js";
+import type { ProcessHandle, ProcessHost, ProcessSpec } from "../../core/runs/ports/processes.js";
 import { reason } from "../../shared/reason.js";
 import { spawnEnv } from "./spawn-env.js";
 

@@ -1,14 +1,15 @@
 import { describe, expect, test } from "vite-plus/test";
-import { buildEventRegistry } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
   stelisEvents,
-} from "../../system/stelis-events.js";
+} from "../../system/events/stelis-events.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
-import { ChatBoard, foldChat, type ChatMap } from "../chat-board.js";
+import { ChatBoard } from "../services/chat-board.js";
+import { foldChat, type ChatMap } from "../projections/chat-fold.js";
 
 const registry = buildEventRegistry(stelisEvents);
 

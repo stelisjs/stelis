@@ -1,7 +1,7 @@
-import type { StelisConfig } from "../core/config/config.js";
-import { EventLog } from "../core/events/event-log.js";
+import type { StelisConfig } from "../core/config/services/config.js";
+import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import type { EventStore } from "../adapters/postgres/event-store.js";
-import type { EventRegistry } from "../core/events/event.js";
+import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
 
 export async function seedProject(options: {
   store: EventStore;

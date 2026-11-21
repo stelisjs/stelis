@@ -8,18 +8,18 @@ import express, {
   type Response,
   type Router,
 } from "express";
-import { DEFAULT_UPLOADS } from "../../core/bots/attachment.js";
-import type { ChatService } from "../../core/bots/chat-service.js";
-import type { EventLog } from "../../core/events/event-log.js";
-import type { Queries } from "../../core/events/queries.js";
-import type { Snapshots } from "../../core/events/snapshots.js";
-import type { PluginSettings } from "../../core/plugins/plugin-settings.js";
-import type { WarningHook } from "../../core/runs/run-board.js";
-import type { RunService } from "../../core/runs/run-service.js";
-import type { SessionTerminals } from "../../core/runs/terminals.js";
-import type { ReactionRouter } from "../../core/runs/reaction-router.js";
-import type { SessionLauncher } from "../../core/sessions/session-launcher.js";
-import type { SessionTypeRegistry } from "../../core/sessions/session-type-registry.js";
+import { DEFAULT_UPLOADS } from "../../core/bots/definitions/attachment.js";
+import type { ChatService } from "../../core/bots/services/chat-service.js";
+import type { EventLog } from "../../core/eventsourcing/services/event-log.js";
+import type { Queries } from "../../core/eventsourcing/services/queries.js";
+import type { Snapshots } from "../../core/eventsourcing/services/snapshots.js";
+import type { PluginSettings } from "../../core/plugins/services/plugin-settings.js";
+import type { WarningHook } from "../../core/runs/projections/run-fold.js";
+import type { RunService } from "../../core/runs/services/run-service.js";
+import type { SessionTerminals } from "../../core/runs/services/terminals.js";
+import type { ReactionRouter } from "../../core/runs/services/reaction-router.js";
+import type { SessionLauncher } from "../../core/sessions/services/session-launcher.js";
+import type { SessionTypeRegistry } from "../../core/sessions/services/session-type-registry.js";
 import { reason } from "../../shared/reason.js";
 import { accessFor, requestAccess, type AccessOptions } from "./access.js";
 import { asHttpError, HttpError, MAX_BODY_SIZE, sendError } from "./errors.js";

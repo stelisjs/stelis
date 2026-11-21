@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { command } from "../../core/events/command.js";
-import { event } from "../../core/events/event.js";
-import { defineBot } from "../../core/bots/bot.js";
-import { defineHandler } from "../../core/runs/reaction.js";
-import { ExecuteCliCommand, RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
+import { command } from "../../core/eventsourcing/definitions/command.js";
+import { event } from "../../core/eventsourcing/definitions/event.js";
+import { defineBot } from "../../core/bots/definitions/bot.js";
+import { defineHandler } from "../../core/runs/definitions/reaction.js";
+import { ExecuteCliCommand, SendChatMessage } from "../../core/system/commands/stelis-commands.js";
+import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { testApp, type TestApp } from "../test-app.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));

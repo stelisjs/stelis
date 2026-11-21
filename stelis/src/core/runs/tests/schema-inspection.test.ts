@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { inspectInputSchema } from "../schema-inspection.js";
+import { inspectInputSchema } from "../services/schema-inspection.js";
 
 describe("inspectInputSchema", () => {
   test("preserves presets, descriptions, and defaults in input mode", () => {

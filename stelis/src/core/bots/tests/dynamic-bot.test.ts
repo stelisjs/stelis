@@ -1,20 +1,21 @@
 import { afterEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
-import { AttachmentUrls } from "../attachment-urls.js";
+import { AttachmentUrls } from "../services/attachment-urls.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
   type PendingCommand,
-} from "../../events/command.js";
-import { buildEventRegistry } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
-import { createLogGetState } from "../../events/get-state.js";
-import { ConcurrencyError, type AppendToStream } from "../../events/ports.js";
-import { Queries } from "../../events/queries.js";
-import type { Emit } from "../../runs/reaction.js";
-import { ReactionRouter } from "../../runs/reaction-router.js";
+} from "../../eventsourcing/definitions/command.js";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { createLogGetState } from "../../eventsourcing/services/get-state.js";
+import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
+import type { AppendToStream } from "../../eventsourcing/ports/event-log-store.js";
+import { Queries } from "../../eventsourcing/services/queries.js";
+import type { Emit } from "../../runs/definitions/reaction.js";
+import { ReactionRouter } from "../../runs/services/reaction-router.js";
 import {
   CreateDynamicBot,
   ListBots,
@@ -23,20 +24,25 @@ import {
   PreviewDynamicBot,
   SendChatMessage,
   stelisCommands,
-  stelisEvents,
   stelisQueries,
   UpdateDynamicBot,
-} from "../../system/stelis-events.js";
+} from "../../system/commands/stelis-commands.js";
+import { stelisEvents } from "../../system/events/stelis-events.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
-import { BotSessionHost } from "../bot-session-host.js";
-import { ChatBoard } from "../chat-board.js";
-import { chatHandlers } from "../chat-handlers.js";
-import { ChatService } from "../chat-service.js";
-import { defineDynamicBotTemplate, instantiateDynamicBot } from "../dynamic-bot.js";
-import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
-import { sendChatMessageHandler } from "../send-chat-message.js";
-import { BOT_AVATAR_IDS } from "../bot-avatars.js";
+import {
+  defineBot,
+  renderBotPrompt,
+  resolveBotState,
+  type BotSessionContext,
+} from "../definitions/bot.js";
+import { BotSessionHost } from "../services/bot-session-host.js";
+import { ChatBoard } from "../services/chat-board.js";
+import { chatHandlers } from "../handlers/chat-handlers.js";
+import { ChatService } from "../services/chat-service.js";
+import { defineDynamicBotTemplate, instantiateDynamicBot } from "../definitions/dynamic-bot.js";
+import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
+import { sendChatMessageHandler } from "../handlers/send-chat-message.js";
+import { BOT_AVATAR_IDS } from "../definitions/bot-avatars.js";
 
 afterEach(() => vi.restoreAllMocks());
 

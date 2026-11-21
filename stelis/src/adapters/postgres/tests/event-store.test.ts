@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Pool } from "pg";
 import { EventStore } from "../event-store.js";
-import { AppendConflictError } from "../../../core/events/ports.js";
+import { AppendConflictError } from "../../../core/eventsourcing/errors/event-errors.js";
 
 function alwaysConflictingPool(): Pool {
   async function query(sql: string) {

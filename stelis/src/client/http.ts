@@ -1,5 +1,5 @@
-import type { Envelope } from "../core/events/event.js";
-import type { CommandOutcome } from "../core/events/command.js";
+import type { Envelope } from "../core/eventsourcing/definitions/event.js";
+import type { CommandOutcome } from "../core/eventsourcing/definitions/command.js";
 
 export class StelisError extends Error {
   readonly status: number;

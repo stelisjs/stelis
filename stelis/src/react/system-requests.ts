@@ -1,4 +1,4 @@
-import type { PendingCommand, PendingQuery } from "../core/events/command.js";
+import type { PendingCommand, PendingQuery } from "../core/eventsourcing/definitions/command.js";
 import type { StelisClient } from "./client.js";
 
 export async function sendForResult<Result>(

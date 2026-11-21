@@ -1,14 +1,14 @@
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import WebSocket from "ws";
-import { buildEventRegistry } from "../../../core/events/event.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { stelisEvents } from "../../../core/system/stelis-events.js";
-import { RunBoard } from "../../../core/runs/run-board.js";
-import { RunService } from "../../../core/runs/run-service.js";
+import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { stelisEvents } from "../../../core/system/events/stelis-events.js";
+import { RunBoard } from "../../../core/runs/services/run-board.js";
+import { RunService } from "../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
-import { replayThenFollow, type SessionTerminals } from "../../../core/runs/terminals.js";
+import { replayThenFollow, type SessionTerminals } from "../../../core/runs/services/terminals.js";
 
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];

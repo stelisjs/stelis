@@ -1,23 +1,23 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { buildEventRegistry } from "../../../core/events/event.js";
-import { ChatBoard } from "../../../core/bots/chat-board.js";
-import { ChatService, type ChatSessions } from "../../../core/bots/chat-service.js";
-import type { ChatHistoryPage } from "../../../core/bots/chat-history.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import { ChatBoard } from "../../../core/bots/services/chat-board.js";
+import { ChatService, type ChatSessions } from "../../../core/bots/services/chat-service.js";
+import type { ChatHistoryPage } from "../../../core/bots/projections/chat-history.js";
 import {
   ChatOpened,
   ChatMessageReceived,
   ChatMessageSent,
   stelisEvents,
-} from "../../../core/system/stelis-events.js";
+} from "../../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServerDeps } from "../../http/app.js";
-import type { StelisMcpConfig } from "../../../core/config/mcp-tools.js";
+import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
-import { NotAChatSession } from "../../../core/runs/errors.js";
-import type { RunService } from "../../../core/runs/run-service.js";
+import { NotAChatSession } from "../../../core/bots/errors/bot-errors.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {

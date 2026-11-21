@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
+import { PluginSettings } from "../../../stelis/src/core/plugins/services/plugin-settings.js";
 import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
 import type {
   CommandDef,
@@ -26,7 +26,7 @@ import {
   stelisEvents,
 } from "stelisjs";
 import { z } from "zod";
-import { resolveConfig } from "../../../stelis/src/core/config/config.js";
+import { resolveConfig } from "../../../stelis/src/core/config/services/config.js";
 import {
   createDiscordPlugin,
   SendMessage,

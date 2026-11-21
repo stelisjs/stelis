@@ -2,12 +2,20 @@ import { Pool } from "pg";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
-import { migrateRow, planMigration, type MigrationPlan } from "../core/events/migration.js";
-import { stelisEvents } from "../core/system/stelis-events.js";
+import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
+import {
+  migrateRow,
+  planMigration,
+  type MigrationPlan,
+} from "../core/eventsourcing/services/migration.js";
+import { stelisEvents } from "../core/system/events/stelis-events.js";
 import { LogInUse } from "./log-in-use.js";
 
-export type { MigrationFailure, MigrationPlan, MigrationStep } from "../core/events/migration.js";
+export type {
+  MigrationFailure,
+  MigrationPlan,
+  MigrationStep,
+} from "../core/eventsourcing/services/migration.js";
 
 export interface MigrateOptions {
   dryRun?: boolean;

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
-import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
-import type { RunState } from "../run-fold.js";
-import type { RunOutcome, WaitOptions, WaitResult } from "../run-service.js";
-import type { ProcessHost } from "../ports.js";
-import { StepCancelled, type Lineage, type StepRun } from "../reaction.js";
-import { StepHost, type StepLog } from "../step-host.js";
+import { STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import type { RunState } from "../projections/run-fold.js";
+import type { RunOutcome, WaitOptions, WaitResult } from "../services/run-service.js";
+import type { ProcessHost } from "../ports/processes.js";
+import { StepCancelled } from "../errors/run-errors.js";
+import type { Lineage, StepRun } from "../definitions/reaction.js";
+import { StepHost, type StepLog } from "../services/step-host.js";
 import { PtyProcessHost } from "../../../adapters/pty/pty-process-host.js";
 import { plainText } from "../../../shared/plain-text.js";
 

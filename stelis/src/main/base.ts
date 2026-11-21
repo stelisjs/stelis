@@ -1,28 +1,30 @@
 import { Pool } from "pg";
-import type { ResolvedStelisConfig } from "../core/config/config.js";
+import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
-import { EventLog } from "../core/events/event-log.js";
-import { createLogGetState } from "../core/events/get-state.js";
+import { EventLog } from "../core/eventsourcing/services/event-log.js";
+import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
-import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
+import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
   type CommandRegistry,
   type QueryRegistry,
-} from "../core/events/command.js";
-import type { GetState } from "../core/events/projection.js";
-import { RunLogRecorder } from "../core/runs/run-log-recorder.js";
+} from "../core/eventsourcing/definitions/command.js";
+import type { GetState } from "../core/eventsourcing/definitions/projection.js";
+import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
 import { RunLogStore } from "../adapters/postgres/run-log-store.js";
 import { PostgresSignals } from "../adapters/postgres/signals.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { UnreadableLog, unreadableVersions } from "../core/events/upcast.js";
-import { stelisCommands, stelisEvents, stelisQueries } from "../core/system/stelis-events.js";
-import { RunBoard } from "../core/runs/run-board.js";
-import { RunService } from "../core/runs/run-service.js";
-import type { ReactionRouter } from "../core/runs/reaction-router.js";
-import { PluginSettings } from "../core/plugins/plugin-settings.js";
-import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
+import { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
+import { unreadableVersions } from "../core/eventsourcing/services/upcast.js";
+import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
+import { stelisEvents } from "../core/system/events/stelis-events.js";
+import { RunBoard } from "../core/runs/services/run-board.js";
+import { RunService } from "../core/runs/services/run-service.js";
+import type { ReactionRouter } from "../core/runs/services/reaction-router.js";
+import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
+import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { LogInUse } from "./log-in-use.js";
 import { seedProject } from "./seed.js";

@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { botAttachmentSchema } from "../../core/bots/attachment.js";
+import { botAttachmentSchema } from "../../core/bots/definitions/attachment.js";
 import {
   DEFAULT_CHAT_HISTORY_LIMIT,
   MAX_CHAT_HISTORY_LIMIT,
-} from "../../core/bots/chat-history.js";
+} from "../../core/bots/projections/chat-history.js";
 
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());

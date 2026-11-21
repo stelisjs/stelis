@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { ChatLabels } from "./chat.js";
-import type { DynamicBotPreview } from "../core/bots/dynamic-bot-preview.js";
-import { PreviewDynamicBot } from "../core/system/stelis-events.js";
+import type { DynamicBotPreview } from "../core/bots/services/dynamic-bot-preview.js";
+import { PreviewDynamicBot } from "../core/system/commands/stelis-commands.js";
 
 export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
   const client = useStelisClient();

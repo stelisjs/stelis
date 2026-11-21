@@ -5,19 +5,19 @@ import {
   buildQueryRegistry,
   command,
   query,
-} from "../../../core/events/command.js";
-import { buildEventRegistry, event } from "../../../core/events/event.js";
-import type { EventLog } from "../../../core/events/event-log.js";
-import { Queries } from "../../../core/events/queries.js";
-import { registryHandler } from "../../../core/events/registry-handler.js";
+} from "../../../core/eventsourcing/definitions/command.js";
+import { buildEventRegistry, event } from "../../../core/eventsourcing/definitions/event.js";
+import type { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { Queries } from "../../../core/eventsourcing/services/queries.js";
+import { registryHandler } from "../../../core/eventsourcing/handlers/registry-handler.js";
 import {
   ReadRegistry,
   SendChatMessage,
   stelisCommands,
-  stelisEvents,
   stelisQueries,
-} from "../../../core/system/stelis-events.js";
-import type { RunService } from "../../../core/runs/run-service.js";
+} from "../../../core/system/commands/stelis-commands.js";
+import { stelisEvents } from "../../../core/system/events/stelis-events.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
 import { createStelisServer } from "../app.js";
 
 test("stelis.ReadRegistry lists project definitions before system ones, with input JSON Schema", async () => {

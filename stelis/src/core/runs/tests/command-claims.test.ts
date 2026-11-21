@@ -2,33 +2,37 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import { buildCommandRegistry, command } from "../../events/command.js";
-import { buildEventRegistry, type Envelope } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
-import { provideAsyncContext } from "../../events/send-scope.js";
+import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
+import { buildEventRegistry, type Envelope } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { provideAsyncContext } from "../../eventsourcing/services/send-scope.js";
 import {
   CommandClaimed,
   CommandFailed,
   CommandRejected,
   MachineStopped,
-  ReopenRun,
   RunFailed,
   RunStarted,
-  stelisCommands,
   stelisEvents,
-} from "../../system/stelis-events.js";
-import { commandEnd } from "../../system/command-end.js";
-import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
-import { logClaims, type MachineIdentity } from "../command-claims.js";
-import { Machines } from "../machines.js";
-import type { Signals } from "../ports.js";
-import { defineHandler, type HandlerDef, type Role, type StepExecutor } from "../reaction.js";
-import { ReactionRouter } from "../reaction-router.js";
-import { publishTerminals, remoteTerminals } from "../remote-terminals.js";
-import { RunBoard } from "../run-board.js";
-import { runHandlers } from "../run-handlers.js";
-import { RunService } from "../run-service.js";
-import { replayThenFollow, type TerminalHost } from "../terminals.js";
+} from "../../system/events/stelis-events.js";
+import { ReopenRun, stelisCommands } from "../../system/commands/stelis-commands.js";
+import { commandEnd } from "../../system/projections/command-end.js";
+import { STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { logClaims, type MachineIdentity } from "../services/command-claims.js";
+import { Machines } from "../services/machines.js";
+import type { Signals } from "../ports/signals.js";
+import {
+  defineHandler,
+  type HandlerDef,
+  type Role,
+  type StepExecutor,
+} from "../definitions/reaction.js";
+import { ReactionRouter } from "../services/reaction-router.js";
+import { publishTerminals, remoteTerminals } from "../services/remote-terminals.js";
+import { RunBoard } from "../services/run-board.js";
+import { runHandlers } from "../handlers/run-handlers.js";
+import { RunService } from "../services/run-service.js";
+import { replayThenFollow, type TerminalHost } from "../services/terminals.js";
 import { MemorySignals } from "../../../testing/memory-signals.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 

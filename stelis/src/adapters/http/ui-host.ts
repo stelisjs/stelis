@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { reason } from "../../shared/reason.js";
 import { SERVED_UI, type ServedUiSettings } from "../../shared/served-ui.js";
-import type { UiEntry } from "../../core/config/config.js";
+import type { UiEntry } from "../../core/config/services/config.js";
 
 const HOST = "127.0.0.1";
 

@@ -9,8 +9,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { CommandRecord } from "../core/events/command.js";
-import type { OpenStore, StoreClient } from "../core/events/store-client.js";
+import type { CommandRecord } from "../core/eventsourcing/definitions/command.js";
+import type { OpenStore, StoreClient } from "../core/eventsourcing/ports/store-client.js";
 import {
   uiStore,
   type CommandStatus,
@@ -18,7 +18,7 @@ import {
   type SendStatus,
   type StoreCommands,
   type StoreSpec,
-} from "../core/events/ui-store.js";
+} from "../core/eventsourcing/services/ui-store.js";
 import { pageBridge } from "../shared/page-bridge.js";
 import { useStelisClient } from "./provider.js";
 import { shallow } from "./zustand/shallow.js";

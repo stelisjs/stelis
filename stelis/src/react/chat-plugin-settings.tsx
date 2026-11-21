@@ -4,7 +4,7 @@ import { requestJson, StelisError } from "../client/http.js";
 import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
-import { ListPlugins } from "../core/system/stelis-events.js";
+import { ListPlugins } from "../core/system/commands/stelis-commands.js";
 import {
   ChatBotConfigField,
   configFormValues,

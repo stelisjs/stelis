@@ -1,21 +1,24 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/app.js";
-import { buildRoleSnapshots, buildSnapshots } from "../core/events/snapshots.js";
-import { AttachmentUrls } from "../core/bots/attachment-urls.js";
-import { toolName, type BotChatMessage } from "../core/bots/bot.js";
-import { BotSessionHost } from "../core/bots/bot-session-host.js";
-import { ChatBoard } from "../core/bots/chat-board.js";
-import { ChatService } from "../core/bots/chat-service.js";
-import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
-import { sendBotReplyHandler, sendChatMessageHandler } from "../core/bots/send-chat-message.js";
-import { chatHandlers } from "../core/bots/chat-handlers.js";
-import { runHandlers } from "../core/runs/run-handlers.js";
-import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
-import { PluginOptions } from "../core/plugins/plugin-options.js";
-import { PluginSettings } from "../core/plugins/plugin-settings.js";
-import { registryHandler } from "../core/events/registry-handler.js";
-import { resolveConfig, type StelisConfig } from "../core/config/config.js";
+import { buildRoleSnapshots, buildSnapshots } from "../core/eventsourcing/services/snapshots.js";
+import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
+import { toolName, type BotChatMessage } from "../core/bots/definitions/bot.js";
+import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
+import { ChatBoard } from "../core/bots/services/chat-board.js";
+import { ChatService } from "../core/bots/services/chat-service.js";
+import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
+import {
+  sendBotReplyHandler,
+  sendChatMessageHandler,
+} from "../core/bots/handlers/send-chat-message.js";
+import { chatHandlers } from "../core/bots/handlers/chat-handlers.js";
+import { runHandlers } from "../core/runs/handlers/run-handlers.js";
+import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
+import { PluginOptions } from "../core/plugins/services/plugin-options.js";
+import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
+import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
+import { resolveConfig, type StelisConfig } from "../core/config/services/config.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
@@ -25,49 +28,47 @@ import {
   type PendingCommand,
   type PendingQuery,
   type QueryDef,
-} from "../core/events/command.js";
-import { buildEventRegistry, type Envelope, type PendingEvent } from "../core/events/event.js";
-import { EventLog } from "../core/events/event-log.js";
-import { createLogGetState } from "../core/events/get-state.js";
-import { Queries } from "../core/events/queries.js";
+} from "../core/eventsourcing/definitions/command.js";
+import {
+  buildEventRegistry,
+  type Envelope,
+  type PendingEvent,
+} from "../core/eventsourcing/definitions/event.js";
+import { EventLog } from "../core/eventsourcing/services/event-log.js";
+import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
+import { Queries } from "../core/eventsourcing/services/queries.js";
 import {
   kindsOf,
   typeNames,
   type GetState,
   type GetStateOptions,
   type Projection,
-} from "../core/events/projection.js";
-import type { BotToolResult } from "../core/events/send-command.js";
-import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
-import { RunAlreadyTerminal } from "../core/runs/errors.js";
-import { RunBoard } from "../core/runs/run-board.js";
-import { RunService } from "../core/runs/run-service.js";
-import {
-  StepCancelled,
-  type Lineage,
-  type StepExecution,
-  type StepExecutor,
-  type StepRun,
-  type StepRunOptions,
-} from "../core/runs/reaction.js";
-import { ReactionRouter } from "../core/runs/reaction-router.js";
-import { provideAsyncContext } from "../core/events/send-scope.js";
-import {
-  RunStarted,
-  StepExited,
-  stelisCommands,
-  stelisEvents,
-  stelisQueries,
-} from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+} from "../core/eventsourcing/definitions/projection.js";
+import type { BotToolResult } from "../core/eventsourcing/services/send-command.js";
+import type { ProcessHost, ProcessSpec } from "../core/runs/ports/processes.js";
+import { RunAlreadyTerminal } from "../core/runs/errors/run-errors.js";
+import { RunBoard } from "../core/runs/services/run-board.js";
+import { RunService } from "../core/runs/services/run-service.js";
+import { StepCancelled } from "../core/runs/errors/run-errors.js";
+import type {
+  Lineage,
+  StepExecution,
+  StepExecutor,
+  StepRun,
+  StepRunOptions,
+} from "../core/runs/definitions/reaction.js";
+import { ReactionRouter } from "../core/runs/services/reaction-router.js";
+import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
+import { RunStarted, StepExited, stelisEvents } from "../core/system/events/stelis-events.js";
+import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
 import {
   readSessionTitleHandler,
   runAgentSessionHandler,
-  SessionLauncher,
-  type SessionTitles,
-} from "../core/sessions/session-launcher.js";
-import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
-import { SessionTypeRegistry } from "../core/sessions/session-type-registry.js";
+} from "../core/sessions/handlers/session-handlers.js";
+import { SessionLauncher, type SessionTitles } from "../core/sessions/services/session-launcher.js";
+import { executeCliCommandHandler } from "../core/runs/handlers/execute-cli-command.js";
+import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
 import { MemoryAttachmentStore } from "./memory-attachment-store.js";

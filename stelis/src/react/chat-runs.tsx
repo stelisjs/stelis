@@ -1,8 +1,8 @@
 import { BracesIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { requestJson, reviveEnvelope } from "../client/http.js";
-import { RUNS_SNAPSHOT } from "../core/bots/chat-projection.js";
-import type { Envelope } from "../core/events/event.js";
+import { RUNS_SNAPSHOT } from "../core/bots/projections/chat-projection.js";
+import type { Envelope } from "../core/eventsourcing/definitions/event.js";
 import {
   newestRuns,
   runProjection,
@@ -10,8 +10,8 @@ import {
   type RunListCommand,
   type RunListStatus,
   type RunSummary,
-} from "../core/runs/run-list.js";
-import { ReopenRun, RunAgentSession } from "../core/system/stelis-events.js";
+} from "../core/runs/projections/run-list.js";
+import { ReopenRun, RunAgentSession } from "../core/system/commands/stelis-commands.js";
 import { ChatCloseButton } from "./chat-header-buttons.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { useRuns } from "./chat-session.js";

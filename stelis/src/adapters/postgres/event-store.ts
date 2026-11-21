@@ -1,17 +1,19 @@
 import { Client, type Pool, type PoolClient } from "pg";
-import { DEFAULT_STREAM, type EventKind } from "../../core/events/event.js";
+import { DEFAULT_STREAM, type EventKind } from "../../core/eventsourcing/definitions/event.js";
 import {
   AppendConflictError,
   ConcurrencyError,
-  type AppendResult,
-  type AppendToStream,
-  type EventLogStore,
-  type ExpectedVersion,
-  type NewEventRow,
-  type ReadOptions,
-  type SchemaVersionCount,
-  type StoredEventRow,
-} from "../../core/events/ports.js";
+} from "../../core/eventsourcing/errors/event-errors.js";
+import type {
+  AppendResult,
+  AppendToStream,
+  EventLogStore,
+  ExpectedVersion,
+  NewEventRow,
+  ReadOptions,
+  SchemaVersionCount,
+  StoredEventRow,
+} from "../../core/eventsourcing/ports/event-log-store.js";
 import { assertSafeIdentifier } from "./sql.js";
 
 interface DatabaseEventRow {

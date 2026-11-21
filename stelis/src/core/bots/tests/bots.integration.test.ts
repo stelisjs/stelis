@@ -15,9 +15,9 @@ import {
   withAdmin,
   type StartedCli,
 } from "../../../../test/helpers/cli.js";
-import type { ChatMessage } from "../bot.js";
-import type { ChatSummary } from "../chat-service.js";
-import type { Envelope } from "../../events/event.js";
+import type { ChatMessage } from "../definitions/bot.js";
+import type { ChatSummary } from "../services/chat-service.js";
+import type { Envelope } from "../../eventsourcing/definitions/event.js";
 
 const { name: testDb, url: testUrl } = testDatabase("bots_test");
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/bot-project", import.meta.url));

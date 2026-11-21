@@ -5,7 +5,7 @@ import {
   SquareChevronRightIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ReopenRun } from "../core/system/stelis-events.js";
+import { ReopenRun } from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { StelisClient } from "./client.js";
 import type { ChatLabels } from "./chat.js";

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
-import { STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   killSpawned,
   runCli,

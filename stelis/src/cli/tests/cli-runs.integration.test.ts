@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   killSpawned,
   runCli,

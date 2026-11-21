@@ -1,7 +1,7 @@
 import type { Router } from "express";
 import { z } from "zod";
-import type { ChatService } from "../../../core/bots/chat-service.js";
-import { SendChatMessage } from "../../../core/system/stelis-events.js";
+import type { ChatService } from "../../../core/bots/services/chat-service.js";
+import { SendChatMessage } from "../../../core/system/commands/stelis-commands.js";
 import { afterResponse } from "../after-response.js";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";

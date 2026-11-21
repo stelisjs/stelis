@@ -20,7 +20,7 @@ import {
 } from "stelisjs";
 import { MemoryStore, testLog } from "stelisjs/testing";
 import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
-import { createLogGetState } from "../../../stelis/src/core/events/get-state.js";
+import { createLogGetState } from "../../../stelis/src/core/eventsourcing/services/get-state.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
 import { remote } from "./helpers.js";
 

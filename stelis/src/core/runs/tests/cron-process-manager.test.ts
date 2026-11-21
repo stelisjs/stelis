@@ -1,24 +1,24 @@
 import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { EventLog } from "../../events/event-log.js";
-import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
-import { buildCommandRegistry, command } from "../../events/command.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
+import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
 import {
   CommandHandled,
   CronTriggered,
   ProcessManagerSucceeded,
   stelisEvents,
-} from "../../system/stelis-events.js";
+} from "../../system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
-import { cron } from "../cron.js";
+import { cron } from "../definitions/cron.js";
 import {
   defineRunHandler,
   defineProcessManager,
   type HandlerDef,
   type ProcessManagerDef,
   type ProcessManagerRecord,
-} from "../reaction.js";
-import { ReactionRouter } from "../reaction-router.js";
+} from "../definitions/reaction.js";
+import { ReactionRouter } from "../services/reaction-router.js";
 
 const Noted = event("Noted", z.object({ value: z.string() }));
 const Note = command("Note", z.object({ value: z.string() }));

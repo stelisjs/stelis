@@ -1,6 +1,10 @@
-import type { Pending } from "../core/events/command.js";
-import { DEFAULT_STREAM, type Envelope } from "../core/events/event.js";
-import { getStateFrom, typeNames, type GetState } from "../core/events/projection.js";
+import type { Pending } from "../core/eventsourcing/definitions/command.js";
+import { DEFAULT_STREAM, type Envelope } from "../core/eventsourcing/definitions/event.js";
+import {
+  getStateFrom,
+  typeNames,
+  type GetState,
+} from "../core/eventsourcing/definitions/projection.js";
 
 export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-process-host.js";
 export { MemoryAttachmentStore } from "./memory-attachment-store.js";

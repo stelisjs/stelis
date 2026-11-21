@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CHAT_SNAPSHOT, chatProjection } from "../core/bots/chat-projection.js";
-import type { ChatSession } from "../core/runs/run-session.js";
+import { CHAT_SNAPSHOT, chatProjection } from "../core/bots/projections/chat-projection.js";
+import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useStelisClient } from "./provider.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 

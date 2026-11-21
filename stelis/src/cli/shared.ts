@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { trimTrailingSlash } from "../client/http.js";
-import type { CommandOutcome, PendingCommand, PendingQuery } from "../core/events/command.js";
+import type {
+  CommandOutcome,
+  PendingCommand,
+  PendingQuery,
+} from "../core/eventsourcing/definitions/command.js";
 import { resolveStelisUrl } from "./stelis-url.js";
 
 export const stelisVersion: string = (

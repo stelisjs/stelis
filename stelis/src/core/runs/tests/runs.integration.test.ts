@@ -2,17 +2,18 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-pl
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import { buildEventRegistry } from "../../events/event.js";
-import { buildCommandRegistry, command } from "../../events/command.js";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
 import { EventStore } from "../../../adapters/postgres/event-store.js";
-import { EventLog } from "../../events/event-log.js";
-import { ReactionRouter } from "../reaction-router.js";
-import { defineHandler } from "../reaction.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { ReactionRouter } from "../services/reaction-router.js";
+import { defineHandler } from "../definitions/reaction.js";
 import { createStelisServer, type StelisServer } from "../../../adapters/http/app.js";
-import { RunStarted, stelisEvents } from "../../system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/stelis-runs.js";
-import { RunBoard, type RunState } from "../run-board.js";
-import { RunService } from "../run-service.js";
+import { RunStarted, stelisEvents } from "../../system/events/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { RunBoard } from "../services/run-board.js";
+import type { RunState } from "../projections/run-fold.js";
+import { RunService } from "../services/run-service.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";

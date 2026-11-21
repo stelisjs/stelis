@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 
 import { z } from "zod";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { command, query, uiCommand } from "../../core/events/command.js";
-import { event, uiEvent } from "../../core/events/event.js";
-import { eventUnion } from "../../core/events/event-union.js";
-import type { Envelope } from "../../core/events/event.js";
-import type { StoreClient } from "../../core/events/store-client.js";
-import { defineUiHandler } from "../../core/events/ui-handler.js";
+import { command, query, uiCommand } from "../../core/eventsourcing/definitions/command.js";
+import { event, uiEvent } from "../../core/eventsourcing/definitions/event.js";
+import { eventUnion } from "../../core/eventsourcing/definitions/event-union.js";
+import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
+import type { StoreClient } from "../../core/eventsourcing/ports/store-client.js";
+import { defineUiHandler } from "../../core/eventsourcing/definitions/ui-handler.js";
 import { pageBridge } from "../../shared/page-bridge.js";
 import { StelisProvider } from "../provider.js";
 import { createStore, useShallow, type CommandStatus } from "../store.js";

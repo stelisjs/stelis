@@ -12,32 +12,39 @@ import {
   type Mock,
 } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
-import { provideAsyncContext } from "../../events/send-scope.js";
-import { buildCommandRegistry, command, query, type CommandOutcome } from "../../events/command.js";
-import type { SessionEnd } from "../../sessions/session-type.js";
-import { projection } from "../../events/projection.js";
+import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { provideAsyncContext } from "../../eventsourcing/services/send-scope.js";
+import {
+  buildCommandRegistry,
+  command,
+  query,
+  type CommandOutcome,
+} from "../../eventsourcing/definitions/command.js";
+import type { SessionEnd } from "../../sessions/definitions/session-type.js";
+import { projection } from "../../eventsourcing/definitions/projection.js";
 import {
   CommandFailed,
   CommandHandled,
   CommandRejected,
-  ExecuteCliCommand,
   ProcessManagerCancelled,
   ProcessManagerFailed,
   ProcessManagerSucceeded,
   stelisEvents,
   Started,
-  RunAgentSession,
   RunStarted,
   StepExited,
+} from "../../system/events/stelis-events.js";
+import {
+  ExecuteCliCommand,
+  RunAgentSession,
   type StepExit,
-} from "../../system/stelis-events.js";
-import { commandEnd } from "../../system/command-end.js";
-import { STEP_RUN_TYPE } from "../../system/stelis-runs.js";
-import { RunBoard } from "../run-board.js";
-import { RunService } from "../run-service.js";
-import { cron } from "../cron.js";
+} from "../../system/commands/stelis-commands.js";
+import { commandEnd } from "../../system/projections/command-end.js";
+import { STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { RunBoard } from "../services/run-board.js";
+import { RunService } from "../services/run-service.js";
+import { cron } from "../definitions/cron.js";
 import {
   defineHandler,
   defineProcessManager,
@@ -45,7 +52,6 @@ import {
   processManagerNameFromOrigin,
   processManagerOrigin,
   STARTS_RUNS,
-  StepCancelled,
   type Execute,
   type HandlerContext,
   type HandlerDef,
@@ -57,8 +63,9 @@ import {
   type RunHandlerContext,
   type StepRun,
   type StepRunOptions,
-} from "../reaction.js";
-import { ReactionRouter, type ProcessManagerInstance } from "../reaction-router.js";
+} from "../definitions/reaction.js";
+import { StepCancelled } from "../errors/run-errors.js";
+import { ReactionRouter, type ProcessManagerInstance } from "../services/reaction-router.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { plainText } from "../../../shared/plain-text.js";
 

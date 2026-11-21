@@ -2,13 +2,13 @@
 // @vitest-environment-options { "url": "http://localhost:5173" }
 
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { buildEventRegistry } from "../../core/events/event.js";
-import { EventLog } from "../../core/events/event-log.js";
-import { stelisEvents } from "../../core/system/stelis-events.js";
+import { buildEventRegistry } from "../../core/eventsourcing/definitions/event.js";
+import { EventLog } from "../../core/eventsourcing/services/event-log.js";
+import { stelisEvents } from "../../core/system/events/stelis-events.js";
 import { createStelisServer, type StelisServer } from "../../adapters/http/app.js";
-import { replayThenFollow, type SessionTerminals } from "../../core/runs/terminals.js";
-import { RunBoard } from "../../core/runs/run-board.js";
-import { RunService } from "../../core/runs/run-service.js";
+import { replayThenFollow, type SessionTerminals } from "../../core/runs/services/terminals.js";
+import { RunBoard } from "../../core/runs/services/run-board.js";
+import { RunService } from "../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../testing/memory-store.js";
 import { mount, waitFor, type Mounted } from "../../../test/helpers/react.js";
 import { StelisProvider, SessionTerminal } from "../index.js";

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, test } from "vite-plus/test";
-import { ConfigError } from "../../../core/config/config.js";
+import { ConfigError } from "../../../core/config/errors/config-errors.js";
 import { assertSingleStelisCopy } from "../load-config.js";
 
 const runningStelisRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");

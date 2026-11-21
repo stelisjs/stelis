@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { Pool } from "pg";
 import { EventStore } from "../event-store.js";
-import {
-  ConcurrencyError,
-  type NewEventRow,
-  type StoredEventRow,
-} from "../../../core/events/ports.js";
+import { ConcurrencyError } from "../../../core/eventsourcing/errors/event-errors.js";
+import type {
+  NewEventRow,
+  StoredEventRow,
+} from "../../../core/eventsourcing/ports/event-log-store.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";

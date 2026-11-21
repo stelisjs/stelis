@@ -5,10 +5,10 @@ import { Readable } from "node:stream";
 import { uuidv7 } from "uuidv7";
 import { beforeEach, afterEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../attachment-store.js";
-import { ChatBoard } from "../../../core/bots/chat-board.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { buildEventRegistry } from "../../../core/events/event.js";
-import { stelisEvents } from "../../../core/system/stelis-events.js";
+import { ChatBoard } from "../../../core/bots/services/chat-board.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import { stelisEvents } from "../../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 
 let dir: string;

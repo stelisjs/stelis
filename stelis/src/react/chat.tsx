@@ -30,7 +30,7 @@ import {
   chatNavigation,
   type ChatScreen,
   type SettingsSection,
-} from "../core/system/chat-navigation.js";
+} from "../core/system/ui/chat-navigation.js";
 import { createSystemStore } from "./store.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
@@ -58,13 +58,18 @@ import {
   type PluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
-import type { ChatEntry, ChatToolCall } from "../core/bots/chat-projection.js";
-import { OpenChat, ReopenRun, SendChatMessage, StopChat } from "../core/system/stelis-events.js";
+import type { ChatEntry, ChatToolCall } from "../core/bots/projections/chat-projection.js";
+import {
+  OpenChat,
+  ReopenRun,
+  SendChatMessage,
+  StopChat,
+} from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { servedUi } from "../shared/served-ui.js";
 import { sendForResult } from "./system-requests.js";
 
-export type { ChatEntry, ChatToolCall } from "../core/bots/chat-projection.js";
+export type { ChatEntry, ChatToolCall } from "../core/bots/projections/chat-projection.js";
 
 export interface ChatLabels
   extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, RunLabels, SessionTypeLabels {

@@ -6,7 +6,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { BOT_SESSION_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import { systemRequest } from "./system-fetch.js";
 

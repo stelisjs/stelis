@@ -1,9 +1,9 @@
 import type { IncomingMessage } from "node:http";
 import type { Readable } from "node:stream";
 import { Busboy } from "@fastify/busboy";
-import type { ChatUpload } from "../../core/bots/chat-service.js";
-import type { AttachmentSource } from "../../core/bots/ports.js";
-import { UploadRefused } from "../../core/runs/errors.js";
+import type { ChatUpload } from "../../core/bots/services/chat-service.js";
+import type { AttachmentSource } from "../../core/bots/ports/attachments.js";
+import { UploadRefused } from "../../core/bots/errors/bot-errors.js";
 
 export interface MultipartLimits {
   maxFileSize: number;

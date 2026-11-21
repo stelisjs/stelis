@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Client, type Pool } from "pg";
-import type { Signals } from "../../core/runs/ports.js";
+import type { Signals } from "../../core/runs/ports/signals.js";
 import { reason } from "../../shared/reason.js";
 import { assertSafeIdentifier } from "./sql.js";
 

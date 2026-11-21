@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { command } from "../../events/command.js";
+import { command } from "../../eventsourcing/definitions/command.js";
 import {
   botOrigin,
   defineBot,
@@ -8,7 +8,7 @@ import {
   renderBotPrompt,
   recentBotMessages,
   isBotDef,
-} from "../bot.js";
+} from "../definitions/bot.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string(), force: z.boolean().optional() }));
 

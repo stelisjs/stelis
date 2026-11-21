@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { command } from "../../core/events/command.js";
-import { event } from "../../core/events/event.js";
-import { projection } from "../../core/events/projection.js";
-import { defineHandler, defineRunHandler } from "../../core/runs/reaction.js";
-import { CommandHandled, ExecuteCliCommand } from "../../core/system/stelis-events.js";
+import { command } from "../../core/eventsourcing/definitions/command.js";
+import { event } from "../../core/eventsourcing/definitions/event.js";
+import { projection } from "../../core/eventsourcing/definitions/projection.js";
+import { defineHandler, defineRunHandler } from "../../core/runs/definitions/reaction.js";
+import { CommandHandled } from "../../core/system/events/stelis-events.js";
+import { ExecuteCliCommand } from "../../core/system/commands/stelis-commands.js";
 import {
   app,
   appended,

@@ -1,16 +1,16 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { EventLog } from "../../../core/events/event-log.js";
-import type { RunService } from "../../../core/runs/run-service.js";
-import { PluginSettings } from "../../../core/plugins/plugin-settings.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
+import { PluginSettings } from "../../../core/plugins/services/plugin-settings.js";
 import { createStelisServer } from "../app.js";
-import { event, buildEventRegistry } from "../../../core/events/event.js";
+import { event, buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
-import { buildQueryRegistry } from "../../../core/events/command.js";
-import { createLogGetState } from "../../../core/events/get-state.js";
-import { Queries } from "../../../core/events/queries.js";
-import { pluginHandlers } from "../../../core/plugins/plugin-handlers.js";
-import { ListPlugins, stelisQueries } from "../../../core/system/stelis-events.js";
+import { buildQueryRegistry } from "../../../core/eventsourcing/definitions/command.js";
+import { createLogGetState } from "../../../core/eventsourcing/services/get-state.js";
+import { Queries } from "../../../core/eventsourcing/services/queries.js";
+import { pluginHandlers } from "../../../core/plugins/handlers/plugin-handlers.js";
+import { ListPlugins, stelisQueries } from "../../../core/system/commands/stelis-commands.js";
 
 test("plugin routes validate settings and reject foreign-origin writes", async () => {
   const SettingsChanged = event(

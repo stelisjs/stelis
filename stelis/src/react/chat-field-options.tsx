@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { FieldOption, FieldOptionsSource } from "../core/plugins/plugin-options.js";
-import { ReadPluginOptions } from "../core/system/stelis-events.js";
+import type { FieldOption, FieldOptionsSource } from "../core/plugins/services/plugin-options.js";
+import { ReadPluginOptions } from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";

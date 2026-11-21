@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { DEFAULT_PORT } from "../../core/config/config.js";
+import { DEFAULT_PORT } from "../../core/config/services/config.js";
 import { resolveStelisUrl } from "../stelis-url.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");

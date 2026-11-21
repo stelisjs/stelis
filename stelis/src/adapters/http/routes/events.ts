@@ -1,6 +1,6 @@
 import type { Router } from "express";
 import { z } from "zod";
-import { queryEvents } from "../../../core/events/event-query.js";
+import { queryEvents } from "../../../core/eventsourcing/services/event-query.js";
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import { accessFor } from "../access.js";
 import type { RouteDeps } from "../app.js";

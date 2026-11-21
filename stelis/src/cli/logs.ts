@@ -1,5 +1,5 @@
 import { plainText } from "../shared/plain-text.js";
-import { ReadRunLogs } from "../core/system/stelis-events.js";
+import { ReadRunLogs } from "../core/system/commands/stelis-commands.js";
 import { CliError, query, resolveBaseUrl } from "./shared.js";
 
 export interface LogsOptions {

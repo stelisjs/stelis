@@ -7,32 +7,37 @@ import {
   buildCommandRegistry,
   buildQueryRegistry,
   type PendingCommand,
-} from "../../events/command.js";
-import { buildEventRegistry } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
-import { createLogGetState } from "../../events/get-state.js";
-import { ConcurrencyError, type AppendToStream } from "../../events/ports.js";
-import { Queries } from "../../events/queries.js";
-import type { Emit } from "../../runs/reaction.js";
-import { ReactionRouter } from "../../runs/reaction-router.js";
+} from "../../eventsourcing/definitions/command.js";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { createLogGetState } from "../../eventsourcing/services/get-state.js";
+import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
+import type { AppendToStream } from "../../eventsourcing/ports/event-log-store.js";
+import { Queries } from "../../eventsourcing/services/queries.js";
+import type { Emit } from "../../runs/definitions/reaction.js";
+import { ReactionRouter } from "../../runs/services/reaction-router.js";
+import { BotSettingsUpdated, stelisEvents } from "../../system/events/stelis-events.js";
 import {
-  BotSettingsUpdated,
   ListBots,
   OpenChat,
   SendChatMessage,
   stelisCommands,
-  stelisEvents,
   stelisQueries,
   UpdateBotSettings,
-} from "../../system/stelis-events.js";
-import { AttachmentUrls } from "../attachment-urls.js";
-import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
-import { BotSessionHost } from "../bot-session-host.js";
-import { ChatBoard } from "../chat-board.js";
-import { chatHandlers } from "../chat-handlers.js";
-import { ChatService } from "../chat-service.js";
-import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
-import { sendChatMessageHandler } from "../send-chat-message.js";
+} from "../../system/commands/stelis-commands.js";
+import { AttachmentUrls } from "../services/attachment-urls.js";
+import {
+  defineBot,
+  renderBotPrompt,
+  resolveBotState,
+  type BotSessionContext,
+} from "../definitions/bot.js";
+import { BotSessionHost } from "../services/bot-session-host.js";
+import { ChatBoard } from "../services/chat-board.js";
+import { chatHandlers } from "../handlers/chat-handlers.js";
+import { ChatService } from "../services/chat-service.js";
+import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
+import { sendChatMessageHandler } from "../handlers/send-chat-message.js";
 
 const settings = {
   model: z.enum(["opus", "sonnet"]).default("opus"),

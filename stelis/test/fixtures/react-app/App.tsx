@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { command } from "../../../src/core/events/command.js";
-import { event, type Envelope } from "../../../src/core/events/event.js";
-import { eventUnion } from "../../../src/core/events/event-union.js";
+import { command } from "../../../src/core/eventsourcing/definitions/command.js";
+import { event, type Envelope } from "../../../src/core/eventsourcing/definitions/event.js";
+import { eventUnion } from "../../../src/core/eventsourcing/definitions/event-union.js";
 import { createStore, StelisProvider, useStelisClient } from "../../../src/react/index.js";
 
 export interface Item {

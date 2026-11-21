@@ -1,19 +1,19 @@
 import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import type { MachineIdentity } from "../core/runs/command-claims.js";
-import { executeCliCommandHandler } from "../core/runs/execute-cli-command.js";
-import type { Machines } from "../core/runs/machines.js";
-import type { HandlerDef } from "../core/runs/reaction.js";
-import { publishTerminals } from "../core/runs/remote-terminals.js";
-import { StepHost } from "../core/runs/step-host.js";
-import type { SessionTerminals } from "../core/runs/terminals.js";
+import type { MachineIdentity } from "../core/runs/services/command-claims.js";
+import { executeCliCommandHandler } from "../core/runs/handlers/execute-cli-command.js";
+import type { Machines } from "../core/runs/services/machines.js";
+import type { HandlerDef } from "../core/runs/definitions/reaction.js";
+import { publishTerminals } from "../core/runs/services/remote-terminals.js";
+import { StepHost } from "../core/runs/services/step-host.js";
+import type { SessionTerminals } from "../core/runs/services/terminals.js";
 import {
   readSessionTitleHandler,
   runAgentSessionHandler,
-  SessionLauncher,
-} from "../core/sessions/session-launcher.js";
-import { RunStarted, StepExited } from "../core/system/stelis-events.js";
-import { STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+} from "../core/sessions/handlers/session-handlers.js";
+import { SessionLauncher } from "../core/sessions/services/session-launcher.js";
+import { RunStarted, StepExited } from "../core/system/events/stelis-events.js";
+import { STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
 import type { Base } from "./base.js";
 
 export interface MachineSide {

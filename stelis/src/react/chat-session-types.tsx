@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
-import type { SessionTypeView } from "../core/sessions/session-type-registry.js";
+import type { SessionTypeView } from "../core/sessions/services/session-type-registry.js";
 import {
   ChatBotSettings,
   type ChatBotSettingsView,

@@ -3,13 +3,13 @@ import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { uuidv7 } from "uuidv7";
 import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
-import { AttachmentUrls } from "../core/bots/attachment-urls.js";
-import type { ResolvedStelisConfig } from "../core/config/config.js";
-import { Queries } from "../core/events/queries.js";
-import { registryHandler } from "../core/events/registry-handler.js";
+import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
+import type { ResolvedStelisConfig } from "../core/config/services/config.js";
+import { Queries } from "../core/eventsourcing/services/queries.js";
+import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import { ReactionRouter, type CommandInstance } from "../core/runs/reaction-router.js";
-import { provideAsyncContext } from "../core/events/send-scope.js";
+import { ReactionRouter, type CommandInstance } from "../core/runs/services/reaction-router.js";
+import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
 import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
 import {
   createStelisMcpEndpoint,
@@ -20,31 +20,34 @@ import {
   watchKeys,
   type SessionReopens,
   type SessionTerminals,
-} from "../core/runs/terminals.js";
-import { RunStarted, TerminalKeyPressed, Started } from "../core/system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
+} from "../core/runs/services/terminals.js";
+import { RunStarted, TerminalKeyPressed, Started } from "../core/system/events/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
 import type { ServedUi } from "../adapters/http/ui-host.js";
-import { BotSessionHost } from "../core/bots/bot-session-host.js";
-import { ChatBoard } from "../core/bots/chat-board.js";
-import { ChatService } from "../core/bots/chat-service.js";
-import { sendChatMessageHandler, sendBotReplyHandler } from "../core/bots/send-chat-message.js";
-import { chatHandlers } from "../core/bots/chat-handlers.js";
-import { runHandlers } from "../core/runs/run-handlers.js";
-import { pluginHandlers } from "../core/plugins/plugin-handlers.js";
-import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
-import { buildRoleSnapshots, buildSnapshots } from "../core/events/snapshots.js";
-import { logClaims, type MachineIdentity } from "../core/runs/command-claims.js";
-import { Machines } from "../core/runs/machines.js";
-import { ROLES, type Role } from "../core/runs/reaction.js";
+import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
+import { ChatBoard } from "../core/bots/services/chat-board.js";
+import { ChatService } from "../core/bots/services/chat-service.js";
+import {
+  sendChatMessageHandler,
+  sendBotReplyHandler,
+} from "../core/bots/handlers/send-chat-message.js";
+import { chatHandlers } from "../core/bots/handlers/chat-handlers.js";
+import { runHandlers } from "../core/runs/handlers/run-handlers.js";
+import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
+import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
+import { buildRoleSnapshots, buildSnapshots } from "../core/eventsourcing/services/snapshots.js";
+import { logClaims, type MachineIdentity } from "../core/runs/services/command-claims.js";
+import { Machines } from "../core/runs/services/machines.js";
+import { ROLES, type Role } from "../core/runs/definitions/reaction.js";
 import { reason } from "../shared/reason.js";
-import { PluginOptions } from "../core/plugins/plugin-options.js";
+import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
 import { announceMachine, machineSide } from "./machine.js";
 import { machinePlaceholders, noSteps, startUis, webTerminals } from "./web.js";
 
 export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
-export { UnreadableLog } from "../core/events/upcast.js";
+export { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 export { LogInUse } from "./log-in-use.js";
 
 provideAsyncContext(new AsyncLocalStorage());

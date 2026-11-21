@@ -1,7 +1,7 @@
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Request, Response } from "express";
-import { validateMcpTools } from "../../core/config/mcp-tools.js";
+import { validateMcpTools } from "../../core/config/services/mcp-tools.js";
 import { createStelisMcpServer, type StelisMcpToolsOptions } from "./tools.js";
 
 export type StelisMcpEndpointOptions = Omit<StelisMcpToolsOptions, "session">;

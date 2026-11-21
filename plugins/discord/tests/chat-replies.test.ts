@@ -1,19 +1,22 @@
 import { MemoryStore } from "stelisjs/testing";
 import { expect, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../stelis/src/testing/memory-attachment-store.js";
-import { defineBot } from "../../../stelis/src/core/bots/bot.js";
-import { ChatBoard } from "../../../stelis/src/core/bots/chat-board.js";
-import { ChatService, type ChatSessions } from "../../../stelis/src/core/bots/chat-service.js";
-import { sendBotReplyHandler } from "../../../stelis/src/core/bots/send-chat-message.js";
-import { buildCommandRegistry } from "../../../stelis/src/core/events/command.js";
-import { buildEventRegistry } from "../../../stelis/src/core/events/event.js";
-import { EventLog } from "../../../stelis/src/core/events/event-log.js";
+import { defineBot } from "../../../stelis/src/core/bots/definitions/bot.js";
+import { ChatBoard } from "../../../stelis/src/core/bots/services/chat-board.js";
+import {
+  ChatService,
+  type ChatSessions,
+} from "../../../stelis/src/core/bots/services/chat-service.js";
+import { sendBotReplyHandler } from "../../../stelis/src/core/bots/handlers/send-chat-message.js";
+import { buildCommandRegistry } from "../../../stelis/src/core/eventsourcing/definitions/command.js";
+import { buildEventRegistry } from "../../../stelis/src/core/eventsourcing/definitions/event.js";
+import { EventLog } from "../../../stelis/src/core/eventsourcing/services/event-log.js";
 import {
   ProcessManagerSucceeded,
-  stelisCommands,
   stelisEvents,
-} from "../../../stelis/src/core/system/stelis-events.js";
-import { ReactionRouter } from "../../../stelis/src/core/runs/reaction-router.js";
+} from "../../../stelis/src/core/system/events/stelis-events.js";
+import { stelisCommands } from "../../../stelis/src/core/system/commands/stelis-commands.js";
+import { ReactionRouter } from "../../../stelis/src/core/runs/services/reaction-router.js";
 import { createDiscordPlugin, SettingsChanged } from "../config.js";
 
 test.each([

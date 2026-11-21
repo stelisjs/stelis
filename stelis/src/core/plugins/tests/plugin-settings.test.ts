@@ -1,11 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { definePlugin } from "../../config/plugin.js";
-import { PluginSettings } from "../plugin-settings.js";
-import { resolveConfig } from "../../config/config.js";
-import { EventLog } from "../../events/event-log.js";
-import { buildEventRegistry, event } from "../../events/event.js";
-import { command } from "../../events/command.js";
+import { definePlugin } from "../../config/definitions/plugin.js";
+import { PluginSettings } from "../services/plugin-settings.js";
+import { resolveConfig } from "../../config/services/config.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { buildEventRegistry, event } from "../../eventsourcing/definitions/event.js";
+import { command } from "../../eventsourcing/definitions/command.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 
 function fixture() {

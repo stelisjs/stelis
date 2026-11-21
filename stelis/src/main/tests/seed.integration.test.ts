@@ -1,15 +1,15 @@
 import { fileURLToPath } from "node:url";
-import { type StelisConfig } from "../../core/config/config.js";
+import { type StelisConfig } from "../../core/config/services/config.js";
 import { loadConfig } from "../../adapters/fs/load-config.js";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { EventStore } from "../../adapters/postgres/event-store.js";
-import { EventLog } from "../../core/events/event-log.js";
-import { buildEventRegistry, event } from "../../core/events/event.js";
-import { DynamicBotCreated, stelisEvents } from "../../core/system/stelis-events.js";
-import { DynamicBotRegistry } from "../../core/bots/dynamic-bot-registry.js";
-import { defineDynamicBotTemplate } from "../../core/bots/dynamic-bot.js";
+import { EventLog } from "../../core/eventsourcing/services/event-log.js";
+import { buildEventRegistry, event } from "../../core/eventsourcing/definitions/event.js";
+import { DynamicBotCreated, stelisEvents } from "../../core/system/events/stelis-events.js";
+import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
+import { defineDynamicBotTemplate } from "../../core/bots/definitions/dynamic-bot.js";
 import { seedProject } from "../seed.js";
 
 const pool = new Pool({

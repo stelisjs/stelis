@@ -1,6 +1,6 @@
 import type { z } from "zod";
-import { DEFAULT_PORT } from "../core/config/config.js";
-import type { Envelope, EventDef } from "../core/events/event.js";
+import { DEFAULT_PORT } from "../core/config/services/config.js";
+import type { Envelope, EventDef } from "../core/eventsourcing/definitions/event.js";
 import {
   StelisError,
   requestJson,

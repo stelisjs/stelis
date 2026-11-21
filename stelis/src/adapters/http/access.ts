@@ -1,8 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Response } from "express";
-import type { StelisConfig } from "../../core/config/config.js";
-import { FULL_ACCESS, roleAccess, type Access, type UserRoles } from "../../core/events/access.js";
+import type { StelisConfig } from "../../core/config/services/config.js";
+import {
+  FULL_ACCESS,
+  roleAccess,
+  type Access,
+  type UserRoles,
+} from "../../core/eventsourcing/services/access.js";
 import { HttpError } from "./errors.js";
 
 export interface AccessOptions {

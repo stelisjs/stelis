@@ -18,7 +18,28 @@ stelis/src/
 └── events.ts     `stelisjs/events`
 ```
 
-Each area of `core/` has a `ports.ts` declaring the interfaces it needs from the outside world, and each adapter implements one of those ports or drives a use case over HTTP or MCP.
+Each adapter implements a port from `core/` or drives a use case over HTTP or MCP.
+
+## Inside core/
+
+`core/` is split into modules: `eventsourcing` (the event log, definitions and projections everything else is built on), `bots`, `config`, `plugins`, `runs`, `sessions` and `system` (the events, commands and UI store stelis defines for itself). A module holds only these folders, and only the ones it has content for:
+
+```
+<module>/
+├── events/            event definitions
+├── commands/          command, query and UI command definitions
+├── projections/       folds over events and the selectors that read them
+├── handlers/          command and query handlers
+├── process-managers/  reactions to events
+├── ui/                UI stores
+├── definitions/       define* helpers, the types they build, and built-in definitions
+├── services/          services, hosts, registries and the functions they use
+├── ports/             interfaces an adapter implements
+├── errors/            error classes
+└── tests/
+```
+
+The first six match the folders of an app built from a template.
 
 ## Dependency rules
 

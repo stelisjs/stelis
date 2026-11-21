@@ -13,11 +13,11 @@ import {
   withAdmin,
   type StartedCli,
 } from "../../../test/helpers/cli.js";
-import type { CommandReceipt } from "../../core/events/command.js";
-import type { Envelope } from "../../core/events/event.js";
-import { STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
-import type { RunState } from "../../core/runs/run-board.js";
-import type { CommandInstance } from "../../core/runs/reaction-router.js";
+import type { CommandReceipt } from "../../core/eventsourcing/definitions/command.js";
+import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
+import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import type { RunState } from "../../core/runs/projections/run-fold.js";
+import type { CommandInstance } from "../../core/runs/services/reaction-router.js";
 
 const { name: testDb, url: testUrl } = testDatabase("handler_steps_cli_test");
 

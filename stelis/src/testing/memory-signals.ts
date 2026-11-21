@@ -1,4 +1,4 @@
-import type { Signals } from "../core/runs/ports.js";
+import type { Signals } from "../core/runs/ports/signals.js";
 
 export class MemorySignals implements Signals {
   readonly #listeners = new Map<string, Set<(message: unknown) => void>>();

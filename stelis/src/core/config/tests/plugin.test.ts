@@ -1,13 +1,18 @@
-import { cron } from "../../runs/cron.js";
+import { cron } from "../../runs/definitions/cron.js";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { resolveConfig, ConfigError } from "../config.js";
-import { definePlugin, type StelisPlugin } from "../plugin.js";
-import { event } from "../../events/event.js";
-import { projection } from "../../events/projection.js";
-import { command } from "../../events/command.js";
-import { defineHandler, defineProcessManager, type HandlerDef } from "../../runs/reaction.js";
-import { defineBot } from "../../bots/bot.js";
+import { resolveConfig } from "../services/config.js";
+import { ConfigError } from "../errors/config-errors.js";
+import { definePlugin, type StelisPlugin } from "../definitions/plugin.js";
+import { event } from "../../eventsourcing/definitions/event.js";
+import { projection } from "../../eventsourcing/definitions/projection.js";
+import { command } from "../../eventsourcing/definitions/command.js";
+import {
+  defineHandler,
+  defineProcessManager,
+  type HandlerDef,
+} from "../../runs/definitions/reaction.js";
+import { defineBot } from "../../bots/definitions/bot.js";
 import { testGetState, testLog } from "../../../testing/index.js";
 
 const shape = z.object({ value: z.string() });

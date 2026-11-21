@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Attachment } from "../core/bots/attachment.js";
+import type { Attachment } from "../core/bots/definitions/attachment.js";
 import type { ChatLabels } from "./chat.js";
 import { Button } from "./ui/button.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";

@@ -1,5 +1,5 @@
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../src/shared/sse.js";
-import type { Envelope } from "../../src/core/events/event.js";
+import type { Envelope } from "../../src/core/eventsourcing/definitions/event.js";
 
 export class MockEventSource extends EventTarget {
   static instances: MockEventSource[] = [];

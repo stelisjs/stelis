@@ -1,5 +1,5 @@
 import type { Router } from "express";
-import { QueryRefused } from "../../../core/runs/errors.js";
+import { QueryRefused } from "../../../core/eventsourcing/errors/event-errors.js";
 import { accessFor } from "../access.js";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";

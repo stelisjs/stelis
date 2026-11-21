@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
-import { projection } from "../../../core/events/projection.js";
+import { projection } from "../../../core/eventsourcing/definitions/projection.js";
 import { resolveUiEntrypoint, servedSettings } from "../ui-host.js";
 
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));

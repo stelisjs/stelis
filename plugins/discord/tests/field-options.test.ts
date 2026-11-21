@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createDiscordPlugin } from "../config.js";
-import { resolveConfig } from "../../../stelis/src/core/config/config.js";
-import { inspectInputSchema } from "../../../stelis/src/core/runs/schema-inspection.js";
+import { resolveConfig } from "../../../stelis/src/core/config/services/config.js";
+import { inspectInputSchema } from "../../../stelis/src/core/runs/services/schema-inspection.js";
 import { testGetState } from "stelisjs/testing";
 import type { PluginOptionsContext } from "stelisjs";
 

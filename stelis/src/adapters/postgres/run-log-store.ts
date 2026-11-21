@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { RunLogPage, RunLogQuery, RunLogSink } from "../../core/runs/ports.js";
+import type { RunLogPage, RunLogQuery, RunLogSink } from "../../core/runs/ports/run-log.js";
 import { assertSafeIdentifier } from "./sql.js";
 
 export interface RunLogStoreOptions {

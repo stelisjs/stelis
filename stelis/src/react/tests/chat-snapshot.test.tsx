@@ -6,10 +6,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { reviveEnvelope } from "../../client/http.js";
-import { chatProjection } from "../../core/bots/chat-projection.js";
-import type { Envelope } from "../../core/events/event.js";
-import type { Projection } from "../../core/events/projection.js";
-import { runProjection } from "../../core/runs/run-list.js";
+import { chatProjection } from "../../core/bots/projections/chat-projection.js";
+import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
+import type { Projection } from "../../core/eventsourcing/definitions/projection.js";
+import { runProjection } from "../../core/runs/projections/run-list.js";
 import { Chat, StelisProvider } from "../index.js";
 import { json, systemRequest } from "./system-fetch.js";
 

@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
-import { AttachmentUrls } from "../attachment-urls.js";
-import { BotSessionHost, type BotSessionLog } from "../bot-session-host.js";
-import { defineBot, type BotDef, type BotSessionContext, type ChatMessage } from "../bot.js";
-import type { RunState } from "../../runs/run-fold.js";
-import { BOT_SESSION_RUN_TYPE } from "../../system/stelis-runs.js";
+import { AttachmentUrls } from "../services/attachment-urls.js";
+import { BotSessionHost, type BotSessionLog } from "../services/bot-session-host.js";
+import {
+  defineBot,
+  type BotDef,
+  type BotSessionContext,
+  type ChatMessage,
+} from "../definitions/bot.js";
+import type { RunState } from "../../runs/projections/run-fold.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 
 const hosts: BotSessionHost[] = [];

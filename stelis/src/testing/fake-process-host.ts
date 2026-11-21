@@ -1,4 +1,4 @@
-import type { ProcessHandle, ProcessHost, ProcessSpec } from "../core/runs/ports.js";
+import type { ProcessHandle, ProcessHost, ProcessSpec } from "../core/runs/ports/processes.js";
 
 /**
  * How a fake process behaves once spawned: the exit code it exits with on its own,

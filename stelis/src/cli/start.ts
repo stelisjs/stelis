@@ -6,7 +6,7 @@ import {
   UnreadableLog,
   type RunningStelis,
 } from "../main/start.js";
-import { isQueryHandler, ROLES, type Role } from "../core/runs/reaction.js";
+import { isQueryHandler, ROLES, type Role } from "../core/runs/definitions/reaction.js";
 import { CliError } from "./shared.js";
 
 export interface StartOptions {

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vite-plus/test";
-import { ExecuteCliCommand, RunStarted } from "../../system/stelis-events.js";
+import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
+import { RunStarted } from "../../system/events/stelis-events.js";
 import { testApp, type TestApp, type TestStep } from "../../../testing/test-app.js";
 
 let app: TestApp;

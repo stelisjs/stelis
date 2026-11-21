@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { RunLogRecorder } from "../run-log-recorder.js";
-import { type RunLogSink } from "../ports.js";
+import { RunLogRecorder } from "../services/run-log-recorder.js";
+import type { RunLogSink } from "../ports/run-log.js";
 
 class FakeStore implements RunLogSink {
   readonly appends: { runId: string; chunks: string[] }[] = [];

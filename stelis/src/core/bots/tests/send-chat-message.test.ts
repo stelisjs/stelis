@@ -1,28 +1,30 @@
 import { afterEach, beforeEach, expect, test, vi, type Mock } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
-import { buildCommandRegistry } from "../../events/command.js";
-import { buildEventRegistry, type Envelope } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
+import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js";
+import { buildEventRegistry, type Envelope } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { createStelisServer } from "../../../adapters/http/app.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
   CommandRejected,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
+import {
   SendChatMessage,
   SendBotReply,
   stelisCommands,
-  stelisEvents,
-} from "../../system/stelis-events.js";
-import type { RunService } from "../../runs/run-service.js";
-import { ReactionRouter } from "../../runs/reaction-router.js";
-import type { Emit } from "../../runs/reaction.js";
-import { ChatBoard } from "../chat-board.js";
-import { ChatService, type ChatSessions } from "../chat-service.js";
-import { defineDynamicBotTemplate } from "../dynamic-bot.js";
-import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
-import { sendChatMessageHandler, sendBotReplyHandler } from "../send-chat-message.js";
+} from "../../system/commands/stelis-commands.js";
+import type { RunService } from "../../runs/services/run-service.js";
+import { ReactionRouter } from "../../runs/services/reaction-router.js";
+import type { Emit } from "../../runs/definitions/reaction.js";
+import { ChatBoard } from "../services/chat-board.js";
+import { ChatService, type ChatSessions } from "../services/chat-service.js";
+import { defineDynamicBotTemplate } from "../definitions/dynamic-bot.js";
+import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../handlers/send-chat-message.js";
 
 const template = defineDynamicBotTemplate({ name: "plain", configurable: {}, newSession: "true" });
 

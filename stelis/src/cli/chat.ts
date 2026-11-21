@@ -1,13 +1,13 @@
 import { createInterface } from "node:readline";
-import type { ChatMessage } from "../core/bots/bot.js";
-import type { ChatSummary } from "../core/bots/chat-service.js";
+import type { ChatMessage } from "../core/bots/definitions/bot.js";
+import type { ChatSummary } from "../core/bots/services/chat-service.js";
 import {
   ListChats,
   OpenChat,
   ReadChat,
   SendChatMessage,
   StopChat,
-} from "../core/system/stelis-events.js";
+} from "../core/system/commands/stelis-commands.js";
 import { formatRows } from "./run-format.js";
 import { CliError, query, request, resolveBaseUrl, send } from "./shared.js";
 

@@ -1,16 +1,16 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
-import { EventLog } from "../../../core/events/event-log.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { EventStore } from "../../postgres/event-store.js";
-import { buildEventRegistry } from "../../../core/events/event.js";
+import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { createStelisServer, type StelisServerDeps, type StelisServer } from "../../http/app.js";
-import type { StelisMcpConfig } from "../../../core/config/mcp-tools.js";
+import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
-import { RunStarted, stelisEvents } from "../../../core/system/stelis-events.js";
-import { STEP_RUN_TYPE } from "../../../core/system/stelis-runs.js";
-import { RunBoard } from "../../../core/runs/run-board.js";
-import { RunService } from "../../../core/runs/run-service.js";
+import { RunStarted, stelisEvents } from "../../../core/system/events/stelis-events.js";
+import { STEP_RUN_TYPE } from "../../../core/system/definitions/stelis-runs.js";
+import { RunBoard } from "../../../core/runs/services/run-board.js";
+import { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION, STELIS_MCP_TOOL_NAMES } from "../tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {

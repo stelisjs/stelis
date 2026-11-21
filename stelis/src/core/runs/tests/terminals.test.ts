@@ -6,7 +6,7 @@ import {
   watchKeys,
   type SessionHealth,
   type SessionTerminals,
-} from "../terminals.js";
+} from "../services/terminals.js";
 
 function stubHost(
   runIds: string[],

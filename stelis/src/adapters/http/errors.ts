@@ -1,31 +1,37 @@
 import type { Response } from "express";
 import { reason } from "../../shared/reason.js";
-import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/dynamic-bot-registry.js";
+import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/errors/bot-errors.js";
 import {
   SessionTypeError,
   type SessionTypeRefusal,
-} from "../../core/sessions/session-type-registry.js";
+} from "../../core/sessions/errors/session-errors.js";
 import {
   AppendRefused,
-  ChatNotReady,
-  CompletionValidationError,
-  NotAChatSession,
-  PluginNotConfigured,
-  PluginSettingsRefused,
   QueryRefused,
   QueryRejected,
-  RunAlreadyTerminal,
+} from "../../core/eventsourcing/errors/event-errors.js";
+import {
+  ChatNotReady,
+  NotAChatSession,
   ToolInputError,
   UnknownAttachment,
   UnknownBot,
   UnknownChat,
+  UnknownTool,
+  UploadRefused,
+} from "../../core/bots/errors/bot-errors.js";
+import {
+  CompletionValidationError,
+  RunAlreadyTerminal,
+  UnknownRun,
+  UnknownProcessManager,
+} from "../../core/runs/errors/run-errors.js";
+import {
+  PluginNotConfigured,
+  PluginSettingsRefused,
   UnknownFieldOptions,
   UnknownPlugin,
-  UnknownRun,
-  UnknownTool,
-  UnknownProcessManager,
-  UploadRefused,
-} from "../../core/runs/errors.js";
+} from "../../core/plugins/errors/plugin-errors.js";
 
 export const MAX_BODY_SIZE = "1mb";
 

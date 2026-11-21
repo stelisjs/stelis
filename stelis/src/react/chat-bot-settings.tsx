@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { StelisError } from "../client/http.js";
-import type { BotSettings } from "../core/bots/dynamic-bot-registry.js";
-import { ListBots, UpdateBotSettings } from "../core/system/stelis-events.js";
+import type { BotSettings } from "../core/bots/services/dynamic-bot-registry.js";
+import { ListBots, UpdateBotSettings } from "../core/system/commands/stelis-commands.js";
 import type { StelisClient } from "./client.js";
 import { ask, sendForResult } from "./system-requests.js";
 import { Button } from "./ui/button.js";

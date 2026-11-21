@@ -1,17 +1,17 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { PluginOptions } from "../../../core/plugins/plugin-options.js";
-import { pluginHandlers } from "../../../core/plugins/plugin-handlers.js";
-import { buildQueryRegistry } from "../../../core/events/command.js";
-import { EventLog } from "../../../core/events/event-log.js";
-import { event, buildEventRegistry } from "../../../core/events/event.js";
-import { createLogGetState } from "../../../core/events/get-state.js";
-import { projection } from "../../../core/events/projection.js";
-import { Queries } from "../../../core/events/queries.js";
-import { ReadPluginOptions, stelisQueries } from "../../../core/system/stelis-events.js";
+import { PluginOptions } from "../../../core/plugins/services/plugin-options.js";
+import { pluginHandlers } from "../../../core/plugins/handlers/plugin-handlers.js";
+import { buildQueryRegistry } from "../../../core/eventsourcing/definitions/command.js";
+import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
+import { event, buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import { createLogGetState } from "../../../core/eventsourcing/services/get-state.js";
+import { projection } from "../../../core/eventsourcing/definitions/projection.js";
+import { Queries } from "../../../core/eventsourcing/services/queries.js";
+import { ReadPluginOptions, stelisQueries } from "../../../core/system/commands/stelis-commands.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer } from "../app.js";
-import type { RunService } from "../../../core/runs/run-service.js";
+import type { RunService } from "../../../core/runs/services/run-service.js";
 
 test("lookups read settings without appending events and keep provider failures off the wire", async () => {
   const Saved = event("demo.Saved", z.object({ token: z.string() }));

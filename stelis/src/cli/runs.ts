@@ -1,7 +1,7 @@
 import { formatRows, recordSummary } from "./run-format.js";
-import type { RunStatus } from "../core/runs/run-fold.js";
-import type { RunView } from "../core/runs/run-view.js";
-import { ListRuns, ReadRun } from "../core/system/stelis-events.js";
+import type { RunStatus } from "../core/runs/projections/run-fold.js";
+import type { RunView } from "../core/runs/projections/run-view.js";
+import { ListRuns, ReadRun } from "../core/system/commands/stelis-commands.js";
 import { query, resolveBaseUrl } from "./shared.js";
 
 export interface RunsOptions {

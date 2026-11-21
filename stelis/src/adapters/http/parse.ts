@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EVENT_KINDS, type EventKind } from "../../core/events/event.js";
+import { EVENT_KINDS, type EventKind } from "../../core/eventsourcing/definitions/event.js";
 import { HttpError } from "./errors.js";
 
 export const DEFAULT_WAIT_TIMEOUT_MS = 25_000;

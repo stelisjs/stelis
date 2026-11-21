@@ -1,14 +1,14 @@
 import { expect, test } from "vite-plus/test";
-import type { Envelope } from "../../events/event.js";
+import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import {
   RunStarted,
   SessionTitled,
   SessionTurnEnded,
   SessionTurnStarted,
   StepExited,
-} from "../../system/stelis-events.js";
+} from "../../system/events/stelis-events.js";
 import { testLog } from "../../../testing/index.js";
-import { foldRuns, newestRuns, type RunList } from "../run-list.js";
+import { foldRuns, newestRuns, type RunList } from "../projections/run-list.js";
 
 const log = testLog();
 

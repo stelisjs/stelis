@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
-import { buildCommandRegistry, command } from "../../events/command.js";
-import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
+import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
+import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
@@ -11,29 +11,28 @@ import {
   ChatToolFinished,
   ChatToolStarted,
   CommandRejected,
-  SendBotReply,
-  stelisCommands,
   stelisEvents,
   RunStarted,
   RunSucceeded,
-} from "../../system/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE } from "../../system/stelis-runs.js";
+} from "../../system/events/stelis-events.js";
+import { SendBotReply, stelisCommands } from "../../system/commands/stelis-commands.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   NotAChatSession,
   ToolInputError,
   UnknownBot,
   UnknownChat,
   UnknownTool,
-} from "../../runs/errors.js";
-import { RunBoard } from "../../runs/run-board.js";
-import { ReactionRouter } from "../../runs/reaction-router.js";
-import { defineHandler, type StepExecutor } from "../../runs/reaction.js";
+} from "../errors/bot-errors.js";
+import { RunBoard } from "../../runs/services/run-board.js";
+import { ReactionRouter } from "../../runs/services/reaction-router.js";
+import { defineHandler, type StepExecutor } from "../../runs/definitions/reaction.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
-import { defineBot, type ChatMessage } from "../bot.js";
-import { ChatBoard } from "../chat-board.js";
-import type { RunningSession } from "../bot-session-host.js";
-import { ChatService, type ChatSessions } from "../chat-service.js";
-import { sendChatMessageHandler, sendBotReplyHandler } from "../send-chat-message.js";
+import { defineBot, type ChatMessage } from "../definitions/bot.js";
+import { ChatBoard } from "../services/chat-board.js";
+import type { RunningSession } from "../services/bot-session-host.js";
+import { ChatService, type ChatSessions } from "../services/chat-service.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../handlers/send-chat-message.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Direct = command(

@@ -1,9 +1,9 @@
-export * from "./core/events/event.js";
-export * from "./core/events/command.js";
-export { eventUnion } from "./core/events/event-union.js";
-export type { EventUnion } from "./core/events/event-union.js";
-export { projection } from "./core/events/projection.js";
-export { attachmentSchema } from "./core/bots/attachment.js";
+export * from "./core/eventsourcing/definitions/event.js";
+export * from "./core/eventsourcing/definitions/command.js";
+export { eventUnion } from "./core/eventsourcing/definitions/event-union.js";
+export type { EventUnion } from "./core/eventsourcing/definitions/event-union.js";
+export { projection } from "./core/eventsourcing/definitions/projection.js";
+export { attachmentSchema } from "./core/bots/definitions/attachment.js";
 export {
   SessionModel,
   SessionEffort,
@@ -11,9 +11,9 @@ export {
   SessionOptions,
   SessionTag,
   sessionTagOf,
-} from "./core/sessions/session-type.js";
-export type { Attachment } from "./core/bots/attachment.js";
-export { defineUiHandler, uiHandlers } from "./core/events/ui-handler.js";
+} from "./core/sessions/definitions/session-type.js";
+export type { Attachment } from "./core/bots/definitions/attachment.js";
+export { defineUiHandler, uiHandlers } from "./core/eventsourcing/definitions/ui-handler.js";
 export type {
   PendingUiEvent,
   UiEmit,
@@ -23,6 +23,7 @@ export type {
   UiHandlerDef,
   UiHandlerSpec,
   UiHandlers,
-} from "./core/events/ui-handler.js";
-export * from "./core/system/stelis-events.js";
-export { BOT_SESSION_RUN_TYPE } from "./core/system/stelis-runs.js";
+} from "./core/eventsourcing/definitions/ui-handler.js";
+export * from "./core/system/events/stelis-events.js";
+export * from "./core/system/commands/stelis-commands.js";
+export { BOT_SESSION_RUN_TYPE } from "./core/system/definitions/stelis-runs.js";

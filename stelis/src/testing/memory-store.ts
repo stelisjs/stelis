@@ -1,12 +1,12 @@
-import { DEFAULT_STREAM } from "../core/events/event.js";
-import {
-  ConcurrencyError,
-  type AppendResult,
-  type AppendToStream,
-  type EventLogStore,
-  type ReadOptions,
-  type StoredEventRow,
-} from "../core/events/ports.js";
+import { DEFAULT_STREAM } from "../core/eventsourcing/definitions/event.js";
+import { ConcurrencyError } from "../core/eventsourcing/errors/event-errors.js";
+import type {
+  AppendResult,
+  AppendToStream,
+  EventLogStore,
+  ReadOptions,
+  StoredEventRow,
+} from "../core/eventsourcing/ports/event-log-store.js";
 
 function inStreamAndCorrelation(row: StoredEventRow, options: ReadOptions): boolean {
   if (options.streamId !== undefined && row.streamId !== options.streamId) {

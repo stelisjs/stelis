@@ -1,11 +1,11 @@
 import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
-import type { Envelope, EventKind } from "../core/events/event.js";
+import type { Envelope, EventKind } from "../core/eventsourcing/definitions/event.js";
 import type {
   CommandOutcome,
   CommandReceipt,
   PendingCommand,
   PendingQuery,
-} from "../core/events/command.js";
+} from "../core/eventsourcing/definitions/command.js";
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../shared/sse.js";
 
 export { StelisError } from "../client/http.js";

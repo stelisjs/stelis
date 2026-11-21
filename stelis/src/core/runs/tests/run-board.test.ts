@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { buildEventRegistry, type Envelope, type PendingEvent } from "../../events/event.js";
-import { EventLog } from "../../events/event-log.js";
-import { DEFAULT_STREAM } from "../../events/event.js";
-import type { ReadOptions, StoredEventRow } from "../../events/ports.js";
-import { runLifecycleEvents } from "../../system/stelis-events.js";
-import { foldRun, RunBoard, type RunMap } from "../run-board.js";
+import {
+  buildEventRegistry,
+  type Envelope,
+  type PendingEvent,
+} from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { DEFAULT_STREAM } from "../../eventsourcing/definitions/event.js";
+import type { ReadOptions, StoredEventRow } from "../../eventsourcing/ports/event-log-store.js";
+import { runLifecycleEvents } from "../../system/events/stelis-events.js";
+import { foldRun, type RunMap } from "../projections/run-fold.js";
+import { RunBoard } from "../services/run-board.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 const registry = buildEventRegistry(runLifecycleEvents);

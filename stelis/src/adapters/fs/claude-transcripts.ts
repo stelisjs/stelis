@@ -1,7 +1,7 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { SessionTitles } from "../../core/sessions/session-launcher.js";
+import type { SessionTitles } from "../../core/sessions/services/session-launcher.js";
 
 export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   return env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude");

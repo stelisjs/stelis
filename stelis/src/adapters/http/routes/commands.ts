@@ -1,8 +1,11 @@
 import type { Router } from "express";
-import type { Access } from "../../../core/events/access.js";
-import type { CommandReceipt } from "../../../core/events/command.js";
-import { externalCommand, sendExternal } from "../../../core/events/external-append.js";
-import { sendAndAwait } from "../../../core/events/send-command.js";
+import type { Access } from "../../../core/eventsourcing/services/access.js";
+import type { CommandReceipt } from "../../../core/eventsourcing/definitions/command.js";
+import {
+  externalCommand,
+  sendExternal,
+} from "../../../core/eventsourcing/services/external-append.js";
+import { sendAndAwait } from "../../../core/eventsourcing/services/send-command.js";
 import { accessFor } from "../access.js";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";

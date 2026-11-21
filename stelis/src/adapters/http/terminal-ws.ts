@@ -2,7 +2,7 @@ import type { Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import type { SessionTerminals, TerminalHost } from "../../core/runs/terminals.js";
+import type { SessionTerminals, TerminalHost } from "../../core/runs/services/terminals.js";
 import type { AccessOf } from "./access.js";
 import { isLoopbackOrigin } from "./loopback.js";
 

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { command, uiCommand } from "../../core/events/command.js";
-import { event, uiEvent } from "../../core/events/event.js";
-import { eventUnion } from "../../core/events/event-union.js";
-import { projection } from "../../core/events/projection.js";
-import { defineUiHandler } from "../../core/events/ui-handler.js";
-import { defineHandler } from "../../core/runs/reaction.js";
-import { CloseChat, ShowChat } from "../../core/system/stelis-events.js";
+import { command, uiCommand } from "../../core/eventsourcing/definitions/command.js";
+import { event, uiEvent } from "../../core/eventsourcing/definitions/event.js";
+import { eventUnion } from "../../core/eventsourcing/definitions/event-union.js";
+import { projection } from "../../core/eventsourcing/definitions/projection.js";
+import { defineUiHandler } from "../../core/eventsourcing/definitions/ui-handler.js";
+import { defineHandler } from "../../core/runs/definitions/reaction.js";
+import { CloseChat, ShowChat } from "../../core/system/commands/stelis-commands.js";
 import { createStore } from "../../react/store.js";
 import {
   dispatch,
