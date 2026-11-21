@@ -16,6 +16,7 @@ import {
 } from "./events/schema.ts";
 import { workshop } from "./project.config.ts";
 import type { IssueCard } from "./projections/issueProjection.ts";
+import { stageSession } from "./projections/issuesSelectors.ts";
 
 type Sent<Def extends { create: (payload: never) => { payload: unknown } }> = ReturnType<
   Def["create"]
@@ -108,19 +109,29 @@ function configOf(issue: IssueCard, name: string): StageConfig {
   return stage;
 }
 
-const inStage = (command: StageCommand, stage: string): StageCommand => ({
-  ...command,
-  payload: { ...command.payload, stage },
-});
+function inStage(
+  issue: IssueCard,
+  command: StageCommand,
+  stage: string,
+  session?: "new",
+): StageCommand {
+  const resumed = session === "new" ? undefined : stageSession(issue, stage);
+  if (command.type !== "RunIssueSession" || !resumed?.sessionId) {
+    return { ...command, payload: { ...command.payload, stage } };
+  }
+  const { stepId, sessionId } = resumed;
+  return { ...command, payload: { ...command.payload, stage, session: { stepId, sessionId } } };
+}
 
 export function commandForStage(
   issue: IssueCard,
   name: string | undefined,
+  session?: "new",
 ): StageCommand | undefined {
   if (name === undefined) {
     return undefined;
   }
-  return inStage(configOf(issue, name).command(issue), name);
+  return inStage(issue, configOf(issue, name).command(issue), name, session);
 }
 
 export function commandAfterFailure(
@@ -129,7 +140,7 @@ export function commandAfterFailure(
 ): StageCommand | undefined {
   const { onFail } = configOf(issue, failure.stage);
   if (typeof onFail === "object") {
-    return inStage(onFail.command(issue, failure), onFail.stage);
+    return inStage(issue, onFail.command(issue, failure), onFail.stage);
   }
   return commandForStage(issue, onFail);
 }

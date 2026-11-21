@@ -59,7 +59,6 @@ import {
   findTurn,
   runsOf,
   sessionsOf,
-  sessionToResume,
   stagesOf,
   UNSTAGED_SESSION,
 } from "./issuesSelectors.ts";
@@ -200,7 +199,6 @@ export interface Issue {
   updates: IssueUpdate[];
   steps: IssueStep[];
   turns: Turn[];
-  agent?: string;
   at?: string;
   next?: string;
   preview?: Preview;
@@ -356,10 +354,7 @@ function activated(state: Issues, commandId: string | undefined): Issues {
   if (serving) {
     return running;
   }
-  return update(running, issueNum, (issue) => {
-    const agent = !draft || draft.kind === "agent" ? stepId : issue.agent;
-    return { ...moved(issue, stepId, stage), agent };
-  });
+  return update(running, issueNum, (issue) => moved(issue, stepId, stage));
 }
 
 function ended(
@@ -556,10 +551,7 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
           ? state
           : owns(state, envelope.id, { issueNum, forStep });
       const serving = forStep !== undefined;
-      const resumed =
-        typeof session === "object"
-          ? session.stepId
-          : sessionToResume(issue, session, stage)?.stepId;
+      const resumed = session?.stepId;
       if (resumed) {
         return serves(
           acts(owned, envelope.id, { issueNum, stepId: resumed, stage, resuming: true, serving }),

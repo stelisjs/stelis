@@ -15,7 +15,7 @@ export default defineHandler({
     const issue = findIssue(issueNum);
     checkIfIssueIsReady(issue);
     const found = stageNamed(issue, stage);
-    const command = commandForStage(issue, stage);
+    const command = commandForStage(issue, stage, session);
     if (!found || !command) {
       throw new Error("There is no such stage.");
     }
@@ -24,9 +24,7 @@ export default defineHandler({
     }
     const chosen =
       session !== undefined &&
-      (command.type === "CommitIssue" ||
-        command.type === "RecordScreenshots" ||
-        command.type === "RunIssueSession")
+      (command.type === "CommitIssue" || command.type === "RecordScreenshots")
         ? { ...command, payload: { ...command.payload, session } }
         : command;
     const outcome = await sendCommand(chosen);

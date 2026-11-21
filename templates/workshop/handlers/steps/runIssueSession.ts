@@ -2,7 +2,7 @@ import { defineHandler, stelisCommands } from "stelisjs";
 import { RunIssueSession, UpsertMarkdown, UpsertPlan } from "../../commands/commands.ts";
 import { WorktreeSnapshotTaken } from "../../events/events.ts";
 import { readIssue, type Issue } from "../../projections/issueProjection.ts";
-import { issueValues, savedFor, sessionToResume } from "../../projections/issuesSelectors.ts";
+import { issueValues, savedFor } from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
 import { snapshot } from "../../git/git.ts";
 import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
@@ -24,12 +24,10 @@ interface Resumed {
 
 function resumedOf(
   issue: Issue,
-  session: "last" | "new" | { stepId: string; sessionId: string } | undefined,
-  stage: string | undefined,
+  session: { stepId: string; sessionId: string } | undefined,
 ): Resumed | undefined {
-  if (typeof session !== "object") {
-    const last = sessionToResume(issue, session, stage);
-    return last?.sessionId ? { ...last, sessionId: last.sessionId } : undefined;
+  if (session === undefined) {
+    return undefined;
   }
   const step = issue.steps.find(({ stepId }) => stepId === session.stepId);
   return { ...session, sessionType: step?.sessionType };
@@ -46,7 +44,7 @@ export default defineHandler({
     const issue = await readIssue(ctx.getState, issueNum);
     checkIfIssueIsReady(issue);
 
-    const resumed = resumedOf(issue, payload.session, stage);
+    const resumed = resumedOf(issue, payload.session);
     const saved = savedFor(issue, stage);
     const saves = saved && SAVES[saved];
     const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");

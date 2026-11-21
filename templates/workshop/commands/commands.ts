@@ -68,7 +68,7 @@ export const RunIssueSession = command(
     stage: StageName.optional().describe("The stage it runs; its turn end ends the stage."),
     sessionType: SessionTypeName.optional(),
     name: StageName.optional(),
-    session: z.union([z.enum(["last", "new"]), ResumedSession]).optional(),
+    session: ResumedSession.optional(),
     claude: ClaudeOptions.optional(),
     prompt: z.string().optional().describe("Sent in place of the type's prompt."),
     values: PromptValues.optional(),

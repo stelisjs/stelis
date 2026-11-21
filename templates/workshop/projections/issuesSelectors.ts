@@ -64,20 +64,6 @@ export function turnsOf(issue: IssueCard, stage: "implement" | "commit"): Turn[]
 export const stageSession = (issue: IssueCard, stage: string): IssueStep | undefined =>
   sessionsOf(issue).findLast((session) => session.step === stage);
 
-export function sessionToResume(
-  issue: IssueCard,
-  session: "last" | "new" | undefined,
-  stage?: string,
-): IssueStep | undefined {
-  const resumed =
-    session === "last"
-      ? issue.steps.find((step) => step.stepId === issue.agent)
-      : session === undefined && stage !== undefined
-        ? stageSession(issue, stage)
-        : undefined;
-  return resumed?.sessionId ? resumed : undefined;
-}
-
 export function staleBy(issue: Issue, session: IssueStep): IssueStep | undefined {
   const turns = turnsOf(issue, "implement");
   const last = turns.findLastIndex((turn) => turn.session === session.stepId);

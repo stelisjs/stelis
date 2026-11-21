@@ -54,7 +54,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -67,7 +66,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -137,7 +135,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -150,7 +147,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -231,7 +227,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -244,7 +239,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -325,7 +319,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
@@ -338,7 +331,6 @@ export const workshop: Workshop = {
             command: ({ issueNum }, failure) =>
               RunIssueSession.create({
                 issueNum,
-                session: "last",
                 sessionType: "implement",
                 failure,
               }),
