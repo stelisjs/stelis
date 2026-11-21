@@ -1,6 +1,6 @@
 # Architecture
 
-Stelis is built as ports and adapters. The domain and its use cases live in `core/` and know nothing about Postgres, terminals, the file system or HTTP. Each of those lives in its own adapter under `adapters/`, and `main/` is the one place that plugs them together.
+Stelis is built as ports and adapters. The domain and its use cases live in `core/` and know nothing about SQLite, Postgres, terminals, the file system or HTTP. Each of those lives in its own adapter under `adapters/`, and `main/` is the one place that plugs them together.
 
 ## Layout
 
@@ -16,7 +16,8 @@ stelis/src/
 ├── testing/      fakes published as `stelisjs/testing`
 ├── index.ts      `stelisjs`
 ├── events.ts     `stelisjs/events`
-└── central.ts    `stelisjs/central`
+├── central.ts    `stelisjs/central`
+└── postgres.ts   `stelisjs/postgres`
 ```
 
 Each adapter implements a port from `core/` or drives a use case over HTTP or MCP.
@@ -66,5 +67,5 @@ testing ──► core
 
 Tests sit next to the code in each directory's `tests/` folder.
 
-- `*.test.ts` files are unit tests and run on the `testing/` fakes, with no database or PTY.
-- `*.integration.test.ts` files boot `stelis/dist` against Postgres, so run `pnpm build` before them.
+- `*.test.ts` files are unit tests and run on the `testing/` fakes or a SQLite file in a temp directory, with no Postgres or PTY.
+- `*.integration.test.ts` files boot `stelis/dist` against a SQLite file, or Postgres where the suite is about Postgres, so run `pnpm build` before them.

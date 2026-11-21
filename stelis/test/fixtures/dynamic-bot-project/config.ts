@@ -20,7 +20,7 @@ const echoTemplate = defineDynamicBotTemplate({
 });
 
 export default {
-  api: local({ db: process.env.DATABASE_URL!, port: Number(process.env.STELIS_PORT ?? 0) }),
+  api: local({ db: process.env.STELIS_DB, port: Number(process.env.STELIS_PORT ?? 0) }),
   events: {},
   dynamicBotTemplates: [echoTemplate],
   handlers: [

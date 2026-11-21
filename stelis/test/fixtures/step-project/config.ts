@@ -51,7 +51,7 @@ const slow = defineHandler({
 
 export default {
   api: local({
-    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    db: process.env.STELIS_DB,
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
   events: { IssueAssigned, PlanShipped },

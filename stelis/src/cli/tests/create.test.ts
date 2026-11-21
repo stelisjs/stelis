@@ -19,7 +19,6 @@ afterEach(async () => {
 
 const LAYOUT = [
   "config.ts",
-  "docker-compose.yml",
   "tsconfig.json",
   "package.json",
   "README.md",
@@ -88,7 +87,7 @@ describe("stelis create", () => {
     const printed = log.mock.calls.flat().join("\n");
     expect(printed).toContain("cd demo");
     expect(printed).toContain("pnpm install");
-    expect(printed).toContain("docker compose up -d");
+    expect(printed).not.toContain("docker");
     expect(printed).toContain("pnpm stelis start");
   });
 

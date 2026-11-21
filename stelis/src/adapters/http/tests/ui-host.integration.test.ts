@@ -1,29 +1,22 @@
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
 import {
   killSpawned,
   startServer,
   stopCli,
-  testDatabase,
+  testLog,
   waitForOutput,
-  withAdmin,
   type StartedCli,
 } from "../../../../test/helpers/cli.js";
 import { fileURLToPath } from "node:url";
 
-const { name: testDb, url: testUrl } = testDatabase("ui_serving_test");
+const sqlite = testLog();
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));
 
-let pool!: Pool;
 let cli!: StartedCli;
 let ports!: { items: number; package: number; broken: number };
 
 beforeAll(async () => {
-  await withAdmin(`drop database if exists "${testDb}"`);
-  await withAdmin(`create database "${testDb}"`);
-  pool = new Pool({ connectionString: testUrl });
-
-  cli = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" }, projectDir);
+  cli = await startServer({ STELIS_DB: sqlite.file, STELIS_PORT: "0" }, projectDir);
   ports = {
     items: await uiPort("items"),
     package: await uiPort("demo-ui"),
@@ -33,8 +26,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   killSpawned();
-  await pool.end();
-  await withAdmin(`drop database if exists "${testDb}" with (force)`);
+  sqlite.remove();
 });
 
 async function uiPort(appName: string): Promise<number> {

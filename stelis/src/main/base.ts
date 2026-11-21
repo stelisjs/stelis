@@ -24,14 +24,14 @@ import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
 import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import type { Placement } from "./placement.js";
-import { openCentral, openLocalApi } from "./api-client.js";
-import { openPostgres } from "./postgres.js";
-import type { Stores } from "./stores.js";
+import { openLocalApi } from "./api-client.js";
+import { logLocation, openStores, type LogLocation, type Stores } from "./stores.js";
 
 export interface Base {
   cwd: string;
   config: ResolvedStelisConfig;
   placement: Placement;
+  logLocation: LogLocation;
   log: EventLog;
   store: Stores["store"];
   events: EventRegistry;
@@ -63,6 +63,7 @@ export async function openBase(
     queries: projectQueries,
   } = await loadConfig(cwd);
   const placement = place(config);
+  const location = logLocation(config.api, cwd);
 
   const started: (() => void | Promise<void>)[] = [];
   const defer = (undo: () => void | Promise<void>) => {
@@ -81,11 +82,9 @@ export async function openBase(
 
   try {
     const stores: Stores =
-      config.api.kind === "central"
-        ? openCentral(config.api, warn)
-        : placement.api
-          ? await openPostgres(config.api, defer)
-          : openLocalApi(config.api, warn);
+      config.api.kind === "local" && !placement.api
+        ? openLocalApi(config.api, warn)
+        : await openStores(location, defer, warn);
     const { store, runLogs } = stores;
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     defer(async () => await runLogRecorder.close());
@@ -121,6 +120,7 @@ export async function openBase(
       cwd,
       config,
       placement,
+      logLocation: location,
       log,
       store,
       events,

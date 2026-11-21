@@ -9,6 +9,7 @@
       "stelisjs": ["./src/index.ts"],
       "stelisjs/events": ["./src/events.ts"],
       "stelisjs/central": ["./src/central.ts"],
+      "stelisjs/postgres": ["./src/postgres.ts"],
       "stelisjs/testing": ["./src/testing/index.ts"],
       "stelisjs/react": ["./src/react/index.ts"],
       "stelisjs/plugins/discord": ["../plugins/discord/config.ts"],

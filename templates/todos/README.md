@@ -4,7 +4,6 @@ A todo list built on Stelis.
 
 ```sh
 pnpm install
-docker compose up -d
 pnpm stelis start
 ```
 

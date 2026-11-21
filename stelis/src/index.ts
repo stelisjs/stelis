@@ -41,9 +41,7 @@ export type {
 } from "./core/eventsourcing/definitions/command.js";
 export { Queries } from "./core/eventsourcing/services/queries.js";
 export type { QueriesOptions } from "./core/eventsourcing/services/queries.js";
-export { EventStore } from "./adapters/postgres/event-store.js";
 export { ConcurrencyError, AppendConflictError } from "./core/eventsourcing/errors/event-errors.js";
-export type { EventStoreOptions } from "./adapters/postgres/event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,
@@ -280,8 +278,6 @@ export type {
   SessionTerminals,
   TerminalHost,
 } from "./core/runs/services/terminals.js";
-export { RunLogStore } from "./adapters/postgres/run-log-store.js";
-export type { RunLogStoreOptions } from "./adapters/postgres/run-log-store.js";
 export type { RunLogEntry, RunLogQuery, RunLogPage } from "./core/runs/ports/run-log.js";
 export { RunLogRecorder } from "./core/runs/services/run-log-recorder.js";
 export type { RunLogRecorderOptions } from "./core/runs/services/run-log-recorder.js";

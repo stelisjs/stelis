@@ -1,22 +1,19 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   killSpawned,
   runCli,
   seedRun,
   startServer,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
+  type TestLog,
 } from "../../../test/helpers/cli.js";
 
-const { name: testDb, url: testUrl } = testDatabase("cli_runs_test");
-
-let pool!: Pool;
+let sqlite!: TestLog;
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -28,40 +25,32 @@ async function stelis(args: string[]) {
 }
 
 async function startWithServer(): Promise<StartedCli> {
-  server = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" });
+  server = await startServer({ STELIS_DB: sqlite.file, STELIS_PORT: "0" });
   return server;
 }
 
 beforeAll(async () => {
-  await withAdmin(`drop database if exists "${testDb}"`);
-  await withAdmin(`create database "${testDb}"`);
-  pool = new Pool({ connectionString: testUrl });
   neutralDir = await mkdtemp(join(tmpdir(), "stelis-neutral-"));
 });
 
-beforeEach(async () => {
-  await pool.query(`drop table if exists "public"."events"`);
+beforeEach(() => {
+  sqlite = testLog();
 });
 
 afterEach(async () => {
   server = undefined;
   killSpawned();
-  await pool.query(`drop table if exists "public"."events"`);
-});
-
-afterAll(async () => {
-  await pool.end();
-  await withAdmin(`drop database if exists "${testDb}" with (force)`);
+  sqlite.remove();
 });
 
 describe("integration: stelis runs", () => {
   test("lists every run, and narrows on --type", async () => {
-    const stepId = await seedRun(pool, STEP_RUN_TYPE, {
+    const stepId = await seedRun(sqlite.events(), STEP_RUN_TYPE, {
       commandId: "cmd-1",
       handler: "Rebase",
       command: "git rebase main",
     });
-    const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {
+    const sessionId = await seedRun(sqlite.events(), BOT_SESSION_RUN_TYPE, {
       bot: "helper",
       chatId: "c-1",
       command: "claude",
@@ -73,7 +62,7 @@ describe("integration: stelis runs", () => {
     expect(all.output).toContain("RUN");
     expect(all.output).toMatch(
       new RegExp(
-        `${stepId}\\s+${STEP_RUN_TYPE}\\s+failed\\s+\\{ command: "git rebase main", handler: "Rebase", commandId: "cmd-1" \\}`,
+        `${stepId}\\s+${STEP_RUN_TYPE}\\s+failed\\s+\\{ commandId: "cmd-1", handler: "Rebase", command: "git rebase main" \\}`,
       ),
     );
     expect(all.output).toContain(sessionId);
@@ -89,12 +78,12 @@ describe("integration: stelis runs", () => {
   });
 
   test("a restart fails every run the last process left running", async () => {
-    const stepId = await seedRun(pool, STEP_RUN_TYPE, {
+    const stepId = await seedRun(sqlite.events(), STEP_RUN_TYPE, {
       commandId: "cmd-1",
       handler: "Rebase",
       command: "sleep 600",
     });
-    const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {
+    const sessionId = await seedRun(sqlite.events(), BOT_SESSION_RUN_TYPE, {
       bot: "helper",
       chatId: "c-1",
       command: "claude",

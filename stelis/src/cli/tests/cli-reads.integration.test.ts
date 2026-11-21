@@ -1,8 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
 import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
@@ -11,14 +10,12 @@ import {
   seedRun,
   startRebase,
   startServer,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
+  type TestLog,
 } from "../../../test/helpers/cli.js";
 
-const { name: testDb, url: testUrl } = testDatabase("cli_reads_test");
-
-let pool!: Pool;
+let sqlite!: TestLog;
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -30,7 +27,7 @@ async function stelis(args: string[]) {
 }
 
 async function startWithServer(): Promise<StartedCli> {
-  server = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" });
+  server = await startServer({ STELIS_DB: sqlite.file, STELIS_PORT: "0" });
   return server;
 }
 
@@ -43,25 +40,17 @@ async function post(path: string, body: unknown): Promise<Response> {
 }
 
 beforeAll(async () => {
-  await withAdmin(`drop database if exists "${testDb}"`);
-  await withAdmin(`create database "${testDb}"`);
-  pool = new Pool({ connectionString: testUrl });
   neutralDir = await mkdtemp(join(tmpdir(), "stelis-reads-"));
 });
 
-beforeEach(async () => {
-  await pool.query(`drop table if exists "public"."events"`);
+beforeEach(() => {
+  sqlite = testLog();
 });
 
 afterEach(async () => {
   server = undefined;
   killSpawned();
-  await pool.query(`drop table if exists "public"."events"`);
-});
-
-afterAll(async () => {
-  await pool.end();
-  await withAdmin(`drop database if exists "${testDb}" with (force)`);
+  sqlite.remove();
 });
 
 describe("integration: stelis events", () => {
@@ -94,9 +83,21 @@ describe("integration: stelis events", () => {
   });
 
   test("--last keeps only the end of the log", async () => {
-    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "one" });
-    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "two" });
-    await seedRun(pool, STEP_RUN_TYPE, { commandId: "cmd-1", handler: "Rebase", command: "three" });
+    await seedRun(sqlite.events(), STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
+      command: "one",
+    });
+    await seedRun(sqlite.events(), STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
+      command: "two",
+    });
+    await seedRun(sqlite.events(), STEP_RUN_TYPE, {
+      commandId: "cmd-1",
+      handler: "Rebase",
+      command: "three",
+    });
     await startWithServer();
 
     const everything = JSON.parse((await stelis(["events", "--from", "0", "--json"])).output);
@@ -127,7 +128,7 @@ describe("integration: stelis runs <run-id>", () => {
   });
 
   test("names the command whose handler started the run", async () => {
-    const runId = await seedRun(pool, STEP_RUN_TYPE, {
+    const runId = await seedRun(sqlite.events(), STEP_RUN_TYPE, {
       commandId: "cmd-7",
       handler: "Rebase",
       command: "true",

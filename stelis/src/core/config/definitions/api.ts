@@ -1,7 +1,7 @@
 export interface LocalApi {
   readonly kind: "local";
-  /** Postgres connection URL of the project's log. */
-  readonly db: string;
+  /** A SQLite file path relative to the project root, or a Postgres URL; `.stelis/log.db` when absent. */
+  readonly db?: string;
   readonly port?: number;
 }
 
@@ -15,8 +15,8 @@ export type ApiConfig = LocalApi | CentralApi;
 
 export type ResolvedApi = (LocalApi & { readonly port: number }) | CentralApi;
 
-/** The API process opens the project's Postgres log; a Machine reaches it at `STELIS_API_URL` with `STELIS_TOKEN`. */
-export function local(options: { db: string; port?: number }): LocalApi {
+/** The API process opens the project's log; a Machine reaches it at `STELIS_API_URL` with `STELIS_TOKEN`. */
+export function local(options: { db?: string; port?: number } = {}): LocalApi {
   return { kind: "local", ...options };
 }
 

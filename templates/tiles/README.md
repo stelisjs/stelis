@@ -4,7 +4,6 @@ Pločica, a handmade ceramic tile workshop: a public showroom for clients and a 
 
 ```sh
 pnpm install
-docker compose up -d
 pnpm stelis start
 ```
 

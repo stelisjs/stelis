@@ -4,7 +4,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, lazyPlugins, type Plugin } from "vite-plus";
 
 const reactSource = join(import.meta.dirname, "stelis/src/react");
-const adapters = ["api-client", "fs", "http", "mcp", "postgres", "pty"];
+const adapters = ["api-client", "fs", "http", "mcp", "postgres", "pty", "sqlite"];
 
 const importOutsideReactFromDist: Plugin = {
   name: "import-outside-react-from-dist",

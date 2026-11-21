@@ -1,19 +1,18 @@
 # Stelis
 
-Stelis is a TypeScript framework for coordinating scripts and AI agents. It records commands and events in Postgres and uses that log to drive work and update UIs.
+Stelis is a TypeScript framework for coordinating scripts and AI agents. It records commands and events in a log, kept in a SQLite file in the project, and uses that log to drive work and update UIs.
 
 Terms are defined in [stelis/UBIQUITOUS_LANGUAGE.md](stelis/UBIQUITOUS_LANGUAGE.md); the code layout is in [stelis/ARCHITECTURE.md](stelis/ARCHITECTURE.md).
 
 ## Start a project
 
-You need Node 24+, pnpm, Docker for Postgres, and an authenticated Claude CLI for the agents.
+You need Node 24+, pnpm, and an authenticated Claude CLI for the agents.
 
 ```bash
 npm install -g stelisjs
 stelis create my-project
 cd my-project
 pnpm install
-docker compose up -d
 pnpm stelis start
 ```
 

@@ -19,10 +19,7 @@ import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handle
 
 export default {
   plugins: [discord],
-  api: local({
-    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
-    port: 1234,
-  }),
+  api: local({ port: 1234 }),
   events,
   seedData,
   commands,

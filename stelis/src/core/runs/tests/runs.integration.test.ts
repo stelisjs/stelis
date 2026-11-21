@@ -1,10 +1,8 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
 import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
-import { EventStore } from "../../../adapters/postgres/event-store.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ReactionRouter } from "../services/reaction-router.js";
 import { defineHandler } from "../definitions/reaction.js";
@@ -14,11 +12,7 @@ import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/st
 import { RunBoard } from "../services/run-board.js";
 import type { RunState } from "../projections/run-fold.js";
 import { RunService } from "../services/run-service.js";
-
-const connectionString =
-  process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
-
-const pool = new Pool({ connectionString });
+import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 
 const Watch = command("Watch", z.object({}));
 
@@ -33,20 +27,17 @@ const watched = defineHandler({
     }),
 });
 
-let schema: string;
+let sqlite: TestLog;
 let log: EventLog;
 let runBoard: RunBoard;
 let runService: RunService;
 let reactions: ReactionRouter;
 let server: StelisServer;
 let base: string;
-let counter = 0;
 
 beforeEach(async () => {
-  schema = `test_runs_${process.pid}_${counter++}`;
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-  const store = new EventStore(pool, { schema });
-  await store.ensureSchema();
+  sqlite = testLog();
+  const store = sqlite.events();
   log = new EventLog({ store, registry, commands });
   runBoard = new RunBoard({ log });
   await runBoard.start();
@@ -76,11 +67,7 @@ afterEach(async () => {
   await reactions.stop();
   runBoard.stop();
   await server.close();
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-});
-
-afterAll(async () => {
-  await pool.end();
+  sqlite.remove();
 });
 
 function post(path: string, body?: unknown): Promise<Response> {

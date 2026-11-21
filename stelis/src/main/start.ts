@@ -48,7 +48,9 @@ import { announceMachine, assertGroupsFree, createStepHost } from "./machine.js"
 import { placeProcess, type PlacementOptions } from "./placement.js";
 import { servedStore } from "./stores.js";
 import { noSteps, startUis, webTerminals } from "./web.js";
+import type { LogLocation } from "./stores.js";
 
+export type { LogLocation } from "./stores.js";
 export { ConfigError, loadConfig } from "./config.js";
 export { PostgresUnreachable } from "../adapters/postgres/sql.js";
 export { ApiClientError } from "../adapters/api-client/client.js";
@@ -66,6 +68,7 @@ export interface StartOptions extends PlacementOptions {
 
 export interface RunningStelis {
   port: number;
+  log: LogLocation;
   uis: readonly ServedUi[];
   config: ResolvedStelisConfig;
   api: boolean;
@@ -344,6 +347,7 @@ export async function start(
 
     return {
       port,
+      log: base.logLocation,
       uis,
       config,
       api,

@@ -4,7 +4,6 @@ A cookbook with a recipe assistant, built on Stelis. The assistant needs an auth
 
 ```sh
 pnpm install
-docker compose up -d
 pnpm stelis start
 ```
 

@@ -134,7 +134,7 @@ export default {
   mcp: { tools: [SaveBranch, Rebase] },
   uploads: { dir: process.env.STELIS_UPLOADS_DIR },
   api: local({
-    db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+    db: process.env.STELIS_DB,
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
   events: { Rebased, LanguageChanged },

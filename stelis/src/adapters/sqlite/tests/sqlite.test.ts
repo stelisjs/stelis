@@ -1,0 +1,168 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import {
+  drain,
+  eventLogStoreContract,
+  newRow,
+} from "../../../core/eventsourcing/tests/event-log-store-contract.js";
+import { runLogStoreContract } from "../../../core/runs/tests/run-log-store-contract.js";
+import type { SqliteDriver } from "../driver.js";
+import { SqliteEventStore } from "../event-store.js";
+import { lockLogFile, openLogFile } from "../log-file.js";
+import { SqliteRunLogStore } from "../run-log-store.js";
+
+let dir: string;
+let file: string;
+let opened: SqliteDriver[];
+
+function open(): SqliteDriver {
+  const driver = openLogFile(file);
+  opened.push(driver);
+  return driver;
+}
+
+function openStore(options: { batchSize?: number } = {}): SqliteEventStore {
+  const store = new SqliteEventStore(open(), options);
+  store.ensureSchema();
+  return store;
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "stelis-sqlite-"));
+  file = join(dir, "log.db");
+  opened = [];
+});
+
+afterEach(() => {
+  for (const driver of opened) {
+    driver.close();
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the event log store contract", () => {
+  eventLogStoreContract(openStore);
+});
+
+describe("the run log store contract", () => {
+  runLogStoreContract(() => {
+    const store = new SqliteRunLogStore(open());
+    store.ensureSchema();
+    return store;
+  });
+});
+
+test("the file is in WAL mode and ensureSchema is idempotent", () => {
+  const store = openStore();
+  store.ensureSchema();
+  expect(open().query("pragma journal_mode")).toEqual([{ journal_mode: "wal" }]);
+});
+
+test("a failing row rolls back the whole batch", async () => {
+  const store = openStore();
+  await store.append({ events: [newRow("first", 0)] });
+  const bad = [
+    newRow("ok", 1),
+    { type: null as unknown as string, payload: {}, metadata: {} },
+    newRow("ok", 2),
+  ];
+  await expect(store.append({ streamId: "s", events: bad })).rejects.toThrow();
+  expect((await drain(store.read())).map((row) => row.type)).toEqual(["first"]);
+});
+
+test("a correlation read uses the correlation index", () => {
+  openStore();
+  const plan = open().query<{ detail: string }>(
+    `explain query plan select * from events
+     where global_position > 0 and json_extract(metadata, '$.correlationId') = 'c'
+     order by global_position`,
+  );
+  expect(plan.map((step) => step.detail).join("\n")).toContain("events_correlation_position_idx");
+});
+
+describe("lockLogFile", () => {
+  test("lets one holder in at a time", () => {
+    const release = lockLogFile(file);
+    expect(release).toBeDefined();
+    expect(lockLogFile(file)).toBeUndefined();
+    release!();
+    const next = lockLogFile(file);
+    expect(next).toBeDefined();
+    next!();
+  });
+});
+
+describe("seedIfEmpty", () => {
+  test("seeds an empty log in one transaction and skips one with rows", async () => {
+    const store = openStore();
+    await store.seedIfEmpty(async (seeding) => {
+      await seeding.append({ events: [newRow("a", 1)] });
+      await seeding.append({ streamId: "s", expectedVersion: 0, events: [newRow("b", 2)] });
+    });
+    await store.seedIfEmpty(async (seeding) => {
+      await seeding.append({ events: [newRow("again", 3)] });
+    });
+    expect((await drain(store.read())).map((row) => row.type)).toEqual(["a", "b"]);
+  });
+
+  test("a failing seed leaves the log empty", async () => {
+    const store = openStore();
+    await expect(
+      store.seedIfEmpty(async (seeding) => {
+        await seeding.append({ events: [newRow("a", 1)] });
+        throw new Error("bad seed");
+      }),
+    ).rejects.toThrow("bad seed");
+    expect(await drain(store.read())).toEqual([]);
+  });
+
+  test("concurrent seeds write once", async () => {
+    const store = openStore();
+    const seed = () =>
+      store.seedIfEmpty(async (seeding) => {
+        await seeding.append({ events: [newRow("a", 1)] });
+      });
+    await Promise.all([seed(), seed()]);
+    expect(await drain(store.read())).toHaveLength(1);
+  });
+});
+
+describe("rewrite", () => {
+  test("copies rows through the transform, archives the old table and keeps counting", async () => {
+    const store = openStore();
+    await store.append({ events: [newRow("a", 1)] });
+    await store.append({ streamId: "s", events: [newRow("b", 2), newRow("c", 3)] });
+
+    const { archive, copied } = store.rewrite(
+      (row) => ({ ...row, payload: { moved: true }, schemaVersion: 2 }),
+      "20261121_1200",
+    );
+
+    expect([archive, copied]).toEqual(["events_20261121_1200", 3]);
+    const rows = await drain(store.read());
+    expect(rows.map((row) => [row.globalPosition, row.streamId, row.version, row.payload])).toEqual(
+      [
+        [1, "$all", null, { moved: true }],
+        [2, "s", 1, { moved: true }],
+        [3, "s", 2, { moved: true }],
+      ],
+    );
+    expect(await store.countSchemaVersions()).toEqual([
+      { type: "a", schemaVersion: 2, count: 1 },
+      { type: "b", schemaVersion: 2, count: 1 },
+      { type: "c", schemaVersion: 2, count: 1 },
+    ]);
+    const archived = open().query<{ type: string }>(`select type from "${archive}"`);
+    expect(archived.map((row) => row.type)).toEqual(["a", "b", "c"]);
+
+    const [next] = await store.append({
+      streamId: "s",
+      expectedVersion: 2,
+      events: [newRow("d", 4)],
+    });
+    expect(next).toEqual({ position: 4, version: 3 });
+    expect(store.rewrite((row) => row, "20261121_1200").archive).toBe("events_20261121_1200_2");
+  });
+});

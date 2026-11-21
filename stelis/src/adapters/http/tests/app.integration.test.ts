@@ -1,5 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   buildEventRegistry,
@@ -18,7 +17,6 @@ import { createLogGetState } from "../../../core/eventsourcing/services/get-stat
 import { Queries } from "../../../core/eventsourcing/services/queries.js";
 import type { RunLogReads } from "../../../core/runs/ports/run-log.js";
 import { runHandlers } from "../../../core/runs/handlers/run-handlers.js";
-import { EventStore } from "../../postgres/event-store.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { projection } from "../../../core/eventsourcing/definitions/projection.js";
 import {
@@ -27,7 +25,6 @@ import {
   type ProcessManagerInstance,
 } from "../../../core/runs/services/reaction-router.js";
 import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
-import { RunLogStore } from "../../postgres/run-log-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import {
   ListInFlightCommands,
@@ -52,11 +49,8 @@ import { RunService } from "../../../core/runs/services/run-service.js";
 import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import { buildSnapshots, type Snapshots } from "../../../core/eventsourcing/services/snapshots.js";
 import { readLastEvent } from "../../../client/stelis-api.js";
-
-const connectionString =
-  process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
-
-const pool = new Pool({ connectionString });
+import type { SqliteRunLogStore } from "../../sqlite/run-log-store.js";
+import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 
 const Counted = event("Counted", z.object({ n: z.number() }));
 const Started = event("Started", z.object({}));
@@ -106,20 +100,17 @@ const summarizer = defineHandler({
   },
 });
 
-let schema: string;
+let sqlite: TestLog;
 let log: EventLog;
 let reactions: ReactionRouter;
 let runBoard: RunBoard;
 let server: StelisServer;
 let base: string;
-let counter = 0;
 const openStreams: AbortController[] = [];
 
 beforeEach(async () => {
-  schema = `test_srv_${process.pid}_${counter++}`;
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-  const store = new EventStore(pool, { schema });
-  await store.ensureSchema();
+  sqlite = testLog();
+  const store = sqlite.events();
   log = new EventLog({ store, registry, commands });
   reactions = new ReactionRouter({
     log,
@@ -145,11 +136,7 @@ afterEach(async () => {
   await reactions.stop();
   runBoard.stop();
   await server.close();
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-});
-
-afterAll(async () => {
-  await pool.end();
+  sqlite.remove();
 });
 
 const appended = (pending: PendingEvent) => log.append(pending, { origin: "test" });
@@ -767,11 +754,10 @@ describe("stelis.ListRuns", () => {
 describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
   let logged: StelisServer;
   let loggedBase: string;
-  let runLogs: RunLogStore;
+  let runLogs: SqliteRunLogStore;
 
   beforeEach(async () => {
-    runLogs = new RunLogStore(pool, { schema });
-    await runLogs.ensureSchema();
+    runLogs = sqlite.runLogs();
     logged = serve(runLogs);
     loggedBase = `http://127.0.0.1:${await logged.listen(0)}`;
   });

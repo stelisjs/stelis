@@ -87,7 +87,7 @@ export interface ResolvedGroup {
 
 export interface StelisConfig {
   plugins?: StelisPlugin[];
-  /** Where the project's API and log live: `local({ db, port })` or `central({ url, app })`. */
+  /** Where the project's API and log live: `local({ port, db })` or `central({ url, app })`. */
   api: ApiConfig;
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
@@ -215,7 +215,10 @@ const configSchema = z.object({
     [
       z.strictObject({
         kind: z.literal("local"),
-        db: z.string({ error: '"api.db" is a Postgres connection URL string.' }),
+        db: z
+          .string({ error: '"api.db" is a SQLite file path or a Postgres connection URL.' })
+          .min(1, { error: '"api.db" is a SQLite file path or a Postgres connection URL.' })
+          .optional(),
         port: portNumber.default(DEFAULT_PORT),
       }),
       z.strictObject({
@@ -226,7 +229,7 @@ const configSchema = z.object({
     ],
     {
       error:
-        '"api" is required: `local({ db, port })` from "stelisjs" or `central({ url, app })` from "stelisjs/central".',
+        '"api" is required: `local({ port, db })` from "stelisjs" or `central({ url, app })` from "stelisjs/central".',
     },
   ),
   events,

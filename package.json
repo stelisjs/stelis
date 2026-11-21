@@ -60,6 +60,10 @@
       "types": "./stelis/dist/central.d.ts",
       "import": "./stelis/dist/central.js"
     },
+    "./postgres": {
+      "types": "./stelis/dist/postgres.d.ts",
+      "import": "./stelis/dist/postgres.js"
+    },
     "./react": {
       "types": "./stelis/dist/react/index.d.ts",
       "import": "./stelis/dist/react/index.js"
@@ -115,7 +119,6 @@
     "commander": "^14.0.3",
     "express": "^5.2.1",
     "lucide-react": "^1.48.0",
-    "pg": "^8.16.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.7.0",
@@ -139,6 +142,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "eslint-plugin-no-comments": "^1.2.1",
     "happy-dom": "^20.11.1",
+    "pg": "^8.16.0",
     "playwright-core": "^1.64.1",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
@@ -151,9 +155,13 @@
     "node-pty": "^1.1.0"
   },
   "peerDependencies": {
+    "pg": "^8.16.0",
     "playwright-core": "^1.64.0"
   },
   "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    },
     "playwright-core": {
       "optional": true
     }

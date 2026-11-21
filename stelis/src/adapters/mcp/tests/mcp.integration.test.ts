@@ -1,8 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
-import { EventStore } from "../../postgres/event-store.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { createStelisServer, type StelisServerDeps, type StelisServer } from "../../http/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
@@ -12,20 +10,17 @@ import { STEP_RUN_TYPE } from "../../../core/system/definitions/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/services/run-board.js";
 import { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION, STELIS_MCP_TOOL_NAMES } from "../tools.js";
+import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
   return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
 }
 
-const connectionString =
-  process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
-const pool = new Pool({ connectionString });
-
 const eventRegistry = buildEventRegistry(stelisEvents);
 const ENDED_COMMAND = "cmd-ended";
 const isCommandRunning = (commandId: string) => commandId !== ENDED_COMMAND;
 
-let schema: string;
+let sqlite: TestLog;
 let log: EventLog;
 let board: RunBoard;
 let service: RunService;
@@ -35,10 +30,8 @@ let counter = 0;
 const clients: Client[] = [];
 
 beforeEach(async () => {
-  schema = `test_mcp_${process.pid}_${counter++}`;
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-  const store = new EventStore(pool, { schema });
-  await store.ensureSchema();
+  sqlite = testLog();
+  const store = sqlite.events();
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
@@ -51,7 +44,7 @@ afterEach(async () => {
   await closeClients();
   board.stop();
   await server.close();
-  await pool.query(`drop schema if exists "${schema}" cascade`);
+  sqlite.remove();
 });
 
 async function closeClients(): Promise<void> {
@@ -63,7 +56,7 @@ async function restartServer(): Promise<void> {
   board.stop();
   await server.close();
 
-  const store = new EventStore(pool, { schema });
+  const store = sqlite.events();
   log = new EventLog({ store, registry: eventRegistry });
   board = new RunBoard({ log });
   await board.start();
@@ -71,10 +64,6 @@ async function restartServer(): Promise<void> {
   server = serveMcp({ log, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
-
-afterAll(async () => {
-  await pool.end();
-});
 
 async function connectClient(onRequest?: (request: Request) => void): Promise<Client> {
   const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {

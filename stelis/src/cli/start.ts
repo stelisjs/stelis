@@ -6,6 +6,7 @@ import {
   PostgresUnreachable,
   start as startStelis,
   UnreadableLog,
+  type LogLocation,
   type RunningStelis,
 } from "../main/start.js";
 import { CliError } from "./shared.js";
@@ -73,7 +74,7 @@ export function explained(err: unknown): unknown {
   if (err instanceof PostgresUnreachable) {
     return new CliError(
       `Cannot connect to Postgres at ${redactUrl(err.url)}.\n` +
-        `Start it with \`docker compose up -d\`, or point \`db\` in \`api: local(...)\` elsewhere.`,
+        `Start it, or drop \`db\` from \`api: local(...)\` to keep the log in a SQLite file in the project.`,
     );
   }
   const { code, port } = (err ?? {}) as { code?: string; port?: number };
@@ -84,6 +85,17 @@ export function explained(err: unknown): unknown {
     );
   }
   return err;
+}
+
+function describeLog(log: LogLocation): string {
+  switch (log.kind) {
+    case "sqlite":
+      return log.shown;
+    case "postgres":
+      return redactUrl(log.url);
+    case "central":
+      return `${log.api.url} (app ${log.api.app})`;
+  }
 }
 
 function redactUrl(db: string): string {
@@ -100,6 +112,7 @@ function redactUrl(db: string): string {
 
 function printSummary({
   port,
+  log,
   uis,
   config,
   api,
@@ -109,6 +122,7 @@ function printSummary({
   machine,
 }: RunningStelis): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
+  console.log(`${"event log".padEnd(16)} ${describeLog(log)}`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");
     console.log(`${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`);

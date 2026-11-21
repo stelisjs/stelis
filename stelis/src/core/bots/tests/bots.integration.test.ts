@@ -5,40 +5,28 @@ import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../../../adapters/mcp/tools.js";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import {
   killSpawned,
   startServer,
   stopCli,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
+  type TestLog,
 } from "../../../../test/helpers/cli.js";
 import type { ChatMessage } from "../definitions/bot.js";
 import type { ChatSummary } from "../services/chat-service.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 
-const { name: testDb, url: testUrl } = testDatabase("bots_test");
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/bot-project", import.meta.url));
 
 let uploadsDir: string;
-let pool!: Pool;
+let log: TestLog;
 let server: StartedCli | undefined;
-
-beforeAll(async () => {
-  await withAdmin(`create database ${testDb}`);
-  pool = new Pool({ connectionString: testUrl });
-});
-
-afterAll(async () => {
-  await pool?.end();
-  await withAdmin(`drop database if exists ${testDb} with (force)`);
-});
 
 beforeEach(async () => {
   uploadsDir = await mkdtemp(join(tmpdir(), "stelis-bot-uploads-"));
-  await pool.query("drop schema public cascade; create schema public");
+  log = testLog();
 });
 
 afterEach(async () => {
@@ -47,12 +35,13 @@ afterEach(async () => {
   }
   server = undefined;
   killSpawned();
+  log.remove();
   await rm(uploadsDir, { recursive: true, force: true });
 });
 
 async function startBots(): Promise<StartedCli> {
   server = await startServer(
-    { DATABASE_URL: testUrl, STELIS_PORT: "0", STELIS_UPLOADS_DIR: uploadsDir },
+    { STELIS_DB: log.file, STELIS_PORT: "0", STELIS_UPLOADS_DIR: uploadsDir },
     projectDir,
   );
   return server;

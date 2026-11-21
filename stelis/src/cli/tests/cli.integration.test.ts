@@ -1,8 +1,6 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { Pool } from "pg";
-import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
 import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   killSpawned,
@@ -12,54 +10,16 @@ import {
   startRebase,
   startServer,
   stopCli,
-  testDatabase,
+  testLog,
   waitForOutput,
-  withAdmin,
   type StartedCli,
+  type TestLog,
 } from "../../../test/helpers/cli.js";
 
-const { name: testDb, url: testUrl } = testDatabase("cli_start_test");
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`../../../test/fixtures/${name}`, import.meta.url));
 
-let pool!: Pool;
-
-const serverEnv = (env: Record<string, string> = {}) => ({
-  DATABASE_URL: testUrl,
-  STELIS_PORT: "0",
-  ...env,
-});
-
-beforeAll(async () => {
-  await withAdmin(`drop database if exists "${testDb}"`);
-  await withAdmin(`create database "${testDb}"`);
-  pool = new Pool({ connectionString: testUrl });
-});
-
-const dropTables = async () => {
-  await pool.query(`drop table if exists "public"."events"`);
-  await pool.query(`drop table if exists "public"."run_logs"`);
-};
-
-beforeEach(dropTables);
-
-afterEach(async () => {
-  killSpawned();
-  await dropTables();
-});
-
-afterAll(async () => {
-  await pool.end();
-  await withAdmin(`drop database if exists "${testDb}" with (force)`);
-});
-
-const startCli = (env: Record<string, string> = {}): Promise<StartedCli> =>
-  startServer(serverEnv(env));
-
-const groupsProject = fileURLToPath(
-  new URL("../../../test/fixtures/groups-project", import.meta.url),
-);
-
-const splitEnv = (port: number) =>
-  serverEnv({ STELIS_PORT: String(port), STELIS_TOKEN: "machine-secret" });
+const groupsProject = fixture("groups-project");
 
 const freePort = (): Promise<number> =>
   new Promise((resolve, reject) => {
@@ -95,16 +55,39 @@ async function chat(base: string, content: string): Promise<string[]> {
   return messages;
 }
 
-const tables = async (): Promise<string[]> =>
-  (
-    await pool.query<{ table_name: string }>(
-      `select table_name from information_schema.tables
-       where table_schema = 'public' and table_name in ('events', 'run_logs')
-       order by table_name`,
-    )
-  ).rows.map((row) => row.table_name);
-
 describe("integration: stelis start", () => {
+  let log!: TestLog;
+
+  const serverEnv = (env: Record<string, string> = {}) => ({
+    STELIS_DB: log.file,
+    STELIS_PORT: "0",
+    ...env,
+  });
+
+  const startCli = (env: Record<string, string> = {}): Promise<StartedCli> =>
+    startServer(serverEnv(env));
+
+  const splitEnv = (port: number) =>
+    serverEnv({ STELIS_PORT: String(port), STELIS_TOKEN: "machine-secret" });
+
+  const tables = (): string[] =>
+    log
+      .query<{ name: string }>(
+        `select name from sqlite_master
+         where type = 'table' and name in ('events', 'run_logs')
+         order by name`,
+      )
+      .map((row) => row.name);
+
+  beforeEach(() => {
+    log = testLog();
+  });
+
+  afterEach(() => {
+    killSpawned();
+    log.remove();
+  });
+
   test("keeps script completion commands and refuses removed ask, wait, answer and claim commands", async () => {
     const help = await runCli(["--help"]);
     expect(help.code).toBe(0);
@@ -119,10 +102,10 @@ describe("integration: stelis start", () => {
   });
 
   test("creates the schema on a first start and serves the API", async () => {
-    expect(await tables()).toEqual([]);
+    expect(tables()).toEqual([]);
 
     const cli = await startCli();
-    expect(await tables()).toEqual(["events", "run_logs"]);
+    expect(tables()).toEqual(["events", "run_logs"]);
 
     const response = await fetch(`http://localhost:${cli.port}/api/health`);
     expect(response.status).toBe(200);
@@ -131,15 +114,47 @@ describe("integration: stelis start", () => {
     expect(await stopCli(cli)).toBe(0);
   });
 
+  test("the summary shows the full path of a log file outside the project", async () => {
+    const cli = await startCli();
+
+    const [, shown] = await waitForOutput(cli, /event log\s+(\S+)/);
+    expect(shown).toBe(log.file);
+
+    expect(await stopCli(cli)).toBe(0);
+  });
+
+  test("a second start on the same log file is refused while the first runs", async () => {
+    const first = await startCli();
+
+    const second = await runCli(["start"], { env: serverEnv() });
+    expect(second.code).not.toBe(0);
+    expect(second.output).toContain(
+      `Another \`stelis start\` or \`stelis migrate\` has ${log.file} open. Stop it, then start again.`,
+    );
+
+    expect(await stopCli(first)).toBe(0);
+  });
+
+  test("a Postgres URL without the pg package says to add it", async () => {
+    const started = await runCli(["start"], {
+      env: serverEnv({
+        NODE_OPTIONS: `--import=${fixture("no-pg.mjs")}`,
+        STELIS_DB: "postgres://stelis:stelis@127.0.0.1:1/stelis",
+      }),
+    });
+
+    expect(started.code).not.toBe(0);
+    expect(started.output).toContain("needs the `pg` package");
+    expect(started.output).toContain("npm install pg");
+  });
+
   test("emits Started on every boot and keeps the log open while a handler cleans up at shutdown", async () => {
-    const cwd = fileURLToPath(new URL("../../../test/fixtures/startup-project", import.meta.url));
+    const cwd = fixture("startup-project");
     for (let boot = 1; boot <= 2; boot++) {
       const cli = await startServer(serverEnv(), cwd);
       await waitForOutput(cli, /listener ready/);
       expect(await stopCli(cli)).toBe(0);
-      const { rows } = await pool.query<{ type: string }>(
-        `select type from events order by global_position`,
-      );
+      const rows = log.query<{ type: string }>(`select type from events order by global_position`);
       expect(rows.map((row) => row.type)).toEqual(
         Array.from({ length: boot }, () => [
           "stelis.Started",
@@ -190,7 +205,7 @@ describe("integration: stelis start", () => {
     expect(await stopCli(laptop)).toBe(0);
   });
 
-  test("a machine joins over HTTP and claims a command without reaching the database", async () => {
+  test("a machine joins over HTTP and claims a command without opening the log", async () => {
     const port = await freePort();
     const api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env: splitEnv(port) });
     await waitForOutput(api, /local\s+process managers startNextStage/);
@@ -198,15 +213,16 @@ describe("integration: stelis start", () => {
       cwd: groupsProject,
       env: {
         ...splitEnv(0),
-        DATABASE_URL: "postgres://nobody@127.0.0.1:1/nothing",
+        STELIS_DB: "/nonexistent/log.db",
         STELIS_API_URL: `http://127.0.0.1:${port}`,
       },
     });
     await waitForOutput(laptop, /bots\s+echo/);
 
     expect(await chat(`http://localhost:${port}`, "ping")).toEqual(["user:ping", "bot:pong"]);
-    const { rows } = await pool.query<{ machine: string }>(
-      `select payload->>'machine' as machine from events where type = 'stelis.CommandClaimed'`,
+    const rows = log.query<{ machine: string }>(
+      `select json_extract(payload, '$.machine') as machine from events
+       where type = 'stelis.CommandClaimed'`,
     );
     expect(rows.map((row) => row.machine)).toContain("laptop");
 
@@ -245,7 +261,7 @@ describe("integration: stelis start", () => {
   });
 
   test("a restart reuses the schema and fails the step the last process left running", async () => {
-    const runId = await seedRun(pool, STEP_RUN_TYPE, {
+    const runId = await seedRun(log.events(), STEP_RUN_TYPE, {
       commandId: "cmd-1",
       handler: "Rebase",
       command: "sleep 600",
@@ -255,8 +271,8 @@ describe("integration: stelis start", () => {
     await stopCli(first);
 
     const second = await startCli();
-    const { rows } = await pool.query<{ type: string }>(
-      `select type from "public"."events" where type != 'stelis.Started' order by global_position`,
+    const rows = log.query<{ type: string }>(
+      `select type from events where type != 'stelis.Started' order by global_position`,
     );
     expect(rows.map((row) => row.type)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
     const response = await fetch(`http://localhost:${second.port}/api/runs/${runId}`);
@@ -280,7 +296,7 @@ describe("integration: stelis start", () => {
 
     test("prints what the run wrote, escape sequences included", async () => {
       const cli = await startCli();
-      await new RunLogStore(pool).append("t-1", RECORDED);
+      await log.runLogs().append("t-1", RECORDED);
 
       const run = await logs(["t-1"], cli);
       expect(run.code).toBe(0);
@@ -291,7 +307,7 @@ describe("integration: stelis start", () => {
 
     test("--plain strips them, for a pipe or a file", async () => {
       const cli = await startCli();
-      await new RunLogStore(pool).append("t-1", RECORDED);
+      await log.runLogs().append("t-1", RECORDED);
 
       const run = await logs(["t-1", "--plain"], cli);
       expect(run.output).toBe("$ claude\nrebased and pushed\n");
@@ -319,16 +335,26 @@ describe("integration: stelis start", () => {
       await stopCli(cli);
     });
   });
+});
 
-  test("without Postgres it prints the docker-compose hint and exits non-zero", async () => {
-    const refusedPostgresUrl = "postgres://stelis:stelis@127.0.0.1:1/stelis";
+describe("integration: stelis start on Postgres", () => {
+  afterEach(() => {
+    killSpawned();
+  });
+
+  test("an unreachable Postgres URL is named, without its password, and exits non-zero", async () => {
     const cli = spawnCli(["start"], {
-      env: serverEnv({ DATABASE_URL: refusedPostgresUrl }),
+      env: { STELIS_DB: "postgres://stelis:stelis@127.0.0.1:1/stelis", STELIS_PORT: "0" },
     });
     const code = await cli.exited;
 
     expect(code).not.toBe(0);
-    expect(cli.output()).toContain("docker compose up -d");
+    expect(cli.output()).toContain(
+      "Cannot connect to Postgres at postgres://stelis:***@127.0.0.1:1/stelis.",
+    );
+    expect(cli.output()).toContain(
+      "Start it, or drop `db` from `api: local(...)` to keep the log in a SQLite file in the project.",
+    );
     expect(cli.output()).not.toContain("stelis:stelis@");
   });
 });

@@ -1,21 +1,18 @@
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import {
   killSpawned,
   runCli,
   startRebase,
   startServer,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
+  type TestLog,
 } from "../../../test/helpers/cli.js";
 
-const { name: testDb, url: testUrl } = testDatabase("cli_completion_test");
-
-let pool!: Pool;
+let sqlite!: TestLog;
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -28,7 +25,7 @@ async function stelis(args: string[], env: Record<string, string> = {}) {
 }
 
 async function startWithServer(): Promise<StartedCli> {
-  server = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" });
+  server = await startServer({ STELIS_DB: sqlite.file, STELIS_PORT: "0" });
   return server;
 }
 
@@ -36,43 +33,35 @@ async function rebaseStep(): Promise<string> {
   return await startRebase(server!.port);
 }
 
-async function eventTypes(): Promise<string[]> {
-  const { rows } = await pool.query<{ type: string }>(
-    `select type from "public"."events" order by global_position`,
-  );
-  return rows.map((row) => row.type);
+function eventTypes(): string[] {
+  return sqlite
+    .query<{ type: string }>("select type from events order by global_position")
+    .map((row) => row.type);
 }
 
-async function runEventTypes(runId: string): Promise<string[]> {
-  const { rows } = await pool.query<{ type: string }>(
-    `select type from "public"."events"
-     where metadata ->> 'runId' = $1 and type != 'stelis.StepExited'
-     order by global_position`,
-    [runId],
-  );
-  return rows.map((row) => row.type);
+function runEventTypes(runId: string): string[] {
+  return sqlite
+    .query<{ type: string }>(
+      `select type from events
+       where metadata ->> 'runId' = ? and type != 'stelis.StepExited'
+       order by global_position`,
+      [runId],
+    )
+    .map((row) => row.type);
 }
 
 beforeAll(async () => {
-  await withAdmin(`drop database if exists "${testDb}"`);
-  await withAdmin(`create database "${testDb}"`);
-  pool = new Pool({ connectionString: testUrl });
   neutralDir = await mkdtemp(join(tmpdir(), "stelis-completion-"));
 });
 
-beforeEach(async () => {
-  await pool.query(`drop table if exists "public"."events"`);
+beforeEach(() => {
+  sqlite = testLog();
 });
 
 afterEach(async () => {
   server = undefined;
   killSpawned();
-  await pool.query(`drop table if exists "public"."events"`);
-});
-
-afterAll(async () => {
-  await pool.end();
-  await withAdmin(`drop database if exists "${testDb}" with (force)`);
+  sqlite.remove();
 });
 
 describe("integration: stelis success / stelis fail", () => {
@@ -88,7 +77,7 @@ describe("integration: stelis success / stelis fail", () => {
     expect(succeeded.code).toBe(0);
     expect(succeeded.output).toContain(`${runId} succeeded`);
 
-    expect(await runEventTypes(runId)).toEqual([
+    expect(runEventTypes(runId)).toEqual([
       "stelis.RunStarted",
       "stelis.RunCompletionRejected",
       "stelis.RunSucceeded",
@@ -98,13 +87,13 @@ describe("integration: stelis success / stelis fail", () => {
   test("reports --data that is not JSON, without touching the run", async () => {
     await startWithServer();
     const runId = await rebaseStep();
-    const before = (await eventTypes()).length;
+    const before = eventTypes().length;
 
     const mangled = await stelis(["success", "--run", runId, "--data", "{sha: abc123}"]);
 
     expect(mangled.code).not.toBe(0);
     expect(mangled.output).toContain("not valid JSON");
-    expect((await eventTypes()).length).toBe(before);
+    expect(eventTypes().length).toBe(before);
   });
 
   test("fails a run with stelis.RunFailed alone", async () => {
@@ -120,7 +109,7 @@ describe("integration: stelis success / stelis fail", () => {
     ]);
 
     expect(failed.code).toBe(0);
-    expect(await runEventTypes(runId)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
+    expect(runEventTypes(runId)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
 
     const doubleCompletion = await stelis([
       "success",

@@ -1,39 +1,27 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../definitions/event.js";
-import { EventStore } from "../../../adapters/postgres/event-store.js";
 import { ConcurrencyError } from "../errors/event-errors.js";
 import { EventLog } from "../services/event-log.js";
-
-const connectionString =
-  process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
-
-const pool = new Pool({ connectionString });
+import type { SqliteEventStore } from "../../../adapters/sqlite/event-store.js";
+import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 
 const Counted = event("Counted", z.object({ n: z.number() }));
 const Other = event("Other", z.object({ n: z.number() }));
 const registry = buildEventRegistry({ Counted, Other });
 
-let schema: string;
-let store: EventStore;
+let sqlite: TestLog;
+let store: SqliteEventStore;
 let log: EventLog;
-let counter = 0;
 
 beforeEach(async () => {
-  schema = `test_el_${process.pid}_${counter++}`;
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-  store = new EventStore(pool, { schema });
-  await store.ensureSchema();
+  sqlite = testLog();
+  store = sqlite.events();
   log = new EventLog({ store, registry });
 });
 
 afterEach(async () => {
-  await pool.query(`drop schema if exists "${schema}" cascade`);
-});
-
-afterAll(async () => {
-  await pool.end();
+  sqlite.remove();
 });
 
 function counted(n: number) {

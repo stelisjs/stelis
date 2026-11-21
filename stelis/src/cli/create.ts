@@ -70,7 +70,6 @@ export async function create(
   console.log("Next:");
   console.log(`  cd ${name}`);
   console.log("  pnpm install");
-  console.log("  docker compose up -d");
   console.log("  pnpm stelis start");
 }
 

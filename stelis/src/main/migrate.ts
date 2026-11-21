@@ -1,7 +1,4 @@
-import { Pool } from "pg";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
-import { EventStore } from "../adapters/postgres/event-store.js";
-import { reachingPostgres } from "../adapters/postgres/sql.js";
 import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
 import {
   migrateRow,
@@ -9,8 +6,7 @@ import {
   type MigrationPlan,
 } from "../core/eventsourcing/services/migration.js";
 import { stelisEvents } from "../core/system/events/stelis-events.js";
-import { ConfigError } from "../core/config/errors/config-errors.js";
-import { LogInUse } from "./log-in-use.js";
+import { logLocation, openToMigrate } from "./stores.js";
 
 export type {
   MigrationFailure,
@@ -44,39 +40,23 @@ export async function migrate(
 ): Promise<MigrationReport> {
   assertSingleStelisCopy(cwd);
   const { config, events: projectEvents } = await loadConfig(cwd);
-  if (config.api.kind !== "local") {
-    throw new ConfigError(
-      "`stelis migrate` rewrites a Postgres log, so it needs `api: local(...)`.",
-    );
-  }
-  const { db } = config.api;
   const registry: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
-  const pool = new Pool({ connectionString: db });
+  const log = await openToMigrate(logLocation(config.api, cwd));
   try {
-    const store = new EventStore(pool);
-    const unlock = await reachingPostgres(db, () => store.lock("exclusive"));
-    if (unlock === undefined) {
-      throw new LogInUse("`stelis start` is running against this database. Stop it, then migrate.");
+    const plan = await planMigration(log.read(), registry);
+    if (plan.failures.length > 0) {
+      throw new MigrationFailed(plan);
     }
-    try {
-      await store.ensureSchema();
-      const plan = await planMigration(store.read(), registry);
-      if (plan.failures.length > 0) {
-        throw new MigrationFailed(plan);
-      }
-      if (options.dryRun || plan.steps.length === 0) {
-        return { ...plan, copied: 0 };
-      }
-      const { archive, copied } = await store.rewrite(
-        (row) => migrateRow(row, registry),
-        stamp(options.now ?? new Date()),
-      );
-      return { ...plan, archive, copied };
-    } finally {
-      await unlock();
+    if (options.dryRun || plan.steps.length === 0) {
+      return { ...plan, copied: 0 };
     }
+    const { archive, copied } = await log.rewrite(
+      (row) => migrateRow(row, registry),
+      stamp(options.now ?? new Date()),
+    );
+    return { ...plan, archive, copied };
   } finally {
-    await pool.end();
+    await log.close();
   }
 }
 

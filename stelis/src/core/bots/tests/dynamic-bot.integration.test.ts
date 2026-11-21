@@ -1,28 +1,24 @@
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, expect, test } from "vite-plus/test";
+import { afterAll, expect, test } from "vite-plus/test";
 import {
   killSpawned,
   startServer,
   stopCli,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
 } from "../../../../test/helpers/cli.js";
 
-const { name, url } = testDatabase("dynamic_bots_test");
+const log = testLog();
 const project = fileURLToPath(
   new URL("../../../../test/fixtures/dynamic-bot-project", import.meta.url),
 );
 let server: StartedCli | undefined;
-beforeAll(async () => {
-  await withAdmin(`create database ${name}`);
-});
 afterAll(async () => {
   if (server) {
     await stopCli(server);
   }
   killSpawned();
-  await withAdmin(`drop database if exists ${name} with (force)`);
+  log.remove();
 });
 
 async function request(path: string, body?: unknown, method = "POST") {
@@ -40,7 +36,7 @@ async function request(path: string, body?: unknown, method = "POST") {
 }
 
 test("a project with only dynamic templates creates and runs a persisted bot after restart", async () => {
-  server = await startServer({ DATABASE_URL: url, STELIS_PORT: "0" }, project);
+  server = await startServer({ STELIS_DB: log.file, STELIS_PORT: "0" }, project);
   const competing = await Promise.all([
     request("/api/bots", { name: "helper", template: "echo", config: { prefix: "Hi" } }),
     request("/api/bots", { name: "helper", template: "echo", config: { prefix: "Hi" } }),
@@ -67,7 +63,7 @@ test("a project with only dynamic templates creates and runs a persisted bot aft
   ).toMatchObject({ status: 200, body: { id: botId, name: "Renamed helper" } });
   await stopCli(server);
   server = undefined;
-  server = await startServer({ DATABASE_URL: url, STELIS_PORT: "0" }, project);
+  server = await startServer({ STELIS_DB: log.file, STELIS_PORT: "0" }, project);
   const restoredBots = (await request("/api/bots")).body.bots;
   expect(restoredBots).toHaveLength(2);
   expect(restoredBots).toEqual(
@@ -91,14 +87,13 @@ test("startup initializes an editable bot before serving the API and preserves i
     await stopCli(server);
   }
   server = undefined;
-  const database = testDatabase("initialized_bots_test");
-  await withAdmin(`create database ${database.name}`);
+  const initializedLog = testLog();
   try {
     const initializedProject = fileURLToPath(
       new URL("../../../../test/fixtures/seeded-project", import.meta.url),
     );
     server = await startServer(
-      { DATABASE_URL: database.url, STELIS_PORT: "0" },
+      { STELIS_DB: initializedLog.file, STELIS_PORT: "0" },
       initializedProject,
     );
     const initial = (await request("/api/bots")).body.bots;
@@ -121,7 +116,7 @@ test("startup initializes an editable bot before serving the API and preserves i
     await stopCli(server);
     server = undefined;
     server = await startServer(
-      { DATABASE_URL: database.url, STELIS_PORT: "0" },
+      { STELIS_DB: initializedLog.file, STELIS_PORT: "0" },
       initializedProject,
     );
     const restored = (await request("/api/bots")).body.bots;
@@ -132,6 +127,6 @@ test("startup initializes an editable bot before serving the API and preserves i
       await stopCli(server);
     }
     server = undefined;
-    await withAdmin(`drop database if exists ${database.name} with (force)`);
+    initializedLog.remove();
   }
 });

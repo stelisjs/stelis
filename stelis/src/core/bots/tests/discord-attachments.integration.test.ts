@@ -3,34 +3,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
-import {
-  startServer,
-  stopCli,
-  testDatabase,
-  withAdmin,
-  type StartedCli,
-} from "../../../../test/helpers/cli.js";
+import { startServer, stopCli, testLog, type StartedCli } from "../../../../test/helpers/cli.js";
 
-const db = testDatabase("discord_attachments");
+const log = testLog();
 const project = fileURLToPath(
   new URL("../../../../test/fixtures/discord-attachments-project", import.meta.url),
 );
 let dir: string;
 let server: StartedCli | undefined;
 beforeAll(async () => {
-  await withAdmin(`create database ${db.name}`);
   dir = await mkdtemp(join(tmpdir(), "discord-bot-files-"));
 });
 afterAll(async () => {
   if (server) {
     await stopCli(server);
   }
-  await withAdmin(`drop database ${db.name} with (force)`);
+  log.remove();
   await rm(dir, { recursive: true, force: true });
 });
 const boot = async () =>
   (server = await startServer(
-    { DATABASE_URL: db.url, STELIS_PORT: "0", STELIS_UPLOADS_DIR: dir },
+    { STELIS_DB: log.file, STELIS_PORT: "0", STELIS_UPLOADS_DIR: dir },
     project,
   ));
 const url = (path: string) => `http://127.0.0.1:${server!.port}${path}`;

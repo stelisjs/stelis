@@ -3,20 +3,12 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
-import {
-  killSpawned,
-  runProcess,
-  spawnProcess,
-  testDatabase,
-  waitForOutput,
-  withAdmin,
-} from "../../../test/helpers/cli.js";
+import { killSpawned, runProcess, spawnProcess, waitForOutput } from "../../../test/helpers/cli.js";
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
 
 const SMOKE_TIMEOUT_MS = 300_000;
 const UI_TIMEOUT_MS = 90_000;
 
-const database = testDatabase("create");
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const staleOutput = join(repoRoot, "stelis", "dist", "removed-long-ago.js");
 const templateCache = join(repoRoot, "templates", "cookbook", "node_modules", ".vite");
@@ -24,8 +16,6 @@ let workspace: string;
 let tarball: string;
 
 beforeAll(async () => {
-  await withAdmin(`DROP DATABASE IF EXISTS ${database.name}`);
-  await withAdmin(`CREATE DATABASE ${database.name}`);
   workspace = await mkdtemp(join(tmpdir(), "stelis-smoke-"));
   await writeFile(staleOutput, "export {};\n");
   await mkdir(templateCache, { recursive: true });
@@ -38,7 +28,6 @@ afterAll(async () => {
   await rm(workspace, { recursive: true, force: true });
   await rm(templateCache, { recursive: true, force: true });
   await rm(staleOutput, { force: true });
-  await withAdmin(`DROP DATABASE IF EXISTS ${database.name}`);
 });
 
 test("the tarball holds the build of the current sources and nothing installed under a template", async () => {
@@ -88,7 +77,6 @@ test(
       "bots",
       "commands",
       "config.ts",
-      "docker-compose.yml",
       "events",
       "handlers",
       "package.json",
@@ -97,6 +85,7 @@ test(
       "tests",
       "tsconfig.json",
       "ui",
+      "vitest.config.ts",
     ]);
 
     const manifest = join(project, "package.json");
@@ -125,7 +114,6 @@ test(
     const server = spawnProcess(projectStelis, ["start"], {
       cwd: project,
       env: {
-        DATABASE_URL: database.url,
         PATH: `${stubDir}${delimiter}${process.env.PATH}`,
         CLAUDE_STUB_ARGV: "/dev/null",
         CLAUDE_STUB_SLEEP: "600",
@@ -133,9 +121,10 @@ test(
     });
     const summary = await waitForOutput(
       server,
-      /stelis server\s+http:\/\/localhost:(\d+)[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
+      /stelis server\s+http:\/\/localhost:(\d+)\s+.*\nevent log\s+\.stelis\/log\.db\n[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
     );
     const [, apiPort, cookbookPort] = summary;
+    expect(await readdir(join(project, ".stelis"))).toContain("log.db");
 
     const page = await get(`http://localhost:${cookbookPort}/`);
     expect(await page.text()).toContain(`<div id="root">`);

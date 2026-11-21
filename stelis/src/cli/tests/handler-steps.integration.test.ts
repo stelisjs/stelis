@@ -2,16 +2,15 @@ import { mkdtemp, writeFile, chmod } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
-import { Pool } from "pg";
+import { afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
 import {
   cliPath,
   killSpawned,
   startServer,
   stopCli,
-  testDatabase,
-  withAdmin,
+  testLog,
   type StartedCli,
+  type TestLog,
 } from "../../../test/helpers/cli.js";
 import type { CommandReceipt } from "../../core/eventsourcing/definitions/command.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
@@ -19,30 +18,21 @@ import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import type { RunState } from "../../core/runs/projections/run-fold.js";
 import type { CommandInstance } from "../../core/runs/services/reaction-router.js";
 
-const { name: testDb, url: testUrl } = testDatabase("handler_steps_cli_test");
-
 const projectDir = fileURLToPath(new URL("../../../test/fixtures/step-project", import.meta.url));
 
-let pool!: Pool;
+let sqlite!: TestLog;
 let binDir!: string;
 let server: StartedCli | undefined;
 
 beforeAll(async () => {
-  await withAdmin(`create database ${testDb}`);
-  pool = new Pool({ connectionString: testUrl });
   binDir = await mkdtemp(join(tmpdir(), "stelis-steps-bin-"));
   const shim = join(binDir, "stelis");
   await writeFile(shim, `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`);
   await chmod(shim, 0o755);
 });
 
-afterAll(async () => {
-  await pool?.end();
-  await withAdmin(`drop database if exists ${testDb} with (force)`);
-});
-
-beforeEach(async () => {
-  await pool.query("drop schema public cascade; create schema public");
+beforeEach(() => {
+  sqlite = testLog();
 });
 
 afterEach(async () => {
@@ -51,12 +41,13 @@ afterEach(async () => {
   }
   server = undefined;
   killSpawned();
+  sqlite.remove();
 });
 
 async function startProject(): Promise<StartedCli> {
   server = await startServer(
     {
-      DATABASE_URL: testUrl,
+      STELIS_DB: sqlite.file,
       STELIS_PORT: "0",
       PATH: `${binDir}${delimiter}${process.env.PATH}`,
     },

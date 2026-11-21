@@ -1,9 +1,16 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
 import { EventLog } from "../../src/core/eventsourcing/services/event-log.js";
-import { EventStore } from "../../src/adapters/postgres/event-store.js";
+import type { SqlValue, SqliteDriver } from "../../src/adapters/sqlite/driver.js";
+import { SqliteEventStore } from "../../src/adapters/sqlite/event-store.js";
+import { openLogFile } from "../../src/adapters/sqlite/log-file.js";
+import { SqliteRunLogStore } from "../../src/adapters/sqlite/run-log-store.js";
+import type { EventLogStore } from "../../src/core/eventsourcing/ports/event-log-store.js";
 import { buildEventRegistry } from "../../src/core/eventsourcing/definitions/event.js";
 import { ListRuns } from "../../src/core/system/commands/stelis-commands.js";
 import { RunStarted, stelisEvents } from "../../src/core/system/events/stelis-events.js";
@@ -22,6 +29,40 @@ export function testDatabase(name: string): { name: string; url: string } {
   return {
     name: database,
     url: Object.assign(new URL(adminUrl), { pathname: `/${database}` }).href,
+  };
+}
+
+export interface TestLog {
+  file: string;
+  query<T extends object>(sql: string, params?: readonly SqlValue[]): T[];
+  events(): SqliteEventStore;
+  runLogs(): SqliteRunLogStore;
+  remove(): void;
+}
+
+export function testLog(): TestLog {
+  const dir = mkdtempSync(join(tmpdir(), "stelis-log-"));
+  const file = join(dir, "log.db");
+  let driver: SqliteDriver | undefined;
+  const open = () => (driver ??= openLogFile(file));
+  return {
+    file,
+    query: (sql, params) => open().query(sql, params),
+    events: () => {
+      const store = new SqliteEventStore(open());
+      store.ensureSchema();
+      return store;
+    },
+    runLogs: () => {
+      const store = new SqliteRunLogStore(open());
+      store.ensureSchema();
+      return store;
+    },
+    remove: () => {
+      driver?.close();
+      driver = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
 
@@ -153,12 +194,10 @@ export async function runProcess(
 }
 
 export async function seedRun(
-  pool: Pool,
+  store: EventLogStore,
   runType: string,
   tags: Record<string, unknown>,
 ): Promise<string> {
-  const store = new EventStore(pool);
-  await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
   const runId = uuidv7();
   await log.append(RunStarted.create({ runId, runType, tags }), { origin: "test", runId });
