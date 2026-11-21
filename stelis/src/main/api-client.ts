@@ -13,7 +13,11 @@ export function openCentral({ url, app }: CentralApi, warn: (message: string) =>
       `\`api: central(...)\` reads the app token from STELIS_APP_TOKEN, which is not set.`,
     );
   }
-  return openApiClient(`${trimSlash(url)}/apps/${encodeURIComponent(app)}`, token, warn);
+  return openApiClient(centralAppUrl({ url, app }), token, warn);
+}
+
+export function centralAppUrl({ url, app }: Pick<CentralApi, "url" | "app">): string {
+  return `${trimSlash(url)}/apps/${encodeURIComponent(app)}`;
 }
 
 export function openLocalApi(

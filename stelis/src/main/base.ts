@@ -2,21 +2,14 @@ import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
-import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
-import {
-  buildCommandRegistry,
-  buildQueryRegistry,
-  type CommandRegistry,
-  type QueryRegistry,
-} from "../core/eventsourcing/definitions/command.js";
+import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
+import type { CommandRegistry, QueryRegistry } from "../core/eventsourcing/definitions/command.js";
 import type { GetState } from "../core/eventsourcing/definitions/projection.js";
 import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
 import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
 import type { Signals } from "../core/runs/ports/signals.js";
 import { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 import { unreadableVersions } from "../core/eventsourcing/services/upcast.js";
-import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
-import { stelisEvents } from "../core/system/events/stelis-events.js";
 import { RunBoard } from "../core/runs/services/run-board.js";
 import { RunService } from "../core/runs/services/run-service.js";
 import type { ReactionRouter } from "../core/runs/services/reaction-router.js";
@@ -25,6 +18,7 @@ import { SessionTypeRegistry } from "../core/sessions/services/session-type-regi
 import { reason } from "../shared/reason.js";
 import type { Placement } from "./placement.js";
 import { openLocalApi } from "./api-client.js";
+import { withStelisEntries } from "./registries.js";
 import { logLocation, openStores, type LogLocation, type Stores } from "./stores.js";
 
 export interface Base {
@@ -56,12 +50,8 @@ export async function openBase(
   place: (config: ResolvedStelisConfig) => Placement,
 ): Promise<Base> {
   assertSingleStelisCopy(cwd);
-  const {
-    config,
-    events: projectEvents,
-    commands: projectCommands,
-    queries: projectQueries,
-  } = await loadConfig(cwd);
+  const loaded = await loadConfig(cwd);
+  const { config } = loaded;
   const placement = place(config);
   const location = logLocation(config.api, cwd);
 
@@ -89,15 +79,7 @@ export async function openBase(
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     defer(async () => await runLogRecorder.close());
 
-    const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
-    const commands: CommandRegistry = new Map([
-      ...buildCommandRegistry(stelisCommands),
-      ...projectCommands,
-    ]);
-    const queries: QueryRegistry = new Map([
-      ...buildQueryRegistry(stelisQueries),
-      ...projectQueries,
-    ]);
+    const { events, commands, queries } = withStelisEntries(loaded);
     const unreadable = unreadableVersions(await store.countSchemaVersions(), events);
     if (unreadable.length > 0) {
       throw new UnreadableLog(unreadable);

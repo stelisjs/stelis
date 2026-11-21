@@ -10,6 +10,7 @@ stelis/src/
 ├── core/         domain + use cases + ports; no Node, no infrastructure
 ├── adapters/     one directory per piece of infrastructure
 ├── main/         builds the object graph and starts the server
+├── platforms/    one folder per serverless platform that runs a group, published as `stelisjs/platforms/<name>`
 ├── cli/          the `stelis` binary
 ├── client/       Node SDK over HTTP
 ├── react/        React components over HTTP
@@ -46,6 +47,7 @@ The first six match the folders of an app built from a template.
 ## Dependency rules
 
 ```
+platforms ──► main, adapters/*
             ┌──────── main ────────┐
             ▼                      ▼
         adapters/*  ──────────►  core  ──►  shared
@@ -60,6 +62,7 @@ testing ──► core
 - An adapter imports `core/` and `shared/`, never another adapter and never `main/`.
 - `client/` and `react/` reach the server over HTTP. They may import types from `core/` but not adapters or `main/`.
 - `cli/` may use `main/` to run `stelis start`, but not adapters directly.
+- `platforms/` joins `main/` to the adapter for its platform. Nothing else imports it, and `main/` imports no `platforms/`, `cli/` or `client/`.
 
 `pnpm lint` enforces this: `eslint.config.js` has one `no-restricted-imports` block per layer, and `tsconfig.core.json` compiles `core/` and `shared/` without Node types.
 

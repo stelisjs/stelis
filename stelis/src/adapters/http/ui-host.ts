@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
+import { importAtRuntime } from "../../shared/import-at-runtime.js";
 import { reason } from "../../shared/reason.js";
 import { SERVED_UI, type ServedUiSettings } from "../../shared/served-ui.js";
 import type { UiEntry } from "../../core/config/services/config.js";
@@ -127,7 +128,7 @@ export class UiHost {
     server: Server,
     entry: UiEntry,
   ): Promise<ViteDevServer> {
-    const { createServer } = await import("vite");
+    const { createServer } = await importAtRuntime<typeof import("vite")>("vite");
     const stelisUrl = process.env.VITE_STELIS_URL ?? this.#options.stelisUrl;
     return await createServer({
       root,

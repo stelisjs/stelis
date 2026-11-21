@@ -68,6 +68,10 @@
       "types": "./stelis/dist/react/index.d.ts",
       "import": "./stelis/dist/react/index.js"
     },
+    "./platforms/cloudflare": {
+      "types": "./stelis/dist/platforms/cloudflare/index.d.ts",
+      "import": "./stelis/dist/platforms/cloudflare/index.js"
+    },
     "./testing": {
       "types": "./stelis/dist/testing/index.d.ts",
       "import": "./stelis/dist/testing/index.js"

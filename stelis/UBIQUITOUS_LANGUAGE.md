@@ -36,6 +36,9 @@
 | **API process**     | The `stelis start` process that serves UIs and runs every Handler and Process manager outside a Group               | Web process, main process               |
 | **Machine**         | A `stelis start` process without the API that runs its Groups and claims their Commands                             | Worker, agent host                      |
 | **Claim**           | The `stelis.CommandClaimed` a Machine appends at version 1 of a Command's stream, so that it alone runs the Handler | Lock, lease                             |
+| **Function group**  | A Group a serverless Platform runs, one request from the Central API per Command, Query or Trigger                  | Serverless group, lambda                |
+| **Platform**        | A serverless host that runs a Function group, such as Cloudflare Workers                                            | Provider, runtime                       |
+| **Manifest**        | What `stelis deploy` uploads to the Central API: the Registry's schemas, the Group of each entry, roles and origins | Deployment config                       |
 
 ## Access
 

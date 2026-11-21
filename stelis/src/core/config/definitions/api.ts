@@ -9,6 +9,8 @@ export interface CentralApi {
   readonly kind: "central";
   readonly url: string;
   readonly app: string;
+  /** The origins of the pages that may call the central API from a browser. */
+  readonly origins?: readonly string[];
 }
 
 export type ApiConfig = LocalApi | CentralApi;
@@ -21,6 +23,10 @@ export function local(options: { db?: string; port?: number } = {}): LocalApi {
 }
 
 /** The project's API and log live on a central service; the process reads its app token from `STELIS_APP_TOKEN`. */
-export function central(options: { url: string; app: string }): CentralApi {
+export function central(options: {
+  url: string;
+  app: string;
+  origins?: readonly string[];
+}): CentralApi {
   return { kind: "central", ...options };
 }

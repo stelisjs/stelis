@@ -225,6 +225,10 @@ const configSchema = z.object({
         kind: z.literal("central"),
         url: z.url({ error: '"api.url" is the URL of the central API.' }),
         app: z.string().min(1, { error: '"api.app" names the app on the central API.' }),
+        origins: z
+          .array(z.url({ error: 'each entry in "api.origins" is a URL.' }))
+          .readonly()
+          .optional(),
       }),
     ],
     {

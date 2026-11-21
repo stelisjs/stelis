@@ -38,7 +38,7 @@ export class ApiClient {
   }
 
   async request<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     options: { query?: Query; body?: unknown } = {},
   ): Promise<T> {

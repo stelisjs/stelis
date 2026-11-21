@@ -4,7 +4,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, lazyPlugins, type Plugin } from "vite-plus";
 
 const reactSource = join(import.meta.dirname, "stelis/src/react");
-const adapters = ["api-client", "fs", "http", "mcp", "postgres", "pty", "sqlite"];
+const adapters = ["api-client", "cloudflare", "fs", "http", "mcp", "postgres", "pty", "sqlite"];
 
 const importOutsideReactFromDist: Plugin = {
   name: "import-outside-react-from-dist",
@@ -61,13 +61,13 @@ export default defineConfig({
     overrides: [
       layer("core", {
         patterns: [
-          outside("adapters", "main", "client", "cli", "react", "testing"),
+          outside("adapters", "main", "platforms", "client", "cli", "react", "testing"),
           { regex: "^(?!\\.|zod(/|$)|uuidv7$)", message: "core/ imports only zod and uuidv7." },
         ],
       }),
       layer("shared", {
         patterns: [
-          outside("core", "adapters", "main", "client", "cli", "react", "testing"),
+          outside("core", "adapters", "main", "platforms", "client", "cli", "react", "testing"),
           { regex: "^(?!\\.)", message: "shared/ imports no packages." },
         ],
       }),
@@ -82,8 +82,12 @@ export default defineConfig({
           ],
         }),
       ),
-      layer("client", { patterns: [outside("adapters", "main", "cli", "react", "testing")] }),
-      layer("cli", { patterns: [outside("adapters", "react", "testing")] }),
+      layer("main", { patterns: [outside("platforms", "client", "cli", "react", "testing")] }),
+      layer("platforms", { patterns: [outside("client", "cli", "react", "testing")] }),
+      layer("client", {
+        patterns: [outside("adapters", "main", "platforms", "cli", "react", "testing")],
+      }),
+      layer("cli", { patterns: [outside("adapters", "platforms", "react", "testing")] }),
       layer(
         "react",
         {
@@ -94,7 +98,7 @@ export default defineConfig({
               message: "React Compiler memoizes this code; write the plain version.",
             },
           ],
-          patterns: [outside("adapters", "main", "cli", "testing")],
+          patterns: [outside("adapters", "main", "platforms", "cli", "testing")],
         },
         "**/*.{ts,tsx}",
       ),

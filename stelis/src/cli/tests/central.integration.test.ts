@@ -87,3 +87,55 @@ test("a log with events at a schema version the config cannot read fails the sta
   expect(laptop.output()).toContain("The event log has events this build cannot read:");
   expect(laptop.output()).toContain("Noted v9 (1 event)");
 });
+
+const functionProject = fileURLToPath(
+  new URL("../../../test/fixtures/function-project", import.meta.url),
+);
+const WORKER = "https://tiles-functions.example.workers.dev";
+
+test("stelis deploy uploads the manifest of a group's Worker with the app token", async () => {
+  const deploy = spawnCli(["deploy", "functions", "--url", WORKER], {
+    cwd: functionProject,
+    env: env(),
+  });
+
+  expect(await deploy.exited).toBe(0);
+  expect(deploy.output()).toMatch(/functions\s+https:\/\/tiles-functions\.example\.workers\.dev/);
+  expect(server.manifests).toEqual([
+    expect.objectContaining({
+      function: { group: "functions", url: WORKER },
+      commands: expect.objectContaining({
+        RequestSample: { group: "functions", schema: expect.objectContaining({ type: "object" }) },
+        "stelis.ExecuteCliCommand": expect.objectContaining({ group: "laptop" }),
+      }),
+      processManagers: { settle: { group: "functions", triggers: [{ event: "SampleRequested" }] } },
+      origins: ["https://tiles.example.com"],
+    }),
+  ]);
+});
+
+test("stelis deploy refuses a debounced process manager in the group, and a wrong app token", async () => {
+  const debounced = spawnCli(["deploy", "functions", "--url", WORKER], {
+    cwd: functionProject,
+    env: { ...env(), DEBOUNCE: "1" },
+  });
+  expect(await debounced.exited).not.toBe(0);
+  expect(debounced.output()).toContain(
+    'Process manager "settle" in group "functions" sets `debounce`',
+  );
+
+  const wrongToken = spawnCli(["deploy", "functions", "--url", WORKER], {
+    cwd: functionProject,
+    env: env("wrong"),
+  });
+  expect(await wrongToken.exited).not.toBe(0);
+  expect(wrongToken.output()).toMatch(/PUT \S+\/manifest answered 401/);
+
+  const local = spawnCli(["deploy", "functions", "--url", WORKER], {
+    cwd: cwd.replace("central-project", "cli-project"),
+    env: env(),
+  });
+  expect(await local.exited).not.toBe(0);
+  expect(local.output()).toContain("it needs `api: central(...)` in the config.");
+  expect(server.manifests).toEqual([]);
+});

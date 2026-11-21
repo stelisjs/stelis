@@ -1,7 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { tokenCheck } from "../adapters/http/access.js";
+import { bearerOf, tokenCheck } from "../adapters/http/access.js";
 import { storeRoutes } from "../adapters/http/store-routes.js";
 import { MemorySignals } from "../core/runs/services/memory-signals.js";
 import { MemoryStore } from "./memory-store.js";
@@ -19,6 +19,7 @@ export interface CentralServer {
   store: MemoryStore;
   runLogs: Map<string, string[]>;
   signals: MemorySignals;
+  manifests: unknown[];
   dropStreams(): void;
   close(): Promise<void>;
 }
@@ -31,6 +32,7 @@ export async function startCentralServer(
   const store = options.store ?? new MemoryStore();
   const runLogs = new Map<string, string[]>();
   const signals = new MemorySignals();
+  const manifests: unknown[] = [];
   const streams = new Set<ServerResponse>();
 
   const routes = express();
@@ -40,6 +42,16 @@ export async function startCentralServer(
       res.on("close", () => streams.delete(res));
     }
     next();
+  });
+  const checkToken = tokenCheck(token);
+  routes.put(`/apps/${encodeURIComponent(app)}/manifest`, express.json(), (req, res) => {
+    const bearer = bearerOf(req);
+    if (bearer === undefined || !checkToken(bearer)) {
+      res.status(401).json({ error: { code: "unauthenticated", message: "Wrong app token." } });
+      return;
+    }
+    manifests.push(req.body);
+    res.json({});
   });
   routes.use(
     `/apps/${encodeURIComponent(app)}`,
@@ -52,7 +64,7 @@ export async function startCentralServer(
         read: async (runId) => runLogs.get(runId) ?? [],
       },
       signals,
-      checkToken: tokenCheck(token),
+      checkToken,
     }),
   );
   routes.use((req, res) => {
@@ -70,6 +82,7 @@ export async function startCentralServer(
     store,
     runLogs,
     signals,
+    manifests,
     dropStreams() {
       for (const res of streams) {
         res.destroy();
