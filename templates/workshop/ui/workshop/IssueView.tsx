@@ -33,6 +33,7 @@ import {
   awaitedApproval,
   documentOf,
   labelOf,
+  lineage,
   openClaude,
   planOf,
   progress,
@@ -170,12 +171,14 @@ function Choice<T extends string>({
   labels,
   value,
   optional = true,
+  empty = "Default",
   onChange,
 }: {
   name: string;
   labels: Record<T, string>;
   value: T | undefined;
   optional?: boolean;
+  empty?: string;
   onChange: (value: T | undefined) => void;
 }) {
   return (
@@ -192,7 +195,7 @@ function Choice<T extends string>({
         <SelectValue placeholder={name} />
       </SelectTrigger>
       <SelectContent align="start" alignItemWithTrigger={false}>
-        {optional && <SelectItem value={null}>Default</SelectItem>}
+        {optional && <SelectItem value={null}>{empty}</SelectItem>}
         {(Object.keys(labels) as T[]).map((key) => (
           <SelectItem key={key} value={key}>
             {labels[key]}
@@ -1837,6 +1840,29 @@ function Nav({
   );
 }
 
+function Parent({ issueNum }: { issueNum: number }) {
+  const issues = useStore((state) => state.issues);
+  const { SetIssueParent } = useCommands();
+  const candidates = Object.values(issues).filter(
+    (candidate) => !lineage(issues, candidate.issueNum).includes(issueNum),
+  );
+  const labels = Object.fromEntries(
+    candidates.map(({ issueNum, title }) => [issueNum, `#${issueNum} ${title || "New issue"}`]),
+  );
+  const parent = issues[issueNum]?.parent;
+  return (
+    <Choice
+      name="Parent"
+      labels={labels}
+      empty="No parent"
+      value={parent !== undefined && parent in labels ? String(parent) : undefined}
+      onChange={(next) =>
+        SetIssueParent({ issueNum, parent: next === undefined ? undefined : Number(next) })
+      }
+    />
+  );
+}
+
 function MarkDone({ issueNum }: { issueNum: number }) {
   const { MarkIssueDone } = useCommands();
   return (
@@ -1899,6 +1925,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <h1 className="m-0 min-w-0 truncate text-base font-medium">{issue.title || "New issue"}</h1>
         <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
         <span className="ml-auto" />
+        <Parent issueNum={issueNum} />
         {issue.status === "open" && <MarkDone issueNum={issueNum} />}
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={CloseIssueView}>
           <XIcon />

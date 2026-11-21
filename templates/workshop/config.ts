@@ -17,6 +17,7 @@ import deleteIssue from "./handlers/issues/deleteIssue.ts";
 import markIssueDone from "./handlers/issues/markIssueDone.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
+import setIssueParent from "./handlers/issues/setIssueParent.ts";
 import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
 import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
@@ -70,6 +71,7 @@ export default {
     createIssue,
     writeIssue,
     writeIssueTitle,
+    setIssueParent,
     updateIssueTitle,
     previewIssue,
     mergeIssue,
@@ -117,6 +119,7 @@ export default {
       ...SKETCH_TOOLS,
       ...MARKDOWN_TOOLS,
       commands.WriteIssueTitle,
+      commands.SetIssueParent,
       commands.DeleteIssue,
     ],
   },

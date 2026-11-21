@@ -26,7 +26,20 @@ import {
 } from "../events/schema.ts";
 import type { IssueState } from "../projections/issueProjection.ts";
 
-export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
+export const CreateIssue = command(
+  "CreateIssue",
+  z.object({ parent: IssueNum.optional().describe("The issue this one depends on.") }),
+  { result: IssueRef },
+);
+
+export const SetIssueParent = command(
+  "SetIssueParent",
+  z
+    .object({ issueNum: IssueNum, parent: IssueNum.optional() })
+    .describe(
+      "Put an issue under the parent issue it depends on. Leave `parent` out to make it a top-level issue.",
+    ),
+);
 
 export const WriteIssue = command(
   "WriteIssue",
@@ -241,7 +254,7 @@ export const ReadIssue = query("ReadIssue", z.object({ issueNum: IssueNum }), {
   result: z.object({ state: z.custom<IssueState>() }),
 });
 
-export const NewIssue = uiCommand("NewIssue", z.object({}));
+export const NewIssue = uiCommand("NewIssue", z.object({ parent: IssueNum.optional() }));
 export const SelectIssue = uiCommand(
   "SelectIssue",
   z.object({

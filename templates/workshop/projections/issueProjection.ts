@@ -29,6 +29,7 @@ import {
 import {
   WorktreeCreated,
   IssueCreated,
+  IssueParentSet,
   IssueStarted,
   IssueDeleted,
   IssueMarkedDone,
@@ -52,6 +53,7 @@ import { findIssue, findTurn, runsOf, sessionsOf, stagesOf } from "./issuesSelec
 
 export const IssueEvent = eventUnion(
   IssueCreated,
+  IssueParentSet,
   IssueWritten,
   WorktreeCreated,
   IssueStarted,
@@ -172,6 +174,7 @@ export interface Issue {
   status: IssueStatus;
   title: string;
   prompt: string;
+  parent?: number;
   branch?: string;
   worktree?: string;
   base?: string;
@@ -421,6 +424,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
         issues: { ...state.issues, [issue.issueNum]: issue },
         last: Math.max(state.last, issue.issueNum),
       };
+    }
+    case "IssueParentSet": {
+      const { issueNum, parent } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, parent }));
     }
     case "IssueWritten": {
       const { issueNum, prompt, title } = event.payload;

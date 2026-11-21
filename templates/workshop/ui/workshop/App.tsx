@@ -148,7 +148,7 @@ export function App() {
                 aria-label="New issue"
                 title="New issue"
                 disabled={NewIssue.isInFlight}
-                onClick={() => NewIssue()}
+                onClick={() => NewIssue({})}
               >
                 {NewIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <PlusIcon />}
               </Button>

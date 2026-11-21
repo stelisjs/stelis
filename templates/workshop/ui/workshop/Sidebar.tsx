@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { LoaderIcon, Trash2Icon } from "lucide-react";
+import { LoaderIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
@@ -12,7 +12,9 @@ import {
   listed,
   open as isOpen,
   rowHeight,
+  tree,
   type Group,
+  type Row,
 } from "./sidebar.ts";
 import type { IssueCard } from "../../projections/issueProjection.ts";
 import { runsOf } from "../../projections/issuesSelectors.ts";
@@ -26,7 +28,7 @@ function useSections() {
   const sections: { group?: Group; issues: IssueCard[] }[] = sidebar.grouped
     ? grouped(issues).filter((section) => section.issues.length > 0)
     : [{ issues: listed(issues) }];
-  return sections;
+  return sections.map(({ group, issues: section }) => ({ group, rows: tree(section, issues) }));
 }
 
 export function Sidebar({ selected }: { selected?: number }) {
@@ -36,7 +38,7 @@ export function Sidebar({ selected }: { selected?: number }) {
   const open = (issue: IssueCard) => SelectIssue({ issueNum: issue.issueNum });
   return (
     <section aria-label="Issues">
-      {sections.map(({ group, issues }, index) => (
+      {sections.map(({ group, rows }, index) => (
         <div key={group ?? "all"} role={group && "group"} aria-label={group && GROUPS[group]}>
           {group && (
             <h2
@@ -49,9 +51,9 @@ export function Sidebar({ selected }: { selected?: number }) {
             </h2>
           )}
           <div className="relative">
-            <Dots issues={issues} onSelect={open} onHover={setHovered} />
+            <Dots rows={rows} onSelect={open} onHover={setHovered} />
             <Rows
-              issues={issues}
+              rows={rows}
               selected={selected}
               hovered={hovered}
               onSelect={open}
@@ -70,6 +72,7 @@ const EDGE = 8;
 const INSET = 16;
 const CENTER = EDGE + INSET;
 const TEXT = INSET + DOT_SIZE / 2 + 10;
+const INDENT = 14;
 
 function shadeOf(issue: IssueCard): Shade {
   const shade = tone(issue);
@@ -77,21 +80,21 @@ function shadeOf(issue: IssueCard): Shade {
 }
 
 function Dots({
-  issues,
+  rows,
   onSelect,
   onHover,
 }: {
-  issues: readonly IssueCard[];
+  rows: readonly Row[];
   onSelect: (issue: IssueCard) => void;
   onHover: (issueNum?: number) => void;
 }) {
-  const { centers, height } = layout(issues);
+  const { centers, height } = layout(rows.map(({ issue }) => issue));
   return (
     <div
       className="pointer-events-none absolute top-0 z-10 shrink-0"
       style={{ left: CENTER - DOTS_WIDTH / 2, width: DOTS_WIDTH, height }}
     >
-      {issues.map((issue, at) => {
+      {rows.map(({ issue, depth }, at) => {
         const label = issue.title || "New issue";
         return (
           <Tooltip key={issue.issueNum}>
@@ -101,7 +104,7 @@ function Dots({
                 "pointer-events-auto absolute size-1.5 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 DOT[shadeOf(issue)],
               )}
-              style={{ left: DOTS_WIDTH / 2, top: centers[at] ?? 0 }}
+              style={{ left: DOTS_WIDTH / 2 + depth * INDENT, top: centers[at] ?? 0 }}
               onClick={() => onSelect(issue)}
               onPointerEnter={() => onHover(issue.issueNum)}
               onPointerLeave={() => onHover(undefined)}
@@ -121,13 +124,13 @@ function Dots({
 }
 
 function Rows({
-  issues,
+  rows,
   selected,
   hovered,
   onSelect,
   onHover,
 }: {
-  issues: readonly IssueCard[];
+  rows: readonly Row[];
   selected?: number;
   hovered?: number;
   onSelect: (issue: IssueCard) => void;
@@ -135,7 +138,7 @@ function Rows({
 }) {
   return (
     <ol className="text-[13px]">
-      {issues.map((issue) => {
+      {rows.map(({ issue, depth }) => {
         const current = issue.issueNum === selected;
         return (
           <li
@@ -153,7 +156,7 @@ function Rows({
                 hovered === issue.issueNum && "bg-muted/60",
                 current && "bg-muted",
               )}
-              style={{ paddingLeft: TEXT }}
+              style={{ paddingLeft: TEXT + depth * INDENT }}
             >
               {isOpen(issue) ? (
                 <div className="min-w-0 flex-1">
@@ -167,12 +170,32 @@ function Rows({
                   {issue.title || "New issue"}
                 </span>
               )}
+              <NewSubIssueButton issueNum={issue.issueNum} />
               <DeleteButton issueNum={issue.issueNum} />
             </div>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+function NewSubIssueButton({ issueNum }: { issueNum: number }) {
+  const { NewIssue } = useCommands();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      aria-label="New sub-issue"
+      title="New sub-issue"
+      onClick={(event) => {
+        event.stopPropagation();
+        NewIssue({ parent: issueNum });
+      }}
+    >
+      <PlusIcon />
+    </Button>
   );
 }
 

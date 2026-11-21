@@ -24,7 +24,13 @@ export const IssueCreated = event(
   "IssueCreated",
   z.object({
     issueNum: IssueNum,
+    parent: IssueNum.optional(),
   }),
+);
+
+export const IssueParentSet = event(
+  "IssueParentSet",
+  z.object({ issueNum: IssueNum, parent: IssueNum.optional() }),
 );
 
 export const IssueWritten = event(

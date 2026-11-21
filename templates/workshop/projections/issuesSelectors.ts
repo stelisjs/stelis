@@ -13,6 +13,16 @@ export const stageNamed = (issue: IssueCard, name: string | undefined): Workflow
 export const stepOf = (issue: IssueCard, name: string): IssueStep | undefined =>
   issue.steps.findLast((step) => step.step === name);
 
+export function lineage(issues: Readonly<Record<number, IssueCard>>, issueNum: number): number[] {
+  const line: number[] = [];
+  let at = issues[issueNum];
+  while (at) {
+    line.push(at.issueNum);
+    at = at.parent === undefined ? undefined : issues[at.parent];
+  }
+  return line;
+}
+
 export const planOf = (issue: Issue): string | undefined => issue.plans.at(-1)?.plan;
 
 export const documentOf = (issue: Issue): MarkdownVersion | undefined => issue.documents.at(-1);
