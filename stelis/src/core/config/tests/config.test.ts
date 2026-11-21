@@ -17,6 +17,7 @@ import { CommandHandled } from "../../system/events/stelis-events.js";
 import {
   ReadRegistry,
   ReadSessionTitle,
+  ReadUserRole,
   SendChatMessage,
   stelisCommands,
 } from "../../system/commands/stelis-commands.js";
@@ -365,32 +366,51 @@ test("cacheProjections takes only projections", () => {
   ).toThrow(/must be a projection/);
 });
 
-test("roles need roleOf and list only registered definitions", () => {
+describe("roles", () => {
   const Added = event("Added", z.object({}));
   const Add = command("Add", z.object({}));
+  const add = defineHandler({ trigger: Add, handler: async () => {} });
+  const readUserRole = defineHandler({ trigger: ReadUserRole, handler: async () => ({}) });
   const config = {
     db: "unused",
     events: { Added },
     commands: { Add },
-    handlers: [defineHandler({ trigger: Add, handler: async () => {} })],
+    handlers: [add, readUserRole],
   };
-  const roleOf = () => "user";
-  expect(
-    resolveConfig(
-      { ...config, roles: { user: [Add, Added, CommandHandled, ReadRegistry] }, roleOf },
-      "config.ts",
-    ).config.roles,
-  ).toEqual({ user: [Add, Added, CommandHandled, ReadRegistry] });
-  expect(() => resolveConfig({ ...config, roles: { user: [Add] } }, "config.ts")).toThrow(
-    /only one of `roles` and `roleOf`/,
-  );
-  expect(() => resolveConfig({ ...config, roleOf }, "config.ts")).toThrow(
-    /only one of `roles` and `roleOf`/,
-  );
-  const Stray = command("Add", z.object({}));
-  expect(() => resolveConfig({ ...config, roles: { user: [Stray] }, roleOf }, "config.ts")).toThrow(
-    /Role "user" .* lists "Add", which is not in `events` or `commands`/,
-  );
+
+  test("list only registered definitions", () => {
+    expect(
+      resolveConfig(
+        { ...config, roles: { user: [Add, Added, CommandHandled, ReadRegistry] } },
+        "config.ts",
+      ).config.roles,
+    ).toEqual({ user: [Add, Added, CommandHandled, ReadRegistry] });
+    const Stray = command("Add", z.object({}));
+    expect(() => resolveConfig({ ...config, roles: { user: [Stray] } }, "config.ts")).toThrow(
+      /Role "user" .* lists "Add", which is not in `events` or `commands`/,
+    );
+  });
+
+  test("need a ReadUserRole handler, and the handler needs roles", () => {
+    expect(() =>
+      resolveConfig({ ...config, handlers: [add], roles: { user: [Add] } }, "config.ts"),
+    ).toThrow(/sets `roles` but no handler answers `stelis.ReadUserRole`/);
+    expect(() => resolveConfig(config, "config.ts")).toThrow(
+      /answers `stelis.ReadUserRole` but sets no `roles`/,
+    );
+  });
+
+  test("never list ReadUserRole", () => {
+    expect(() =>
+      resolveConfig({ ...config, roles: { user: [ReadUserRole] } }, "config.ts"),
+    ).toThrow(/Role "user" .* lists "stelis.ReadUserRole", which only full access may ask/);
+  });
+
+  test("a config still setting roleOf points to the handler", () => {
+    expect(() =>
+      resolveConfig({ ...config, roles: { user: [Add] }, roleOf: () => "user" }, "config.ts"),
+    ).toThrow(/declares "roleOf": Answer the `stelis.ReadUserRole` query/);
+  });
 });
 
 describe("handler groups", () => {

@@ -468,7 +468,7 @@ export async function testApp(
         log,
         snapshots: await buildSnapshots(log, resolved.ui),
         roleSnapshots: await buildRoleSnapshots(log, resolved.ui, resolved.roles),
-        access: { roles: resolved.roles, roleOf: resolved.roleOf },
+        access: { roles: resolved.roles },
         queries,
         reactions: router,
         runService,

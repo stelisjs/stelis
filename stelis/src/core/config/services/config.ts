@@ -43,6 +43,7 @@ import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import {
   ExecuteCliCommand,
   ReadSessionTitle,
+  ReadUserRole,
   ReopenRun,
   RunAgentSession,
   stelisCommands,
@@ -84,17 +85,15 @@ export interface StelisConfig {
   cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
-  /** Without it, every request has full access. */
+  /** Without it, every request has full access; with it, a handler answers `stelis.ReadUserRole`. */
   roles?: UserRoles;
-  /** Set together with `roles`. */
-  roleOf?: (request: Request) => string | undefined | Promise<string | undefined>;
 }
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "handlers" | "dynamicBotTemplates" | "uploads" | "roles" | "roleOf"
+  "handlers" | "dynamicBotTemplates" | "uploads" | "roles"
 > &
-  Pick<StelisConfig, "roles" | "roleOf"> & {
+  Pick<StelisConfig, "roles"> & {
     /** Every handler, from every group and plugin. */
     handlers: HandlerList;
     /** Empty when `handlers` is one list. */
@@ -198,14 +197,9 @@ const configSchema = z.object({
   mcp,
   ui,
   roles: z.record(z.string(), z.array(z.custom<UserRoles[string][number]>())).optional(),
-  roleOf: z
-    .custom<NonNullable<StelisConfig["roleOf"]>>((value) => typeof value === "function", {
-      error: '"roleOf" must be a function.',
-    })
-    .optional(),
 });
 
-export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes" | "roles" | "roleOf";
+export type HostOnlyKey = "db" | "port" | "uploads" | "sessionTypes" | "roles";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -388,9 +382,16 @@ function validateBots(
 }
 
 function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
-  if ((config.roles === undefined) !== (config.roleOf === undefined)) {
+  const answered = config.handlers.some((def) => def.trigger.name === ReadUserRole.name);
+  if (config.roles !== undefined && !answered) {
     throw new ConfigError(
-      `Config at "${configPath}" sets only one of \`roles\` and \`roleOf\`. Set both, or neither.`,
+      `Config at "${configPath}" sets \`roles\` but no handler answers \`${ReadUserRole.name}\`. ` +
+        `List a handler for it in \`handlers\`.`,
+    );
+  }
+  if (config.roles === undefined && answered) {
+    throw new ConfigError(
+      `Config at "${configPath}" answers \`${ReadUserRole.name}\` but sets no \`roles\`.`,
     );
   }
   const known = new Set<unknown>([
@@ -405,6 +406,11 @@ function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
       if (!known.has(entry)) {
         throw new ConfigError(
           `Role "${role}" in config at "${configPath}" lists "${(entry as { name?: unknown } | undefined)?.name}", which is not in \`events\` or \`commands\`.`,
+        );
+      }
+      if (entry === ReadUserRole) {
+        throw new ConfigError(
+          `Role "${role}" in config at "${configPath}" lists "${ReadUserRole.name}", which only full access may ask.`,
         );
       }
     }
@@ -530,7 +536,7 @@ function assertOneHandlerPerQuery(
   const handled = new Set<string>();
   for (const def of handlers.filter(isQueryHandler)) {
     const { name } = def.trigger;
-    if (!queries.has(name)) {
+    if (!queries.has(name) && name !== ReadUserRole.name) {
       throw new Error(
         `handler for "${name}" answers query "${name}", which is not in \`commands\`.`,
       );

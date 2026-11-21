@@ -212,6 +212,13 @@ export const ReadPluginOptions = systemQuery(
 
 export const ReadRegistry = systemQuery("stelis.ReadRegistry", z.object({}));
 
+/** Answered by the project's handler for each API request; a request with no role is refused. */
+export const ReadUserRole = systemQuery(
+  "stelis.ReadUserRole",
+  z.object({ url: z.string(), headers: z.record(z.string(), z.string()) }),
+  { result: z.object({ role: z.string().optional() }) },
+);
+
 export const stelisQueries = {
   ListBots,
   ListDynamicBotTemplates,
@@ -228,4 +235,5 @@ export const stelisQueries = {
   ListPlugins,
   ReadPluginOptions,
   ReadRegistry,
+  ReadUserRole,
 } as const;

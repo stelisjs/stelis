@@ -1,25 +1,25 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Response } from "express";
-import type { StelisConfig } from "../../core/config/services/config.js";
 import {
   FULL_ACCESS,
   roleAccess,
   type Access,
   type UserRoles,
 } from "../../core/eventsourcing/services/access.js";
+import type { Queries } from "../../core/eventsourcing/services/queries.js";
+import { ReadUserRole } from "../../core/system/commands/stelis-commands.js";
 import { HttpError } from "./errors.js";
 
 export interface AccessOptions {
   roles?: UserRoles;
-  roleOf?: StelisConfig["roleOf"];
   token?: string;
 }
 
 export type AccessOf = (req: IncomingMessage) => Promise<Access>;
 
-export function requestAccess({ roles, roleOf, token }: AccessOptions = {}): AccessOf {
-  if (roles === undefined || roleOf === undefined) {
+export function requestAccess({ roles, token }: AccessOptions = {}, queries?: Queries): AccessOf {
+  if (roles === undefined) {
     return async () => FULL_ACCESS;
   }
   const byRole = new Map(
@@ -31,7 +31,7 @@ export function requestAccess({ roles, roleOf, token }: AccessOptions = {}): Acc
     if (machine !== undefined && bearer !== undefined && timingSafeEqual(digest(bearer), machine)) {
       return FULL_ACCESS;
     }
-    const role = await roleOf(webRequest(req));
+    const role = await roleOf(req, queries);
     const access = role === undefined ? undefined : byRole.get(role);
     if (access === undefined) {
       throw new HttpError(401, "unauthenticated", "This request has no user role.");
@@ -53,14 +53,27 @@ function bearerOf(req: IncomingMessage): string | undefined {
   return match?.[1]?.trim() || undefined;
 }
 
-function webRequest(req: IncomingMessage): Request {
-  const headers = new Headers();
+async function roleOf(
+  req: IncomingMessage,
+  queries: Queries | undefined,
+): Promise<string | undefined> {
+  if (queries === undefined) {
+    return undefined;
+  }
+  const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(req.headers)) {
-    for (const each of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
-      headers.append(name, each);
+    if (value !== undefined) {
+      headers[name] = Array.isArray(value) ? value.join(", ") : value;
     }
   }
-  return new Request(requestUrl(req), { headers });
+  try {
+    const { role } = await queries.query(
+      ReadUserRole.create({ url: requestUrl(req).href, headers }),
+    );
+    return role;
+  } catch {
+    return undefined;
+  }
 }
 
 function requestUrl(req: IncomingMessage): URL {

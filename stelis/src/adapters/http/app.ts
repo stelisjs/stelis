@@ -94,7 +94,7 @@ export function createStelisServer(
   const streams = new SseStreams(deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
   const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS, streams };
   const version = packageVersion();
-  const accessOf = requestAccess(deps.access);
+  const accessOf = requestAccess(deps.access, deps.queries);
 
   const app = express();
   app.use(allowLoopbackOrigins);

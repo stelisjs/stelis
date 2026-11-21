@@ -18,6 +18,9 @@ export const REMOVED_CONFIG_KEYS: Record<string, string> = {
   triggerTemplates:
     "Use `processManagers`: react to the event with `defineProcessManager` and send the " +
     "command from its handler. Read settings a user saves through `userSettings` with `getState`.",
+  roleOf:
+    "Answer the `stelis.ReadUserRole` query instead: list `defineHandler({ trigger: ReadUserRole, ... })` " +
+    "in `handlers`, returning `{ role }` from the request's `url` and `headers`.",
   tasks:
     "Tasks are removed. Run the work from a handler by sending `stelis.ExecuteCliCommand`, " +
     "which answers with the process's exit code and output.",

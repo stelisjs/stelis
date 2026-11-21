@@ -259,7 +259,7 @@ export async function start(
         log,
         snapshots,
         roleSnapshots,
-        access: { roles: config.roles, roleOf: config.roleOf, token },
+        access: { roles: config.roles, token },
         queries,
         reactions,
         runService,
