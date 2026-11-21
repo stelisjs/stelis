@@ -1,6 +1,11 @@
 import { defineHandler } from "stelisjs";
 import { CreateIssue, DuplicateIssue, SetupWorktree } from "../../commands/commands.ts";
-import { IssueDeleted, IssueMarkedDone, IssueParentSet } from "../../events/events.ts";
+import {
+  IssueDeleted,
+  IssueDependencyAdded,
+  IssueDependencyRemoved,
+  IssueMarkedDone,
+} from "../../events/events.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
 import { readIssue } from "../../projections/issueProjection.ts";
 import { closeSessions } from "../../workshop.ts";
@@ -13,12 +18,12 @@ export default defineHandler({
       throw new Error("The issue is not started yet.");
     }
     const state = await ctx.getState(issueList);
-    const children = Object.values(state.issues).filter(
+    const dependencies = Object.values(state.issues).filter(
       (issue) => issue.parent === source.issueNum,
     );
 
     const created = await CreateIssue.send({
-      parent: payload.replace ? source.parent : undefined,
+      dependencyOf: payload.replace ? source.parent : undefined,
     });
     if (created.status !== "done") {
       throw new Error(created.reason);
@@ -38,11 +43,13 @@ export default defineHandler({
     }
 
     if (payload.replace) {
-      for (const child of children) {
-        await ctx.emit(IssueParentSet.create({ issueNum: child.issueNum, parent: issueNum }));
+      for (const dependency of dependencies) {
+        await ctx.emit(IssueDependencyAdded.create({ issueNum, dependsOn: dependency.issueNum }));
       }
       if (source.parent !== undefined) {
-        await ctx.emit(IssueParentSet.create({ issueNum: source.issueNum }));
+        await ctx.emit(
+          IssueDependencyRemoved.create({ issueNum: source.parent, dependsOn: source.issueNum }),
+        );
       }
     }
     if (payload.close && source.status === "open") {

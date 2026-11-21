@@ -191,7 +191,7 @@ function NewSubIssueButton({ issueNum }: { issueNum: number }) {
       title="New sub-issue"
       onClick={(event) => {
         event.stopPropagation();
-        NewIssue({ parent: issueNum });
+        NewIssue({ dependencyOf: issueNum });
       }}
     >
       <PlusIcon />

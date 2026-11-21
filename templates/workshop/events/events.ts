@@ -24,13 +24,24 @@ export const IssueCreated = event(
   "IssueCreated",
   z.object({
     issueNum: IssueNum,
-    parent: IssueNum.optional(),
+    dependencyOf: IssueNum.optional(),
   }),
+  { version: 2, upcast: { 1: ({ parent, ...rest }) => ({ ...rest, dependencyOf: parent }) } },
 );
 
 export const IssueParentSet = event(
   "IssueParentSet",
   z.object({ issueNum: IssueNum, parent: IssueNum.optional() }),
+);
+
+export const IssueDependencyAdded = event(
+  "IssueDependencyAdded",
+  z.object({ issueNum: IssueNum, dependsOn: IssueNum }),
+);
+
+export const IssueDependencyRemoved = event(
+  "IssueDependencyRemoved",
+  z.object({ issueNum: IssueNum, dependsOn: IssueNum }),
 );
 
 export const IssueWritten = event(

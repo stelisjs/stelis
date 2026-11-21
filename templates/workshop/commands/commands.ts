@@ -28,16 +28,29 @@ import type { IssueState } from "../projections/issueProjection.ts";
 
 export const CreateIssue = command(
   "CreateIssue",
-  z.object({ parent: IssueNum.optional().describe("The issue this one depends on.") }),
+  z.object({
+    dependencyOf: IssueNum.optional().describe(
+      "The issue that depends on the new one. The new issue is solved first.",
+    ),
+  }),
   { result: IssueRef },
 );
 
-export const SetIssueParent = command(
-  "SetIssueParent",
+export const AddIssueDependency = command(
+  "AddIssueDependency",
   z
-    .object({ issueNum: IssueNum, parent: IssueNum.optional() })
+    .object({ issueNum: IssueNum, dependsOn: IssueNum })
     .describe(
-      "Put an issue under the parent issue it depends on. Leave `parent` out to make it a top-level issue.",
+      "Make `issueNum` depend on `dependsOn`: `dependsOn` is solved first and goes under `issueNum`. An issue is a dependency of one issue at a time, so this moves `dependsOn` away from any other issue.",
+    ),
+);
+
+export const RemoveIssueDependency = command(
+  "RemoveIssueDependency",
+  z
+    .object({ issueNum: IssueNum, dependsOn: IssueNum })
+    .describe(
+      "Make `issueNum` no longer depend on `dependsOn`. `dependsOn` becomes a top-level issue.",
     ),
 );
 
@@ -263,7 +276,7 @@ export const ReadIssue = query("ReadIssue", z.object({ issueNum: IssueNum }), {
   result: z.object({ state: z.custom<IssueState>() }),
 });
 
-export const NewIssue = uiCommand("NewIssue", z.object({ parent: IssueNum.optional() }));
+export const NewIssue = uiCommand("NewIssue", z.object({ dependencyOf: IssueNum.optional() }));
 export const SelectIssue = uiCommand(
   "SelectIssue",
   z.object({

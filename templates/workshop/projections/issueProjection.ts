@@ -30,6 +30,8 @@ import {
   WorktreeCreated,
   IssueCreated,
   IssueParentSet,
+  IssueDependencyAdded,
+  IssueDependencyRemoved,
   IssueStarted,
   IssueDeleted,
   IssueMarkedDone,
@@ -54,6 +56,8 @@ import { findIssue, findTurn, runsOf, sessionsOf, stagesOf } from "./issuesSelec
 export const IssueEvent = eventUnion(
   IssueCreated,
   IssueParentSet,
+  IssueDependencyAdded,
+  IssueDependencyRemoved,
   IssueWritten,
   WorktreeCreated,
   IssueStarted,
@@ -405,8 +409,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
   switch (event.type) {
     case "IssueCreated": {
       const createdAt = envelope.timestamp.toISOString();
+      const { issueNum, dependencyOf } = event.payload;
       const issue: Issue = {
-        ...event.payload,
+        issueNum,
+        parent: dependencyOf,
         createdAt,
         modifiedAt: createdAt,
         status: "new",
@@ -428,6 +434,13 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "IssueParentSet": {
       const { issueNum, parent } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, parent }));
+    }
+    case "IssueDependencyAdded": {
+      const { issueNum, dependsOn } = event.payload;
+      return update(state, dependsOn, (issue) => ({ ...issue, parent: issueNum }));
+    }
+    case "IssueDependencyRemoved": {
+      return update(state, event.payload.dependsOn, (issue) => ({ ...issue, parent: undefined }));
     }
     case "IssueWritten": {
       const { issueNum, prompt, title } = event.payload;

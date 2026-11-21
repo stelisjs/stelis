@@ -1853,9 +1853,9 @@ function Nav({
   );
 }
 
-function Parent({ issueNum }: { issueNum: number }) {
+function DependencyOf({ issueNum }: { issueNum: number }) {
   const issues = useStore((state) => state.issues);
-  const { SetIssueParent } = useCommands();
+  const { AddIssueDependency, RemoveIssueDependency } = useCommands();
   const candidates = Object.values(issues).filter(
     (candidate) => !lineage(issues, candidate.issueNum).includes(issueNum),
   );
@@ -1865,13 +1865,17 @@ function Parent({ issueNum }: { issueNum: number }) {
   const parent = issues[issueNum]?.parent;
   return (
     <Choice
-      name="Parent"
+      name="Dependency of"
       labels={labels}
-      empty="No parent"
+      empty="None"
       value={parent !== undefined && parent in labels ? String(parent) : undefined}
-      onChange={(next) =>
-        SetIssueParent({ issueNum, parent: next === undefined ? undefined : Number(next) })
-      }
+      onChange={(next) => {
+        if (next !== undefined) {
+          AddIssueDependency({ issueNum: Number(next), dependsOn: issueNum });
+        } else if (parent !== undefined) {
+          RemoveIssueDependency({ issueNum: parent, dependsOn: issueNum });
+        }
+      }}
     />
   );
 }
@@ -1946,7 +1950,8 @@ function Duplicate({ issue }: { issue: Issue }) {
             <span className="grid gap-1">
               Update issue dependencies
               <span className="text-muted-foreground">
-                The new issue takes this issue's parent and sub-issues.
+                The new issue takes over this issue's sub-issues and the issue it is a dependency
+                of.
               </span>
             </span>
           </label>
@@ -2011,7 +2016,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <h1 className="m-0 min-w-0 truncate text-base font-medium">{issue.title || "New issue"}</h1>
         <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
         <span className="ml-auto" />
-        <Parent issueNum={issueNum} />
+        <DependencyOf issueNum={issueNum} />
         {issue.status !== "new" && <Duplicate key={issueNum} issue={issue} />}
         {issue.status === "open" && <MarkDone issueNum={issueNum} />}
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={CloseIssueView}>

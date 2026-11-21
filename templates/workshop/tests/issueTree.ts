@@ -11,7 +11,7 @@ const { branch, directory } = branchOf(2, title);
 
 export const issueTree = [
   IssueCreated.create({ issueNum: 1 }),
-  IssueCreated.create({ issueNum: 2, parent: 1 }),
+  IssueCreated.create({ issueNum: 2, dependencyOf: 1 }),
   WorktreeCreated.create({
     issueNum: 2,
     prompt,
@@ -22,5 +22,5 @@ export const issueTree = [
     claude: {},
     workflow: outlineOf(workshop.workflows[0]!),
   }),
-  IssueCreated.create({ issueNum: 3, parent: 2 }),
+  IssueCreated.create({ issueNum: 3, dependencyOf: 2 }),
 ];

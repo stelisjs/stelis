@@ -12,13 +12,14 @@ import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import { stelisBot } from "./bots/stelis.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
+import addIssueDependency from "./handlers/issues/addIssueDependency.ts";
 import createIssue from "./handlers/issues/createIssue.ts";
 import deleteIssue from "./handlers/issues/deleteIssue.ts";
 import duplicateIssue from "./handlers/issues/duplicateIssue.ts";
 import markIssueDone from "./handlers/issues/markIssueDone.ts";
 import mergeIssue from "./handlers/issues/mergeIssue.ts";
 import previewIssue from "./handlers/issues/previewIssue.ts";
-import setIssueParent from "./handlers/issues/setIssueParent.ts";
+import removeIssueDependency from "./handlers/issues/removeIssueDependency.ts";
 import updateIssueTitle from "./handlers/issues/updateIssueTitle.ts";
 import writeIssue from "./handlers/issues/writeIssue.ts";
 import writeIssueTitle from "./handlers/issues/writeIssueTitle.ts";
@@ -72,7 +73,8 @@ export default {
     createIssue,
     writeIssue,
     writeIssueTitle,
-    setIssueParent,
+    addIssueDependency,
+    removeIssueDependency,
     updateIssueTitle,
     previewIssue,
     mergeIssue,
@@ -121,7 +123,8 @@ export default {
       ...SKETCH_TOOLS,
       ...MARKDOWN_TOOLS,
       commands.WriteIssueTitle,
-      commands.SetIssueParent,
+      commands.AddIssueDependency,
+      commands.RemoveIssueDependency,
       commands.DeleteIssue,
     ],
   },

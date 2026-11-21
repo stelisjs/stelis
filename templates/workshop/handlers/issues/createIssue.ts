@@ -5,13 +5,13 @@ import { issueList } from "../../projections/issueListProjection.ts";
 
 export default defineHandler({
   trigger: CreateIssue,
-  handler: async ({ payload: { parent } }, { getState, emit }) => {
+  handler: async ({ payload: { dependencyOf } }, { getState, emit }) => {
     const state = await getState(issueList);
-    if (parent !== undefined) {
-      state.findIssue(parent);
+    if (dependencyOf !== undefined) {
+      state.findIssue(dependencyOf);
     }
     const issueNum = state.last + 1;
-    await emit(IssueCreated.create({ issueNum, parent }));
+    await emit(IssueCreated.create({ issueNum, dependencyOf }));
     return { issueNum };
   },
 });
