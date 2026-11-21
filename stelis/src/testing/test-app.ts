@@ -8,11 +8,8 @@ import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChatBoard } from "../core/bots/services/chat-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
-import {
-  sendBotReplyHandler,
-  sendChatMessageHandler,
-} from "../core/bots/handlers/send-chat-message.js";
 import { chatHandlers } from "../core/bots/handlers/chat-handlers.js";
+import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
 import { PluginOptions } from "../core/plugins/services/plugin-options.js";
@@ -52,6 +49,7 @@ import { RunService } from "../core/runs/services/run-service.js";
 import { StepCancelled } from "../core/runs/errors/run-errors.js";
 import type {
   Lineage,
+  StelisHost,
   StepExecution,
   StepExecutor,
   StepRun,
@@ -322,9 +320,8 @@ export async function testApp(
   });
   const handlers = [
     ...resolved.handlers,
-    sendChatMessageHandler((): ChatService => chats),
-    sendBotReplyHandler((): ChatService => chats),
-    ...chatHandlers(
+    ...chatHandlers.filter((def) => !resolved.handlers.includes(def)),
+    ...chatQueryHandlers(
       (): ChatService => chats,
       () => STELIS_URL,
     ),
@@ -332,13 +329,14 @@ export async function testApp(
     ...pluginHandlers(pluginSettings, pluginOptions),
     registryHandler({ events, commands, queries: queryRegistry }),
   ];
+  const host: StelisHost = { sessions: launcher };
   const router = new ReactionRouter({
     attachments,
     getState,
     log,
     processManagers: resolved.processManagers,
     handlers,
-    host: { sessions: launcher },
+    host,
     executor: steps,
     runs: runService,
   });
@@ -356,6 +354,7 @@ export async function testApp(
     queries,
     sessionFinishedDelayMs: 0,
   });
+  host.chats = chats;
 
   await router.start();
   started.push(() => router.stop());

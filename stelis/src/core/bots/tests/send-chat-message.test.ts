@@ -24,7 +24,7 @@ import { ChatBoard } from "../services/chat-board.js";
 import { ChatService, type ChatSessions } from "../services/chat-service.js";
 import { defineDynamicBotTemplate } from "../definitions/dynamic-bot.js";
 import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
-import { sendChatMessageHandler, sendBotReplyHandler } from "../handlers/send-chat-message.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../handlers/chat-handlers.js";
 
 const template = defineDynamicBotTemplate({ name: "plain", configurable: {}, newSession: "true" });
 
@@ -46,6 +46,7 @@ let service: ChatService;
 let router: ReactionRouter;
 let warn: Mock<(message: string) => void>;
 let appended: Envelope[];
+let logged: string[];
 
 beforeEach(async () => {
   vi.mocked(sessions.received).mockReset();
@@ -57,6 +58,7 @@ beforeEach(async () => {
     commands: buildCommandRegistry(stelisCommands),
   });
   appended = [];
+  logged = [];
   log.subscribe((entry) => appended.push(entry));
   registry = new DynamicBotRegistry({ log, bots: [], templates: [template], warn });
   await registry.start();
@@ -69,7 +71,7 @@ beforeEach(async () => {
     bots: [],
     botRegistry: registry,
     sessions,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
     router: {
       awaitCommand: (...args) => router.awaitCommand(...args),
       handles: (...args) => router.handles(...args),
@@ -79,7 +81,13 @@ beforeEach(async () => {
   });
   router = new ReactionRouter({
     log,
-    handlers: [sendChatMessageHandler(() => service, warn), sendBotReplyHandler(() => service)],
+    handlers: [sendChatMessageHandler, sendBotReplyHandler],
+    host: {
+      get chats() {
+        return service;
+      },
+    },
+    recordOutput: (_runId, chunk) => logged.push(chunk),
     executor: {
       run: () => Promise.reject(new Error("no steps here")),
       kill: async () => {},
@@ -202,7 +210,7 @@ test.each([
   expect(appended).toEqual([]);
 });
 
-test("delivers valid attachments and drops invalid ones with a warning", async () => {
+test("delivers valid attachments and drops invalid ones with a line in the command's log", async () => {
   const bot = await registry.create({ name: "reader", template: "plain" }, emitted);
   const attachments = [
     {
@@ -223,8 +231,9 @@ test("delivers valid attachments and drops invalid ones with a warning", async (
     expect.objectContaining({ content: "files", attachments }),
     expect.not.objectContaining({ attachments: expect.anything() }),
   ]);
-  expect(warn).toHaveBeenCalledTimes(1);
-  expect(warn.mock.calls[0]![0]).toMatch(/invalid attachments; delivering text only/);
+  expect(
+    logged.filter((line) => /invalid attachments; delivering text only/.test(line)),
+  ).toHaveLength(1);
 });
 
 test("an unknown bot rejects the command", async () => {
@@ -250,7 +259,7 @@ test("the bot's replies carry its id beside the chat's", async () => {
     bots: [],
     botRegistry: registry,
     sessions: sessionsWithRun as unknown as ChatSessions,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
     router,
     warn,
   });

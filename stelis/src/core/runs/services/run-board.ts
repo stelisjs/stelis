@@ -21,6 +21,7 @@ export class RunBoard {
   #runs: RunMap = new Map();
   #lastFoldedPosition = 0;
   #controller: AbortController | undefined;
+  readonly #listeners = new Set<() => void>();
 
   constructor(options: RunBoardOptions) {
     this.#log = options.log;
@@ -33,6 +34,9 @@ export class RunBoard {
     }
     this.#lastFoldedPosition = event.position;
     this.#runs = foldRun(this.#runs, event, this.#warn);
+    for (const listener of this.#listeners) {
+      listener();
+    }
   }
 
   /**
@@ -84,6 +88,11 @@ export class RunBoard {
 
   get(runId: string): RunState | undefined {
     return this.#runs.get(runId);
+  }
+
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
   all(): RunState[] {

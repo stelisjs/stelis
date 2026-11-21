@@ -32,7 +32,7 @@
 | **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager                     | Subscription, rule                      |
 | **getState**        | Reading a Projection's current state from inside the server                                                         | Read model                              |
 | **Group**           | A named set of Handlers and Process managers in config; a `stelis start` process runs the Groups it is given        | Handler group, role, pool, worker group |
-| **API process**     | The `stelis start` process that runs Bots and UIs, and every Handler and Process manager outside a Group            | Web process, main process               |
+| **API process**     | The `stelis start` process that serves UIs and runs every Handler and Process manager outside a Group               | Web process, main process               |
 | **Machine**         | A `stelis start` process without the API that runs its Groups and claims their Commands                             | Worker, agent host                      |
 | **Claim**           | The `stelis.CommandClaimed` a Machine appends at version 1 of a Command's stream, so that it alone runs the Handler | Lock, lease                             |
 

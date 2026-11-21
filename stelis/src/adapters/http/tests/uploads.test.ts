@@ -45,7 +45,7 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
       received,
       status: () => ({ queued: 0 }),
     } as unknown as ChatSessions,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   chats.start();
   server = createStelisServer({
@@ -333,4 +333,33 @@ test("sweeps a stored file no message carried when the server restarts", async (
   board.stop();
   await boot();
   expect(await readdir(attachments.dir)).toEqual([]);
+});
+
+test("a process that hosts no bots refuses a message with files and says where the bots run", async () => {
+  const elsewhere = new ChatService({
+    log,
+    board,
+    attachments,
+    bots: [defineBot({ id: "reader", name: "Reader", newSession: "true" })],
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
+  });
+  const api = createStelisServer({ log, chats: elsewhere, runService: {} as RunService });
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:${await api.listen(0)}/api/chats/${chatId}/messages`,
+      { method: "POST", body: form() },
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: "bots_elsewhere",
+        message: expect.stringMatching(
+          /hosts no bots; they run in the process that runs the group/,
+        ),
+      },
+    });
+    expect(await readdir(join(dir, "uploads"))).toEqual([]);
+  } finally {
+    await api.close();
+  }
 });

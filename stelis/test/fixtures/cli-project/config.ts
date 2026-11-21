@@ -5,6 +5,7 @@ import {
   event,
   ExecuteCliCommand,
   type StelisConfig,
+  chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -40,6 +41,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
+    ...chatHandlers,
     rebase,
   ],
 } satisfies StelisConfig;

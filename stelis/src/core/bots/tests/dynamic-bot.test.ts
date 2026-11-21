@@ -38,10 +38,10 @@ import {
 import { BotSessionHost } from "../services/bot-session-host.js";
 import { ChatBoard } from "../services/chat-board.js";
 import { chatHandlers } from "../handlers/chat-handlers.js";
+import { chatQueryHandlers } from "../handlers/chat-queries.js";
 import { ChatService } from "../services/chat-service.js";
 import { defineDynamicBotTemplate, instantiateDynamicBot } from "../definitions/dynamic-bot.js";
 import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
-import { sendChatMessageHandler } from "../handlers/send-chat-message.js";
 import { BOT_AVATAR_IDS } from "../definitions/bot-avatars.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -289,18 +289,19 @@ test("creates bots through commands and starts a new session with their settings
     bots: [],
     botRegistry: bots,
     sessions: host,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   const handlers = [
-    ...chatHandlers(
+    ...chatHandlers,
+    ...chatQueryHandlers(
       () => chats,
       () => "http://stelis.test",
     ),
-    sendChatMessageHandler(() => chats),
   ];
   const router = new ReactionRouter({
     log,
     handlers,
+    host: { chats },
     executor: {
       run: () => Promise.reject(new Error("no steps here")),
       kill: async () => {},
@@ -564,7 +565,7 @@ test("renames a bot by stable ID and replays its existing chat history", async (
     bots: [],
     botRegistry: bots,
     sessions: { received: vi.fn() } as any,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   chats.start();
   try {

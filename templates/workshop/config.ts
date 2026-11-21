@@ -1,6 +1,7 @@
 import {
   chatSnapshots,
   type StelisConfig,
+  chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -65,6 +66,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
+    ...chatHandlers,
     createIssue,
     writeIssue,
     writeIssueTitle,

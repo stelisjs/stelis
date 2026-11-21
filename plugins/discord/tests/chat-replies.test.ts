@@ -7,7 +7,7 @@ import {
   ChatService,
   type ChatSessions,
 } from "../../../stelis/src/core/bots/services/chat-service.js";
-import { sendBotReplyHandler } from "../../../stelis/src/core/bots/handlers/send-chat-message.js";
+import { sendBotReplyHandler } from "../../../stelis/src/core/bots/handlers/chat-handlers.js";
 import { buildCommandRegistry } from "../../../stelis/src/core/eventsourcing/definitions/command.js";
 import { buildEventRegistry } from "../../../stelis/src/core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../stelis/src/core/eventsourcing/services/event-log.js";
@@ -68,7 +68,12 @@ test.each([
     const router = new ReactionRouter({
       log,
       processManagers: { sendReplies: plugin.processManagers.sendReplies! },
-      handlers: [...plugin.handlers, sendBotReplyHandler(() => service)],
+      handlers: [...plugin.handlers, sendBotReplyHandler],
+      host: {
+        get chats() {
+          return service;
+        },
+      },
       executor: {
         run: async () => {
           throw new Error("No steps expected");
@@ -81,7 +86,7 @@ test.each([
       board,
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       sessions,
-      runBoard: { get: () => undefined },
+      runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
       router,
       attachments: new MemoryAttachmentStore(),
       sessionFinishedDelayMs: 0,

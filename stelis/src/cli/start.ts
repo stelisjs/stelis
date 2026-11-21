@@ -96,7 +96,16 @@ function redactUrl(db: string): string {
   }
 }
 
-function printSummary({ port, uis, config, api, groups, split, machine }: RunningStelis): void {
+function printSummary({
+  port,
+  uis,
+  config,
+  api,
+  groups,
+  split,
+  hostsBots,
+  machine,
+}: RunningStelis): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");
@@ -128,8 +137,12 @@ function printSummary({ port, uis, config, api, groups, split, machine }: Runnin
         [group, "handlers ", handlers.map((def) => def.trigger.name)],
       ] as const;
     }),
-    ["bots", "", split ? [] : config.bots.map((bot) => bot.name)],
-    ["bot templates", "", split ? [] : config.dynamicBotTemplates.map((template) => template.name)],
+    ["bots", "", hostsBots ? config.bots.map((bot) => bot.name) : []],
+    [
+      "bot templates",
+      "",
+      hostsBots ? config.dynamicBotTemplates.map((template) => template.name) : [],
+    ],
   ];
   let previous: string | undefined;
   for (const [label, kind, values] of sections) {

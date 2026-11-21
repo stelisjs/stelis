@@ -1,4 +1,5 @@
 import {
+  chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -75,6 +76,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
+    ...chatHandlers,
     readStudio,
     dodajVrstuPlocice,
     izmijeniVrstuPlocice,

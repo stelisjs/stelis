@@ -1,89 +1,107 @@
-import { toolName } from "../definitions/bot.js";
+import { attachmentSchema } from "../definitions/attachment.js";
 import type { ChatService } from "../services/chat-service.js";
 import {
   defineHandler,
+  stelisHost,
+  type HandlerContext,
   type HandlerDef,
-  type QueryHandlerDef,
 } from "../../runs/definitions/reaction.js";
 import {
   CreateDynamicBot,
-  ListBots,
-  ListChats,
-  ListDynamicBotTemplates,
   OpenChat,
-  PreviewDynamicBot,
-  ReadChat,
+  SendBotReply,
+  SendChatMessage,
   StopChat,
   UpdateBotSettings,
   UpdateDynamicBot,
 } from "../../system/commands/stelis-commands.js";
 
-export function chatHandlers(
-  chats: () => ChatService,
-  stelisUrl: () => string,
-): (HandlerDef | QueryHandlerDef)[] {
-  return [
-    defineHandler({
-      trigger: ListBots,
-      handler: async () => {
-        const service = chats();
-        return {
-          bots: service.bots().map((bot) => ({
-            id: bot.id,
-            name: bot.name,
-            tools: bot.mcpTools.map(toolName),
-            ...service.dynamicBotInstance(bot.id),
-            settings: service.botSettings(bot.id),
-          })),
-        };
-      },
-    }),
-    defineHandler({
-      trigger: ListDynamicBotTemplates,
-      handler: async () => ({ templates: chats().dynamicBotTemplates() }),
-    }),
-    defineHandler({
-      trigger: PreviewDynamicBot,
-      handler: async ({ payload }) => ({
-        ...(await chats().previewDynamicBot(payload, stelisUrl())),
-      }),
-    }),
-    defineHandler({
-      trigger: ListChats,
-      handler: async ({ payload: { bot } }) => ({ chats: chats().list(bot) }),
-    }),
-    defineHandler({
-      trigger: ReadChat,
-      handler: async ({ payload: { chatId, after, from } }) => ({
-        chat: chats().get(chatId),
-        messages: chats().messages(chatId, after, from),
-      }),
-    }),
-    defineHandler({
-      trigger: CreateDynamicBot,
-      handler: async ({ payload }, { emit }) => ({
-        ...(await chats().createDynamicBot(payload, emit)),
-      }),
-    }),
-    defineHandler({
-      trigger: UpdateDynamicBot,
-      handler: async ({ payload }, { emit }) => ({
-        ...(await chats().updateDynamicBot(payload.id, payload, emit)),
-      }),
-    }),
-    defineHandler({
-      trigger: UpdateBotSettings,
-      handler: async ({ payload: { bot, ...settings } }, { emit }) => ({
-        ...(await chats().updateBotSettings(bot, settings, emit)),
-      }),
-    }),
-    defineHandler({
-      trigger: OpenChat,
-      handler: ({ payload: { bot } }, { emit }) => chats().open(bot, emit),
-    }),
-    defineHandler({
-      trigger: StopChat,
-      handler: async ({ payload: { chatId } }) => chats().stopChat(chatId),
-    }),
-  ];
+const attachmentsSchema = attachmentSchema.array();
+
+function chatService(ctx: HandlerContext): ChatService {
+  const { chats } = stelisHost(ctx);
+  if (chats === undefined) {
+    throw new Error("This process hosts no bots.");
+  }
+  return chats;
+}
+
+export const sendChatMessageHandler = defineHandler({
+  trigger: SendChatMessage,
+  handler: async (command, ctx) => {
+    const { bot, content, attachments, chatId } = command.payload;
+    const chats = chatService(ctx);
+    if (chatId !== undefined && chats.get(chatId).bot !== bot) {
+      throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
+    }
+    let files;
+    if (attachments !== undefined) {
+      const parsed = attachmentsSchema.safeParse(attachments);
+      if (parsed.success) {
+        files = parsed.data;
+      } else {
+        ctx.log(
+          `${SendChatMessage.name} ${command.id} has invalid attachments; delivering text only.`,
+        );
+      }
+    }
+    if (chatId !== undefined) {
+      const result = await chats.receive(chatId, content, files, ctx.emit);
+      return { chatId, ...result };
+    }
+    return await chats.receiveForBot(bot, content, files, ctx.emit);
+  },
+});
+
+export const sendBotReplyHandler = defineHandler({
+  trigger: SendBotReply,
+  handler: (command, ctx) => chatService(ctx).deliverReply(command),
+});
+
+export const openChatHandler = defineHandler({
+  trigger: OpenChat,
+  handler: ({ payload: { bot } }, ctx) => chatService(ctx).open(bot, ctx.emit),
+});
+
+export const stopChatHandler = defineHandler({
+  trigger: StopChat,
+  handler: async ({ payload: { chatId } }, ctx) => chatService(ctx).stopChat(chatId),
+});
+
+export const createDynamicBotHandler = defineHandler({
+  trigger: CreateDynamicBot,
+  handler: async ({ payload }, ctx) => ({
+    ...(await chatService(ctx).createDynamicBot(payload, ctx.emit)),
+  }),
+});
+
+export const updateDynamicBotHandler = defineHandler({
+  trigger: UpdateDynamicBot,
+  handler: async ({ payload }, ctx) => ({
+    ...(await chatService(ctx).updateDynamicBot(payload.id, payload, ctx.emit)),
+  }),
+});
+
+export const updateBotSettingsHandler = defineHandler({
+  trigger: UpdateBotSettings,
+  handler: async ({ payload: { bot, ...settings } }, ctx) => ({
+    ...(await chatService(ctx).updateBotSettings(bot, settings, ctx.emit)),
+  }),
+});
+
+/** The process that runs the group listing these hosts the bots. */
+export const chatHandlers: readonly HandlerDef[] = [
+  sendChatMessageHandler,
+  sendBotReplyHandler,
+  openChatHandler,
+  stopChatHandler,
+  createDynamicBotHandler,
+  updateDynamicBotHandler,
+  updateBotSettingsHandler,
+];
+
+const chatCommands = new Set(chatHandlers.map((def) => def.trigger.name));
+
+export function isChatCommand(name: string): boolean {
+  return chatCommands.has(name);
 }

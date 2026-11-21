@@ -1,4 +1,5 @@
 import type { AttachmentWriter } from "../../bots/ports/attachments.js";
+import type { ChatService } from "../../bots/services/chat-service.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventDef, PendingEvent } from "../../eventsourcing/definitions/event.js";
@@ -262,8 +263,9 @@ export interface HandlerContext {
 }
 
 export interface StelisHost {
-  sessions: Pick<SessionLauncher, "run" | "readTitle">;
+  sessions?: Pick<SessionLauncher, "run" | "readTitle">;
   reopens?: SessionReopens;
+  chats?: ChatService;
 }
 
 export const STELIS_HOST: unique symbol = Symbol("stelis.host");

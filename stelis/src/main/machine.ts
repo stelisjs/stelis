@@ -1,3 +1,4 @@
+import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import type { MachineIdentity } from "../core/runs/services/command-claims.js";
 import type { Machines } from "../core/runs/services/machines.js";
@@ -72,7 +73,14 @@ export function assertGroupsFree(
   groups: readonly string[],
 ): void {
   for (const group of groups) {
-    if (Object.keys(config.groups[group]!.processManagers).length === 0) {
+    const { handlers, processManagers } = config.groups[group]!;
+    const holds =
+      Object.keys(processManagers).length > 0
+        ? "holds process managers"
+        : handlers.some((def) => isChatCommand(def.trigger.name))
+          ? "hosts the bots"
+          : undefined;
+    if (holds === undefined) {
       continue;
     }
     const other = machines
@@ -80,7 +88,7 @@ export function assertGroupsFree(
       .find((view) => view.machine !== identity.machine && view.groups.includes(group));
     if (other !== undefined) {
       throw new GroupInUse(
-        `Group "${group}" holds process managers and already runs in "${other.machine}". ` +
+        `Group "${group}" ${holds} and already runs in "${other.machine}". ` +
           `Stop that process, or start this one with \`--name ${other.machine}\` to replace it.`,
       );
     }

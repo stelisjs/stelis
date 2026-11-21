@@ -4,6 +4,7 @@ import {
   defineHandler,
   event,
   type StelisConfig,
+  chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -30,6 +31,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
+    ...chatHandlers,
     addItem,
   ],
   ui: [

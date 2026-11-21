@@ -18,6 +18,7 @@ import {
 import { SendBotReply, stelisCommands } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
+  BotsHostedElsewhere,
   NotAChatSession,
   ToolInputError,
   UnknownBot,
@@ -26,13 +27,17 @@ import {
 } from "../errors/bot-errors.js";
 import { RunBoard } from "../../runs/services/run-board.js";
 import { ReactionRouter } from "../../runs/services/reaction-router.js";
-import { defineHandler, type StepExecutor } from "../../runs/definitions/reaction.js";
+import {
+  defineHandler,
+  type HandlerDef,
+  type StepExecutor,
+} from "../../runs/definitions/reaction.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { defineBot, type ChatMessage } from "../definitions/bot.js";
 import { ChatBoard } from "../services/chat-board.js";
 import type { RunningSession } from "../services/bot-session-host.js";
 import { ChatService, type ChatSessions } from "../services/chat-service.js";
-import { sendChatMessageHandler, sendBotReplyHandler } from "../handlers/send-chat-message.js";
+import { sendBotReplyHandler } from "../handlers/chat-handlers.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Direct = command(
@@ -168,7 +173,7 @@ describe("ChatService", () => {
   let sessions: FakeSessions;
   let service: ChatService;
   let warn: Mock<(message: string) => void>;
-  let chatMessageHandler: ReturnType<typeof sendChatMessageHandler>;
+  let chatMessageHandler: HandlerDef;
 
   async function logged(): Promise<Envelope[]> {
     const out: Envelope[] = [];
@@ -210,10 +215,15 @@ describe("ChatService", () => {
       run: () => Promise.reject(new Error("no steps here")),
       kill: () => Promise.resolve(),
     };
-    chatMessageHandler = sendBotReplyHandler(() => service);
+    chatMessageHandler = { ...sendBotReplyHandler };
     router = new ReactionRouter({
       log,
       handlers: [rebaseHandler, directHandler, chatMessageHandler],
+      host: {
+        get chats() {
+          return service;
+        },
+      },
       executor,
       warn,
     });
@@ -834,5 +844,82 @@ describe("ChatService", () => {
       issues: [expect.objectContaining({ path: ["branch"] })],
     });
     expect((await logged()).filter((e) => e.kind === "command")).toEqual([]);
+  });
+});
+
+describe("ChatService in a process that hosts no bots", () => {
+  let log: EventLog;
+  let board: ChatBoard;
+  let runBoard: RunBoard;
+  let attachments: MemoryAttachmentStore;
+  let service: ChatService;
+
+  beforeEach(async () => {
+    log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry(stelisEvents),
+      commands: buildCommandRegistry(stelisCommands),
+    });
+    board = new ChatBoard({ log });
+    await board.start();
+    runBoard = new RunBoard({ log });
+    await runBoard.start();
+    attachments = new MemoryAttachmentStore();
+    service = new ChatService({
+      attachments,
+      log,
+      board,
+      bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
+      runBoard,
+    });
+  });
+
+  afterEach(() => {
+    runBoard.stop();
+    board.stop();
+  });
+
+  test("reads a chat's status from its bot session runs and wakes a wait when one starts", async () => {
+    const { chatId } = await service.open("helper");
+    expect(service.get(chatId)).toMatchObject({ status: "idle", queued: 0 });
+
+    const waited = service.wait(chatId, { status: "idle", timeoutMs: 5_000 });
+    await log.append(
+      RunStarted.create({ runId: "s1", runType: BOT_SESSION_RUN_TYPE, tags: { chatId } }),
+      { origin: "test", runId: "s1" },
+    );
+    expect(await waited).toEqual({ status: "running", running: "s1" });
+    expect(service.list("helper")).toEqual([
+      expect.objectContaining({ chatId, status: "running", running: "s1" }),
+    ]);
+
+    await log.append(RunSucceeded.create({ runId: "s1", data: {} }), {
+      origin: "test",
+      runId: "s1",
+    });
+    await vi.waitFor(() => expect(service.get(chatId).status).toBe("idle"));
+  });
+
+  test("refuses what needs a session host, and keeps no uploaded file", async () => {
+    const { chatId } = await service.open("helper");
+    const files = (async function* () {
+      yield {
+        filename: "a.txt",
+        mediaType: "text/plain",
+        open: async () =>
+          (async function* () {
+            yield new TextEncoder().encode("a");
+          })(),
+      };
+    })();
+
+    await expect(service.receiveUpload(chatId, { content: "hi", files })).rejects.toThrow(
+      BotsHostedElsewhere,
+    );
+    await expect(service.receive(chatId, "hi")).rejects.toThrow(BotsHostedElsewhere);
+    expect(() => service.stopChat(chatId)).toThrow(BotsHostedElsewhere);
+    expect(() => service.start()).toThrow(BotsHostedElsewhere);
+    expect(service.messages(chatId)).toEqual([]);
+    expect(attachments.files.size).toBe(0);
   });
 });

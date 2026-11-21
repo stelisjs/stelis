@@ -11,6 +11,7 @@ import {
   QueryRejected,
 } from "../../core/eventsourcing/errors/event-errors.js";
 import {
+  BotsHostedElsewhere,
   ChatNotReady,
   NotAChatSession,
   ToolInputError,
@@ -56,6 +57,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownBot, 404, "unknown_bot"],
   [UnknownChat, 404, "unknown_chat"],
   [ChatNotReady, 503, "chat_not_ready"],
+  [BotsHostedElsewhere, 409, "bots_elsewhere"],
   [UnknownProcessManager, 404, "unknown_process_manager"],
   [UnknownTool, 404, "unknown_tool"],
   [NotAChatSession, 409, "not_a_session"],

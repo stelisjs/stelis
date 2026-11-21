@@ -1,8 +1,10 @@
 import {
   command,
+  defineBot,
   defineHandler,
   defineProcessManager,
   event,
+  chatHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -20,6 +22,13 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   events: { StageEnded },
   commands: { StartStage },
+  bots: [
+    defineBot({
+      id: "echo",
+      name: "echo",
+      newSession: ({ chatId }) => `stelis say --chat ${chatId} pong`,
+    }),
+  ],
   groups: {
     local: {
       handlers: [defineHandler({ trigger: StartStage, handler: async () => {} })],
@@ -38,6 +47,7 @@ export default {
         reopenRunHandler,
         runAgentSessionHandler,
         readSessionTitleHandler,
+        ...chatHandlers,
       ],
       processManagers: {
         listenForMessages: defineProcessManager({

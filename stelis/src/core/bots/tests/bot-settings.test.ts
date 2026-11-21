@@ -35,9 +35,9 @@ import {
 import { BotSessionHost } from "../services/bot-session-host.js";
 import { ChatBoard } from "../services/chat-board.js";
 import { chatHandlers } from "../handlers/chat-handlers.js";
+import { chatQueryHandlers } from "../handlers/chat-queries.js";
 import { ChatService } from "../services/chat-service.js";
 import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
-import { sendChatMessageHandler } from "../handlers/send-chat-message.js";
 
 const settings = {
   model: z.enum(["opus", "sonnet"]).default("opus"),
@@ -202,18 +202,19 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
     bots: [reviewer, plain],
     botRegistry: bots,
     sessions: host,
-    runBoard: { get: () => undefined },
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   const handlers = [
-    ...chatHandlers(
+    ...chatHandlers,
+    ...chatQueryHandlers(
       () => chats,
       () => "http://stelis.test",
     ),
-    sendChatMessageHandler(() => chats),
   ];
   const router = new ReactionRouter({
     log,
     handlers,
+    host: { chats },
     executor: {
       run: () => Promise.reject(new Error("no steps here")),
       kill: async () => {},

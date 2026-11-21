@@ -11,6 +11,7 @@ import {
 } from "../../core/system/events/stelis-events.js";
 import { MemorySignals } from "../../testing/memory-signals.js";
 import { MemoryStore } from "../../testing/memory-store.js";
+import { chatHandlers } from "../../core/bots/handlers/chat-handlers.js";
 import { assertGroupsFree } from "../machine.js";
 
 const Ended = event("Ended", z.object({}));
@@ -58,6 +59,18 @@ test("a group with process managers that another live process runs cannot start 
 
   expect(() => assertGroupsFree(config, machines, self, ["myMac"])).toThrow(
     'Group "myMac" holds process managers and already runs in "laptop".',
+  );
+  await machines.stop();
+});
+
+test("the group that hosts the bots cannot start in a second process", async () => {
+  const machines = await machinesSeeing([{ machineId: "m1", machine: "laptop", groups: ["bots"] }]);
+  const withBots = {
+    groups: { ...config.groups, bots: { handlers: [...chatHandlers], processManagers: {} } },
+  };
+
+  expect(() => assertGroupsFree(withBots, machines, self, ["bots"])).toThrow(
+    'Group "bots" hosts the bots and already runs in "laptop".',
   );
   await machines.stop();
 });

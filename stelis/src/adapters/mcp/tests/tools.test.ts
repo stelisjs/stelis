@@ -188,7 +188,7 @@ describe("the MCP HTTP endpoint", () => {
       board,
       bots: [],
       sessions: {} as ChatSessions,
-      runBoard: { get: () => undefined },
+      runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
     });
     const server = serveMcp({ log, chats, runService: {} as RunService });
     const port = await server.listen(0);

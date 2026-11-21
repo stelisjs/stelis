@@ -40,12 +40,20 @@ import type { PluginOptionsProvider } from "../../plugins/services/plugin-option
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
+import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
 import {
+  CreateDynamicBot,
   ExecuteCliCommand,
+  OpenChat,
   ReadSessionTitle,
   ReadUserRole,
   ReopenRun,
   RunAgentSession,
+  SendBotReply,
+  SendChatMessage,
+  StopChat,
+  UpdateBotSettings,
+  UpdateDynamicBot,
   stelisCommands,
   stelisQueries,
 } from "../../system/commands/stelis-commands.js";
@@ -357,6 +365,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
 function validateGroups(groups: Record<string, ResolvedGroup>): void {
   const groupOf = new Map<HandlerDef | QueryHandlerDef, string>();
   const managedBy = new Map<string, string>();
+  let botGroup: string | undefined;
   for (const [group, { handlers, processManagers }] of Object.entries(groups)) {
     if (!GROUP_NAME.test(group)) {
       throw new TypeError(
@@ -371,6 +380,15 @@ function validateGroups(groups: Record<string, ResolvedGroup>): void {
         );
       }
       groupOf.set(def, group);
+      if (isChatCommand(def.trigger.name)) {
+        if (botGroup !== undefined && botGroup !== group) {
+          throw new TypeError(
+            `The chat handlers are in groups "${botGroup}" and "${group}". ` +
+              `List them in one group: the process that runs it hosts the bots.`,
+          );
+        }
+        botGroup = group;
+      }
     }
     for (const name of Object.keys(processManagers)) {
       const other = managedBy.get(name);
@@ -497,6 +515,13 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [ReadSessionTitle.name]: "readSessionTitleHandler",
   [ReopenRun.name]: "reopenRunHandler",
   [RunAgentSession.name]: "runAgentSessionHandler",
+  [SendChatMessage.name]: "chatHandlers",
+  [SendBotReply.name]: "chatHandlers",
+  [OpenChat.name]: "chatHandlers",
+  [StopChat.name]: "chatHandlers",
+  [CreateDynamicBot.name]: "chatHandlers",
+  [UpdateDynamicBot.name]: "chatHandlers",
+  [UpdateBotSettings.name]: "chatHandlers",
 };
 
 export function assertEveryCommandHandled(
@@ -512,7 +537,9 @@ export function assertEveryCommandHandled(
     throw new ConfigError(
       imported === undefined
         ? `Command "${name}" has no handler.`
-        : `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`,
+        : isChatCommand(name)
+          ? `Command "${name}" has no handler. Import \`chatHandlers\` from "stelisjs" and spread it into \`handlers\`.`
+          : `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`,
     );
   }
 }

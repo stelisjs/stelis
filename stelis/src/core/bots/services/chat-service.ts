@@ -15,6 +15,7 @@ import {
 import { toolName as nameOfTool } from "../definitions/bot.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import {
+  BotsHostedElsewhere,
   ChatNotReady,
   NotAChatSession,
   UnknownBot,
@@ -23,7 +24,7 @@ import {
   UnknownTool,
   UploadRefused,
 } from "../errors/bot-errors.js";
-import type { RunState } from "../../runs/projections/run-fold.js";
+import { isTerminal, type RunState } from "../../runs/projections/run-fold.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
@@ -55,6 +56,14 @@ import type {
   DynamicBotInstance,
 } from "./dynamic-bot-registry.js";
 
+type SessionStatus = ReturnType<ChatSessions["status"]>;
+
+export interface ChatRuns {
+  get(runId: string): RunState | undefined;
+  all(): RunState[];
+  onChange(listener: () => void): () => void;
+}
+
 export interface ChatSessions {
   received(message: ChatMessage): void;
   nextMessage(
@@ -83,8 +92,9 @@ export interface ChatServiceOptions {
   board: ChatBoard;
   bots: readonly BotDef[];
   botRegistry?: DynamicBotRegistry;
-  sessions: ChatSessions;
-  runBoard: { get(runId: string): RunState | undefined };
+  /** Without it, the bots run in another process and a chat's status comes from `runBoard`. */
+  sessions?: ChatSessions;
+  runBoard: ChatRuns;
   router?: CommandRouter;
   queries?: Queries;
   warn?: (message: string) => void;
@@ -139,8 +149,8 @@ export class ChatService {
   readonly #log: EventLog;
   readonly #board: ChatBoard;
   readonly #bots = new Map<string, BotDef>();
-  readonly #sessions: ChatSessions;
-  readonly #runBoard: ChatServiceOptions["runBoard"];
+  readonly #sessions: ChatSessions | undefined;
+  readonly #runBoard: ChatRuns;
   readonly #router: CommandRouter | undefined;
   readonly #queries: Queries | undefined;
   readonly #warn: (message: string) => void;
@@ -226,16 +236,42 @@ export class ChatService {
     if (this.#unsubscribe) {
       throw new Error("ChatService is already started.");
     }
-
+    const sessions = this.#hosted();
     this.#unsubscribe = this.#board.onEvent((event) => {
       if (ChatMessageReceived.is(event)) {
         const messages = this.#board.get(event.payload.chatId)?.messages ?? [];
         const message = messages[messages.length - 1];
         if (message?.messageId === event.payload.messageId) {
-          this.#sessions.received(message);
+          sessions.received(message);
         }
       }
     });
+  }
+
+  #hosted(): ChatSessions {
+    if (this.#sessions === undefined) {
+      throw new BotsHostedElsewhere();
+    }
+    return this.#sessions;
+  }
+
+  #status(chatId: string): SessionStatus {
+    if (this.#sessions !== undefined) {
+      return this.#sessions.status(chatId);
+    }
+    const running = this.#runBoard
+      .all()
+      .findLast(
+        (run) =>
+          run.runType === BOT_SESSION_RUN_TYPE &&
+          run.tags["chatId"] === chatId &&
+          !isTerminal(run.status),
+      );
+    return { ...(running === undefined ? {} : { running: running.runId }), queued: 0 };
+  }
+
+  #onChange(listener: () => void): () => void {
+    return (this.#sessions ?? this.#runBoard).onChange(listener);
   }
 
   stop(): void {
@@ -332,6 +368,7 @@ export class ChatService {
   }
 
   async receiveUpload(chatId: string, upload: ChatUpload): Promise<{ messageId: string }> {
+    this.#hosted();
     this.get(chatId);
     const attachments = await this.#attachments.write(upload.files);
     try {
@@ -351,6 +388,7 @@ export class ChatService {
     attachments?: Attachment[],
     emit?: Emit,
   ): Promise<{ messageId: string }> {
+    this.#hosted();
     if (this.#unsubscribe === undefined) {
       throw new ChatNotReady();
     }
@@ -401,7 +439,7 @@ export class ChatService {
   /** Shows `text` as the chat's status while `runId` runs; undefined clears it. */
   activity(chatId: string, runId: string, text: string | undefined): { shown: boolean } {
     const chat = this.#chat(chatId);
-    return { shown: this.#sessions.activity(chat.chatId, runId, text) };
+    return { shown: this.#hosted().activity(chat.chatId, runId, text) };
   }
 
   async done(
@@ -409,9 +447,10 @@ export class ChatService {
     runId: string,
     deferDone?: (finish: () => void) => void,
   ): Promise<{ done: boolean }> {
+    const sessions = this.#hosted();
     const chat = this.#chat(chatId);
     const lineage = this.#sessionLineage(chat, runId);
-    const running = () => this.#sessions.status(chatId).running === runId;
+    const running = () => sessions.status(chatId).running === runId;
     if (!running()) {
       return { done: false };
     }
@@ -419,12 +458,12 @@ export class ChatService {
     if (deferDone) {
       deferDone(() => {
         if (running()) {
-          this.#sessions.done(chatId);
+          sessions.done(chatId);
         }
       });
       return { done: true };
     }
-    return { done: this.#sessions.done(chatId) };
+    return { done: sessions.done(chatId) };
   }
 
   #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
@@ -466,11 +505,12 @@ export class ChatService {
     const { signal, timeoutMs } = options;
 
     if (options.runId !== undefined) {
-      const running = this.#sessions.status(chatId).running;
+      const sessions = this.#hosted();
+      const running = sessions.status(chatId).running;
       if (running !== options.runId) {
         throw new NotAChatSession(chatId, options.runId);
       }
-      const message = await this.#sessions.nextMessage(chatId, options.runId, {
+      const message = await sessions.nextMessage(chatId, options.runId, {
         signal,
         timeoutMs,
       });
@@ -483,7 +523,7 @@ export class ChatService {
         return { message };
       }
       if (options.status !== undefined) {
-        const { running } = this.#sessions.status(chatId);
+        const { running } = this.#status(chatId);
         const status: ChatStatus = running === undefined ? "idle" : "running";
         if (status !== options.status) {
           return { status, running };
@@ -519,7 +559,7 @@ export class ChatService {
       };
       const onAbort = () => settle({ pending: true });
       const unsubscribeBoard = this.#board.onEvent(recheck);
-      const unsubscribeSessions = this.#sessions.onChange(recheck);
+      const unsubscribeSessions = this.#onChange(recheck);
       signal?.addEventListener("abort", onAbort, { once: true });
       if (timeoutMs !== undefined) {
         timer = setTimeout(() => settle({ pending: true }), timeoutMs);
@@ -529,7 +569,7 @@ export class ChatService {
 
   stopChat(chatId: string): { stopped: boolean } {
     this.#chat(chatId);
-    return { stopped: this.#sessions.stopSession(chatId) };
+    return { stopped: this.#hosted().stopSession(chatId) };
   }
 
   toolsForChat(chatId: string): readonly BotTool[] {
@@ -618,7 +658,7 @@ export class ChatService {
 
   sessionForChat(chatId: string, runId: string): { lastMessageId?: string } {
     const chat = this.#chat(chatId);
-    const running = this.#sessions.session(runId);
+    const running = this.#sessions?.session(runId);
     if (running !== undefined && running.chatId === chat.chatId) {
       return running;
     }
@@ -647,7 +687,7 @@ export class ChatService {
       queuedMessageIds = [],
       waitingForMessage = false,
       activity,
-    } = this.#sessions.status(chat.chatId);
+    } = this.#status(chat.chatId);
     return {
       chatId: chat.chatId,
       bot: chat.bot,

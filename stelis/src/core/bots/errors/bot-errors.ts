@@ -17,6 +17,15 @@ export class ChatNotReady extends Error {
   }
 }
 
+export class BotsHostedElsewhere extends Error {
+  constructor() {
+    super(
+      "This process hosts no bots; they run in the process that runs the group listing the chat handlers.",
+    );
+    this.name = "BotsHostedElsewhere";
+  }
+}
+
 export class UnknownChat extends Error {
   readonly chatId: string;
 

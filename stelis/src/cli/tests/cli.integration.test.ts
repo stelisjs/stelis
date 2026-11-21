@@ -132,6 +132,45 @@ describe("integration: stelis start", () => {
     expect(await stopCli(laptop)).toBe(0);
   });
 
+  test("the process that runs the group listing the chat handlers hosts the bots", async () => {
+    const cwd = fileURLToPath(new URL("../../../test/fixtures/groups-project", import.meta.url));
+    const env = serverEnv();
+    const laptop = spawnCli(["start", "myMac", "--name", "laptop"], { cwd, env });
+    await waitForOutput(laptop, /bots\s+echo/);
+    const api = spawnCli(["start", "--api", "local"], { cwd, env });
+    const [, port] = await waitForOutput(api, /stelis server\s+http:\/\/localhost:(\d+)/);
+    await waitForOutput(api, /local\s+process managers startNextStage/);
+    expect(api.output()).not.toMatch(/^bots/m);
+    const base = `http://localhost:${port}`;
+
+    const sent = await fetch(`${base}/api/commands?await=1`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "stelis.SendChatMessage",
+        payload: { bot: "echo", content: "ping" },
+      }),
+    });
+    const outcome = (await sent.json()) as { status: string; result: { chatId: string } };
+    expect(outcome.status).toBe("done");
+    const input = encodeURIComponent(JSON.stringify({ chatId: outcome.result.chatId }));
+    await expect
+      .poll(
+        async () => {
+          const read = await fetch(`${base}/api/queries/stelis.ReadChat?input=${input}`);
+          const { messages } = (await read.json()) as {
+            messages: { from: string; content: string }[];
+          };
+          return messages.map((message) => `${message.from}:${message.content}`);
+        },
+        { timeout: 15_000 },
+      )
+      .toEqual(["user:ping", "bot:pong"]);
+
+    expect(await stopCli(api)).toBe(0);
+    expect(await stopCli(laptop)).toBe(0);
+  });
+
   test("registers Stelis's own events alongside the project's", async () => {
     const cli = await startCli();
     const runId = await startRebase(cli.port);

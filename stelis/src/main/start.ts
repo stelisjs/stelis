@@ -27,12 +27,8 @@ import type { ServedUi } from "../adapters/http/ui-host.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChatBoard } from "../core/bots/services/chat-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
-import {
-  noBotHandlers,
-  sendChatMessageHandler,
-  sendBotReplyHandler,
-} from "../core/bots/handlers/send-chat-message.js";
-import { chatHandlers } from "../core/bots/handlers/chat-handlers.js";
+import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
+import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
@@ -71,6 +67,7 @@ export interface RunningStelis {
   api: boolean;
   groups: readonly string[];
   split: boolean;
+  hostsBots: boolean;
   machine?: string;
   stop(): Promise<void>;
 }
@@ -99,6 +96,9 @@ export async function start(
         ? { machineId: uuidv7(), machine: options.name ?? hostname() }
         : undefined;
     const stepHost = stepsHere ? createStepHost(base, identity) : undefined;
+    const hostsBots = config.handlers.some(
+      (def) => !isQueryHandler(def) && isChatCommand(def.trigger.name) && runsHandler(def),
+    );
     const launcher = new SessionLauncher({
       log,
       types: base.sessionTypes,
@@ -112,17 +112,10 @@ export async function start(
     });
     const attachments = new FileAttachmentStore(cwd, config.uploads);
     const attachmentUrls = new AttachmentUrls(attachments);
-    const configuresBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
-    const botsElsewhere =
-      "Bots run only in a process that runs the API and every group; this process starts none.";
-    if (split && api && configuresBots) {
-      warn(botsElsewhere);
-    }
-    const hasBots = !split && configuresBots;
     const reopens: SessionReopens = {
       reopen: (runId) => {
         if (runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE) {
-          return botHost.reopen(runId);
+          return botHost === undefined ? "unavailable" : botHost.reopen(runId);
         }
         return stepHost === undefined ? "unavailable" : stepHost.reopen(runId);
       },
@@ -142,13 +135,7 @@ export async function start(
       : undefined;
     const handlers = [
       ...config.handlers,
-      ...(hasBots
-        ? [
-            sendChatMessageHandler((): ChatService => chats, warn),
-            sendBotReplyHandler((): ChatService => chats),
-          ]
-        : noBotHandlers(configuresBots ? botsElsewhere : "This project configures no bots.")),
-      ...chatHandlers(
+      ...chatQueryHandlers(
         (): ChatService => chats,
         () => `http://localhost:${port}`,
       ),
@@ -195,39 +182,46 @@ export async function start(
     await chatBoard.start(signal);
     base.defer(() => chatBoard.stop());
 
-    if (!split) {
+    if (hostsBots) {
       await attachments.sweep(chatBoard.all());
     }
 
-    const botHost = new BotSessionHost({
-      attachmentUrls,
-      processes: new PtyProcessHost({ projectRoot: cwd, configKey: "bots" }),
-      bots: config.bots,
-      botRegistry,
-      chats: chatBoard,
-      runBoard,
-      sessionLog: {
-        started: async ({ runId, tags }, lineage) => {
-          await log.append(
-            RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, tags: { ...tags } }),
-            {
-              origin: lineage.origin,
-              runId,
-              causationId: lineage.causationId,
-              correlationId: lineage.correlationId,
+    const botHost = hostsBots
+      ? new BotSessionHost({
+          attachmentUrls,
+          processes: new PtyProcessHost({ projectRoot: cwd, configKey: "bots" }),
+          bots: config.bots,
+          botRegistry,
+          chats: chatBoard,
+          runBoard,
+          sessionLog: {
+            started: async ({ runId, tags }, lineage) => {
+              await log.append(
+                RunStarted.create({
+                  runId,
+                  runType: BOT_SESSION_RUN_TYPE,
+                  tags: { ...tags },
+                  ...identity,
+                }),
+                {
+                  origin: lineage.origin,
+                  runId,
+                  causationId: lineage.causationId,
+                  correlationId: lineage.correlationId,
+                },
+              );
             },
-          );
-        },
-        succeeded: async (runId, data) => {
-          await runService.succeed(runId, data);
-        },
-        failed: async (runId, data) => {
-          await runService.fail(runId, data);
-        },
-      },
-      recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
-      warn,
-    });
+            succeeded: async (runId, data) => {
+              await runService.succeed(runId, data);
+            },
+            failed: async (runId, data) => {
+              await runService.fail(runId, data);
+            },
+          },
+          recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
+          warn,
+        })
+      : undefined;
 
     const chats = new ChatService({
       attachments,
@@ -236,12 +230,15 @@ export async function start(
       board: chatBoard,
       bots: config.bots,
       botRegistry,
-      sessions: botHost,
+      ...(botHost === undefined ? {} : { sessions: botHost }),
       runBoard,
       router: reactions,
       queries,
       warn,
     });
+    if (hostsBots) {
+      host.chats = chats;
+    }
 
     if (machines !== undefined) {
       await machines.start();
@@ -250,7 +247,9 @@ export async function start(
         assertGroupsFree(config, machines, identity, groups);
       }
     }
-    const local = combineTerminals(stepHost === undefined ? [botHost] : [stepHost, botHost]);
+    const local = combineTerminals(
+      [stepHost, botHost].filter((terminals) => terminals !== undefined),
+    );
     const shown: SessionTerminals =
       api && machines !== undefined ? webTerminals(base, machines) : local;
 
@@ -275,7 +274,7 @@ export async function start(
               warn(`Recording a key pressed in run ${runId} failed: ${reason(err)}`),
             );
         }),
-        chats: hasBots ? chats : undefined,
+        chats,
         sessionTypes: base.sessionTypes,
         ...(stepHost === undefined ? {} : { launcher }),
         uploads: config.uploads,
@@ -288,7 +287,7 @@ export async function start(
           router: reactions,
           queries,
           runService,
-          chats: hasBots ? chats : undefined,
+          chats: hostsBots ? chats : undefined,
           warn,
         }),
       ],
@@ -307,13 +306,11 @@ export async function start(
     await reactions.start();
     base.defer(() => reactions.stop());
 
-    if (hasBots) {
+    if (botHost !== undefined) {
       await botHost.start(url, token);
       base.defer(async () => await botHost.stop());
       chats.start();
       base.defer(() => chats.stop());
-    } else if (!split) {
-      await botHost.sweep();
     }
 
     if (machines !== undefined && identity !== undefined) {
@@ -335,6 +332,7 @@ export async function start(
       api,
       groups,
       split,
+      hostsBots,
       ...(identity === undefined ? {} : { machine: identity.machine }),
       stop: base.unwind,
     };

@@ -227,9 +227,15 @@ export type {
 export type { DynamicBotInstance } from "./core/bots/services/dynamic-bot-registry.js";
 export type { DynamicBotRefusal } from "./core/bots/errors/bot-errors.js";
 export {
-  sendChatMessageHandler,
+  chatHandlers,
+  createDynamicBotHandler,
+  openChatHandler,
   sendBotReplyHandler,
-} from "./core/bots/handlers/send-chat-message.js";
+  sendChatMessageHandler,
+  stopChatHandler,
+  updateBotSettingsHandler,
+  updateDynamicBotHandler,
+} from "./core/bots/handlers/chat-handlers.js";
 export { foldChat } from "./core/bots/projections/chat-fold.js";
 export { ChatBoard } from "./core/bots/services/chat-board.js";
 export type { ChatState, ChatMap } from "./core/bots/projections/chat-fold.js";
@@ -248,6 +254,7 @@ export type {
   ChatWaitOptions,
   ChatWaitResult,
   ChatSessions,
+  ChatRuns,
   ChatUpload,
 } from "./core/bots/services/chat-service.js";
 export type { BotToolResult } from "./core/eventsourcing/services/send-command.js";
