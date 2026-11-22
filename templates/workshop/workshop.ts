@@ -108,7 +108,7 @@ export const sessionDirectoryOf = (issue: IssueCard): string =>
 const OPENING = /^ {0,3}(`{3,}|~{3,})\s*(\S*)/;
 const CLOSING = /^ {0,3}(`{3,}|~{3,})\s*$/;
 
-export function sketchNamesIn(markdown: string): string[] {
+function sketchNamesIn(markdown: string): string[] {
   const names: string[] = [];
   let open: { fence: string; sketch: boolean; lines: string[] } | undefined;
   for (const line of markdown.split("\n")) {
@@ -132,12 +132,14 @@ export function sketchNamesIn(markdown: string): string[] {
   return names;
 }
 
-export function checkIfSketchesResolve(markdown: string, sketches: Sketches): void {
-  const missing = sketchNamesIn(markdown).filter((name) => !Object.hasOwn(sketches, name));
+export function sketchesDrawnIn(markdown: string, sketches: Sketches): Sketches {
+  const names = sketchNamesIn(markdown);
+  const missing = names.filter((name) => !Object.hasOwn(sketches, name));
   if (missing.length > 0) {
-    const names = missing.map((name) => `"${name}"`).join(", ");
-    throw new Error(`The markdown draws sketches that are not saved: ${names}.`);
+    const quoted = missing.map((name) => `"${name}"`).join(", ");
+    throw new Error(`The markdown draws sketches that are not saved: ${quoted}.`);
   }
+  return Object.fromEntries(names.map((name) => [name, sketches[name]!]));
 }
 
 export async function endStage(

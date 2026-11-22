@@ -37,6 +37,7 @@ import {
   lineage,
   openClaude,
   planOf,
+  planVersionOf,
   progress,
   savedFor,
   sessionName,
@@ -1255,6 +1256,7 @@ function SketchReview({
       <TabsContent value="plan" className={REVIEW_PANEL}>
         <LastMessage
           markdown={planOf(issue)}
+          sketches={planVersionOf(issue)?.sketches}
           reviewed={reviewed}
           label="Plan"
           working={working}
@@ -1330,7 +1332,7 @@ function ApprovalPage({
       ) : (
         <LastMessage
           markdown={plan ? planOf(issue) : written ? saved?.markdown : reviewed?.message}
-          sketches={written ? saved?.sketches : undefined}
+          sketches={plan ? planVersionOf(issue)?.sketches : written ? saved?.sketches : undefined}
           reviewed={reviewed}
           label={label}
           working={working}

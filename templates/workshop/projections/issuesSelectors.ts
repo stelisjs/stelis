@@ -1,5 +1,13 @@
 import { isAgentStage, isApproval, isMergeStage, type WorkflowStage } from "../events/schema.ts";
-import type { Issue, IssueCard, IssueStep, MarkdownVersion, Run, Turn } from "./issueProjection.ts";
+import type {
+  Issue,
+  IssueCard,
+  IssueStep,
+  MarkdownVersion,
+  PlanVersion,
+  Run,
+  Turn,
+} from "./issueProjection.ts";
 
 export const UNSTAGED_SESSION = "empty";
 
@@ -23,7 +31,9 @@ export function lineage(issues: Readonly<Record<number, IssueCard>>, issueNum: n
   return line;
 }
 
-export const planOf = (issue: Issue): string | undefined => issue.plans.at(-1)?.plan;
+export const planVersionOf = (issue: Issue): PlanVersion | undefined => issue.plans.at(-1);
+
+export const planOf = (issue: Issue): string | undefined => planVersionOf(issue)?.plan;
 
 export const documentOf = (issue: Issue): MarkdownVersion | undefined => issue.documents.at(-1);
 

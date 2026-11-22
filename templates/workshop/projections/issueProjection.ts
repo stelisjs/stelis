@@ -163,6 +163,7 @@ export interface Merge extends Run {
 export interface PlanVersion {
   time: string;
   plan: string;
+  sketches: Sketches;
 }
 
 export interface MarkdownVersion {
@@ -521,11 +522,11 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       return ended(state, envelope, commandId, reason);
     }
     case "PlanUpserted": {
-      const { issueNum, plan } = event.payload;
+      const { issueNum, plan, sketches } = event.payload;
       const time = envelope.timestamp.toISOString();
       return update(state, issueNum, (issue) =>
         noted(
-          { ...issue, plans: [...issue.plans, { time, plan }] },
+          { ...issue, plans: [...issue.plans, { time, plan, sketches }] },
           issue.plans.length === 0 ? "plan created" : "plan updated",
           envelope,
         ),

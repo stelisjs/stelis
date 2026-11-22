@@ -3,7 +3,7 @@ import { UpsertMarkdown } from "../../commands/commands.ts";
 import { MarkdownUpserted } from "../../events/events.ts";
 import { readIssue } from "../../projections/issueProjection.ts";
 import { documentOf } from "../../projections/issuesSelectors.ts";
-import { checkIfIssueIsReady, checkIfSketchesResolve, sketchNamesIn } from "../../workshop.ts";
+import { checkIfIssueIsReady, sketchesDrawnIn } from "../../workshop.ts";
 
 export default defineHandler({
   trigger: UpsertMarkdown,
@@ -16,9 +16,7 @@ export default defineHandler({
     const issue = await readIssue(getState, issueNum);
     checkIfIssueIsReady(issue);
     const saved = { ...documentOf(issue)?.sketches, ...payload.sketches };
-    checkIfSketchesResolve(markdown, saved);
-    const drawn = new Set(sketchNamesIn(markdown));
-    const sketches = Object.fromEntries(Object.entries(saved).filter(([name]) => drawn.has(name)));
+    const sketches = sketchesDrawnIn(markdown, saved);
     await emit(MarkdownUpserted.create({ issueNum, markdown, sketches }));
   },
 });

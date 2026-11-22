@@ -117,7 +117,7 @@ export const StageEnded = event(
 
 export const PlanUpserted = event(
   "PlanUpserted",
-  z.object({ issueNum: IssueNum, plan: z.string() }),
+  z.object({ issueNum: IssueNum, plan: z.string(), sketches: Sketches }),
 );
 
 export const MarkdownUpserted = event(

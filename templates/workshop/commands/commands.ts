@@ -153,7 +153,19 @@ export const RecordScreenshots = command(
 export const UpsertPlan = command(
   "UpsertPlan",
   z
-    .object({ issueNum: IssueNum, plan: z.string().trim().min(1) })
+    .object({
+      issueNum: IssueNum,
+      plan: z
+        .string()
+        .trim()
+        .min(1)
+        .describe(
+          "The whole plan in markdown. A fenced code block with the language excalidraw and a sketch's name as its only line draws that sketch in its place.",
+        ),
+      sketches: Sketches.optional().describe(
+        "Sketches by name. A name given here replaces the sketch saved under it; the ones left out keep what was saved before. Every name the plan draws must have a sketch.",
+      ),
+    })
     .describe(
       "Save the whole implementation plan for the issue this session works on, replacing any earlier one. Call it again with the whole revised plan after every change.",
     ),
