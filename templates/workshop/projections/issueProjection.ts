@@ -667,7 +667,9 @@ export interface IssueState extends Issues {
 }
 
 const concerns = (issueNum: number, event: IssueEvent) =>
-  !("issueNum" in event.payload) || event.payload.issueNum === issueNum;
+  !("issueNum" in event.payload) ||
+  event.payload.issueNum === issueNum ||
+  ("dependsOn" in event.payload && event.payload.dependsOn === issueNum);
 
 export function reduceIssue(
   issueNum: number,
