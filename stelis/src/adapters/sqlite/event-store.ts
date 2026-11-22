@@ -248,6 +248,11 @@ export class SqliteEventStore implements EventLogStore {
     return row!.head;
   }
 
+  async count(): Promise<number> {
+    const [row] = this.#driver.query<{ count: number }>("select count(*) as count from events");
+    return row!.count;
+  }
+
   watch(wake: () => void): () => void {
     this.#watchers.add(wake);
     let seen = this.#dataVersion();
@@ -304,18 +309,7 @@ export class SqliteEventStore implements EventLogStore {
       while (true) {
         const rows = this.#page(archive, after, {}, this.#batchSize);
         for (const row of rows) {
-          const next = transform(row);
-          this.#driver.query(`insert into events (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-            next.globalPosition,
-            next.streamId,
-            next.version,
-            next.kind,
-            next.type,
-            JSON.stringify(next.payload),
-            JSON.stringify(next.metadata),
-            next.createdAt.toISOString(),
-            next.schemaVersion ?? null,
-          ]);
+          this.#insertStored(transform(row));
         }
         copied += rows.length;
         if (rows.length < this.#batchSize) {
@@ -338,6 +332,29 @@ export class SqliteEventStore implements EventLogStore {
     });
     this.#wake();
     return result;
+  }
+
+  writeRows(rows: readonly StoredEventRow[]): void {
+    this.#driver.transaction(() => {
+      for (const row of rows) {
+        this.#insertStored(row);
+      }
+    });
+    this.#wake();
+  }
+
+  #insertStored(row: StoredEventRow): void {
+    this.#driver.query(`insert into events (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      row.globalPosition,
+      row.streamId,
+      row.version,
+      row.kind,
+      row.type,
+      JSON.stringify(row.payload),
+      JSON.stringify(row.metadata),
+      row.createdAt.toISOString(),
+      row.schemaVersion ?? null,
+    ]);
   }
 
   #freeTableName(base: string): string {

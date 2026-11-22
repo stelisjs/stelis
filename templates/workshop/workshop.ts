@@ -24,7 +24,7 @@ export interface Workshop {
   port: number;
   uiPort: number;
   url: string;
-  db: string;
+  db?: string;
   recordings: string[];
   workflows: WorkflowConfig[];
 }

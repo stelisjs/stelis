@@ -55,7 +55,6 @@ export async function testProject(): Promise<{ workshop: Workshop }> {
     port: 4234,
     uiPort: 4236,
     url: "http://localhost:4234",
-    db: "postgres://stelis:stelis@localhost:5433/workshop",
     recordings: [".stelis/recordings"],
     workflows: [
       {

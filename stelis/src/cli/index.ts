@@ -2,6 +2,7 @@
 import { Command } from "commander";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { complete, type CompleteOptions } from "./complete.js";
+import { copyLog, type CopyLogOptions } from "./copy-log.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { deploy, type DeployOptions } from "./deploy.js";
 import { endSession, type EndSessionOptions } from "./end-session.js";
@@ -65,6 +66,14 @@ program
   .usage("[--dry-run]")
   .option("--dry-run", "print what would be upcast and write nothing")
   .action(async (options: MigrateOptions) => await migrate(options));
+
+program
+  .command("copy-log")
+  .description("copy a whole log, its entries and run logs, into an empty store")
+  .usage("--from <db> --to <db>")
+  .option("--from <db>", "the log to copy: a SQLite file path or a Postgres URL")
+  .option("--to <db>", "the empty store to copy into: a SQLite file path or a Postgres URL")
+  .action(async (options: CopyLogOptions) => await copyLog(options));
 
 const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)";
 

@@ -1,5 +1,10 @@
 import type { Pool } from "pg";
-import type { RunLogPage, RunLogQuery, RunLogSink } from "../../core/runs/ports/run-log.js";
+import type {
+  RunLogEntry,
+  RunLogPage,
+  RunLogQuery,
+  RunLogSink,
+} from "../../core/runs/ports/run-log.js";
 import { assertSafeIdentifier } from "./sql.js";
 
 export interface RunLogStoreOptions {
@@ -52,6 +57,26 @@ export class RunLogStore implements RunLogSink {
     });
     await this.#pool.query(
       `insert into ${this.#table} (run_id, chunk) values ${values.join(", ")}`,
+      params,
+    );
+  }
+
+  async writeRows(entries: readonly RunLogEntry[]): Promise<void> {
+    if (entries.length === 0) {
+      return;
+    }
+    const params: unknown[] = [this.#table];
+    const values = entries.map((entry) => {
+      params.push(entry.id, entry.runId, entry.chunk, entry.recordedAt);
+      const i = params.length;
+      return `($${i - 3}, $${i - 2}, $${i - 1}, $${i})`;
+    });
+    await this.#pool.query(
+      `with inserted as (
+         insert into ${this.#table} (id, run_id, chunk, created_at) values ${values.join(", ")}
+         returning id
+       )
+       select setval(pg_get_serial_sequence($1, 'id'), max(id)) from inserted`,
       params,
     );
   }

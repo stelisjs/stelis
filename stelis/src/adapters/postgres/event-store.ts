@@ -228,6 +228,13 @@ export class EventStore implements EventLogStore {
     return Number(result.rows[0]!.head);
   }
 
+  async count(): Promise<number> {
+    const result = await this.#queryable.query<{ count: string }>(
+      `select count(*) as count from ${this.#table}`,
+    );
+    return Number(result.rows[0]!.count);
+  }
+
   async append(batch: AppendToStream): Promise<AppendResult[]> {
     const { events } = batch;
     if (events.length === 0) {
@@ -500,12 +507,7 @@ export class EventStore implements EventLogStore {
       let copied = 0;
       let batch: StoredEventRow[] = [];
       const flush = async () => {
-        const params: unknown[] = [];
-        const values = batch.map((row) => `(${pushStoredRowParams(params, row)})`);
-        await client.query(
-          `insert into ${this.#table} (${COLUMNS}) values ${values.join(", ")}`,
-          params,
-        );
+        await this.#insertStored(client, batch);
         copied += batch.length;
         batch = [];
       };
@@ -532,6 +534,29 @@ export class EventStore implements EventLogStore {
     } finally {
       client.release();
     }
+  }
+
+  async writeRows(rows: readonly StoredEventRow[]): Promise<void> {
+    if (rows.length === 0) {
+      return;
+    }
+    await this.#ordered(async (queryable) => {
+      await this.#insertStored(queryable, rows);
+      await queryable.query(
+        `select setval(pg_get_serial_sequence($1, 'global_position'), max(global_position))
+         from ${this.#table}`,
+        [this.#table],
+      );
+    });
+  }
+
+  async #insertStored(queryable: Queryable, rows: readonly StoredEventRow[]): Promise<void> {
+    const params: unknown[] = [];
+    const values = rows.map((row) => `(${pushStoredRowParams(params, row)})`);
+    await queryable.query(
+      `insert into ${this.#table} (${COLUMNS}) values ${values.join(", ")}`,
+      params,
+    );
   }
 
   async #freeTableName(client: PoolClient, base: string): Promise<string> {

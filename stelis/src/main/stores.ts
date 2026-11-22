@@ -11,7 +11,12 @@ import type {
   SchemaVersionCount,
   StoredEventRow,
 } from "../core/eventsourcing/ports/event-log-store.js";
-import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
+import type {
+  RunLogEntry,
+  RunLogPage,
+  RunLogReads,
+  RunLogSink,
+} from "../core/runs/ports/run-log.js";
 import type { Signals } from "../core/runs/ports/signals.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
@@ -43,18 +48,35 @@ export interface MigratableLog {
   close(): Promise<void>;
 }
 
+export interface CopyableLog {
+  readEvents(): AsyncGenerator<StoredEventRow>;
+  readRunLogs(after: string): Promise<RunLogPage>;
+  writeEvents(rows: readonly StoredEventRow[]): Promise<void>;
+  writeRunLogs(entries: readonly RunLogEntry[]): Promise<void>;
+  isEmpty(): Promise<boolean>;
+  count(): Promise<number>;
+  head(): Promise<number>;
+  close(): Promise<void>;
+}
+
+export type CopySide = "source" | "target";
+
 export const DEFAULT_LOG_FILE = ".stelis/log.db";
 
-export type LogLocation =
+export type LogLocation = OwnLog | { kind: "central"; api: CentralApi };
+
+export type OwnLog =
   | { kind: "sqlite"; file: string; shown: string }
-  | { kind: "postgres"; url: string }
-  | { kind: "central"; api: CentralApi };
+  | { kind: "postgres"; url: string };
 
 export function logLocation(api: ResolvedApi, cwd: string): LogLocation {
   if (api.kind === "central") {
     return { kind: "central", api };
   }
-  const db = api.db ?? DEFAULT_LOG_FILE;
+  return dbLocation(api.db ?? DEFAULT_LOG_FILE, cwd);
+}
+
+export function dbLocation(db: string, cwd: string): OwnLog {
   if (/^postgres(ql)?:\/\//.test(db)) {
     return { kind: "postgres", url: db };
   }
@@ -89,6 +111,31 @@ export async function openToMigrate(location: LogLocation): Promise<MigratableLo
       throw new ConfigError(
         "`stelis migrate` rewrites the project's own log, so it needs `api: local(...)`.",
       );
+  }
+}
+
+export async function openToCopy(location: OwnLog, side: CopySide): Promise<CopyableLog> {
+  switch (location.kind) {
+    case "sqlite":
+      return (await import("./sqlite.js")).openSqliteToCopy(location, side);
+    case "postgres":
+      return (await importPostgres()).openPostgresToCopy(location.url, side);
+  }
+}
+
+export function describeLog(location: OwnLog): string {
+  return location.kind === "sqlite" ? location.shown : redactUrl(location.url);
+}
+
+export function redactUrl(db: string): string {
+  try {
+    const url = new URL(db);
+    if (url.password) {
+      url.password = "***";
+    }
+    return url.toString();
+  } catch {
+    return db;
   }
 }
 

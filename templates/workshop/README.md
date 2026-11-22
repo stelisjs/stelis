@@ -6,11 +6,10 @@ Edit `project.config.ts` before the first start: it names the project the worksh
 
 ```sh
 pnpm install
-docker compose up -d
 pnpm stelis start
 ```
 
-Open http://localhost:4236. `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DB` override the server port, the UI port and the database.
+Open http://localhost:4236. `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DB` override the server port, the UI port and the event log, a file path or a Postgres URL.
 
 ## Tests
 

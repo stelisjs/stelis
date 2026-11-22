@@ -9,6 +9,7 @@ import {
   type LogLocation,
   type RunningStelis,
 } from "../main/start.js";
+import { describeLog, redactUrl } from "../main/stores.js";
 import { CliError } from "./shared.js";
 
 export interface StartOptions {
@@ -87,27 +88,8 @@ export function explained(err: unknown): unknown {
   return err;
 }
 
-function describeLog(log: LogLocation): string {
-  switch (log.kind) {
-    case "sqlite":
-      return log.shown;
-    case "postgres":
-      return redactUrl(log.url);
-    case "central":
-      return `${log.api.url} (app ${log.api.app})`;
-  }
-}
-
-function redactUrl(db: string): string {
-  try {
-    const url = new URL(db);
-    if (url.password) {
-      url.password = "***";
-    }
-    return url.toString();
-  } catch {
-    return db;
-  }
+function describeLocation(log: LogLocation): string {
+  return log.kind === "central" ? `${log.api.url} (app ${log.api.app})` : describeLog(log);
 }
 
 function printSummary({
@@ -122,7 +104,7 @@ function printSummary({
   machine,
 }: RunningStelis): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
-  console.log(`${"event log".padEnd(16)} ${describeLog(log)}`);
+  console.log(`${"event log".padEnd(16)} ${describeLocation(log)}`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");
     console.log(`${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`);

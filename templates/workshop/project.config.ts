@@ -17,7 +17,7 @@ const target = repositoryRoot(resolve(root, "../.."));
 
 const port = Number(process.env.WORKSHOP_PORT ?? 4234);
 const uiPort = Number(process.env.WORKSHOP_UI_PORT ?? 4236);
-const db = process.env.WORKSHOP_DB ?? "postgres://stelis:stelis@localhost:5433/workshop";
+const db = process.env.WORKSHOP_DB;
 
 export const workshop: Workshop = {
   root,

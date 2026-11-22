@@ -129,7 +129,7 @@ describe("integration: stelis start", () => {
     const second = await runCli(["start"], { env: serverEnv() });
     expect(second.code).not.toBe(0);
     expect(second.output).toContain(
-      `Another \`stelis start\` or \`stelis migrate\` has ${log.file} open. Stop it, then start again.`,
+      `Another \`stelis start\`, \`stelis migrate\` or \`stelis copy-log\` has ${log.file} open. Stop it, then start again.`,
     );
 
     expect(await stopCli(first)).toBe(0);

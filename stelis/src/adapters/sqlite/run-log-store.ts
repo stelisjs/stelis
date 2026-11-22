@@ -1,4 +1,5 @@
 import type {
+  RunLogEntry,
   RunLogPage,
   RunLogQuery,
   RunLogReads,
@@ -41,6 +42,17 @@ export class SqliteRunLogStore implements RunLogSink, RunLogReads {
           runId,
           chunk.replaceAll("\0", ""),
         ]);
+      }
+    });
+  }
+
+  writeRows(entries: readonly RunLogEntry[]): void {
+    this.#driver.transaction(() => {
+      for (const entry of entries) {
+        this.#driver.query(
+          "insert into run_logs (id, run_id, chunk, created_at) values (?, ?, ?, ?)",
+          [Number(entry.id), entry.runId, entry.chunk, entry.recordedAt.toISOString()],
+        );
       }
     });
   }
