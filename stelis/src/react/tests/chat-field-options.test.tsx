@@ -5,12 +5,12 @@ import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
 import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
-import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
-beforeEach(() => MockEventSource.install());
+beforeEach(() => MockWebSocket.install());
 afterEach(async () => {
   await mounted?.unmount();
   vi.unstubAllGlobals();

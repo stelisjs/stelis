@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
+import { tokenProtocol } from "../../shared/live-stream.js";
 import { StelisProvider, useStelisClient } from "../provider.js";
 
 const realFetch = globalThis.fetch;
@@ -29,7 +30,7 @@ function Listener() {
 }
 
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
 });
 
 afterEach(async () => {
@@ -42,8 +43,8 @@ test("shows a loading state until the stream is caught up", async () => {
   mounted = await mount(<App url="http://stelis.test" />);
   expect(text("status")).toBe("Loading…");
 
-  MockEventSource.last.deliver(item(1, "a"));
-  MockEventSource.last.caughtUp();
+  MockWebSocket.last.deliver(item(1, "a"));
+  MockWebSocket.last.caughtUp();
   await settle();
 
   expect(items()).toEqual(["a"]);
@@ -57,12 +58,38 @@ test("every listener under one provider shares its connection", async () => {
     </StelisProvider>,
   );
 
-  expect(MockEventSource.instances).toHaveLength(1);
+  expect(MockWebSocket.instances).toHaveLength(1);
+});
+
+test("the provider's token reaches the handshake, and a new one the next connection", async () => {
+  function Signed() {
+    const [token, setToken] = useState("first");
+    return (
+      <StelisProvider url="http://stelis.test" token={async () => token}>
+        <Listener />
+        <button onClick={() => setToken("second")}>Sign in again</button>
+      </StelisProvider>
+    );
+  }
+  mounted = await mount(<Signed />);
+  await settle();
+  expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("first")]);
+
+  await click(mounted.container.querySelector("button"));
+  expect(MockWebSocket.instances).toHaveLength(1);
+  vi.useFakeTimers();
+  try {
+    MockWebSocket.last.drop();
+    await vi.advanceTimersByTimeAsync(500);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("second")]);
 });
 
 test("unmounting the provider closes the connection", async () => {
   const node = await mount(<App url="http://stelis.test" />);
-  const source = MockEventSource.last;
+  const source = MockWebSocket.last;
   await node.unmount();
 
   expect(source.closed).toBe(true);
@@ -75,9 +102,9 @@ test("survives React's development double-mount", async () => {
     </StrictMode>,
   );
 
-  expect(MockEventSource.last.closed).toBe(false);
-  MockEventSource.last.deliver(item(1, "a"), item(2, "b"));
-  MockEventSource.last.caughtUp();
+  expect(MockWebSocket.last.closed).toBe(false);
+  MockWebSocket.last.deliver(item(1, "a"), item(2, "b"));
+  MockWebSocket.last.caughtUp();
   await settle();
 
   expect(items()).toEqual(["a", "b"]);
@@ -92,7 +119,7 @@ test("a command is sent with the app's origin", async () => {
   }) as typeof fetch;
 
   mounted = await mount(<App url="http://stelis.test" />);
-  MockEventSource.last.caughtUp();
+  MockWebSocket.last.caughtUp();
   await settle();
   await click(mounted.container.querySelector("button"));
   await settle();

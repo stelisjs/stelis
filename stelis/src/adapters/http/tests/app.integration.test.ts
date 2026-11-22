@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -27,6 +28,12 @@ import {
 import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import {
+  closeLiveStreams,
+  events,
+  openLiveStream,
+  refusedStatus,
+} from "../../../../test/helpers/live-stream.js";
+import {
   ListInFlightCommands,
   ListProcessManagers,
   ListRuns,
@@ -46,7 +53,6 @@ import {
 } from "../../../core/system/definitions/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/services/run-board.js";
 import { RunService } from "../../../core/runs/services/run-service.js";
-import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import { buildSnapshots, type Snapshots } from "../../../core/eventsourcing/services/snapshots.js";
 import { readLastEvent } from "../../../client/stelis-api.js";
 import type { SqliteRunLogStore } from "../../sqlite/run-log-store.js";
@@ -106,7 +112,6 @@ let reactions: ReactionRouter;
 let runBoard: RunBoard;
 let server: StelisServer;
 let base: string;
-const openStreams: AbortController[] = [];
 
 beforeEach(async () => {
   sqlite = testLog();
@@ -129,10 +134,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const controller of openStreams) {
-    controller.abort();
-  }
-  openStreams.length = 0;
+  await closeLiveStreams();
   await reactions.stop();
   runBoard.stop();
   await server.close();
@@ -160,56 +162,6 @@ async function history(): Promise<Envelope[]> {
     events.push(e);
   }
   return events;
-}
-
-interface Frame {
-  id: number;
-  type?: string;
-  event: Envelope;
-}
-
-async function* frames(res: Response): AsyncGenerator<Frame> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) {
-      return;
-    }
-    buffer += decoder.decode(value, { stream: true });
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary !== -1) {
-      const lines = buffer.slice(0, boundary).split("\n");
-      buffer = buffer.slice(boundary + 2);
-      const data = lines.find((line) => line.startsWith("data: "));
-      const id = lines.find((line) => line.startsWith("id: "));
-      const type = lines.find((line) => line.startsWith("event: "))?.slice(7);
-      if (data && id) {
-        const event = JSON.parse(data.slice(6)) as Envelope;
-        yield { id: Number(id.slice(4)), ...(type && { type }), event };
-      }
-      boundary = buffer.indexOf("\n\n");
-    }
-  }
-}
-
-async function take(iter: AsyncGenerator<Frame>, n: number): Promise<Frame[]> {
-  const out: Frame[] = [];
-  for (let i = 0; i < n; i++) {
-    const { value, done } = await iter.next();
-    if (done) {
-      break;
-    }
-    out.push(value);
-  }
-  return out;
-}
-
-async function openStream(headers: Record<string, string> = {}, query = ""): Promise<Response> {
-  const controller = new AbortController();
-  openStreams.push(controller);
-  return fetch(`${base}/api/events/stream${query}`, { headers, signal: controller.signal });
 }
 
 async function until(predicate: () => boolean, what: string): Promise<void> {
@@ -261,9 +213,8 @@ describe("cross-origin access", () => {
     expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
     expect(preflight.headers.get("access-control-allow-methods")).toContain("PUT");
 
-    const stream = await fetch(`${base}/api/events/stream`, { headers: { origin } });
-    expect(stream.headers.get("access-control-allow-origin")).toBe(origin);
-    await stream.body?.cancel();
+    const events = await fetch(`${base}/api/events`, { headers: { origin } });
+    expect(events.headers.get("access-control-allow-origin")).toBe(origin);
   });
 
   test("tells a browser nothing about an origin that is not loopback", async () => {
@@ -813,90 +764,70 @@ describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
   });
 });
 
-describe("GET /api/events/stream", () => {
+describe("the live stream", () => {
   test("carries commands only when ?kinds= asks for them", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
     await expect.poll(async () => (await history()).length).toBe(2);
 
-    const controller = new AbortController();
-    openStreams.push(controller);
-    const res = await fetch(`${base}/api/events/stream?kinds=event&kinds=command`, {
-      signal: controller.signal,
-    });
-    const both = await take(frames(res), 2);
-    expect(both.map((f) => f.event.type)).toEqual(["Summarize", "Counted"]);
+    const both = await openLiveStream(base, { query: "?kinds=event&kinds=command" });
+    expect(events(await both.take(2)).map((e) => e.type)).toEqual(["Summarize", "Counted"]);
 
-    const plain = new AbortController();
-    openStreams.push(plain);
-    const eventsOnly = await take(
-      frames(await fetch(`${base}/api/events/stream`, { signal: plain.signal })),
-      1,
-    );
-    expect(eventsOnly.map((f) => f.event.type)).toEqual(["Counted"]);
+    const eventsOnly = await openLiveStream(base);
+    expect(events(await eventsOnly.take(1)).map((e) => e.type)).toEqual(["Counted"]);
   });
 
-  test("streams history then live events, in order and without duplicates", async () => {
+  test("sends history, marks the switch to live, then sends live events in order", async () => {
     await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
 
-    const iter = frames(await openStream());
-    const replayed = await take(iter, 2);
-    expect(replayed.map((f) => f.id)).toEqual([1, 2]);
-    expect(replayed.map((f) => f.event.payload)).toEqual([{ n: 0 }, { n: 1 }]);
+    const stream = await openLiveStream(base);
+    const replayed = await stream.untilCaughtUp();
+    expect(replayed.map((message) => message.type)).toEqual(["event", "event", "caught-up"]);
+    expect(events(replayed).map((e) => [e.position, e.payload])).toEqual([
+      [1, { n: 0 }],
+      [2, { n: 1 }],
+    ]);
 
     await appended(Counted.create({ n: 2 }));
 
-    const live = await take(iter, 1);
-    expect(live[0]!.id).toBe(3);
-    expect(live[0]!.event.payload).toEqual({ n: 2 });
+    const [live] = events(await stream.take(1));
+    expect(live).toMatchObject({ position: 3, payload: { n: 2 } });
   });
 
-  test("resumes after the position in Last-Event-ID", async () => {
+  test("resumes after the position in ?from, without a gap or a repeat", async () => {
     await log.append(
       [Counted.create({ n: 0 }), Counted.create({ n: 1 }), Counted.create({ n: 2 })],
       { origin: "cli" },
     );
+    const first = await openLiveStream(base);
+    const seen = events(await first.take(2));
+    await first.close();
+    await appended(Counted.create({ n: 3 }));
 
-    const iter = frames(await openStream({ "last-event-id": "2" }));
-    const resumed = await take(iter, 1);
-    expect(resumed[0]!.id).toBe(3);
-    expect(resumed[0]!.event.payload).toEqual({ n: 2 });
+    const resumed = await openLiveStream(base, { query: `?from=${seen.at(-1)!.position}` });
+    const rest = events(await resumed.untilCaughtUp());
+    expect([...seen, ...rest].map((e) => e.position)).toEqual([1, 2, 3, 4]);
   });
 
-  test("honours ?from over Last-Event-ID", async () => {
-    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
-
-    const iter = frames(await openStream({ "last-event-id": "1" }, "?from=0"));
-    const replayed = await take(iter, 2);
-    expect(replayed.map((f) => f.id)).toEqual([1, 2]);
+  test("refuses an unparseable ?from rather than replaying everything", async () => {
+    expect(await refusedStatus(base, { query: "?from=abc" })).toBe(400);
+    expect(await refusedStatus(base, { query: "?kinds=other" })).toBe(400);
   });
 
-  test("marks the switch from history to live", async () => {
-    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
-
-    const res = await openStream();
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let written = "";
-    while (!written.includes(`event: ${SSE_CAUGHT_UP}`)) {
-      const { value, done } = await reader.read();
-      if (done) {
-        throw new Error("the stream ended before the marker");
-      }
-      written += decoder.decode(value, { stream: true });
-    }
-
-    expect(written.indexOf('"n":1')).toBeLessThan(written.indexOf(`event: ${SSE_CAUGHT_UP}`));
+  test("refuses a foreign origin, with a token or without, when no token is checked", async () => {
+    await openLiveStream(base, { origin: "http://localhost:1236" });
+    expect(await refusedStatus(base, { origin: "https://evil.example" })).toBe(403);
+    expect(await refusedStatus(base, { origin: "https://evil.example", token: "made-up" })).toBe(
+      403,
+    );
   });
 
-  test("rejects an unparseable ?from rather than replaying everything", async () => {
-    const res = await openStream({}, "?from=abc");
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("invalid_from");
+  test("answers the stream's own subprotocol, never the token", async () => {
+    const stream = await openLiveStream(base, { token: "secret" });
+    expect(stream.socket.protocol).toBe("stelis");
   });
 });
 
-describe("GET /api/events/stream?snapshot=", () => {
+describe("the live stream with ?snapshot=", () => {
   const ui = "./ui/app";
 
   beforeEach(async () => {
@@ -909,66 +840,59 @@ describe("GET /api/events/stream?snapshot=", () => {
   });
 
   test("starts with the UI's snapshot, then the entries appended after it", async () => {
-    const iter = frames(await openStream({}, `?snapshot=${encodeURIComponent(ui)}`));
-    const [start, next] = await take(iter, 2);
-    expect(start).toEqual({ id: 2, type: SSE_SNAPSHOT, event: { counted: [0, 1] } });
-    expect(next!.id).toBe(3);
-    expect(next!.event.payload).toEqual({ n: 2 });
+    const stream = await openLiveStream(base, { query: `?snapshot=${encodeURIComponent(ui)}` });
+    const [start, next] = await stream.take(2);
+    expect(start).toEqual({ type: "snapshot", position: 2, states: { counted: [0, 1] } });
+    expect(next).toMatchObject({ type: "event", event: { position: 3, payload: { n: 2 } } });
 
     await appended(Counted.create({ n: 3 }));
-    expect((await take(iter, 1))[0]!.event.payload).toEqual({ n: 3 });
+    expect(events(await stream.take(2))[0]!.payload).toEqual({ n: 3 });
   });
 
   test("an unknown UI gets the whole log and no snapshot", async () => {
-    const replayed = await take(frames(await openStream({}, "?snapshot=constructor")), 3);
-    expect(replayed.map((frame) => [frame.type, frame.id])).toEqual([
-      [undefined, 1],
-      [undefined, 2],
-      [undefined, 3],
+    const stream = await openLiveStream(base, { query: "?snapshot=constructor" });
+    const replayed = await stream.untilCaughtUp();
+    expect(replayed.map((message) => message.type)).toEqual([
+      "event",
+      "event",
+      "event",
+      "caught-up",
     ]);
   });
 
   test("a resumed stream gets no second snapshot", async () => {
-    const query = `?snapshot=${encodeURIComponent(ui)}`;
-    const [resumed] = await take(frames(await openStream({ "last-event-id": "2" }, query)), 1);
-    expect(resumed).toMatchObject({ id: 3, event: { payload: { n: 2 } } });
-    expect(resumed!.type).toBeUndefined();
+    const stream = await openLiveStream(base, {
+      query: `?from=2&snapshot=${encodeURIComponent(ui)}`,
+    });
+    const [resumed] = await stream.take(1);
+    expect(resumed).toMatchObject({ type: "event", event: { position: 3, payload: { n: 2 } } });
   });
 });
 
-describe("SSE lifecycle", () => {
-  test("keeps an idle stream alive with heartbeat comments", async () => {
-    const res = await openStream();
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let written = "";
-    while (!written.includes("\n: ping")) {
-      const { value, done } = await reader.read();
-      if (done) {
-        throw new Error("the stream ended before a heartbeat");
-      }
-      written += decoder.decode(value, { stream: true });
-    }
-    expect(written).toContain(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`);
+describe("live stream lifecycle", () => {
+  test("pings an idle connection", async () => {
+    const stream = await openLiveStream(base);
+    await once(stream.socket, "ping");
   });
 
   test("detaches the log subscriber when the client disconnects", async () => {
     const baseline = log.subscriberCount;
 
-    const controller = new AbortController();
-    await fetch(`${base}/api/events/stream`, { signal: controller.signal });
+    const stream = await openLiveStream(base);
     await until(() => log.subscriberCount === baseline + 1, "the stream to subscribe");
 
-    controller.abort();
+    await stream.close();
     await until(() => log.subscriberCount === baseline, "the stream to unsubscribe");
   });
 
   test("close() ends an open stream instead of waiting for it", async () => {
-    const iter = frames(await openStream());
+    const stream = await openLiveStream(base);
     await appended(Counted.create({ n: 0 }));
-    await take(iter, 1);
+    await stream.take(1);
 
+    const closed = once(stream.socket, "close");
     await server.close();
+    await closed;
     await expect(fetch(`${base}/api/health`)).rejects.toThrow();
   });
 });

@@ -5,7 +5,7 @@ import { parseBody, waitTimeout } from "../parse.js";
 
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
-export function runRoutes(router: Router, { runService, sessions, streams }: RouteDeps): void {
+export function runRoutes(router: Router, { runService }: RouteDeps): void {
   router.get("/api/runs/:id/wait", async (req, res) => {
     const requested = waitTimeout(req.query.timeoutMs);
     const controller = new AbortController();
@@ -38,27 +38,6 @@ export function runRoutes(router: Router, { runService, sessions, streams }: Rou
       res.json({ orphaned });
     });
   }
-
-  router.get("/api/terminals/stream", (_req, res) => {
-    const stream = streams.open(res);
-    let queued = false;
-    const send = () => {
-      queued = false;
-      if (stream.signal.aborted) {
-        return;
-      }
-      void stream.write(`data: ${JSON.stringify({ terminals: sessions?.snapshot() ?? [] })}\n\n`);
-    };
-    const unsubscribe = sessions?.onChange(() => {
-      if (queued) {
-        return;
-      }
-      queued = true;
-      queueMicrotask(send);
-    });
-    stream.signal.addEventListener("abort", () => unsubscribe?.(), { once: true });
-    send();
-  });
 }
 
 function runIdParam(req: Request): string {

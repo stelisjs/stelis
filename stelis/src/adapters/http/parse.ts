@@ -131,7 +131,7 @@ export function fromQuery(value: unknown): number | undefined {
   return parsed;
 }
 
-export function position(value: unknown): number | undefined {
+function position(value: unknown): number | undefined {
   if (typeof value !== "string" || value === "") {
     return undefined;
   }

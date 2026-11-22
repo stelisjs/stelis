@@ -9,6 +9,7 @@ import { RunService } from "../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import { replayThenFollow, type SessionTerminals } from "../../../core/runs/services/terminals.js";
+import { openLiveStream } from "../../../../test/helpers/live-stream.js";
 
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];
@@ -102,51 +103,49 @@ const until = async (done: () => boolean): Promise<void> => {
   }
 };
 
-describe("GET /api/terminals/stream", () => {
-  async function* snapshots(res: Response): AsyncGenerator<unknown> {
-    const decoder = new TextDecoder();
-    let buffered = "";
-    for await (const chunk of res.body!) {
-      buffered += decoder.decode(chunk, { stream: true });
-      let end: number;
-      while ((end = buffered.indexOf("\n\n")) !== -1) {
-        const frame = buffered.slice(0, end);
-        buffered = buffered.slice(end + 2);
-        if (frame.startsWith("data: ")) {
-          yield JSON.parse(frame.slice("data: ".length));
-        }
-      }
-    }
-  }
+describe("the terminals list on the live stream", () => {
+  test("is sent once asked for, again once per burst of changes, and no more once dropped", async () => {
+    const stream = await openLiveStream(base);
+    expect(await stream.next()).toEqual({ type: "caught-up" });
+    expect(stub.changeListeners.size).toBe(0);
 
-  test("sends the snapshot on connect and again once per burst of changes", async () => {
-    const controller = new AbortController();
-    const res = await fetch(`${base}/api/terminals/stream`, { signal: controller.signal });
-    expect(res.headers.get("content-type")).toBe("text/event-stream");
-    const frames = snapshots(res);
-    expect((await frames.next()).value).toEqual({
+    stream.request({ type: "terminals", watch: true });
+    expect(await stream.next()).toEqual({
+      type: "terminals",
       terminals: [{ runId: "run-1", runType: "implement", status: "running" }],
     });
     stub.change("running");
     stub.change("exited");
-    expect((await frames.next()).value).toEqual({
+    expect(await stream.next()).toEqual({
+      type: "terminals",
       terminals: [{ runId: "run-1", runType: "implement", status: "exited" }],
     });
-    controller.abort();
+
+    stream.request({ type: "terminals", watch: false });
+    await until(() => stub.changeListeners.size === 0);
+    await stream.close();
+  });
+
+  test("stops watching when the connection closes", async () => {
+    const stream = await openLiveStream(base);
+    stream.request({ type: "terminals", watch: true });
+    await until(() => stub.changeListeners.size === 1);
+    await stream.close();
     await until(() => stub.changeListeners.size === 0);
   });
 
-  test("sends an empty list when the server was composed without a terminal host", async () => {
+  test("is empty when the server was composed without a terminal host", async () => {
     const bare = createStelisServer(services);
     const barePort = await bare.listen(0);
-    const controller = new AbortController();
     try {
-      const res = await fetch(`http://127.0.0.1:${barePort}/api/terminals/stream`, {
-        signal: controller.signal,
-      });
-      expect((await snapshots(res).next()).value).toEqual({ terminals: [] });
+      const stream = await openLiveStream(`http://127.0.0.1:${barePort}`);
+      stream.request({ type: "terminals", watch: true });
+      expect(await stream.take(2)).toEqual([
+        { type: "caught-up" },
+        { type: "terminals", terminals: [] },
+      ]);
+      await stream.close();
     } finally {
-      controller.abort();
       await bare.close();
     }
   });
@@ -189,6 +188,13 @@ describe("the terminal WebSocket", () => {
 
     expect(error.message).toContain("403");
     expect(stub.listeners.size).toBe(0);
+  });
+
+  test("answers 404 for a path with no socket", async () => {
+    const socket = new WebSocket(`${wsBase()}/api/nothing`, { origin: "http://localhost:1235" });
+    const [error] = (await once(socket, "error")) as [Error];
+
+    expect(error.message).toContain("404");
   });
 
   test("answers 404 for a run with no terminal", async () => {

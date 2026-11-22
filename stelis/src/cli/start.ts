@@ -103,7 +103,7 @@ function printSummary({
   hostsBots,
   machine,
 }: RunningStelis): void {
-  console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
+  console.log(`stelis server    http://localhost:${port}        (api + live stream)`);
   console.log(`${"event log".padEnd(16)} ${describeLocation(log)}`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");

@@ -4,7 +4,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
 import {
   click,
   mount,
@@ -20,7 +20,7 @@ import { done, json, payloads, rejected, systemRequest } from "./system-fetch.js
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
 });
 afterEach(async () => {
@@ -142,7 +142,7 @@ function mockApi(names: string[] = []) {
 test("creates a bot with schema defaults and edited typed settings, then receives live replies", async () => {
   const fetch = mockApi();
   await render();
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
   expect(chatRoot().activeElement).toBe(nameInput());
@@ -207,7 +207,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(payloads(fetch, "stelis.OpenChat")).toEqual([{ bot: "bot-Researcher" }]);
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", {
         id: "bot-Researcher",
         name: "Researcher",
@@ -229,7 +229,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
         content: "Ready to help",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Ready to help");
@@ -240,7 +240,7 @@ test("restores existing bots and conversations from replay without showing unava
   mockApi(["Saved"]);
   await render();
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", {
         id: "bot-Saved",
         name: "Saved",
@@ -263,7 +263,7 @@ test("restores existing bots and conversations from replay without showing unava
         content: "Saved reply",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
@@ -558,7 +558,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   });
   await render();
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", saved),
       envelope(2, "stelis.ChatOpened", {
         chatId: "existing",
@@ -570,7 +570,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
         content: "Existing reply",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
@@ -625,7 +625,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     newSessionPrompt: "Remote edit",
   };
   await act(async () => {
-    MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 3 });
+    MockWebSocket.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 3 });
   });
   await settle();
   expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Remote name");
@@ -653,7 +653,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(payloads(fetch, "stelis.OpenChat")).toHaveLength(0);
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", {
         id: "bot-Saved",
         name: "Saved",
@@ -665,7 +665,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
         bot: "bot-Saved",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
@@ -703,8 +703,8 @@ test("saves the editor's original version and preserves input on a stale-save co
   });
   await render();
   await act(async () => {
-    MockEventSource.last.deliver({ ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 });
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.deliver({ ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 });
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
@@ -712,7 +712,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   await typeInput(inputFor("New session prompt")!, "My unsaved prompt");
   saved = { ...saved, avatar: "cloud", version: 2 };
   await act(async () => {
-    MockEventSource.last.deliver({ ...envelope(2, "stelis.DynamicBotUpdated", saved), version: 2 });
+    MockWebSocket.last.deliver({ ...envelope(2, "stelis.DynamicBotUpdated", saved), version: 2 });
   });
   await settle();
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
@@ -760,7 +760,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
   persisted = true;
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       { ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 },
       envelope(2, "stelis.ChatOpened", {
         chatId: "book",
@@ -772,7 +772,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
         content: "Recipe saved",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
@@ -796,7 +796,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   await click(buttons("Cancel"));
   saved = { ...saved, name: "Renamed chef", avatar: "nova", version: 2 };
   await act(async () => {
-    MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 2 });
+    MockWebSocket.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 2 });
   });
   await settle();
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
@@ -824,7 +824,7 @@ test("a bot saved after the editor was closed still joins the list", async () =>
       <Chat dynamicBots />
     </StelisProvider>,
   );
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await click(chatRoot().querySelector(".stelis-chat-launcher"));
   await settle();
   await click(buttons("New bot"));

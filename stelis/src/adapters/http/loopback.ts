@@ -33,7 +33,6 @@ export function allowLoopbackOrigins(req: Request, res: Response, next: NextFunc
       [
         "authorization",
         "content-type",
-        "last-event-id",
         "mcp-protocol-version",
         "mcp-method",
         "mcp-name",

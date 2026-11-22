@@ -4,7 +4,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click as clickElement, mount, press, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";
 import { done, json, payloads, rejected, systemRequest } from "./system-fetch.js";
@@ -17,7 +17,7 @@ vi.mock("../terminal.js", () => ({
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
   vi.useFakeTimers();
 });
@@ -57,8 +57,7 @@ function server(runs: Run[], chat: { running?: string; waitingForMessage?: boole
   return fetch;
 }
 
-const publish = (runs = terminals) =>
-  act(async () => MockEventSource.terminals.publish({ terminals: runs }));
+const publish = (runs = terminals) => act(async () => MockWebSocket.watching.terminals(runs));
 const poll = (ms = 1_000) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -158,7 +157,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
     ],
   });
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       {
         ...envelope(1, "stelis.RunStarted", {
           runId: "done",
@@ -176,7 +175,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
         correlationId: "chat",
       },
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await publish();
   const [done, pruned] = botMessages();
@@ -228,9 +227,7 @@ test("does not watch terminals for a chat with no sessions", async () => {
   server([]);
   await render({ entries: [{ id: "greeting", from: "bot", text: "Hi" }] });
   await poll();
-  expect(
-    MockEventSource.instances.some((source) => source.url.endsWith("/api/terminals/stream")),
-  ).toBe(false);
+  expect(MockWebSocket.instances.some((socket) => socket.watchesTerminals)).toBe(false);
   expect(chatRoot().querySelector('[aria-label="Session options"]')).toBeNull();
 });
 
@@ -254,7 +251,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", bot),
       envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
       envelope(3, "stelis.ChatMessageReceived", { chatId: "book", messageId: "q", content: "Hi" }),
@@ -263,7 +260,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
         runId: "session",
       },
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await poll(20);
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
@@ -294,12 +291,12 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.ChatOpened", { chatId: "book", bot: "keeper" }),
       envelope(2, "stelis.ChatMessageReceived", { chatId: "book", messageId: "q", content: "Hi" }),
       envelope(3, "stelis.ChatMessageSent", { chatId: "book", messageId: "a", content: "Yo" }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await poll(20);
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));

@@ -4,6 +4,7 @@ export type {
   StelisClientOptions,
   StelisListener,
   StelisSnapshot,
+  StelisToken,
   TerminalRun,
   TerminalsListener,
 } from "./client.js";

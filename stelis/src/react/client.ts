@@ -6,7 +6,13 @@ import type {
   PendingCommand,
   PendingQuery,
 } from "../core/eventsourcing/definitions/command.js";
-import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../shared/sse.js";
+import {
+  LIVE_STREAM_PATH,
+  LIVE_STREAM_PROTOCOL,
+  tokenProtocol,
+  type LiveMessage,
+  type LiveRequest,
+} from "../shared/live-stream.js";
 
 export { StelisError } from "../client/http.js";
 export { reason } from "../shared/reason.js";
@@ -32,15 +38,22 @@ export interface TerminalRun {
 
 export type TerminalsListener = (terminals: readonly TerminalRun[]) => void;
 
+export type StelisToken = string | (() => string | undefined | Promise<string | undefined>);
+
 export interface StelisClientOptions {
   url: string;
   app?: string;
   kinds?: EventKind[];
   /** The `config.ui` entrypoint whose snapshots the stream starts from. */
   snapshot?: string;
+  /** Read on every connection and request; without one, the page's cookies say who the user is. */
+  token?: StelisToken;
 }
 
 const ANONYMOUS_UI_ORIGIN = "ui";
+
+const FIRST_RETRY_MS = 500;
+const MAX_RETRY_MS = 30_000;
 
 export interface SendOptions {
   origin?: string;
@@ -52,12 +65,16 @@ export class StelisClient {
   readonly origin: string;
   readonly #kinds: EventKind[] | undefined;
   readonly #ui: string | undefined;
+  #token: StelisToken | undefined;
 
   readonly #listeners = new Set<StelisListener>();
   readonly #events: Envelope[] = [];
-  #source: EventSource | undefined;
+  #socket: WebSocket | undefined;
+  #opening = false;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+  #retryMs = FIRST_RETRY_MS;
+  #generation = 0;
   readonly #terminalListeners = new Set<TerminalsListener>();
-  #terminalSource: EventSource | undefined;
   #terminals: readonly TerminalRun[] = [];
   #catchingUp = true;
   #start: StreamStart | undefined;
@@ -69,6 +86,12 @@ export class StelisClient {
     this.origin = options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
     this.#kinds = options.kinds;
     this.#ui = options.snapshot;
+    this.#token = options.token;
+  }
+
+  /** Takes effect from the next connection or request; the open connection stays. */
+  setToken(token: StelisToken | undefined): void {
+    this.#token = token;
   }
 
   subscribe(listener: StelisListener): () => void {
@@ -84,14 +107,16 @@ export class StelisClient {
   subscribeTerminals(listener: TerminalsListener): () => void {
     this.#terminalListeners.add(listener);
     deliver(listener, this.#terminals);
-    this.#connectTerminals();
+    if (this.#terminalListeners.size === 1) {
+      this.#request({ type: "terminals", watch: true });
+    }
+    this.#connect();
     return () => {
       this.#terminalListeners.delete(listener);
       if (this.#terminalListeners.size > 0) {
         return;
       }
-      this.#terminalSource?.close();
-      this.#terminalSource = undefined;
+      this.#request({ type: "terminals", watch: false });
       this.#terminals = [];
     };
   }
@@ -116,12 +141,14 @@ export class StelisClient {
       const outcome = await requestJson<CommandOutcome>(this.url, "/api/commands?await=1", {
         method: "POST",
         body,
+        token: await this.#currentToken(),
       });
       return reviveOutcome(outcome);
     }
     const receipt = await requestJson<CommandReceipt>(this.url, "/api/commands", {
       method: "POST",
       body,
+      token: await this.#currentToken(),
     });
     reviveEnvelope(receipt.command);
     return receipt;
@@ -133,41 +160,95 @@ export class StelisClient {
     return await requestJson<Result>(
       this.url,
       `/api/queries/${encodeURIComponent(pending.type)}?input=${input}`,
+      { token: await this.#currentToken() },
     );
   }
 
   close(): void {
-    this.#source?.close();
-    this.#source = undefined;
-    this.#terminalSource?.close();
-    this.#terminalSource = undefined;
+    this.#generation++;
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+    this.#opening = false;
+    const socket = this.#socket;
+    this.#socket = undefined;
+    socket?.close();
+    this.#retryMs = FIRST_RETRY_MS;
+    this.#publishTerminals([]);
   }
 
-  #connectTerminals(): void {
-    if (this.#terminalSource !== undefined) {
-      return;
-    }
-    const source = new EventSource(`${this.url}/api/terminals/stream`);
-    source.addEventListener("message", (message) => {
-      this.#publishTerminals(
-        (JSON.parse(message.data as string) as { terminals: TerminalRun[] }).terminals,
-      );
-    });
-    source.addEventListener("error", () => this.#publishTerminals([]));
-    this.#terminalSource = source;
-  }
-
-  #publishTerminals(terminals: readonly TerminalRun[]): void {
-    this.#terminals = terminals;
-    for (const listener of this.#terminalListeners) {
-      deliver(listener, terminals);
-    }
+  async #currentToken(): Promise<string | undefined> {
+    return typeof this.#token === "function" ? await this.#token() : this.#token;
   }
 
   #connect(): void {
-    if (this.#source !== undefined) {
+    if (this.#socket !== undefined || this.#opening || this.#retry !== undefined) {
       return;
     }
+    const generation = this.#generation;
+    let token: ReturnType<Exclude<StelisToken, string>>;
+    try {
+      token = typeof this.#token === "function" ? this.#token() : this.#token;
+    } catch (error) {
+      reportError(error);
+      this.#reconnectLater();
+      return;
+    }
+    if (!(token instanceof Promise)) {
+      this.#open(token);
+      return;
+    }
+    this.#opening = true;
+    token.then(
+      (resolved) => {
+        if (generation === this.#generation) {
+          this.#opening = false;
+          this.#open(resolved);
+        }
+      },
+      (error: unknown) => {
+        if (generation === this.#generation) {
+          this.#opening = false;
+          reportError(error);
+          this.#reconnectLater();
+        }
+      },
+    );
+  }
+
+  #open(token: string | undefined): void {
+    const protocols = [LIVE_STREAM_PROTOCOL];
+    if (token) {
+      protocols.push(tokenProtocol(token));
+    }
+    const socket = new WebSocket(this.#streamUrl(), protocols);
+    socket.addEventListener("open", () => {
+      this.#retryMs = FIRST_RETRY_MS;
+      if (this.#terminalListeners.size > 0) {
+        this.#request({ type: "terminals", watch: true });
+      }
+    });
+    socket.addEventListener("message", (message) => this.#receive(message.data as string));
+    socket.addEventListener("close", () => {
+      if (this.#socket !== socket) {
+        return;
+      }
+      this.#socket = undefined;
+      this.#publishTerminals([]);
+      this.#reconnectLater();
+    });
+    this.#socket = socket;
+  }
+
+  #reconnectLater(): void {
+    const delay = this.#retryMs;
+    this.#retryMs = Math.min(delay * 2, MAX_RETRY_MS);
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined;
+      this.#connect();
+    }, delay);
+  }
+
+  #streamUrl(): string {
     const query = new URLSearchParams();
     for (const kind of this.#kinds ?? []) {
       query.append("kinds", kind);
@@ -178,30 +259,54 @@ export class StelisClient {
       query.set("snapshot", this.#ui);
     }
     const suffix = query.size === 0 ? "" : `?${query.toString()}`;
-    const source = new EventSource(`${this.url}/api/events/stream${suffix}`, {
-      withCredentials: true,
-    });
-    source.addEventListener("message", (message) => this.#receive(message.data as string));
-    source.addEventListener(SSE_SNAPSHOT, (message) => this.#begin(message));
-    source.addEventListener(SSE_CAUGHT_UP, () => {
-      this.#catchingUp = false;
-      this.#schedule();
-    });
-    this.#source = source;
+    return `${this.url.replace(/^http/, "ws")}${LIVE_STREAM_PATH}${suffix}`;
   }
 
-  #begin(message: MessageEvent): void {
+  #request(request: LiveRequest): void {
+    if (this.#socket?.readyState === WebSocket.OPEN) {
+      this.#socket.send(JSON.stringify(request));
+    }
+  }
+
+  #publishTerminals(terminals: readonly TerminalRun[]): void {
+    if (terminals.length === 0 && this.#terminals.length === 0) {
+      return;
+    }
+    this.#terminals = terminals;
+    for (const listener of this.#terminalListeners) {
+      deliver(listener, terminals);
+    }
+  }
+
+  #receive(data: string): void {
+    const message = JSON.parse(data) as LiveMessage<Envelope, TerminalRun>;
+    switch (message.type) {
+      case "snapshot":
+        this.#begin(message.position, message.states);
+        return;
+      case "event":
+        this.#append(reviveEnvelope(message.event));
+        return;
+      case "caught-up":
+        this.#catchingUp = false;
+        this.#schedule();
+        return;
+      case "terminals":
+        this.#publishTerminals(message.terminals);
+        return;
+    }
+  }
+
+  #begin(position: number, states: StreamStart["states"]): void {
     if (this.#start !== undefined) {
       return;
     }
-    const position = Number(message.lastEventId);
-    this.#start = { position, states: JSON.parse(message.data as string) as StreamStart["states"] };
+    this.#start = { position, states };
     this.#lastPosition = position;
     this.#schedule();
   }
 
-  #receive(data: string): void {
-    const event = reviveEnvelope(JSON.parse(data) as Envelope);
+  #append(event: Envelope): void {
     if (event.position <= this.#lastPosition) {
       return;
     }

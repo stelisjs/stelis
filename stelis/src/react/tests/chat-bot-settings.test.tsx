@@ -3,14 +3,14 @@
 import { chatRoot, pick } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, submit, type Mounted } from "../../../test/helpers/react.js";
 import { Chat, StelisProvider } from "../index.js";
 import { done, json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
 });
 afterEach(async () => {

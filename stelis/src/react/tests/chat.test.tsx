@@ -4,7 +4,7 @@ import { chatRoot, dispatchChat } from "./chat-test-root.js";
 import { act, useState } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import {
   click,
   mount,
@@ -20,7 +20,7 @@ import { done, json, rejected, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
   localStorage.clear();
   vi.stubGlobal(

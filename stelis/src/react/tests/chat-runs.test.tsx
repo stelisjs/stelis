@@ -4,7 +4,7 @@ import { chatRoot, pick } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import {
   click,
   mount,
@@ -23,7 +23,7 @@ vi.mock("../terminal.js", () => ({
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
 });
 afterEach(async () => {
@@ -104,7 +104,7 @@ const tagsOf = (started: ReturnType<typeof envelope>) =>
 
 const deliver = (...events: ReturnType<typeof envelope>[]) =>
   act(async () => {
-    MockEventSource.last.deliver(...events);
+    MockWebSocket.last.deliver(...events);
     await settle();
   });
 
@@ -145,7 +145,7 @@ test("the runs screen says so when nothing has run yet", async () => {
   const status = () => screen()?.querySelector('[role="status"]')?.textContent;
   expect(status()).toBe("loading…");
 
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
 
   expect(runRows()).toEqual([]);
   expect(status()).toBe("No runs yet.");
@@ -204,12 +204,10 @@ test("groups the runs as in progress, idle and exited, leaving out empty groups"
   ]);
 
   await act(async () =>
-    MockEventSource.terminals.publish({
-      terminals: [
-        { runId: "r5", status: "running" },
-        { runId: "r3", status: "exited" },
-      ],
-    }),
+    MockWebSocket.watching.terminals([
+      { runId: "r5", status: "running" },
+      { runId: "r3", status: "exited" },
+    ]),
   );
   expect(groups()).toEqual([
     ["In progress", ["commit"]],
@@ -225,9 +223,7 @@ test("a run opens its terminal", async () => {
   await click(navigation("Runs"));
 
   await click(runRows()[1]!);
-  await act(async () =>
-    MockEventSource.terminals.publish({ terminals: [{ runId: "r1", status: "running" }] }),
-  );
+  await act(async () => MockWebSocket.watching.terminals([{ runId: "r1", status: "running" }]));
   const terminal = () => screen()!.querySelector("[data-terminal]");
   expect(terminal()?.getAttribute("data-terminal")).toBe("r1");
   expect(terminal()?.getAttribute("data-running")).toBe("true");

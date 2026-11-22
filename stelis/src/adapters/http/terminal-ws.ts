@@ -1,10 +1,10 @@
-import type { Server } from "node:http";
-import type { Duplex } from "node:stream";
+import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { SessionTerminals, TerminalHost } from "../../core/runs/services/terminals.js";
 import type { AccessOf } from "./access.js";
 import { isLoopbackOrigin } from "./loopback.js";
+import { refuseUpgrade, type SocketRoute } from "./upgrade.js";
 
 const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
 
@@ -13,38 +13,38 @@ const terminalMessage = z.union([
   z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
 ]);
 
-export function serveTerminals(
-  server: Server,
+export function terminalSockets(
   sessions: SessionTerminals | undefined,
   accessOf: AccessOf,
-): { close(): void } {
+): SocketRoute {
   const terminals = new WebSocketServer({ noServer: true });
-  server.on("upgrade", async (req, socket, head) => {
-    const origin = req.headers.origin;
-    if (origin === undefined || !isLoopbackOrigin(origin)) {
-      refuseUpgrade(socket, "403 Forbidden");
-      return;
-    }
-    const access = await accessOf(req).catch(() => undefined);
-    if (socket.destroyed) {
-      return;
-    }
-    if (access === undefined) {
-      refuseUpgrade(socket, "401 Unauthorized");
-      return;
-    }
-    if (access.role !== undefined) {
-      refuseUpgrade(socket, "403 Forbidden");
-      return;
-    }
-    const runId = terminalRunId(req.url ?? "");
-    if (runId === undefined || sessions === undefined || !sessions.has(runId)) {
-      refuseUpgrade(socket, "404 Not Found");
-      return;
-    }
-    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, runId, sessions));
-  });
   return {
+    matches: (path) => TERMINAL_PATH.test(path),
+    async upgrade(req, socket, head) {
+      const origin = req.headers.origin;
+      if (origin === undefined || !isLoopbackOrigin(origin)) {
+        refuseUpgrade(socket, 403);
+        return;
+      }
+      const access = await accessOf(req).catch(() => undefined);
+      if (socket.destroyed) {
+        return;
+      }
+      if (access === undefined) {
+        refuseUpgrade(socket, 401);
+        return;
+      }
+      if (access.role !== undefined) {
+        refuseUpgrade(socket, 403);
+        return;
+      }
+      const runId = terminalRunId(req);
+      if (runId === undefined || sessions === undefined || !sessions.has(runId)) {
+        refuseUpgrade(socket, 404);
+        return;
+      }
+      terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, runId, sessions));
+    },
     close() {
       for (const client of terminals.clients) {
         client.terminate();
@@ -70,13 +70,8 @@ function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
   });
 }
 
-function refuseUpgrade(socket: Duplex, statusLine: string): void {
-  socket.write(`HTTP/1.1 ${statusLine}\r\nconnection: close\r\n\r\n`);
-  socket.destroy();
-}
-
-function terminalRunId(url: string): string | undefined {
-  const match = TERMINAL_PATH.exec(url);
+function terminalRunId(req: IncomingMessage): string | undefined {
+  const match = TERMINAL_PATH.exec((req.url ?? "").split("?", 1)[0]!);
   if (match === null) {
     return undefined;
   }

@@ -4,7 +4,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
@@ -14,7 +14,7 @@ let mounted: Mounted | undefined;
 const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
 const failureMessage = "The bot could not finish. Send a message to try again.";
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
   vi.stubGlobal(
     "fetch",
@@ -107,18 +107,18 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
   }
   mounted = await mount(<App />);
   await act(async () => {
-    MockEventSource.last.deliver(...history, ...(replay ? [failure, ...later] : []));
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.deliver(...history, ...(replay ? [failure, ...later] : []));
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   if (!replay) {
     expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
-    await act(async () => MockEventSource.last.deliver(failure));
+    await act(async () => MockWebSocket.last.deliver(failure));
     await settle();
     expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(failureMessage);
     expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
-    await act(async () => MockEventSource.last.deliver(failure, ...later));
+    await act(async () => MockWebSocket.last.deliver(failure, ...later));
     await settle();
   }
   const bubbles = () =>
@@ -170,13 +170,13 @@ test.each([false, true])(
       runId: "old",
     };
     await act(async () => {
-      MockEventSource.last.deliver(...history, ...(replay ? [completion] : []));
-      MockEventSource.last.caughtUp();
+      MockWebSocket.last.deliver(...history, ...(replay ? [completion] : []));
+      MockWebSocket.last.caughtUp();
     });
     await settle();
     await click(chatRoot().querySelector(".stelis-chat-bot-row"));
     if (!replay) {
-      await act(async () => MockEventSource.last.deliver(completion));
+      await act(async () => MockWebSocket.last.deliver(completion));
     }
     await settle();
     expect(chatRoot().querySelectorAll(".stelis-chat-completion")).toHaveLength(1);

@@ -17,6 +17,7 @@
 | **Projection**        | State derived by folding Events through a pure reducer                                  | View model, read model      |
 | **Cached projection** | A Projection the server keeps in memory so a read folds only the newer Events           | Snapshot                    |
 | **UI snapshot**       | A Projection whose state a UI's stream starts with, folded once when the server starts  | Cached projection           |
+| **Live stream**       | A page's one WebSocket to the API, carrying Log entries and, when asked, live terminals | Event stream, firehose      |
 | **System entry**      | An Event, Command or Query in the reserved `stelis.*` namespace, owned by the framework | Internal event, admin route |
 | **Registry**          | Every Event, Command and Query that may be appended, sent or asked                      | Schema list                 |
 | **Causation**         | The link from an entry to the one entry that directly caused it                         | Parent                      |

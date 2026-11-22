@@ -14,10 +14,15 @@ import type { RunService } from "../../../core/runs/services/run-service.js";
 import { defineHandler } from "../../../core/runs/definitions/reaction.js";
 import { CommandHandled } from "../../../core/system/events/stelis-events.js";
 import { ReadUserRole, stelisQueries } from "../../../core/system/commands/stelis-commands.js";
-import { SSE_CAUGHT_UP, SSE_SNAPSHOT } from "../../../shared/sse.js";
 import { testApp, type ServedApp } from "../../../testing/test-app.js";
 import { createStelisServer } from "../app.js";
 import { local } from "../../../core/config/definitions/api.js";
+import {
+  closeLiveStreams,
+  events,
+  openLiveStream,
+  refusedStatus,
+} from "../../../../test/helpers/live-stream.js";
 
 const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
 const RecipeCosted = event("RecipeCosted", z.object({ title: z.string(), cost: z.number() }));
@@ -80,11 +85,26 @@ const withRoles: StelisConfig = {
   handlers: [...handlers, readUserRole],
 };
 
+const withTokens: StelisConfig = {
+  ...withRoles,
+  handlers: [
+    ...handlers,
+    defineHandler({
+      trigger: ReadUserRole,
+      handler: async ({ payload }) => {
+        asked.push(payload);
+        return payload.headers.authorization === "Bearer user-token" ? { role: "user" } : {};
+      },
+    }),
+  ],
+};
+
 const ENTRIES = "?kinds=event&kinds=command";
 
 const stops: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
+  await closeLiveStreams();
   while (stops.length > 0) {
     await stops.pop()!();
   }
@@ -122,28 +142,14 @@ async function readStream(
   role: string | undefined,
   query = "",
 ): Promise<{ snapshot?: unknown; types: string[] }> {
-  const controller = new AbortController();
-  const response = await fetch(`${url}/api/events/stream${query}`, {
-    headers: as(role),
-    signal: controller.signal,
-  });
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let text = "";
-  while (!text.includes(`event: ${SSE_CAUGHT_UP}`)) {
-    const { value, done } = await reader.read();
-    if (done) {
-      break;
-    }
-    text += value;
-  }
-  controller.abort();
-  const frames = text.split("\n\n").filter((frame) => frame.includes("data: "));
-  const data = (frame: string) => JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) as unknown;
-  const snapshot = frames.find((frame) => frame.includes(`event: ${SSE_SNAPSHOT}`));
-  const types = frames
-    .filter((frame) => !frame.includes("event: "))
-    .map((frame) => (data(frame) as Envelope).type);
-  return { ...(snapshot === undefined ? {} : { snapshot: data(snapshot) }), types };
+  const stream = await openLiveStream(url, { headers: as(role), query });
+  const messages = await stream.untilCaughtUp();
+  await stream.close();
+  const snapshot = messages.find((message) => message.type === "snapshot");
+  return {
+    ...(snapshot === undefined ? {} : { snapshot: snapshot.states }),
+    types: events(messages).map((entry) => entry.type),
+  };
 }
 
 describe("without roles", () => {
@@ -266,6 +272,57 @@ describe("with roles", () => {
     expect((await readStream(url, "admin", "?snapshot=./ui")).snapshot).toEqual({
       recipes: ["RecipeAdded", "RecipeCosted"],
     });
+  });
+
+  test("the stream's token reaches ReadUserRole as the Authorization header", async () => {
+    const { url } = await serve(withTokens);
+    asked.length = 0;
+
+    const stream = await openLiveStream(url, {
+      token: "user-token",
+      query: ENTRIES,
+      headers: { cookie: "session=admin" },
+    });
+    expect(stream.socket.protocol).toBe("stelis");
+    expect(asked).toEqual([
+      {
+        url: `${url}/api/stream${ENTRIES}`,
+        headers: expect.objectContaining({ authorization: "Bearer user-token" }) as Record<
+          string,
+          string
+        >,
+      },
+    ]);
+    expect(asked[0]!.headers["sec-websocket-protocol"]).toBe("stelis");
+    expect(asked[0]!.headers.cookie).toBeUndefined();
+  });
+
+  test("a page on another origin opens the stream with its token, but not with cookies alone", async () => {
+    const { url } = await serve(withTokens);
+    const origin = "https://app.example";
+
+    await openLiveStream(url, { origin, token: "user-token" });
+    expect(await refusedStatus(url, { origin, headers: { cookie: "session=admin" } })).toBe(403);
+  });
+
+  test("a handshake with a bad token, or none, is refused", async () => {
+    const { url } = await serve(withTokens);
+
+    expect(await refusedStatus(url, { token: "stolen" })).toBe(401);
+    expect(await refusedStatus(url)).toBe(401);
+    expect(
+      await refusedStatus(url, { headers: { "sec-websocket-protocol": "stelis, stelis.token.!" } }),
+    ).toBe(401);
+  });
+
+  test("a role gets no terminals list", async () => {
+    const { url } = await serve(withRoles);
+
+    const stream = await openLiveStream(url, { headers: as("admin") });
+    stream.request({ type: "terminals", watch: true });
+    await send(url, "admin", "AddRecipe");
+    const messages = await stream.take(3);
+    expect(messages.map((message) => message.type)).toEqual(["caught-up", "event", "event"]);
   });
 
   test("every other route is closed to a role", async () => {

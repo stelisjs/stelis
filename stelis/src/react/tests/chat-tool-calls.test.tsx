@@ -4,7 +4,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
@@ -13,7 +13,7 @@ import { systemRequest } from "./system-fetch.js";
 let mounted: Mounted | undefined;
 const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
   vi.stubGlobal(
     "fetch",
@@ -49,7 +49,7 @@ test("tool calls from the session stay in the chat once finished, and end with t
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", bot),
       envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
       envelope(3, "stelis.ChatMessageReceived", {
@@ -97,7 +97,7 @@ test("tool calls from the session stay in the chat once finished, and end with t
         summary: "Write: soup.md",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
@@ -109,7 +109,7 @@ test("tool calls from the session stay in the chat once finished, and end with t
   expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe("Write: soup.md");
 
   await act(async () => {
-    MockEventSource.last.deliver(
+    MockWebSocket.last.deliver(
       envelope(10, "stelis.ChatMessageSent", {
         chatId: "book",
         messageId: "reply",

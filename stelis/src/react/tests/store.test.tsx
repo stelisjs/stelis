@@ -4,7 +4,7 @@ import { act, Component, useState, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { command, query, uiCommand } from "../../core/eventsourcing/definitions/command.js";
 import { event, uiEvent } from "../../core/eventsourcing/definitions/event.js";
@@ -110,8 +110,8 @@ function press(testid: string): Promise<void> {
   return click(mounted?.container.querySelector(`[data-testid="${testid}"]`) ?? null);
 }
 
-function live(): MockEventSource {
-  const source = MockEventSource.last;
+function live(): MockWebSocket {
+  const source = MockWebSocket.last;
   source.caughtUp();
   return source;
 }
@@ -173,7 +173,7 @@ function StatusApp() {
 }
 
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   renders = [];
 });
 
@@ -197,7 +197,7 @@ test("folds the server's events of the union's types through the reducer", async
 
 test("shows the history only once the stream has caught up, folded in one pass", async () => {
   mounted = await mount(<StatusApp />);
-  const source = MockEventSource.last;
+  const source = MockWebSocket.last;
   source.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
   source.deliver(envelope(2, "NoteAdded", { noteId: "n-2", text: "b" }));
@@ -239,7 +239,7 @@ test("folds a command of the union's types as the log records it, and streams co
   await settle();
 
   expect(kinds.at(-1)).toBe("command:AddNote,event:NoteAdded");
-  expect(MockEventSource.last.url).toContain("kinds=event&kinds=command");
+  expect(MockWebSocket.last.url).toContain("kinds=event&kinds=command");
 });
 
 test("a server event reaches the reducer with its envelope, a UI event without one", async () => {

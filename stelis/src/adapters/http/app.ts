@@ -33,8 +33,9 @@ import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
 import { processManagerRoutes } from "./routes/process-managers.js";
 import { sessionRoutes } from "./routes/sessions.js";
-import { SseStreams } from "./sse.js";
-import { serveTerminals } from "./terminal-ws.js";
+import { liveStreamSockets } from "./live-stream-ws.js";
+import { terminalSockets } from "./terminal-ws.js";
+import { serveSockets } from "./upgrade.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
@@ -61,7 +62,6 @@ export interface StelisServerDeps {
 
 export interface RouteDeps extends StelisServerDeps {
   uploads: MultipartLimits;
-  streams: SseStreams;
 }
 
 export interface Mount {
@@ -92,8 +92,7 @@ export function createStelisServer(
   mounts: readonly Mount[] = [],
 ): StelisServer {
   const warn = deps.warn ?? (() => {});
-  const streams = new SseStreams(deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
-  const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS, streams };
+  const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS };
   const version = packageVersion();
   const accessOf = requestAccess(deps.access, deps.queries);
 
@@ -151,7 +150,18 @@ export function createStelisServer(
   });
 
   const server = createServer(app);
-  const terminals = serveTerminals(server, deps.sessions, accessOf);
+  const sockets = serveSockets(server, [
+    liveStreamSockets({
+      log: deps.log,
+      snapshots: deps.snapshots,
+      roleSnapshots: deps.roleSnapshots,
+      sessions: deps.sessions,
+      accessOf,
+      checksTokens: deps.access?.roles !== undefined,
+      heartbeatMs: deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+    }),
+    terminalSockets(deps.sessions, accessOf),
+  ]);
 
   return {
     async listen(port = 0) {
@@ -166,11 +176,10 @@ export function createStelisServer(
     },
 
     async close() {
-      streams.closeAll();
+      sockets.close();
       for (const mount of mounts) {
         await mount.close();
       }
-      terminals.close();
       const closed = new Promise<void>((resolve, reject) => {
         server.close((err) => {
           if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {

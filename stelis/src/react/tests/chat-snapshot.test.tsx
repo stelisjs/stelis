@@ -3,7 +3,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
+import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
@@ -19,7 +19,7 @@ vi.mock("../terminal.js", () => ({
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
 });
 afterEach(async () => {
@@ -80,15 +80,15 @@ test("a stream that starts from a snapshot shows the history before it and the m
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.snapshot(3, states);
-    MockEventSource.last.deliver(
+    MockWebSocket.last.snapshot(3, states);
+    MockWebSocket.last.deliver(
       envelope(4, "stelis.ChatMessageSent", {
         chatId: "book",
         messageId: "late",
         content: "Live reply",
       }),
     );
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
@@ -109,8 +109,8 @@ test("a snapshot without the chat's states reports how to add them", async () =>
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.snapshot(3, { page: {} });
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.snapshot(3, { page: {} });
+    MockWebSocket.last.caughtUp();
   });
   await settle();
 
@@ -142,11 +142,11 @@ test("a run whose command came before the snapshot reads the command from the lo
     </StelisProvider>,
   );
   await act(async () => {
-    MockEventSource.last.snapshot(2, {
+    MockWebSocket.last.snapshot(2, {
       "stelis.chat": folded(chatProjection, []),
       "stelis.runs": folded(runProjection, logged([started])),
     });
-    MockEventSource.last.caughtUp();
+    MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector('.stelis-chat-navigation [aria-label="Runs"]'));

@@ -1,4 +1,4 @@
-import { envelope } from "../../../test/helpers/mock-event-source.js";
+import { envelope } from "../../../test/helpers/mock-web-socket.js";
 
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 

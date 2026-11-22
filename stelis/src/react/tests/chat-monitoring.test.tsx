@@ -4,7 +4,7 @@ import { chatRoot } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, STEP_RUN_TYPE } from "../index.js";
 import { done, payloads, systemRequest } from "./system-fetch.js";
@@ -17,7 +17,7 @@ vi.mock("../terminal.js", () => ({
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
-  MockEventSource.install();
+  MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
 });
 afterEach(async () => {
@@ -65,9 +65,9 @@ async function openMonitoring() {
   await settle();
 }
 
-const deliver = async (...events: Parameters<MockEventSource["deliver"]>) => {
+const deliver = async (...events: Parameters<MockWebSocket["deliver"]>) => {
   await act(async () => {
-    MockEventSource.last.deliver(...events);
+    MockWebSocket.last.deliver(...events);
   });
   await settle();
 };
@@ -100,7 +100,7 @@ test("lists what happened newest first, with runs summarised and lifecycle event
     "loading…",
   );
   await deliver(...history);
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await settle();
 
   expect(rows().map(rowText)).toEqual([
@@ -172,7 +172,7 @@ test("logs stay out until their filter is ticked, then show one growing entry pe
   });
   await openMonitoring();
   await deliver(...history);
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await settle();
   const titles = () => rows().map((row) => rowText(row).title);
   const logRequests = () => payloads(fetch, "stelis.ReadLogEntries").length;
@@ -235,11 +235,9 @@ test("rows show how long ago they happened, with the full date and time on hover
 test("filters narrow the one timeline to events, commands and runs", async () => {
   server();
   await openMonitoring();
-  expect(MockEventSource.last.url).toBe(
-    "http://stelis.test/api/events/stream?kinds=event&kinds=command",
-  );
+  expect(MockWebSocket.last.url).toBe("ws://stelis.test/api/stream?kinds=event&kinds=command");
   await deliver(...history, { ...envelope(5, "notes.Write"), kind: "command" });
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await settle();
   const titles = () => rows().map((row) => rowText(row).title);
 
@@ -272,7 +270,7 @@ test("a row opens to its facts and recorded data, and a live run offers its term
   server();
   await openMonitoring();
   await deliver(...history);
-  await act(async () => MockEventSource.last.caughtUp());
+  await act(async () => MockWebSocket.last.caughtUp());
   await settle();
 
   const summary = (index: number) =>
@@ -306,7 +304,7 @@ test("a row opens to its facts and recorded data, and a live run offers its term
 
   await click(summary(0));
   await act(async () =>
-    MockEventSource.terminals.publish({ terminals: [{ runId: "session-1", status: "running" }] }),
+    MockWebSocket.watching.terminals([{ runId: "session-1", status: "running" }]),
   );
   await vi.waitFor(() =>
     expect(details()?.querySelector(".stelis-chat-activity-actions button")?.textContent).toBe(
