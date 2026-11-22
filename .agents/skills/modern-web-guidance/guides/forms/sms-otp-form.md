@@ -26,7 +26,9 @@ Wrap the verification control in a semantic `<form>` element with `method="POST"
   <div class="form-group">
     <label for="otp-input">Verification code</label>
     <!-- Place the hint above the input so autofill popovers and mobile keyboards do not obscure it -->
-    <p id="otp-format-hint" class="field-hint">Enter the 6-digit code sent to your phone.</p>
+    <p id="otp-format-hint" class="field-hint">
+      Enter the 6-digit code sent to your phone.
+    </p>
     <!-- MANDATORY: Use a single input with type="text", inputmode="numeric", and autocomplete="one-time-code" -->
     <input
       type="text"
@@ -165,7 +167,11 @@ Permissions-Policy: otp-credentials=(self "https://bank.example")
 3. **Add `allow="otp-credentials"` to the `<iframe>` element**: Explicitly grant the permission policy on the `<iframe>` tag in the embedding page and include a descriptive `title` attribute for screen readers:
 
 ```html
-<iframe src="https://bank.example/verify" allow="otp-credentials" title="Payment verification">
+<iframe
+  src="https://bank.example/verify"
+  allow="otp-credentials"
+  title="Payment verification"
+>
 </iframe>
 ```
 

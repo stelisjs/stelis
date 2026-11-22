@@ -3,7 +3,10 @@ import { z } from "zod";
 import { command } from "../../core/eventsourcing/definitions/command.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
 import { projection } from "../../core/eventsourcing/definitions/projection.js";
-import { defineHandler, defineRunHandler } from "../../core/runs/definitions/reaction.js";
+import {
+  defineHandler,
+  defineRunHandler,
+} from "../../core/runs/definitions/reaction.js";
 import { CommandHandled } from "../../core/system/events/stelis-events.js";
 import { ExecuteCliCommand } from "../../core/system/commands/stelis-commands.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
@@ -36,7 +39,10 @@ const ArchiveTodo = command("ArchiveTodo", z.object({ todoId: z.string() }));
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Forget = command("Forget", z.object({}));
 const Stall = command("Stall", z.object({}));
-const TodoAdded = event("TodoAdded", z.object({ todoId: z.string(), text: z.string() }));
+const TodoAdded = event(
+  "TodoAdded",
+  z.object({ todoId: z.string(), text: z.string() }),
+);
 const TodoArchived = event("TodoArchived", z.object({ todoId: z.string() }));
 const Planned = event("Planned", z.object({ plan: z.string() }));
 
@@ -54,7 +60,9 @@ const todoList = projection([TodoAdded, TodoArchived], {
     }
     if (TodoArchived.is(entry)) {
       return todos.map((todo) =>
-        todo.todoId === entry.payload.todoId ? { ...todo, archived: true } : todo,
+        todo.todoId === entry.payload.todoId
+          ? { ...todo, archived: true }
+          : todo,
       );
     }
     return todos;
@@ -81,7 +89,9 @@ setupApp(
       defineHandler({
         trigger: ArchiveTodo,
         handler: async ({ payload }, { getState, emit }) => {
-          const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
+          const todo = (await getState(todoList)).find(
+            (item) => item.todoId === payload.todoId,
+          );
           if (!todo) {
             throw new Error("There is no such todo.");
           }
@@ -118,7 +128,8 @@ setupApp(
         handler: async (_, { execute }) => {
           await execute({
             command: "stall",
-            endOn: (entry, { runId }) => Planned.is(entry) && entry.runId === runId,
+            endOn: (entry, { runId }) =>
+              Planned.is(entry) && entry.runId === runId,
           });
         },
       }),
@@ -144,7 +155,11 @@ test("a command dispatched for a run carries its runId", async () => {
 
 test("a seeded projection is what handlers and expectations getState, with later events on top", async () => {
   given(todoList, [archived]);
-  await expectRejected(ArchiveTodo, { todoId: "test" }, "The todo is already archived.");
+  await expectRejected(
+    ArchiveTodo,
+    { todoId: "test" },
+    "The todo is already archived.",
+  );
   await dispatch(AddTodo, { text: "Buy milk" });
   expectProjection(todoList, [archived, { text: "Buy milk" }]);
   expect(state(todoList)).toHaveLength(2);
@@ -154,7 +169,9 @@ test("a rejection, a failure and a missing handler each throw from dispatch", as
   await expect(dispatch(ArchiveTodo, { todoId: "nope" })).rejects.toThrow(
     "ArchiveTodo was rejected: There is no such todo.",
   );
-  await expect(expectRejected(ArchiveTodo, { todoId: "nope" }, /archived/)).rejects.toThrow(
+  await expect(
+    expectRejected(ArchiveTodo, { todoId: "nope" }, /archived/),
+  ).rejects.toThrow(
     'ArchiveTodo was rejected with "There is no such todo.", not /archived/',
   );
   await expectFailed(Forget, {}, "after appending");
@@ -186,11 +203,17 @@ test("an expectation that misses shows only what it named", () => {
   expect(matches({ a: 1, b: [1, 2] }, { b: [1] })).toBe(false);
   expect(matches({ at: new Date(5) }, { at: new Date(5) })).toBe(true);
   expect(matches("x", expect.any(String))).toBe(true);
-  expect(() => expectProjection(todoList, [{ text: "Nothing" }])).toThrow(MatchError);
+  expect(() => expectProjection(todoList, [{ text: "Nothing" }])).toThrow(
+    MatchError,
+  );
   try {
     expectEvents(TodoAdded, [{ text: "Nothing" }]);
   } catch (err) {
-    expect(err).toMatchObject({ actual: [], expected: [{ text: "Nothing" }], showDiff: true });
+    expect(err).toMatchObject({
+      actual: [],
+      expected: [{ text: "Nothing" }],
+      showDiff: true,
+    });
   }
 });
 
@@ -198,7 +221,11 @@ function fakePage(): [type: string, index: number][] {
   const played: [string, number][] = [];
   drive({
     async dispatch(type, payload) {
-      const { command, handled } = await app().append({ kind: "command", type, payload });
+      const { command, handled } = await app().append({
+        kind: "command",
+        type,
+        payload,
+      });
       return { commandId: command.id, handled };
     },
     async settled() {},
@@ -215,8 +242,14 @@ function fakePage(): [type: string, index: number][] {
 const archiving: Scenario<{ filter: string; editing?: string }> = {
   description: "archives a todo",
   given: [TodoAdded.create({ todoId: "a", text: "Buy milk" })],
-  when: [AddTodo.create({ text: "Buy bread" }), ArchiveTodo.create({ todoId: "a" })],
-  expectProjection: [todoList, [{ todoId: "a", archived: true }, { text: "Buy bread" }]],
+  when: [
+    AddTodo.create({ text: "Buy bread" }),
+    ArchiveTodo.create({ todoId: "a" }),
+  ],
+  expectProjection: [
+    todoList,
+    [{ todoId: "a", archived: true }, { text: "Buy bread" }],
+  ],
   expectUiState: { filter: "archived" },
 };
 
@@ -227,7 +260,13 @@ test("a scenario appends its given events, plays its commands in order and check
     app()
       .log.filter((entry) => !CommandHandled.is(entry))
       .map((entry) => entry.type),
-  ).toEqual(["TodoAdded", "AddTodo", "TodoAdded", "ArchiveTodo", "TodoArchived"]);
+  ).toEqual([
+    "TodoAdded",
+    "AddTodo",
+    "TodoAdded",
+    "ArchiveTodo",
+    "TodoArchived",
+  ]);
   expect(played).toEqual([
     ["AddTodo", 0],
     ["ArchiveTodo", 1],
@@ -237,15 +276,18 @@ test("a scenario appends its given events, plays its commands in order and check
 test("a scenario fails when the projection differs", async () => {
   fakePage();
   await expect(
-    play({ ...archiving, expectProjection: [todoList, [{ todoId: "a", archived: false }]] }),
+    play({
+      ...archiving,
+      expectProjection: [todoList, [{ todoId: "a", archived: false }]],
+    }),
   ).rejects.toThrow(MatchError);
 });
 
 test("a scenario fails when the UI state differs", async () => {
   fakePage();
-  await expect(play({ ...archiving, expectUiState: { filter: "active" } })).rejects.toThrow(
-    MatchError,
-  );
+  await expect(
+    play({ ...archiving, expectUiState: { filter: "active" } }),
+  ).rejects.toThrow(MatchError);
 });
 
 test("a scenario expects its last command rejected only when it names the reason", async () => {
@@ -256,7 +298,9 @@ test("a scenario expects its last command rejected only when it names the reason
     when: [ArchiveTodo.create({ todoId }), ArchiveTodo.create({ todoId })],
   });
   await play({ ...twice("a"), rejected: "The todo is already archived." });
-  await expect(play({ ...twice("b"), rejected: /no such todo/ })).rejects.toThrow(
+  await expect(
+    play({ ...twice("b"), rejected: /no such todo/ }),
+  ).rejects.toThrow(
     'ArchiveTodo was rejected with "The todo is already archived.", not /no such todo/',
   );
 });
@@ -264,7 +308,10 @@ test("a scenario expects its last command rejected only when it names the reason
 test("a scenario fails when a command it does not expect rejected is rejected", async () => {
   fakePage();
   await expect(
-    play({ description: "archives nothing", when: [ArchiveTodo.create({ todoId: "nope" })] }),
+    play({
+      description: "archives nothing",
+      when: [ArchiveTodo.create({ todoId: "nope" })],
+    }),
   ).rejects.toThrow("ArchiveTodo was rejected: There is no such todo.");
 });
 
@@ -281,11 +328,14 @@ test("a scenario fails when its rejected command is done", async () => {
 
 test("a scenario expects its last command failed when it names the reason", async () => {
   fakePage();
-  const forgets: Scenario = { description: "forgets", when: [Forget.create({})] };
+  const forgets: Scenario = {
+    description: "forgets",
+    when: [Forget.create({})],
+  };
   await play({ ...forgets, failed: "after appending" });
-  await expect(play({ ...forgets, rejected: "after appending" })).rejects.toThrow(
-    "Expected Forget to be rejected, but it was failed",
-  );
+  await expect(
+    play({ ...forgets, rejected: "after appending" }),
+  ).rejects.toThrow("Expected Forget to be rejected, but it was failed");
 });
 
 test("a scenario needs a UI store", async () => {

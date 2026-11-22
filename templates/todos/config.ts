@@ -9,7 +9,13 @@ import {
 } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
-import { addTodo, archiveTodo, completeTodo, editTodo, reopenTodo } from "./handlers/todos.ts";
+import {
+  addTodo,
+  archiveTodo,
+  completeTodo,
+  editTodo,
+  reopenTodo,
+} from "./handlers/todos.ts";
 
 export default {
   api: local({ port: 1234 }),

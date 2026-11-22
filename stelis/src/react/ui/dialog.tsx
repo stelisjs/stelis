@@ -9,15 +9,22 @@ function Dialog({ ...props }: StyledProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-function DialogTrigger({ ...props }: StyledProps<typeof DialogPrimitive.Trigger>) {
+function DialogTrigger({
+  ...props
+}: StyledProps<typeof DialogPrimitive.Trigger>) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogPortal({ ...props }: StyledProps<typeof DialogPrimitive.Portal>) {
+function DialogPortal({
+  ...props
+}: StyledProps<typeof DialogPrimitive.Portal>) {
   return <DialogPrimitive.Portal {...props} container={useChatPortal()} />;
 }
 
-function DialogOverlay({ className, ...props }: StyledProps<typeof DialogPrimitive.Backdrop>) {
+function DialogOverlay({
+  className,
+  ...props
+}: StyledProps<typeof DialogPrimitive.Backdrop>) {
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
@@ -52,7 +59,10 @@ function DialogContent({
   );
 }
 
-function DialogTitle({ className, ...props }: StyledProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({
+  className,
+  ...props
+}: StyledProps<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"

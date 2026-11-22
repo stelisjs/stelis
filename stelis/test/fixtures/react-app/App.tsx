@@ -1,9 +1,16 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { command } from "../../../src/core/eventsourcing/definitions/command.js";
-import { event, type Envelope } from "../../../src/core/eventsourcing/definitions/event.js";
+import {
+  event,
+  type Envelope,
+} from "../../../src/core/eventsourcing/definitions/event.js";
 import { eventUnion } from "../../../src/core/eventsourcing/definitions/event-union.js";
-import { createStore, StelisProvider, useStelisClient } from "../../../src/react/index.js";
+import {
+  createStore,
+  StelisProvider,
+  useStelisClient,
+} from "../../../src/react/index.js";
 
 export interface Item {
   id: string;
@@ -22,7 +29,10 @@ export function foldItems(
   added: z.infer<typeof ItemEvent>,
   envelope?: Envelope,
 ): Item[] {
-  return [...items, { id: envelope?.id ?? added.payload.name, name: added.payload.name }];
+  return [
+    ...items,
+    { id: envelope?.id ?? added.payload.name, name: added.payload.name },
+  ];
 }
 
 const { StoreProvider, useStore, useCommands } = createStore({
@@ -36,7 +46,10 @@ const { StoreProvider, useStore, useCommands } = createStore({
 function useCatchingUp(): boolean {
   const client = useStelisClient();
   const [catchingUp, setCatchingUp] = useState(true);
-  useEffect(() => client.subscribe((snapshot) => setCatchingUp(snapshot.catchingUp)), [client]);
+  useEffect(
+    () => client.subscribe((snapshot) => setCatchingUp(snapshot.catchingUp)),
+    [client],
+  );
   return catchingUp;
 }
 

@@ -5,7 +5,10 @@ import {
   chatProjection,
   type Chats,
 } from "../core/bots/projections/chat-projection.js";
-import { ListBots, ListDynamicBotTemplates } from "../core/system/commands/stelis-commands.js";
+import {
+  ListBots,
+  ListDynamicBotTemplates,
+} from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
@@ -42,7 +45,10 @@ export interface ChatBotTemplate {
   configurable: BotConfigSchema;
 }
 
-function projectBots({ bots, chats, latest, running }: Chats, catchingUp: boolean) {
+function projectBots(
+  { bots, chats, latest, running }: Chats,
+  catchingUp: boolean,
+) {
   return bots.map((id): ChatBot => {
     const chatId = latest[id];
     const active = Object.entries(running)
@@ -64,7 +70,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const [projected, setProjected] = useState<ChatBot[]>([]);
   const [localIds, setLocalIds] = useState<string[]>([]);
   const [available, setAvailable] = useState<Record<string, string>>({});
-  const [instances, setInstances] = useState<Record<string, DynamicBotInstance>>({});
+  const [instances, setInstances] = useState<
+    Record<string, DynamicBotInstance>
+  >({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -128,18 +136,24 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     }
     let current = true;
     void Promise.all([
-      ask<{ templates: ChatBotTemplate[] }>(client, ListDynamicBotTemplates.create({})),
-      ask<{ bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[] }>(
+      ask<{ templates: ChatBotTemplate[] }>(
         client,
-        ListBots.create({}),
+        ListDynamicBotTemplates.create({}),
       ),
+      ask<{
+        bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[];
+      }>(client, ListBots.create({})),
     ])
       .then(([definitions, instances]) => {
         if (!current) {
           return;
         }
         setTemplates(definitions.templates);
-        setAvailable(Object.fromEntries(instances.bots.map((bot) => [bot.id, bot.name ?? bot.id])));
+        setAvailable(
+          Object.fromEntries(
+            instances.bots.map((bot) => [bot.id, bot.name ?? bot.id]),
+          ),
+        );
         setInstances((previous) => {
           const next = { ...previous };
           for (const bot of instances.bots) {
@@ -178,7 +192,10 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   );
   const bots = new Map(
     projected
-      .filter((bot) => Object.hasOwn(available, bot.bot) || localIds.includes(bot.bot))
+      .filter(
+        (bot) =>
+          Object.hasOwn(available, bot.bot) || localIds.includes(bot.bot),
+      )
       .map((bot) => [bot.bot, bot]),
   );
   for (const id of localIds) {
@@ -196,7 +213,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       ? [...bots.values()].map((bot) => ({
           ...bot,
           title: instances[bot.bot]?.name ?? available[bot.bot] ?? bot.bot,
-          avatar: botAvatarUrl(instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot)),
+          avatar: botAvatarUrl(
+            instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot),
+          ),
         }))
       : [],
     instances,

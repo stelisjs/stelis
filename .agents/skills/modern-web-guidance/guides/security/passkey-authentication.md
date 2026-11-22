@@ -95,7 +95,8 @@ async function initializeConditionalAutofill() {
   const capabilities = await PublicKeyCredential.getClientCapabilities();
   if (capabilities.conditionalGet === true) {
     const loginOptionsJSON = await optionsFetch();
-    const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(loginOptionsJSON);
+    const publicKey =
+      PublicKeyCredential.parseRequestOptionsFromJSON(loginOptionsJSON);
 
     try {
       // Initiate Conditional UI form autofill suggestions
@@ -133,7 +134,8 @@ async function triggerButtonAuthentication() {
   autofillAbortController = new AbortController(); // Reset controller for next triggers
 
   const loginOptionsJSON = await optionsFetch();
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(loginOptionsJSON);
+  const publicKey =
+    PublicKeyCredential.parseRequestOptionsFromJSON(loginOptionsJSON);
 
   let credential;
   try {

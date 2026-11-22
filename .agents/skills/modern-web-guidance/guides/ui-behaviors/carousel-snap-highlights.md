@@ -102,7 +102,9 @@ For content in the container that is not currently highlighted, ensure that this
 Finally, to ensure consistent operability across different browsers and assistive technology combinations, ensure that the scrollable container can receive focus (by applying `tabindex="0"`), and has an accessible name that describes the content, along with an appropriate role (such as `role="region"`).
 
 ```html
-<div class="carousel-snap" role="region" aria-label="Highlights" tabindex="0">…</div>
+<div class="carousel-snap" role="region" aria-label="Highlights" tabindex="0">
+  …
+</div>
 ```
 
 ## Fallback strategies

@@ -30,7 +30,10 @@ export default defineRule({
         if (callee.type !== "MemberExpression" || callee.computed) {
           return;
         }
-        if (callee.property.type !== "Identifier" || !composers.has(callee.property.name)) {
+        if (
+          callee.property.type !== "Identifier" ||
+          !composers.has(callee.property.name)
+        ) {
           return;
         }
         context.report({

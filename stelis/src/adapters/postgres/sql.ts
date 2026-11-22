@@ -4,7 +4,11 @@ export function assertSafeIdentifier(name: string): void {
   }
 }
 
-const UNREACHABLE_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH"]);
+const UNREACHABLE_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+]);
 
 export class PostgresUnreachable extends Error {
   readonly url: string;
@@ -16,7 +20,10 @@ export class PostgresUnreachable extends Error {
   }
 }
 
-export async function reachingPostgres<T>(url: string, work: () => Promise<T>): Promise<T> {
+export async function reachingPostgres<T>(
+  url: string,
+  work: () => Promise<T>,
+): Promise<T> {
   try {
     return await work();
   } catch (err) {

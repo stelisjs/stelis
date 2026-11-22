@@ -1,6 +1,9 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import {
   command,
   buildCommandRegistry,
@@ -9,9 +12,15 @@ import {
 } from "../../../core/eventsourcing/definitions/command.js";
 import { createLogGetState } from "../../../core/eventsourcing/services/get-state.js";
 import { Queries } from "../../../core/eventsourcing/services/queries.js";
-import { event, buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
+import {
+  event,
+  buildEventRegistry,
+} from "../../../core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
-import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
+import {
+  defineHandler,
+  defineProcessManager,
+} from "../../../core/runs/definitions/reaction.js";
 import { ReactionRouter } from "../../../core/runs/services/reaction-router.js";
 import type { RunService } from "../../../core/runs/services/run-service.js";
 import { createStelisServer, type StelisServerDeps } from "../../http/app.js";
@@ -23,7 +32,9 @@ import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 import { validateMcpTools } from "../../../core/config/services/mcp-tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
+  return createStelisServer(deps, [
+    mcpMount({ ...deps, router: deps.reactions }),
+  ]);
 }
 
 test("a query tool is read-only and answers with its result, appending nothing", async () => {
@@ -56,15 +67,22 @@ test("a query tool is read-only and answers with its result, appending nothing",
   );
   try {
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${port}/mcp`),
+      ),
     );
     const { tools } = await client.listTools();
-    expect(tools.find((tool) => tool.name === "Count")?.annotations).toMatchObject({
+    expect(
+      tools.find((tool) => tool.name === "Count")?.annotations,
+    ).toMatchObject({
       readOnlyHint: true,
       idempotentHint: true,
     });
 
-    const counted = await client.callTool({ name: "Count", arguments: { of: "tiles" } });
+    const counted = await client.callTool({
+      name: "Count",
+      arguments: { of: "tiles" },
+    });
     expect(counted.isError).not.toBe(true);
     expect(counted.structuredContent).toEqual({ result: { count: 5 } });
     expect(store.committed).toEqual([]);
@@ -128,7 +146,9 @@ test("discovers and invokes project commands without a bot or routing arguments"
   );
   try {
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${port}/mcp`),
+      ),
     );
     const { tools } = await client.listTools();
     const save = tools.find((tool) => tool.name === "Save")!;
@@ -144,21 +164,35 @@ test("discovers and invokes project commands without a bot or routing arguments"
     expect(save.inputSchema.properties).not.toHaveProperty("chatId");
     expect(save.inputSchema.properties).not.toHaveProperty("input");
 
-    const saved = await client.callTool({ name: "Save", arguments: { label: "hello" } });
+    const saved = await client.callTool({
+      name: "Save",
+      arguments: { label: "hello" },
+    });
     expect(saved.isError).not.toBe(true);
     expect(saved.structuredContent).toMatchObject({
       status: "done",
       result: { label: "hello!" },
-      caused: [expect.objectContaining({ type: "Saved", payload: { label: "hello!" } })],
+      caused: [
+        expect.objectContaining({
+          type: "Saved",
+          payload: { label: "hello!" },
+        }),
+      ],
     });
     const row = store.committed.find((row) => row.type === "Save")!;
     expect(row.metadata).toMatchObject({ origin: "mcp" });
     expect(row.payload).toEqual({ label: "hello!" });
     const beforeInvalid = store.committed.length;
-    const invalid = await client.callTool({ name: "Save", arguments: { label: 7 } });
+    const invalid = await client.callTool({
+      name: "Save",
+      arguments: { label: 7 },
+    });
     expect(invalid.isError).toBe(true);
     expect(store.committed).toHaveLength(beforeInvalid);
-    const rejected = await client.callTool({ name: "Save", arguments: { label: "reject" } });
+    const rejected = await client.callTool({
+      name: "Save",
+      arguments: { label: "reject" },
+    });
     expect(rejected.structuredContent).toMatchObject({
       status: "rejected",
       reason: "Rejected label",
@@ -175,14 +209,18 @@ test("rejects duplicate, reserved, invalid and non-object project tool contracts
   expect(() => validateMcpTools([command("stelis_say", z.object({}))])).toThrow(
     /cannot start with/,
   );
-  expect(() => validateMcpTools([command("not a tool name", z.object({}))])).toThrow(
-    /MCP tool name/,
+  expect(() =>
+    validateMcpTools([command("not a tool name", z.object({}))]),
+  ).toThrow(/MCP tool name/);
+  expect(() => validateMcpTools([command("Scalar", z.string())])).toThrow(
+    /object input/,
   );
-  expect(() => validateMcpTools([command("Scalar", z.string())])).toThrow(/object input/);
 });
 
 test("rejects a project tool that is not a command or a query", () => {
   const onSaved = defineProcessManager({ trigger: Saved, async handler() {} });
   // @ts-expect-error A process manager is not a tool.
-  expect(() => validateMcpTools([onSaved])).toThrow("MCP tools must be commands or queries.");
+  expect(() => validateMcpTools([onSaved])).toThrow(
+    "MCP tools must be commands or queries.",
+  );
 });

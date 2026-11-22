@@ -33,7 +33,9 @@ export function Cover({
   const { OpenChat, OpenRecipe } = useCommands();
   const latest = recipes.toReversed();
   const lead = latest[0];
-  const date = coverDate(language).format(lead ? new Date(lead.addedAt) : new Date());
+  const date = coverDate(language).format(
+    lead ? new Date(lead.addedAt) : new Date(),
+  );
   return (
     <>
       <section className="page left blank" aria-hidden="true" />
@@ -56,9 +58,17 @@ export function Cover({
             <ul className="cover-lines">
               {latest.slice(0, 4).map((item, index) => (
                 <li key={item.recipeId} className={index === 0 ? "lead" : ""}>
-                  <button onClick={() => OpenRecipe({ page: recipePage(recipes, item.recipeId) })}>
-                    <span className="kicker">{copy.sections[item.recipe.section]}</span>
-                    <span className="line">{text(item.recipe.title, language)}</span>
+                  <button
+                    onClick={() =>
+                      OpenRecipe({ page: recipePage(recipes, item.recipeId) })
+                    }
+                  >
+                    <span className="kicker">
+                      {copy.sections[item.recipe.section]}
+                    </span>
+                    <span className="line">
+                      {text(item.recipe.title, language)}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -113,7 +123,9 @@ export function Contents({
                 {entries.map(({ item, index }) => (
                   <li key={item.recipeId}>
                     <button onClick={() => TurnPage({ page: index + 2 })}>
-                      <span className="title">{text(item.recipe.title, language)}</span>
+                      <span className="title">
+                        {text(item.recipe.title, language)}
+                      </span>
                       <span className="leader" />
                       <span className="page-ref">{(index + 2) * 2}</span>
                     </button>
@@ -158,7 +170,9 @@ export function RecipeSpread({
     <>
       <Page side="left" className="recipe-left">
         <header className="recipe-head">
-          <span className="kicker section">{copy.sections[recipe.section]}</span>
+          <span className="kicker section">
+            {copy.sections[recipe.section]}
+          </span>
           <h2>{text(recipe.title, language)}</h2>
         </header>
         <dl className="recipe-facts" aria-label={copy.facts}>
@@ -189,7 +203,10 @@ export function RecipeSpread({
                 className="hero-turn prev"
                 aria-label={copy.imagePrevious}
                 onClick={() =>
-                  ShowImage({ index: (image + recipe.images.length - 1) % recipe.images.length })
+                  ShowImage({
+                    index:
+                      (image + recipe.images.length - 1) % recipe.images.length,
+                  })
                 }
               >
                 ‹
@@ -197,7 +214,9 @@ export function RecipeSpread({
               <button
                 className="hero-turn next"
                 aria-label={copy.imageNext}
-                onClick={() => ShowImage({ index: (image + 1) % recipe.images.length })}
+                onClick={() =>
+                  ShowImage({ index: (image + 1) % recipe.images.length })
+                }
               >
                 ›
               </button>
@@ -217,7 +236,12 @@ export function RecipeSpread({
             ))}
           </ul>
           {recipe.source && (
-            <a className="recipe-source" href={recipe.source} target="_blank" rel="noreferrer">
+            <a
+              className="recipe-source"
+              href={recipe.source}
+              target="_blank"
+              rel="noreferrer"
+            >
               {copy.source} ↗
             </a>
           )}
@@ -243,7 +267,10 @@ const coverDates = new Map<Language, Intl.DateTimeFormat>();
 function coverDate(language: Language): Intl.DateTimeFormat {
   let format = coverDates.get(language);
   if (format === undefined) {
-    format = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" });
+    format = new Intl.DateTimeFormat(language, {
+      month: "long",
+      year: "numeric",
+    });
     coverDates.set(language, format);
   }
   return format;

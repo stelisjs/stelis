@@ -83,13 +83,30 @@ LCP measures the time required to render the largest visible text or image block
 
 ```html
 <!-- Standard LCP Image -->
-<img src="/images/hero.webp" alt="Hero Product" fetchpriority="high" width="1200" height="600" />
+<img
+  src="/images/hero.webp"
+  alt="Hero Product"
+  fetchpriority="high"
+  width="1200"
+  height="600"
+/>
 
 <!-- Preloading a CSS-based LCP background -->
-<link rel="preload" as="image" href="/images/bg-hero.webp" fetchpriority="high" type="image/webp" />
+<link
+  rel="preload"
+  as="image"
+  href="/images/bg-hero.webp"
+  fetchpriority="high"
+  type="image/webp"
+/>
 
 <!-- Demoting an offscreen non-LCP carousel image -->
-<img src="/images/carousel-2.webp" fetchpriority="low" loading="lazy" alt="Slide 2" />
+<img
+  src="/images/carousel-2.webp"
+  fetchpriority="low"
+  loading="lazy"
+  alt="Slide 2"
+/>
 ```
 
 ## Interaction to Next Paint (INP) & Main Thread Unblocking
@@ -262,7 +279,13 @@ Images typically represent the largest payload on a given web page. Optimization
 </picture>
 
 <!-- Below-The-Fold Image -->
-<img src="footer-icon.png" alt="Footer Logo" width="100" height="100" loading="lazy" />
+<img
+  src="footer-icon.png"
+  alt="Footer Logo"
+  width="100"
+  height="100"
+  loading="lazy"
+/>
 
 <!-- DO: Use native lazy loading for below the fold iframes -->
 <iframe
@@ -298,7 +321,11 @@ Client-side caching via Service Workers allows applications to bypass the networ
 
 ```javascript
 import { registerRoute } from "workbox-routing";
-import { CacheFirst, StaleWhileRevalidate, NetworkFirst } from "workbox-strategies";
+import {
+  CacheFirst,
+  StaleWhileRevalidate,
+  NetworkFirst,
+} from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 
@@ -315,7 +342,10 @@ registerRoute(
     cacheName: "static-resources",
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
-      new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+      new ExpirationPlugin({
+        maxEntries: 50,
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+      }),
     ],
   }),
 );
@@ -359,7 +389,13 @@ Web fonts are a common source of render blocking. Optimizing them reduces the Fl
 
 ```html
 <!-- Always use crossorigin for fonts even if on the same origin -->
-<link rel="preload" href="/fonts/modern-sans.woff2" as="font" type="font/woff2" crossorigin />
+<link
+  rel="preload"
+  href="/fonts/modern-sans.woff2"
+  as="font"
+  type="font/woff2"
+  crossorigin
+/>
 ```
 
 ## Video Performance & Metrics

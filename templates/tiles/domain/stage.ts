@@ -10,7 +10,11 @@ export type Faza =
   | "isporuceno"
   | "otkazano";
 
-export function stageOf(sales: Prodaja, production: Proizvodnja, enquiry: Upit): Faza {
+export function stageOf(
+  sales: Prodaja,
+  production: Proizvodnja,
+  enquiry: Upit,
+): Faza {
   const quote = enquiry.ponudaId ? sales.ponude[enquiry.ponudaId] : undefined;
   if (!quote) {
     return "novo";
@@ -24,7 +28,9 @@ export function stageOf(sales: Prodaja, production: Proizvodnja, enquiry: Upit):
   if (quote.status === "odbijena") {
     return "odbijeno";
   }
-  const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
+  const order = quote.narudzbaId
+    ? production.narudzbe[quote.narudzbaId]
+    : undefined;
   if (order?.otkazana) {
     return "otkazano";
   }

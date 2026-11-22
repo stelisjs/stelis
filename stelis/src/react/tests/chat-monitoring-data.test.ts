@@ -1,6 +1,9 @@
 import { beforeEach, expect, test } from "vite-plus/test";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../core/system/definitions/stelis-runs.js";
 import {
   activitySource,
   activityTitle,
@@ -12,7 +15,11 @@ let position = 0;
 beforeEach(() => {
   position = 0;
 });
-function event(type: string, payload: unknown = {}, extra: Partial<Envelope> = {}): Envelope {
+function event(
+  type: string,
+  payload: unknown = {},
+  extra: Partial<Envelope> = {},
+): Envelope {
   position++;
   return {
     id: `e-${position}`,
@@ -54,7 +61,11 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
       },
       { origin: "handler:WriteNote" },
     ),
-    event("notes.LineWritten", { line: "hi" }, { runId: "step-1", origin: "handler:WriteNote" }),
+    event(
+      "notes.LineWritten",
+      { line: "hi" },
+      { runId: "step-1", origin: "handler:WriteNote" },
+    ),
     event("stelis.RunSucceeded", { runId: "step-1", data: { exitCode: 0 } }),
   ]);
   expect(items.map(summary)).toEqual([
@@ -71,13 +82,13 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
     cwd: "/work",
     reopenable: false,
   });
-  expect(run.entry.timestamp).toEqual(new Date(Date.UTC(2026, 9, 10, 12, 0, 1)));
+  expect(run.entry.timestamp).toEqual(
+    new Date(Date.UTC(2026, 9, 10, 12, 0, 1)),
+  );
   expect(run.finishedAt).toEqual(new Date(Date.UTC(2026, 9, 10, 12, 0, 3)));
-  expect(run.events!.slice(0, run.eventCount).map((entry) => entry.type)).toEqual([
-    "stelis.RunStarted",
-    "notes.LineWritten",
-    "stelis.RunSucceeded",
-  ]);
+  expect(
+    run.events!.slice(0, run.eventCount).map((entry) => entry.type),
+  ).toEqual(["stelis.RunStarted", "notes.LineWritten", "stelis.RunSucceeded"]);
   expect(run.run?.data).toEqual({ exitCode: 0 });
 });
 
@@ -85,17 +96,29 @@ test("steps are numbered per command and bot sessions name their bot", () => {
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      {
+        runId: "a",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "c-1", handler: "Tick" },
+      },
       { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "b", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      {
+        runId: "b",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "c-1", handler: "Tick" },
+      },
       { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "c", runType: STEP_RUN_TYPE, tags: { commandId: "c-2", handler: "Tick" } },
+      {
+        runId: "c",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "c-2", handler: "Tick" },
+      },
       { origin: "handler:Tick" },
     ),
     event(
@@ -108,7 +131,9 @@ test("steps are numbered per command and bot sessions name their bot", () => {
       { origin: "bot:notes" },
     ),
   ]);
-  expect(items.map(({ session }) => [session?.handler, session?.step, session?.bot])).toEqual([
+  expect(
+    items.map(({ session }) => [session?.handler, session?.step, session?.bot]),
+  ).toEqual([
     ["Tick", 1, undefined],
     ["Tick", 2, undefined],
     ["Tick", 1, undefined],
@@ -120,13 +145,29 @@ test("steps are numbered per command and bot sessions name their bot", () => {
 
 test("a failed run and failure events are flagged; a run's own failure events flag the run, not their row", () => {
   const items = feed([
-    event("stelis.RunStarted", { runId: "x", runType: STEP_RUN_TYPE, tags: {} }),
+    event("stelis.RunStarted", {
+      runId: "x",
+      runType: STEP_RUN_TYPE,
+      tags: {},
+    }),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.RunStarted", { runId: "y", runType: STEP_RUN_TYPE, tags: {} }),
+    event("stelis.RunStarted", {
+      runId: "y",
+      runType: STEP_RUN_TYPE,
+      tags: {},
+    }),
     event("stelis.RunSucceeded", { runId: "y", data: {} }),
     event("stelis.RunCompletionRejected", { runId: "y", issues: [] }),
-    event("stelis.CommandRejected", { commandId: "c", command: "Do", reason: "no" }),
-    event("stelis.ProcessManagerFailed", { processManagerId: "p", name: "tick", reason: "boom" }),
+    event("stelis.CommandRejected", {
+      commandId: "c",
+      command: "Do",
+      reason: "no",
+    }),
+    event("stelis.ProcessManagerFailed", {
+      processManagerId: "p",
+      name: "tick",
+      reason: "boom",
+    }),
   ]);
   expect(items.map(summary)).toEqual([
     ["run-x", "failed", true],
@@ -135,7 +176,9 @@ test("a failed run and failure events are flagged; a run's own failure events fl
     ["event-e-6", "recorded", true],
     ["event-e-7", "recorded", true],
   ]);
-  expect(items[1]!.finishedAt).toEqual(new Date(Date.UTC(2026, 9, 10, 12, 0, 4)));
+  expect(items[1]!.finishedAt).toEqual(
+    new Date(Date.UTC(2026, 9, 10, 12, 0, 4)),
+  );
 });
 
 test("the counts follow the rows, one per kind", () => {
@@ -143,12 +186,24 @@ test("the counts follow the rows, one per kind", () => {
   for (const entry of [
     event(
       "stelis.RunStarted",
-      { runId: "x", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      {
+        runId: "x",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "c-1", handler: "Tick" },
+      },
       { origin: "handler:Tick" },
     ),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.StepExited", { runId: "x", exitCode: 1 }, { runId: "x", origin: "handler:Tick" }),
-    event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, tags: {} }),
+    event(
+      "stelis.StepExited",
+      { runId: "x", exitCode: 1 },
+      { runId: "x", origin: "handler:Tick" },
+    ),
+    event("stelis.RunStarted", {
+      runId: "y",
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: {},
+    }),
     event("notes.Write", {}, { kind: "command" }),
   ]) {
     fold.fold(entry);
@@ -168,16 +223,26 @@ test("steps count handler steps only, numbered as the chat's terminals number th
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "s", runType: BOT_SESSION_RUN_TYPE, tags: { bot: "notes", commandId: "c-1" } },
+      {
+        runId: "s",
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "notes", commandId: "c-1" },
+      },
       { origin: "handler:Tick" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: STEP_RUN_TYPE, tags: { commandId: "c-1", handler: "Tick" } },
+      {
+        runId: "a",
+        runType: STEP_RUN_TYPE,
+        tags: { commandId: "c-1", handler: "Tick" },
+      },
       { origin: "handler:Tick" },
     ),
   ]);
-  expect(items.map((item) => [item.session?.step, activityTitle(item)])).toEqual([
+  expect(
+    items.map((item) => [item.session?.step, activityTitle(item)]),
+  ).toEqual([
     [undefined, "notes"],
     [1, "Tick"],
   ]);
@@ -185,7 +250,13 @@ test("steps count handler steps only, numbered as the chat's terminals number th
 
 test("a row that changes is replaced, leaving earlier snapshots as they were", () => {
   const fold = createMonitoring();
-  fold.fold(event("stelis.RunStarted", { runId: "x", runType: STEP_RUN_TYPE, tags: {} }));
+  fold.fold(
+    event("stelis.RunStarted", {
+      runId: "x",
+      runType: STEP_RUN_TYPE,
+      tags: {},
+    }),
+  );
   const [before] = fold.snapshot().items;
   fold.fold(event("stelis.RunSucceeded", { runId: "x", data: {} }));
   const [after] = fold.snapshot().items;

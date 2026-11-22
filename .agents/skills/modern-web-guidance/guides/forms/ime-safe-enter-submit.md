@@ -102,7 +102,10 @@ textarea.addEventListener("keydown", (event) => {
 
     // Block submission if the event occurs within a 50ms window of composition ending.
     // Math.abs handles Safari's inverted event delivery timing bug.
-    if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
+    if (
+      lastCompositionEndAt !== null &&
+      Math.abs(event.timeStamp - lastCompositionEndAt) < 50
+    ) {
       return;
     }
 

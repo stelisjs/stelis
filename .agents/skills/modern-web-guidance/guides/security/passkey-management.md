@@ -36,15 +36,19 @@ router.put("/api/credential/:id", checkUserAuthenticated, async (req, res) => {
   return res.json(cred);
 });
 
-router.delete("/api/credential/:id", checkUserAuthenticated, async (req, res) => {
-  const { id } = req.params;
-  const cred = await db.findCredentialById(id);
-  if (!cred || cred.passkeyUserId !== req.user.id) {
-    return res.status(404).json({ error: "Credential not found." });
-  }
-  await db.deleteCredential(id);
-  return res.json({ success: true });
-});
+router.delete(
+  "/api/credential/:id",
+  checkUserAuthenticated,
+  async (req, res) => {
+    const { id } = req.params;
+    const cred = await db.findCredentialById(id);
+    if (!cred || cred.passkeyUserId !== req.user.id) {
+      return res.status(404).json({ error: "Credential not found." });
+    }
+    await db.deleteCredential(id);
+    return res.json({ success: true });
+  },
+);
 
 router.put("/api/user", checkUserAuthenticated, async (req, res) => {
   const { name, displayName } = req.body;
@@ -98,7 +102,12 @@ The Signal API lets the application communicate credential states to password ma
 
 ```javascript
 // Client-side management synchronization ES module
-import { listFetch, renameCredentialFetch, updateUserFetch, deleteFetch } from "./api.js";
+import {
+  listFetch,
+  renameCredentialFetch,
+  updateUserFetch,
+  deleteFetch,
+} from "./api.js";
 
 // Valid unpadded Base64URL: non-empty, [A-Za-z0-9_-] only, no '=' padding, length % 4 !== 1
 function isValidBase64Url(value) {
@@ -111,9 +120,17 @@ function isValidBase64Url(value) {
 }
 
 async function syncAcceptedCredentials(rpId, userId, currentCredentialsList) {
-  if (!window.PublicKeyCredential || !PublicKeyCredential.signalAllAcceptedCredentials) return;
+  if (
+    !window.PublicKeyCredential ||
+    !PublicKeyCredential.signalAllAcceptedCredentials
+  )
+    return;
   const credentialIds = currentCredentialsList.map((c) => c.id); // Array of Base64URL credential ID strings
-  if (!rpId || !isValidBase64Url(userId) || !credentialIds.every(isValidBase64Url)) {
+  if (
+    !rpId ||
+    !isValidBase64Url(userId) ||
+    !credentialIds.every(isValidBase64Url)
+  ) {
     console.warn(
       "SignalAllAcceptedCredentials skipped: server rpId and valid unpadded Base64URL userId and credential IDs are required.",
     );
@@ -155,7 +172,9 @@ async function performDelete(credentialId) {
 
 // Renaming a passkey's nickname updates the server record only
 async function performCredentialRename(credentialId, newCredentialName) {
-  const response = await renameCredentialFetch(credentialId, { name: newCredentialName });
+  const response = await renameCredentialFetch(credentialId, {
+    name: newCredentialName,
+  });
   if (response.ok) {
     const updatedResponse = await listFetch();
     const { credentials } = await updatedResponse.json();
@@ -165,8 +184,15 @@ async function performCredentialRename(credentialId, newCredentialName) {
 
 // Renaming the user's account username or displayName triggers signalCurrentUserDetails
 async function performUserRename(updatedName, updatedDisplayName) {
-  const response = await updateUserFetch({ name: updatedName, displayName: updatedDisplayName });
-  if (response.ok && window.PublicKeyCredential && PublicKeyCredential.signalCurrentUserDetails) {
+  const response = await updateUserFetch({
+    name: updatedName,
+    displayName: updatedDisplayName,
+  });
+  if (
+    response.ok &&
+    window.PublicKeyCredential &&
+    PublicKeyCredential.signalCurrentUserDetails
+  ) {
     const { rpId, userId } = await response.json();
     if (!rpId || !isValidBase64Url(userId)) {
       console.warn(
@@ -262,7 +288,10 @@ Before rendering the "Create passkey" button, call `PublicKeyCredential.getClien
 
 ```javascript
 async function isPasskeySupported() {
-  if (!window.PublicKeyCredential || !PublicKeyCredential.getClientCapabilities) {
+  if (
+    !window.PublicKeyCredential ||
+    !PublicKeyCredential.getClientCapabilities
+  ) {
     return false;
   }
   try {
@@ -288,7 +317,10 @@ Unsupported in: Firefox.
 The WebAuthn Signal API (`webauthn-signals`) is a progressive enhancement that synchronizes server-side credential deletions and account profile updates with the user's password manager. Because synchronization communicates directly with the browser or OS passkey provider, no polyfill is available if your Baseline target does not support `webauthn-signals`. Gate calls behind static feature detection on `PublicKeyCredential` so unsupported browsers skip background synchronization safely while server-side passkey listing, renaming, deletion, and user profile updates continue to work normally without throwing browser exceptions:
 
 ```javascript
-if (window.PublicKeyCredential && PublicKeyCredential.signalAllAcceptedCredentials) {
+if (
+  window.PublicKeyCredential &&
+  PublicKeyCredential.signalAllAcceptedCredentials
+) {
   try {
     await PublicKeyCredential.signalAllAcceptedCredentials({
       rpId, // Server-provided RP ID (never window.location.hostname)
@@ -300,7 +332,10 @@ if (window.PublicKeyCredential && PublicKeyCredential.signalAllAcceptedCredentia
   }
 }
 
-if (window.PublicKeyCredential && PublicKeyCredential.signalCurrentUserDetails) {
+if (
+  window.PublicKeyCredential &&
+  PublicKeyCredential.signalCurrentUserDetails
+) {
   try {
     await PublicKeyCredential.signalCurrentUserDetails({
       rpId, // Server-provided RP ID (never window.location.hostname)

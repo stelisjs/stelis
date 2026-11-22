@@ -1,5 +1,9 @@
 import type { Scenario } from "stelisjs/testing";
-import { OpenPantry, OpenRecipe, SearchIngredients } from "../../commands/commands.ts";
+import {
+  OpenPantry,
+  OpenRecipe,
+  SearchIngredients,
+} from "../../commands/commands.ts";
 import { RecipeSaved } from "../../events/events.ts";
 import type { State } from "../../ui/cookbook/state.ts";
 
@@ -25,5 +29,10 @@ export default {
     SearchIngredients.create({ query: "tom" }),
     OpenRecipe.create({ page: 2 }),
   ],
-  expectUiState: { page: 2, panel: undefined, pantryTab: "index", search: "tom" },
+  expectUiState: {
+    page: 2,
+    panel: undefined,
+    pantryTab: "index",
+    search: "tom",
+  },
 } satisfies Scenario<State>;

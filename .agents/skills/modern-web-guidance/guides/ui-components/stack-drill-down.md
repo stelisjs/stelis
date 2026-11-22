@@ -387,7 +387,8 @@ stack.addEventListener("click", (e) => {
 // a deep link lands on the root view and the platform Back from there
 // returns the user to where they came from.
 function goBack() {
-  const atDeepLinkRoot = currentDepth === 0 && entriesByDepth.get(0)?.view !== rootView;
+  const atDeepLinkRoot =
+    currentDepth === 0 && entriesByDepth.get(0)?.view !== rootView;
   if (atDeepLinkRoot) {
     synthesizeRootEntry();
   } else {
@@ -497,7 +498,8 @@ function updateFromHistoryState(state, behaviorOverride) {
   // back-style (smooth).
   const forward = toIdx > fromIdx;
   const multiStep = Math.abs(toIdx - fromIdx) > 1;
-  const behavior = behaviorOverride ?? (forward || multiStep ? "instant" : "auto");
+  const behavior =
+    behaviorOverride ?? (forward || multiStep ? "instant" : "auto");
   stack.scrollTo({ left: toIdx * stack.clientWidth, behavior });
 }
 ```
@@ -568,7 +570,8 @@ function onActiveViewChanged(currentView) {
   const back = currentView.querySelector(".back");
   if (back) {
     const parentTitle =
-      currentView.previousElementSibling?.querySelector("h2")?.textContent ?? "Inbox";
+      currentView.previousElementSibling?.querySelector("h2")?.textContent ??
+      "Inbox";
     back.setAttribute("aria-label", `Back to ${parentTitle}`);
   }
 
@@ -592,7 +595,9 @@ function onActiveViewChanged(currentView) {
     // there is no stored link either, so focus the root's content. Otherwise
     // focus would stay in a removed or inert view and fall to <body>, and
     // keyboard and screen reader users would restart from the top of the page.
-    currentView.querySelector(".Stack-viewContent")?.focus({ preventScroll: true });
+    currentView
+      .querySelector(".Stack-viewContent")
+      ?.focus({ preventScroll: true });
   }
 }
 
@@ -706,7 +711,8 @@ if (!("onscrollsnapchange" in HTMLElement.prototype)) {
         if (node.classList?.contains("Stack-view")) viewObserver.observe(node);
       }
       for (const node of m.removedNodes) {
-        if (node.classList?.contains("Stack-view")) viewObserver.unobserve(node);
+        if (node.classList?.contains("Stack-view"))
+          viewObserver.unobserve(node);
       }
     }
   }).observe(stack, { childList: true });

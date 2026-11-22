@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import { CHAT_SNAPSHOT, chatProjection } from "../core/bots/projections/chat-projection.js";
+import {
+  CHAT_SNAPSHOT,
+  chatProjection,
+} from "../core/bots/projections/chat-projection.js";
 import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useStelisClient } from "./provider.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 
 const none: ReadonlyMap<string, ChatSession> = new Map();
 
-export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSession> {
+export function useChatSessions(
+  chatId?: string,
+): ReadonlyMap<string, ChatSession> {
   const client = useStelisClient();
   const [snapshot, setSnapshot] = useState<{
     chatId?: string;

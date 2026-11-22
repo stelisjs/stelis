@@ -31,18 +31,34 @@ export const DodajVrstuPlocice = command(
 );
 export const IzmijeniVrstuPlocice = command(
   "IzmijeniVrstuPlocice",
-  z.object({ vrstaId: Id, ...VrstaPlocice.omit({ vrstaId: true }).partial().shape }),
+  z.object({
+    vrstaId: Id,
+    ...VrstaPlocice.omit({ vrstaId: true }).partial().shape,
+  }),
 );
-export const PovuciVrstuPlocice = command("PovuciVrstuPlocice", z.object({ vrstaId: Id }));
+export const PovuciVrstuPlocice = command(
+  "PovuciVrstuPlocice",
+  z.object({ vrstaId: Id }),
+);
 
-export const DodajPlocicu = command("DodajPlocicu", Plocica.omit({ plocicaId: true }), {
-  result: z.object({ plocicaId: Id }),
-});
+export const DodajPlocicu = command(
+  "DodajPlocicu",
+  Plocica.omit({ plocicaId: true }),
+  {
+    result: z.object({ plocicaId: Id }),
+  },
+);
 export const IzmijeniPlocicu = command(
   "IzmijeniPlocicu",
-  z.object({ plocicaId: Id, ...Plocica.omit({ plocicaId: true }).partial().shape }),
+  z.object({
+    plocicaId: Id,
+    ...Plocica.omit({ plocicaId: true }).partial().shape,
+  }),
 );
-export const PovuciPlocicu = command("PovuciPlocicu", z.object({ plocicaId: Id }));
+export const PovuciPlocicu = command(
+  "PovuciPlocicu",
+  z.object({ plocicaId: Id }),
+);
 
 export const DodajMaterijal = command(
   "DodajMaterijal",
@@ -56,7 +72,10 @@ export const DodajMaterijal = command(
 );
 export const IzmijeniMaterijal = command(
   "IzmijeniMaterijal",
-  z.object({ materijalId: Id, ...Materijal.omit({ materijalId: true }).partial().shape }),
+  z.object({
+    materijalId: Id,
+    ...Materijal.omit({ materijalId: true }).partial().shape,
+  }),
 );
 export const ZaprimiZalihu = command(
   "ZaprimiZalihu",
@@ -66,7 +85,10 @@ export const ZaprimiZalihu = command(
 export const ZatraziUzorak = command("ZatraziUzorak", ObrazacUzorka, {
   result: z.object({ klijentId: Id, uzorakId: Id }),
 });
-export const PosaljiUzorak = command("PosaljiUzorak", z.object({ uzorakId: Id }));
+export const PosaljiUzorak = command(
+  "PosaljiUzorak",
+  z.object({ uzorakId: Id }),
+);
 
 export const SpremiUpit = command("SpremiUpit", NacrtUpita);
 export const PosaljiUpit = command("PosaljiUpit", ObrazacUpita, {
@@ -76,9 +98,13 @@ export const IzmijeniKlijenta = command(
   "IzmijeniKlijenta",
   z.object({ klijentId: Id, ime: Text.optional(), email: Email.optional() }),
 );
-export const DodajBiljesku = command("DodajBiljesku", z.object({ klijentId: Id, tekst: Text }), {
-  result: z.object({ biljeskaId: Id }),
-});
+export const DodajBiljesku = command(
+  "DodajBiljesku",
+  z.object({ klijentId: Id, tekst: Text }),
+  {
+    result: z.object({ biljeskaId: Id }),
+  },
+);
 
 export const DodijeliVjestinu = command(
   "DodijeliVjestinu",
@@ -97,7 +123,10 @@ export const PomakniGodisnji = command(
   "PomakniGodisnji",
   z.object({ godisnjiId: Id, od: Day, do: Day }),
 );
-export const OtkaziGodisnji = command("OtkaziGodisnji", z.object({ godisnjiId: Id }));
+export const OtkaziGodisnji = command(
+  "OtkaziGodisnji",
+  z.object({ godisnjiId: Id }),
+);
 
 export const SastaviPonudu = command(
   "SastaviPonudu",
@@ -110,10 +139,17 @@ export const IzmijeniPonudu = command(
   "IzmijeniPonudu",
   z.object({ ponudaId: Id, ...UvjetiPonude.shape }),
 );
-export const PosaljiPonudu = command("PosaljiPonudu", z.object({ ponudaId: Id }));
-export const PrihvatiPonudu = command("PrihvatiPonudu", z.object({ ponudaId: Id }), {
-  result: z.object({ narudzbaId: Id }),
-});
+export const PosaljiPonudu = command(
+  "PosaljiPonudu",
+  z.object({ ponudaId: Id }),
+);
+export const PrihvatiPonudu = command(
+  "PrihvatiPonudu",
+  z.object({ ponudaId: Id }),
+  {
+    result: z.object({ narudzbaId: Id }),
+  },
+);
 export const OdbijiPonudu = command("OdbijiPonudu", z.object({ ponudaId: Id }));
 
 export const ZapocniIzradu = command(
@@ -121,7 +157,10 @@ export const ZapocniIzradu = command(
   z.object({ vrstaId: Id, komada: Count.min(1), narudzbaId: Id.optional() }),
   { result: z.object({ serijaId: Id }) },
 );
-export const IzreziPlocice = command("IzreziPlocice", z.object({ serijaId: Id }));
+export const IzreziPlocice = command(
+  "IzreziPlocice",
+  z.object({ serijaId: Id }),
+);
 export const IspeciBiskvit = command(
   "IspeciBiskvit",
   z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count }),
@@ -135,8 +174,14 @@ export const IspeciGlazuru = command(
   "IspeciGlazuru",
   z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count }),
 );
-export const OtkaziNarudzbu = command("OtkaziNarudzbu", z.object({ narudzbaId: Id }));
-export const IsporuciNarudzbu = command("IsporuciNarudzbu", z.object({ narudzbaId: Id }));
+export const OtkaziNarudzbu = command(
+  "OtkaziNarudzbu",
+  z.object({ narudzbaId: Id }),
+);
+export const IsporuciNarudzbu = command(
+  "IsporuciNarudzbu",
+  z.object({ narudzbaId: Id }),
+);
 
 export const RequestVisualisation = command(
   "RequestVisualisation",
@@ -151,7 +196,9 @@ export const RequestVisualisation = command(
     message: Text.describe("What the visualiser bot reads."),
     photo: attachmentSchema
       .optional()
-      .describe("A photo already uploaded; without one the bot takes the chat's last photo."),
+      .describe(
+        "A photo already uploaded; without one the bot takes the chat's last photo.",
+      ),
   }),
   { result: z.object({ visualisationId: Id }) },
 );
@@ -164,7 +211,9 @@ export const EndVisualiserSession = command(
 export const GenerateImage = command(
   "GenerateImage",
   z.object({
-    photoId: Id.describe("The attachment id of the client's photo in this chat."),
+    photoId: Id.describe(
+      "The attachment id of the client's photo in this chat.",
+    ),
     tileId: Id,
     colours: z.array(ColourCode).min(1).max(6),
     finish: Povrsina,

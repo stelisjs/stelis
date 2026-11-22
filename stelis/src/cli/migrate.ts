@@ -13,7 +13,10 @@ export interface MigrateOptions {
 
 const LISTED_FAILURES = 20;
 
-export async function migrate(options: MigrateOptions, cwd = process.cwd()): Promise<void> {
+export async function migrate(
+  options: MigrateOptions,
+  cwd = process.cwd(),
+): Promise<void> {
   let report: MigrationReport;
   try {
     report = await migrateLog(cwd, { dryRun: options.dryRun });
@@ -28,7 +31,10 @@ export async function migrate(options: MigrateOptions, cwd = process.cwd()): Pro
   }
 }
 
-export function reportLines(report: MigrationReport, dryRun: boolean): string[] {
+export function reportLines(
+  report: MigrationReport,
+  dryRun: boolean,
+): string[] {
   const width = Math.max(0, ...report.steps.map((step) => step.type.length));
   const lines = report.steps.map(
     ({ type, from, to, count }) =>

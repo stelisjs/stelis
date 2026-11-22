@@ -9,7 +9,11 @@ import {
   type HandlerContext,
 } from "stelisjs";
 import { authenticate, type DiscordOptions } from "./options.js";
-import { discordMessage, type importPayload, type remoteAttachment } from "./schemas.js";
+import {
+  discordMessage,
+  type importPayload,
+  type remoteAttachment,
+} from "./schemas.js";
 import type { MessageImportFailed } from "./events.js";
 
 type RemoteAttachment = z.infer<typeof remoteAttachment>;
@@ -27,7 +31,11 @@ export class AttachmentImportError extends Error {
   }
 }
 
-function validate(file: RemoteAttachment, channelId: string, maxFileSize: number): void {
+function validate(
+  file: RemoteAttachment,
+  channelId: string,
+  maxFileSize: number,
+): void {
   if (file.size > maxFileSize) {
     throw new AttachmentImportError("file_too_large", file.id);
   }
@@ -63,9 +71,12 @@ function downloadBody(
   requestSignal: AbortSignal,
   id: string,
 ): Readable {
-  const body = Readable.fromWeb(stream as Parameters<typeof Readable.fromWeb>[0], {
-    signal: requestSignal,
-  });
+  const body = Readable.fromWeb(
+    stream as Parameters<typeof Readable.fromWeb>[0],
+    {
+      signal: requestSignal,
+    },
+  );
   return Readable.from(
     (async function* () {
       try {
@@ -139,11 +150,18 @@ export async function downloadAttachments(
       try {
         authenticate(api.rest, options);
         signal.throwIfAborted();
-        const response = await api.channels.getMessage(payload.channelId, payload.messageId, {
-          signal,
-        });
+        const response = await api.channels.getMessage(
+          payload.channelId,
+          payload.messageId,
+          {
+            signal,
+          },
+        );
         const message = discordMessage.parse(response);
-        if (message.id !== payload.messageId || message.channel_id !== payload.channelId) {
+        if (
+          message.id !== payload.messageId ||
+          message.channel_id !== payload.channelId
+        ) {
           throw new Error("Message mismatch");
         }
         refreshed = message.attachments ?? [];
@@ -160,7 +178,10 @@ export async function downloadAttachments(
     return file;
   }
 
-  async function backoffAfterFetchError(id: string, requestSignal: AbortSignal): Promise<void> {
+  async function backoffAfterFetchError(
+    id: string,
+    requestSignal: AbortSignal,
+  ): Promise<void> {
     signal.throwIfAborted();
     if (requestSignal.aborted) {
       throw new AttachmentImportError("timeout", id);
@@ -176,10 +197,16 @@ export async function downloadAttachments(
     let refreshedFile = false;
     for (;;) {
       signal.throwIfAborted();
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+      const requestSignal = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(30_000),
+      ]);
       let response: Response;
       try {
-        response = await fetch(file.url, { signal: requestSignal, redirect: "manual" });
+        response = await fetch(file.url, {
+          signal: requestSignal,
+          redirect: "manual",
+        });
       } catch {
         await backoffAfterFetchError(file.id, requestSignal);
         continue;
@@ -199,7 +226,10 @@ export async function downloadAttachments(
       ) {
         continue;
       }
-      throw new AttachmentImportError(downloadFailure(response.status), file.id);
+      throw new AttachmentImportError(
+        downloadFailure(response.status),
+        file.id,
+      );
     }
   }
 
@@ -210,13 +240,18 @@ export async function downloadAttachments(
         mediaType: file.content_type,
         open: () => open(file),
         retry: async (error: unknown) =>
-          error instanceof AttachmentImportError && error.retryable && backoffOnce(file.id),
+          error instanceof AttachmentImportError &&
+          error.retryable &&
+          backoffOnce(file.id),
       })),
       signal,
     );
   } catch (error) {
     context.signal.throwIfAborted();
-    if (budget.aborted || (error instanceof Error && error.name === "AbortError")) {
+    if (
+      budget.aborted ||
+      (error instanceof Error && error.name === "AbortError")
+    ) {
       throw new AttachmentImportError("timeout", currentId);
     }
     if (error instanceof AttachmentImportError) {

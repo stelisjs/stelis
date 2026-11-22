@@ -104,14 +104,18 @@ import { optionsFetch, registerVerifyFetch } from "./api.js";
 async function registerPasskey(isPromotion = false) {
   // Verify passkey capability and conditional UI are available
   const capabilities = await PublicKeyCredential.getClientCapabilities();
-  if (!capabilities.passkeyPlatformAuthenticator || !capabilities.conditionalGet) {
+  if (
+    !capabilities.passkeyPlatformAuthenticator ||
+    !capabilities.conditionalGet
+  ) {
     // Hide "Create passkey" buttons and fall back to password flows instead
     showStandardPasswordFallbackUI();
     return;
   }
 
   const creationOptionsJSON = await optionsFetch({ promotion: isPromotion });
-  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(creationOptionsJSON);
+  const publicKey =
+    PublicKeyCredential.parseCreationOptionsFromJSON(creationOptionsJSON);
 
   let credential;
   try {

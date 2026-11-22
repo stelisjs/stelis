@@ -27,21 +27,29 @@ export default defineHandler({
       throw new Error("Give the issue a title or a description.");
     }
     const named = payload.workflow;
-    const chosen = workshop.workflows.find(({ id }) => named === undefined || id === named);
+    const chosen = workshop.workflows.find(
+      ({ id }) => named === undefined || id === named,
+    );
     if (!chosen) {
       throw new Error(
-        named ? `There is no workflow "${named}".` : "The config lists no workflows.",
+        named
+          ? `There is no workflow "${named}".`
+          : "The config lists no workflows.",
       );
     }
     const workflow = outlineOf(chosen);
-    const missing = sessionTypesOf(chosen).find((type) => !isSessionTypeName(type));
+    const missing = sessionTypesOf(chosen).find(
+      (type) => !isSessionTypeName(type),
+    );
     if (missing) {
       throw new Error(`${chosen.name}: there is no session type "${missing}".`);
     }
 
     const { prompt, claude } = payload;
     if (workflow.worktree === false) {
-      await ctx.emit(IssueStarted.create({ issueNum, prompt, title, claude, workflow }));
+      await ctx.emit(
+        IssueStarted.create({ issueNum, prompt, title, claude, workflow }),
+      );
       return;
     }
     const { branch, directory } = branchOf(issueNum, title);

@@ -26,7 +26,10 @@ function useLocationSync() {
   useEffect(() => {
     const path = pathOf({ selected, page, stage, stepId });
     if (path !== location.pathname) {
-      const unpinned = shown.current === selected && page === undefined && stepId === undefined;
+      const unpinned =
+        shown.current === selected &&
+        page === undefined &&
+        stepId === undefined;
       if (unpinned) {
         history.replaceState(null, "", path);
       } else {
@@ -115,7 +118,8 @@ function useSidebarWidth() {
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
     document.body.style.userSelect = "none";
-    const left = handle.previousElementSibling?.getBoundingClientRect().left ?? 0;
+    const left =
+      handle.previousElementSibling?.getBoundingClientRect().left ?? 0;
     const move = (at: globalThis.PointerEvent) =>
       setWidth(Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, at.clientX - left)));
     const stop = () => {
@@ -156,7 +160,11 @@ export function App() {
                 disabled={NewIssue.isInFlight}
                 onClick={() => NewIssue({})}
               >
-                {NewIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <PlusIcon />}
+                {NewIssue.isInFlight ? (
+                  <LoaderIcon className="animate-spin" />
+                ) : (
+                  <PlusIcon />
+                )}
               </Button>
             </div>
           </div>

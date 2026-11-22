@@ -16,14 +16,23 @@ import {
   UnknownChat,
   UnknownTool,
 } from "../../core/bots/errors/bot-errors.js";
-import { QueryRefused, QueryRejected } from "../../core/eventsourcing/errors/event-errors.js";
+import {
+  QueryRefused,
+  QueryRejected,
+} from "../../core/eventsourcing/errors/event-errors.js";
 import { toolDef, toolName } from "../../core/bots/definitions/bot.js";
 import type { ChatService } from "../../core/bots/services/chat-service.js";
 import type { EventLog } from "../../core/eventsourcing/services/event-log.js";
-import { sendTool, type CommandRouter } from "../../core/eventsourcing/services/send-command.js";
+import {
+  sendTool,
+  type CommandRouter,
+} from "../../core/eventsourcing/services/send-command.js";
 import { isQueryDef } from "../../core/eventsourcing/definitions/command.js";
 import type { Queries } from "../../core/eventsourcing/services/queries.js";
-import type { McpTool, StelisMcpConfig } from "../../core/config/services/mcp-tools.js";
+import type {
+  McpTool,
+  StelisMcpConfig,
+} from "../../core/config/services/mcp-tools.js";
 import { inspectInputSchema } from "../../core/runs/services/schema-inspection.js";
 import { UnknownChatMessage } from "../../core/bots/errors/bot-errors.js";
 import type { RunService } from "../../core/runs/services/run-service.js";
@@ -66,7 +75,9 @@ export interface StelisMcpToolsOptions {
   warn?: (message: string) => void;
 }
 
-export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer {
+export function createStelisMcpServer(
+  options: StelisMcpToolsOptions,
+): McpServer {
   const warn = options.warn ?? (() => {});
   const ids = sessionIds(options.session);
   const server = new McpServer(
@@ -85,9 +96,14 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Inspect one Stelis Run before acting. Returns its tags, current state, and the schemas its success and failure data must match.",
       inputSchema: getRunInput,
       outputSchema: getRunOutput,
-      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    ({ runId }) => runTool(warn, () => result(options.runService.inspect(runId))),
+    ({ runId }) =>
+      runTool(warn, () => result(options.runService.inspect(runId))),
   );
 
   server.registerTool(
@@ -97,10 +113,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Record a successful Outcome for a Stelis Run after the work is complete. Inspect the Run first and supply a data object that matches its success schema. Do not retry after a lost response; inspect the Run to recover.",
       inputSchema: completionInput,
       outputSchema: completionOutput,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     ({ runId, data }) =>
-      runTool(warn, async () => result(await options.runService.complete(runId, "success", data))),
+      runTool(warn, async () =>
+        result(await options.runService.complete(runId, "success", data)),
+      ),
   );
 
   server.registerTool(
@@ -110,10 +132,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Record a failed Stelis Outcome when the Run cannot be completed. A successful tool call means the failed Outcome was stored. Inspect the Run first. Do not retry after a lost response; inspect the Run to recover.",
       inputSchema: completionInput,
       outputSchema: completionOutput,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     ({ runId, data }) =>
-      runTool(warn, async () => result(await options.runService.complete(runId, "fail", data))),
+      runTool(warn, async () =>
+        result(await options.runService.complete(runId, "fail", data)),
+      ),
   );
 
   server.registerTool(
@@ -123,7 +151,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Speak into a Stelis chat as the bot session identified by runId: one whole message per call. Returns accepted once the message command is saved; the message reaches the chat shortly after. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
       inputSchema: sayInput(ids),
       outputSchema: sayOutput,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     ({ chatId, runId, content, wait, timeoutMs }, context) =>
       runTool(warn, async () => {
@@ -163,7 +195,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Read a bounded page of user and bot messages in log order. Hosted bot sessions supply chatId through the connection; omit it. Defaults to limit 10 and order desc (newest first); limit must be 1-100. For context older than the recent messages in your prompt, pass their earliest messageId as before. If no recent messages are included, call with no arguments to start at the latest messages. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
       inputSchema: chatHistoryInput(ids),
       outputSchema: chatHistoryOutput,
-      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     ({ chatId, ...historyOptions }) =>
       runTool(warn, () => {
@@ -183,7 +219,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         "Call one of the bot's tools from the session identified by runId, validating input against its schema. Query tools return their answer as result and save nothing. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is still running; check saved state before retrying a change. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput(ids),
       outputSchema: runToolOutput,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     ({ chatId, runId, tool, input }, context) =>
       runTool(warn, async () =>
@@ -204,7 +244,10 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       ? undefined
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
-    if (allowed !== undefined && !allowed.some((listed) => toolDef(listed) === toolDef(tool))) {
+    if (
+      allowed !== undefined &&
+      !allowed.some((listed) => toolDef(listed) === toolDef(tool))
+    ) {
       continue;
     }
     server.registerTool(
@@ -215,7 +258,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         outputSchema: runToolOutput,
         annotations: isQueryDef(tool)
           ? { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
-          : { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+          : {
+              destructiveHint: true,
+              idempotentHint: false,
+              openWorldHint: false,
+            },
       },
       (input, context) =>
         runTool(warn, async () => {
@@ -237,7 +284,10 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
               ),
             );
           }
-          if (options.log === undefined || (options.router === undefined && !isQueryDef(tool))) {
+          if (
+            options.log === undefined ||
+            (options.router === undefined && !isQueryDef(tool))
+          ) {
             throw new ToolFailure(
               "no_command_router",
               "This server has no command router for MCP tools.",
@@ -245,7 +295,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
           }
           return result(
             await sendTool(
-              { log: options.log, router: options.router, queries: options.queries },
+              {
+                log: options.log,
+                router: options.router,
+                queries: options.queries,
+              },
               tool,
               input,
               { origin: "mcp", runId },
@@ -309,7 +363,11 @@ async function runTool(
   }
 }
 
-function toolFailure(error: unknown): { code: string; message: string; details?: unknown } {
+function toolFailure(error: unknown): {
+  code: string;
+  message: string;
+  details?: unknown;
+} {
   if (error instanceof UnknownRun) {
     return { code: "unknown_run", message: error.message };
   }
@@ -341,7 +399,11 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
     return { code: "query_rejected", message: error.message };
   }
   if (error instanceof ToolInputError) {
-    return { code: "invalid_tool_input", message: error.message, details: error.issues };
+    return {
+      code: "invalid_tool_input",
+      message: error.message,
+      details: error.issues,
+    };
   }
   if (error instanceof RunAlreadyTerminal) {
     return { code: "run_already_terminal", message: error.message };
@@ -360,7 +422,10 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
 }
 
 function isAbortError(error: unknown): boolean {
-  return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
+  return (
+    (error instanceof DOMException || error instanceof Error) &&
+    error.name === "AbortError"
+  );
 }
 
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {

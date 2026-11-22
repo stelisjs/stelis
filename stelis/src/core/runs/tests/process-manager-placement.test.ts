@@ -1,11 +1,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
-import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
+import {
+  buildCommandRegistry,
+  command,
+} from "../../eventsourcing/definitions/command.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { provideAsyncContext } from "../../eventsourcing/services/send-scope.js";
-import { CronTriggered, Started, stelisEvents } from "../../system/events/stelis-events.js";
+import {
+  CronTriggered,
+  Started,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { cron } from "../definitions/cron.js";
 import {
@@ -14,7 +25,10 @@ import {
   type ProcessManagerRecord,
   type StepExecutor,
 } from "../definitions/reaction.js";
-import { ReactionRouter, type ReactionRouterOptions } from "../services/reaction-router.js";
+import {
+  ReactionRouter,
+  type ReactionRouterOptions,
+} from "../services/reaction-router.js";
 
 provideAsyncContext(new AsyncLocalStorage());
 
@@ -63,8 +77,14 @@ test("each process starts only the process managers of the groups it runs", asyn
   const startNextStage = vi.fn(async () => {});
   const listenForMessages = vi.fn(async () => {});
   const processManagers: ProcessManagerRecord = {
-    startNextStage: defineProcessManager({ trigger: StageEnded, handler: startNextStage }),
-    listenForMessages: defineProcessManager({ trigger: Started, handler: listenForMessages }),
+    startNextStage: defineProcessManager({
+      trigger: StageEnded,
+      handler: startNextStage,
+    }),
+    listenForMessages: defineProcessManager({
+      trigger: Started,
+      handler: listenForMessages,
+    }),
   };
   await startRouter({
     log,
@@ -81,7 +101,10 @@ test("each process starts only the process managers of the groups it runs", asyn
   await log.append(StageEnded.create({}), { origin: "test" });
   await until(() => startNextStage.mock.calls.length === 1, "startNextStage");
   await log.append(Started.create({}), { origin: "stelis" });
-  await until(() => listenForMessages.mock.calls.length === 1, "listenForMessages");
+  await until(
+    () => listenForMessages.mock.calls.length === 1,
+    "listenForMessages",
+  );
 
   expect(startNextStage).toHaveBeenCalledTimes(1);
   expect(listenForMessages).toHaveBeenCalledTimes(1);
@@ -116,12 +139,23 @@ test("the API lists an instance another process started, and hears how it ended"
   await log.append(Started.create({}), { origin: "stelis" });
   await until(() => api.snapshot().length === 1, "the instance on the API");
   const [instance] = api.snapshot();
-  expect(instance).toMatchObject({ name: "listenForMessages", status: "running" });
-  const outcome = api.awaitInstance(instance!.processManagerId, AbortSignal.timeout(5_000));
+  expect(instance).toMatchObject({
+    name: "listenForMessages",
+    status: "running",
+  });
+  const outcome = api.awaitInstance(
+    instance!.processManagerId,
+    AbortSignal.timeout(5_000),
+  );
   release();
 
-  expect(await outcome).toMatchObject({ name: "listenForMessages", status: "succeeded" });
-  expect(api.definitions().map((def) => def.name)).toEqual(["listenForMessages"]);
+  expect(await outcome).toMatchObject({
+    name: "listenForMessages",
+    status: "succeeded",
+  });
+  expect(api.definitions().map((def) => def.name)).toEqual([
+    "listenForMessages",
+  ]);
 });
 
 test("only the process that runs a cron's process manager schedules it", async () => {
@@ -130,9 +164,16 @@ test("only the process that runs a cron's process manager schedules it", async (
   const log = openLog();
   const minute = vi.fn(async () => {});
   const processManagers: ProcessManagerRecord = {
-    minute: defineProcessManager({ trigger: cron("* * * * *"), handler: minute }),
+    minute: defineProcessManager({
+      trigger: cron("* * * * *"),
+      handler: minute,
+    }),
   };
-  const api = await startRouter({ log, processManagers, localProcessManagers: new Set() });
+  const api = await startRouter({
+    log,
+    processManagers,
+    localProcessManagers: new Set(),
+  });
   const machine = await startRouter({
     log,
     processManagers,
@@ -148,7 +189,9 @@ test("only the process that runs a cron's process manager schedules it", async (
     ticks.push(entry);
   }
   expect(ticks).toHaveLength(1);
-  expect(api.definitions()[0]!.triggers[0]).toMatchObject({ nextAt: undefined });
+  expect(api.definitions()[0]!.triggers[0]).toMatchObject({
+    nextAt: undefined,
+  });
   expect(machine.definitions()[0]!.triggers[0]).toMatchObject({
     nextAt: new Date(2026, 0, 1, 12, 2).getTime(),
   });

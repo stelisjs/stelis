@@ -17,12 +17,21 @@ const draft = {
   email: "",
   poruka: "",
 };
-const filled = { ...draft, plocicaId: ovalId, povrsinaM2: 3, adresa: "Ilica 1" };
+const filled = {
+  ...draft,
+  plocicaId: ovalId,
+  povrsinaM2: 3,
+  adresa: "Ilica 1",
+};
 export default {
   description: "keeps a half-filled order under its id",
   when: [SpremiUpit.create(draft), SpremiUpit.create(filled)],
   expectProjection: [
     sales,
-    { nacrti: { [upitId]: { plocicaId: ovalId, povrsinaM2: 3, adresa: "Ilica 1" } } },
+    {
+      nacrti: {
+        [upitId]: { plocicaId: ovalId, povrsinaM2: 3, adresa: "Ilica 1" },
+      },
+    },
   ],
 } satisfies Scenario;

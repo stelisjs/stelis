@@ -6,7 +6,11 @@ import { mount, type Mounted } from "../../../test/helpers/react.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.js";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../ui/dropdown-menu.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "../ui/dropdown-menu.js";
 import { Popover, PopoverContent } from "../ui/popover.js";
 import { Select, SelectContent, SelectItem } from "../ui/select.js";
 import { Tooltip, TooltipContent } from "../ui/tooltip.js";
@@ -79,8 +83,12 @@ test("each widget owns its styles and removes its host on unmount, including Str
   );
   const hosts = [...document.querySelectorAll("stelis-chat")];
   expect(hosts).toHaveLength(2);
-  expect(hosts[0]!.shadowRoot!.querySelector("button")!.textContent).toBe("First");
-  expect(hosts[1]!.shadowRoot!.querySelector("button")!.textContent).toBe("Second");
+  expect(hosts[0]!.shadowRoot!.querySelector("button")!.textContent).toBe(
+    "First",
+  );
+  expect(hosts[1]!.shadowRoot!.querySelector("button")!.textContent).toBe(
+    "Second",
+  );
   expect(document.querySelectorAll("style")).toHaveLength(stylesBefore);
   await mounted.unmount();
   mounted = undefined;

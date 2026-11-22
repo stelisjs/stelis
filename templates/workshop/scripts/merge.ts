@@ -13,7 +13,9 @@ function run(...args: string[]): number {
 
 const succeeds = (...args: string[]) => spawnSync("git", args).status === 0;
 
-const trunk = spawnSync("git", ["symbolic-ref", "--short", "HEAD"], { encoding: "utf8" });
+const trunk = spawnSync("git", ["symbolic-ref", "--short", "HEAD"], {
+  encoding: "utf8",
+});
 const into = trunk.stdout.trim();
 if (trunk.status !== 0 || !into) {
   console.error("The checkout to merge into has no branch checked out.");

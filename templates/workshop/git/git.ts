@@ -14,15 +14,30 @@ export class GitError extends Error {
   }
 }
 
-export async function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+export async function git(
+  cwd: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+): Promise<string> {
   try {
-    const { stdout } = await run("git", ["-c", "core.quotePath=false", "-C", cwd, ...args], {
-      env,
-    });
+    const { stdout } = await run(
+      "git",
+      ["-c", "core.quotePath=false", "-C", cwd, ...args],
+      {
+        env,
+      },
+    );
     return stdout;
   } catch (error) {
-    const failed = error as { stdout?: string; stderr?: string; message: string };
-    const output = [failed.stdout, failed.stderr].filter(Boolean).join("\n").trim();
+    const failed = error as {
+      stdout?: string;
+      stderr?: string;
+      message: string;
+    };
+    const output = [failed.stdout, failed.stderr]
+      .filter(Boolean)
+      .join("\n")
+      .trim();
     throw new GitError(args, output || failed.message);
   }
 }
@@ -85,7 +100,9 @@ export async function addWorktree(
   from: string,
 ): Promise<void> {
   if (existsSync(path)) {
-    const current = (await git(path, ["symbolic-ref", "--short", "HEAD"])).trim();
+    const current = (
+      await git(path, ["symbolic-ref", "--short", "HEAD"])
+    ).trim();
     if (current !== branch) {
       throw new Error(`${path} already holds ${current}, not ${branch}.`);
     }
@@ -99,14 +116,20 @@ export async function addWorktree(
   );
 }
 
-export async function removeWorktree(target: string, path: string): Promise<void> {
+export async function removeWorktree(
+  target: string,
+  path: string,
+): Promise<void> {
   if (existsSync(path)) {
     await git(target, ["worktree", "remove", "--force", path]);
   }
   await git(target, ["worktree", "prune"]);
 }
 
-export async function deleteBranch(target: string, branch: string): Promise<void> {
+export async function deleteBranch(
+  target: string,
+  branch: string,
+): Promise<void> {
   if (await branchExists(target, branch)) {
     await git(target, ["branch", "-D", branch]);
   }
@@ -127,7 +150,9 @@ function lines(path: string): number {
     if (text.includes("\0")) {
       return 0;
     }
-    return text.split("\n").length - (text.endsWith("\n") || text === "" ? 1 : 0);
+    return (
+      text.split("\n").length - (text.endsWith("\n") || text === "" ? 1 : 0)
+    );
   } catch {
     return 0;
   }
@@ -136,7 +161,9 @@ function lines(path: string): number {
 export async function diffStat(cwd: string, base: string) {
   let added = 0;
   let removed = 0;
-  for (const line of (await git(cwd, ["diff", "--numstat", base])).split("\n")) {
+  for (const line of (await git(cwd, ["diff", "--numstat", base])).split(
+    "\n",
+  )) {
     const [plus = "-", minus = "-"] = line.split("\t");
     if (plus !== "-") {
       added += Number(plus);
@@ -145,7 +172,12 @@ export async function diffStat(cwd: string, base: string) {
       removed += Number(minus);
     }
   }
-  const untracked = await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  const untracked = await git(cwd, [
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  ]);
   for (const file of untracked.split("\0").filter(Boolean)) {
     added += lines(join(cwd, file));
   }
@@ -156,7 +188,10 @@ export async function snapshot(cwd: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "workshop-snapshot-"));
   const index = join(dir, "index");
   try {
-    const real = resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", "index"])).trim());
+    const real = resolve(
+      cwd,
+      (await git(cwd, ["rev-parse", "--git-path", "index"])).trim(),
+    );
     if (existsSync(real)) {
       await copyFile(real, index);
     }

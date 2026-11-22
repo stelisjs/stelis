@@ -37,7 +37,14 @@ import { Plan } from "./Plan.tsx";
 import { variablesOf } from "./schemes.ts";
 import { Settings, SettingsSidebar } from "./Settings.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { hashOf, parseHash, SECTION_NAMES, VIEW_NAMES, VIEWS, type View } from "./ui.ts";
+import {
+  hashOf,
+  parseHash,
+  SECTION_NAMES,
+  VIEW_NAMES,
+  VIEWS,
+  type View,
+} from "./ui.ts";
 import "./studio.css";
 
 const VIEW_ICONS: Record<View, LucideIcon> = {
@@ -71,7 +78,8 @@ export function App() {
   }, [FinishGoogleConnect]);
 
   useEffect(() => {
-    const follow = () => Navigate({ location: parseHash(window.location.hash) });
+    const follow = () =>
+      Navigate({ location: parseHash(window.location.hash) });
     if (window.location.hash) {
       follow();
     }
@@ -104,7 +112,9 @@ export function App() {
                 </span>
                 <span className="grid leading-tight">
                   <span className="font-semibold">Radiona</span>
-                  <span className="text-xs text-muted-foreground">Pločica, Samobor</span>
+                  <span className="text-xs text-muted-foreground">
+                    Pločica, Samobor
+                  </span>
                 </span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -135,7 +145,9 @@ export function App() {
         </SidebarContent>
         <SidebarRail />
       </Sidebar>
-      {location.view === "settings" && <SettingsSidebar section={location.section} />}
+      {location.view === "settings" && (
+        <SettingsSidebar section={location.section} />
+      )}
       <SidebarInset>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
@@ -165,13 +177,19 @@ export function App() {
               </AlertAction>
             </Alert>
           )}
-          {location.view === "enquiries" && <Enquiries enquiryId={location.enquiryId} />}
-          {location.view === "clients" && <Clients customerId={location.customerId} />}
+          {location.view === "enquiries" && (
+            <Enquiries enquiryId={location.enquiryId} />
+          )}
+          {location.view === "clients" && (
+            <Clients customerId={location.customerId} />
+          )}
           {location.view === "plan" && <Plan />}
           {location.view === "calendar" && <Calendar />}
           {location.view === "inventory" && <Inventory />}
           {location.view === "catalogue" && <Catalogue />}
-          {location.view === "settings" && <Settings section={location.section} />}
+          {location.view === "settings" && (
+            <Settings section={location.section} />
+          )}
         </div>
       </SidebarInset>
       <Assistant />

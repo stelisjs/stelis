@@ -6,13 +6,19 @@ import { runProcess } from "./cli.js";
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
 export async function packStelis(destination: string): Promise<string> {
-  const { code, output } = await runProcess("pnpm", ["pack", "--pack-destination", destination], {
-    cwd: repoRoot,
-  });
+  const { code, output } = await runProcess(
+    "pnpm",
+    ["pack", "--pack-destination", destination],
+    {
+      cwd: repoRoot,
+    },
+  );
   if (code !== 0) {
     throw new Error(`pnpm pack failed:\n${output}`);
   }
-  const tarball = (await readdir(destination)).find((entry) => entry.endsWith(".tgz"));
+  const tarball = (await readdir(destination)).find((entry) =>
+    entry.endsWith(".tgz"),
+  );
   if (tarball === undefined) {
     throw new Error(`no tarball in ${destination}:\n${output}`);
   }
@@ -21,16 +27,23 @@ export async function packStelis(destination: string): Promise<string> {
 
 export const ALLOW_BUILDS = "allowBuilds:\n  esbuild: true\n  node-pty: true\n";
 
-export async function installStelis(host: string, tarball: string): Promise<string> {
+export async function installStelis(
+  host: string,
+  tarball: string,
+): Promise<string> {
   await mkdir(host, { recursive: true });
   await writeFile(
     join(host, "package.json"),
     JSON.stringify({ name: "stelis-host", private: true }),
   );
   await writeFile(join(host, "pnpm-workspace.yaml"), ALLOW_BUILDS);
-  const { code, output } = await runProcess("pnpm", ["add", "--prefer-offline", tarball], {
-    cwd: host,
-  });
+  const { code, output } = await runProcess(
+    "pnpm",
+    ["add", "--prefer-offline", tarball],
+    {
+      cwd: host,
+    },
+  );
   if (code !== 0) {
     throw new Error(`installing ${tarball} failed:\n${output}`);
   }
@@ -45,7 +58,9 @@ export interface ScaffoldOptions {
   tarball: string;
 }
 
-export async function scaffoldProject(options: ScaffoldOptions): Promise<string> {
+export async function scaffoldProject(
+  options: ScaffoldOptions,
+): Promise<string> {
   const created = await runProcess(
     options.stelis,
     ["create", options.name, "--template", options.template],
@@ -69,7 +84,9 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<string>
 
   await writeFile(join(project, "pnpm-workspace.yaml"), ALLOW_BUILDS);
 
-  const installed = await runProcess("pnpm", ["install", "--prefer-offline"], { cwd: project });
+  const installed = await runProcess("pnpm", ["install", "--prefer-offline"], {
+    cwd: project,
+  });
   if (installed.code !== 0) {
     throw new Error(`installing ${project} failed:\n${installed.output}`);
   }

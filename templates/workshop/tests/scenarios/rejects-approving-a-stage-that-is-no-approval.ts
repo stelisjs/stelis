@@ -8,7 +8,9 @@ import { branchOf } from "../../workshop.ts";
 
 const issueNum = 1;
 const { branch, directory } = branchOf(issueNum, "Wait");
-const planned = workshop.workflows.find(({ id }) => id === "plan-implement-review")!;
+const planned = workshop.workflows.find(
+  ({ id }) => id === "plan-implement-review",
+)!;
 
 export default {
   description: "approves only a stage that is an approval",

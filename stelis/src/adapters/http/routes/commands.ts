@@ -18,7 +18,10 @@ import {
   waitTimeout,
 } from "../parse.js";
 
-export function commandRoutes(router: Router, { log, reactions }: RouteDeps): void {
+export function commandRoutes(
+  router: Router,
+  { log, reactions }: RouteDeps,
+): void {
   router.post("/api/commands", async (req, res) => {
     const body: unknown = req.body;
     if (Array.isArray(body)) {
@@ -30,7 +33,9 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
     }
     const awaited = awaitFlag(req.query.await);
     const timeoutMs =
-      req.query.timeoutMs === undefined ? undefined : waitTimeout(req.query.timeoutMs);
+      req.query.timeoutMs === undefined
+        ? undefined
+        : waitTimeout(req.query.timeoutMs);
     const entry = parseBody(externalEntryBody, body, EXTERNAL_ENTRY_SHAPE);
     const access = accessFor(res);
     refuseUnlisted(access, entry.type);
@@ -50,7 +55,13 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
       timeoutMs === undefined
         ? controller.signal
         : AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
-    const outcome = await sendAndAwait(log, reactions, command, metadata, signal);
+    const outcome = await sendAndAwait(
+      log,
+      reactions,
+      command,
+      metadata,
+      signal,
+    );
     if (res.closed) {
       return;
     }
@@ -67,13 +78,21 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
 
   router.post("/api/runs/:runId/commands/:type", async (req, res) => {
     refuseUnlisted(accessFor(res), req.params.type);
-    const entry = { type: req.params.type, payload: req.body ?? {}, runId: req.params.runId };
+    const entry = {
+      type: req.params.type,
+      payload: req.body ?? {},
+      runId: req.params.runId,
+    };
     res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
   });
 }
 
 function refuseUnlisted(access: Access, type: string): void {
   if (!access.allows(type)) {
-    throw new HttpError(403, "forbidden", `This user role may not send "${type}".`);
+    throw new HttpError(
+      403,
+      "forbidden",
+      `This user role may not send "${type}".`,
+    );
   }
 }

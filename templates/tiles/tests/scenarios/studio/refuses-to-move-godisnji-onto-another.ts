@@ -20,6 +20,8 @@ export default {
       do: "2026-12-05",
     }),
   ],
-  when: [PomakniGodisnji.create({ godisnjiId, od: "2026-11-28", do: "2026-12-02" })],
+  when: [
+    PomakniGodisnji.create({ godisnjiId, od: "2026-11-28", do: "2026-12-02" }),
+  ],
   rejected: "Lorena is already on godisnji then.",
 } satisfies Scenario;

@@ -33,7 +33,10 @@ export default defineHandler({
           : "The stage to approve has not finished.",
       );
     }
-    if ((found.approval === "plan" || found.approval === "sketch") && !planOf(issue)) {
+    if (
+      (found.approval === "plan" || found.approval === "sketch") &&
+      !planOf(issue)
+    ) {
       throw new Error("There is no plan to approve.");
     }
     if (found.approval === "sketch" && issue.slides.length === 0) {
@@ -43,7 +46,15 @@ export default defineHandler({
       throw new Error("There is no document to approve.");
     }
 
-    await ctx.emit(StepStarted.create({ issueNum, stepId, step: stage, kind: "approval", stage }));
+    await ctx.emit(
+      StepStarted.create({
+        issueNum,
+        stepId,
+        step: stage,
+        kind: "approval",
+        stage,
+      }),
+    );
     return endStage(ctx, { issueNum, stepId, stage }, { outcome: "done" });
   },
 });

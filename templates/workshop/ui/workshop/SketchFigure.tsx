@@ -14,15 +14,22 @@ export default function SketchFigure({
   const figure = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    const changed = () => setFullscreen(document.fullscreenElement === figure.current);
+    const changed = () =>
+      setFullscreen(document.fullscreenElement === figure.current);
     document.addEventListener("fullscreenchange", changed);
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
   if (!elements) {
-    return <p className="m-0 text-muted-foreground">There is no sketch named {name}.</p>;
+    return (
+      <p className="m-0 text-muted-foreground">
+        There is no sketch named {name}.
+      </p>
+    );
   }
   const toggle = () =>
-    void (fullscreen ? document.exitFullscreen() : figure.current?.requestFullscreen());
+    void (fullscreen
+      ? document.exitFullscreen()
+      : figure.current?.requestFullscreen());
   return (
     <figure
       ref={figure}
@@ -32,7 +39,11 @@ export default function SketchFigure({
       <div className="relative flex min-h-0 flex-1">
         <Canvas elements={elements} />
         {!fullscreen && (
-          <div aria-hidden className="absolute inset-0 cursor-zoom-in" onClick={toggle} />
+          <div
+            aria-hidden
+            className="absolute inset-0 cursor-zoom-in"
+            onClick={toggle}
+          />
         )}
       </div>
       <figcaption className="flex items-center justify-between gap-2">

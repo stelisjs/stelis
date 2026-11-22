@@ -9,16 +9,34 @@ import type {
   QueryResult,
   UiCommandDef,
 } from "../core/eventsourcing/definitions/command.js";
-import type { Envelope, EventDef, PendingEvent } from "../core/eventsourcing/definitions/event.js";
-import { typeNames, type Projection } from "../core/eventsourcing/definitions/projection.js";
-import { commandEnd, type CommandEnd } from "../core/system/projections/command-end.js";
+import type {
+  Envelope,
+  EventDef,
+  PendingEvent,
+} from "../core/eventsourcing/definitions/event.js";
+import {
+  typeNames,
+  type Projection,
+} from "../core/eventsourcing/definitions/projection.js";
+import {
+  commandEnd,
+  type CommandEnd,
+} from "../core/system/projections/command-end.js";
 import { CommandHandled } from "../core/system/events/stelis-events.js";
-import type { OpenStore, StoreClient } from "../core/eventsourcing/ports/store-client.js";
+import type {
+  OpenStore,
+  StoreClient,
+} from "../core/eventsourcing/ports/store-client.js";
 import type { PageDispatch, PageOutcome } from "../shared/page-bridge.js";
 import { reason as reasonOf } from "../shared/reason.js";
 import { chatNavigation } from "../core/system/ui/chat-navigation.js";
 import { uiStore } from "../core/eventsourcing/services/ui-store.js";
-import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
+import {
+  assertMatches,
+  matches,
+  MatchError,
+  type DeepPartial,
+} from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
 
 /** The test runner's hooks, as `vitest` exports them. */
@@ -110,7 +128,11 @@ let cursor = 0;
  * await expectUiState<State>({ editing: todoId });
  * ```
  */
-export function setupApp(config: StelisConfig, hooks: TestHooks, options: AppOptions = {}): void {
+export function setupApp(
+  config: StelisConfig,
+  hooks: TestHooks,
+  options: AppOptions = {},
+): void {
   configure(config);
   hooks.beforeEach(async () => {
     await start();
@@ -133,7 +155,9 @@ export function drive(through: Driver): void {
 /** Boots the app a test runs against; {@link setupApp} calls this before each test. */
 export async function start(): Promise<void> {
   if (configured === undefined) {
-    throw new Error("Call setupApp(config, { beforeEach, afterEach }) in a setup file first.");
+    throw new Error(
+      "Call setupApp(config, { beforeEach, afterEach }) in a setup file first.",
+    );
   }
   await reset();
   options = {};
@@ -176,9 +200,14 @@ export function bots(fakes: NonNullable<TestAppOptions["bots"]>): void {
 }
 
 /** Starts every read of `projection` from `state`; see {@link TestApp.seed}. */
-export function given<State>(projection: Projection<State>, state: NoInfer<State>): void {
+export function given<State>(
+  projection: Projection<State>,
+  state: NoInfer<State>,
+): void {
   if (driver !== undefined) {
-    throw new Error("given() seeds a server read only; the UI store folds the log, so emit().");
+    throw new Error(
+      "given() seeds a server read only; the UI store folds the log, so emit().",
+    );
   }
   app().seed(projection, state);
 }
@@ -192,7 +221,11 @@ type Answer<Def> = Def extends QueryDef
     : Record<string, never>;
 
 interface Outcome {
-  status: CommandEnd["status"] | PageOutcome["status"] | "unhandled" | "in flight";
+  status:
+    | CommandEnd["status"]
+    | PageOutcome["status"]
+    | "unhandled"
+    | "in flight";
   result?: Record<string, unknown>;
   reason?: string;
 }
@@ -228,7 +261,9 @@ export async function dispatch<Def extends Dispatchable>(
 export async function play(scenario: Scenario): Promise<void> {
   const running = app();
   if (driver === undefined) {
-    throw new Error("play() needs a UI store: pass { store } to setupApp(), or use setupPage().");
+    throw new Error(
+      "play() needs a UI store: pass { store } to setupApp(), or use setupPage().",
+    );
   }
   for (const event of scenario.given ?? []) {
     await running.emit(event);
@@ -250,15 +285,26 @@ export async function play(scenario: Scenario): Promise<void> {
   }
   if (scenario.expectProjection !== undefined) {
     const [projection, expected] = scenario.expectProjection;
-    assertMatches("The projection", state(projection as Projection<unknown>), expected);
+    assertMatches(
+      "The projection",
+      state(projection as Projection<unknown>),
+      expected,
+    );
   }
   if (scenario.expectUiState !== undefined) {
-    assertMatches("The UI state", await driver.uiState(), scenario.expectUiState);
+    assertMatches(
+      "The UI state",
+      await driver.uiState(),
+      scenario.expectUiState,
+    );
   }
 }
 
 /** Appends the event and waits for everything it sets off to settle. */
-export async function emit<Def extends EventDef>(def: Def, payload: Payload<Def>): Promise<void> {
+export async function emit<Def extends EventDef>(
+  def: Def,
+  payload: Payload<Def>,
+): Promise<void> {
   const running = app();
   cursor = running.log.length;
   await running.emit(def.create(payload));
@@ -299,13 +345,17 @@ export function state<State>(projection: Projection<State>): State {
 /** The state of the UI store that `dispatch` goes through, as its components see it. */
 export async function uiState<State>(): Promise<State> {
   if (driver === undefined) {
-    throw new Error("No UI store is open: pass { store } to setupApp(), or use setupPage().");
+    throw new Error(
+      "No UI store is open: pass { store } to setupApp(), or use setupPage().",
+    );
   }
   return (await driver.uiState()) as State;
 }
 
 /** Checks the UI store's state against what `expected` names; see {@link matches}. */
-export async function expectUiState<State>(expected: DeepPartial<State>): Promise<void> {
+export async function expectUiState<State>(
+  expected: DeepPartial<State>,
+): Promise<void> {
   assertMatches("The UI state", await uiState<State>(), expected);
 }
 
@@ -370,7 +420,10 @@ async function send<Def extends Dispatchable>(
   cursor = running.log.length;
   if (def.kind === "query") {
     try {
-      return { status: "done", result: await running.query(def.create(payload)) };
+      return {
+        status: "done",
+        result: await running.query(def.create(payload)),
+      };
     } catch (err) {
       return { status: "rejected", reason: reasonOf(err) };
     }
@@ -381,11 +434,15 @@ async function send<Def extends Dispatchable>(
     );
   }
   if (driver !== undefined && runId !== undefined) {
-    throw new Error(`${def.name} names a run: the UI store dispatches no command for a run.`);
+    throw new Error(
+      `${def.name} names a run: the UI store dispatches no command for a run.`,
+    );
   }
   let dispatched: PageDispatch;
   if (driver === undefined) {
-    const { command, handled } = await running.append(def.create(payload), { runId });
+    const { command, handled } = await running.append(def.create(payload), {
+      runId,
+    });
     dispatched = { commandId: command.id, handled };
   } else {
     dispatched = await driver.dispatch(def.name, payload);
@@ -393,7 +450,10 @@ async function send<Def extends Dispatchable>(
   return await outcomeOf(running, dispatched);
 }
 
-async function outcomeOf(running: TestApp, dispatched: PageDispatch): Promise<Outcome> {
+async function outcomeOf(
+  running: TestApp,
+  dispatched: PageDispatch,
+): Promise<Outcome> {
   if ("commandId" in dispatched) {
     await running.idle(dispatched.commandId);
   }
@@ -415,7 +475,9 @@ async function outcomeOf(running: TestApp, dispatched: PageDispatch): Promise<Ou
 
 function openStore(store: UiStore): void {
   const running = app();
-  const listeners = new Set<(snapshot: { events: readonly Envelope[] }) => void>();
+  const listeners = new Set<
+    (snapshot: { events: readonly Envelope[] }) => void
+  >();
   const snapshot = () => ({ events: [...running.log] });
   const unsubscribe = running.subscribe(() => {
     for (const listener of listeners) {
@@ -441,7 +503,8 @@ function openStore(store: UiStore): void {
   };
   drive({
     dispatch(type, payload) {
-      const owner = stores.find((each) => each.commands.includes(type)) ?? opened;
+      const owner =
+        stores.find((each) => each.commands.includes(type)) ?? opened;
       return owner.dispatch(type, payload);
     },
     async settled() {},
@@ -487,9 +550,12 @@ function expectEnded(
     );
   }
   const why = outcome.reason ?? "";
-  const expected = typeof reason === "string" ? why === reason : reason?.test(why);
+  const expected =
+    typeof reason === "string" ? why === reason : reason?.test(why);
   if (expected === false) {
-    throw new Error(`${name} was ${status} with "${why}", not ${String(reason)}`);
+    throw new Error(
+      `${name} was ${status} with "${why}", not ${String(reason)}`,
+    );
   }
 }
 

@@ -1,5 +1,9 @@
 import { uuidv7 } from "uuidv7";
-import type { CommandDef, CommandRegistry, Pending } from "../definitions/command.js";
+import type {
+  CommandDef,
+  CommandRegistry,
+  Pending,
+} from "../definitions/command.js";
 import {
   DEFAULT_STREAM,
   type Envelope,
@@ -45,7 +49,10 @@ export interface LogReadOptions {
 const DEFAULT_KINDS: EventKind[] = ["event"];
 const DEFAULT_LIVE_BUFFER_LIMIT = 10_000;
 
-export interface ReadThenLiveOptions extends Omit<LogReadOptions, "correlationId"> {
+export interface ReadThenLiveOptions extends Omit<
+  LogReadOptions,
+  "correlationId"
+> {
   signal?: AbortSignal;
   liveBufferLimit?: number;
   onCaughtUp?: () => void;
@@ -89,11 +96,17 @@ function readable(row: StoredEventRow, registry: EventRegistry): Envelope {
     return envelope;
   }
   try {
-    return { ...envelope, payload: upcast(def, row.payload, storedVersion(row.schemaVersion)) };
+    return {
+      ...envelope,
+      payload: upcast(def, row.payload, storedVersion(row.schemaVersion)),
+    };
   } catch (err) {
-    throw new Error(`Cannot read the event at position ${row.globalPosition}: ${reason(err)}`, {
-      cause: err,
-    });
+    throw new Error(
+      `Cannot read the event at position ${row.globalPosition}: ${reason(err)}`,
+      {
+        cause: err,
+      },
+    );
   }
 }
 
@@ -151,10 +164,15 @@ export class EventLog {
   }
 
   definition(kind: EventKind, type: string): EventDef | CommandDef | undefined {
-    return kind === "command" ? this.#commands.get(type) : this.#registry.get(type);
+    return kind === "command"
+      ? this.#commands.get(type)
+      : this.#registry.get(type);
   }
 
-  async append(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
+  async append(
+    pending: Pending | Pending[],
+    opts: AppendOptions,
+  ): Promise<Envelope[]> {
     const events = Array.isArray(pending) ? pending : [pending];
     const payloads = this.#preparePayloads(events);
     return this.#enqueue(() => this.#appendSerialized(events, payloads, opts));
@@ -192,7 +210,9 @@ export class EventLog {
       const id = uuidv7();
       const first = i === 0;
       const causationId = first ? opts.causationId : envelopes[i - 1]!.id;
-      const correlationId = first ? (opts.correlationId ?? id) : envelopes[0]!.correlationId;
+      const correlationId = first
+        ? (opts.correlationId ?? id)
+        : envelopes[0]!.correlationId;
 
       envelopes.push({
         id,
@@ -214,7 +234,8 @@ export class EventLog {
       kind: e.kind,
       type: e.type,
       payload: e.payload,
-      schemaVersion: e.kind === "event" ? this.#registry.get(e.type)?.version : undefined,
+      schemaVersion:
+        e.kind === "event" ? this.#registry.get(e.type)?.version : undefined,
       metadata: {
         id: e.id,
         origin: e.origin,
@@ -308,7 +329,10 @@ export class EventLog {
   }
 
   async #pump(): Promise<void> {
-    const rows = this.#store.read({ fromPosition: this.#delivered, kinds: ["event", "command"] });
+    const rows = this.#store.read({
+      fromPosition: this.#delivered,
+      kinds: ["event", "command"],
+    });
     for await (const row of rows) {
       if (!this.#following) {
         return;
@@ -337,7 +361,9 @@ export class EventLog {
     }
   }
 
-  async *readThenLive(options: ReadThenLiveOptions = {}): AsyncGenerator<Envelope> {
+  async *readThenLive(
+    options: ReadThenLiveOptions = {},
+  ): AsyncGenerator<Envelope> {
     if (options.signal?.aborted) {
       return;
     }
@@ -345,7 +371,8 @@ export class EventLog {
     const { fromPosition, types, streamId, signal } = options;
     const kinds = options.kinds ?? DEFAULT_KINDS;
     const from = fromPosition ?? 0;
-    const liveBufferLimit = options.liveBufferLimit ?? DEFAULT_LIVE_BUFFER_LIMIT;
+    const liveBufferLimit =
+      options.liveBufferLimit ?? DEFAULT_LIVE_BUFFER_LIMIT;
     const matches = liveEventFilter(kinds, types, streamId, from);
 
     const buffer: Envelope[] = [];

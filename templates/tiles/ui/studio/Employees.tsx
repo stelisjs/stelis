@@ -25,8 +25,8 @@ export function Employees() {
       <CardHeader>
         <CardTitle>Tko što radi</CardTitle>
         <CardDescription>
-          Plan daje posao samo osobi koja ga zna raditi. Posao koji nitko ne zna ostaje bez termina,
-          a narudžba stane na njemu.
+          Plan daje posao samo osobi koja ga zna raditi. Posao koji nitko ne zna
+          ostaje bez termina, a narudžba stane na njemu.
         </CardDescription>
       </CardHeader>
       <CardContent className="px-0">
@@ -42,16 +42,25 @@ export function Employees() {
           <TableBody>
             {CREW.map((person) => (
               <TableRow key={person.name}>
-                <TableCell className="pl-4 font-medium">{person.name}</TableCell>
+                <TableCell className="pl-4 font-medium">
+                  {person.name}
+                </TableCell>
                 {SKILLS.map((skill) => {
-                  const payload = { zaposlenik: person.name, vjestina: skill.vjestina };
+                  const payload = {
+                    zaposlenik: person.name,
+                    vjestina: skill.vjestina,
+                  };
                   return (
                     <TableCell key={skill.skillId}>
                       <Checkbox
                         aria-label={`${person.name}: ${skill.name}`}
-                        checked={(vjestine[person.name] ?? []).includes(skill.vjestina)}
+                        checked={(vjestine[person.name] ?? []).includes(
+                          skill.vjestina,
+                        )}
                         onCheckedChange={(checked) =>
-                          checked ? DodijeliVjestinu(payload) : OduzmiVjestinu(payload)
+                          checked
+                            ? DodijeliVjestinu(payload)
+                            : OduzmiVjestinu(payload)
                         }
                       />
                     </TableCell>

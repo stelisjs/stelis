@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
-import type { RunLogPage, RunLogQuery, RunLogReads, RunLogSink } from "../ports/run-log.js";
+import type {
+  RunLogPage,
+  RunLogQuery,
+  RunLogReads,
+  RunLogSink,
+} from "../ports/run-log.js";
 
 export interface ContractRunLogStore extends RunLogSink, RunLogReads {
   entries(query?: RunLogQuery): Promise<RunLogPage>;
@@ -97,7 +102,9 @@ export function runLogStoreContract(
         Array.from({ length: 201 }, () => "unrelated"),
       );
       expect(
-        (await store.entries({ runIds: ["run%", "child"] })).entries.map((entry) => entry.chunk),
+        (await store.entries({ runIds: ["run%", "child"] })).entries.map(
+          (entry) => entry.chunk,
+        ),
       ).toEqual(["child", "root"]);
       expect((await store.entries({ runIds: [] })).entries).toEqual([]);
     });

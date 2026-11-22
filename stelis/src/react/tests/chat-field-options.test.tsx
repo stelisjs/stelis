@@ -6,7 +6,12 @@ import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
 import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
-import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
+import {
+  click,
+  mount,
+  settle,
+  type Mounted,
+} from "../../../test/helpers/react.js";
 import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
@@ -20,12 +25,16 @@ const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
 const news = { value: "11", label: "First server / #news" };
 const help = { value: "20", label: "Second server / #help" };
-const channel = () => chatRoot().querySelector('[aria-label="Channel"]') as HTMLButtonElement;
+const channel = () =>
+  chatRoot().querySelector('[aria-label="Channel"]') as HTMLButtonElement;
 const option = (text: string) =>
-  [...chatRoot().querySelectorAll('[role="option"]')].find((node) => node.textContent === text) ??
-  null;
+  [...chatRoot().querySelectorAll('[role="option"]')].find(
+    (node) => node.textContent === text,
+  ) ?? null;
 const button = (label: string) =>
-  [...chatRoot().querySelectorAll("button")].find((node) => node.textContent === label) ?? null;
+  [...chatRoot().querySelectorAll("button")].find(
+    (node) => node.textContent === label,
+  ) ?? null;
 async function choose(text: string) {
   await click(channel());
   await settle();
@@ -110,7 +119,10 @@ test("an optional field can be cleared and a required one cannot", async () => {
 test("keeps a saved ID through lookup errors and supports retry and empty lists", async () => {
   const fetch = mockApi();
   fetch.mockResolvedValue(
-    Response.json({ error: { message: "Set the Discord token first." } }, { status: 400 }),
+    Response.json(
+      { error: { message: "Set the Discord token first." } },
+      { status: 400 },
+    ),
   );
   const change = await render("10");
   expect(channel().textContent).toBe("10");

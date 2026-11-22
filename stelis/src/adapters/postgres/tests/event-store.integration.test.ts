@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { Pool } from "pg";
 import { EventStore } from "../event-store.js";
 import {
@@ -70,16 +78,18 @@ describe("ensureSchema", () => {
           ),
         },
       ]);
-      await upgraded.append({ events: [{ ...newRow("sent", 1), kind: "command" }] });
+      await upgraded.append({
+        events: [{ ...newRow("sent", 1), kind: "command" }],
+      });
 
       const rows = await drain(upgraded.read());
       expect(rows.map((r) => [r.type, r.kind])).toEqual([
         ["old", "event"],
         ["sent", "command"],
       ]);
-      expect((await drain(upgraded.read({ kinds: ["command"] }))).map((r) => r.type)).toEqual([
-        "sent",
-      ]);
+      expect(
+        (await drain(upgraded.read({ kinds: ["command"] }))).map((r) => r.type),
+      ).toEqual(["sent"]);
     } finally {
       await pool.query(`drop schema if exists "${legacy}" cascade`);
     }
@@ -87,7 +97,9 @@ describe("ensureSchema", () => {
 });
 
 describe("the event log store contract", () => {
-  eventLogStoreContract((options) => new EventStore(pool, { schema, ...options }));
+  eventLogStoreContract(
+    (options) => new EventStore(pool, { schema, ...options }),
+  );
 });
 
 describe("append", () => {
@@ -109,8 +121,13 @@ describe("append", () => {
 describe("readLast", () => {
   test("selects one row by position, excluding other types and commands", async () => {
     await store.append({ events: [newRow("keep", 1), newRow("keep", 2)] });
-    const [latest] = await store.append({ streamId: "another", events: [newRow("keep", 3)] });
-    await store.append({ events: [newRow("other", 4), { ...newRow("keep", 5), kind: "command" }] });
+    const [latest] = await store.append({
+      streamId: "another",
+      events: [newRow("keep", 3)],
+    });
+    await store.append({
+      events: [newRow("other", 4), { ...newRow("keep", 5), kind: "command" }],
+    });
     await pool.query(
       `update "${schema}".events set created_at = '2000-01-01' where global_position = $1`,
       [latest!.position],
@@ -126,7 +143,9 @@ describe("readLast", () => {
         payload: { n: 3 },
       });
       expect(query).toHaveBeenCalledTimes(1);
-      expect(query.mock.calls[0]![0]).toMatch(/order by global_position desc\s+limit 1/);
+      expect(query.mock.calls[0]![0]).toMatch(
+        /order by global_position desc\s+limit 1/,
+      );
     } finally {
       query.mockRestore();
     }

@@ -2,9 +2,18 @@ import { defineHandler } from "stelisjs";
 import { CommitIssue } from "../../commands/commands.ts";
 import { StepStarted } from "../../events/events.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
-import type { IssueCard, IssueStep } from "../../projections/issueProjection.ts";
+import type {
+  IssueCard,
+  IssueStep,
+} from "../../projections/issueProjection.ts";
 import type { StepResult } from "../../events/schema.ts";
-import { git, isAncestor, isClean, rebaseInProgress, revParse } from "../../git/git.ts";
+import {
+  git,
+  isAncestor,
+  isClean,
+  rebaseInProgress,
+  revParse,
+} from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import {
   checkIfIssueIsReady,
@@ -48,7 +57,10 @@ async function commit({
     values: { mainBranch },
   });
   if (!turn) {
-    return { outcome: "failed", output: "Claude was stopped before committing." };
+    return {
+      outcome: "failed",
+      output: "Claude was stopped before committing.",
+    };
   }
 
   if (turn.outcome === "failed") {
@@ -83,8 +95,22 @@ export default defineHandler({
     const worktree = worktreeOf(issue);
     const session = servingSession(issue, "commit", payload.session);
     const step = stage ?? "commit";
-    await ctx.emit(StepStarted.create({ issueNum, stepId, step, kind: "commit", stage: step }));
-    const result = await commit({ issue, stepId, worktree, session, sessionType });
+    await ctx.emit(
+      StepStarted.create({
+        issueNum,
+        stepId,
+        step,
+        kind: "commit",
+        stage: step,
+      }),
+    );
+    const result = await commit({
+      issue,
+      stepId,
+      worktree,
+      session,
+      sessionType,
+    });
     return endStage(ctx, { issueNum, stepId, stage }, result);
   },
 });

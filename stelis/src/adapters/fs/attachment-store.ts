@@ -16,7 +16,10 @@ import type {
   AttachmentStore,
   AttachmentWriter,
 } from "../../core/bots/ports/attachments.js";
-import { UnknownAttachment, UploadRefused } from "../../core/bots/errors/bot-errors.js";
+import {
+  UnknownAttachment,
+  UploadRefused,
+} from "../../core/bots/errors/bot-errors.js";
 
 function isAttachmentId(name: string): boolean {
   return attachmentSchema.shape.attachmentId.safeParse(name).success;
@@ -52,15 +55,22 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   }
 
   async remove(attachments: readonly Attachment[]): Promise<void> {
-    await Promise.all(attachments.map((file) => rm(this.path(file.attachmentId), { force: true })));
+    await Promise.all(
+      attachments.map((file) =>
+        rm(this.path(file.attachmentId), { force: true }),
+      ),
+    );
   }
 
-  async sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void> {
+  async sweep(
+    chats: readonly { messages: readonly ChatMessage[] }[],
+  ): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     const referenced = new Set(
       chats.flatMap((chat) =>
         chat.messages.flatMap(
-          (message) => message.attachments?.map((file) => file.attachmentId) ?? [],
+          (message) =>
+            message.attachments?.map((file) => file.attachmentId) ?? [],
         ),
       ),
     );
@@ -68,7 +78,10 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
     await Promise.all(
       entries
         .filter(
-          (entry) => entry.isFile() && !referenced.has(entry.name) && isAttachmentId(entry.name),
+          (entry) =>
+            entry.isFile() &&
+            !referenced.has(entry.name) &&
+            isAttachmentId(entry.name),
         )
         .map((entry) => rm(join(this.dir, entry.name), { force: true })),
     );
@@ -104,16 +117,23 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
       throw error;
     } finally {
       await Promise.all(
-        attachments.map(({ attachmentId }) => rm(this.#temp(attachmentId), { force: true })),
+        attachments.map(({ attachmentId }) =>
+          rm(this.#temp(attachmentId), { force: true }),
+        ),
       );
     }
   }
 
   #tooMany(): UploadRefused {
-    return new UploadRefused(`At most ${this.maxFiles} files are allowed.`, { tooLarge: true });
+    return new UploadRefused(`At most ${this.maxFiles} files are allowed.`, {
+      tooLarge: true,
+    });
   }
 
-  async #stageWithRetries(source: AttachmentSource, signal?: AbortSignal): Promise<Attachment> {
+  async #stageWithRetries(
+    source: AttachmentSource,
+    signal?: AbortSignal,
+  ): Promise<Attachment> {
     for (;;) {
       try {
         return await this.#stage(source, signal);
@@ -126,7 +146,10 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
     }
   }
 
-  async #stage(source: AttachmentSource, signal?: AbortSignal): Promise<Attachment> {
+  async #stage(
+    source: AttachmentSource,
+    signal?: AbortSignal,
+  ): Promise<Attachment> {
     const attachment = {
       attachmentId: uuidv7(),
       filename: sanitizeFilename(source.filename),
@@ -142,15 +165,23 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
           attachment.size += chunk.length;
           callback(
             attachment.size > maxFileSize
-              ? new UploadRefused(`Files must be at most ${maxFileSize} bytes.`, { tooLarge: true })
+              ? new UploadRefused(
+                  `Files must be at most ${maxFileSize} bytes.`,
+                  { tooLarge: true },
+                )
               : null,
             chunk,
           );
         },
       });
-      await pipeline(stream, counter, createWriteStream(temp, { flags: "wx", mode: 0o600 }), {
-        signal,
-      });
+      await pipeline(
+        stream,
+        counter,
+        createWriteStream(temp, { flags: "wx", mode: 0o600 }),
+        {
+          signal,
+        },
+      );
       return attachment;
     } catch (error) {
       await rm(temp, { force: true });

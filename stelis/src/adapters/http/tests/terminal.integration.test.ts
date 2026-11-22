@@ -8,7 +8,10 @@ import { RunBoard } from "../../../core/runs/services/run-board.js";
 import { RunService } from "../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer, type StelisServer } from "../app.js";
-import { replayThenFollow, type SessionTerminals } from "../../../core/runs/services/terminals.js";
+import {
+  replayThenFollow,
+  type SessionTerminals,
+} from "../../../core/runs/services/terminals.js";
 import { openLiveStream } from "../../../../test/helpers/live-stream.js";
 
 class StubSessions implements SessionTerminals {
@@ -60,7 +63,10 @@ class StubSessions implements SessionTerminals {
 let stub: StubSessions;
 let server: StelisServer;
 let base: string;
-let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "runService">;
+let services: Pick<
+  Parameters<typeof createStelisServer>[0],
+  "log" | "runService"
+>;
 
 beforeEach(async () => {
   const log = new EventLog({
@@ -153,7 +159,9 @@ describe("the terminals list on the live stream", () => {
 
 describe("the terminal WebSocket", () => {
   test("sends scrollback, then live output, and forwards input and resize but drops malformed frames", async () => {
-    const socket = new WebSocket(sessionUrl(), { origin: "http://localhost:1235" });
+    const socket = new WebSocket(sessionUrl(), {
+      origin: "http://localhost:1235",
+    });
     const received = record(socket);
     await once(socket, "open");
 
@@ -174,7 +182,9 @@ describe("the terminal WebSocket", () => {
   });
 
   test("refuses an upgrade from a foreign origin, and nothing is written", async () => {
-    const socket = new WebSocket(sessionUrl(), { origin: "http://evil.example" });
+    const socket = new WebSocket(sessionUrl(), {
+      origin: "http://evil.example",
+    });
     const [error] = (await once(socket, "error")) as [Error];
 
     expect(error.message).toContain("403");
@@ -191,7 +201,9 @@ describe("the terminal WebSocket", () => {
   });
 
   test("answers 404 for a path with no socket", async () => {
-    const socket = new WebSocket(`${wsBase()}/api/nothing`, { origin: "http://localhost:1235" });
+    const socket = new WebSocket(`${wsBase()}/api/nothing`, {
+      origin: "http://localhost:1235",
+    });
     const [error] = (await once(socket, "error")) as [Error];
 
     expect(error.message).toContain("404");

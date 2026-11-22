@@ -7,7 +7,12 @@ import monarchThemePlugin from "@fullcalendar/react/themes/monarch";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/purple.css";
-import { CalendarDays, ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ListFilter,
+} from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { CreateMenu, LeaveList } from "./Leave.tsx";
@@ -51,7 +56,8 @@ const VIEWS = [
 const GOOGLE = "google";
 const GOOGLE_COLOUR = "var(--fc-monarch-event)";
 
-const colourOf = (task: Task) => (task.late > 0 ? "var(--destructive)" : task.order.colour);
+const colourOf = (task: Task) =>
+  task.late > 0 ? "var(--destructive)" : task.order.colour;
 
 const titleOf = (task: Task) =>
   [
@@ -64,7 +70,9 @@ const titleOf = (task: Task) =>
     .join(" · ");
 
 const planDayOf = (local: Date) =>
-  dayOf(new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate())));
+  dayOf(
+    new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate())),
+  );
 
 export function Calendar() {
   const hidden = useStore((state) => state.hiddenTasks);
@@ -200,7 +208,12 @@ export function Calendar() {
         )}
         <div className="calendar min-w-0 flex-1">
           <FullCalendar
-            plugins={[dayGridPlugin, listPlugin, interactionPlugin, monarchThemePlugin]}
+            plugins={[
+              dayGridPlugin,
+              listPlugin,
+              interactionPlugin,
+              monarchThemePlugin,
+            ]}
             controller={controller}
             locale={hrLocale}
             initialView={view}
@@ -213,9 +226,12 @@ export function Calendar() {
             expandRows
             dayMaxEvents={false}
             dateClick={(info) => setSelected(planDayOf(info.date))}
-            dayCellClass={(info) => (planDayOf(info.date) === selected ? "selected-day" : "")}
+            dayCellClass={(info) =>
+              planDayOf(info.date) === selected ? "selected-day" : ""
+            }
             dayHeaderClass={(info) =>
-              info.view.type === "dayGridWeek" && planDayOf(info.date) === selected
+              info.view.type === "dayGridWeek" &&
+              planDayOf(info.date) === selected
                 ? "selected-day"
                 : ""
             }
@@ -229,7 +245,10 @@ export function Calendar() {
 
 const MONDAY = 1 - ((dateOf(1).getUTCDay() + 6) % 7);
 const WEEKDAYS = Array.from({ length: 7 }, (_, weekday) =>
-  dateOf(MONDAY + weekday).toLocaleDateString("hr-HR", { weekday: "short", timeZone: "UTC" }),
+  dateOf(MONDAY + weekday).toLocaleDateString("hr-HR", {
+    weekday: "short",
+    timeZone: "UTC",
+  }),
 );
 
 function MiniCalendar({
@@ -248,10 +267,13 @@ function MiniCalendar({
   const month = date.getUTCMonth();
   const first = new Date(Date.UTC(date.getUTCFullYear(), month, 1));
   const firstDay = dayOf(first);
-  const nextMonthDay = dayOf(new Date(Date.UTC(date.getUTCFullYear(), month + 1, 1)));
+  const nextMonthDay = dayOf(
+    new Date(Date.UTC(date.getUTCFullYear(), month + 1, 1)),
+  );
   const lead = (first.getUTCDay() + 6) % 7;
   const cells = Array.from({ length: 42 }, (_, cell) => firstDay - lead + cell);
-  const inPlan = (candidate: number) => 1 <= candidate && candidate <= PLAN_DAYS;
+  const inPlan = (candidate: number) =>
+    1 <= candidate && candidate <= PLAN_DAYS;
 
   return (
     <div className="mx-auto grid max-w-60 gap-1 px-3 pt-3 pb-2">
@@ -266,7 +288,11 @@ function MiniCalendar({
           <span className="sr-only">Prethodni mjesec</span>
         </Button>
         <span className="flex-1 text-center text-sm font-medium first-letter:uppercase">
-          {first.toLocaleDateString("hr-HR", { month: "long", year: "numeric", timeZone: "UTC" })}
+          {first.toLocaleDateString("hr-HR", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
         </span>
         <Button
           variant="ghost"
@@ -280,7 +306,10 @@ function MiniCalendar({
       </div>
       <div className="grid grid-cols-7 justify-items-center gap-y-0.5 text-xs">
         {WEEKDAYS.map((weekday) => (
-          <span key={weekday} className="py-1 text-[0.65rem] text-muted-foreground">
+          <span
+            key={weekday}
+            className="py-1 text-[0.65rem] text-muted-foreground"
+          >
             {weekday}
           </span>
         ))}
@@ -298,7 +327,8 @@ function MiniCalendar({
               cell === today &&
                 cell !== selected &&
                 "font-semibold text-primary inset-ring-1 inset-ring-primary",
-              cell === selected && "bg-primary text-primary-foreground hover:bg-primary",
+              cell === selected &&
+                "bg-primary text-primary-foreground hover:bg-primary",
             )}
           >
             {dateOf(cell).getUTCDate()}
@@ -351,7 +381,11 @@ function CalendarFilters() {
               <Swatch colour={GOOGLE_COLOUR} />
               <span className="truncate">{google.name}</span>
             </Toggle>
-            <Button size="xs" variant="ghost" onClick={() => DisconnectGoogle()}>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => DisconnectGoogle()}
+            >
               Odspoji
             </Button>
           </>
@@ -384,7 +418,9 @@ function CalendarFilters() {
           >
             <Swatch colour={order.colour} />
             {order.customer}
-            <span className="ml-auto text-xs text-muted-foreground">{order.tile}</span>
+            <span className="ml-auto text-xs text-muted-foreground">
+              {order.tile}
+            </span>
           </Toggle>
         ))}
       </FilterGroup>
@@ -392,10 +428,18 @@ function CalendarFilters() {
   );
 }
 
-function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+function FilterGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <section className="grid gap-0.5 px-2 pb-2">
-      <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">{label}</h3>
+      <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+        {label}
+      </h3>
       {children}
     </section>
   );
@@ -412,7 +456,10 @@ function Toggle({
 }) {
   return (
     <Label className="h-8 cursor-pointer rounded-md px-2 font-normal hover:bg-accent hover:text-accent-foreground">
-      <Checkbox checked={checked} onCheckedChange={(value) => onChange(value === true)} />
+      <Checkbox
+        checked={checked}
+        onCheckedChange={(value) => onChange(value === true)}
+      />
       {children}
     </Label>
   );

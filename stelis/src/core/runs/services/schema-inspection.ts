@@ -26,7 +26,9 @@ export function inspectInputSchema(schema: z.ZodType): SchemaInspection {
         }
 
         if (def.type === "custom" || hasCustomCheck(def)) {
-          limitations.add(`${at} has a custom refinement that JSON Schema cannot express.`);
+          limitations.add(
+            `${at} has a custom refinement that JSON Schema cannot express.`,
+          );
         }
 
         if (def.type === "catch") {
@@ -81,7 +83,9 @@ const UNREPRESENTABLE_TYPES = new Set([
 ]);
 
 function zodDef(schema: unknown): Record<string, unknown> {
-  return (schema as { _zod?: { def?: Record<string, unknown> } })._zod?.def ?? {};
+  return (
+    (schema as { _zod?: { def?: Record<string, unknown> } })._zod?.def ?? {}
+  );
 }
 
 function hasCustomCheck(def: Record<string, unknown>): boolean {

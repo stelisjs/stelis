@@ -61,7 +61,10 @@ nav a:target-current {
     const syncAriaCurrent = () => {
       const currentLink = document.querySelector("nav a:target-current");
       document.querySelectorAll("nav a").forEach((link) => {
-        link.setAttribute("aria-current", link === currentLink ? "true" : "false");
+        link.setAttribute(
+          "aria-current",
+          link === currentLink ? "true" : "false",
+        );
       });
     };
     // Update the aria on initial page load. Ensure the DOM content is loaded, either by using `<script type="module">` or an event listener for `DOMContentLoaded`.

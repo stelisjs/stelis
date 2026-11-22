@@ -186,7 +186,9 @@ For this use-case specifically, the following script applies the fallback for br
 <script>
   // Like the CSS, the fallback only runs when the user has no reduced-motion preference.
   if (
-    !CSS.supports("(animation-timeline: view()) and (animation-range: entry)") &&
+    !CSS.supports(
+      "(animation-timeline: view()) and (animation-range: entry)",
+    ) &&
     matchMedia("(prefers-reduced-motion: no-preference)").matches
   ) {
     const observer = new IntersectionObserver(

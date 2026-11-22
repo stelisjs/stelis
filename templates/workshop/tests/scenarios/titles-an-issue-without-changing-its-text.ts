@@ -14,6 +14,14 @@ export default {
   when: [WriteIssueTitle.create({ issueNum, title: "Add a login page" })],
   expectProjection: [
     issue(issueNum),
-    { issues: { [issueNum]: { status: "new", title: "Add a login page", prompt: "With email." } } },
+    {
+      issues: {
+        [issueNum]: {
+          status: "new",
+          title: "Add a login page",
+          prompt: "With email.",
+        },
+      },
+    },
   ],
 } satisfies Scenario;

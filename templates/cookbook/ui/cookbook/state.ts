@@ -67,7 +67,11 @@ export const initial: State = {
   failedStock: [],
 };
 
-export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
+export function reduce(
+  state: State,
+  event: StoreEvent,
+  envelope?: Envelope,
+): State {
   const book = envelope ? cookbook(state.book, envelope) : state.book;
   switch (event.type) {
     case "PageTurned": {
@@ -93,7 +97,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     case "ImageShown":
       return { ...state, image: event.payload.index };
     case "ImageBroken":
-      return { ...state, brokenImages: [...state.brokenImages, event.payload.image] };
+      return {
+        ...state,
+        brokenImages: [...state.brokenImages, event.payload.image],
+      };
     case "LanguageRequested":
       return { ...state, savingLanguage: true, languageFailed: false };
     case "LanguageRejected":
@@ -118,7 +125,11 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     }
     case "PantryUpdated": {
       const updated = new Set(event.payload.items.map((item) => item.id));
-      return { ...state, book, pendingStock: state.pendingStock.filter((id) => !updated.has(id)) };
+      return {
+        ...state,
+        book,
+        pendingStock: state.pendingStock.filter((id) => !updated.has(id)),
+      };
     }
     default:
       return { ...state, book };
@@ -126,7 +137,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
 }
 
 export const pageCount = (state: State) => state.book.recipes.length + 2;
-export const currentPage = (state: State) => Math.min(state.page, pageCount(state) - 1);
+export const currentPage = (state: State) =>
+  Math.min(state.page, pageCount(state) - 1);
 export const recipePage = (recipes: readonly SavedRecipe[], recipeId: string) =>
   recipes.findIndex((item) => item.recipeId === recipeId) + 2;
 

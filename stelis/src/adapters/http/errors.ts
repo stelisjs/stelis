@@ -1,6 +1,9 @@
 import type { Response } from "express";
 import { reason } from "../../shared/reason.js";
-import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/errors/bot-errors.js";
+import {
+  DynamicBotError,
+  type DynamicBotRefusal,
+} from "../../core/bots/errors/bot-errors.js";
 import {
   SessionTypeError,
   type SessionTypeRefusal,
@@ -41,7 +44,12 @@ export class HttpError extends Error {
   readonly code: string;
   readonly details?: unknown;
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "HttpError";
     this.status = status;
@@ -91,10 +99,20 @@ export function asHttpError(err: unknown): HttpError {
     return err;
   }
   if (err instanceof DynamicBotError) {
-    return new HttpError(DYNAMIC_BOT_STATUS[err.code], err.code, err.message, err.details);
+    return new HttpError(
+      DYNAMIC_BOT_STATUS[err.code],
+      err.code,
+      err.message,
+      err.details,
+    );
   }
   if (err instanceof SessionTypeError) {
-    return new HttpError(SESSION_TYPE_STATUS[err.code], err.code, err.message, err.details);
+    return new HttpError(
+      SESSION_TYPE_STATUS[err.code],
+      err.code,
+      err.message,
+      err.details,
+    );
   }
   if (
     err instanceof AppendRefused ||
@@ -104,19 +122,36 @@ export function asHttpError(err: unknown): HttpError {
     return new HttpError(400, err.code, err.message, err.details);
   }
   if (err instanceof UploadRefused) {
-    return new HttpError(err.tooLarge ? 413 : 400, "invalid_upload", err.message);
+    return new HttpError(
+      err.tooLarge ? 413 : 400,
+      "invalid_upload",
+      err.message,
+    );
   }
   for (const [type, status, code] of DOMAIN_ERRORS) {
     if (err instanceof type) {
-      return new HttpError(status, code, err.message, (err as { issues?: unknown }).issues);
+      return new HttpError(
+        status,
+        code,
+        err.message,
+        (err as { issues?: unknown }).issues,
+      );
     }
   }
   const type = (err as { type?: string }).type;
   if (type === "entity.too.large") {
-    return new HttpError(413, "body_too_large", `Request body exceeds ${MAX_BODY_SIZE}.`);
+    return new HttpError(
+      413,
+      "body_too_large",
+      `Request body exceeds ${MAX_BODY_SIZE}.`,
+    );
   }
   if (type === "entity.parse.failed") {
-    return new HttpError(400, "invalid_json", `Request body is not valid JSON: ${reason(err)}`);
+    return new HttpError(
+      400,
+      "invalid_json",
+      `Request body is not valid JSON: ${reason(err)}`,
+    );
   }
   return new HttpError(500, "internal", "The request failed.");
 }

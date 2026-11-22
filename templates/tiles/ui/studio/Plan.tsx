@@ -4,7 +4,12 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { clampToPlan, isoOf } from "./calendarTasks.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card.tsx";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -88,8 +93,14 @@ export function Plan() {
   const { ChangePlanSettings } = useCommands();
   const godisnji = useStore((state) => state.zaposlenici.godisnji);
   const leaves = useMemo(() => leavesOf(godisnji), [godisnji]);
-  const plan = useMemo(() => planFor(ORDERS, skills, settings, leaves), [skills, settings, leaves]);
-  const unhindered = useMemo(() => planFor(ORDERS, skills, settings, []), [skills, settings]);
+  const plan = useMemo(
+    () => planFor(ORDERS, skills, settings, leaves),
+    [skills, settings, leaves],
+  );
+  const unhindered = useMemo(
+    () => planFor(ORDERS, skills, settings, []),
+    [skills, settings],
+  );
   const orders = prioritised(ORDERS, settings);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -103,7 +114,10 @@ export function Plan() {
     ChangePlanSettings({ settings: { ...settings, ...next } });
   const changeOrder = (orderId: string, patch: Partial<OrderSettings>) =>
     change({
-      orders: { ...settings.orders, [orderId]: { ...settings.orders[orderId], ...patch } },
+      orders: {
+        ...settings.orders,
+        [orderId]: { ...settings.orders[orderId], ...patch },
+      },
     });
   const move = (index: number, by: number) => {
     const priority = orders.map((order) => order.orderId);
@@ -135,11 +149,17 @@ export function Plan() {
               {orders.map((order, index) => {
                 const shipping = plan.shippingOf(order);
                 const late = plan.lateBy(order);
-                const stuck = plan.unstaffed.find((entry) => entry.orderId === order.orderId);
+                const stuck = plan.unstaffed.find(
+                  (entry) => entry.orderId === order.orderId,
+                );
                 const unhinderedShipping = unhindered.shippingOf(order);
                 const delay =
-                  shipping && unhinderedShipping ? endOf(shipping) - endOf(unhinderedShipping) : 0;
-                const crew = new Set(plan.pathOf(order.orderId).map((bar) => bar.person));
+                  shipping && unhinderedShipping
+                    ? endOf(shipping) - endOf(unhinderedShipping)
+                    : 0;
+                const crew = new Set(
+                  plan.pathOf(order.orderId).map((bar) => bar.person),
+                );
                 const away =
                   delay > 0
                     ? leaves.filter(
@@ -150,7 +170,8 @@ export function Plan() {
                       )
                     : [];
                 const open = editing === order.orderId;
-                const target = over === index && dragging !== null && dragging !== index;
+                const target =
+                  over === index && dragging !== null && dragging !== index;
                 return [
                   <TableRow
                     key={order.orderId}
@@ -198,7 +219,10 @@ export function Plan() {
                           draggable
                           onDragStart={(event) => {
                             event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", order.orderId);
+                            event.dataTransfer.setData(
+                              "text/plain",
+                              order.orderId,
+                            );
                             event.dataTransfer.setDragImage(
                               event.currentTarget.closest("tr")!,
                               0,
@@ -209,7 +233,11 @@ export function Plan() {
                           onDragEnd={dropped}
                           onKeyDown={(event) => {
                             const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-                            if (!by || index + by < 0 || index + by >= orders.length) {
+                            if (
+                              !by ||
+                              index + by < 0 ||
+                              index + by >= orders.length
+                            ) {
                               return;
                             }
                             event.preventDefault();
@@ -239,7 +267,9 @@ export function Plan() {
                         value={isoOf(startOf(order, settings))}
                         onChange={(event) =>
                           event.target.value &&
-                          changeOrder(order.orderId, { start: dayFrom(event.target.value) })
+                          changeOrder(order.orderId, {
+                            start: dayFrom(event.target.value),
+                          })
                         }
                       />
                     </TableCell>
@@ -259,14 +289,19 @@ export function Plan() {
                             <TooltipContent className="grid gap-0.5">
                               {away.map((leave) => (
                                 <span key={`${leave.person}-${leave.from}`}>
-                                  {PEOPLE_NAMES[leave.person]} · {spanOf(leave.from, leave.to)}
+                                  {PEOPLE_NAMES[leave.person]} ·{" "}
+                                  {spanOf(leave.from, leave.to)}
                                 </span>
                               ))}
                               <span>Isporuka {duration(delay)} kasnije</span>
                             </TooltipContent>
                           </Tooltip>
                         )}
-                        {late > 0 && <Badge variant="destructive">kasni {duration(late)}</Badge>}
+                        {late > 0 && (
+                          <Badge variant="destructive">
+                            kasni {duration(late)}
+                          </Badge>
+                        )}
                         {stuck && (
                           <Badge variant="destructive">
                             nema tko: {nameOf(stuck.stationId).toLowerCase()}
@@ -274,7 +309,9 @@ export function Plan() {
                         )}
                       </span>
                     </TableCell>
-                    <TableCell className="tabular-nums">{short(order.promisedDay)}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {short(order.promisedDay)}
+                    </TableCell>
                     <TableCell className="pr-4">
                       <div className="flex items-center gap-2">
                         <StepBar order={order} settings={settings} />
@@ -283,7 +320,9 @@ export function Plan() {
                           variant={open ? "secondary" : "ghost"}
                           aria-label={`${order.customer}: uredi korake`}
                           aria-expanded={open}
-                          onClick={() => setEditing(open ? null : order.orderId)}
+                          onClick={() =>
+                            setEditing(open ? null : order.orderId)
+                          }
                         >
                           <SlidersHorizontal />
                         </Button>
@@ -291,12 +330,17 @@ export function Plan() {
                     </TableCell>
                   </TableRow>,
                   open && (
-                    <TableRow key={`${order.orderId}-steps`} className="bg-muted/40">
+                    <TableRow
+                      key={`${order.orderId}-steps`}
+                      className="bg-muted/40"
+                    >
                       <TableCell colSpan={7} className="px-4 py-3">
                         <StepEditor
                           order={order}
                           settings={settings}
-                          onChange={(patch) => changeOrder(order.orderId, patch)}
+                          onChange={(patch) =>
+                            changeOrder(order.orderId, patch)
+                          }
                         />
                       </TableCell>
                     </TableRow>
@@ -312,7 +356,13 @@ export function Plan() {
   );
 }
 
-function StepBar({ order, settings }: { order: PlanOrder; settings: PlanSettings }) {
+function StepBar({
+  order,
+  settings,
+}: {
+  order: PlanOrder;
+  settings: PlanSettings;
+}) {
   const steps = stepsOf(order, settings).map((stepId) => ({
     step: stepOf(stepId),
     days: daysOf(order, stepId, settings),
@@ -323,7 +373,9 @@ function StepBar({ order, settings }: { order: PlanOrder; settings: PlanSettings
     <>
       <div
         role="img"
-        aria-label={steps.map(({ step, days }) => `${step.name} ${duration(days)}`).join(", ")}
+        aria-label={steps
+          .map(({ step, days }) => `${step.name} ${duration(days)}`)
+          .join(", ")}
         className="flex h-6 min-w-56 flex-1 gap-px overflow-hidden rounded-sm"
       >
         {steps.map(({ step, days, standard }) => {
@@ -344,7 +396,9 @@ function StepBar({ order, settings }: { order: PlanOrder; settings: PlanSettings
                 <span
                   className={cn(
                     "hidden",
-                    label.length <= 7 ? "@[3.25rem]:inline" : "@[4.75rem]:inline",
+                    label.length <= 7
+                      ? "@[3.25rem]:inline"
+                      : "@[4.75rem]:inline",
                   )}
                 >
                   {label}
@@ -385,14 +439,17 @@ function StepEditor({
   const setDays = (stepId: StepId, value: string) => {
     const { [stepId]: _, ...rest } = overrides;
     onChange({
-      days: value === "" ? rest : { ...rest, [stepId]: Math.max(1, Math.round(+value)) },
+      days:
+        value === ""
+          ? rest
+          : { ...rest, [stepId]: Math.max(1, Math.round(+value)) },
     });
   };
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">
-        Što se radi za ovu narudžbu i koliko dana. Prazno polje znači zadano trajanje iz količine i
-        vrste pločice.
+        Što se radi za ovu narudžbu i koliko dana. Prazno polje znači zadano
+        trajanje iz količine i vrste pločice.
       </p>
       <div className="flex flex-wrap gap-x-6 gap-y-3">
         {STEPS.map((step) => {
@@ -402,7 +459,9 @@ function StepEditor({
               <Label className="h-7 cursor-pointer font-normal">
                 <Checkbox
                   checked={included}
-                  onCheckedChange={(checked) => toggle(step.stepId, checked === true)}
+                  onCheckedChange={(checked) =>
+                    toggle(step.stepId, checked === true)
+                  }
                 />
                 {step.name}
               </Label>

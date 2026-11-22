@@ -198,7 +198,8 @@ if (
 
       const entryRect = entry.getBoundingClientRect();
       const progress =
-        (entryRect.left + entryRect.width / 2 - scrollerRect.left) / scrollerRect.width;
+        (entryRect.left + entryRect.width / 2 - scrollerRect.left) /
+        scrollerRect.width;
 
       animation.currentTime = progress;
     });

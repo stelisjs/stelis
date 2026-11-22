@@ -1,8 +1,16 @@
 import { defineHandler, stelisCommands } from "stelisjs";
-import { RunIssueSession, UpsertMarkdown, UpsertPlan } from "../../commands/commands.ts";
+import {
+  RunIssueSession,
+  UpsertMarkdown,
+  UpsertPlan,
+} from "../../commands/commands.ts";
 import { StepStarted, WorktreeSnapshotTaken } from "../../events/events.ts";
 import { readIssue, type Issue } from "../../projections/issueProjection.ts";
-import { issueValues, savedFor, UNSTAGED_SESSION } from "../../projections/issuesSelectors.ts";
+import {
+  issueValues,
+  savedFor,
+  UNSTAGED_SESSION,
+} from "../../projections/issuesSelectors.ts";
 import type { ClaudeOptions, StepResult } from "../../events/schema.ts";
 import { snapshot } from "../../git/git.ts";
 import { sessionTypeNamed } from "../../sessions/sessionTypes.ts";
@@ -37,7 +45,8 @@ export default defineHandler({
   trigger: RunIssueSession,
   concurrency: {
     limit: 1,
-    key: ({ id, payload }) => (payload.stage === undefined ? id : payload.issueNum),
+    key: ({ id, payload }) =>
+      payload.stage === undefined ? id : payload.issueNum,
   },
   handler: async ({ id, payload }, ctx): Promise<StepResult | void> => {
     const { issueNum, stage, forStep, failure } = payload;
@@ -47,7 +56,9 @@ export default defineHandler({
     const resumed = resumedOf(issue, payload.session);
     const saved = savedFor(issue, stage);
     const saves = saved && SAVES[saved];
-    const type = sessionTypeNamed(payload.sessionType ?? resumed?.sessionType ?? "session");
+    const type = sessionTypeNamed(
+      payload.sessionType ?? resumed?.sessionType ?? "session",
+    );
     const cwd = sessionDirectoryOf(issue);
     const stepId = payload.session?.stepId ?? id;
     await ctx.emit(
@@ -56,16 +67,22 @@ export default defineHandler({
         stepId,
         step: stage ?? UNSTAGED_SESSION,
         kind: "agent",
-        name: payload.name ?? issue.steps.find((step) => step.stepId === forStep)?.step,
+        name:
+          payload.name ??
+          issue.steps.find((step) => step.stepId === forStep)?.step,
         prompt: payload.prompt,
         claude: { ...issue.claude, ...payload.claude },
         stage,
         forStep,
       }),
     );
-    const start = issue.worktree ? await snapshot(cwd).catch(() => undefined) : undefined;
+    const start = issue.worktree
+      ? await snapshot(cwd).catch(() => undefined)
+      : undefined;
     if (start !== undefined) {
-      await ctx.emit(WorktreeSnapshotTaken.create({ issueNum, snapshot: start }));
+      await ctx.emit(
+        WorktreeSnapshotTaken.create({ issueNum, snapshot: start }),
+      );
     }
     const ran = await stelisCommands.RunAgentSession.send({
       ...(resumed ? resumed.claude : issue.claude),
@@ -73,7 +90,9 @@ export default defineHandler({
       values: { ...issueValues(issue), ...payload.values },
       prompt:
         payload.prompt ??
-        (failure ? failurePrompt(issue, failure.stage, failure.output) : undefined),
+        (failure
+          ? failurePrompt(issue, failure.stage, failure.output)
+          : undefined),
       resume: resumed?.sessionId,
       sessionType: type.id,
       cwd,

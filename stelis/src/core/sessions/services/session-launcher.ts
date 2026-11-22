@@ -2,10 +2,16 @@ import { z } from "zod";
 import { toolName } from "../../bots/definitions/bot.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
-import type { StepEnd, RunHandlerContext } from "../../runs/definitions/reaction.js";
+import type {
+  StepEnd,
+  RunHandlerContext,
+} from "../../runs/definitions/reaction.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
 import { UnknownRun } from "../../runs/errors/run-errors.js";
-import { ReadSessionTitle, RunAgentSession } from "../../system/commands/stelis-commands.js";
+import {
+  ReadSessionTitle,
+  RunAgentSession,
+} from "../../system/commands/stelis-commands.js";
 import {
   SessionTurnEnded,
   SessionTurnStarted,
@@ -100,7 +106,11 @@ export class SessionLauncher {
     };
     const prompt =
       options.prompt ??
-      fillPrompt(config.prompt.trimEnd(), options.values ?? {}, `The ${type.id} prompt`);
+      fillPrompt(
+        config.prompt.trimEnd(),
+        options.values ?? {},
+        `The ${type.id} prompt`,
+      );
     const { resume } = options;
     if (resume !== undefined) {
       const previous = latestSessionRun(this.#runs.all(), resume)?.runId;
@@ -128,7 +138,9 @@ export class SessionLauncher {
         this.#watchTitle(runId);
         return claude(
           runId,
-          ...(resume === undefined ? ["--session-id", runId] : ["--resume", resume]),
+          ...(resume === undefined
+            ? ["--session-id", runId]
+            : ["--resume", resume]),
           ...(prompt ? [prompt] : []),
         );
       },
@@ -143,13 +155,18 @@ export class SessionLauncher {
     const sessionId = resume ?? runId;
     if (ending.status === "succeeded") {
       const { entry } = ending;
-      const message = entry && SessionTurnEnded.is(entry) ? entry.payload.message : undefined;
+      const message =
+        entry && SessionTurnEnded.is(entry) ? entry.payload.message : undefined;
       return { outcome: "done", sessionId, runId, message, entry };
     }
     if (ending.exitCode === undefined) {
       return { outcome: "stopped", sessionId, runId };
     }
-    return { outcome: ending.exitCode === 0 ? "done" : "failed", sessionId, runId };
+    return {
+      outcome: ending.exitCode === 0 ? "done" : "failed",
+      sessionId,
+      runId,
+    };
   }
 
   async startTurn(runId: string): Promise<void> {
@@ -163,16 +180,21 @@ export class SessionLauncher {
   async endTurn(runId: string, input: unknown): Promise<void> {
     const sessionId = this.#sessionOf(runId);
     const { last_assistant_message: message } = hookInput.parse(input ?? {});
-    await this.#log.append(SessionTurnEnded.create({ runId, sessionId, message }), {
-      origin: "api",
-      runId,
-    });
+    await this.#log.append(
+      SessionTurnEnded.create({ runId, sessionId, message }),
+      {
+        origin: "api",
+        runId,
+      },
+    );
   }
 
   /** The session's title, and whether it differs from the one last read for `runId`. */
   async readTitle(
     runId: string,
-  ): Promise<{ sessionId: string; title: string; changed: boolean } | undefined> {
+  ): Promise<
+    { sessionId: string; title: string; changed: boolean } | undefined
+  > {
     const sessionId = this.#sessionOf(runId);
     const title = await this.#titles?.title(sessionId);
     if (title === undefined) {
@@ -235,7 +257,8 @@ export class SessionLauncher {
 
 function endsOn(type: string): StepEnd {
   return (entry, { runId }) =>
-    entry.type === type && (entry.runId === runId || payloadOf(entry)["runId"] === runId);
+    entry.type === type &&
+    (entry.runId === runId || payloadOf(entry)["runId"] === runId);
 }
 
 function payloadOf({ payload }: Envelope): Record<string, unknown> {
@@ -244,7 +267,11 @@ function payloadOf({ payload }: Envelope): Record<string, unknown> {
     : {};
 }
 
-function optionFlags({ model, effort, permissionMode }: SessionOptions): string[] {
+function optionFlags({
+  model,
+  effort,
+  permissionMode,
+}: SessionOptions): string[] {
   return [
     ...(model ? ["--model", model] : []),
     ...(effort ? ["--effort", effort] : []),
@@ -277,14 +304,19 @@ export function sessionCommand(
       [SESSION_MCP_SERVER]: {
         type: "http",
         url: `${url}/mcp`,
-        headers: { "X-Stelis-Run-Id": runId, Authorization: "Bearer ${STELIS_TOKEN:-}" },
+        headers: {
+          "X-Stelis-Run-Id": runId,
+          Authorization: "Bearer ${STELIS_TOKEN:-}",
+        },
       },
     },
   };
   const settings = {
     hooks: { UserPromptSubmit: hook("turn-start"), Stop: hook("turn-end") },
     permissions: {
-      allow: type.tools.map((tool) => `mcp__${SESSION_MCP_SERVER}__${toolName(tool)}`),
+      allow: type.tools.map(
+        (tool) => `mcp__${SESSION_MCP_SERVER}__${toolName(tool)}`,
+      ),
     },
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   };

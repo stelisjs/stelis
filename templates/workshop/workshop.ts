@@ -9,8 +9,17 @@ import {
   type IssueCard,
   type IssueStep,
 } from "./projections/issueProjection.ts";
-import { openClaude, sessionName, sessionsOf } from "./projections/issuesSelectors.ts";
-import { StepResult, type ClaudeOptions, type Sketches, type StepKind } from "./events/schema.ts";
+import {
+  openClaude,
+  sessionName,
+  sessionsOf,
+} from "./projections/issuesSelectors.ts";
+import {
+  StepResult,
+  type ClaudeOptions,
+  type Sketches,
+  type StepKind,
+} from "./events/schema.ts";
 import { mergeBase } from "./git/git.ts";
 import { workshop } from "./project.config.ts";
 import { readPrompt } from "./prompts.ts";
@@ -46,7 +55,11 @@ function failed(worktree: string, step: string, output: string) {
   return { step, log, output: excerpt(output) };
 }
 
-export function failurePrompt(issue: IssueCard, step: string, output: string): string {
+export function failurePrompt(
+  issue: IssueCard,
+  step: string,
+  output: string,
+): string {
   return readPrompt("failurePrompt", {
     issueNum: String(issue.issueNum),
     mainBranch: workshop.mainBranch,
@@ -54,7 +67,10 @@ export function failurePrompt(issue: IssueCard, step: string, output: string): s
   });
 }
 
-export function branchOf(issueNum: number, title: string): { branch: string; directory: string } {
+export function branchOf(
+  issueNum: number,
+  title: string,
+): { branch: string; directory: string } {
   const words = title
     .toLowerCase()
     .normalize("NFKD")
@@ -94,7 +110,9 @@ export function checkIfIssueIsReady(issue: IssueCard): void {
 
 export function checkIfSlideExists(issue: Issue, slide: number): void {
   if (slide > issue.slides.length) {
-    throw new Error(`There is no slide ${slide}; the sketch has ${issue.slides.length}.`);
+    throw new Error(
+      `There is no slide ${slide}; the sketch has ${issue.slides.length}.`,
+    );
   }
 }
 
@@ -115,12 +133,20 @@ function sketchNamesIn(markdown: string): string[] {
     if (!open) {
       const opening = OPENING.exec(line);
       if (opening) {
-        open = { fence: opening[1]!, sketch: opening[2] === "excalidraw", lines: [] };
+        open = {
+          fence: opening[1]!,
+          sketch: opening[2] === "excalidraw",
+          lines: [],
+        };
       }
       continue;
     }
     const closing = CLOSING.exec(line)?.[1];
-    if (closing && closing[0] === open.fence[0] && closing.length >= open.fence.length) {
+    if (
+      closing &&
+      closing[0] === open.fence[0] &&
+      closing.length >= open.fence.length
+    ) {
       if (open.sketch) {
         names.push(open.lines.join("\n").trim());
       }
@@ -132,19 +158,28 @@ function sketchNamesIn(markdown: string): string[] {
   return names;
 }
 
-export function sketchesDrawnIn(markdown: string, sketches: Sketches): Sketches {
+export function sketchesDrawnIn(
+  markdown: string,
+  sketches: Sketches,
+): Sketches {
   const names = sketchNamesIn(markdown);
   const missing = names.filter((name) => !Object.hasOwn(sketches, name));
   if (missing.length > 0) {
     const quoted = missing.map((name) => `"${name}"`).join(", ");
-    throw new Error(`The markdown draws sketches that are not saved: ${quoted}.`);
+    throw new Error(
+      `The markdown draws sketches that are not saved: ${quoted}.`,
+    );
   }
   return Object.fromEntries(names.map((name) => [name, sketches[name]!]));
 }
 
 export async function endStage(
   ctx: HandlerContext,
-  { issueNum, stepId, stage }: { issueNum: number; stepId: string; stage?: string },
+  {
+    issueNum,
+    stepId,
+    stage,
+  }: { issueNum: number; stepId: string; stage?: string },
   result: StepResult,
 ): Promise<StepResult> {
   await ctx.emit(StepEnded.create({ issueNum, stepId, ...result }));
@@ -155,7 +190,10 @@ export async function endStage(
   return result;
 }
 
-export async function recordRebase(ctx: HandlerContext, issue: IssueCard): Promise<void> {
+export async function recordRebase(
+  ctx: HandlerContext,
+  issue: IssueCard,
+): Promise<void> {
   const { issueNum, worktree } = issue;
   if (worktree && existsSync(worktree)) {
     const base = await mergeBase(worktree, workshop.mainBranch);
@@ -165,7 +203,10 @@ export async function recordRebase(ctx: HandlerContext, issue: IssueCard): Promi
   }
 }
 
-export async function closeSessions(ctx: HandlerContext, issue: IssueCard): Promise<void> {
+export async function closeSessions(
+  ctx: HandlerContext,
+  issue: IssueCard,
+): Promise<void> {
   for (const { runId } of sessionsOf(issue)) {
     if (runId) {
       await ctx.kill(runId);
@@ -173,7 +214,10 @@ export async function closeSessions(ctx: HandlerContext, issue: IssueCard): Prom
   }
 }
 
-export function sessionOf(issue: IssueCard, stepId: string | undefined): IssueStep | undefined {
+export function sessionOf(
+  issue: IssueCard,
+  stepId: string | undefined,
+): IssueStep | undefined {
   if (stepId === undefined) {
     return undefined;
   }
@@ -185,7 +229,9 @@ export function sessionOf(issue: IssueCard, stepId: string | undefined): IssueSt
     throw new Error(`${sessionName(issue, session)} has not started Claude.`);
   }
   if (openClaude(session)) {
-    throw new Error(`Claude is still working in ${sessionName(issue, session)}.`);
+    throw new Error(
+      `Claude is still working in ${sessionName(issue, session)}.`,
+    );
   }
   return session;
 }
@@ -198,7 +244,9 @@ export function servingSession(
   if (chosen === "new") {
     return undefined;
   }
-  const last = issue.steps.findLast((step) => step.kind === kind && step.session !== undefined);
+  const last = issue.steps.findLast(
+    (step) => step.kind === kind && step.session !== undefined,
+  );
   return sessionOf(issue, chosen ?? last?.session);
 }
 

@@ -1,7 +1,15 @@
-import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
+import {
+  convertToExcalidrawElements,
+  Excalidraw,
+} from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { ChevronLeftIcon, ChevronRightIcon, MaximizeIcon, MinimizeIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Slide, SlideElement } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
@@ -9,10 +17,14 @@ import { MarkdownView } from "./MarkdownView.tsx";
 
 type Skeletons = Parameters<typeof convertToExcalidrawElements>[0];
 
-const drawn = (elements: SlideElement[]) => convertToExcalidrawElements(elements as Skeletons);
+const drawn = (elements: SlideElement[]) =>
+  convertToExcalidrawElements(elements as Skeletons);
 
 const fit = (api: ExcalidrawImperativeAPI) =>
-  api.scrollToContent(api.getSceneElements(), { fitToViewport: true, viewportZoomFactor: 0.9 });
+  api.scrollToContent(api.getSceneElements(), {
+    fitToViewport: true,
+    viewportZoomFactor: 0.9,
+  });
 
 export function Canvas({ elements }: { elements: SlideElement[] }) {
   const [initial] = useState(() => ({ elements: drawn(elements) }));
@@ -44,12 +56,22 @@ export function Canvas({ elements }: { elements: SlideElement[] }) {
   }, [api, loaded, elements]);
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border [&_.App-bottom-bar]:hidden!">
-      <Excalidraw initialData={initial} excalidrawAPI={setApi} viewModeEnabled zenModeEnabled />
+      <Excalidraw
+        initialData={initial}
+        excalidrawAPI={setApi}
+        viewModeEnabled
+        zenModeEnabled
+      />
     </div>
   );
 }
 
-const KEYS: Record<string, number> = { ArrowLeft: -1, PageUp: -1, ArrowRight: 1, PageDown: 1 };
+const KEYS: Record<string, number> = {
+  ArrowLeft: -1,
+  PageUp: -1,
+  ArrowRight: 1,
+  PageDown: 1,
+};
 
 export default function Sketch({ slides }: { slides: Slide[] }) {
   const [picked, setPicked] = useState(0);
@@ -60,7 +82,8 @@ export default function Sketch({ slides }: { slides: Slide[] }) {
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    const changed = () => setFullscreen(document.fullscreenElement === stage.current);
+    const changed = () =>
+      setFullscreen(document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", changed);
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
@@ -81,7 +104,9 @@ export default function Sketch({ slides }: { slides: Slide[] }) {
 
   const shown = slides[at];
   if (!shown) {
-    return <p className="m-0 text-muted-foreground">The sketch has no slides.</p>;
+    return (
+      <p className="m-0 text-muted-foreground">The sketch has no slides.</p>
+    );
   }
   return (
     <section
@@ -94,7 +119,9 @@ export default function Sketch({ slides }: { slides: Slide[] }) {
         <Button
           variant="outline"
           onClick={() =>
-            void (fullscreen ? document.exitFullscreen() : stage.current?.requestFullscreen())
+            void (fullscreen
+              ? document.exitFullscreen()
+              : stage.current?.requestFullscreen())
           }
         >
           {fullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
@@ -102,7 +129,10 @@ export default function Sketch({ slides }: { slides: Slide[] }) {
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <aside aria-label="Plan" className="markdown-view w-1/3 max-w-md shrink-0 overflow-y-auto">
+        <aside
+          aria-label="Plan"
+          className="markdown-view w-1/3 max-w-md shrink-0 overflow-y-auto"
+        >
           <MarkdownView markdown={shown.plan} />
         </aside>
         <Canvas elements={shown.elements} />

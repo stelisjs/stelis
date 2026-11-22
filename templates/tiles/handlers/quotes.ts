@@ -18,7 +18,11 @@ import {
 import { sales, type Ponuda, type Prodaja } from "../projections/sales.ts";
 import type { StatusPonude } from "../events/schema.ts";
 
-function quoteIn(state: Prodaja, quoteId: string, status: StatusPonude): Ponuda {
+function quoteIn(
+  state: Prodaja,
+  quoteId: string,
+  status: StatusPonude,
+): Ponuda {
   const quote = state.ponude[quoteId];
   if (!quote) {
     throw new Error("Ponuda not found.");
@@ -76,7 +80,9 @@ export const acceptQuote = defineHandler({
       throw new Error("Upit of this ponuda not found.");
     }
     const at = new Date().toISOString();
-    await emit(PonudaPrihvacena.create({ ponudaId: quote.ponudaId, timestamp: at }));
+    await emit(
+      PonudaPrihvacena.create({ ponudaId: quote.ponudaId, timestamp: at }),
+    );
     const orderId = randomUUID();
     await emit(
       NarudzbaZaprimljena.create({

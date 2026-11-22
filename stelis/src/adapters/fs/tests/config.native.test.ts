@@ -31,16 +31,25 @@ describe("loadConfig under native Node", () => {
   test("loads dynamic bot templates under native Node", () => {
     const output = execFileSync(
       process.execPath,
-      [resolve(fixtures, "native-runner.mjs"), resolve(fixtures, "dynamic-bot-valid")],
+      [
+        resolve(fixtures, "native-runner.mjs"),
+        resolve(fixtures, "dynamic-bot-valid"),
+      ],
       { cwd: root, encoding: "utf8" },
     );
-    expect(JSON.parse(output)).toMatchObject({ db: "postgres://localhost/stelis", events: [] });
+    expect(JSON.parse(output)).toMatchObject({
+      db: "postgres://localhost/stelis",
+      events: [],
+    });
   });
 
   test("loads a packaged plugin from config.ts under native Node", () => {
     const output = execFileSync(
       process.execPath,
-      [resolve(fixtures, "native-runner.mjs"), resolve(fixtures, "plugin-project")],
+      [
+        resolve(fixtures, "native-runner.mjs"),
+        resolve(fixtures, "plugin-project"),
+      ],
       { cwd: root, encoding: "utf8" },
     );
     expect(JSON.parse(output)).toEqual({
@@ -90,11 +99,15 @@ describe("loadConfig under native Node", () => {
 
 function loadFailureStderr(dir: string): string {
   try {
-    execFileSync(process.execPath, [resolve(fixtures, "native-runner.mjs"), dir], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+    execFileSync(
+      process.execPath,
+      [resolve(fixtures, "native-runner.mjs"), dir],
+      {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
   } catch (error) {
     return (error as { stderr?: string }).stderr ?? "";
   }

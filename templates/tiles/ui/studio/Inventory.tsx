@@ -10,7 +10,10 @@ export function Inventory() {
   const { ZaprimiZalihu } = useCommands();
   const buckets = Object.values(vrste)
     .filter((vrsta) => !vrsta.povucena)
-    .map((vrsta) => ({ vrsta, bucket: bucketOf(production, plocice, vrsta.vrstaId) }));
+    .map((vrsta) => ({
+      vrsta,
+      bucket: bucketOf(production, plocice, vrsta.vrstaId),
+    }));
   return (
     <StockBoard
       materials={Object.values(materijali).map((materijal) => ({
@@ -21,7 +24,9 @@ export function Inventory() {
         inUse: materijal.uUpotrebi,
         needs: buckets.flatMap(({ vrsta, bucket }) => {
           const quantity = needFor(materijal, bucket);
-          return quantity > 0 ? [{ bucketId: vrsta.vrstaId, name: vrsta.naziv, quantity }] : [];
+          return quantity > 0
+            ? [{ bucketId: vrsta.vrstaId, name: vrsta.naziv, quantity }]
+            : [];
         }),
       }))}
       buckets={buckets.map(({ vrsta, bucket }) => ({
@@ -29,8 +34,9 @@ export function Inventory() {
         name: vrsta.naziv,
         size: dimensionsOf(vrsta),
         tileId:
-          Object.values(plocice).find((plocica) => plocica.vrstaId === vrsta.vrstaId)?.plocicaId ??
-          "",
+          Object.values(plocice).find(
+            (plocica) => plocica.vrstaId === vrsta.vrstaId,
+          )?.plocicaId ?? "",
         onHand: bucket.naStanju,
         inProgress: bucket.uIzradi,
         shares: bucket.udjeli.map((udio) => ({
@@ -42,7 +48,9 @@ export function Inventory() {
           missing: udio.nedostaje,
         })),
       }))}
-      onReceive={(materijalId, kolicina) => ZaprimiZalihu({ materijalId, kolicina })}
+      onReceive={(materijalId, kolicina) =>
+        ZaprimiZalihu({ materijalId, kolicina })
+      }
     />
   );
 }

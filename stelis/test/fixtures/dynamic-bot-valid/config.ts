@@ -1,10 +1,17 @@
 import { z } from "zod";
-import { local, defineDynamicBotTemplate, type ChatMessage, type StelisConfig } from "stelisjs";
+import {
+  local,
+  defineDynamicBotTemplate,
+  type ChatMessage,
+  type StelisConfig,
+} from "stelisjs";
 
 export const claude = defineDynamicBotTemplate({
   name: "claude",
   configurable: { model: z.enum(["sonnet-5", "opus-5"]) },
-  state: (session) => ({ pending: Promise.resolve(session.getPendingMessages()) }),
+  state: (session) => ({
+    pending: Promise.resolve(session.getPendingMessages()),
+  }),
   newSession: (_session, state, config) => {
     config.model satisfies "sonnet-5" | "opus-5";
     state.pending satisfies ChatMessage[];

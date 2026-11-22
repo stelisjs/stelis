@@ -18,7 +18,7 @@ test("a changed character opens to nothing", () => {
 });
 
 test("a short key is refused", () => {
-  expect(() => tokenKey({ tokenKey: Buffer.alloc(16).toString("base64") })).toThrow(
-    /32 random bytes/,
-  );
+  expect(() =>
+    tokenKey({ tokenKey: Buffer.alloc(16).toString("base64") }),
+  ).toThrow(/32 random bytes/);
 });

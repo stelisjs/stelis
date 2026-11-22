@@ -5,8 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { buildEventRegistry } from "../../core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../core/eventsourcing/services/event-log.js";
 import { stelisEvents } from "../../core/system/events/stelis-events.js";
-import { createStelisServer, type StelisServer } from "../../adapters/http/app.js";
-import { replayThenFollow, type SessionTerminals } from "../../core/runs/services/terminals.js";
+import {
+  createStelisServer,
+  type StelisServer,
+} from "../../adapters/http/app.js";
+import {
+  replayThenFollow,
+  type SessionTerminals,
+} from "../../core/runs/services/terminals.js";
 import { RunBoard } from "../../core/runs/services/run-board.js";
 import { RunService } from "../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../testing/memory-store.js";
@@ -45,7 +51,9 @@ class StubSessions implements SessionTerminals {
     }
   }
   snapshot() {
-    return [{ runId: RUN_ID, runType: "implement", status: "running" as const }];
+    return [
+      { runId: RUN_ID, runType: "implement", status: "running" as const },
+    ];
   }
   onChange() {
     return () => {};
@@ -79,7 +87,9 @@ afterEach(async () => {
 });
 
 function rendered(node: Mounted, testId: string): string {
-  const rows = node.container.querySelector(`[data-testid="${testId}"] .xterm-rows`);
+  const rows = node.container.querySelector(
+    `[data-testid="${testId}"] .xterm-rows`,
+  );
   return rows?.textContent ?? "";
 }
 
@@ -90,10 +100,14 @@ test("a session terminal in a UI on another port shows scrollback, then live out
     </StelisProvider>,
   );
 
-  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"));
+  await waitFor(() =>
+    rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"),
+  );
 
   sessions.emit("still-working");
-  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("still-working"));
+  await waitFor(() =>
+    rendered(mounted!, `terminal-${RUN_ID}`).includes("still-working"),
+  );
 
   expect(sessions.resizes.length).toBeGreaterThan(0);
 });
@@ -105,7 +119,9 @@ test("focus reports follow the page, so focusing the terminal itself reports not
       <SessionTerminal runId={RUN_ID} />
     </StelisProvider>,
   );
-  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"));
+  await waitFor(() =>
+    rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"),
+  );
   const focusReports = () =>
     sessions.inputs.filter((data) => data === "\x1b[I" || data === "\x1b[O");
 

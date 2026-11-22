@@ -12,7 +12,9 @@ function Combobox<Value, Multiple extends boolean | undefined = false>({
   return <ComboboxPrimitive.Root data-slot="combobox" {...props} />;
 }
 
-function ComboboxValue({ ...props }: StyledProps<typeof ComboboxPrimitive.Value>) {
+function ComboboxValue({
+  ...props
+}: StyledProps<typeof ComboboxPrimitive.Value>) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
 }
 
@@ -47,7 +49,11 @@ function ComboboxContent({
   Pick<StyledProps<typeof ComboboxPrimitive.Positioner>, "align">) {
   return (
     <ComboboxPrimitive.Portal container={useChatPortal()}>
-      <ComboboxPrimitive.Positioner align={align} sideOffset={4} className="st:z-50">
+      <ComboboxPrimitive.Positioner
+        align={align}
+        sideOffset={4}
+        className="st:z-50"
+      >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           className={cn(
@@ -63,7 +69,10 @@ function ComboboxContent({
   );
 }
 
-function ComboboxInput({ className, ...props }: StyledProps<typeof ComboboxPrimitive.Input>) {
+function ComboboxInput({
+  className,
+  ...props
+}: StyledProps<typeof ComboboxPrimitive.Input>) {
   return (
     <div
       data-slot="combobox-input-wrapper"
@@ -82,7 +91,10 @@ function ComboboxInput({ className, ...props }: StyledProps<typeof ComboboxPrimi
   );
 }
 
-function ComboboxList({ className, ...props }: StyledProps<typeof ComboboxPrimitive.List>) {
+function ComboboxList({
+  className,
+  ...props
+}: StyledProps<typeof ComboboxPrimitive.List>) {
   return (
     <ComboboxPrimitive.List
       data-slot="combobox-list"
@@ -92,7 +104,10 @@ function ComboboxList({ className, ...props }: StyledProps<typeof ComboboxPrimit
   );
 }
 
-function ComboboxEmpty({ className, ...props }: StyledProps<typeof ComboboxPrimitive.Empty>) {
+function ComboboxEmpty({
+  className,
+  ...props
+}: StyledProps<typeof ComboboxPrimitive.Empty>) {
   return (
     <ComboboxPrimitive.Empty
       data-slot="combobox-empty"
@@ -105,7 +120,9 @@ function ComboboxEmpty({ className, ...props }: StyledProps<typeof ComboboxPrimi
   );
 }
 
-function ComboboxGroup({ ...props }: StyledProps<typeof ComboboxPrimitive.Group>) {
+function ComboboxGroup({
+  ...props
+}: StyledProps<typeof ComboboxPrimitive.Group>) {
   return <ComboboxPrimitive.Group data-slot="combobox-group" {...props} />;
 }
 
@@ -116,7 +133,10 @@ function ComboboxGroupLabel({
   return (
     <ComboboxPrimitive.GroupLabel
       data-slot="combobox-group-label"
-      className={cn("st:text-muted-foreground st:px-2 st:py-1.5 st:text-xs", className)}
+      className={cn(
+        "st:text-muted-foreground st:px-2 st:py-1.5 st:text-xs",
+        className,
+      )}
       {...props}
     />
   );

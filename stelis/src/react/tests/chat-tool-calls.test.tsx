@@ -4,14 +4,28 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
-import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
+import {
+  MockWebSocket,
+  envelope,
+} from "../../../test/helpers/mock-web-socket.js";
+import {
+  click,
+  mount,
+  settle,
+  type Mounted,
+} from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import { systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
-const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
+const bot = {
+  id: "chef",
+  name: "Chef",
+  template: "claude",
+  config: {},
+  version: 1,
+};
 beforeEach(() => {
   MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
@@ -36,11 +50,13 @@ afterEach(async () => {
 });
 
 const tools = () =>
-  [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-tool')].map((tool) => ({
-    status: tool.className.replace("stelis-chat-tool ", ""),
-    text: tool.querySelector("summary")?.textContent,
-    output: tool.querySelector("section:last-child pre")?.textContent,
-  }));
+  [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-tool')].map(
+    (tool) => ({
+      status: tool.className.replace("stelis-chat-tool ", ""),
+      text: tool.querySelector("summary")?.textContent,
+      output: tool.querySelector("section:last-child pre")?.textContent,
+    }),
+  );
 
 test("tool calls from the session stay in the chat once finished, and end with the session", async () => {
   mounted = await mount(
@@ -106,7 +122,9 @@ test("tool calls from the session stay in the chat once finished, and end with t
     { status: "failed", text: "Bash: npm test", output: "Exit code 1" },
     { status: "running", text: "Write: soup.md", output: undefined },
   ]);
-  expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe("Write: soup.md");
+  expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
+    "Write: soup.md",
+  );
 
   await act(async () => {
     MockWebSocket.last.deliver(
@@ -119,9 +137,15 @@ test("tool calls from the session stay in the chat once finished, and end with t
     );
   });
   await settle();
-  expect(tools().at(-1)).toEqual({ status: "done", text: "Write: soup.md", output: undefined });
+  expect(tools().at(-1)).toEqual({
+    status: "done",
+    text: "Write: soup.md",
+    output: undefined,
+  });
   expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
-  expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe("Soup saved");
+  expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
+    "Soup saved",
+  );
   expect(
     [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
       (bubble) => bubble.textContent,

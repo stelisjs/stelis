@@ -38,7 +38,9 @@ const observer = new ResizeObserver(([entry]) => {
 const supportsDevicePixelContentBox =
   typeof ResizeObserverEntry !== "undefined" &&
   "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
-const options = supportsDevicePixelContentBox ? { box: "device-pixel-content-box" } : {};
+const options = supportsDevicePixelContentBox
+  ? { box: "device-pixel-content-box" }
+  : {};
 observer.observe(canvas, options);
 ```
 
@@ -162,12 +164,20 @@ canvas.onpaint = () => {
   const size = getElementImageSize(canvas, uiElement);
   if (!size) return;
   const previousTexture = textureState.texture;
-  const texture = ensureElementTexture(device, textureState, size.width, size.height);
+  const texture = ensureElementTexture(
+    device,
+    textureState,
+    size.width,
+    size.height,
+  );
   if (texture !== previousTexture) {
     // New texture: create, or rebuild, the bind groups that reference it.
   }
   try {
-    device.queue.drawElementImageToTexture({ source: uiElement }, { texture, size });
+    device.queue.drawElementImageToTexture(
+      { source: uiElement },
+      { texture, size },
+    );
   } catch (err) {
     console.error("drawElementImageToTexture copy failed:", err);
   }
@@ -226,7 +236,11 @@ The browser needs to know where the HTML element is drawn, so that its DOM posit
       // Move center (0,0) to center of canvas
       .translate(canvas.clientWidth / 2, canvas.clientHeight / 2)
       // Scale normalized clip (-1..1) to viewport size, and flip Y back
-      .scale(canvas.clientWidth / 2, -canvas.clientHeight / 2, canvas.clientHeight / 2);
+      .scale(
+        canvas.clientWidth / 2,
+        -canvas.clientHeight / 2,
+        canvas.clientHeight / 2,
+      );
 
     // 4. Multiply: (Clip -> Pixels) * (MVP) * (pixels -> unit square)
     return clipToCanvasViewport.multiply(mvpDOM).multiply(toGLModel);
@@ -237,7 +251,11 @@ Then pass the transform to `canvas.updateElementGeometry()` as `canvasTransform`
 
 ```js
 canvas.updateElementGeometry(targetHTMLElement, {
-  canvasTransform: computeCanvasTransform(canvas, targetHTMLElement, htmlElementMVP),
+  canvasTransform: computeCanvasTransform(
+    canvas,
+    targetHTMLElement,
+    htmlElementMVP,
+  ),
 });
 ```
 
@@ -294,7 +312,9 @@ Use these options to control hit testing:
     const supportsDevicePixelContentBox =
       typeof ResizeObserverEntry !== "undefined" &&
       "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
-    const options = supportsDevicePixelContentBox ? { box: "device-pixel-content-box" } : {};
+    const options = supportsDevicePixelContentBox
+      ? { box: "device-pixel-content-box" }
+      : {};
     observer.observe(canvas, options);
   </script>
 </body>

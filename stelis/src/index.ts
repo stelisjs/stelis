@@ -41,7 +41,10 @@ export type {
 } from "./core/eventsourcing/definitions/command.js";
 export { Queries } from "./core/eventsourcing/services/queries.js";
 export type { QueriesOptions } from "./core/eventsourcing/services/queries.js";
-export { ConcurrencyError, AppendConflictError } from "./core/eventsourcing/errors/event-errors.js";
+export {
+  ConcurrencyError,
+  AppendConflictError,
+} from "./core/eventsourcing/errors/event-errors.js";
 export type {
   NewEventRow,
   StoredEventRow,
@@ -51,7 +54,10 @@ export type {
 } from "./core/eventsourcing/ports/event-log-store.js";
 export { readLastEvent } from "./client/stelis-api.js";
 export { resolveStelisUrl } from "./cli/stelis-url.js";
-export type { ReadLastEventOptions, EventSelector } from "./client/stelis-api.js";
+export type {
+  ReadLastEventOptions,
+  EventSelector,
+} from "./client/stelis-api.js";
 export { StelisError } from "./client/http.js";
 export { ConfigError } from "./core/config/errors/config-errors.js";
 export { DEFAULT_PORT } from "./core/config/services/config.js";
@@ -59,7 +65,10 @@ export { local } from "./core/config/definitions/api.js";
 export type { ApiConfig, LocalApi } from "./core/config/definitions/api.js";
 export { loadConfig } from "./adapters/fs/load-config.js";
 export { ClaudeTranscripts } from "./adapters/fs/claude-transcripts.js";
-export type { StelisMcpConfig, McpTool } from "./core/config/services/mcp-tools.js";
+export type {
+  StelisMcpConfig,
+  McpTool,
+} from "./core/config/services/mcp-tools.js";
 export type {
   Group,
   HandlerList,
@@ -67,9 +76,15 @@ export type {
   ResolvedStelisConfig,
   LoadedConfig,
 } from "./core/config/services/config.js";
-export type { Access, UserRoles } from "./core/eventsourcing/services/access.js";
+export type {
+  Access,
+  UserRoles,
+} from "./core/eventsourcing/services/access.js";
 export { definePlugin } from "./core/config/definitions/plugin.js";
-export type { PluginSetupGuide, StelisPlugin } from "./core/config/definitions/plugin.js";
+export type {
+  PluginSetupGuide,
+  StelisPlugin,
+} from "./core/config/definitions/plugin.js";
 export type {
   FieldOption,
   FieldOptionsSource,
@@ -78,10 +93,18 @@ export type {
 } from "./core/plugins/services/plugin-options.js";
 export * from "./core/system/events/stelis-events.js";
 export * from "./core/system/commands/stelis-commands.js";
-export { STEP_RUN_TYPE, BOT_SESSION_RUN_TYPE } from "./core/system/definitions/stelis-runs.js";
+export {
+  STEP_RUN_TYPE,
+  BOT_SESSION_RUN_TYPE,
+} from "./core/system/definitions/stelis-runs.js";
 export { foldRun } from "./core/runs/projections/run-fold.js";
 export { RunBoard } from "./core/runs/services/run-board.js";
-export type { RunState, RunStatus, RunMap, WarningHook } from "./core/runs/projections/run-fold.js";
+export type {
+  RunState,
+  RunStatus,
+  RunMap,
+  WarningHook,
+} from "./core/runs/projections/run-fold.js";
 export type { RunBoardOptions } from "./core/runs/services/run-board.js";
 export { EventLog } from "./core/eventsourcing/services/event-log.js";
 export { projection } from "./core/eventsourcing/definitions/projection.js";
@@ -215,8 +238,15 @@ export type {
 } from "./core/sessions/services/session-launcher.js";
 export { executeCliCommandHandler } from "./core/runs/handlers/execute-cli-command.js";
 export { reopenRunHandler } from "./core/runs/handlers/reopen-run.js";
-export { foldRuns, newestRuns, runProjection } from "./core/runs/projections/run-list.js";
-export { chatProjection, chatSnapshots } from "./core/bots/projections/chat-projection.js";
+export {
+  foldRuns,
+  newestRuns,
+  runProjection,
+} from "./core/runs/projections/run-list.js";
+export {
+  chatProjection,
+  chatSnapshots,
+} from "./core/bots/projections/chat-projection.js";
 export type { Chats } from "./core/bots/projections/chat-projection.js";
 export type {
   RunList,
@@ -259,9 +289,16 @@ export type {
 } from "./core/bots/services/chat-service.js";
 export type { BotToolResult } from "./core/eventsourcing/services/send-command.js";
 export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui-host.js";
-export type { UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./adapters/http/ui-host.js";
+export type {
+  UiHostOptions,
+  ServedUi,
+  ResolvedUiEntrypoint,
+} from "./adapters/http/ui-host.js";
 export { storeRoutes } from "./adapters/http/store-routes.js";
-export type { ServedStore, StoreRoutesOptions } from "./adapters/http/store-routes.js";
+export type {
+  ServedStore,
+  StoreRoutesOptions,
+} from "./adapters/http/store-routes.js";
 export { MemorySignals } from "./core/runs/services/memory-signals.js";
 export type { Signals } from "./core/runs/ports/signals.js";
 export type { Timers } from "./core/runs/ports/timers.js";
@@ -285,12 +322,20 @@ export type {
   SessionTerminals,
   TerminalHost,
 } from "./core/runs/services/terminals.js";
-export type { RunLogEntry, RunLogQuery, RunLogPage } from "./core/runs/ports/run-log.js";
+export type {
+  RunLogEntry,
+  RunLogQuery,
+  RunLogPage,
+} from "./core/runs/ports/run-log.js";
 export { RunLogRecorder } from "./core/runs/services/run-log-recorder.js";
 export type { RunLogRecorderOptions } from "./core/runs/services/run-log-recorder.js";
 export type { RunLogSink, RunLogReads } from "./core/runs/ports/run-log.js";
 export { sh, shellQuote, type ShellValue } from "./shared/shell-quote.js";
-export type { ProcessHost, ProcessHandle, ProcessSpec } from "./core/runs/ports/processes.js";
+export type {
+  ProcessHost,
+  ProcessHandle,
+  ProcessSpec,
+} from "./core/runs/ports/processes.js";
 export { RunService } from "./core/runs/services/run-service.js";
 export type {
   RunServiceOptions,
@@ -323,10 +368,16 @@ export {
 } from "./core/plugins/errors/plugin-errors.js";
 export type { PluginSettingsRefusal } from "./core/plugins/errors/plugin-errors.js";
 
-export type { Attachment, BotAttachment } from "./core/bots/definitions/attachment.js";
+export type {
+  Attachment,
+  BotAttachment,
+} from "./core/bots/definitions/attachment.js";
 export type { BotChatMessage } from "./core/bots/definitions/bot.js";
 
 export type { UploadOptions } from "./core/bots/definitions/attachment.js";
 
-export type { AttachmentWriter, AttachmentSource } from "./core/bots/ports/attachments.js";
+export type {
+  AttachmentWriter,
+  AttachmentSource,
+} from "./core/bots/ports/attachments.js";
 export { AttachmentUrls } from "./core/bots/services/attachment-urls.js";

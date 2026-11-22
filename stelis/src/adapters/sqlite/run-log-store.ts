@@ -38,10 +38,10 @@ export class SqliteRunLogStore implements RunLogSink, RunLogReads {
     }
     this.#driver.transaction(() => {
       for (const chunk of chunks) {
-        this.#driver.query("insert into run_logs (run_id, chunk) values (?, ?)", [
-          runId,
-          chunk.replaceAll("\0", ""),
-        ]);
+        this.#driver.query(
+          "insert into run_logs (run_id, chunk) values (?, ?)",
+          [runId, chunk.replaceAll("\0", "")],
+        );
       }
     });
   }
@@ -51,7 +51,12 @@ export class SqliteRunLogStore implements RunLogSink, RunLogReads {
       for (const entry of entries) {
         this.#driver.query(
           "insert into run_logs (id, run_id, chunk, created_at) values (?, ?, ?, ?)",
-          [Number(entry.id), entry.runId, entry.chunk, entry.recordedAt.toISOString()],
+          [
+            Number(entry.id),
+            entry.runId,
+            entry.chunk,
+            entry.recordedAt.toISOString(),
+          ],
         );
       }
     });
@@ -97,7 +102,10 @@ export class SqliteRunLogStore implements RunLogSink, RunLogReads {
 
   async read(runId: string): Promise<string[]> {
     return this.#driver
-      .query<{ chunk: string }>("select chunk from run_logs where run_id = ? order by id", [runId])
+      .query<{ chunk: string }>(
+        "select chunk from run_logs where run_id = ? order by id",
+        [runId],
+      )
       .map((row) => row.chunk);
   }
 }

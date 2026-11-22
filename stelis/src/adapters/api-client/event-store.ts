@@ -54,7 +54,11 @@ export class ApiEventStore implements EventLogStore {
       );
     }
     try {
-      return await this.#client.request<AppendResult[]>("POST", "/store/append", { body: batch });
+      return await this.#client.request<AppendResult[]>(
+        "POST",
+        "/store/append",
+        { body: batch },
+      );
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 409) {
         const { streamId, expectedVersion, actualVersion } = (
@@ -74,9 +78,13 @@ export class ApiEventStore implements EventLogStore {
     const limit = options.batchSize ?? this.#batchSize;
     let from = options.fromPosition ?? 0;
     while (true) {
-      const rows = await this.#client.request<WireEventRow[]>("GET", "/store/events", {
-        query: { from, kinds, types, streamId, correlationId, limit },
-      });
+      const rows = await this.#client.request<WireEventRow[]>(
+        "GET",
+        "/store/events",
+        {
+          query: { from, kinds, types, streamId, correlationId, limit },
+        },
+      );
       for (const row of rows) {
         yield storedRow(row);
       }
@@ -88,14 +96,21 @@ export class ApiEventStore implements EventLogStore {
   }
 
   async readLast(type: string): Promise<StoredEventRow | undefined> {
-    const row = await this.#client.request<WireEventRow | null>("GET", "/store/last", {
-      query: { type },
-    });
+    const row = await this.#client.request<WireEventRow | null>(
+      "GET",
+      "/store/last",
+      {
+        query: { type },
+      },
+    );
     return row === null || row === undefined ? undefined : storedRow(row);
   }
 
   async head(): Promise<number> {
-    const { position } = await this.#client.request<{ position: number }>("GET", "/store/head");
+    const { position } = await this.#client.request<{ position: number }>(
+      "GET",
+      "/store/head",
+    );
     return position;
   }
 
@@ -107,6 +122,9 @@ export class ApiEventStore implements EventLogStore {
   }
 
   countSchemaVersions(): Promise<SchemaVersionCount[]> {
-    return this.#client.request<SchemaVersionCount[]>("GET", "/store/schema-versions");
+    return this.#client.request<SchemaVersionCount[]>(
+      "GET",
+      "/store/schema-versions",
+    );
   }
 }

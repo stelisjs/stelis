@@ -38,17 +38,23 @@ export const workshop: Workshop = {
       stages: {
         setup: {
           command: ({ issueNum }) =>
-            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
+            RunProjectCommand.create({
+              issueNum,
+              command: "pnpm install && pnpm build",
+            }),
         },
         implement: {
-          command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType: "implement" }),
+          command: ({ issueNum }) =>
+            RunIssueSession.create({ issueNum, sessionType: "implement" }),
           retryable: false,
         },
         format: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm format" }),
         },
         lint: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -60,7 +66,8 @@ export const workshop: Workshop = {
           },
         },
         test: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm test" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -72,7 +79,8 @@ export const workshop: Workshop = {
           },
         },
         commit: {
-          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         screenshots: {
           command: ({ issueNum }) =>
@@ -106,7 +114,10 @@ export const workshop: Workshop = {
       stages: {
         setup: {
           command: ({ issueNum }) =>
-            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
+            RunProjectCommand.create({
+              issueNum,
+              command: "pnpm install && pnpm build",
+            }),
         },
         implement: {
           command: ({ issueNum }) =>
@@ -126,10 +137,12 @@ export const workshop: Workshop = {
             }),
         },
         format: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm format" }),
         },
         lint: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -141,7 +154,8 @@ export const workshop: Workshop = {
           },
         },
         test: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm test" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -153,7 +167,8 @@ export const workshop: Workshop = {
           },
         },
         commit: {
-          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         screenshots: {
           command: ({ issueNum }) =>
@@ -187,7 +202,10 @@ export const workshop: Workshop = {
       stages: {
         setup: {
           command: ({ issueNum }) =>
-            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
+            RunProjectCommand.create({
+              issueNum,
+              command: "pnpm install && pnpm build",
+            }),
         },
         plan: {
           command: ({ issueNum }) =>
@@ -198,7 +216,8 @@ export const workshop: Workshop = {
             }),
         },
         approvePlan: {
-          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "plan" }),
+          command: ({ issueNum }) =>
+            RequestApproval.create({ issueNum, type: "plan" }),
         },
         implement: {
           command: ({ issueNum }) =>
@@ -218,10 +237,12 @@ export const workshop: Workshop = {
             }),
         },
         format: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm format" }),
         },
         lint: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -233,7 +254,8 @@ export const workshop: Workshop = {
           },
         },
         test: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm test" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -261,7 +283,8 @@ export const workshop: Workshop = {
             }),
         },
         commit: {
-          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         merge: {
           command: ({ issueNum, branch = "", worktree = "" }) =>
@@ -279,7 +302,10 @@ export const workshop: Workshop = {
       stages: {
         setup: {
           command: ({ issueNum }) =>
-            RunProjectCommand.create({ issueNum, command: "pnpm install && pnpm build" }),
+            RunProjectCommand.create({
+              issueNum,
+              command: "pnpm install && pnpm build",
+            }),
         },
         plan: {
           command: ({ issueNum }) =>
@@ -298,7 +324,8 @@ export const workshop: Workshop = {
             }),
         },
         approveSketch: {
-          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "sketch" }),
+          command: ({ issueNum }) =>
+            RequestApproval.create({ issueNum, type: "sketch" }),
         },
         implement: {
           command: ({ issueNum }) =>
@@ -310,10 +337,12 @@ export const workshop: Workshop = {
           retryable: false,
         },
         format: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm format" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm format" }),
         },
         lint: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm lint" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -325,7 +354,8 @@ export const workshop: Workshop = {
           },
         },
         test: {
-          command: ({ issueNum }) => RunProjectCommand.create({ issueNum, command: "pnpm test" }),
+          command: ({ issueNum }) =>
+            RunProjectCommand.create({ issueNum, command: "pnpm test" }),
           onFail: {
             stage: "implement",
             command: ({ issueNum }, failure) =>
@@ -353,7 +383,8 @@ export const workshop: Workshop = {
             }),
         },
         commit: {
-          command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+          command: ({ issueNum }) =>
+            CommitIssue.create({ issueNum, sessionType: "commit" }),
         },
         merge: {
           command: ({ issueNum, branch = "", worktree = "" }) =>
@@ -379,7 +410,8 @@ export const workshop: Workshop = {
             }),
         },
         read: {
-          command: ({ issueNum }) => RequestApproval.create({ issueNum, type: "markdown" }),
+          command: ({ issueNum }) =>
+            RequestApproval.create({ issueNum, type: "markdown" }),
         },
       },
     },

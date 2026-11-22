@@ -40,9 +40,9 @@ export const runLifecycleEvents = {
   RunCompletionRejected,
 } as const;
 
-export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(runLifecycleEvents).map(
-  (def) => def.name,
-);
+export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(
+  runLifecycleEvents,
+).map((def) => def.name);
 
 export const StepExited = systemEvent(
   "stelis.StepExited",
@@ -62,7 +62,11 @@ export const CommandRejected = systemEvent(
 
 export const CommandHandled = systemEvent(
   "stelis.CommandHandled",
-  z.object({ commandId: z.string(), command: z.string(), result: inputObject.optional() }),
+  z.object({
+    commandId: z.string(),
+    command: z.string(),
+    result: inputObject.optional(),
+  }),
 );
 
 export const CommandFailed = systemEvent(
@@ -95,13 +99,21 @@ export const commandEvents = {
 
 export const MachineStarted = systemEvent(
   "stelis.MachineStarted",
-  z.object({ machineId: z.string(), machine: z.string(), groups: z.array(z.string()) }),
+  z.object({
+    machineId: z.string(),
+    machine: z.string(),
+    groups: z.array(z.string()),
+  }),
   { version: 2, upcast: { 1: (payload) => ({ ...payload, groups: [] }) } },
 );
 
 export const MachineStopped = systemEvent(
   "stelis.MachineStopped",
-  z.object({ machineId: z.string(), machine: z.string(), reason: z.enum(["stopped", "lost"]) }),
+  z.object({
+    machineId: z.string(),
+    machine: z.string(),
+    reason: z.enum(["stopped", "lost"]),
+  }),
 );
 
 export const machineEvents = { MachineStarted, MachineStopped } as const;
@@ -134,9 +146,15 @@ export const ChatMessageSent = systemEvent(
   }),
 );
 
-export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
+export const chatEvents = {
+  ChatOpened,
+  ChatMessageReceived,
+  ChatMessageSent,
+} as const;
 
-export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map((def) => def.name);
+export const CHAT_EVENT_TYPES: readonly string[] = Object.values(
+  chatEvents,
+).map((def) => def.name);
 
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChatToolStarted = systemEvent(
@@ -177,7 +195,10 @@ export const DynamicBotCreated = systemEvent(
   }),
 );
 
-export const DynamicBotUpdated = systemEvent("stelis.DynamicBotUpdated", DynamicBotCreated.schema);
+export const DynamicBotUpdated = systemEvent(
+  "stelis.DynamicBotUpdated",
+  DynamicBotCreated.schema,
+);
 
 export const BotSettingsUpdated = systemEvent(
   "stelis.BotSettingsUpdated",
@@ -203,12 +224,20 @@ export const SessionTurnStarted = systemEvent(
 
 export const SessionTurnEnded = systemEvent(
   "stelis.SessionTurnEnded",
-  z.object({ runId: z.string(), sessionId: z.string(), message: z.string().optional() }),
+  z.object({
+    runId: z.string(),
+    sessionId: z.string(),
+    message: z.string().optional(),
+  }),
 );
 
 export const SessionTitled = systemEvent(
   "stelis.SessionTitled",
-  z.object({ runId: z.string(), sessionId: z.string(), title: z.string().min(1) }),
+  z.object({
+    runId: z.string(),
+    sessionId: z.string(),
+    title: z.string().min(1),
+  }),
 );
 
 export const sessionEvents = {
@@ -225,12 +254,20 @@ export const ProcessManagerSucceeded = systemEvent(
 
 export const ProcessManagerFailed = systemEvent(
   "stelis.ProcessManagerFailed",
-  z.object({ processManagerId: z.string(), name: z.string(), reason: z.string() }),
+  z.object({
+    processManagerId: z.string(),
+    name: z.string(),
+    reason: z.string(),
+  }),
 );
 
 export const ProcessManagerCancelled = systemEvent(
   "stelis.ProcessManagerCancelled",
-  z.object({ processManagerId: z.string(), name: z.string(), reason: z.string() }),
+  z.object({
+    processManagerId: z.string(),
+    name: z.string(),
+    reason: z.string(),
+  }),
 );
 
 export const CronTriggered = systemEvent(

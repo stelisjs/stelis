@@ -6,12 +6,21 @@ import { cn } from "./utils.js";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { Menu as DropdownMenuPrimitive } from "@base-ui/react/menu";
 
-function DropdownMenu({ ...props }: StyledProps<typeof DropdownMenuPrimitive.Root>) {
+function DropdownMenu({
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-function DropdownMenuTrigger({ ...props }: StyledProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+function DropdownMenuTrigger({
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.Trigger>) {
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+    />
+  );
 }
 
 function DropdownMenuContent({
@@ -21,7 +30,10 @@ function DropdownMenuContent({
   sideOffset = 4,
   ...props
 }: StyledProps<typeof DropdownMenuPrimitive.Popup> &
-  Pick<StyledProps<typeof DropdownMenuPrimitive.Positioner>, "align" | "side" | "sideOffset">) {
+  Pick<
+    StyledProps<typeof DropdownMenuPrimitive.Positioner>,
+    "align" | "side" | "sideOffset"
+  >) {
   return (
     <DropdownMenuPrimitive.Portal container={useChatPortal()}>
       <DropdownMenuPrimitive.Positioner
@@ -43,7 +55,10 @@ function DropdownMenuContent({
   );
 }
 
-function DropdownMenuItem({ className, ...props }: StyledProps<typeof DropdownMenuPrimitive.Item>) {
+function DropdownMenuItem({
+  className,
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.Item>) {
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
@@ -81,8 +96,15 @@ function DropdownMenuCheckboxItem({
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
-function DropdownMenuSub({ ...props }: StyledProps<typeof DropdownMenuPrimitive.SubmenuRoot>) {
-  return <DropdownMenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
+function DropdownMenuSub({
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.SubmenuRoot>) {
+  return (
+    <DropdownMenuPrimitive.SubmenuRoot
+      data-slot="dropdown-menu-sub"
+      {...props}
+    />
+  );
 }
 
 function DropdownMenuSubTrigger({

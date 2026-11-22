@@ -7,6 +7,9 @@ export function cn(...inputs: ClassValue[]) {
   return merge(clsx(inputs));
 }
 
-export type StyledProps<T extends ElementType> = Omit<ComponentProps<T>, "className"> & {
+export type StyledProps<T extends ElementType> = Omit<
+  ComponentProps<T>,
+  "className"
+> & {
   className?: string;
 };

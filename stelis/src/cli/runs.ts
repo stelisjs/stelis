@@ -20,11 +20,17 @@ interface RunDetail {
   data?: Record<string, unknown>;
 }
 
-export async function runs(runId: string | undefined, options: RunsOptions = {}): Promise<void> {
+export async function runs(
+  runId: string | undefined,
+  options: RunsOptions = {},
+): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);
   const id = runId?.trim();
   if (id !== undefined && id !== "") {
-    const { run } = await query<{ run: RunDetail }>(baseUrl, ReadRun.create({ runId: id }));
+    const { run } = await query<{ run: RunDetail }>(
+      baseUrl,
+      ReadRun.create({ runId: id }),
+    );
     printDetail(run);
     return;
   }
@@ -43,7 +49,12 @@ function printList(runs: readonly RunView[]): void {
 
   for (const line of formatRows([
     ["RUN", "TYPE", "STATUS", "TAGS"],
-    ...runs.map((run) => [run.runId, run.runType, run.status, recordSummary(run.tags)]),
+    ...runs.map((run) => [
+      run.runId,
+      run.runType,
+      run.status,
+      recordSummary(run.tags),
+    ]),
   ])) {
     console.log(line);
   }

@@ -7,7 +7,11 @@ import type { Base } from "./base.js";
 
 export const noSteps: StepExecutor = {
   run: () =>
-    Promise.reject(new Error("This process runs no group with a handler from defineRunHandler.")),
+    Promise.reject(
+      new Error(
+        "This process runs no group with a handler from defineRunHandler.",
+      ),
+    ),
   kill: () => Promise.resolve(),
 };
 
@@ -18,7 +22,10 @@ export function webTerminals(base: Base, machines: Machines): SessionTerminals {
   return terminals;
 }
 
-export async function startUis(base: Base, stelisUrl: string): Promise<readonly ServedUi[]> {
+export async function startUis(
+  base: Base,
+  stelisUrl: string,
+): Promise<readonly ServedUi[]> {
   const uiHost = new UiHost({
     uis: base.config.ui,
     projectRoot: base.cwd,

@@ -94,7 +94,8 @@ Second, a container style query detects when the property is set on an element a
     mask: var(--icon-start) no-repeat center / contain;
     /* Center on the cap height, nudged slightly up for optical balance */
     vertical-align: calc(
-      0.5cap - var(--icon-style-size, 1em) / 2 + var(--icon-style-voffset, -0.02em)
+      0.5cap - var(--icon-style-size, 1em) / 2 +
+        var(--icon-style-voffset, -0.02em)
     );
     flex: none;
     pointer-events: none;
@@ -184,10 +185,19 @@ Icon-only buttons use the `.icon` class and `--icon` described above. Give the b
 <button class="icon button-close"></button>
 
 <!-- Icon-only interactive control, named via aria-label -->
-<button class="icon" style="--icon: var(--icon-trash);" aria-label="Delete item"></button>
+<button
+  class="icon"
+  style="--icon: var(--icon-trash);"
+  aria-label="Delete item"
+></button>
 
 <!-- Standalone informative icon -->
-<span class="icon" style="--icon: var(--icon-favorite);" role="img" aria-label="Favorite"></span>
+<span
+  class="icon"
+  style="--icon: var(--icon-favorite);"
+  role="img"
+  aria-label="Favorite"
+></span>
 ```
 
 ## Working with SVG directly
@@ -260,7 +270,8 @@ Safari has two rendering bugs affecting icons: WebKit [#301609](https://bugs.web
 }
 
 @supports (
-    (-webkit-nbsp-mode: normal) or (-webkit-touch-callout: none) or (font: -apple-system-body)
+    (-webkit-nbsp-mode: normal) or (-webkit-touch-callout: none) or
+      (font: -apple-system-body)
   )
   and (content-visibility: auto) {
   @layer webkit-301609-fix {
@@ -278,7 +289,8 @@ WebKit bug #325900 can prevent a direct override of `--icon-start` from taking e
 
 ```css
 @supports (
-    (-webkit-nbsp-mode: normal) or (-webkit-touch-callout: none) or (font: -apple-system-body)
+    (-webkit-nbsp-mode: normal) or (-webkit-touch-callout: none) or
+      (font: -apple-system-body)
   )
   and (content-visibility: auto) {
   /* Override previous declaration */

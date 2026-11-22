@@ -261,7 +261,10 @@ const csp = [
   "report-to main-endpoint",
 ].join("; ");
 
-headers.set("Reporting-Endpoints", 'main-endpoint="https://reports.example/main"');
+headers.set(
+  "Reporting-Endpoints",
+  'main-endpoint="https://reports.example/main"',
+);
 headers.set("Content-Security-Policy", csp);
 
 // Pass the per-request nonce into your template/SSR rendering context (or replace an

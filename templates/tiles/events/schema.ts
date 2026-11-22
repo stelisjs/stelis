@@ -2,7 +2,8 @@ import { z } from "zod";
 
 export const ASSISTANT = "assistant";
 export const VISUALISER = "visualiser";
-export const VISUALISATION_FAILED = "The visualisation failed. Please try again.";
+export const VISUALISATION_FAILED =
+  "The visualisation failed. Please try again.";
 
 export const Id = z.uuid();
 export const Text = z.string().trim().min(1);
@@ -22,7 +23,12 @@ export type Povrsina = z.infer<typeof Povrsina>;
 export const Tehnika = z.enum(["sprej", "kist", "oslikavanje"]);
 export type Tehnika = z.infer<typeof Tehnika>;
 
-export const Vjestina = z.enum(["oblikovanje", "rezanje", "glaziranje", "oslikavanje"]);
+export const Vjestina = z.enum([
+  "oblikovanje",
+  "rezanje",
+  "glaziranje",
+  "oslikavanje",
+]);
 export type Vjestina = z.infer<typeof Vjestina>;
 
 export const ColourCode = z.string().regex(/^\d{3}$/);
@@ -120,5 +126,10 @@ export const UvjetiPonude = z.object({
 });
 export type UvjetiPonude = z.infer<typeof UvjetiPonude>;
 
-export const StatusPonude = z.enum(["nacrt", "poslana", "prihvacena", "odbijena"]);
+export const StatusPonude = z.enum([
+  "nacrt",
+  "poslana",
+  "prihvacena",
+  "odbijena",
+]);
 export type StatusPonude = z.infer<typeof StatusPonude>;

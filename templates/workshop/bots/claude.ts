@@ -6,6 +6,7 @@ import {
   type BotSessionContext,
   type BotTool,
 } from "stelisjs";
+import { z } from "zod";
 import { Effort, Model } from "../events/schema.ts";
 
 interface ClaudeBot {
@@ -29,21 +30,38 @@ function chatState(session: BotSessionContext) {
 type State = ReturnType<typeof chatState>;
 
 function promptBlocks({ earlier, messages }: State) {
-  const conversation = earlier.map(({ from, content }) => `${from}: ${content}`).join("\n\n");
+  const conversation = earlier
+    .map(({ from, content }) => `${from}: ${content}`)
+    .join("\n\n");
   return [
-    ...(earlier.length === 0 ? [] : [`## Earlier in this chat, for context\n\n${conversation}`]),
+    ...(earlier.length === 0
+      ? []
+      : [`## Earlier in this chat, for context\n\n${conversation}`]),
     ...messages.map((text) => `## Message\n\n${text}`),
   ];
 }
 
-export function defineClaudeBot({ id, name, model, effort, tools, instructions }: ClaudeBot) {
+export function defineClaudeBot({
+  id,
+  name,
+  model,
+  effort,
+  tools,
+  instructions,
+}: ClaudeBot) {
   const settings = {
     model: Model.default(model).meta({ title: "Model" }),
     effort: Effort.default(effort).meta({ title: "Effort" }),
+    instructions: z
+      .string()
+      .default(instructions)
+      .meta({ title: "Instructions", format: "multiline" }),
   };
-  const allowedTools = [...tools.map((tool) => tool.name), "stelis_say", "stelis_chat_history"].map(
-    (name) => `mcp__stelis__${name}`,
-  );
+  const allowedTools = [
+    ...tools.map((tool) => tool.name),
+    "stelis_say",
+    "stelis_chat_history",
+  ].map((name) => `mcp__stelis__${name}`);
   const claude = (session: BotSession, config: BotConfig<typeof settings>) =>
     [
       `claude --model ${config.model} --effort ${config.effort}`,
@@ -59,7 +77,8 @@ export function defineClaudeBot({ id, name, model, effort, tools, instructions }
     name,
     configurable: settings,
     state: chatState,
-    newSessionPrompt: (state) => [instructions, ...promptBlocks(state)].join("\n\n"),
+    newSessionPrompt: (state, config) =>
+      [config.instructions, ...promptBlocks(state)].join("\n\n"),
     newSession: (session, _state, config) => claude(session, config),
     reopenTerminal: (session, _state, config) =>
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.runId}`,

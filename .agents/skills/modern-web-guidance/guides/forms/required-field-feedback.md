@@ -28,7 +28,13 @@ The `:user-invalid` pseudo-class solves this perfectly. For a required field, it
   <div class="field">
     <label for="full-name">Full Name</label>
     <!-- Set data-error to the error message's id. The aria-invalid script lists that id in aria-describedby while the field is invalid. -->
-    <input type="text" id="full-name" name="full-name" required data-error="name-error" />
+    <input
+      type="text"
+      id="full-name"
+      name="full-name"
+      required
+      data-error="name-error"
+    />
     <!-- MANDATORY: Include an icon or distinct non-color indicator alongside error text -->
     <div id="name-error" class="error-msg">
       <span role="img" aria-label="Error">❌</span> This field is required.
@@ -154,7 +160,9 @@ const syncAria = (el, announce = false) => {
 };
 
 // Start every field at aria-invalid="false".
-document.querySelectorAll("input, select, textarea").forEach((el) => syncAria(el));
+document
+  .querySelectorAll("input, select, textarea")
+  .forEach((el) => syncAria(el));
 
 // Update on blur (to show and announce an error) and input (to clear it)
 document.addEventListener("blur", (e) => syncAria(e.target, true), true);
@@ -288,14 +296,20 @@ const UserInvalidFallback = (() => {
     }
 
     if (event.type === "input" || event.type === "change") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasInteracted = true;
       dirtyState.set(input, state);
       if (state.hasBlurred) {
         updateState(input);
       }
     } else if (event.type === "blur") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasBlurred = true;
       dirtyState.set(input, state);
       if (state.hasInteracted) {
@@ -309,7 +323,8 @@ const UserInvalidFallback = (() => {
 
     // Firefox and Safari expose an empty required field as invalid from page load.
     root.querySelectorAll("input, select, textarea").forEach((el) => {
-      if (!el.hasAttribute("aria-invalid")) el.setAttribute("aria-invalid", "false");
+      if (!el.hasAttribute("aria-invalid"))
+        el.setAttribute("aria-invalid", "false");
     });
 
     root.addEventListener("blur", handleEvent, true); // Capture phase

@@ -12,5 +12,8 @@ export default {
     IssueParentSet.create({ issueNum: 2, parent: 1 }),
   ],
   when: [AddIssueDependency.create({ issueNum: 1, dependsOn: 3 })],
-  expectProjection: [issueList, { issues: { 2: { parent: 1 }, 3: { parent: 1 } } }],
+  expectProjection: [
+    issueList,
+    { issues: { 2: { parent: 1 }, 3: { parent: 1 } } },
+  ],
 } satisfies Scenario;

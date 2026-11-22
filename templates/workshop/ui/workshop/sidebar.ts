@@ -1,4 +1,7 @@
-import { closedReason, type IssueCard } from "../../projections/issueProjection.ts";
+import {
+  closedReason,
+  type IssueCard,
+} from "../../projections/issueProjection.ts";
 import { lineage } from "../../projections/issuesSelectors.ts";
 
 export function listed(issues: readonly IssueCard[]): IssueCard[] {
@@ -20,7 +23,9 @@ function groupOf(issue: IssueCard): Group {
   return issue.status === "new" ? "todo" : "progress";
 }
 
-export function grouped(issues: readonly IssueCard[]): { group: Group; issues: IssueCard[] }[] {
+export function grouped(
+  issues: readonly IssueCard[],
+): { group: Group; issues: IssueCard[] }[] {
   const list = listed(issues);
   return (Object.keys(GROUPS) as Group[]).map((group) => {
     const members = list.filter((issue) => groupOf(issue) === group);
@@ -58,9 +63,13 @@ export const open = (issue: IssueCard) => !closedReason(issue);
 
 export const ROW = { card: 56, line: 36 };
 
-export const rowHeight = (issue: IssueCard) => (open(issue) ? ROW.card : ROW.line);
+export const rowHeight = (issue: IssueCard) =>
+  open(issue) ? ROW.card : ROW.line;
 
-export function layout(issues: readonly IssueCard[]): { centers: number[]; height: number } {
+export function layout(issues: readonly IssueCard[]): {
+  centers: number[];
+  height: number;
+} {
   let height = 0;
   const centers = issues.map((issue) => {
     const center = height + rowHeight(issue) / 2;

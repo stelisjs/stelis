@@ -1,6 +1,14 @@
-import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+  type Router,
+} from "express";
 import { z } from "zod";
-import { EVENT_KINDS, type EventKind } from "../../core/eventsourcing/definitions/event.js";
+import {
+  EVENT_KINDS,
+  type EventKind,
+} from "../../core/eventsourcing/definitions/event.js";
 import { ConcurrencyError } from "../../core/eventsourcing/errors/event-errors.js";
 import type {
   EventLogStore,
@@ -71,7 +79,11 @@ export function storeRoutes(options: StoreRoutesOptions): StoreRoutes {
     async (req: Request, _res: Response, next: NextFunction) => {
       const token = bearerOf(req);
       if (token === undefined || !(await options.checkToken(token))) {
-        throw new HttpError(401, "unauthenticated", "The token is missing or wrong.");
+        throw new HttpError(
+          401,
+          "unauthenticated",
+          "The token is missing or wrong.",
+        );
       }
       next();
     },
@@ -79,7 +91,11 @@ export function storeRoutes(options: StoreRoutesOptions): StoreRoutes {
   );
 
   router.post("/store/append", async (req, res) => {
-    const batch = parseBody(appendBody, req.body, "{ streamId?, expectedVersion?, events }");
+    const batch = parseBody(
+      appendBody,
+      req.body,
+      "{ streamId?, expectedVersion?, events }",
+    );
     try {
       res.json(await store.append(batch));
     } catch (err) {
@@ -101,7 +117,8 @@ export function storeRoutes(options: StoreRoutesOptions): StoreRoutes {
   router.get("/store/events", async (req, res) => {
     const params = searchParams(req);
     const limit = Number(params.get("limit") ?? DEFAULT_PAGE);
-    const list = (key: string) => (params.has(key) ? params.getAll(key) : undefined);
+    const list = (key: string) =>
+      params.has(key) ? params.getAll(key) : undefined;
     const rows: StoredEventRow[] = [];
     for await (const row of store.read({
       fromPosition: Number(params.get("from") ?? 0),
@@ -120,7 +137,9 @@ export function storeRoutes(options: StoreRoutesOptions): StoreRoutes {
   });
 
   router.get("/store/last", async (req, res) => {
-    res.json((await store.readLast(searchParams(req).get("type") ?? "")) ?? null);
+    res.json(
+      (await store.readLast(searchParams(req).get("type") ?? "")) ?? null,
+    );
   });
 
   router.get("/store/head", async (_req, res) => {

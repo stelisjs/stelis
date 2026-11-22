@@ -14,9 +14,17 @@ import {
   RunSucceeded,
   ProcessManagerFailed,
 } from "../core/system/events/stelis-events.js";
-import { sessionFromRun, type ChatSession } from "../core/runs/projections/run-session.js";
+import {
+  sessionFromRun,
+  type ChatSession,
+} from "../core/runs/projections/run-session.js";
 
-export type ActivityStatus = "running" | "succeeded" | "failed" | "recorded" | "sent";
+export type ActivityStatus =
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "recorded"
+  | "sent";
 
 export type ActivityKind = "event" | "command" | "run";
 
@@ -55,9 +63,12 @@ export interface MonitoringSnapshot {
 }
 
 const FAILURE_EVENT_TYPES: ReadonlySet<string> = new Set(
-  [RunCompletionRejected, CommandRejected, CommandFailed, ProcessManagerFailed].map(
-    (def) => def.name,
-  ),
+  [
+    RunCompletionRejected,
+    CommandRejected,
+    CommandFailed,
+    ProcessManagerFailed,
+  ].map((def) => def.name),
 );
 
 const HIDDEN_EVENT_TYPES: ReadonlySet<string> = new Set(
@@ -129,14 +140,24 @@ export function createMonitoring(): MonitoringFold {
   };
 }
 
-function advanceRun(owner: ActivityItem, event: Envelope, eventCount: number): ActivityItem {
+function advanceRun(
+  owner: ActivityItem,
+  event: Envelope,
+  eventCount: number,
+): ActivityItem {
   const run = foldRunState(owner.run, event)!;
   return {
     ...owner,
     run,
     status: run.status,
-    failure: owner.failure || run.status === "failed" || FAILURE_EVENT_TYPES.has(event.type),
-    finishedAt: run !== owner.run && isTerminal(run.status) ? event.timestamp : owner.finishedAt,
+    failure:
+      owner.failure ||
+      run.status === "failed" ||
+      FAILURE_EVENT_TYPES.has(event.type),
+    finishedAt:
+      run !== owner.run && isTerminal(run.status)
+        ? event.timestamp
+        : owner.finishedAt,
     eventCount,
   };
 }
@@ -158,7 +179,8 @@ export function mergeFeed(
   while (a < activity.length || l < logs.length) {
     const takeLog =
       a === activity.length ||
-      (l < logs.length && logs[l]!.at.getTime() < activity[a]!.entry.timestamp.getTime());
+      (l < logs.length &&
+        logs[l]!.at.getTime() < activity[a]!.entry.timestamp.getTime());
     merged.push(takeLog ? logs[l++]! : activity[a++]!);
   }
   return merged;
@@ -175,7 +197,9 @@ export function activityRunId(item: ActivityItem): string | undefined {
   return item.run?.runId ?? item.entry.runId;
 }
 
-export function activitySource(origin: string): { kind: string; name?: string } | undefined {
+export function activitySource(
+  origin: string,
+): { kind: string; name?: string } | undefined {
   if (origin === "" || origin === "server") {
     return undefined;
   }

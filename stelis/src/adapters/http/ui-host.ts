@@ -1,5 +1,9 @@
 import { existsSync, statSync } from "node:fs";
-import { createServer as createHttpServer, type Server, type ServerResponse } from "node:http";
+import {
+  createServer as createHttpServer,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -12,7 +16,10 @@ import type { UiEntry } from "../../core/config/services/config.js";
 
 const HOST = "127.0.0.1";
 
-const STELIS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+const STELIS_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../..",
+);
 
 const REACT_CLIENT = new URL("../../react/index.js", import.meta.url);
 
@@ -69,7 +76,10 @@ export class UiHost {
     }
   }
 
-  async #startUi(entry: UiEntry, index: number): Promise<RunningUi | undefined> {
+  async #startUi(
+    entry: UiEntry,
+    index: number,
+  ): Promise<RunningUi | undefined> {
     const { appName, root, problem } = resolveUiEntrypoint(
       entry.entrypoint,
       this.#options.projectRoot,
@@ -87,7 +97,9 @@ export class UiHost {
         try {
           vite.middlewares(req, res);
         } catch (err) {
-          this.#warn(`UI "${appName}" failed to serve ${req.url}: ${reason(err)}`);
+          this.#warn(
+            `UI "${appName}" failed to serve ${req.url}: ${reason(err)}`,
+          );
           sendUnavailable(res, appName);
         }
       });
@@ -96,17 +108,23 @@ export class UiHost {
     const creating =
       root === undefined
         ? Promise.resolve(undefined)
-        : this.#createViteServer(root, appName, index, server, entry).catch((err) => {
-            this.#warn(`UI "${appName}" failed to start: ${reason(err)}`);
-            return undefined;
-          });
+        : this.#createViteServer(root, appName, index, server, entry).catch(
+            (err) => {
+              this.#warn(`UI "${appName}" failed to start: ${reason(err)}`);
+              return undefined;
+            },
+          );
 
     let port: number;
     try {
       port = await listen(server, entry.port);
-      server.on("error", (err) => this.#warn(`UI "${appName}" server error: ${reason(err)}`));
+      server.on("error", (err) =>
+        this.#warn(`UI "${appName}" server error: ${reason(err)}`),
+      );
     } catch (err) {
-      this.#warn(`UI "${appName}" could not bind port ${entry.port}: ${reason(err)}`);
+      this.#warn(
+        `UI "${appName}" could not bind port ${entry.port}: ${reason(err)}`,
+      );
       void creating.then((vite) => vite?.close());
       return undefined;
     }
@@ -128,7 +146,8 @@ export class UiHost {
     server: Server,
     entry: UiEntry,
   ): Promise<ViteDevServer> {
-    const { createServer } = await importAtRuntime<typeof import("vite")>("vite");
+    const { createServer } =
+      await importAtRuntime<typeof import("vite")>("vite");
     const stelisUrl = process.env.VITE_STELIS_URL ?? this.#options.stelisUrl;
     return await createServer({
       ...uiViteConfig(root, appName, servedSettings(entry, stelisUrl)),
@@ -215,7 +234,10 @@ export interface ResolvedUiEntrypoint {
  * An entrypoint that does not resolve is reported rather than thrown: one broken
  * UI entry must not stop `stelis start`.
  */
-export function resolveUiEntrypoint(entrypoint: string, projectRoot: string): ResolvedUiEntrypoint {
+export function resolveUiEntrypoint(
+  entrypoint: string,
+  projectRoot: string,
+): ResolvedUiEntrypoint {
   const appName = appNameOf(entrypoint);
   const isPath = entrypoint.startsWith(".") || isAbsolute(entrypoint);
   const root = isPath
@@ -240,11 +262,16 @@ export function resolveUiEntrypoint(entrypoint: string, projectRoot: string): Re
 }
 
 function appNameOf(entrypoint: string): string {
-  const segments = entrypoint.split(/[/\\]/).filter((segment) => segment !== "" && segment !== ".");
+  const segments = entrypoint
+    .split(/[/\\]/)
+    .filter((segment) => segment !== "" && segment !== ".");
   return segments[segments.length - 1] ?? "ui";
 }
 
-function resolvePackageDir(specifier: string, from: string): string | undefined {
+function resolvePackageDir(
+  specifier: string,
+  from: string,
+): string | undefined {
   const exported = exportedUiRoot(specifier, from);
   if (exported !== undefined) {
     return exported;
@@ -267,7 +294,9 @@ function resolvePackageDir(specifier: string, from: string): string | undefined 
 function exportedUiRoot(specifier: string, from: string): string | undefined {
   let resolved: string;
   try {
-    resolved = createRequire(join(resolve(from), "package.json")).resolve(specifier);
+    resolved = createRequire(join(resolve(from), "package.json")).resolve(
+      specifier,
+    );
   } catch {
     return undefined;
   }
@@ -282,7 +311,11 @@ function isDirectory(path: string): boolean {
   }
 }
 
-function sendUnavailable(res: ServerResponse, appName: string, problem?: string): void {
+function sendUnavailable(
+  res: ServerResponse,
+  appName: string,
+  problem?: string,
+): void {
   if (res.headersSent) {
     return;
   }
@@ -306,7 +339,10 @@ async function listen(server: Server, port: number): Promise<number> {
 async function closeHttp(server: Server): Promise<void> {
   const closed = new Promise<void>((done, fail) => {
     server.close((err) => {
-      if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+      if (
+        err &&
+        (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING"
+      ) {
         fail(err);
       } else {
         done();

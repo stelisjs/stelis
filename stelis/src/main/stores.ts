@@ -1,5 +1,8 @@
 import { isAbsolute, relative, resolve } from "node:path";
-import type { CentralApi, ResolvedApi } from "../core/config/definitions/api.js";
+import type {
+  CentralApi,
+  ResolvedApi,
+} from "../core/config/definitions/api.js";
 import type { ServedStore } from "../adapters/http/store-routes.js";
 import { openCentral } from "./api-client.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
@@ -18,19 +21,29 @@ import type {
   RunLogSink,
 } from "../core/runs/ports/run-log.js";
 import type { Signals } from "../core/runs/ports/signals.js";
-import type { AnnouncedMachine, MachineLink } from "../core/runs/ports/machine-link.js";
+import type {
+  AnnouncedMachine,
+  MachineLink,
+} from "../core/runs/ports/machine-link.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
 
 export interface Stores {
-  store: EventLogStore & { countSchemaVersions(): Promise<SchemaVersionCount[]> };
+  store: EventLogStore & {
+    countSchemaVersions(): Promise<SchemaVersionCount[]>;
+  };
   runLogs: RunLogSink & RunLogReads;
-  openSignals(warn: (message: string) => void): Signals & { close(): Promise<void> };
+  openSignals(
+    warn: (message: string) => void,
+  ): Signals & { close(): Promise<void> };
   link?: MachineLink & { close(): Promise<void> };
   seed(events: EventRegistry, seedData: SeedData): Promise<void>;
 }
 
-export function servedStore(log: EventLog, store: Stores["store"]): ServedStore {
+export function servedStore(
+  log: EventLog,
+  store: Stores["store"],
+): ServedStore {
   return {
     append: (batch) => log.appendRows(batch),
     read: (options) => store.read(options),
@@ -104,7 +117,9 @@ export async function openStores(
   }
 }
 
-export async function openToMigrate(location: LogLocation): Promise<MigratableLog> {
+export async function openToMigrate(
+  location: LogLocation,
+): Promise<MigratableLog> {
   switch (location.kind) {
     case "sqlite":
       return (await import("./sqlite.js")).openSqliteToMigrate(location);
@@ -117,7 +132,10 @@ export async function openToMigrate(location: LogLocation): Promise<MigratableLo
   }
 }
 
-export async function openToCopy(location: OwnLog, side: CopySide): Promise<CopyableLog> {
+export async function openToCopy(
+  location: OwnLog,
+  side: CopySide,
+): Promise<CopyableLog> {
   switch (location.kind) {
     case "sqlite":
       return (await import("./sqlite.js")).openSqliteToCopy(location, side);

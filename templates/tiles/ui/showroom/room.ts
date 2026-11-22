@@ -11,12 +11,17 @@ export interface Choice {
   layout?: Layout;
 }
 
-export function request({ tile, colours, finish, shape, layout }: Choice, note = ""): string {
+export function request(
+  { tile, colours, finish, shape, layout }: Choice,
+  note = "",
+): string {
   return [
     `Pločica: ${tile.naziv} (${tile.plocicaId})`,
     `Boje: ${colours.join(", ")}`,
     `Završna obrada: ${FINISH_NAMES[finish]}`,
-    ...(layout && shape && shape.layouts.length > 1 ? [`Slaganje: ${layout.name}`] : []),
+    ...(layout && shape && shape.layouts.length > 1
+      ? [`Slaganje: ${layout.name}`]
+      : []),
     ...(shape?.motifs.length && colours.length > 1
       ? ["Prva boja je podloga, ostale su motiv."]
       : []),

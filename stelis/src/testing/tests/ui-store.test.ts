@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { command, uiCommand } from "../../core/eventsourcing/definitions/command.js";
+import {
+  command,
+  uiCommand,
+} from "../../core/eventsourcing/definitions/command.js";
 import { event, uiEvent } from "../../core/eventsourcing/definitions/event.js";
 import { eventUnion } from "../../core/eventsourcing/definitions/event-union.js";
 import { projection } from "../../core/eventsourcing/definitions/projection.js";
 import { defineUiHandler } from "../../core/eventsourcing/definitions/ui-handler.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
-import { CloseChat, ShowChat } from "../../core/system/commands/stelis-commands.js";
+import {
+  CloseChat,
+  ShowChat,
+} from "../../core/system/commands/stelis-commands.js";
 import { createStore } from "../../react/store.js";
 import {
   dispatch,
@@ -68,7 +74,8 @@ const store = createStore({
 
 const notes = projection([NoteAdded], {
   initial: (): string[] => [],
-  reduce: (state, entry) => (NoteAdded.is(entry) ? [...state, entry.payload.text] : state),
+  reduce: (state, entry) =>
+    NoteAdded.is(entry) ? [...state, entry.payload.text] : state,
 });
 
 setupApp(
@@ -116,7 +123,10 @@ test("a scenario plays through the store", async () => {
   await play({
     description: "adds and selects a note",
     given: [NoteAdded.create({ text: "Buy bread" })],
-    when: [AddNote.create({ text: "Buy milk" }), SelectNote.create({ text: "Buy milk" })],
+    when: [
+      AddNote.create({ text: "Buy milk" }),
+      SelectNote.create({ text: "Buy milk" }),
+    ],
     expectProjection: [notes, ["Buy bread", "Buy milk"]],
     expectUiState: { notes: ["Buy bread", "Buy milk"], selected: "Buy milk" },
   });
@@ -135,5 +145,7 @@ test("a scenario navigates the chat widget beside the app's store", async () => 
 });
 
 test("a seeded server read cannot reach the store", () => {
-  expect(() => given(notes, ["Buy bread"])).toThrow("the UI store folds the log");
+  expect(() => given(notes, ["Buy bread"])).toThrow(
+    "the UI store folds the log",
+  );
 });

@@ -3,7 +3,13 @@ import { expect } from "vitest";
 import { IsporuciNarudzbu } from "../../../commands/commands.ts";
 import type { State } from "../../../ui/studio/state.ts";
 import { Navigate } from "../../../ui/studio/ui.ts";
-import { bisque, glazeFired, glazeRun, newOrder, placedOrder } from "../../history.ts";
+import {
+  bisque,
+  glazeFired,
+  glazeRun,
+  newOrder,
+  placedOrder,
+} from "../../history.ts";
 
 const order = newOrder();
 const first = crypto.randomUUID();
@@ -27,6 +33,8 @@ export default {
     IsporuciNarudzbu.create({ narudzbaId: order.narudzbaId }),
   ],
   expectUiState: {
-    production: { narudzbe: { [order.narudzbaId]: { isporucena: expect.any(String) } } },
+    production: {
+      narudzbe: { [order.narudzbaId]: { isporucena: expect.any(String) } },
+    },
   },
 } satisfies Scenario<State>;

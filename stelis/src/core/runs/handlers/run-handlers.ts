@@ -1,5 +1,9 @@
 import type { RunLogReads } from "../ports/run-log.js";
-import { defineHandler, type HandlerDef, type QueryHandlerDef } from "../definitions/reaction.js";
+import {
+  defineHandler,
+  type HandlerDef,
+  type QueryHandlerDef,
+} from "../definitions/reaction.js";
 import type { ReactionRouter } from "../services/reaction-router.js";
 import type { Machines } from "../services/machines.js";
 import type { RunService } from "../services/run-service.js";
@@ -16,7 +20,10 @@ import {
 export interface RunHandlerDeps {
   runs: RunService;
   runLogs?: RunLogReads;
-  reactions: () => Pick<ReactionRouter, "snapshot" | "definitions" | "inFlight">;
+  reactions: () => Pick<
+    ReactionRouter,
+    "snapshot" | "definitions" | "inFlight"
+  >;
   machines?: Pick<Machines, "list">;
 }
 
@@ -44,7 +51,10 @@ export function runHandlers({
     defineHandler({
       trigger: ReadLogEntries,
       handler: async ({ payload }) => ({
-        ...((await runLogs?.entries?.(payload)) ?? { entries: [], hasMore: false }),
+        ...((await runLogs?.entries?.(payload)) ?? {
+          entries: [],
+          hasMore: false,
+        }),
         available: runLogs?.entries !== undefined,
       }),
     }),

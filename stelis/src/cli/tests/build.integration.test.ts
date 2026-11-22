@@ -16,7 +16,9 @@ afterAll(() => rmSync(out, { recursive: true, force: true }));
 
 function servedSettings(appName: string): unknown {
   const html = readFileSync(join(out, "ui", appName, "index.html"), "utf8");
-  const script = html.match(new RegExp(`globalThis\\["${SERVED_UI}"\\] = (\\{.*?\\});`))?.[1];
+  const script = html.match(
+    new RegExp(`globalThis\\["${SERVED_UI}"\\] = (\\{.*?\\});`),
+  )?.[1];
   expect(script, html).toBeDefined();
   return JSON.parse(script!);
 }
@@ -30,7 +32,10 @@ function bundle(appName: string): string {
 }
 
 test("stelis build writes every UI with the API URL it is given", async () => {
-  const built = await runCli(["build", "--url", "https://tiles.example.workers.dev/"], options);
+  const built = await runCli(
+    ["build", "--url", "https://tiles.example.workers.dev/"],
+    options,
+  );
 
   expect(built.code, built.output).toBe(0);
   expect(built.output).toMatch(/studio\s+dist\/ui\/studio/);
@@ -52,7 +57,9 @@ test("without --url, a built page calls the origin that serves it", async () => 
   const built = await runCli(["build"], options);
 
   expect(built.code, built.output).toBe(0);
-  expect(servedSettings("studio")).toEqual({ statusBar: { background: "none" } });
+  expect(servedSettings("studio")).toEqual({
+    statusBar: { background: "none" },
+  });
 });
 
 test("stelis build names every UI it cannot build, and builds none", async () => {

@@ -1,9 +1,21 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
-import { killSpawned, runProcess, spawnProcess, waitForOutput } from "../../../test/helpers/cli.js";
+import {
+  killSpawned,
+  runProcess,
+  spawnProcess,
+  waitForOutput,
+} from "../../../test/helpers/cli.js";
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
 
 const SMOKE_TIMEOUT_MS = 300_000;
@@ -11,7 +23,13 @@ const UI_TIMEOUT_MS = 90_000;
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const staleOutput = join(repoRoot, "stelis", "dist", "removed-long-ago.js");
-const templateCache = join(repoRoot, "templates", "cookbook", "node_modules", ".vite");
+const templateCache = join(
+  repoRoot,
+  "templates",
+  "cookbook",
+  "node_modules",
+  ".vite",
+);
 let workspace: string;
 let tarball: string;
 
@@ -38,7 +56,9 @@ test("the tarball holds the build of the current sources and nothing installed u
   expect(entries).toContain("package/stelis/dist/cli/index.js");
   expect(entries).toContain("package/templates/cookbook/package.json");
   expect(entries).not.toContain("package/stelis/dist/removed-long-ago.js");
-  expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual([]);
+  expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual(
+    [],
+  );
 });
 
 async function get(url: string): Promise<Response> {
@@ -100,9 +120,13 @@ test(
     const config = await readFile(configPath, "utf8");
     await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
 
-    const projectInstall = await runProcess("pnpm", ["install", "--prefer-offline"], {
-      cwd: project,
-    });
+    const projectInstall = await runProcess(
+      "pnpm",
+      ["install", "--prefer-offline"],
+      {
+        cwd: project,
+      },
+    );
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
@@ -110,7 +134,9 @@ test(
     expect(tested.output).toContain("turns-to-a-recipe.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
-    const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
+    const stubDir = fileURLToPath(
+      new URL("../../../test/fixtures/claude-stub", import.meta.url),
+    );
     const server = spawnProcess(projectStelis, ["start"], {
       cwd: project,
       env: {

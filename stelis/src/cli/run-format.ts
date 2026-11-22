@@ -17,7 +17,9 @@ function summaryValue(value: unknown): string | undefined {
 function summaryRecord(record: Record<string, unknown>): string | undefined {
   const fields = Object.entries(record)
     .map(([field, value]) => [field, summaryValue(value)] as const)
-    .filter((entry): entry is readonly [string, string] => entry[1] !== undefined)
+    .filter(
+      (entry): entry is readonly [string, string] => entry[1] !== undefined,
+    )
     .map(([field, value]) => `${field}: ${value}`);
   return fields.length === 0 ? undefined : `{ ${fields.join(", ")} }`;
 }
@@ -40,7 +42,9 @@ export function formatRows(rows: readonly (readonly string[])[]): string[] {
   }
   return rows.map((row) =>
     row
-      .map((cell, column) => (column === row.length - 1 ? cell : cell.padEnd(widths[column])))
+      .map((cell, column) =>
+        column === row.length - 1 ? cell : cell.padEnd(widths[column]),
+      )
       .join("  "),
   );
 }

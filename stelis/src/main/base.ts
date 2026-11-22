@@ -1,9 +1,15 @@
 import type { ResolvedStelisConfig } from "../core/config/services/config.js";
-import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
+import {
+  assertSingleStelisCopy,
+  loadConfig,
+} from "../adapters/fs/load-config.js";
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
 import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
-import type { CommandRegistry, QueryRegistry } from "../core/eventsourcing/definitions/command.js";
+import type {
+  CommandRegistry,
+  QueryRegistry,
+} from "../core/eventsourcing/definitions/command.js";
 import type { GetState } from "../core/eventsourcing/definitions/projection.js";
 import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
 import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
@@ -21,7 +27,12 @@ import { reason } from "../shared/reason.js";
 import type { Placement } from "./placement.js";
 import { openLocalApi } from "./api-client.js";
 import { withStelisEntries } from "./registries.js";
-import { logLocation, openStores, type LogLocation, type Stores } from "./stores.js";
+import {
+  logLocation,
+  openStores,
+  type LogLocation,
+  type Stores,
+} from "./stores.js";
 
 export interface Base {
   cwd: string;
@@ -88,7 +99,10 @@ export async function openBase(
     defer(async () => await runLogRecorder.close());
 
     const { events, commands, queries } = withStelisEntries(loaded);
-    const unreadable = unreadableVersions(await store.countSchemaVersions(), events);
+    const unreadable = unreadableVersions(
+      await store.countSchemaVersions(),
+      events,
+    );
     if (unreadable.length > 0) {
       throw new UnreadableLog(unreadable);
     }
@@ -124,9 +138,14 @@ export async function openBase(
       runService: new RunService({
         log,
         runBoard,
-        isCommandRunning: (commandId): boolean => base.reactions?.isRunning(commandId) ?? false,
+        isCommandRunning: (commandId): boolean =>
+          base.reactions?.isRunning(commandId) ?? false,
       }),
-      sessionTypes: new SessionTypeRegistry({ log, types: config.sessionTypes, warn }),
+      sessionTypes: new SessionTypeRegistry({
+        log,
+        types: config.sessionTypes,
+        warn,
+      }),
       signals,
       ...(link === undefined ? {} : { link }),
       defer,

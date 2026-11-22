@@ -1,6 +1,9 @@
 import { local, projection, type StelisConfig } from "stelisjs";
 
-const count = projection(["ItemAdded"], { initial: () => 0, reduce: (seen) => seen + 1 });
+const count = projection(["ItemAdded"], {
+  initial: () => 0,
+  reduce: (seen) => seen + 1,
+});
 
 export default {
   api: local(),

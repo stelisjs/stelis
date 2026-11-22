@@ -1,7 +1,11 @@
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Signals } from "../ports/signals.js";
-import type { SessionHealth, SessionTerminals, TerminalHost } from "./terminals.js";
+import type {
+  SessionHealth,
+  SessionTerminals,
+  TerminalHost,
+} from "./terminals.js";
 import { reason } from "../../../shared/reason.js";
 
 export const TERMINAL_IN = "stelis_terminal_in";
@@ -47,7 +51,9 @@ export function publishTerminals(
   const send = (message: TerminalOut) => {
     signals
       .publish(TERMINAL_OUT, message)
-      .catch((err: unknown) => warn(`Sending terminal output failed: ${reason(err)}`));
+      .catch((err: unknown) =>
+        warn(`Sending terminal output failed: ${reason(err)}`),
+      );
   };
   const drop = (runId: string, attachId: string) => {
     const run = watched.get(runId);
@@ -97,7 +103,9 @@ export function publishTerminals(
         local.resize(message.runId, message.cols, message.rows);
       }
     } catch (err) {
-      warn(`A terminal message for run ${message.runId} failed: ${reason(err)}`);
+      warn(
+        `A terminal message for run ${message.runId} failed: ${reason(err)}`,
+      );
     }
   });
   const expiry = setInterval(() => {
@@ -149,7 +157,9 @@ export function remoteTerminals(
   const send = (message: z.infer<typeof TerminalIn>) => {
     signals
       .publish(TERMINAL_IN, message)
-      .catch((err: unknown) => warn(`Sending to run ${message.runId} failed: ${reason(err)}`));
+      .catch((err: unknown) =>
+        warn(`Sending to run ${message.runId} failed: ${reason(err)}`),
+      );
   };
   const unsubscribe = signals.subscribe(TERMINAL_OUT, (raw) => {
     const parsed = TerminalOut.safeParse(raw);
@@ -174,7 +184,11 @@ export function remoteTerminals(
       }
     }
   });
-  const attach = (runId: string, listener: (chunk: string) => void, replay: boolean) => {
+  const attach = (
+    runId: string,
+    listener: (chunk: string) => void,
+    replay: boolean,
+  ) => {
     const attachId = uuidv7();
     attached.set(attachId, {
       runId,
@@ -199,7 +213,8 @@ export function remoteTerminals(
   };
 
   return {
-    has: (name) => source.terminals().some((terminal) => terminal.runId === name),
+    has: (name) =>
+      source.terminals().some((terminal) => terminal.runId === name),
     snapshot: () => source.terminals(),
     onChange: (listener) => source.onChange(listener),
     scrollback: () => [],

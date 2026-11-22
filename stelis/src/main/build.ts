@@ -8,7 +8,9 @@ export type { BuiltUi } from "../adapters/http/ui-build.js";
 export async function build(cwd: string, url?: string): Promise<BuiltUi[]> {
   const { config } = await loadConfig(cwd);
   if (config.ui.length === 0) {
-    throw new ConfigError("`stelis build` builds the UIs in `config.ui`, and it lists none.");
+    throw new ConfigError(
+      "`stelis build` builds the UIs in `config.ui`, and it lists none.",
+    );
   }
   return await buildUis({
     uis: config.ui,

@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { build, type BuildOptions } from "./build.js";
-import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
+import {
+  chat,
+  chatHistory,
+  chats,
+  type ChatOptions,
+  type ChatsOptions,
+} from "./chat.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { copyLog, type CopyLogOptions } from "./copy-log.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
@@ -29,15 +35,29 @@ program
   .description("scaffold a new project from a bundled template")
   .usage("<name> [--template <template>]")
   .argument("<name>", "the directory to create, and the project's name")
-  .option("--template <name>", "which template to scaffold from", DEFAULT_TEMPLATE)
-  .action(async (name: string, options: CreateOptions) => await create(name, options));
+  .option(
+    "--template <name>",
+    "which template to scaffold from",
+    DEFAULT_TEMPLATE,
+  )
+  .action(
+    async (name: string, options: CreateOptions) => await create(name, options),
+  );
 
 program
   .command("start")
-  .description("run the composed server: event log, handlers, process managers, bots, HTTP API")
+  .description(
+    "run the composed server: event log, handlers, process managers, bots, HTTP API",
+  )
   .usage("[group...] [--api] [--name <machine>] [--port <n>]")
-  .argument("[group...]", "the groups to run (default: the API and every group)")
-  .option("--api", "run the API: UIs, and the handlers and process managers outside every group")
+  .argument(
+    "[group...]",
+    "the groups to run (default: the API and every group)",
+  )
+  .option(
+    "--api",
+    "run the API: UIs, and the handlers and process managers outside every group",
+  )
   .option(
     "--name <machine>",
     "this process's name for a handler's `machine` (default: the host name)",
@@ -46,7 +66,12 @@ program
   .action(async (groups: string[], options: StartOptions) => {
     const controller = new AbortController();
     const shutdown = onSignal(controller);
-    const running = await start(process.cwd(), controller.signal, options, groups);
+    const running = await start(
+      process.cwd(),
+      controller.signal,
+      options,
+      groups,
+    );
     await shutdown(running.stop);
     process.exit();
   });
@@ -59,31 +84,50 @@ program
   .usage("<group> --url <worker url>")
   .argument("<group>", "the group the Worker runs")
   .option("--url <url>", "the URL the Worker answers on")
-  .action(async (group: string, options: DeployOptions) => await deploy(group, options));
+  .action(
+    async (group: string, options: DeployOptions) =>
+      await deploy(group, options),
+  );
 
 program
   .command("build")
-  .description("build every UI in `config.ui` into dist/ui/<name> for a static host")
+  .description(
+    "build every UI in `config.ui` into dist/ui/<name> for a static host",
+  )
   .usage("[--url <api url>]")
-  .option("--url <url>", "the API the pages call (default: the origin that serves them)")
+  .option(
+    "--url <url>",
+    "the API the pages call (default: the origin that serves them)",
+  )
   .action(async (options: BuildOptions) => await build(options));
 
 program
   .command("migrate")
-  .description("rewrite the event log so every event is at its current schema version")
+  .description(
+    "rewrite the event log so every event is at its current schema version",
+  )
   .usage("[--dry-run]")
   .option("--dry-run", "print what would be upcast and write nothing")
   .action(async (options: MigrateOptions) => await migrate(options));
 
 program
   .command("copy-log")
-  .description("copy a whole log, its entries and run logs, into an empty store")
+  .description(
+    "copy a whole log, its entries and run logs, into an empty store",
+  )
   .usage("--from <db> --to <db>")
-  .option("--from <db>", "the log to copy: a SQLite file path or a Postgres URL")
-  .option("--to <db>", "the empty store to copy into: a SQLite file path or a Postgres URL")
+  .option(
+    "--from <db>",
+    "the log to copy: a SQLite file path or a Postgres URL",
+  )
+  .option(
+    "--to <db>",
+    "the empty store to copy into: a SQLite file path or a Postgres URL",
+  )
   .action(async (options: CopyLogOptions) => await copyLog(options));
 
-const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)";
+const SERVER_FLAG =
+  "the Stelis server to talk to (default: the project's port)";
 
 function dataCommand(name: string): Command {
   return program
@@ -107,14 +151,27 @@ program
   .argument("[run-id]", "the run to show: status, tags, outcome, command")
   .option("--type <type>", "only runs of this type")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (runId: string | undefined, options: RunsOptions) => await runs(runId, options));
+  .action(
+    async (runId: string | undefined, options: RunsOptions) =>
+      await runs(runId, options),
+  );
 
 dataCommand("events")
-  .description("read the log: recent events, narrowed by type and payload field")
-  .usage("[--type <type> ...] [--<field> <value> ...] [--from <position>] [--last <n>] [--json]")
+  .description(
+    "read the log: recent events, narrowed by type and payload field",
+  )
+  .usage(
+    "[--type <type> ...] [--<field> <value> ...] [--from <position>] [--last <n>] [--json]",
+  )
   .option("--type <type>", "only events of this type; repeat for more", collect)
-  .option("--from <position>", "history after this global position, however much of it")
-  .option("--last <n>", "only the last <n> matches (default 20, unless --from is given)")
+  .option(
+    "--from <position>",
+    "history after this global position, however much of it",
+  )
+  .option(
+    "--last <n>",
+    "only the last <n> matches (default 20, unless --from is given)",
+  )
   .option("--json", "print whole envelopes as JSON, for jq")
   .action(async (options: EventsOptions, command: Command) => {
     if (helpRequested(command.args)) {
@@ -134,7 +191,10 @@ program
   .argument("[run-id]", "the run whose output to print")
   .option("--plain", "strip the escape sequences, for a pipe or a file")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (runId: string | undefined, options: LogsOptions) => await logs(runId, options));
+  .action(
+    async (runId: string | undefined, options: LogsOptions) =>
+      await logs(runId, options),
+  );
 
 const chatCommand = program
   .command("chat")
@@ -144,7 +204,10 @@ const chatCommand = program
   .option("--chat <id>", "continue this chat instead of opening one")
   .option("--stop", "kill the chat's running session and exit")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (bot: string | undefined, options: ChatOptions) => await chat(bot, options));
+  .action(
+    async (bot: string | undefined, options: ChatOptions) =>
+      await chat(bot, options),
+  );
 
 chatCommand
   .command("history")
@@ -167,18 +230,25 @@ program
 
 program
   .command("say")
-  .description("from a bot session: send a message into its chat; --wait prints the next one")
+  .description(
+    "from a bot session: send a message into its chat; --wait prints the next one",
+  )
   .usage('[--chat <id>] [--wait] "text"')
   .argument("[text]", "the message")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--wait", "block until the user's next message arrives, and print it")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
+  .action(
+    async (text: string | undefined, options: SayOptions) =>
+      await say(text, options),
+  );
 
 program
   .command("activity")
-  .description("from a bot session: show what it is doing as the chat's status, until cleared")
+  .description(
+    "from a bot session: show what it is doing as the chat's status, until cleared",
+  )
   .usage('[--chat <id>] [--clear] "text"')
   .argument("[text]", "the status")
   .option("--clear", "take the status down")
@@ -186,7 +256,8 @@ program
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(
-    async (text: string | undefined, options: ActivityOptions) => await activity(text, options),
+    async (text: string | undefined, options: ActivityOptions) =>
+      await activity(text, options),
   );
 
 program
@@ -200,14 +271,19 @@ program
 
 program
   .command("run")
-  .description("from a bot session: call a tool and print its command outcome or query answer")
+  .description(
+    "from a bot session: call a tool and print its command outcome or query answer",
+  )
   .usage('<tool> --input \'{"…": "…"}\'')
   .argument("[tool]", "the command or query tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (tool: string | undefined, options: RunOptions) => await run(tool, options));
+  .action(
+    async (tool: string | undefined, options: RunOptions) =>
+      await run(tool, options),
+  );
 
 for (const kind of ["success", "fail"] as const) {
   program
@@ -217,12 +293,17 @@ for (const kind of ["success", "fail"] as const) {
     )
     .usage('--run <id> [--data \'{"…": "…"}\']')
     .option("--run <id>", "the run being completed")
-    .option("--data <json>", "the run's success or failure data, as a JSON object")
+    .option(
+      "--data <json>",
+      "the run's success or failure data, as a JSON object",
+    )
     .option("--server <url>", SERVER_FLAG)
     .action(async (options: CompleteOptions) => await complete(kind, options));
 }
 
-function onSignal(controller: AbortController): (stop: () => Promise<void>) => Promise<void> {
+function onSignal(
+  controller: AbortController,
+): (stop: () => Promise<void>) => Promise<void> {
   let requested = false;
   let onRequest: (() => void) | undefined;
 

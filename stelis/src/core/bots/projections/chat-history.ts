@@ -8,7 +8,12 @@ export const MAX_CHAT_HISTORY_LIMIT = 100;
 export const chatHistoryOptions = z.strictObject({
   before: z.string().trim().min(1).optional(),
   after: z.string().trim().min(1).optional(),
-  limit: z.number().int().min(1).max(MAX_CHAT_HISTORY_LIMIT).default(DEFAULT_CHAT_HISTORY_LIMIT),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_CHAT_HISTORY_LIMIT)
+    .default(DEFAULT_CHAT_HISTORY_LIMIT),
   order: z.enum(["asc", "desc"]).default("desc"),
 });
 
@@ -43,6 +48,8 @@ export function readChatHistory(
       : messages.slice(start, Math.min(end, start + limit));
   return {
     messages: page,
-    ...(end - start > limit ? { nextCursor: page[page.length - 1]!.messageId } : {}),
+    ...(end - start > limit
+      ? { nextCursor: page[page.length - 1]!.messageId }
+      : {}),
   };
 }

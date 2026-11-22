@@ -47,22 +47,35 @@ const typeMessage = (container: ParentNode, value: string) =>
   type(container.querySelector("textarea"), value);
 
 const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
-  fetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
-const sent = (call: unknown[]) => systemRequest(call[0], call[1] as RequestInit | undefined);
+  fetch.mock.calls.filter(
+    ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+  );
+const sent = (call: unknown[]) =>
+  systemRequest(call[0], call[1] as RequestInit | undefined);
 const status = (chat: Record<string, unknown>) => json({ chat, messages: [] });
 const isCommand = (type: string, url: unknown, init?: RequestInit) =>
   systemRequest(url, init)?.type === type;
 
 test("shows a configured avatar in the bot list and conversation header", async () => {
-  const container = await render({ open: true, bot: "Guesteau", avatar: "/chef.svg" });
-  const preview = container.querySelector(".stelis-chat-bot-row .stelis-chat-avatar img");
+  const container = await render({
+    open: true,
+    bot: "Guesteau",
+    avatar: "/chef.svg",
+  });
+  const preview = container.querySelector(
+    ".stelis-chat-bot-row .stelis-chat-avatar img",
+  );
   expect(preview?.getAttribute("src")).toBe("/chef.svg");
   expect(preview?.getAttribute("alt")).toBe("");
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(
-    container.querySelector(".stelis-chat-header .stelis-chat-avatar img")?.getAttribute("src"),
+    container
+      .querySelector(".stelis-chat-header .stelis-chat-avatar img")
+      ?.getAttribute("src"),
   ).toBe("/chef.svg");
-  expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("Guesteau");
+  expect(
+    container.querySelector(".stelis-chat-title strong")?.textContent,
+  ).toBe("Guesteau");
 });
 
 test("opens the modal, remembers read replies, and opens a session terminal", async () => {
@@ -84,10 +97,14 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector(".stelis-chat-avatar")?.textContent).toBe("NO");
+  expect(container.querySelector(".stelis-chat-avatar")?.textContent).toBe(
+    "NO",
+  );
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(container.querySelector('[role="log"]')?.textContent).toBe("HelloHi");
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("thinking…");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "thinking…",
+  );
   await click(container.querySelector('[title="terminal"]'));
   expect(onWatch).toHaveBeenCalledOnce();
   await click(container.querySelector('[title="close chat"]'));
@@ -102,7 +119,11 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      status({ waitingForMessage: false, running: "s1", activity: "Bash: npm test" }),
+      status({
+        waitingForMessage: false,
+        running: "s1",
+        activity: "Bash: npm test",
+      }),
     ),
   );
   const container = await render({
@@ -113,9 +134,13 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
   });
   await click(container.querySelector(".stelis-chat-bot-row"));
   await vi.waitFor(() =>
-    expect(container.querySelector('[role="status"]')?.textContent).toBe("Bash: npm test"),
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "Bash: npm test",
+    ),
   );
-  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("Bash: npm test");
+  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
+    "Bash: npm test",
+  );
   const typing = container.querySelector(".stelis-chat-typing");
   expect(typing?.getAttribute("aria-label")).toBe("Bash: npm test");
   expect(typing?.querySelector("small")?.textContent).toBe("Bash: npm test");
@@ -136,41 +161,53 @@ test("tool calls stay in the conversation, show their details, and the running o
         id: "t1",
         from: "tool",
         text: "Read: package.json",
-        tool: { name: "Read", status: "done", input: { file_path: "package.json" }, output: "{}" },
+        tool: {
+          name: "Read",
+          status: "done",
+          input: { file_path: "package.json" },
+          output: "{}",
+        },
       },
       {
         id: "t2",
         from: "tool",
         text: "Bash: npm test",
-        tool: { name: "Bash", status: "running", input: { command: "npm test" } },
+        tool: {
+          name: "Bash",
+          status: "running",
+          input: { command: "npm test" },
+        },
       },
     ],
   });
   expect(container.querySelector(".stelis-chat-badge")).toBeNull();
   await click(container.querySelector(".stelis-chat-bot-row"));
   await vi.waitFor(() =>
-    expect(container.querySelector('[role="status"]')?.textContent).toBe("Bash: npm test"),
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "Bash: npm test",
+    ),
   );
-  const tools = [...container.querySelectorAll('[role="log"] .stelis-chat-tool')];
+  const tools = [
+    ...container.querySelectorAll('[role="log"] .stelis-chat-tool'),
+  ];
   expect(tools.map((tool) => tool.className)).toEqual([
     "stelis-chat-tool done",
     "stelis-chat-tool running",
   ]);
-  expect(tools.map((tool) => tool.querySelector("summary")?.textContent)).toEqual([
-    "Read: package.json",
-    "Bash: npm test",
-  ]);
   expect(
-    tools.map((tool) => tool.querySelector(".stelis-chat-tool-mark")?.getAttribute("aria-label")),
+    tools.map((tool) => tool.querySelector("summary")?.textContent),
+  ).toEqual(["Read: package.json", "Bash: npm test"]);
+  expect(
+    tools.map((tool) =>
+      tool.querySelector(".stelis-chat-tool-mark")?.getAttribute("aria-label"),
+    ),
   ).toEqual(["done", "running"]);
-  expect([...tools[0]!.querySelectorAll("h4")].map((title) => title.textContent)).toEqual([
-    "Input",
-    "Output",
-  ]);
-  expect([...tools[0]!.querySelectorAll("pre")].map((body) => body.textContent)).toEqual([
-    '{\n  "file_path": "package.json"\n}',
-    "{}",
-  ]);
+  expect(
+    [...tools[0]!.querySelectorAll("h4")].map((title) => title.textContent),
+  ).toEqual(["Input", "Output"]);
+  expect(
+    [...tools[0]!.querySelectorAll("pre")].map((body) => body.textContent),
+  ).toEqual(['{\n  "file_path": "package.json"\n}', "{}"]);
   expect(tools[1]!.querySelectorAll("h4")).toHaveLength(1);
   expect(container.querySelector(".stelis-chat-typing small")).toBeNull();
 });
@@ -179,7 +216,11 @@ test("marks queued messages while the bot works, and interrupt stops the running
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
     isCommand("stelis.StopChat", url, init)
       ? done({ stopped: true })
-      : status({ waitingForMessage: false, running: "s1", queuedMessageIds: ["u2", "u3"] }),
+      : status({
+          waitingForMessage: false,
+          running: "s1",
+          queuedMessageIds: ["u2", "u3"],
+        }),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render({
@@ -194,10 +235,17 @@ test("marks queued messages while the bot works, and interrupt stops the running
   });
   await click(container.querySelector(".stelis-chat-launcher"));
   await click(container.querySelector(".stelis-chat-bot-row"));
-  await vi.waitFor(() => expect(container.querySelectorAll(".stelis-chat-queued")).toHaveLength(2));
+  await vi.waitFor(() =>
+    expect(container.querySelectorAll(".stelis-chat-queued")).toHaveLength(2),
+  );
   expect(
-    [...container.querySelectorAll(".stelis-chat-queued small")].map((el) => el.textContent),
-  ).toEqual(["queued until the bot finishesinterrupt", "queued until the bot finishes"]);
+    [...container.querySelectorAll(".stelis-chat-queued small")].map(
+      (el) => el.textContent,
+    ),
+  ).toEqual([
+    "queued until the bot finishesinterrupt",
+    "queued until the bot finishes",
+  ]);
   await click(container.querySelector(".stelis-chat-queued button"));
   await vi.waitFor(() =>
     expect(chatCalls(fetch).map(sent)).toContainEqual({
@@ -210,7 +258,9 @@ test("marks queued messages while the bot works, and interrupt stops the running
 
 test("opens once and reuses the returned id before the event projection catches up", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.OpenChat", url, init) ? done({ chatId: "new/chat" }) : done(),
+    isCommand("stelis.OpenChat", url, init)
+      ? done({ chatId: "new/chat" })
+      : done(),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render();
@@ -219,7 +269,10 @@ test("opens once and reuses the returned id before the event projection catches 
   await typeMessage(container, "  Hello  ");
   await submit(container.querySelector("form"));
   const calls = () => chatCalls(fetch);
-  expect(sent(calls()[0])).toMatchObject({ type: "stelis.OpenChat", payload: { bot: "notes" } });
+  expect(sent(calls()[0])).toMatchObject({
+    type: "stelis.OpenChat",
+    payload: { bot: "notes" },
+  });
   expect(sent(calls()[1])).toMatchObject({
     type: "stelis.SendChatMessage",
     payload: { bot: "notes", chatId: "new/chat", content: "Hello" },
@@ -250,7 +303,9 @@ test("preserves the draft on failure and retries against the app's shared conver
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Keep this");
   await submit(container.querySelector("form"));
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Try again");
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Try again",
+  );
   expect(container.querySelector("textarea")?.value).toBe("Keep this");
   await submit(container.querySelector("form"));
   expect(openChat).toHaveBeenCalledOnce();
@@ -365,15 +420,21 @@ test("opens the first bot and only marks its conversation as read", async () => 
   });
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("2");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Notes");
-  expect(container.querySelector('[role="log"]')?.textContent).toBe("Your summary is ready.");
+  expect(
+    container.querySelector('[role="dialog"]')?.getAttribute("aria-label"),
+  ).toBe("Notes");
+  expect(container.querySelector('[role="log"]')?.textContent).toBe(
+    "Your summary is ready.",
+  );
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
-  expect(container.querySelectorAll(".stelis-chat-preview")[1]?.textContent).toBe(
-    "Try the tomato soup.",
-  );
+  expect(
+    container.querySelectorAll(".stelis-chat-preview")[1]?.textContent,
+  ).toBe("Try the tomato soup.");
   expect(localStorage.getItem("stelis.chat.notes.read:notes-chat")).toBe("1");
-  expect(localStorage.getItem("stelis.chat.cookbook.read:cookbook-chat")).toBeNull();
+  expect(
+    localStorage.getItem("stelis.chat.cookbook.read:cookbook-chat"),
+  ).toBeNull();
   await click(container.querySelector('[title="close chat"]'));
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
   expect(chatCalls(fetch)).toHaveLength(0);
@@ -381,7 +442,9 @@ test("opens the first bot and only marks its conversation as read", async () => 
 
 test("shows an empty bot list without a composer", async () => {
   const container = await render({ open: true, bots: [] });
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("No bots available.");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "No bots available.",
+  );
   expect(container.querySelector("textarea")).toBeNull();
   expect(container.querySelector("input")).toBeNull();
 });
@@ -389,20 +452,29 @@ test("shows an empty bot list without a composer", async () => {
 test.each([false, true])(
   "scrolls to the latest message when opening bots (initially open: %s)",
   async (initiallyOpen) => {
-    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1200);
+    const height = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockReturnValue(1200);
     try {
       const container = await render({
         ...(initiallyOpen ? { open: true } : {}),
         bots: ["notes", "cookbook"].map((bot) => ({
           bot,
           catchingUp: false,
-          entries: [{ id: `${bot}-last`, from: "bot" as const, text: `Latest ${bot} message` }],
+          entries: [
+            {
+              id: `${bot}-last`,
+              from: "bot" as const,
+              text: `Latest ${bot} message`,
+            },
+          ],
         })),
       });
       if (!initiallyOpen) {
         await click(container.querySelector(".stelis-chat-launcher"));
       }
-      const messages = () => container.querySelector<HTMLElement>('[role="log"]')!;
+      const messages = () =>
+        container.querySelector<HTMLElement>('[role="log"]')!;
       expect(messages().scrollTop).toBe(1200);
 
       messages().scrollTop = 0;
@@ -426,14 +498,21 @@ test.each([false, true])(
 
 test("keeps each bot's draft and newly opened chat through navigation and closing", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.OpenChat", url, init) ? done({ chatId: "notes-new" }) : done(),
+    isCommand("stelis.OpenChat", url, init)
+      ? done({ chatId: "notes-new" })
+      : done(),
   );
   vi.stubGlobal("fetch", fetch);
   const calls = () => chatCalls(fetch);
   const container = await render({
     bots: [
       { bot: "notes", catchingUp: false, entries: [] },
-      { bot: "cookbook", chatId: "cookbook-shared", catchingUp: false, entries: [] },
+      {
+        bot: "cookbook",
+        chatId: "cookbook-shared",
+        catchingUp: false,
+        entries: [],
+      },
     ],
   });
   await click(container.querySelector(".stelis-chat-launcher"));
@@ -445,12 +524,21 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Notes draft");
   await submit(container.querySelector("form"));
-  expect(sent(calls()[0])).toMatchObject({ type: "stelis.OpenChat", payload: { bot: "notes" } });
-  expect(sent(calls()[1])?.payload).toMatchObject({ bot: "notes", chatId: "notes-new" });
+  expect(sent(calls()[0])).toMatchObject({
+    type: "stelis.OpenChat",
+    payload: { bot: "notes" },
+  });
+  expect(sent(calls()[1])?.payload).toMatchObject({
+    bot: "notes",
+    chatId: "notes-new",
+  });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("Cookbook draft");
   await submit(container.querySelector("form"));
-  expect(sent(calls()[2])?.payload).toMatchObject({ bot: "cookbook", chatId: "cookbook-shared" });
+  expect(sent(calls()[2])?.payload).toMatchObject({
+    bot: "cookbook",
+    chatId: "cookbook-shared",
+  });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Again");
   await click(container.querySelector('[title="close chat"]'));
@@ -458,7 +546,10 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   expect(container.querySelector("textarea")?.value).toBe("Again");
   await submit(container.querySelector("form"));
   expect(calls()).toHaveLength(4);
-  expect(sent(calls()[3])?.payload).toMatchObject({ bot: "notes", chatId: "notes-new" });
+  expect(sent(calls()[3])?.payload).toMatchObject({
+    bot: "notes",
+    chatId: "notes-new",
+  });
 });
 
 test("finishing a send after switching bots leaves the other bot's draft untouched", async () => {
@@ -476,7 +567,12 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
     open: true,
     bots: [
       { bot: "notes", chatId: "notes-chat", catchingUp: false, entries: [] },
-      { bot: "cookbook", chatId: "cookbook-chat", catchingUp: false, entries: [] },
+      {
+        bot: "cookbook",
+        chatId: "cookbook-chat",
+        catchingUp: false,
+        entries: [],
+      },
     ],
   });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
@@ -498,7 +594,11 @@ test("keeps the bot list visible while switching conversations directly", async 
   const container = await render({
     open: true,
     bots: [
-      { bot: "notes", catchingUp: false, entries: [{ id: "n", from: "bot", text: "Notes reply" }] },
+      {
+        bot: "notes",
+        catchingUp: false,
+        entries: [{ id: "n", from: "bot", text: "Notes reply" }],
+      },
       {
         bot: "cookbook",
         catchingUp: false,
@@ -508,12 +608,17 @@ test("keeps the bot list visible while switching conversations directly", async 
   });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Keep notes draft");
-  expect(container.querySelectorAll(".stelis-chat-sidebar .stelis-chat-bot-row")).toHaveLength(2);
   expect(
-    container.querySelector('.stelis-chat-bot-row[aria-current="true"] strong')?.textContent,
+    container.querySelectorAll(".stelis-chat-sidebar .stelis-chat-bot-row"),
+  ).toHaveLength(2);
+  expect(
+    container.querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("notes");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
-  expect(container.querySelector('[role="log"]')?.textContent).toBe("Cookbook reply");
+  expect(container.querySelector('[role="log"]')?.textContent).toBe(
+    "Cookbook reply",
+  );
   expect(container.querySelector("textarea")?.value).toBe("");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Keep notes draft");
@@ -521,7 +626,9 @@ test("keeps the bot list visible while switching conversations directly", async 
 
 test("Escape dismisses the modal and restores focus to the launcher", async () => {
   const container = await render();
-  const launcher = container.querySelector<HTMLButtonElement>(".stelis-chat-launcher")!;
+  const launcher = container.querySelector<HTMLButtonElement>(
+    ".stelis-chat-launcher",
+  )!;
   await click(launcher);
   const dialog = container.querySelector('[role="dialog"]')!;
   expect(dialog.hasAttribute("data-open")).toBe(true);
@@ -535,10 +642,18 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
 
 test("the bar launcher renders where the chat is placed, beside the stelis version", async () => {
   const container = await render({ launcher: "bar" });
-  expect(mounted!.container.contains(document.querySelector("stelis-chat"))).toBe(true);
-  expect(container.querySelector(".stelis-chat-version")?.textContent).toMatch(/^stelis v\d/);
-  await click(container.querySelector(".stelis-chat-bar .stelis-chat-launcher"));
-  expect(container.querySelector('[role="dialog"]')?.hasAttribute("data-open")).toBe(true);
+  expect(
+    mounted!.container.contains(document.querySelector("stelis-chat")),
+  ).toBe(true);
+  expect(container.querySelector(".stelis-chat-version")?.textContent).toMatch(
+    /^stelis v\d/,
+  );
+  await click(
+    container.querySelector(".stelis-chat-bar .stelis-chat-launcher"),
+  );
+  expect(
+    container.querySelector('[role="dialog"]')?.hasAttribute("data-open"),
+  ).toBe(true);
 });
 
 test("the bar takes its look from the status bar style of the served UI", async () => {
@@ -552,7 +667,10 @@ test("the bar takes its look from the status bar style of the served UI", async 
     const bar = container.querySelector<HTMLElement>(".stelis-chat-bar")!;
     expect(bar.style.background).toContain("none");
     expect(bar.style.borderTop).toContain("none");
-    expect(container.querySelector<HTMLElement>(".stelis-chat-version")!.style.opacity).toBe("0.5");
+    expect(
+      container.querySelector<HTMLElement>(".stelis-chat-version")!.style
+        .opacity,
+    ).toBe("0.5");
   } finally {
     delete host[SERVED_UI];
   }
@@ -560,19 +678,25 @@ test("the bar takes its look from the status bar style of the served UI", async 
 
 test("the button launcher keeps the chat out of the app's own layout", async () => {
   const container = await render();
-  expect(document.querySelector("stelis-chat")?.parentElement).toBe(document.body);
+  expect(document.querySelector("stelis-chat")?.parentElement).toBe(
+    document.body,
+  );
   expect(container.querySelector(".stelis-chat-bar")).toBeNull();
 });
 
 test("puts the toolbar over the conversation, with no sessions panel", async () => {
   const container = await render({ open: true });
   await click(container.querySelector(".stelis-chat-bot-row"));
-  const toolbar = container.querySelector(".stelis-chat-workspace > .stelis-chat-toolbar");
-  expect(toolbar?.querySelector('[aria-label="close chat"]')).not.toBeNull();
-  expect(container.querySelectorAll('.stelis-chat-panel [aria-label="close chat"]')).toHaveLength(
-    1,
+  const toolbar = container.querySelector(
+    ".stelis-chat-workspace > .stelis-chat-toolbar",
   );
-  expect(container.querySelector(".stelis-chat-conversation > header")).toBeNull();
+  expect(toolbar?.querySelector('[aria-label="close chat"]')).not.toBeNull();
+  expect(
+    container.querySelectorAll('.stelis-chat-panel [aria-label="close chat"]'),
+  ).toHaveLength(1);
+  expect(
+    container.querySelector(".stelis-chat-conversation > header"),
+  ).toBeNull();
   expect(container.querySelector(".stelis-chat-workspace > aside")).toBeNull();
   expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
 });
@@ -582,17 +706,24 @@ test("keyboard resizing respects the minimum width and reserves space for messag
   await click(container.querySelector(".stelis-chat-bot-row"));
   const panel = container.querySelector<HTMLElement>(".stelis-chat-panel")!;
   const bots = container.querySelector<HTMLElement>(".stelis-chat-sidebar")!;
-  Object.defineProperty(container.querySelector(".stelis-chat-screen"), "clientWidth", {
-    value: 1200,
-  });
+  Object.defineProperty(
+    container.querySelector(".stelis-chat-screen"),
+    "clientWidth",
+    {
+      value: 1200,
+    },
+  );
   Object.defineProperty(bots, "clientWidth", {
-    get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248,
+    get: () =>
+      parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248,
   });
   bots.getBoundingClientRect = () => ({ width: bots.clientWidth }) as DOMRect;
   const key = (key: string) =>
     press(container.querySelector('[aria-label="Resize bots panel"]'), key);
   await key("ArrowRight");
-  expect(panel.style.getPropertyValue("--stelis-chat-bots-width")).toBe("258px");
+  expect(panel.style.getPropertyValue("--stelis-chat-bots-width")).toBe(
+    "258px",
+  );
   await key("Home");
   expect(bots.clientWidth).toBe(180);
   await key("End");
@@ -607,23 +738,36 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   const navigation = container.querySelector(".stelis-chat-navigation")!;
-  const [chat, runs, monitoring, settings] = navigation.querySelectorAll("button");
+  const [chat, runs, monitoring, settings] =
+    navigation.querySelectorAll("button");
   expect(
-    [chat, runs, monitoring, settings].map((button) => button.getAttribute("aria-label")),
+    [chat, runs, monitoring, settings].map((button) =>
+      button.getAttribute("aria-label"),
+    ),
   ).toEqual(["Chat", "Runs", "History", "Settings"]);
   expect(chat.getAttribute("aria-current")).toBe("page");
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Keep this draft");
   await click(settings);
   expect(settings.getAttribute("aria-current")).toBe("page");
-  expect(container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden).toBe(true);
-  expect(container.querySelector(".stelis-chat-settings strong")?.textContent).toBe("Settings");
+  expect(
+    container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden,
+  ).toBe(true);
+  expect(
+    container.querySelector(".stelis-chat-settings strong")?.textContent,
+  ).toBe("Settings");
   await click(chat);
-  expect(container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden).toBe(false);
+  expect(
+    container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden,
+  ).toBe(false);
   expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
-  expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("notes");
+  expect(
+    container.querySelector(".stelis-chat-title strong")?.textContent,
+  ).toBe("notes");
   await click(settings);
-  await click(container.querySelector('.stelis-chat-settings [aria-label="close chat"]'));
+  await click(
+    container.querySelector('.stelis-chat-settings [aria-label="close chat"]'),
+  );
   expect(container.querySelector('[role="dialog"]')).toBeNull();
   await click(container.querySelector(".stelis-chat-launcher"));
   expect(
@@ -704,7 +848,8 @@ test("attachment-only sends retain files after failure and clear them after succ
   vi.stubGlobal("fetch", fetch);
   const container = await render({ open: true });
   await click(container.querySelector(".stelis-chat-bot-row"));
-  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const input =
+    container.querySelector<HTMLInputElement>('input[type="file"]')!;
   const picker = vi.spyOn(input, "click");
   const add = container.querySelector('[aria-label="Add to message"]')!;
   expect(add.getAttribute("aria-haspopup")).toBe("menu");
@@ -719,27 +864,41 @@ test("attachment-only sends retain files after failure and clear them after succ
   picker.mockRestore();
   const file = new File(["hello"], "notes.txt", { type: "text/plain" });
   await act(async () => {
-    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [file],
+    });
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  expect(
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      .disabled,
+  ).toBe(false);
   await submit(container.querySelector("form"));
   await settle();
-  expect(container.querySelector(".stelis-chat-pending-files")?.textContent).toContain("notes.txt");
+  expect(
+    container.querySelector(".stelis-chat-pending-files")?.textContent,
+  ).toContain("notes.txt");
   expect(bodies[0].get("content")).toBe("");
   expect((bodies[0].get("files") as File).name).toBe("notes.txt");
   fail = false;
   await submit(container.querySelector("form"));
   await settle();
   expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
-  expect(chatCalls(fetch).filter((call) => sent(call)?.type === "stelis.OpenChat")).toHaveLength(1);
+  expect(
+    chatCalls(fetch).filter((call) => sent(call)?.type === "stelis.OpenChat"),
+  ).toHaveLength(1);
 });
 
 test("dropped files can be removed and queued attachment cards link to downloads", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      status({ waitingForMessage: false, running: "s1", queuedMessageIds: ["queued"] }),
+      status({
+        waitingForMessage: false,
+        running: "s1",
+        queuedMessageIds: ["queued"],
+      }),
     ),
   );
   const attachment = {
@@ -759,11 +918,17 @@ test("dropped files can be removed and queued attachment cards link to downloads
   });
   await click(container.querySelector(".stelis-chat-bot-row"));
   await settle();
-  const links = container.querySelectorAll<HTMLAnchorElement>(".stelis-chat-attachment");
+  const links = container.querySelectorAll<HTMLAnchorElement>(
+    ".stelis-chat-attachment",
+  );
   expect(links).toHaveLength(2);
-  expect(links[0].href).toBe("http://stelis.test/api/chats/one/attachments/file");
+  expect(links[0].href).toBe(
+    "http://stelis.test/api/chats/one/attachments/file",
+  );
   expect(links[0].download).toBe("draft.pdf");
-  expect(container.querySelector(".stelis-chat-queued .stelis-chat-attachment")).not.toBeNull();
+  expect(
+    container.querySelector(".stelis-chat-queued .stelis-chat-attachment"),
+  ).not.toBeNull();
   await act(async () => {
     const drop = new Event("drop", { bubbles: true, cancelable: true });
     Object.defineProperty(drop, "dataTransfer", {
@@ -771,12 +936,20 @@ test("dropped files can be removed and queued attachment cards link to downloads
     });
     container.querySelector("form")!.dispatchEvent(drop);
   });
-  expect(container.querySelector(".stelis-chat-pending-files")?.textContent).toContain("drop.txt");
+  expect(
+    container.querySelector(".stelis-chat-pending-files")?.textContent,
+  ).toContain("drop.txt");
   await click(container.querySelector('[aria-label="Remove file: drop.txt"]'));
   expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
 });
 
-test.each(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"])(
+test.each([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+])(
   "%s attachments show previews and open a fullscreen viewer",
   async (mediaType) => {
     vi.stubGlobal(
@@ -803,8 +976,12 @@ test.each(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"
       ],
     });
     await click(container.querySelector(".stelis-chat-bot-row"));
-    const thumbnail = container.querySelector<HTMLImageElement>(".stelis-chat-attachment img");
-    expect(thumbnail?.src).toBe("http://stelis.test/api/chats/one/attachments/picture");
+    const thumbnail = container.querySelector<HTMLImageElement>(
+      ".stelis-chat-attachment img",
+    );
+    expect(thumbnail?.src).toBe(
+      "http://stelis.test/api/chats/one/attachments/picture",
+    );
     expect(thumbnail?.alt).toBe("Photo");
     const trigger = container.querySelector("button.stelis-chat-attachment");
     await click(trigger);
@@ -845,11 +1022,17 @@ test("an image that cannot load falls back to a download", async () => {
   });
   await click(container.querySelector(".stelis-chat-bot-row"));
   await act(async () => {
-    container.querySelector(".stelis-chat-attachment img")!.dispatchEvent(new Event("error"));
+    container
+      .querySelector(".stelis-chat-attachment img")!
+      .dispatchEvent(new Event("error"));
   });
-  const link = container.querySelector<HTMLAnchorElement>("a.stelis-chat-attachment");
+  const link = container.querySelector<HTMLAnchorElement>(
+    "a.stelis-chat-attachment",
+  );
   expect(link?.download).toBe("Photo.heic");
-  expect(link?.href).toBe("http://stelis.test/api/chats/one/attachments/picture");
+  expect(link?.href).toBe(
+    "http://stelis.test/api/chats/one/attachments/picture",
+  );
 });
 
 test("completion metadata controls styling, previews and unread counts; blank bot entries stay hidden", async () => {
@@ -862,7 +1045,12 @@ test("completion metadata controls styling, previews and unread counts; blank bo
       from: "bot" as const,
       text: "",
       attachments: [
-        { attachmentId: "file", filename: "notes.txt", mediaType: "text/plain", size: 1 },
+        {
+          attachmentId: "file",
+          filename: "notes.txt",
+          mediaType: "text/plain",
+          size: 1,
+        },
       ],
     },
     {
@@ -877,9 +1065,13 @@ test("completion metadata controls styling, previews and unread counts; blank bo
   const container = await render(props);
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("3");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("Session finished");
+  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
+    "Session finished",
+  );
   await click(container.querySelector(".stelis-chat-bot-row"));
-  const bubbles = container.querySelectorAll('[role="log"] .stelis-chat-bubble');
+  const bubbles = container.querySelectorAll(
+    '[role="log"] .stelis-chat-bubble',
+  );
   expect(bubbles).toHaveLength(3);
   expect(bubbles[0]?.classList.contains("stelis-chat-completion")).toBe(false);
   expect(bubbles[2]?.classList.contains("stelis-chat-completion")).toBe(true);

@@ -6,7 +6,10 @@ import { Label } from "./ui/label.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { StelisError } from "../client/http.js";
-import { CreateDynamicBot, UpdateDynamicBot } from "../core/system/commands/stelis-commands.js";
+import {
+  CreateDynamicBot,
+  UpdateDynamicBot,
+} from "../core/system/commands/stelis-commands.js";
 import type { StelisClient } from "./client.js";
 import { sendForResult } from "./system-requests.js";
 import { useStelisClient } from "./provider.js";
@@ -21,15 +24,23 @@ import {
 } from "./chat-bot-config-field.js";
 import { ChatBotPromptHelp } from "./chat-bot-prompt-help.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
-import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-preview.js";
+import {
+  ChatBotCommandPreview,
+  useBotCommandPreview,
+} from "./chat-bot-command-preview.js";
 import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
-import { defaultBotAvatar, randomBotAvatar } from "../core/bots/definitions/bot-avatars.js";
+import {
+  defaultBotAvatar,
+  randomBotAvatar,
+} from "../core/bots/definitions/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 
 type Tab = "profile" | "commands";
 
 const tabFor = (key: string): Tab =>
-  key === "name" || key === "avatar" || key === "newSessionPrompt" ? "profile" : "commands";
+  key === "name" || key === "avatar" || key === "newSessionPrompt"
+    ? "profile"
+    : "commands";
 
 export function ChatCreateBot({
   templates,
@@ -51,9 +62,13 @@ export function ChatCreateBot({
   const nameInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(instance?.name ?? "");
   const [avatar, setAvatar] = useState(() =>
-    instance ? (instance.avatar ?? defaultBotAvatar(instance.id)) : randomBotAvatar(),
+    instance
+      ? (instance.avatar ?? defaultBotAvatar(instance.id))
+      : randomBotAvatar(),
   );
-  const [templateName, setTemplateName] = useState(instance?.template ?? templates[0]?.name ?? "");
+  const [templateName, setTemplateName] = useState(
+    instance?.template ?? templates[0]?.name ?? "",
+  );
   const template = templates.find((entry) => entry.name === templateName);
   const properties = template?.configurable.properties ?? {};
   const required = template?.configurable.required ?? [];
@@ -64,7 +79,12 @@ export function ChatCreateBot({
     instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
   );
   const [tab, setTab] = useState<Tab>("profile");
-  const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
+  const parsedConfig = parseConfigFields(
+    properties,
+    required,
+    values,
+    labels.invalidConfigJson,
+  );
   const settings = {
     name: name.trim() || "preview",
     avatar,
@@ -91,7 +111,12 @@ export function ChatCreateBot({
   const choose = (next: ChatBotTemplate) => {
     setTemplateName(next.name);
     setNewSessionPrompt(next.newSessionPrompt ?? "");
-    setValues(configDefaults(next.configurable.properties ?? {}, next.configurable.required ?? []));
+    setValues(
+      configDefaults(
+        next.configurable.properties ?? {},
+        next.configurable.required ?? [],
+      ),
+    );
     setError("");
     setIssues({});
   };
@@ -145,7 +170,11 @@ export function ChatCreateBot({
   return (
     <>
       <header className="stelis-chat-header stelis-chat-toolbar">
-        <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
+        <ChatBackButton
+          label={labels.back}
+          disabled={saving}
+          onClick={onCancel}
+        />
         <div className="stelis-chat-title">
           <strong>{instance ? labels.editBot : labels.newBot}</strong>
           <small>{instance ? labels.editBotHelp : labels.createBotHelp}</small>
@@ -212,12 +241,16 @@ export function ChatCreateBot({
                   </div>
                 </div>
                 <div className="stelis-chat-config-field">
-                  <Label htmlFor={`${id}-new-prompt`}>{labels.newSessionPrompt}</Label>
+                  <Label htmlFor={`${id}-new-prompt`}>
+                    {labels.newSessionPrompt}
+                  </Label>
                   <Textarea
                     id={`${id}-new-prompt`}
                     rows={14}
                     value={newSessionPrompt}
-                    onChange={(event) => setNewSessionPrompt(event.target.value)}
+                    onChange={(event) =>
+                      setNewSessionPrompt(event.target.value)
+                    }
                   />
                   <ChatBotPromptHelp
                     title={labels.newSessionPrompt}
@@ -235,12 +268,16 @@ export function ChatCreateBot({
               >
                 <section className="stelis-chat-create-section stelis-chat-create-compact">
                   <div className="stelis-chat-config-field">
-                    <Label htmlFor={`${id}-template`}>{labels.botTemplate}</Label>
+                    <Label htmlFor={`${id}-template`}>
+                      {labels.botTemplate}
+                    </Label>
                     <ChatBotSelect
                       id={`${id}-template`}
                       choices={templates.map((entry) => entry.name)}
                       value={templateName}
-                      onChange={(name) => choose(templates.find((entry) => entry.name === name)!)}
+                      onChange={(name) =>
+                        choose(templates.find((entry) => entry.name === name)!)
+                      }
                       required
                     />
                   </div>
@@ -251,7 +288,9 @@ export function ChatCreateBot({
                       schema={schema}
                       required={required.includes(key)}
                       value={values[key]}
-                      onChange={(value) => setValues((previous) => ({ ...previous, [key]: value }))}
+                      onChange={(value) =>
+                        setValues((previous) => ({ ...previous, [key]: value }))
+                      }
                       error={issues[key]}
                       optionalLabel={labels.optionalBotSetting}
                       jsonLabel={labels.botSettingJson}
@@ -270,10 +309,19 @@ export function ChatCreateBot({
               {error}
             </p>
           )}
-          <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
+          <Button
+            variant="ghost"
+            type="button"
+            disabled={saving}
+            onClick={onCancel}
+          >
             {labels.cancelCreateBot}
           </Button>
-          <Button type="submit" form={`${id}-form`} disabled={saving || !template || !name.trim()}>
+          <Button
+            type="submit"
+            form={`${id}-form`}
+            disabled={saving || !template || !name.trim()}
+          >
             {saving
               ? instance
                 ? labels.savingBot
@@ -296,7 +344,9 @@ async function saveBot(
   const saved = await sendForResult(client, {
     kind: "command",
     type: instance ? UpdateDynamicBot.name : CreateDynamicBot.name,
-    payload: instance ? { ...settings, id: instance.id, version: instance.version } : settings,
+    payload: instance
+      ? { ...settings, id: instance.id, version: instance.version }
+      : settings,
   });
   return saved as DynamicBotInstance;
 }

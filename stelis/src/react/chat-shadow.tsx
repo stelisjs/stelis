@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { ChatPortalContext } from "./chat-portal.js";
 import { chatStyles } from "./generated/chat-styles.js";
@@ -18,7 +24,13 @@ export function ChatShadow({
   return inBrowser && <ShadowPortal inline={inline}>{children}</ShadowPortal>;
 }
 
-function ShadowPortal({ inline, children }: { inline: boolean; children: ReactNode }) {
+function ShadowPortal({
+  inline,
+  children,
+}: {
+  inline: boolean;
+  children: ReactNode;
+}) {
   const [{ host, target }] = useState(createHost);
   const place = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -32,7 +44,9 @@ function ShadowPortal({ inline, children }: { inline: boolean; children: ReactNo
     <>
       {inline ? <div ref={place} /> : null}
       {createPortal(
-        <ChatPortalContext.Provider value={target}>{children}</ChatPortalContext.Provider>,
+        <ChatPortalContext.Provider value={target}>
+          {children}
+        </ChatPortalContext.Provider>,
         target,
       )}
     </>

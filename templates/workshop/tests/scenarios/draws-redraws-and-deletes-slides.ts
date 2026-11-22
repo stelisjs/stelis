@@ -10,8 +10,22 @@ import { branchOf } from "../../workshop.ts";
 const issueNum = 1;
 const { branch, directory } = branchOf(issueNum, "Add a log");
 
-const page = { type: "rectangle" as const, id: "page", x: 0, y: 0, width: 400, height: 300 };
-const store = { type: "ellipse" as const, id: "store", x: 600, y: 0, width: 200, height: 200 };
+const page = {
+  type: "rectangle" as const,
+  id: "page",
+  x: 0,
+  y: 0,
+  width: 400,
+  height: 300,
+};
+const store = {
+  type: "ellipse" as const,
+  id: "store",
+  x: 600,
+  y: 0,
+  width: 200,
+  height: 200,
+};
 const reads = {
   type: "arrow" as const,
   x: 400,
@@ -36,7 +50,12 @@ export default {
     }),
   ],
   when: [
-    AddSlide.create({ issueNum, title: "The log page", plan: "1. Add a page.", elements: [page] }),
+    AddSlide.create({
+      issueNum,
+      title: "The log page",
+      plan: "1. Add a page.",
+      elements: [page],
+    }),
     AddSlide.create({
       issueNum,
       slide: 1,
@@ -44,8 +63,18 @@ export default {
       plan: "The page reads the store.",
       elements: [page, store, reads],
     }),
-    AddSlide.create({ issueNum, title: "Events", plan: "2. Read events.", elements: [store] }),
-    UpdateSlide.create({ issueNum, slide: 2, title: "The log", plan: "1. Add a log page." }),
+    AddSlide.create({
+      issueNum,
+      title: "Events",
+      plan: "2. Read events.",
+      elements: [store],
+    }),
+    UpdateSlide.create({
+      issueNum,
+      slide: 2,
+      title: "The log",
+      plan: "1. Add a log page.",
+    }),
     DeleteSlide.create({ issueNum, slide: 3 }),
   ],
   expectProjection: [

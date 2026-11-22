@@ -93,11 +93,13 @@ function dismissAlert() {
   const transitions = alertElement
     .getAnimations()
     .filter((animation) => animation instanceof CSSTransition);
-  Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => {
-    if (alertElement.classList.contains("is-dismissed")) {
-      alertElement.hidden = true;
-    }
-  });
+  Promise.allSettled(transitions.map((transition) => transition.finished)).then(
+    () => {
+      if (alertElement.classList.contains("is-dismissed")) {
+        alertElement.hidden = true;
+      }
+    },
+  );
 }
 
 // Example trigger syncer

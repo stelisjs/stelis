@@ -36,11 +36,14 @@ export interface Shape {
 const GAP = 0.3;
 
 export function noise(...seed: number[]): number {
-  const x = Math.sin(seed.reduce((sum, n, i) => sum + n * (12.9898 + i * 65.3), 0)) * 43758.5453;
+  const x =
+    Math.sin(seed.reduce((sum, n, i) => sum + n * (12.9898 + i * 65.3), 0)) *
+    43758.5453;
   return x - Math.floor(x);
 }
 
-const pick = (count: number, ...seed: number[]) => Math.floor(noise(...seed) * count);
+const pick = (count: number, ...seed: number[]) =>
+  Math.floor(noise(...seed) * count);
 const odd = (n: number) => Math.abs(n) % 2 === 1;
 
 type Cell = Partial<Omit<Placed, "fills">> & { fills: number[] };
@@ -54,20 +57,41 @@ function cover(
   const tiles: Placed[] = [];
   for (let row = -1; row * stepY < view * 0.75 + stepY; row++) {
     for (let col = -1; col * stepX < view + stepX; col++) {
-      const { x = 0, y = 0, rotate = 0, mirror = false, fills } = cell(col, row);
-      tiles.push({ x: col * stepX + x, y: row * stepY + y, rotate, mirror, fills });
+      const {
+        x = 0,
+        y = 0,
+        rotate = 0,
+        mirror = false,
+        fills,
+      } = cell(col, row);
+      tiles.push({
+        x: col * stepX + x,
+        y: row * stepY + y,
+        rotate,
+        mirror,
+        fills,
+      });
     }
   }
   return tiles;
 }
 
-const mixed = (colours: number, col: number, row: number) => [pick(colours, col, row)];
+const mixed = (colours: number, col: number, row: number) => [
+  pick(colours, col, row),
+];
 
-function plain(width: number, height: number, view: number, name = "Ravno"): Layout {
+function plain(
+  width: number,
+  height: number,
+  view: number,
+  name = "Ravno",
+): Layout {
   return {
     name,
     place: (colours) =>
-      cover(view, width + GAP, height + GAP, (col, row) => ({ fills: mixed(colours, col, row) })),
+      cover(view, width + GAP, height + GAP, (col, row) => ({
+        fills: mixed(colours, col, row),
+      })),
   };
 }
 
@@ -112,7 +136,8 @@ const oval: Shape = {
 const fishScale: Shape = {
   width: 14.5,
   height: 13,
-  outline: "M0 6.5A7.25 6.5 0 0 1 14.5 6.5A7.25 6.5 0 0 0 7.25 13A7.25 6.5 0 0 0 0 6.5Z",
+  outline:
+    "M0 6.5A7.25 6.5 0 0 1 14.5 6.5A7.25 6.5 0 0 0 7.25 13A7.25 6.5 0 0 0 0 6.5Z",
   motifs: [],
   view: 58,
   layouts: [
@@ -138,7 +163,9 @@ const linea: Shape = {
     {
       name: "Ravno",
       place: (colours) =>
-        cover(30, 0.9 + 0.2, 15.5 + GAP, (col, row) => ({ fills: mixed(colours, col, row) })),
+        cover(30, 0.9 + 0.2, 15.5 + GAP, (col, row) => ({
+          fills: mixed(colours, col, row),
+        })),
     },
     {
       name: "Razlomljeno",
@@ -178,7 +205,11 @@ const curve: Shape = {
   layouts: [
     {
       name: "Krugovi",
-      place: () => cover(60, 10 + GAP, 20 + GAP, (col) => ({ mirror: !odd(col), fills: [0, 1] })),
+      place: () =>
+        cover(60, 10 + GAP, 20 + GAP, (col) => ({
+          mirror: !odd(col),
+          fills: [0, 1],
+        })),
     },
     {
       name: "Pozitiv / negativ",
@@ -203,7 +234,11 @@ const wave: Shape = {
       place: (colours) =>
         cover(62, 15.5 + GAP, 15.5 + GAP, (col, row) => ({
           rotate: 90 * pick(2, col, row, 4),
-          fills: [0, 1 + pick(colours - 1, col, row, 5), 1 + pick(colours - 1, col, row, 6)],
+          fills: [
+            0,
+            1 + pick(colours - 1, col, row, 5),
+            1 + pick(colours - 1, col, row, 6),
+          ],
         })),
     },
   ],

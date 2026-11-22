@@ -1,7 +1,15 @@
 import { defineRule } from "vite-plus/lint/plugins";
 
 const FLAGS = new Set(["isInFlight", "isIdle"]);
-const ITERATORS = new Set(["map", "flatMap", "forEach", "filter", "some", "every", "find"]);
+const ITERATORS = new Set([
+  "map",
+  "flatMap",
+  "forEach",
+  "filter",
+  "some",
+  "every",
+  "find",
+]);
 const LOOPS = new Set([
   "ForStatement",
   "ForOfStatement",
@@ -43,7 +51,8 @@ export default defineRule({
     const functions = [];
     let depth = 0;
 
-    const enterFunction = (node) => functions.push({ node, depth, commands: new Map() });
+    const enterFunction = (node) =>
+      functions.push({ node, depth, commands: new Map() });
     const exitFunction = () => {
       const { commands } = functions.pop();
       for (const [name, { reads, calls }] of commands) {
@@ -52,12 +61,19 @@ export default defineRule({
         }
         const [first] = reads;
         const data = { name, flag: first.flag, count: String(calls.length) };
-        if (reads.some((read) => read.looped) || calls.some((call) => call.looped)) {
+        if (
+          reads.some((read) => read.looped) ||
+          calls.some((call) => call.looped)
+        ) {
           context.report({ node: first.node, messageId: "looped", data });
         } else if (calls.length === 0) {
           context.report({ node: first.node, messageId: "neverCalled", data });
         } else if (calls.length > 1) {
-          context.report({ node: first.node, messageId: "multipleCalls", data });
+          context.report({
+            node: first.node,
+            messageId: "multipleCalls",
+            data,
+          });
         }
       }
     };
@@ -92,7 +108,10 @@ export default defineRule({
           return;
         }
         for (const property of node.id.properties) {
-          if (property.type !== "Property" || property.value.type !== "Identifier") {
+          if (
+            property.type !== "Property" ||
+            property.value.type !== "Identifier"
+          ) {
             continue;
           }
           current.commands.set(property.value.name, { reads: [], calls: [] });
@@ -119,12 +138,19 @@ export default defineRule({
         if (node.object.type !== "Identifier" || node.computed) {
           return;
         }
-        if (node.property.type !== "Identifier" || !FLAGS.has(node.property.name)) {
+        if (
+          node.property.type !== "Identifier" ||
+          !FLAGS.has(node.property.name)
+        ) {
           return;
         }
         const found = owner(node.object.name);
         if (found) {
-          found.command.reads.push({ node, flag: node.property.name, looped: found.looped });
+          found.command.reads.push({
+            node,
+            flag: node.property.name,
+            looped: found.looped,
+          });
         }
       },
       JSXExpressionContainer(node) {

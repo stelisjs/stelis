@@ -30,7 +30,11 @@ The component has two layers: a **list** (the `<ul>`) and the **items** inside i
              is the swipe direction the button stands in for (Step 4), and
              including the item name in the button text tells screen reader
              users which row it acts on. This example has a single action. -->
-        <button type="button" class="SwipeableList-action" data-direction="right">
+        <button
+          type="button"
+          class="SwipeableList-action"
+          data-direction="right"
+        >
           Remove<span class="visually-hidden"> Item One</span>
         </button>
       </div>
@@ -310,7 +314,8 @@ function setupItem(item) {
       // Direction the user is swiping toward. A positive offset from the
       // track's left edge means the content has been pulled right (left
       // spacer revealed), so the leading icon is on the left.
-      const direction = entry.boundingClientRect.x - entry.rootBounds.x > 0 ? "left" : "right";
+      const direction =
+        entry.boundingClientRect.x - entry.rootBounds.x > 0 ? "left" : "right";
 
       if (ratio < commitThreshold) {
         // The IO entry's boundingClientRect is the last reliable measurement
@@ -368,26 +373,34 @@ async function removeItem(item, content, direction, entry) {
     );
     const index = rows.indexOf(item);
     const next = rows[index + 1] ?? rows[index - 1];
-    const listHeading = document.getElementById(list.getAttribute("aria-labelledby"));
+    const listHeading = document.getElementById(
+      list.getAttribute("aria-labelledby"),
+    );
     const firstButton = next?.querySelector("button");
     const target = document.activeElement.matches(".SwipeableList-track")
       ? next?.querySelector(".SwipeableList-track")
       : firstButton;
     (target ?? listHeading).focus();
     // Not every browser lets the track take focus; fall back to the button.
-    if (target && document.activeElement !== target) (firstButton ?? listHeading).focus();
+    if (target && document.activeElement !== target)
+      (firstButton ?? listHeading).focus();
   }
 
   // A row disappearing isn't announced, so say which item was removed in
   // the page's role="status" element from Step 1.
   const label = item.querySelector(".SwipeableList-label").textContent;
-  document.querySelector(".SwipeableList-status").textContent = `${label} removed`;
+  document.querySelector(".SwipeableList-status").textContent =
+    `${label} removed`;
 
   // Sliding the row off-screen is large movement, so skip it for users who
   // prefer reduced motion and keep a shorter collapse instead.
   // (150ms and 300ms are example durations.)
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opts = { duration: reduce ? 150 : 300, easing: "ease", fill: "forwards" };
+  const opts = {
+    duration: reduce ? 150 : 300,
+    easing: "ease",
+    fill: "forwards",
+  };
 
   const rect = entry.boundingClientRect;
   // Content's pixel offset from the track's left edge.
@@ -404,7 +417,9 @@ async function removeItem(item, content, direction, entry) {
   item.classList.add("is-removing");
   item.animate([{ height: `${rect.height}px` }, { height: "0px" }], opts);
   if (!reduce) content.animate([{ translate: `${translate}px` }], opts);
-  await Promise.allSettled(item.getAnimations({ subtree: true }).map((a) => a.finished));
+  await Promise.allSettled(
+    item.getAnimations({ subtree: true }).map((a) => a.finished),
+  );
 
   // Safari has a scroll-latching bug: removing the node while the swipe
   // gesture's momentum is still resolving causes the next item (which
@@ -437,7 +452,10 @@ function setupList(list) {
   new MutationObserver((mutations) => {
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
-        if (node.nodeType === Node.ELEMENT_NODE && node.matches(".SwipeableList-item")) {
+        if (
+          node.nodeType === Node.ELEMENT_NODE &&
+          node.matches(".SwipeableList-item")
+        ) {
           viewportObserver.observe(node);
         }
       }

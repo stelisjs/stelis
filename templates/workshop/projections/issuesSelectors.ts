@@ -1,4 +1,9 @@
-import { isAgentStage, isApproval, isMergeStage, type WorkflowStage } from "../events/schema.ts";
+import {
+  isAgentStage,
+  isApproval,
+  isMergeStage,
+  type WorkflowStage,
+} from "../events/schema.ts";
 import type {
   Issue,
   IssueCard,
@@ -13,15 +18,22 @@ export const UNSTAGED_SESSION = "empty";
 
 export type Progress = "running" | "failed" | "waiting" | "done";
 
-export const stagesOf = (issue: IssueCard): WorkflowStage[] => issue.workflow?.stages ?? [];
+export const stagesOf = (issue: IssueCard): WorkflowStage[] =>
+  issue.workflow?.stages ?? [];
 
-export const stageNamed = (issue: IssueCard, name: string | undefined): WorkflowStage | undefined =>
+export const stageNamed = (
+  issue: IssueCard,
+  name: string | undefined,
+): WorkflowStage | undefined =>
   stagesOf(issue).find((stage) => stage.name === name);
 
 export const stepOf = (issue: IssueCard, name: string): IssueStep | undefined =>
   issue.steps.findLast((step) => step.step === name);
 
-export function lineage(issues: Readonly<Record<number, IssueCard>>, issueNum: number): number[] {
+export function lineage(
+  issues: Readonly<Record<number, IssueCard>>,
+  issueNum: number,
+): number[] {
   const line: number[] = [];
   let at = issues[issueNum];
   while (at) {
@@ -31,11 +43,14 @@ export function lineage(issues: Readonly<Record<number, IssueCard>>, issueNum: n
   return line;
 }
 
-export const planVersionOf = (issue: Issue): PlanVersion | undefined => issue.plans.at(-1);
+export const planVersionOf = (issue: Issue): PlanVersion | undefined =>
+  issue.plans.at(-1);
 
-export const planOf = (issue: Issue): string | undefined => planVersionOf(issue)?.plan;
+export const planOf = (issue: Issue): string | undefined =>
+  planVersionOf(issue)?.plan;
 
-export const documentOf = (issue: Issue): MarkdownVersion | undefined => issue.documents.at(-1);
+export const documentOf = (issue: Issue): MarkdownVersion | undefined =>
+  issue.documents.at(-1);
 
 export function issueValues(issue: Issue): Record<string, string> {
   const plan = planOf(issue);
@@ -68,23 +83,37 @@ export function sessionName(issue: IssueCard, session: IssueStep): string {
     return session.title;
   }
   const named = (step: IssueStep) => step.name ?? step.step;
-  const alike = sessionsOf(issue).filter((step) => named(step) === named(session));
+  const alike = sessionsOf(issue).filter(
+    (step) => named(step) === named(session),
+  );
   const nth = alike.findIndex((step) => step.stepId === session.stepId) + 1;
-  const name = named(session) === UNSTAGED_SESSION ? "Session" : labelOf(named(session));
+  const name =
+    named(session) === UNSTAGED_SESSION ? "Session" : labelOf(named(session));
   return nth > 1 ? `${name} (${nth})` : name;
 }
 
-export function turnsOf(issue: IssueCard, stage: "implement" | "commit"): Turn[] {
+export function turnsOf(
+  issue: IssueCard,
+  stage: "implement" | "commit",
+): Turn[] {
   return issue.turns.filter((turn) => {
-    const served = issue.steps.find((step) => step.stepId === turn.forStep)?.kind;
+    const served = issue.steps.find(
+      (step) => step.stepId === turn.forStep,
+    )?.kind;
     return stage === "implement" ? served !== "commit" : served === "commit";
   });
 }
 
-export const stageSession = (issue: IssueCard, stage: string): IssueStep | undefined =>
+export const stageSession = (
+  issue: IssueCard,
+  stage: string,
+): IssueStep | undefined =>
   sessionsOf(issue).findLast((session) => session.step === stage);
 
-export function staleBy(issue: Issue, session: IssueStep): IssueStep | undefined {
+export function staleBy(
+  issue: Issue,
+  session: IssueStep,
+): IssueStep | undefined {
   const turns = turnsOf(issue, "implement");
   const last = turns.findLastIndex((turn) => turn.session === session.stepId);
   if (last < 0 || session.status === "running") {
@@ -99,7 +128,10 @@ export function staleBy(issue: Issue, session: IssueStep): IssueStep | undefined
 function workLeft(issue: IssueCard): boolean {
   const stages = stagesOf(issue);
   const from = stages.findIndex((stage) => stage.name === issue.next);
-  const work = from < 0 ? undefined : stages.slice(from).find((stage) => !isApproval(stage));
+  const work =
+    from < 0
+      ? undefined
+      : stages.slice(from).find((stage) => !isApproval(stage));
   return work !== undefined && !isMergeStage(work);
 }
 
@@ -119,7 +151,8 @@ export function awaitedApproval(issue: IssueCard): string | undefined {
   const at = atStep(issue);
   const settled =
     at === undefined ||
-    ((at.status === "done" || at.status === "skipped") && openClaude(at) === undefined);
+    ((at.status === "done" || at.status === "skipped") &&
+      openClaude(at) === undefined);
   return next && isApproval(next) && settled ? next.name : undefined;
 }
 
@@ -137,7 +170,9 @@ export function savedFor(
   const approval = approvalAfter(issue, current);
   if (
     approval === "plan" ||
-    (next !== undefined && isAgentStage(next) && approvalAfter(issue, next) === "sketch")
+    (next !== undefined &&
+      isAgentStage(next) &&
+      approvalAfter(issue, next) === "sketch")
   ) {
     return "plan";
   }
@@ -152,7 +187,9 @@ export function runsOf(issue: IssueCard): string[] {
   ].filter((runId) => runId !== undefined);
 }
 
-export function findIssue<Found extends IssueCard>(state: { issues: Record<number, Found> }) {
+export function findIssue<Found extends IssueCard>(state: {
+  issues: Record<number, Found>;
+}) {
   return (issueNum: number): Found => {
     const issue = state.issues[issueNum];
     if (!issue) {
@@ -162,7 +199,9 @@ export function findIssue<Found extends IssueCard>(state: { issues: Record<numbe
   };
 }
 
-export function findTurn<Found extends IssueCard>(state: { issues: Record<number, Found> }) {
+export function findTurn<Found extends IssueCard>(state: {
+  issues: Record<number, Found>;
+}) {
   return (runId: string): { issue: Found; turn: Turn } | undefined => {
     for (const issue of Object.values(state.issues)) {
       const turn = issue.turns.find((turn) => turn.runId === runId);

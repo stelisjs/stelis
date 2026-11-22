@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 
 const [prompt, contextHistory] = process.argv.slice(2);
 const messages = JSON.parse(prompt.split("\n\n")[0]);
@@ -46,9 +49,13 @@ try {
   });
   if (messages.some((m) => m.content === "wait" || m.content === "cli-wait")) {
     const next = messages.some((m) => m.content === "cli-wait")
-      ? JSON.parse((await promisify(execFile)("stelis", ["say", "--wait"])).stdout)
+      ? JSON.parse(
+          (await promisify(execFile)("stelis", ["say", "--wait"])).stdout,
+        )
       : (await call("stelis_say", { wait: true })).message;
-    await call("stelis_say", { content: JSON.stringify({ waited: await read([next]) }) });
+    await call("stelis_say", {
+      content: JSON.stringify({ waited: await read([next]) }),
+    });
   }
   if (messages.some((m) => m.content === "queue")) {
     await new Promise((r) => setTimeout(r, 2000));

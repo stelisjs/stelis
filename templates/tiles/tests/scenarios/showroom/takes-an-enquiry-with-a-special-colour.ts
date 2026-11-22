@@ -7,7 +7,8 @@ import { anna } from "../../history.ts";
 const upitId = crypto.randomUUID();
 
 export default {
-  description: "takes an enquiry with as many colours as the tile takes and a special colour",
+  description:
+    "takes an enquiry with as many colours as the tile takes and a special colour",
   when: [
     PosaljiUpit.create({
       ...anna,
@@ -24,7 +25,10 @@ export default {
     sales,
     {
       upiti: {
-        [upitId]: { boje: ["004", "012", "019"], posebnaBoja: "a touch warmer than 019" },
+        [upitId]: {
+          boje: ["004", "012", "019"],
+          posebnaBoja: "a touch warmer than 019",
+        },
       },
     },
   ],

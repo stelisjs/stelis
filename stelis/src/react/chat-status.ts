@@ -16,7 +16,11 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
   const [source, setSource] = useState({ client, chatId, running });
-  if (source.client !== client || source.chatId !== chatId || source.running !== running) {
+  if (
+    source.client !== client ||
+    source.chatId !== chatId ||
+    source.running !== running
+  ) {
     setSource({ client, chatId, running });
     setWaiting(undefined);
   }
@@ -57,10 +61,15 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       clearTimeout(timer);
     };
   }, [client, chatId, running]);
-  const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
-  const waitingRunIds = new Set<string>(awaitingReply && waiting?.runId ? [waiting.runId] : []);
+  const awaitingReply =
+    running && waiting?.chatId === chatId && waiting?.value === true;
+  const waitingRunIds = new Set<string>(
+    awaitingReply && waiting?.runId ? [waiting.runId] : [],
+  );
   const queued: ReadonlySet<string> = new Set(
-    running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
+    running && waiting !== undefined && waiting.chatId === chatId
+      ? waiting.queued
+      : [],
   );
   const current = running && waiting !== undefined && waiting.chatId === chatId;
   return {

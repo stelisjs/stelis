@@ -20,7 +20,13 @@ function sketchSlot(language: string, content: string): HTMLElement | null {
   return slot;
 }
 
-function Surface({ markdown, sketched }: { markdown: string; sketched: boolean }) {
+function Surface({
+  markdown,
+  sketched,
+}: {
+  markdown: string;
+  sketched: boolean;
+}) {
   useEditor(
     (root) =>
       new Crepe({
@@ -56,7 +62,13 @@ const keyOf = (slot: Element) => {
   return key;
 };
 
-function SketchedSurface({ markdown, sketches }: { markdown: string; sketches: Sketches }) {
+function SketchedSurface({
+  markdown,
+  sketches,
+}: {
+  markdown: string;
+  sketches: Sketches;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState<HTMLElement[]>([]);
   useEffect(() => {
@@ -67,7 +79,8 @@ function SketchedSurface({ markdown, sketches }: { markdown: string; sketches: S
     const collect = () => {
       const found = [...element.querySelectorAll<HTMLElement>(`.${SLOT}`)];
       setSlots((before) =>
-        before.length === found.length && before.every((slot, at) => slot === found[at])
+        before.length === found.length &&
+        before.every((slot, at) => slot === found[at])
           ? before
           : found,
       );
@@ -86,7 +99,9 @@ function SketchedSurface({ markdown, sketches }: { markdown: string; sketches: S
           <Suspense>
             <SketchFigure
               name={name}
-              elements={Object.hasOwn(sketches, name) ? sketches[name] : undefined}
+              elements={
+                Object.hasOwn(sketches, name) ? sketches[name] : undefined
+              }
             />
           </Suspense>,
           slot,
@@ -97,7 +112,13 @@ function SketchedSurface({ markdown, sketches }: { markdown: string; sketches: S
   );
 }
 
-export function MarkdownView({ markdown, sketches }: { markdown: string; sketches?: Sketches }) {
+export function MarkdownView({
+  markdown,
+  sketches,
+}: {
+  markdown: string;
+  sketches?: Sketches;
+}) {
   return (
     <MilkdownProvider>
       {sketches ? (

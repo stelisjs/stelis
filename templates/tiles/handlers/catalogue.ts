@@ -78,7 +78,9 @@ export const povuciVrstuPlocice = defineHandler({
     const state = await getState(catalogue);
     const vrsta = requireActiveVrsta(state, payload.vrstaId);
     if (
-      Object.values(state.plocice).some((tile) => !tile.povucena && tile.vrstaId === vrsta.vrstaId)
+      Object.values(state.plocice).some(
+        (tile) => !tile.povucena && tile.vrstaId === vrsta.vrstaId,
+      )
     ) {
       throw new Error("Plocice in the catalogue still use this vrsta.");
     }
@@ -144,7 +146,11 @@ export const updateMaterial = defineHandler({
     if (!stock) {
       throw new Error("Materijal not found.");
     }
-    const { naStanju: _onHand, rezervirano: _reserved, ...material } = { ...stock, ...payload };
+    const {
+      naStanju: _onHand,
+      rezervirano: _reserved,
+      ...material
+    } = { ...stock, ...payload };
     requireVrste(state, Object.keys(material.poKomadu));
     await emit(MaterijalIzmijenjen.create(material));
   },

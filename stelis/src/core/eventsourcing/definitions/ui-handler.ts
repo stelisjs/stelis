@@ -9,7 +9,10 @@ import {
 } from "./command.js";
 import type { Envelope } from "./event.js";
 
-export interface PendingUiEvent<Payload = unknown, Name extends string = string> {
+export interface PendingUiEvent<
+  Payload = unknown,
+  Name extends string = string,
+> {
   type: Name;
   payload: Payload;
 }
@@ -18,11 +21,16 @@ export type UiEmit = (event: PendingUiEvent) => Promise<void>;
 
 export interface UiSendCommand {
   (command: PendingCommand, options: { await: false }): Promise<Envelope>;
-  (command: PendingCommand, options?: { await?: true }): Promise<CommandOutcome>;
+  (
+    command: PendingCommand,
+    options?: { await?: true },
+  ): Promise<CommandOutcome>;
 }
 
 /** Asks the server a query; a refusal or a throw in its handler rejects with the reason. */
-export type UiQuery = <Result>(query: PendingQuery<unknown, Result>) => Promise<Result>;
+export type UiQuery = <Result>(
+  query: PendingQuery<unknown, Result>,
+) => Promise<Result>;
 
 export interface UiHandlerContext {
   emit: UiEmit;
@@ -40,7 +48,10 @@ export interface UiHandlerSpec<Trigger extends UiCommandDef> {
 
 export interface UiHandlerDef {
   readonly trigger: UiCommandDef;
-  readonly handler: (command: PendingCommand, ctx: UiHandlerContext) => Promise<void>;
+  readonly handler: (
+    command: PendingCommand,
+    ctx: UiHandlerContext,
+  ) => Promise<void>;
 }
 
 /**
@@ -52,7 +63,10 @@ export interface UiHandlerDef {
 export function defineUiHandler<Trigger extends UiCommandDef>(
   spec: UiHandlerSpec<Trigger>,
 ): UiHandlerDef {
-  return { trigger: spec.trigger, handler: spec.handler as UiHandlerDef["handler"] };
+  return {
+    trigger: spec.trigger,
+    handler: spec.handler as UiHandlerDef["handler"],
+  };
 }
 
 export interface UiHandlers {
@@ -65,7 +79,10 @@ export interface UiHandlers {
  * must have a handler, so a command that would otherwise reach a server that
  * never registered it fails here instead.
  */
-export function uiHandlers(defs: readonly UiHandlerDef[], commands?: CommandRecord): UiHandlers {
+export function uiHandlers(
+  defs: readonly UiHandlerDef[],
+  commands?: CommandRecord,
+): UiHandlers {
   const byName = new Map<string, UiHandlerDef>();
   for (const def of defs) {
     const { name } = def.trigger;

@@ -1,15 +1,26 @@
 import { z } from "zod";
 import { attachmentSchema } from "../../bots/definitions/attachment.js";
-import { systemCommand, systemQuery, uiCommand } from "../../eventsourcing/definitions/command.js";
+import {
+  systemCommand,
+  systemQuery,
+  uiCommand,
+} from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
-import { SessionEnd, SessionOptions } from "../../sessions/definitions/session-type.js";
+import {
+  SessionEnd,
+  SessionOptions,
+} from "../../sessions/definitions/session-type.js";
 
 export const SendChatMessage = systemCommand(
   "stelis.SendChatMessage",
   z.object({
     bot: z.string().min(1),
     content: z.string(),
-    chatId: z.string().min(1).optional().describe("Defaults to the bot's latest chat."),
+    chatId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Defaults to the bot's latest chat."),
     attachments: z.unknown().optional(),
   }),
 );
@@ -26,7 +37,11 @@ export const SendBotReply = systemCommand(
 );
 
 /** What a CLI command's process did: its exit code and the end of what it wrote, as text. */
-export const StepExit = z.object({ runId: z.string(), exitCode: z.number(), output: z.string() });
+export const StepExit = z.object({
+  runId: z.string(),
+  exitCode: z.number(),
+  output: z.string(),
+});
 export type StepExit = z.infer<typeof StepExit>;
 
 export const ExecuteCliCommand = systemCommand(
@@ -47,12 +62,17 @@ export const RunAgentSession = systemCommand(
       .record(z.string(), z.string())
       .optional()
       .describe("Values for the {{name}} placeholders in the type's prompt."),
-    prompt: z.string().optional().describe("Sent in place of the type's prompt."),
+    prompt: z
+      .string()
+      .optional()
+      .describe("Sent in place of the type's prompt."),
     resume: z.string().optional().describe("The Claude session id to resume."),
     endOn: z
       .string()
       .optional()
-      .describe("The event or command type that ends the run; Claude's next turn end by default."),
+      .describe(
+        "The event or command type that ends the run; Claude's next turn end by default.",
+      ),
     ...SessionOptions.shape,
   }),
   { result: SessionEnd },
@@ -91,15 +111,26 @@ export const UpdateBotSettings = systemCommand(
   }),
 );
 
-export const OpenChat = systemCommand("stelis.OpenChat", z.object({ bot: z.string().min(1) }), {
-  result: z.object({ chatId: z.string() }),
-});
+export const OpenChat = systemCommand(
+  "stelis.OpenChat",
+  z.object({ bot: z.string().min(1) }),
+  {
+    result: z.object({ chatId: z.string() }),
+  },
+);
 
-export const StopChat = systemCommand("stelis.StopChat", z.object({ chatId: z.string().min(1) }), {
-  result: z.object({ stopped: z.boolean() }),
-});
+export const StopChat = systemCommand(
+  "stelis.StopChat",
+  z.object({ chatId: z.string().min(1) }),
+  {
+    result: z.object({ stopped: z.boolean() }),
+  },
+);
 
-export const ReopenRun = systemCommand("stelis.ReopenRun", z.object({ runId: z.string().min(1) }));
+export const ReopenRun = systemCommand(
+  "stelis.ReopenRun",
+  z.object({ runId: z.string().min(1) }),
+);
 
 /** Reads the title Claude Code gave a session's conversation and records it when it changed. */
 export const ReadSessionTitle = systemCommand(
@@ -148,10 +179,16 @@ export const stelisCommands = {
 
 export const ListBots = systemQuery("stelis.ListBots", z.object({}));
 
-export const ListDynamicBotTemplates = systemQuery("stelis.ListDynamicBotTemplates", z.object({}));
+export const ListDynamicBotTemplates = systemQuery(
+  "stelis.ListDynamicBotTemplates",
+  z.object({}),
+);
 
 /** The command a dynamic bot would start its sessions with; nothing is saved. */
-export const PreviewDynamicBot = systemQuery("stelis.PreviewDynamicBot", CreateDynamicBot.schema);
+export const PreviewDynamicBot = systemQuery(
+  "stelis.PreviewDynamicBot",
+  CreateDynamicBot.schema,
+);
 
 export const ListChats = systemQuery(
   "stelis.ListChats",
@@ -162,17 +199,26 @@ export const ReadChat = systemQuery(
   "stelis.ReadChat",
   z.object({
     chatId: z.string().min(1),
-    after: z.string().min(1).optional().describe("Only messages after this message id."),
+    after: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Only messages after this message id."),
     from: z.enum(["user", "bot"]).optional(),
   }),
 );
 
 export const ListRuns = systemQuery(
   "stelis.ListRuns",
-  z.object({ type: z.string().min(1).optional().describe("Only runs of this run type.") }),
+  z.object({
+    type: z.string().min(1).optional().describe("Only runs of this run type."),
+  }),
 );
 
-export const ReadRun = systemQuery("stelis.ReadRun", z.object({ runId: z.string().min(1) }));
+export const ReadRun = systemQuery(
+  "stelis.ReadRun",
+  z.object({ runId: z.string().min(1) }),
+);
 
 export const ReadRunLogs = systemQuery(
   "stelis.ReadRunLogs",
@@ -182,7 +228,10 @@ export const ReadRunLogs = systemQuery(
 const logCursor = z
   .string()
   .regex(/^[0-9]+$/, { abort: true })
-  .refine((value) => BigInt(value) <= 9223372036854775807n, "Log cursors are 64-bit.");
+  .refine(
+    (value) => BigInt(value) <= 9223372036854775807n,
+    "Log cursors are 64-bit.",
+  );
 
 export const ReadLogEntries = systemQuery(
   "stelis.ReadLogEntries",
@@ -192,14 +241,23 @@ export const ReadLogEntries = systemQuery(
       after: logCursor.optional(),
       runIds: z.array(z.string().min(1)).optional(),
     })
-    .refine((value) => value.before === undefined || value.after === undefined, {
-      message: "Use one cursor, before or after.",
-    }),
+    .refine(
+      (value) => value.before === undefined || value.after === undefined,
+      {
+        message: "Use one cursor, before or after.",
+      },
+    ),
 );
 
-export const ListProcessManagers = systemQuery("stelis.ListProcessManagers", z.object({}));
+export const ListProcessManagers = systemQuery(
+  "stelis.ListProcessManagers",
+  z.object({}),
+);
 
-export const ListInFlightCommands = systemQuery("stelis.ListInFlightCommands", z.object({}));
+export const ListInFlightCommands = systemQuery(
+  "stelis.ListInFlightCommands",
+  z.object({}),
+);
 
 export const ListMachines = systemQuery("stelis.ListMachines", z.object({}));
 

@@ -28,8 +28,17 @@ const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
 
 export function eventRoutes(router: Router, { log }: RouteDeps): void {
   router.get("/api/events", async (req, res) => {
-    const { from, types, kinds, limit, correlationId, causationId, streamId, origin, ...rest } =
-      parseQuery(eventsQuery, req.query);
+    const {
+      from,
+      types,
+      kinds,
+      limit,
+      correlationId,
+      causationId,
+      streamId,
+      origin,
+      ...rest
+    } = parseQuery(eventsQuery, req.query);
     const events = await queryEvents(log, {
       from,
       limit,
@@ -48,7 +57,9 @@ export function eventRoutes(router: Router, { log }: RouteDeps): void {
   router.get("/api/events/last", async (req, res) => {
     const { type } = parseQuery(lastEventQuery, req.query);
     const event = await log.readLast(type);
-    res.json({ event: event !== undefined && accessFor(res).reads(event) ? event : null });
+    res.json({
+      event: event !== undefined && accessFor(res).reads(event) ? event : null,
+    });
   });
 }
 

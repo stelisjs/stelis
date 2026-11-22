@@ -1,7 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/app.js";
-import { buildRoleSnapshots, buildSnapshots } from "../core/eventsourcing/services/snapshots.js";
+import {
+  buildRoleSnapshots,
+  buildSnapshots,
+} from "../core/eventsourcing/services/snapshots.js";
 import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
 import { toolName, type BotChatMessage } from "../core/bots/definitions/bot.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
@@ -15,7 +18,10 @@ import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
 import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
-import { resolveConfig, type StelisConfig } from "../core/config/services/config.js";
+import {
+  resolveConfig,
+  type StelisConfig,
+} from "../core/config/services/config.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
@@ -57,10 +63,23 @@ import type {
 } from "../core/runs/definitions/reaction.js";
 import { ReactionRouter } from "../core/runs/services/reaction-router.js";
 import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
-import { RunStarted, StepExited, stelisEvents } from "../core/system/events/stelis-events.js";
-import { stelisCommands, stelisQueries } from "../core/system/commands/stelis-commands.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
-import { SessionLauncher, type SessionTitles } from "../core/sessions/services/session-launcher.js";
+import {
+  RunStarted,
+  StepExited,
+  stelisEvents,
+} from "../core/system/events/stelis-events.js";
+import {
+  stelisCommands,
+  stelisQueries,
+} from "../core/system/commands/stelis-commands.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../core/system/definitions/stelis-runs.js";
+import {
+  SessionLauncher,
+  type SessionTitles,
+} from "../core/sessions/services/session-launcher.js";
 import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
@@ -104,7 +123,9 @@ export interface TestAppOptions {
    * step's `stelis.StepExited` with code 143 while its process would still
    * run: before its outcome, or after a `keepAlive` step succeeded.
    */
-  steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  steps?: (
+    step: TestStep,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
   bots?: Record<string, FakeBot>;
   /** Claude's session titles; without them, sessions keep no title and none is read. */
@@ -116,9 +137,15 @@ export interface TestApp {
    * Appends the command, for the run `runId` names if given, and resolves with
    * its outcome once its handler ends.
    */
-  send(command: PendingCommand, options?: { runId?: string }): Promise<CommandOutcome>;
+  send(
+    command: PendingCommand,
+    options?: { runId?: string },
+  ): Promise<CommandOutcome>;
   /** Appends the command as {@link send} does, and resolves with its receipt without waiting. */
-  append(command: PendingCommand, options?: { runId?: string }): Promise<CommandReceipt>;
+  append(
+    command: PendingCommand,
+    options?: { runId?: string },
+  ): Promise<CommandReceipt>;
   /**
    * Resolves once the command's handler has returned, or the command is
    * queued behind another or in a step that ends on an entry. Gives up after
@@ -195,19 +222,38 @@ export async function testApp(
     commands: projectCommands,
     queries: projectQueries,
   } = resolveConfig(config, "config.ts");
-  const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
-  const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
-  const queryRegistry = new Map([...buildQueryRegistry(stelisQueries), ...projectQueries]);
-  const log = new EventLog({ store: new MemoryStore(), registry: events, commands });
+  const events = new Map([
+    ...buildEventRegistry(stelisEvents),
+    ...projectEvents,
+  ]);
+  const commands = new Map([
+    ...buildCommandRegistry(stelisCommands),
+    ...projectCommands,
+  ]);
+  const queryRegistry = new Map([
+    ...buildQueryRegistry(stelisQueries),
+    ...projectQueries,
+  ]);
+  const log = new EventLog({
+    store: new MemoryStore(),
+    registry: events,
+    commands,
+  });
   const entries: Envelope[] = [];
   const started: (() => void | Promise<void>)[] = [];
   started.push(log.subscribe((entry) => entries.push(entry)));
   for (const { streamId, ...event } of resolved.seedData) {
     await log.append(event, { origin: "seedData", streamId });
   }
-  const seeds = new Map<Projection<unknown>, { state: unknown; from: number }>();
+  const seeds = new Map<
+    Projection<unknown>,
+    { state: unknown; from: number }
+  >();
   const logGetState = createLogGetState(log, resolved.cacheProjections);
-  const getState = ((source: Projection<unknown>, options?: GetStateOptions) => {
+  const getState = ((
+    source: Projection<unknown>,
+    options?: GetStateOptions,
+  ) => {
     const seed = seeds.get(source);
     if (seed === undefined) {
       return logGetState(source, options);
@@ -256,9 +302,17 @@ export async function testApp(
     const session: FakeBotSession = {
       runId,
       chatId,
-      messages: botHost.startedWith(runId).map((message) => attachmentUrls.forBot(message)),
+      messages: botHost
+        .startedWith(runId)
+        .map((message) => attachmentUrls.forBot(message)),
       tool: (tool, input) =>
-        chats.runTool(chatId, runId, toolName(tool), input, AbortSignal.timeout(10_000)),
+        chats.runTool(
+          chatId,
+          runId,
+          toolName(tool),
+          input,
+          AbortSignal.timeout(10_000),
+        ),
       say: (content) => chats.say(chatId, runId, content),
     };
     void Promise.resolve()
@@ -288,7 +342,11 @@ export async function testApp(
     sessionLog: {
       started: async ({ runId, tags }, lineage) => {
         await log.append(
-          RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, tags: { ...tags } }),
+          RunStarted.create({
+            runId,
+            runType: BOT_SESSION_RUN_TYPE,
+            tags: { ...tags },
+          }),
           { ...lineage, runId },
         );
       },
@@ -301,7 +359,10 @@ export async function testApp(
     },
     killTimeoutMs: 0,
   });
-  const sessionTypes = new SessionTypeRegistry({ log, types: resolved.sessionTypes });
+  const sessionTypes = new SessionTypeRegistry({
+    log,
+    types: resolved.sessionTypes,
+  });
   await sessionTypes.start();
   started.push(() => sessionTypes.stop());
   const launcher = new SessionLauncher({
@@ -316,7 +377,8 @@ export async function testApp(
   const steps = new ScriptedSteps(log, runBoard, runService, options);
   const pluginSettings = new PluginSettings(resolved.plugins, log);
   const pluginOptions = new PluginOptions(resolved.plugins, getState, {
-    bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+    bots: async () =>
+      botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
   });
   const handlers = [
     ...resolved.handlers,
@@ -325,7 +387,10 @@ export async function testApp(
       (): ChatService => chats,
       () => STELIS_URL,
     ),
-    ...runHandlers({ runs: runService, reactions: (): ReactionRouter => router }),
+    ...runHandlers({
+      runs: runService,
+      reactions: (): ReactionRouter => router,
+    }),
     ...pluginHandlers(pluginSettings, pluginOptions),
     registryHandler({ events, commands, queries: queryRegistry }),
   ];
@@ -374,7 +439,11 @@ export async function testApp(
   const settled = async () => {
     let count = -1;
     let quiet = 0;
-    for (let attempt = 0; attempt < MAX_TICKS && quiet < QUIET_TICKS; attempt++) {
+    for (
+      let attempt = 0;
+      attempt < MAX_TICKS && quiet < QUIET_TICKS;
+      attempt++
+    ) {
       await tick();
       const now = (await read()).length;
       quiet = now === count ? quiet + 1 : 0;
@@ -403,7 +472,10 @@ export async function testApp(
         return;
       }
       const done = new AbortController();
-      const signal = AbortSignal.any([done.signal, AbortSignal.timeout(IDLE_MS)]);
+      const signal = AbortSignal.any([
+        done.signal,
+        AbortSignal.timeout(IDLE_MS),
+      ]);
       const queuedOrEndingOnEntry = async () => {
         while (
           !signal.aborted &&
@@ -412,14 +484,18 @@ export async function testApp(
             .some(
               (instance) =>
                 instance.commandId === commandId &&
-                (instance.status === "queued" || steps.endingOnEntry.has(commandId)),
+                (instance.status === "queued" ||
+                  steps.endingOnEntry.has(commandId)),
             )
         ) {
           await tick();
         }
       };
       try {
-        await Promise.race([router.awaitCommand(command, signal), queuedOrEndingOnEntry()]);
+        await Promise.race([
+          router.awaitCommand(command, signal),
+          queuedOrEndingOnEntry(),
+        ]);
       } finally {
         done.abort();
       }
@@ -435,7 +511,10 @@ export async function testApp(
     log: entries,
     subscribe: (listener) => log.subscribe(listener),
     seed(projection, state) {
-      seeds.set(projection as Projection<unknown>, { state, from: entries.at(-1)?.position ?? 0 });
+      seeds.set(projection as Projection<unknown>, {
+        state,
+        from: entries.at(-1)?.position ?? 0,
+      });
     },
     state(projection) {
       const seed = seeds.get(projection as Projection<unknown>);
@@ -444,12 +523,15 @@ export async function testApp(
       return entries
         .filter(
           (entry) =>
-            kinds.includes(entry.kind) && (types === undefined || types.includes(entry.type)),
+            kinds.includes(entry.kind) &&
+            (types === undefined || types.includes(entry.type)),
         )
         .filter((entry) => seed === undefined || entry.position > seed.from)
         .reduce(
           (acc, entry) => projection.reduce(acc, entry),
-          seed === undefined ? projection.initial() : structuredClone(seed.state as never),
+          seed === undefined
+            ? projection.initial()
+            : structuredClone(seed.state as never),
         );
     },
     getState,
@@ -466,7 +548,11 @@ export async function testApp(
         pluginSettings,
         log,
         snapshots: await buildSnapshots(log, resolved.ui),
-        roleSnapshots: await buildRoleSnapshots(log, resolved.ui, resolved.roles),
+        roleSnapshots: await buildRoleSnapshots(
+          log,
+          resolved.ui,
+          resolved.roles,
+        ),
         access: { roles: resolved.roles },
         ...(resolved.api.kind === "local" && { origins: resolved.api.origins }),
         queries,
@@ -510,14 +596,22 @@ class ScriptedSteps implements StepExecutor {
   readonly #alive = new Map<string, Lineage>();
   #counter = 0;
 
-  constructor(log: EventLog, board: RunBoard, service: RunService, options: TestAppOptions) {
+  constructor(
+    log: EventLog,
+    board: RunBoard,
+    service: RunService,
+    options: TestAppOptions,
+  ) {
     this.log = log;
     this.board = board;
     this.service = service;
     this.options = options;
   }
 
-  async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
+  async run(
+    step: StepRun,
+    options: StepRunOptions = {},
+  ): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
     if (step.endOn !== undefined) {
       this.endingOnEntry.add(step.commandId);
@@ -525,8 +619,13 @@ class ScriptedSteps implements StepExecutor {
     let kept = false;
     try {
       const command =
-        typeof step.command === "function" ? await step.command({ runId }) : step.command;
-      const tags = typeof step.tags === "function" ? await step.tags({ runId }) : step.tags;
+        typeof step.command === "function"
+          ? await step.command({ runId })
+          : step.command;
+      const tags =
+        typeof step.tags === "function"
+          ? await step.tags({ runId })
+          : step.tags;
       await this.log.append(
         RunStarted.create({
           runId,
@@ -548,13 +647,21 @@ class ScriptedSteps implements StepExecutor {
       }
       const scripted: Scripted = {};
       const completed = this.#complete(
-        { runId, commandId: step.commandId, handler: step.handler, command, cwd: step.cwd },
+        {
+          runId,
+          commandId: step.commandId,
+          handler: step.handler,
+          command,
+          cwd: step.cwd,
+        },
         step,
         scripted,
       );
       const outcome = await Promise.race([
         this.service.waitForOutcome(runId, { signal: options.signal }),
-        completed.then(() => this.service.waitForOutcome(runId, { signal: options.signal })),
+        completed.then(() =>
+          this.service.waitForOutcome(runId, { signal: options.signal }),
+        ),
       ]).catch(async (err: unknown) => {
         if (!options.signal?.aborted) {
           throw err;
@@ -587,19 +694,31 @@ class ScriptedSteps implements StepExecutor {
       return;
     }
     this.#alive.delete(runId);
-    await this.log.append(StepExited.create({ runId, exitCode: 143 }), { ...lineage, runId });
-    await this.#fail(runId, "The step exited with code 143 without reporting an outcome.");
+    await this.log.append(StepExited.create({ runId, exitCode: 143 }), {
+      ...lineage,
+      runId,
+    });
+    await this.#fail(
+      runId,
+      "The step exited with code 143 without reporting an outcome.",
+    );
   }
 
-  async #complete(step: TestStep, spec: StepRun, scripted: Scripted): Promise<void> {
+  async #complete(
+    step: TestStep,
+    spec: StepRun,
+    scripted: Scripted,
+  ): Promise<void> {
     try {
       const script = this.options.steps;
       if (!script) {
         throw new Error("testApp was given no `steps` to run.");
       }
       const data = await script(step);
-      const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
-      scripted.output = typeof data["output"] === "string" ? data["output"] : "";
+      const exitCode =
+        typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
+      scripted.output =
+        typeof data["output"] === "string" ? data["output"] : "";
       if (spec.endOn !== undefined || exitCode !== 0) {
         await this.service.fail(step.runId, { exitCode });
       } else {
@@ -615,10 +734,12 @@ class ScriptedSteps implements StepExecutor {
   }
 
   async #fail(runId: string, why: string): Promise<void> {
-    await this.service.fail(runId, { reason: why }).catch((failure: unknown) => {
-      if (!(failure instanceof RunAlreadyTerminal)) {
-        throw failure;
-      }
-    });
+    await this.service
+      .fail(runId, { reason: why })
+      .catch((failure: unknown) => {
+        if (!(failure instanceof RunAlreadyTerminal)) {
+          throw failure;
+        }
+      });
   }
 }

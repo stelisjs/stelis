@@ -1,11 +1,17 @@
 import { uuidv7 } from "uuidv7";
 import type { z } from "zod";
 import { AttachmentUrls } from "./attachment-urls.js";
-import type { AttachmentSource, AttachmentStore } from "../ports/attachments.js";
+import type {
+  AttachmentSource,
+  AttachmentStore,
+} from "../ports/attachments.js";
 import { reason } from "../../../shared/reason.js";
 import type { Attachment } from "../definitions/attachment.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
-import type { AppendOptions, EventLog } from "../../eventsourcing/services/event-log.js";
+import type {
+  AppendOptions,
+  EventLog,
+} from "../../eventsourcing/services/event-log.js";
 import type { Queries } from "../../eventsourcing/services/queries.js";
 import {
   sendTool,
@@ -161,7 +167,8 @@ export class ChatService {
 
   constructor(options: ChatServiceOptions) {
     this.#attachments = options.attachments;
-    this.#attachmentUrls = options.attachmentUrls ?? new AttachmentUrls(options.attachments);
+    this.#attachmentUrls =
+      options.attachmentUrls ?? new AttachmentUrls(options.attachments);
     this.#botRegistry = options.botRegistry;
     this.#log = options.log;
     this.#board = options.board;
@@ -194,21 +201,38 @@ export class ChatService {
     return this.#botRegistry?.settings(id);
   }
 
-  async updateBotSettings(id: string, input: unknown, emit: Emit): Promise<BotSettings> {
+  async updateBotSettings(
+    id: string,
+    input: unknown,
+    emit: Emit,
+  ): Promise<BotSettings> {
     if (!this.#botRegistry) {
-      throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+      throw new DynamicBotError(
+        "no_bot_settings",
+        `Bot "${id}" has no settings.`,
+      );
     }
     return this.#botRegistry.updateSettings(id, input, emit);
   }
 
-  async updateDynamicBot(name: string, input: unknown, emit: Emit): Promise<DynamicBotInstance> {
+  async updateDynamicBot(
+    name: string,
+    input: unknown,
+    emit: Emit,
+  ): Promise<DynamicBotInstance> {
     if (!this.#botRegistry) {
-      throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${name}" does not exist.`);
+      throw new DynamicBotError(
+        "unknown_dynamic_bot",
+        `Dynamic bot "${name}" does not exist.`,
+      );
     }
     return this.#botRegistry.update(name, input, emit);
   }
 
-  async createDynamicBot(input: unknown, emit: Emit): Promise<DynamicBotInstance> {
+  async createDynamicBot(
+    input: unknown,
+    emit: Emit,
+  ): Promise<DynamicBotInstance> {
     if (!this.#botRegistry) {
       throw new DynamicBotError(
         "unknown_bot_template",
@@ -267,7 +291,10 @@ export class ChatService {
           run.tags["chatId"] === chatId &&
           !isTerminal(run.status),
       );
-    return { ...(running === undefined ? {} : { running: running.runId }), queued: 0 };
+    return {
+      ...(running === undefined ? {} : { running: running.runId }),
+      queued: 0,
+    };
   }
 
   #onChange(listener: () => void): () => void {
@@ -295,16 +322,22 @@ export class ChatService {
 
   async #openChat(bot: BotDef, emit?: Emit): Promise<ChatState> {
     const chatId = uuidv7();
-    await (emit ?? this.#asBot(bot.id))(ChatOpened.create({ chatId, bot: bot.id }), {
-      correlationId: chatId,
-    });
+    await (emit ?? this.#asBot(bot.id))(
+      ChatOpened.create({ chatId, bot: bot.id }),
+      {
+        correlationId: chatId,
+      },
+    );
     await this.#folded(() => this.#board.get(chatId) !== undefined);
     return this.#board.get(chatId)!;
   }
 
   #asBot(bot: string): Emit {
     return async (pending, options) => {
-      const [envelope] = await this.#log.append(pending, { origin: botOrigin(bot), ...options });
+      const [envelope] = await this.#log.append(pending, {
+        origin: botOrigin(bot),
+        ...options,
+      });
       return envelope!;
     };
   }
@@ -319,13 +352,20 @@ export class ChatService {
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
-    const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, emit));
-    const { messageId } = await this.receive(chat.chatId, content, attachments, emit);
+    const chat =
+      this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, emit));
+    const { messageId } = await this.receive(
+      chat.chatId,
+      content,
+      attachments,
+      emit,
+    );
     return { chatId: chat.chatId, messageId };
   }
 
   list(bot?: string): ChatSummary[] {
-    const chats = bot === undefined ? this.#board.all() : this.#board.forBot(bot);
+    const chats =
+      bot === undefined ? this.#board.all() : this.#board.forBot(bot);
     return chats.map((chat) => this.#summary(chat));
   }
 
@@ -333,13 +373,20 @@ export class ChatService {
     return this.#summary(this.#chat(chatId));
   }
 
-  messages(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
+  messages(
+    chatId: string,
+    after?: string,
+    from?: ChatMessage["from"],
+  ): ChatMessage[] {
     this.#chat(chatId);
     return this.#board.messagesAfter(chatId, after, from);
   }
 
   /** A file attached to one of the chat's messages, and where its bytes are kept. */
-  attachment(chatId: string, attachmentId: string): Attachment & { path: string } {
+  attachment(
+    chatId: string,
+    attachmentId: string,
+  ): Attachment & { path: string } {
     const attachment = this.#chat(chatId)
       .messages.flatMap((message) => message.attachments ?? [])
       .find((file) => file.attachmentId === attachmentId);
@@ -367,7 +414,10 @@ export class ChatService {
     return attachments;
   }
 
-  async receiveUpload(chatId: string, upload: ChatUpload): Promise<{ messageId: string }> {
+  async receiveUpload(
+    chatId: string,
+    upload: ChatUpload,
+  ): Promise<{ messageId: string }> {
     this.#hosted();
     this.get(chatId);
     const attachments = await this.#attachments.write(upload.files);
@@ -413,7 +463,10 @@ export class ChatService {
 
   async say(chatId: string, runId: string, content: string): Promise<void> {
     const lineage = this.#sessionLineage(this.#chat(chatId), runId);
-    await this.#log.append(SendBotReply.create({ chatId, runId, content }), lineage);
+    await this.#log.append(
+      SendBotReply.create({ chatId, runId, content }),
+      lineage,
+    );
   }
 
   async deliverReply(
@@ -437,7 +490,11 @@ export class ChatService {
   }
 
   /** Shows `text` as the chat's status while `runId` runs; undefined clears it. */
-  activity(chatId: string, runId: string, text: string | undefined): { shown: boolean } {
+  activity(
+    chatId: string,
+    runId: string,
+    text: string | undefined,
+  ): { shown: boolean } {
     const chat = this.#chat(chatId);
     return { shown: this.#hosted().activity(chat.chatId, runId, text) };
   }
@@ -474,7 +531,9 @@ export class ChatService {
       this.#pendingNotices.delete(runId);
       const replied = this.#board
         .get(chatId)
-        ?.messages.some((message) => message.from === "bot" && message.runId === runId);
+        ?.messages.some(
+          (message) => message.from === "bot" && message.runId === runId,
+        );
       if (replied) {
         return;
       }
@@ -489,7 +548,9 @@ export class ChatService {
           lineage,
         )
         .catch((err: unknown) => {
-          this.#warn(`Bot session "${runId}" could not post its notice: ${reason(err)}`);
+          this.#warn(
+            `Bot session "${runId}" could not post its notice: ${reason(err)}`,
+          );
         });
     }, this.#sessionFinishedDelayMs);
     this.#pendingNotices.set(runId, timer);
@@ -500,7 +561,10 @@ export class ChatService {
    * once it differs from `status`, or `pending` when the wait elapses. Naming the
    * running session as `runId` hands it the next queued user message instead.
    */
-  async wait(chatId: string, options: ChatWaitOptions = {}): Promise<ChatWaitResult> {
+  async wait(
+    chatId: string,
+    options: ChatWaitOptions = {},
+  ): Promise<ChatWaitResult> {
     const chat = this.#chat(chatId);
     const { signal, timeoutMs } = options;
 
@@ -518,7 +582,11 @@ export class ChatService {
     }
 
     const check = (): ChatWaitResult | undefined => {
-      const [message] = this.#board.messagesAfter(chat.chatId, options.after, options.from);
+      const [message] = this.#board.messagesAfter(
+        chat.chatId,
+        options.after,
+        options.from,
+      );
       if (message !== undefined) {
         return { message };
       }
@@ -598,7 +666,9 @@ export class ChatService {
     if (bot === undefined) {
       throw new UnknownBot(chat.bot);
     }
-    const tool = bot.mcpTools.find((candidate) => nameOfTool(candidate) === toolName);
+    const tool = bot.mcpTools.find(
+      (candidate) => nameOfTool(candidate) === toolName,
+    );
     if (tool === undefined) {
       throw new UnknownTool(bot.name, toolName);
     }
@@ -663,9 +733,16 @@ export class ChatService {
       return running;
     }
     const run = this.#runBoard.get(runId);
-    if (run?.runType === BOT_SESSION_RUN_TYPE && run.tags["chatId"] === chat.chatId) {
-      const lastUser = chat.messages.findLast((message) => message.from === "user");
-      return lastUser === undefined ? {} : { lastMessageId: lastUser.messageId };
+    if (
+      run?.runType === BOT_SESSION_RUN_TYPE &&
+      run.tags["chatId"] === chat.chatId
+    ) {
+      const lastUser = chat.messages.findLast(
+        (message) => message.from === "user",
+      );
+      return lastUser === undefined
+        ? {}
+        : { lastMessageId: lastUser.messageId };
     }
     throw new NotAChatSession(chat.chatId, runId);
   }
@@ -676,7 +753,10 @@ export class ChatService {
       origin: botOrigin(chat.bot),
       runId,
       correlationId: chat.chatId,
-      causationId: lastMessageId === undefined ? undefined : this.#board.eventIdOf(lastMessageId),
+      causationId:
+        lastMessageId === undefined
+          ? undefined
+          : this.#board.eventIdOf(lastMessageId),
     };
   }
 
@@ -701,7 +781,9 @@ export class ChatService {
       messages: chat.messages.length,
       ...(chat.messages.length === 0
         ? {}
-        : { lastMessageId: chat.messages[chat.messages.length - 1]!.messageId }),
+        : {
+            lastMessageId: chat.messages[chat.messages.length - 1]!.messageId,
+          }),
     };
   }
 
@@ -730,7 +812,9 @@ export class ChatService {
 const TOOL_OUTPUT_LIMIT = 4_000;
 
 function clip(text: string): string {
-  return text.length > TOOL_OUTPUT_LIMIT ? `${text.slice(0, TOOL_OUTPUT_LIMIT - 1)}…` : text;
+  return text.length > TOOL_OUTPUT_LIMIT
+    ? `${text.slice(0, TOOL_OUTPUT_LIMIT - 1)}…`
+    : text;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,7 +1,10 @@
 import { ApiClient } from "../adapters/api-client/client.js";
 import { loadConfig } from "../adapters/fs/load-config.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
-import { buildManifest, type Manifest } from "../core/config/services/manifest.js";
+import {
+  buildManifest,
+  type Manifest,
+} from "../core/config/services/manifest.js";
 import { centralAppUrl } from "./api-client.js";
 import { withStelisEntries } from "./registries.js";
 
@@ -13,7 +16,11 @@ export interface Deployed {
   central: string;
 }
 
-export async function deploy(cwd: string, group: string, url: string): Promise<Deployed> {
+export async function deploy(
+  cwd: string,
+  group: string,
+  url: string,
+): Promise<Deployed> {
   const loaded = await loadConfig(cwd);
   const { config } = loaded;
   const { api } = config;
@@ -34,6 +41,8 @@ export async function deploy(cwd: string, group: string, url: string): Promise<D
     );
   }
   const central = centralAppUrl(api);
-  await new ApiClient({ url: central, token }).request("PUT", "/manifest", { body: manifest });
+  await new ApiClient({ url: central, token }).request("PUT", "/manifest", {
+    body: manifest,
+  });
   return { manifest, central };
 }

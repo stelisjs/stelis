@@ -1,4 +1,11 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vite-plus/test";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { EventStore } from "../../adapters/postgres/event-store.js";
@@ -13,7 +20,9 @@ import {
   type TestLog,
 } from "../../../test/helpers/cli.js";
 
-const cwd = fileURLToPath(new URL("../../../test/fixtures/versioned-project", import.meta.url));
+const cwd = fileURLToPath(
+  new URL("../../../test/fixtures/versioned-project", import.meta.url),
+);
 
 interface Row {
   global_position: number;
@@ -58,10 +67,22 @@ function sqliteLog(): Log {
     },
     close: async () => sqlite.remove(),
     dispose: async () => {},
-    insert: async ({ kind = "event", type, payload, metadata, schemaVersion }) => {
+    insert: async ({
+      kind = "event",
+      type,
+      payload,
+      metadata,
+      schemaVersion,
+    }) => {
       sqlite.query(
         `insert into events (kind, type, payload, metadata, schema_version) values (?, ?, ?, ?, ?)`,
-        [kind, type, JSON.stringify(payload), JSON.stringify(metadata), schemaVersion],
+        [
+          kind,
+          type,
+          JSON.stringify(payload),
+          JSON.stringify(metadata),
+          schemaVersion,
+        ],
       );
     },
     rows: async (table = "events") =>
@@ -114,7 +135,13 @@ function postgresLog(): Log {
     close: async () => {
       await dropTables();
     },
-    insert: async ({ kind = "event", type, payload, metadata, schemaVersion }) => {
+    insert: async ({
+      kind = "event",
+      type,
+      payload,
+      metadata,
+      schemaVersion,
+    }) => {
       await pool.query(
         `insert into events (kind, type, payload, metadata, schema_version) values ($1, $2, $3, $4, $5)`,
         [kind, type, payload, metadata, schemaVersion],
@@ -170,17 +197,27 @@ describe.each(logs)("on %s", (_, make) => {
     UPCASTERS: upcasters,
   });
 
-  const stelis = (args: string[], upcasters: "present" | "missing" | "broken" = "present") =>
-    runCli(args, { cwd, env: env(upcasters) });
+  const stelis = (
+    args: string[],
+    upcasters: "present" | "missing" | "broken" = "present",
+  ) => runCli(args, { cwd, env: env(upcasters) });
 
   let ids = 0;
 
-  const insert = async (payload: object, schemaVersion: number | null): Promise<void> => {
+  const insert = async (
+    payload: object,
+    schemaVersion: number | null,
+  ): Promise<void> => {
     const id = `event-${++ids}`;
     await log.insert({
       type: "VisualisationRequested",
       payload,
-      metadata: { id, origin: "test", correlationId: id, timestamp: new Date(0).toISOString() },
+      metadata: {
+        id,
+        origin: "test",
+        correlationId: id,
+        timestamp: new Date(0).toISOString(),
+      },
       schemaVersion,
     });
   };
@@ -234,7 +271,9 @@ describe.each(logs)("on %s", (_, make) => {
         const response = await fetch(
           `http://localhost:${cli.port}/api/events?types=VisualisationRequested`,
         );
-        const { events } = (await response.json()) as { events: { payload: unknown }[] };
+        const { events } = (await response.json()) as {
+          events: { payload: unknown }[];
+        };
         expect(events.map((event) => event.payload)).toEqual([
           { enquiryId: "317a", size: 4 },
           { enquiryId: "9b2c", size: 6 },
@@ -278,9 +317,17 @@ describe.each(logs)("on %s", (_, make) => {
 
       const after = await log.rows();
       expect(
-        after.map(({ global_position, id, created_at }) => ({ global_position, id, created_at })),
+        after.map(({ global_position, id, created_at }) => ({
+          global_position,
+          id,
+          created_at,
+        })),
       ).toEqual(
-        before.map(({ global_position, id, created_at }) => ({ global_position, id, created_at })),
+        before.map(({ global_position, id, created_at }) => ({
+          global_position,
+          id,
+          created_at,
+        })),
       );
       expect(after.map((row) => [row.payload, row.schema_version])).toEqual([
         [{ enquiryId: "317a", size: 4 }, 2],
@@ -290,7 +337,9 @@ describe.each(logs)("on %s", (_, make) => {
       ]);
       expect(await log.rows(archive)).toEqual(before);
 
-      expect(await log.appendUnknown()).toBe(before.at(-1)!.global_position + 1);
+      expect(await log.appendUnknown()).toBe(
+        before.at(-1)!.global_position + 1,
+      );
 
       const cli = await startServer(env("missing"), cwd);
       expect(await stopCli(cli)).toBe(0);
@@ -301,7 +350,9 @@ describe.each(logs)("on %s", (_, make) => {
       const before = await log.rows();
       const result = await stelis(["migrate", "--dry-run"]);
       expect(result.code, result.output).toBe(0);
-      expect(result.output).toContain("VisualisationRequested  v1 → v2   2 events");
+      expect(result.output).toContain(
+        "VisualisationRequested  v1 → v2   2 events",
+      );
       expect(result.output).toContain("Dry run: nothing was written.");
       expect(await log.rows()).toEqual(before);
       expect(await log.archives()).toEqual([]);
@@ -312,9 +363,15 @@ describe.each(logs)("on %s", (_, make) => {
       const before = await log.rows();
       const result = await stelis(["migrate"], "broken");
       expect(result.code).not.toBe(0);
-      expect(result.output).toContain("2 events cannot be migrated, so the log is unchanged:");
-      expect(result.output).toMatch(/position 1: "VisualisationRequested" v1 upcast to v2 fails/);
-      expect(result.output).toMatch(/position 2: "VisualisationRequested" v1 upcast to v2 fails/);
+      expect(result.output).toContain(
+        "2 events cannot be migrated, so the log is unchanged:",
+      );
+      expect(result.output).toMatch(
+        /position 1: "VisualisationRequested" v1 upcast to v2 fails/,
+      );
+      expect(result.output).toMatch(
+        /position 2: "VisualisationRequested" v1 upcast to v2 fails/,
+      );
       expect(await log.rows()).toEqual(before);
       expect(await log.archives()).toEqual([]);
     });

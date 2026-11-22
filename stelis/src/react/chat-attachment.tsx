@@ -2,7 +2,12 @@ import { useState } from "react";
 import type { Attachment } from "../core/bots/definitions/attachment.js";
 import type { ChatLabels } from "./chat.js";
 import { Button } from "./ui/button.js";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog.js";
 
 export function ChatAttachment({
   file,
@@ -38,7 +43,12 @@ export function ChatAttachment({
         className="stelis-chat-attachment stelis-chat-image-attachment"
         aria-label={`${labels.viewImage}: ${file.filename}`}
       >
-        <img src={url} alt={file.filename} loading="lazy" onError={() => setFailed(true)} />
+        <img
+          src={url}
+          alt={file.filename}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
       </DialogTrigger>
       <DialogContent className="stelis-chat-image-viewer">
         <header>

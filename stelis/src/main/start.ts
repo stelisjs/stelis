@@ -8,9 +8,16 @@ import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import { ReactionRouter, type CommandInstance } from "../core/runs/services/reaction-router.js";
+import {
+  ReactionRouter,
+  type CommandInstance,
+} from "../core/runs/services/reaction-router.js";
 import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
-import { createStelisServer, packageVersion, type Mount } from "../adapters/http/app.js";
+import {
+  createStelisServer,
+  packageVersion,
+  type Mount,
+} from "../adapters/http/app.js";
 import { tokenCheck } from "../adapters/http/access.js";
 import { storeRoutes } from "../adapters/http/store-routes.js";
 import {
@@ -23,7 +30,11 @@ import {
   type SessionReopens,
   type SessionTerminals,
 } from "../core/runs/services/terminals.js";
-import { RunStarted, TerminalKeyPressed, Started } from "../core/system/events/stelis-events.js";
+import {
+  RunStarted,
+  TerminalKeyPressed,
+  Started,
+} from "../core/system/events/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
 import type { ServedUi } from "../adapters/http/ui-host.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
@@ -34,17 +45,31 @@ import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
-import { buildRoleSnapshots, buildSnapshots } from "../core/eventsourcing/services/snapshots.js";
-import { logClaims, type MachineIdentity } from "../core/runs/services/command-claims.js";
+import {
+  buildRoleSnapshots,
+  buildSnapshots,
+} from "../core/eventsourcing/services/snapshots.js";
+import {
+  logClaims,
+  type MachineIdentity,
+} from "../core/runs/services/command-claims.js";
 import { Machines } from "../core/runs/services/machines.js";
-import { isQueryHandler, STARTS_RUNS, type StelisHost } from "../core/runs/definitions/reaction.js";
+import {
+  isQueryHandler,
+  STARTS_RUNS,
+  type StelisHost,
+} from "../core/runs/definitions/reaction.js";
 import { assertEveryCommandHandled } from "../core/config/services/config.js";
 import { SessionLauncher } from "../core/sessions/services/session-launcher.js";
 import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
 import { reason } from "../shared/reason.js";
 import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
-import { announceMachine, assertGroupsFree, createStepHost } from "./machine.js";
+import {
+  announceMachine,
+  assertGroupsFree,
+  createStepHost,
+} from "./machine.js";
 import { placeProcess, type PlacementOptions } from "./placement.js";
 import { servedStore } from "./stores.js";
 import { noSteps, startUis, webTerminals } from "./web.js";
@@ -82,7 +107,10 @@ export interface RunningStelis {
 export function mcpMount(
   options: Omit<StelisMcpEndpointOptions, "version"> & { version?: string },
 ): Mount {
-  return { path: "/mcp", ...createStelisMcpEndpoint({ version: packageVersion(), ...options }) };
+  return {
+    path: "/mcp",
+    ...createStelisMcpEndpoint({ version: packageVersion(), ...options }),
+  };
 }
 
 export async function start(
@@ -90,20 +118,41 @@ export async function start(
   signal?: AbortSignal,
   options: StartOptions = {},
 ): Promise<RunningStelis> {
-  const self: MachineIdentity = { machineId: uuidv7(), machine: options.name ?? hostname() };
-  const base = await openBase(cwd, (config) => placeProcess(config, options), self);
-  const { config, log, getState, runBoard, runService, runLogs, runLogRecorder, warn } = base;
-  const { api, groups, split, runsHandler, runsProcessManager } = base.placement;
+  const self: MachineIdentity = {
+    machineId: uuidv7(),
+    machine: options.name ?? hostname(),
+  };
+  const base = await openBase(
+    cwd,
+    (config) => placeProcess(config, options),
+    self,
+  );
+  const {
+    config,
+    log,
+    getState,
+    runBoard,
+    runService,
+    runLogs,
+    runLogRecorder,
+    warn,
+  } = base;
+  const { api, groups, split, runsHandler, runsProcessManager } =
+    base.placement;
 
   try {
     const stepsHere = config.handlers.some(
-      (def) => !isQueryHandler(def) && def[STARTS_RUNS] === true && runsHandler(def),
+      (def) =>
+        !isQueryHandler(def) && def[STARTS_RUNS] === true && runsHandler(def),
     );
     const identity: MachineIdentity | undefined =
       split && (!api || stepsHere || groups.length > 0) ? self : undefined;
     const stepHost = stepsHere ? createStepHost(base, identity) : undefined;
     const hostsBots = config.handlers.some(
-      (def) => !isQueryHandler(def) && isChatCommand(def.trigger.name) && runsHandler(def),
+      (def) =>
+        !isQueryHandler(def) &&
+        isChatCommand(def.trigger.name) &&
+        runsHandler(def),
     );
     const launcher = new SessionLauncher({
       log,
@@ -114,7 +163,8 @@ export async function start(
     base.defer(() => launcher.stop());
 
     const pluginOptions = new PluginOptions(config.plugins, getState, {
-      bots: async () => botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+      bots: async () =>
+        botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
     });
     const attachments = new FileAttachmentStore(cwd, config.uploads);
     const attachmentUrls = new AttachmentUrls(attachments);
@@ -153,7 +203,11 @@ export async function start(
         machines,
       }),
       ...pluginHandlers(base.pluginSettings, pluginOptions, warn),
-      registryHandler({ events: base.events, commands: base.commands, queries: base.queries }),
+      registryHandler({
+        events: base.events,
+        commands: base.commands,
+        queries: base.queries,
+      }),
     ];
     assertEveryCommandHandled(base.commands, handlers);
 
@@ -163,19 +217,28 @@ export async function start(
       processManagers: config.processManagers,
       handlers,
       local: new Set(handlers.filter(runsHandler)),
-      localProcessManagers: new Set(Object.keys(config.processManagers).filter(runsProcessManager)),
+      localProcessManagers: new Set(
+        Object.keys(config.processManagers).filter(runsProcessManager),
+      ),
       api,
       host,
       getState,
       executor: stepHost ?? noSteps,
       runs: runService,
       recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
-      ...(api || identity === undefined ? {} : { claims: logClaims(log, identity) }),
+      ...(api || identity === undefined
+        ? {}
+        : { claims: logClaims(log, identity) }),
       warn,
     });
     base.reactions = reactions;
 
-    const queries = new Queries({ queries: base.queries, handlers, getState, warn });
+    const queries = new Queries({
+      queries: base.queries,
+      handlers,
+      getState,
+      warn,
+    });
 
     const botRegistry = new DynamicBotRegistry({
       log,
@@ -196,7 +259,10 @@ export async function start(
     const botHost = hostsBots
       ? new BotSessionHost({
           attachmentUrls,
-          processes: new PtyProcessHost({ projectRoot: cwd, configKey: "bots" }),
+          processes: new PtyProcessHost({
+            projectRoot: cwd,
+            configKey: "bots",
+          }),
           bots: config.bots,
           botRegistry,
           chats: chatBoard,
@@ -251,7 +317,8 @@ export async function start(
       await machines.start();
       base.defer(() => machines.stop());
       if (identity !== undefined) {
-        const others = base.link === undefined ? machines.list() : await base.link.join();
+        const others =
+          base.link === undefined ? machines.list() : await base.link.join();
         assertGroupsFree(config, others, identity, groups);
       }
     }
@@ -262,7 +329,11 @@ export async function start(
       api && machines !== undefined ? webTerminals(base, machines) : local;
 
     const snapshots = await buildSnapshots(log, config.ui);
-    const roleSnapshots = await buildRoleSnapshots(log, config.ui, config.roles);
+    const roleSnapshots = await buildRoleSnapshots(
+      log,
+      config.ui,
+      config.roles,
+    );
     const token = process.env.STELIS_TOKEN || randomBytes(32).toString("hex");
 
     const server = createStelisServer(
@@ -278,9 +349,14 @@ export async function start(
         runService,
         sessions: watchKeys(shown, (runId, key) => {
           log
-            .append(TerminalKeyPressed.create({ runId, key }), { origin: "api", runId })
+            .append(TerminalKeyPressed.create({ runId, key }), {
+              origin: "api",
+              runId,
+            })
             .catch((err: unknown) =>
-              warn(`Recording a key pressed in run ${runId} failed: ${reason(err)}`),
+              warn(
+                `Recording a key pressed in run ${runId} failed: ${reason(err)}`,
+              ),
             );
         }),
         chats,
@@ -314,7 +390,8 @@ export async function start(
       ],
     );
     const port = await server.listen(
-      options.port ?? (api && config.api.kind === "local" ? config.api.port : 0),
+      options.port ??
+        (api && config.api.kind === "local" ? config.api.port : 0),
     );
     const url = `http://localhost:${port}`;
     attachmentUrls.serveAt(url);
@@ -325,7 +402,9 @@ export async function start(
       await stepHost.start(url, token);
       base.defer(async () => await stepHost.stop());
     }
-    await Promise.all(config.cacheProjections.map((cached) => getState(cached)));
+    await Promise.all(
+      config.cacheProjections.map((cached) => getState(cached)),
+    );
     await reactions.start();
     base.defer(() => reactions.stop());
 
@@ -337,7 +416,9 @@ export async function start(
     }
 
     if (machines !== undefined && identity !== undefined) {
-      await announceMachine(base, machines, identity, groups, local, () => options.onLost?.());
+      await announceMachine(base, machines, identity, groups, local, () =>
+        options.onLost?.(),
+      );
     }
     if (machines !== undefined && api) {
       machines.watch();

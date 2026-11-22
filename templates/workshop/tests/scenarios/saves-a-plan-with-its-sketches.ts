@@ -6,10 +6,16 @@ import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
 
 const issueNum = 1;
-const planned = workshop.workflows.find(({ id }) => id === "plan-implement-review")!;
+const planned = workshop.workflows.find(
+  ({ id }) => id === "plan-implement-review",
+)!;
 
-const page = [{ type: "rectangle" as const, x: 0, y: 0, width: 400, height: 300 }];
-const store = [{ type: "ellipse" as const, x: 0, y: 0, width: 200, height: 200 }];
+const page = [
+  { type: "rectangle" as const, x: 0, y: 0, width: 400, height: 300 },
+];
+const store = [
+  { type: "ellipse" as const, x: 0, y: 0, width: 200, height: 200 },
+];
 const drawn = (...names: string[]) =>
   names.map((name) => `\`\`\`excalidraw\n${name}\n\`\`\``).join("\n\n");
 
@@ -31,7 +37,10 @@ export default {
       plan: `1. Add the page\n\n${drawn("page", "store")}`,
       sketches: { page, store },
     }),
-    UpsertPlan.create({ issueNum, plan: `1. Add the log page\n\n${drawn("page")}` }),
+    UpsertPlan.create({
+      issueNum,
+      plan: `1. Add the log page\n\n${drawn("page")}`,
+    }),
     UpsertPlan.create({ issueNum, plan: "1. Add the log page" }),
   ],
   expectProjection: [
@@ -40,8 +49,14 @@ export default {
       issues: {
         [issueNum]: {
           plans: [
-            { plan: `1. Add the page\n\n${drawn("page", "store")}`, sketches: { page, store } },
-            { plan: `1. Add the log page\n\n${drawn("page")}`, sketches: { page } },
+            {
+              plan: `1. Add the page\n\n${drawn("page", "store")}`,
+              sketches: { page, store },
+            },
+            {
+              plan: `1. Add the log page\n\n${drawn("page")}`,
+              sketches: { page },
+            },
             { plan: "1. Add the log page", sketches: {} },
           ],
         },

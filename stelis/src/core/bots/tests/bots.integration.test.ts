@@ -2,7 +2,10 @@ import { uuidv7 } from "uuidv7";
 import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../../../adapters/mcp/tools.js";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
@@ -18,7 +21,9 @@ import type { ChatMessage } from "../definitions/bot.js";
 import type { ChatSummary } from "../services/chat-service.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 
-const projectDir = fileURLToPath(new URL("../../../../test/fixtures/bot-project", import.meta.url));
+const projectDir = fileURLToPath(
+  new URL("../../../../test/fixtures/bot-project", import.meta.url),
+);
 
 let uploadsDir: string;
 let log: TestLog;
@@ -61,27 +66,38 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function openChat(bot: string): Promise<string> {
-  const { chatId } = await api<{ chatId: string }>(`/api/bots/${bot}/chats`, { method: "POST" });
+  const { chatId } = await api<{ chatId: string }>(`/api/bots/${bot}/chats`, {
+    method: "POST",
+  });
   return chatId;
 }
 
 async function send(chatId: string, content: string): Promise<string> {
-  const { messageId } = await api<{ messageId: string }>(`/api/chats/${chatId}/messages`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content }),
-  });
+  const { messageId } = await api<{ messageId: string }>(
+    `/api/chats/${chatId}/messages`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content }),
+    },
+  );
   return messageId;
 }
 
-async function nextBotMessage(chatId: string, after?: string): Promise<ChatMessage> {
+async function nextBotMessage(
+  chatId: string,
+  after?: string,
+): Promise<ChatMessage> {
   const query = new URLSearchParams({ from: "bot" });
   if (after !== undefined) {
     query.set("after", after);
   }
   for (let attempt = 0; attempt < 40; attempt++) {
     const response = await fetch(url(`/api/chats/${chatId}/wait?${query}`));
-    const body = (await response.json()) as { message?: ChatMessage; pending?: true };
+    const body = (await response.json()) as {
+      message?: ChatMessage;
+      pending?: true;
+    };
     if (body.message !== undefined) {
       return body.message;
     }
@@ -90,7 +106,9 @@ async function nextBotMessage(chatId: string, after?: string): Promise<ChatMessa
 }
 
 async function messages(chatId: string): Promise<ChatMessage[]> {
-  return (await api<{ messages: ChatMessage[] }>(`/api/chats/${chatId}/messages`)).messages;
+  return (
+    await api<{ messages: ChatMessage[] }>(`/api/chats/${chatId}/messages`)
+  ).messages;
 }
 
 async function chat(chatId: string): Promise<ChatSummary> {
@@ -120,11 +138,15 @@ test("a command bot answers each message in a fresh session and can read the cha
     "/api/events?types=stelis.SendBotReply,stelis.ChatMessageSent&kinds=command,event",
   );
   const commands = events.filter((entry) => entry.kind === "command");
-  const replies = events.filter((entry) => entry.type === "stelis.ChatMessageSent");
+  const replies = events.filter(
+    (entry) => entry.type === "stelis.ChatMessageSent",
+  );
   expect(commands).toHaveLength(2);
   expect(replies).toHaveLength(2);
   for (const sent of replies) {
-    expect(commands.find((entry) => entry.id === sent.causationId)).toMatchObject({
+    expect(
+      commands.find((entry) => entry.id === sent.causationId),
+    ).toMatchObject({
       type: "stelis.SendBotReply",
       runId: sent.runId,
       correlationId: chatId,
@@ -142,14 +164,18 @@ test("a session that waits receives the next message without exiting", async () 
   expect(opening.content).toBe("got one");
 
   await expect
-    .poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 })
+    .poll(async () => (await chat(chatId)).waitingForMessage, {
+      timeout: 10_000,
+    })
     .toBe(true);
   expect((await chat(chatId)).status).toBe("running");
   const second = await send(chatId, "two");
   const answer = await nextBotMessage(chatId, opening.messageId);
   expect(answer.content).toBe("then two");
   await expect
-    .poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 })
+    .poll(async () => (await chat(chatId)).waitingForMessage, {
+      timeout: 10_000,
+    })
     .toBe(false);
   expect(second).toBeDefined();
 }, 45_000);
@@ -161,22 +187,36 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   const first = await send(chatId, "one");
   const reply = await nextBotMessage(chatId, first);
   expect(reply.content).toBe("bye one");
-  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
+  await expect
+    .poll(async () => (await chat(chatId)).status, { timeout: 15_000 })
+    .toBe("idle");
 
   const runs = await api<{
-    runs: { runId: string; runType: string; status: string; result?: unknown }[];
+    runs: {
+      runId: string;
+      runType: string;
+      status: string;
+      result?: unknown;
+    }[];
   }>(`/api/runs`);
   const sessions = runs.runs.filter((t) => t.runType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("succeeded");
   const completions = await api<{
-    events: { type: string; payload: { runId: string; data: Record<string, unknown> } }[];
+    events: {
+      type: string;
+      payload: { runId: string; data: Record<string, unknown> };
+    }[];
   }>(`/api/events?types=stelis.RunSucceeded,stelis.RunFailed`);
-  const completed = completions.events.filter((e) => e.payload.runId === sessions[0]!.runId);
+  const completed = completions.events.filter(
+    (e) => e.payload.runId === sessions[0]!.runId,
+  );
   expect(completed.map((e) => e.type)).toEqual(["stelis.RunSucceeded"]);
   expect(completed[0]!.payload.data).toMatchObject({ done: true });
   await new Promise((resolve) => setTimeout(resolve, 6_000));
-  expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
+  expect(
+    (await messages(chatId)).filter((message) => message.from === "bot"),
+  ).toEqual([reply]);
 
   const second = await send(chatId, "two");
   expect((await nextBotMessage(chatId, second)).content).toBe("bye two");
@@ -186,14 +226,18 @@ test("a silent session succeeds, then its chat shows a completion notice", async
   await startBots();
   const chatId = await openChat("silent");
   const first = await send(chatId, "one");
-  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
+  await expect
+    .poll(async () => (await chat(chatId)).status, { timeout: 15_000 })
+    .toBe("idle");
   const reply = await nextBotMessage(chatId, first);
   expect(reply).toMatchObject({
     content: "Session finished",
     notice: "session-finished",
     runId: expect.any(String),
   });
-  expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
+  expect(
+    (await messages(chatId)).filter((message) => message.from === "bot"),
+  ).toEqual([reply]);
 }, 45_000);
 
 test("messages queue while a session runs, and stopping it starts the next with all of them", async () => {
@@ -209,10 +253,16 @@ test("messages queue while a session runs, and stopping it starts the next with 
   const two = await send(chatId, "two");
   const three = await send(chatId, "three");
   await expect
-    .poll(async () => (await chat(chatId)).queuedMessageIds, { timeout: 10_000 })
+    .poll(async () => (await chat(chatId)).queuedMessageIds, {
+      timeout: 10_000,
+    })
     .toEqual([two, three]);
   const queued = await chat(chatId);
-  expect(queued).toMatchObject({ status: "running", running: firstRun, queued: 2 });
+  expect(queued).toMatchObject({
+    status: "running",
+    running: firstRun,
+    queued: 2,
+  });
 
   await api(`/api/chats/${chatId}/stop`, { method: "POST" });
   const answer = await nextBotMessage(chatId, opening.messageId);
@@ -221,7 +271,9 @@ test("messages queue while a session runs, and stopping it starts the next with 
   expect(summary.running).toBeDefined();
   expect(summary.running).not.toBe(firstRun);
   expect(summary.queued).toBe(0);
-  const runs = await api<{ runs: { runId: string; status: string }[] }>(`/api/runs`);
+  const runs = await api<{ runs: { runId: string; status: string }[] }>(
+    `/api/runs`,
+  );
   expect(runs.runs.find((t) => t.runId === firstRun)?.status).toBe("failed");
 }, 45_000);
 
@@ -229,8 +281,13 @@ test("a tool whose handler runs a step answers with its command id, and the comm
   await startBots();
   const chatId = await openChat("runner");
 
-  const reply = await nextBotMessage(chatId, await send(chatId, '{"branch":"main"}'));
-  const { commandId, status } = JSON.parse(reply.content.slice("tool: ".length)) as {
+  const reply = await nextBotMessage(
+    chatId,
+    await send(chatId, '{"branch":"main"}'),
+  );
+  const { commandId, status } = JSON.parse(
+    reply.content.slice("tool: ".length),
+  ) as {
     commandId: string;
     status: string;
   };
@@ -238,9 +295,11 @@ test("a tool whose handler runs a step answers with its command id, and the comm
   await expect
     .poll(
       async () =>
-        (await api<{ events: Envelope[] }>(`/api/events?causationId=${commandId}`)).events.map(
-          (event) => event.type,
-        ),
+        (
+          await api<{ events: Envelope[] }>(
+            `/api/events?causationId=${commandId}`,
+          )
+        ).events.map((event) => event.type),
       { timeout: 15_000 },
     )
     .toEqual(expect.arrayContaining(["Rebased", "stelis.CommandHandled"]));
@@ -251,7 +310,9 @@ test("invalid tool input is refused with the zod issues", async () => {
   const chatId = await openChat("sleeper");
 
   await send(chatId, "hold the chat");
-  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
+  await expect
+    .poll(async () => (await chat(chatId)).status, { timeout: 15_000 })
+    .toBe("running");
   const runId = (await chat(chatId)).running!;
 
   const response = await fetch(url(`/api/chats/${chatId}/tools`), {
@@ -271,7 +332,9 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   await startBots();
   const chatId = await openChat("sleeper");
   await send(chatId, "outlives the restart");
-  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
+  await expect
+    .poll(async () => (await chat(chatId)).status, { timeout: 15_000 })
+    .toBe("running");
 
   await stopCli(server!);
   server = undefined;
@@ -281,13 +344,17 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   expect(restored.chatId).toBe(chatId);
   expect(restored.status).toBe("idle");
   const all = await messages(chatId);
-  expect(all.map((m) => `${m.from}:${m.content}`)).toEqual(["user:outlives the restart"]);
+  expect(all.map((m) => `${m.from}:${m.content}`)).toEqual([
+    "user:outlives the restart",
+  ]);
 
   const failed = await api<{ events: { payload: { runId: string } }[] }>(
     `/api/events?types=stelis.RunFailed`,
   );
   expect(failed.events.length).toBeGreaterThanOrEqual(1);
-  const runs = await api<{ runs: { runType: string; status: string }[] }>(`/api/runs`);
+  const runs = await api<{ runs: { runType: string; status: string }[] }>(
+    `/api/runs`,
+  );
   const sessions = runs.runs.filter((t) => t.runType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("failed");
@@ -302,7 +369,10 @@ test("command builders can read saved settings on the host's actual port before 
   await api("/api/commands?await=1", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "ChangeLanguage", payload: { language: "hr" } }),
+    body: JSON.stringify({
+      type: "ChangeLanguage",
+      payload: { language: "hr" },
+    }),
   });
   const second = await nextBotMessage(chatId, await send(chatId, "next turn"));
   expect(second.content).toBe("hr");
@@ -317,7 +387,12 @@ test("a scripted bot gets a command handler result directly from the CLI", async
     commandId: expect.any(String),
     status: "done",
     result: { branch: "main", saved: true },
-    caused: [expect.objectContaining({ type: "Rebased", origin: "handler:SaveBranch" })],
+    caused: [
+      expect.objectContaining({
+        type: "Rebased",
+        origin: "handler:SaveBranch",
+      }),
+    ],
   });
   await expect.poll(() => api("/api/commands")).toEqual({ commands: [] });
 });
@@ -343,11 +418,15 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(url("/mcp")), {
-        requestInit: { headers: { "X-Stelis-Chat-Id": chatId, "X-Stelis-Run-Id": runId! } },
+        requestInit: {
+          headers: { "X-Stelis-Chat-Id": chatId, "X-Stelis-Run-Id": runId! },
+        },
       }),
     );
     const listed = (await client.listTools()).tools;
-    expect(listed.find((tool) => tool.name === "SaveBranch")?.inputSchema).toMatchObject({
+    expect(
+      listed.find((tool) => tool.name === "SaveBranch")?.inputSchema,
+    ).toMatchObject({
       properties: { branch: { type: "string", minLength: 1 } },
       required: ["branch"],
     });
@@ -361,7 +440,12 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     expect(saved.structuredContent).toMatchObject({
       status: "done",
       result: { branch: "main", saved: true },
-      caused: [expect.objectContaining({ type: "Rebased", timestamp: expect.any(String) })],
+      caused: [
+        expect.objectContaining({
+          type: "Rebased",
+          timestamp: expect.any(String),
+        }),
+      ],
     });
     const rejected = await call("reject");
     expect(rejected.isError).not.toBe(true);
@@ -372,12 +456,19 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     });
     expect((await call(7)).isError).toBe(true);
     const events = await api<{
-      events: Array<{ type: string; runId?: string; correlationId: string; origin: string }>;
+      events: Array<{
+        type: string;
+        runId?: string;
+        correlationId: string;
+        origin: string;
+      }>;
     }>("/api/events?types=SaveBranch&kinds=command");
     expect(
       events.events.some(
         (event) =>
-          event.runId === runId && event.correlationId === chatId && event.origin === "bot:sleeper",
+          event.runId === runId &&
+          event.correlationId === chatId &&
+          event.origin === "bot:sleeper",
       ),
     ).toBe(true);
 
@@ -391,14 +482,24 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     try {
       await restricted.connect(
         new StreamableHTTPClientTransport(new URL(url("/mcp")), {
-          requestInit: { headers: { "X-Stelis-Chat-Id": otherChat, "X-Stelis-Run-Id": runId! } },
+          requestInit: {
+            headers: {
+              "X-Stelis-Chat-Id": otherChat,
+              "X-Stelis-Run-Id": runId!,
+            },
+          },
         }),
       );
-      expect((await restricted.listTools()).tools.map((tool) => tool.name)).not.toContain(
-        "SaveBranch",
-      );
       expect(
-        (await restricted.callTool({ name: "Rebase", arguments: { branch: "main" } })).isError,
+        (await restricted.listTools()).tools.map((tool) => tool.name),
+      ).not.toContain("SaveBranch");
+      expect(
+        (
+          await restricted.callTool({
+            name: "Rebase",
+            arguments: { branch: "main" },
+          })
+        ).isError,
       ).toBe(true);
     } finally {
       await restricted.close();
@@ -418,7 +519,10 @@ async function sendFile(
   body.append("content", content);
   body.append("files", new Blob([bytes], { type: "text/plain" }), filename);
   return (
-    await api<{ messageId: string }>(`/api/chats/${chatId}/messages`, { method: "POST", body })
+    await api<{ messageId: string }>(`/api/chats/${chatId}/messages`, {
+      method: "POST",
+      body,
+    })
   ).messageId;
 }
 
@@ -434,8 +538,12 @@ test("a real bot reads uploaded bytes from prompts, context and MCP, including q
     history: [file],
   });
   const queued = await sendFile(chatId, "queued bytes");
-  await expect.poll(async () => (await chat(chatId)).queuedMessageIds).toContain(queued);
-  const next = JSON.parse((await nextBotMessage(chatId, reply.messageId)).content);
+  await expect
+    .poll(async () => (await chat(chatId)).queuedMessageIds)
+    .toContain(queued);
+  const next = JSON.parse(
+    (await nextBotMessage(chatId, reply.messageId)).content,
+  );
   expect(next.pending[0].bytes).toBe("queued bytes");
   expect(next.history.map((f: { bytes: string }) => f.bytes)).toEqual([
     "first bytes",
@@ -449,7 +557,9 @@ test("a real bot reads uploaded bytes from prompts, context and MCP, including q
   server = undefined;
   await startBots();
   expect((await messages(chatId))[0].attachments![0]).toEqual(original);
-  const download = await fetch(url(`/api/chats/${chatId}/attachments/${original.attachmentId}`));
+  const download = await fetch(
+    url(`/api/chats/${chatId}/attachments/${original.attachmentId}`),
+  );
   expect(await download.text()).toBe("first bytes");
   expect(await readdir(uploadsDir)).not.toContain(orphan);
 });
@@ -461,10 +571,13 @@ test.each(["wait", "cli-wait"])(
     const chatId = await openChat("attachmentReader");
     const first = await send(chatId, mode);
     const reply = await nextBotMessage(chatId, first);
-    await expect.poll(async () => (await chat(chatId)).waitingForMessage).toBe(true);
+    await expect
+      .poll(async () => (await chat(chatId)).waitingForMessage)
+      .toBe(true);
     await sendFile(chatId, "waited bytes");
     expect(
-      JSON.parse((await nextBotMessage(chatId, reply.messageId)).content).waited[0].bytes,
+      JSON.parse((await nextBotMessage(chatId, reply.messageId)).content)
+        .waited[0].bytes,
     ).toBe("waited bytes");
   },
 );

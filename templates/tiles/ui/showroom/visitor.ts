@@ -5,7 +5,8 @@ const CLIENT = "plocica_client";
 const ENQUIRY = "plocica_enquiry";
 const YEAR = 365 * 24 * 60 * 60;
 
-const valid = (id: string | null | undefined): id is string => Id.safeParse(id).success;
+const valid = (id: string | null | undefined): id is string =>
+  Id.safeParse(id).success;
 
 export function clientId(): string {
   const known = document.cookie

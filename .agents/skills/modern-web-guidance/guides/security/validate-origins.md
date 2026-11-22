@@ -36,7 +36,10 @@ function extractOrigin(candidate) {
   } catch (err) {
     // Synthetic new MessageEvent('message', { origin }) objects in tests lack an
     // internal browser origin; fall back to parsing candidate.origin if it is a URL.
-    if (typeof MessageEvent !== "undefined" && candidate instanceof MessageEvent) {
+    if (
+      typeof MessageEvent !== "undefined" &&
+      candidate instanceof MessageEvent
+    ) {
       return Origin.from(candidate.origin);
     }
     throw err;
@@ -103,7 +106,11 @@ export function handleSandboxedWidgetMessage(event, expectedWidgetWindow) {
     const senderOrigin = Origin.from(event);
 
     // Pin the opaque origin only once on initialization from the expected sandboxed iframe
-    if (!isSandboxPinned && event.source === expectedWidgetWindow && event.data?.type === "init") {
+    if (
+      !isSandboxPinned &&
+      event.source === expectedWidgetWindow &&
+      event.data?.type === "init"
+    ) {
       pinnedSandboxOrigin = senderOrigin;
       isSandboxPinned = true;
     }
@@ -144,7 +151,10 @@ const TRUSTED_SITE_DOMAIN = "example.com";
 
 function extractUrlString(candidate) {
   if (typeof candidate === "string") return candidate;
-  if (typeof MessageEvent !== "undefined" && candidate instanceof MessageEvent) {
+  if (
+    typeof MessageEvent !== "undefined" &&
+    candidate instanceof MessageEvent
+  ) {
     return candidate.origin;
   }
   if (candidate === globalThis) {
@@ -157,7 +167,10 @@ function extractOrigin(candidate) {
   try {
     return Origin.from(candidate);
   } catch (err) {
-    if (typeof MessageEvent !== "undefined" && candidate instanceof MessageEvent) {
+    if (
+      typeof MessageEvent !== "undefined" &&
+      candidate instanceof MessageEvent
+    ) {
       return Origin.from(candidate.origin);
     }
     throw err;
@@ -171,7 +184,10 @@ export function checkSameOriginWithFallback(candidate) {
     }
     const candidateUrl = new URL(extractUrlString(candidate));
     const trustedUrl = new URL(TRUSTED_URL);
-    return candidateUrl.origin !== "null" && candidateUrl.origin === trustedUrl.origin;
+    return (
+      candidateUrl.origin !== "null" &&
+      candidateUrl.origin === trustedUrl.origin
+    );
   } catch {
     return false;
   }

@@ -4,7 +4,10 @@ import { definePlugin } from "../../config/definitions/plugin.js";
 import { PluginSettings } from "../services/plugin-settings.js";
 import { resolveConfig } from "../../config/services/config.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
-import { buildEventRegistry, event } from "../../eventsourcing/definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+} from "../../eventsourcing/definitions/event.js";
 import { command } from "../../eventsourcing/definitions/command.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { local } from "../../config/definitions/api.js";
@@ -49,7 +52,10 @@ function fixture() {
 
 test("uses the declared event schema and restores settings from committed events", async () => {
   const { SettingsChanged, plugins, store, log, settings } = fixture();
-  expect((await settings.list()).map((plugin) => plugin.name)).toEqual(["demo", "parent"]);
+  expect((await settings.list()).map((plugin) => plugin.name)).toEqual([
+    "demo",
+    "parent",
+  ]);
   expect(await settings.get("demo")).toMatchObject({
     description: "Send and receive messages",
     icon: "https://example.com/demo.svg",
@@ -58,17 +64,34 @@ test("uses the declared event schema and restores settings from committed events
     values: {},
   });
   const result = await settings.save("demo", {
-    values: { token: " token ", count: 7, enabled: false, nested: { suffix: "!" } },
+    values: {
+      token: " token ",
+      count: 7,
+      enabled: false,
+      nested: { suffix: "!" },
+    },
   });
   expect(result).toMatchObject({
-    values: { token: "token", count: 7, enabled: false, mode: "one", nested: { suffix: "!" } },
+    values: {
+      token: "token",
+      count: 7,
+      enabled: false,
+      mode: "one",
+      nested: { suffix: "!" },
+    },
     configured: true,
   });
   expect(store.committed).toHaveLength(1);
   expect(await log.readLast(SettingsChanged.name)).toMatchObject({
     type: SettingsChanged.name,
     origin: "ui:plugin-settings",
-    payload: { token: "token", count: 7, enabled: false, mode: "one", nested: { suffix: "!" } },
+    payload: {
+      token: "token",
+      count: 7,
+      enabled: false,
+      mode: "one",
+      nested: { suffix: "!" },
+    },
   });
   const restarted = new PluginSettings(
     plugins,
@@ -80,9 +103,9 @@ test("uses the declared event schema and restores settings from committed events
 test("rejects invalid saves without appending, and preserves settings history", async () => {
   const { settings, store } = fixture();
   await settings.save("demo", { values: { token: "first", count: 2 } });
-  await expect(settings.save("demo", { values: { token: "", count: -1 } })).rejects.toThrow(
-    "Check the highlighted settings",
-  );
+  await expect(
+    settings.save("demo", { values: { token: "", count: -1 } }),
+  ).rejects.toThrow("Check the highlighted settings");
   await expect(settings.save("demo", { values: { count: 4 } })).rejects.toThrow(
     "Check the highlighted settings",
   );
@@ -95,12 +118,16 @@ test("rejects invalid saves without appending, and preserves settings history", 
   await expect(settings.save("missing", { values: {} })).rejects.toThrow(
     'Unknown plugin "missing"',
   );
-  await expect(settings.save("parent", { values: {} })).rejects.toThrow("no settings");
+  await expect(settings.save("parent", { values: {} })).rejects.toThrow(
+    "no settings",
+  );
 });
 
 test("reads settings appended by other participants and saves concurrent changes in order", async () => {
   const { settings, log, SettingsChanged } = fixture();
-  await log.append(SettingsChanged.create({ token: "external", count: 9 }), { origin: "test" });
+  await log.append(SettingsChanged.create({ token: "external", count: 9 }), {
+    origin: "test",
+  });
   expect(await settings.get("demo")).toMatchObject({
     values: { token: "external", count: 9 },
   });
@@ -131,12 +158,23 @@ test("leaves removed fields out of settings responses", async () => {
   await new PluginSettings([plugin], log).save("demo", {
     values: { nested: { token: "nested" }, oldToken: "old" },
   });
-  const updated = event(SettingsChanged.name, SettingsChanged.schema.omit({ oldToken: true }));
+  const updated = event(
+    SettingsChanged.name,
+    SettingsChanged.schema.omit({ oldToken: true }),
+  );
   const current = new PluginSettings(
-    [{ ...plugin, events: { SettingsChanged: updated }, userSettings: updated }],
+    [
+      {
+        ...plugin,
+        events: { SettingsChanged: updated },
+        userSettings: updated,
+      },
+    ],
     log,
   );
-  expect((await current.get("demo")).values).toEqual({ nested: { token: "nested" } });
+  expect((await current.get("demo")).values).toEqual({
+    nested: { token: "nested" },
+  });
 });
 
 test("stores validated output without composing transforms and defaults twice", async () => {
@@ -156,8 +194,12 @@ test("stores validated output without composing transforms and defaults twice", 
   const settings = new PluginSettings([plugin], log);
   expect((await settings.get("constructor")).configured).toBe(false);
   await settings.save("constructor", { values: { value: "hello" } });
-  expect((await log.readLast(SettingsChanged.name))?.payload).toEqual({ value: "hello!" });
-  expect((await new PluginSettings([plugin], log).get("constructor")).values).toEqual({
+  expect((await log.readLast(SettingsChanged.name))?.payload).toEqual({
+    value: "hello!",
+  });
+  expect(
+    (await new PluginSettings([plugin], log).get("constructor")).values,
+  ).toEqual({
     value: "hello!",
   });
 });
@@ -181,11 +223,11 @@ test("requires a registered plugin event with an object schema", () => {
       ),
     ).toThrow("userSettings must be an event with a Zod object schema");
   }
-  expect(() => definePlugin({ name: "demo", events: {}, userSettings: SettingsChanged })).toThrow(
-    "userSettings event must be registered",
-  );
+  expect(() =>
+    definePlugin({ name: "demo", events: {}, userSettings: SettingsChanged }),
+  ).toThrow("userSettings event must be registered");
   const foreign = event("other.SettingsChanged", schema);
-  expect(() => definePlugin({ name: "demo", events: { foreign }, userSettings: foreign })).toThrow(
-    'must use the "demo." namespace',
-  );
+  expect(() =>
+    definePlugin({ name: "demo", events: { foreign }, userSettings: foreign }),
+  ).toThrow('must use the "demo." namespace');
 });

@@ -19,9 +19,21 @@ To parse, sort, and measure intervals between high-precision timestamps:
 ```javascript
 // Events received with nanosecond-precision ISO 8601 timestamps.
 const rawEvents = [
-  { nodeId: "api-2", eventType: "db.query", ts: "2026-04-01T12:00:00.000123456Z" },
-  { nodeId: "api-1", eventType: "request.start", ts: "2026-04-01T12:00:00.000120000Z" },
-  { nodeId: "api-2", eventType: "request.end", ts: "2026-04-01T12:00:00.000987654Z" },
+  {
+    nodeId: "api-2",
+    eventType: "db.query",
+    ts: "2026-04-01T12:00:00.000123456Z",
+  },
+  {
+    nodeId: "api-1",
+    eventType: "request.start",
+    ts: "2026-04-01T12:00:00.000120000Z",
+  },
+  {
+    nodeId: "api-2",
+    eventType: "request.end",
+    ts: "2026-04-01T12:00:00.000987654Z",
+  },
 ];
 
 // 1. Parse recorded timestamps as Temporal.Instant (never `new Date(ts)`,
@@ -34,7 +46,9 @@ const events = rawEvents.map((evt) => ({
 // 2. Sort chronologically with the static compare() method
 function sequenceEvents(items) {
   // Instant.compare returns -1, 0, or 1, which is what sort() expects.
-  return [...items].sort((a, b) => Temporal.Instant.compare(a.timestamp, b.timestamp));
+  return [...items].sort((a, b) =>
+    Temporal.Instant.compare(a.timestamp, b.timestamp),
+  );
 }
 
 // 3. Calculate and display the interval between consecutive events

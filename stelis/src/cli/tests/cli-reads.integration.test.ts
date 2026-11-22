@@ -1,7 +1,14 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vite-plus/test";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
 import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
@@ -100,9 +107,15 @@ describe("integration: stelis events", () => {
     });
     await startWithServer();
 
-    const everything = JSON.parse((await stelis(["events", "--from", "0", "--json"])).output);
-    const lastTwo = JSON.parse((await stelis(["events", "--last", "2", "--json"])).output);
-    expect((lastTwo as Envelope[]).map((envelope) => envelope.position)).toEqual(
+    const everything = JSON.parse(
+      (await stelis(["events", "--from", "0", "--json"])).output,
+    );
+    const lastTwo = JSON.parse(
+      (await stelis(["events", "--last", "2", "--json"])).output,
+    );
+    expect(
+      (lastTwo as Envelope[]).map((envelope) => envelope.position),
+    ).toEqual(
       (everything as Envelope[]).slice(-2).map((envelope) => envelope.position),
     );
     expect(everything.length).toBeGreaterThan(2);

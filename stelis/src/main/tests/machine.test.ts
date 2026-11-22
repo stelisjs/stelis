@@ -7,7 +7,10 @@ import { chatHandlers } from "../../core/bots/handlers/chat-handlers.js";
 import { assertGroupsFree } from "../machine.js";
 
 const Ended = event("Ended", z.object({}));
-const listen = defineProcessManager({ trigger: Ended, handler: async () => {} });
+const listen = defineProcessManager({
+  trigger: Ended,
+  handler: async () => {},
+});
 const config = {
   groups: {
     local: { handlers: [], processManagers: {} },
@@ -28,7 +31,10 @@ test("a group with process managers that another live process announced cannot s
 test("the group that hosts the bots cannot start in a second process", () => {
   const others = [{ machineId: "m1", machine: "laptop", groups: ["bots"] }];
   const withBots = {
-    groups: { ...config.groups, bots: { handlers: [...chatHandlers], processManagers: {} } },
+    groups: {
+      ...config.groups,
+      bots: { handlers: [...chatHandlers], processManagers: {} },
+    },
   };
 
   expect(() => assertGroupsFree(withBots, others, self, ["bots"])).toThrow(
@@ -42,12 +48,16 @@ test("a group without process managers, or one a process under the same name run
     { machineId: "m3", machine: "studio", groups: ["myMac"] },
   ];
 
-  expect(() => assertGroupsFree(config, others, self, ["local", "myMac"])).not.toThrow();
+  expect(() =>
+    assertGroupsFree(config, others, self, ["local", "myMac"]),
+  ).not.toThrow();
 });
 
 test("a process announced before it named its groups reads as running none", async () => {
   expect(MachineStarted.version).toBe(2);
-  expect(MachineStarted.upcast[1]!({ machineId: "m1", machine: "laptop" })).toEqual({
+  expect(
+    MachineStarted.upcast[1]!({ machineId: "m1", machine: "laptop" }),
+  ).toEqual({
     machineId: "m1",
     machine: "laptop",
     groups: [],

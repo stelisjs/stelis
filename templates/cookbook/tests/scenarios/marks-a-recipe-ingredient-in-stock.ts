@@ -22,7 +22,9 @@ export default {
   when: [
     TurnPage.create({ page: 2 }),
     OpenPantry.create({ tab: "recipe" }),
-    SetStock.create({ item: { ...eggs, quantity: "", stock: "plenty", location: "pantry" } }),
+    SetStock.create({
+      item: { ...eggs, quantity: "", stock: "plenty", location: "pantry" },
+    }),
   ],
   expectUiState: {
     pendingStock: [],

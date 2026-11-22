@@ -12,5 +12,8 @@ export const CalendarEvent = z.object({
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 
-export const Calendar = z.object({ name: z.string(), events: z.array(CalendarEvent) });
+export const Calendar = z.object({
+  name: z.string(),
+  events: z.array(CalendarEvent),
+});
 export type Calendar = z.infer<typeof Calendar>;

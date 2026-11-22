@@ -9,7 +9,10 @@ export interface CopyLogOptions {
   to?: string;
 }
 
-export async function copyLog(options: CopyLogOptions, cwd = process.cwd()): Promise<void> {
+export async function copyLog(
+  options: CopyLogOptions,
+  cwd = process.cwd(),
+): Promise<void> {
   if (options.from === undefined || options.to === undefined) {
     throw new CliError("copy-log needs both --from <db> and --to <db>.");
   }
@@ -21,7 +24,9 @@ export async function copyLog(options: CopyLogOptions, cwd = process.cwd()): Pro
       throw new CliError(err.message);
     }
     if (err instanceof PostgresUnreachable) {
-      throw new CliError(`Cannot connect to Postgres at ${redactUrl(err.url)}.`);
+      throw new CliError(
+        `Cannot connect to Postgres at ${redactUrl(err.url)}.`,
+      );
     }
     throw explained(err);
   }

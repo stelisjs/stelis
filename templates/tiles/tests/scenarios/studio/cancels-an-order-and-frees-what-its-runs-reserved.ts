@@ -3,7 +3,13 @@ import { expect } from "vitest";
 import { OtkaziNarudzbu } from "../../../commands/commands.ts";
 import { clayId, glossGlazeId } from "../../../seedData.ts";
 import type { State } from "../../../ui/studio/state.ts";
-import { bisque, glazeRun, newOrder, placedOrder, shapeRun } from "../../history.ts";
+import {
+  bisque,
+  glazeRun,
+  newOrder,
+  placedOrder,
+  shapeRun,
+} from "../../history.ts";
 
 const order = newOrder();
 const shape = crypto.randomUUID();
@@ -16,7 +22,8 @@ const runs = [
 ];
 
 export default {
-  description: "cancels an order, stops its unfired runs and frees what they had reserved",
+  description:
+    "cancels an order, stops its unfired runs and frees what they had reserved",
   given: runs,
   when: [OtkaziNarudzbu.create({ narudzbaId: order.narudzbaId })],
   expectUiState: {
@@ -27,8 +34,16 @@ export default {
     },
     catalogue: {
       materijali: {
-        [clayId]: { naStanju: 180, uUpotrebi: 0, rezervirano: { [shape]: undefined } },
-        [glossGlazeId]: { naStanju: 20, uUpotrebi: 0, rezervirano: { [glaze]: undefined } },
+        [clayId]: {
+          naStanju: 180,
+          uUpotrebi: 0,
+          rezervirano: { [shape]: undefined },
+        },
+        [glossGlazeId]: {
+          naStanju: 20,
+          uUpotrebi: 0,
+          rezervirano: { [glaze]: undefined },
+        },
       },
     },
   },

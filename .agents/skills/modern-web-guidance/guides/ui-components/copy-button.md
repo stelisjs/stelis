@@ -62,7 +62,8 @@ async function copy(button, target, command = "--copy") {
 document.addEventListener(
   "command",
   (event) => {
-    if (event.command.startsWith("--copy")) copy(event.source, event.target, event.command);
+    if (event.command.startsWith("--copy"))
+      copy(event.source, event.target, event.command);
   },
   true,
 );
@@ -194,7 +195,9 @@ Only as a last resort, when you cannot control the protocol of the host page (fo
 
 ```js
 function legacyCopy(text) {
-  const field = Object.assign(document.createElement("textarea"), { value: text });
+  const field = Object.assign(document.createElement("textarea"), {
+    value: text,
+  });
   field.setAttribute("readonly", "");
   field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
   document.body.append(field);

@@ -18,7 +18,8 @@ function stubHost(
   return {
     inputs,
     has: (name) => runIds.includes(name),
-    snapshot: (): SessionHealth[] => runIds.map((runId) => ({ runId, runType, status: "running" })),
+    snapshot: (): SessionHealth[] =>
+      runIds.map((runId) => ({ runId, runType, status: "running" })),
     scrollback: (name) => [`${runType}:${name}`],
     subscribe: (_name, listener) => {
       listener(`live from ${runType}`);
@@ -79,14 +80,22 @@ describe("RunTerminal", () => {
     terminal.subscribe((chunk) => seen.push(chunk));
     expect(terminal.scrollback()).toEqual([]);
 
-    const exited = terminal.spawn(processes, { label: "run", command: "first", vars: {} });
+    const exited = terminal.spawn(processes, {
+      label: "run",
+      command: "first",
+      vars: {},
+    });
     expect(terminal.startedAt).toBeDefined();
     processes.processes[0]!.write("one");
     processes.processes[0]!.exit(0);
     expect(await exited).toBe(0);
     expect(terminal.startedAt).toBeUndefined();
 
-    const reopened = terminal.spawn(processes, { label: "run", command: "again", vars: {} });
+    const reopened = terminal.spawn(processes, {
+      label: "run",
+      command: "again",
+      vars: {},
+    });
     processes.processes[1]!.write("two");
     terminal.kill("SIGTERM");
     expect(await reopened).toBe(143);
@@ -100,7 +109,14 @@ test("watchKeys reports Enter and Esc keypresses and passes every input on", () 
   const pressed: [string, string][] = [];
   const watched = watchKeys(host, (runId, key) => pressed.push([runId, key]));
 
-  for (const data of ["a", "\r", "\x1b", "\x1b[I", "\x1b\r", "\x1b[200~one\rtwo\x1b[201~"]) {
+  for (const data of [
+    "a",
+    "\r",
+    "\x1b",
+    "\x1b[I",
+    "\x1b\r",
+    "\x1b[200~one\rtwo\x1b[201~",
+  ]) {
     watched.input("s-1", data);
   }
 

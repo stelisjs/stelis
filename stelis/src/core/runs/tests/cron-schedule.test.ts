@@ -2,10 +2,16 @@ import { describe, expect, test } from "vite-plus/test";
 import { CronParseError } from "../errors/run-errors.js";
 import { parseCron } from "../services/cron-schedule.js";
 
-const at = (year: number, month: number, day: number, hour = 0, minute = 0): Date =>
-  new Date(year, month - 1, day, hour, minute);
+const at = (
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+): Date => new Date(year, month - 1, day, hour, minute);
 
-const next = (expression: string, after: Date): Date => parseCron(expression).next(after);
+const next = (expression: string, after: Date): Date =>
+  parseCron(expression).next(after);
 
 describe("parseCron", () => {
   test("rejects the wrong number of fields", () => {
@@ -17,7 +23,9 @@ describe("parseCron", () => {
   test("rejects values outside a field's range", () => {
     expect(() => parseCron("60 * * * *")).toThrow(/minute .* outside 0-59/);
     expect(() => parseCron("* 24 * * *")).toThrow(/hour .* outside 0-23/);
-    expect(() => parseCron("* * 0 * *")).toThrow(/day-of-month .* outside 1-31/);
+    expect(() => parseCron("* * 0 * *")).toThrow(
+      /day-of-month .* outside 1-31/,
+    );
     expect(() => parseCron("* * * 13 *")).toThrow(/month .* outside 1-12/);
     expect(() => parseCron("* * * * 8")).toThrow(/day-of-week .* outside 0-7/);
   });
@@ -43,26 +51,42 @@ describe("parseCron", () => {
 
 describe("next", () => {
   test("every five minutes, strictly after the given minute", () => {
-    expect(next("*/5 * * * *", at(2026, 1, 15, 10, 32))).toEqual(at(2026, 1, 15, 10, 35));
-    expect(next("*/5 * * * *", at(2026, 1, 15, 10, 35))).toEqual(at(2026, 1, 15, 10, 40));
+    expect(next("*/5 * * * *", at(2026, 1, 15, 10, 32))).toEqual(
+      at(2026, 1, 15, 10, 35),
+    );
+    expect(next("*/5 * * * *", at(2026, 1, 15, 10, 35))).toEqual(
+      at(2026, 1, 15, 10, 40),
+    );
   });
 
   test("a daily time already past today lands tomorrow", () => {
-    expect(next("0 3 * * *", at(2026, 1, 15, 4, 0))).toEqual(at(2026, 1, 16, 3, 0));
+    expect(next("0 3 * * *", at(2026, 1, 15, 4, 0))).toEqual(
+      at(2026, 1, 16, 3, 0),
+    );
   });
 
   test("lists and ranges", () => {
-    expect(next("0,30 9-17 * * *", at(2026, 1, 15, 9, 5))).toEqual(at(2026, 1, 15, 9, 30));
-    expect(next("0,30 9-17 * * *", at(2026, 1, 15, 17, 31))).toEqual(at(2026, 1, 16, 9, 0));
+    expect(next("0,30 9-17 * * *", at(2026, 1, 15, 9, 5))).toEqual(
+      at(2026, 1, 15, 9, 30),
+    );
+    expect(next("0,30 9-17 * * *", at(2026, 1, 15, 17, 31))).toEqual(
+      at(2026, 1, 16, 9, 0),
+    );
   });
 
   test("a stepped range and the open-ended n/step", () => {
-    expect(next("10-40/15 * * * *", at(2026, 1, 15, 10, 26))).toEqual(at(2026, 1, 15, 10, 40));
-    expect(next("20/10 * * * *", at(2026, 1, 15, 10, 51))).toEqual(at(2026, 1, 15, 11, 20));
+    expect(next("10-40/15 * * * *", at(2026, 1, 15, 10, 26))).toEqual(
+      at(2026, 1, 15, 10, 40),
+    );
+    expect(next("20/10 * * * *", at(2026, 1, 15, 10, 51))).toEqual(
+      at(2026, 1, 15, 11, 20),
+    );
   });
 
   test("a monthly day rolls into the next month, a yearly one into the next year", () => {
-    expect(next("30 14 1 * *", at(2026, 1, 15))).toEqual(at(2026, 2, 1, 14, 30));
+    expect(next("30 14 1 * *", at(2026, 1, 15))).toEqual(
+      at(2026, 2, 1, 14, 30),
+    );
     expect(next("0 0 1 1 *", at(2026, 2, 1))).toEqual(at(2027, 1, 1));
   });
 

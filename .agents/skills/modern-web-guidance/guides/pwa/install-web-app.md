@@ -151,10 +151,12 @@ and use the `event.result` property to determine the outcome:
         installStatus.textContent = "The app was installed or opened.";
         break;
       case "aborted":
-        installStatus.textContent = "Installation was canceled or could not complete.";
+        installStatus.textContent =
+          "Installation was canceled or could not complete.";
         break;
       case "invalid-data":
-        installStatus.textContent = "Installation could not start because the app data is invalid.";
+        installStatus.textContent =
+          "Installation could not start because the app data is invalid.";
         break;
     }
   });
@@ -196,7 +198,8 @@ call retains the required transient user activation.
     } catch (error) {
       if (error.name === "AbortError") {
         // Cancellation is an expected user choice; keep the button available to retry.
-        installStatus.textContent = "Installation was canceled or could not complete.";
+        installStatus.textContent =
+          "Installation was canceled or could not complete.";
       } else {
         installStatus.textContent = "Installation could not start.";
         // Surface invalid manifests and unexpected platform failures to developers.
@@ -368,7 +371,9 @@ installButton.addEventListener("click", async () => {
       const { outcome } = await promptEvent.userChoice;
 
       installStatus.textContent =
-        outcome === "accepted" ? "The app was installed." : "Installation canceled.";
+        outcome === "accepted"
+          ? "The app was installed."
+          : "Installation canceled.";
       if (!deferredInstallPrompt) {
         installButton.hidden = true;
       }
@@ -376,7 +381,8 @@ installButton.addEventListener("click", async () => {
   } catch (error) {
     if (error.name === "AbortError") {
       // Cancellation is an expected user choice; keep the button available to retry.
-      installStatus.textContent = "Installation was canceled or could not complete.";
+      installStatus.textContent =
+        "Installation was canceled or could not complete.";
     } else {
       installStatus.textContent = "Installation could not start.";
       console.error(error);

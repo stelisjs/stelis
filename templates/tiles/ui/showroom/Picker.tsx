@@ -8,7 +8,11 @@ import { photoOf } from "./images.ts";
 import type { Shape } from "../../domain/shapes.ts";
 import { colourOrder } from "./defaults.ts";
 
-function slotName(shape: Shape | undefined, index: number, count: number): string {
+function slotName(
+  shape: Shape | undefined,
+  index: number,
+  count: number,
+): string {
   if (shape?.motifs.length) {
     if (index === 0) {
       return "Podloga";
@@ -121,7 +125,9 @@ export function Colours({
     onColours(next);
   };
   const add = () => {
-    const code = colourOrder(tile).find((candidate) => !colours.includes(candidate));
+    const code = colourOrder(tile).find(
+      (candidate) => !colours.includes(candidate),
+    );
     if (!code) {
       return;
     }
@@ -174,7 +180,9 @@ export function Colours({
         )}
       </ol>
       {active === undefined ? (
-        <p className="hint">Dodirnite boju da je zamijenite nekom iz karte boja.</p>
+        <p className="hint">
+          Dodirnite boju da je zamijenite nekom iz karte boja.
+        </p>
       ) : (
         <ul
           className="palette"

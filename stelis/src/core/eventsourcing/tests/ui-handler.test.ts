@@ -2,11 +2,18 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command, uiCommand } from "../definitions/command.js";
 import { uiEvent } from "../definitions/event.js";
-import { defineUiHandler, uiHandlers, type UiHandlerContext } from "../definitions/ui-handler.js";
+import {
+  defineUiHandler,
+  uiHandlers,
+  type UiHandlerContext,
+} from "../definitions/ui-handler.js";
 
 const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
 const ClearSelection = uiCommand("ClearSelection", z.object({}));
-const SummarizeNotes = command("SummarizeNotes", z.object({ scope: z.string() }));
+const SummarizeNotes = command(
+  "SummarizeNotes",
+  z.object({ scope: z.string() }),
+);
 const NoteSelected = uiEvent("NoteSelected", z.object({ noteId: z.string() }));
 
 const selectNote = defineUiHandler({
@@ -48,7 +55,9 @@ describe("uiHandlers()", () => {
       ctx,
     );
     expect(handled).toBe(true);
-    expect(ctx.emitted).toEqual([{ type: "NoteSelected", payload: { noteId: "n-1" } }]);
+    expect(ctx.emitted).toEqual([
+      { type: "NoteSelected", payload: { noteId: "n-1" } },
+    ]);
   });
 
   test("lets a handler forward a command to the server", async () => {
@@ -77,7 +86,10 @@ describe("uiHandlers()", () => {
       },
     });
     await expect(
-      uiHandlers([failing]).dispatch(SelectNote.create({ noteId: "n-1" }), context()),
+      uiHandlers([failing]).dispatch(
+        SelectNote.create({ noteId: "n-1" }),
+        context(),
+      ),
     ).rejects.toThrow("No such note.");
   });
 
@@ -92,6 +104,8 @@ describe("uiHandlers()", () => {
     expect(() => uiHandlers([selectNote], commands)).toThrow(
       'UI command "ClearSelection" has no handler.',
     );
-    expect(() => uiHandlers([selectNote, clearSelection], commands)).not.toThrow();
+    expect(() =>
+      uiHandlers([selectNote, clearSelection], commands),
+    ).not.toThrow();
   });
 });

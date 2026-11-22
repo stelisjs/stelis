@@ -44,7 +44,9 @@ export interface BotSessionLog {
 }
 
 export interface BotSessionChats {
-  get(chatId: string): { bot: string; messages: readonly ChatMessage[] } | undefined;
+  get(
+    chatId: string,
+  ): { bot: string; messages: readonly ChatMessage[] } | undefined;
   eventIdOf(messageId: string): string | undefined;
 }
 
@@ -180,7 +182,9 @@ export class BotSessionHost {
           reason: "The session did not survive the last `stelis start`.",
         });
       } catch (err) {
-        this.#warn(`Bot session "${run.runId}" could not be failed at boot: ${reason(err)}`);
+        this.#warn(
+          `Bot session "${run.runId}" could not be failed at boot: ${reason(err)}`,
+        );
       }
     }
   }
@@ -235,7 +239,11 @@ export class BotSessionHost {
   ): Promise<ChatMessage | undefined> {
     const chat = this.#chats.get(chatId);
     const session = chat?.running;
-    if (chat === undefined || session === undefined || session.runId !== runId) {
+    if (
+      chat === undefined ||
+      session === undefined ||
+      session.runId !== runId
+    ) {
       return Promise.resolve(undefined);
     }
     const queued = chat.queue.shift();
@@ -311,7 +319,9 @@ export class BotSessionHost {
       queued: chat?.queue.length ?? 0,
       queuedMessageIds: chat?.queue.map((message) => message.messageId) ?? [],
       waitingForMessage: chat?.running?.waiter !== undefined,
-      ...(chat?.running?.activity === undefined ? {} : { activity: chat.running.activity }),
+      ...(chat?.running?.activity === undefined
+        ? {}
+        : { activity: chat.running.activity }),
     };
   }
 
@@ -353,11 +363,16 @@ export class BotSessionHost {
   }
 
   snapshot(): SessionHealth[] {
-    return [...this.#runs.values()].map(({ health, terminal, reopenTerminal }) => ({
-      ...health,
-      ...(reopenTerminal === undefined ? {} : { reopenable: true }),
-      uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
-    }));
+    return [...this.#runs.values()].map(
+      ({ health, terminal, reopenTerminal }) => ({
+        ...health,
+        ...(reopenTerminal === undefined ? {} : { reopenable: true }),
+        uptimeMs:
+          terminal.startedAt === undefined
+            ? undefined
+            : Date.now() - terminal.startedAt,
+      }),
+    );
   }
 
   scrollback(runId: string): readonly string[] {
@@ -380,7 +395,9 @@ export class BotSessionHost {
     }
     let run = this.#runs.get(runId);
     const recorded = state.tags["reopenTerminal"];
-    const command = run?.reopenTerminal ?? (typeof recorded === "string" ? recorded : undefined);
+    const command =
+      run?.reopenTerminal ??
+      (typeof recorded === "string" ? recorded : undefined);
     if (command === undefined) {
       return "not-declared";
     }
@@ -396,7 +413,8 @@ export class BotSessionHost {
 
     if (run === undefined) {
       const botId = String(state.tags["bot"]);
-      const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
+      const bot =
+        this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
       if (bot === undefined) {
         return "unavailable";
       }
@@ -420,9 +438,16 @@ export class BotSessionHost {
     }
 
     const session = run;
-    this.#options.recordOutput?.(runId, note(`bot "${session.bot.id}" reopened: ${command}`));
+    this.#options.recordOutput?.(
+      runId,
+      note(`bot "${session.bot.id}" reopened: ${command}`),
+    );
     session.reopened = true;
-    session.health = { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" };
+    session.health = {
+      runId,
+      runType: BOT_SESSION_RUN_TYPE,
+      status: "running",
+    };
     session.finishedAt = undefined;
     this.#notify();
 
@@ -439,8 +464,13 @@ export class BotSessionHost {
         },
       });
     } catch (err) {
-      this.#warn(`Reopen for bot session "${runId}" could not start: ${reason(err)}`);
-      this.#options.recordOutput?.(runId, note(`reopen could not start: ${reason(err)}`));
+      this.#warn(
+        `Reopen for bot session "${runId}" could not start: ${reason(err)}`,
+      );
+      this.#options.recordOutput?.(
+        runId,
+        note(`reopen could not start: ${reason(err)}`),
+      );
       this.#finish(session, 1);
       this.#prune();
       this.#notify();
@@ -499,7 +529,8 @@ export class BotSessionHost {
     const bot =
       state === undefined
         ? undefined
-        : (this.#options.botRegistry?.get(state.bot) ?? this.#bots.get(state.bot));
+        : (this.#options.botRegistry?.get(state.bot) ??
+          this.#bots.get(state.bot));
     if (state === undefined || bot === undefined) {
       this.#warn(
         `Chat "${chat.chatId}": no bot "${state?.bot ?? "?"}" is configured to answer message ${message.messageId}.`,
@@ -524,7 +555,9 @@ export class BotSessionHost {
 
     const execution = this.#execute(session, messages)
       .catch((err: unknown) => {
-        this.#warn(`Bot session "${runId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
+        this.#warn(
+          `Bot session "${runId}" for chat "${chat.chatId}" failed: ${reason(err)}`,
+        );
       })
       .finally(() => {
         if (chat.running === session) {
@@ -543,14 +576,19 @@ export class BotSessionHost {
   }
 
   #next(chat: ChatRuntime): void {
-    if (this.#stopping || chat.running !== undefined || chat.queue.length === 0) {
+    if (
+      this.#stopping ||
+      chat.running !== undefined ||
+      chat.queue.length === 0
+    ) {
       return;
     }
     this.#start(chat, chat.queue.splice(0));
   }
 
   async #execute(session: Session, messages: ChatMessage[]): Promise<void> {
-    const forBot = (message: ChatMessage) => this.#attachmentUrls.forBot(message);
+    const forBot = (message: ChatMessage) =>
+      this.#attachmentUrls.forBot(message);
     const message = forBot(messages[messages.length - 1]!);
     const { bot, runId, chatId } = session;
     const now = Date.now();
@@ -561,10 +599,13 @@ export class BotSessionHost {
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
-      history: async () => (this.#options.chats.get(chatId)?.messages ?? []).map(forBot),
+      history: async () =>
+        (this.#options.chats.get(chatId)?.messages ?? []).map(forBot),
       getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
-        botMessages(recentBotMessages(history, messages, withinMs, now).map(forBot)),
+        botMessages(
+          recentBotMessages(history, messages, withinMs, now).map(forBot),
+        ),
     };
     let command = "";
     let preparationFailure: string | undefined;
@@ -642,9 +683,16 @@ export class BotSessionHost {
         },
       });
     } catch (err) {
-      recordOutput?.(runId, note(`bot session could not start: ${reason(err)}`));
+      recordOutput?.(
+        runId,
+        note(`bot session could not start: ${reason(err)}`),
+      );
       this.#finish(session, 1);
-      await this.#report(session, 1, `The session could not start: ${reason(err)}`);
+      await this.#report(
+        session,
+        1,
+        `The session could not start: ${reason(err)}`,
+      );
       return;
     }
 
@@ -653,7 +701,11 @@ export class BotSessionHost {
     await this.#report(session, exitCode);
   }
 
-  async #report(session: Session, exitCode: number, failure?: string): Promise<void> {
+  async #report(
+    session: Session,
+    exitCode: number,
+    failure?: string,
+  ): Promise<void> {
     const { sessionLog } = this.#options;
     try {
       if (session.end === "done") {
@@ -673,7 +725,9 @@ export class BotSessionHost {
         );
       }
     } catch (err) {
-      this.#warn(`Bot session "${session.runId}" could not record its outcome: ${reason(err)}`);
+      this.#warn(
+        `Bot session "${session.runId}" could not record its outcome: ${reason(err)}`,
+      );
     }
   }
 
@@ -684,14 +738,18 @@ export class BotSessionHost {
     session.health.status = "exited";
     session.health.exitCode = exitCode;
     session.finishedAt = Date.now();
-    this.#options.recordOutput?.(session.runId, note(`bot session exited with code ${exitCode}`));
+    this.#options.recordOutput?.(
+      session.runId,
+      note(`bot session exited with code ${exitCode}`),
+    );
   }
 
   #prune(): void {
     const finished = [...this.#runs.values()]
       .filter((run) => run.finishedAt !== undefined)
       .sort((a, b) => a.finishedAt! - b.finishedAt!);
-    let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
+    let excess =
+      finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
     for (const run of finished) {
       if (excess <= 0) {
         break;
@@ -727,7 +785,9 @@ function renderReopenTerminal<State extends Record<string, unknown>>(
       ? bot.reopenTerminal(botSession, state, bot.config)
       : bot.reopenTerminal;
   if (reopenTerminal !== undefined && typeof reopenTerminal !== "string") {
-    throw new TypeError(`Bot "${bot.name}" reopenTerminal must return a shell string.`);
+    throw new TypeError(
+      `Bot "${bot.name}" reopenTerminal must return a shell string.`,
+    );
   }
   return reopenTerminal;
 }

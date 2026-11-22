@@ -11,11 +11,20 @@ import {
   type Envelope,
 } from "../definitions/event.js";
 
-const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
+const OrderPlaced = event(
+  "OrderPlaced",
+  z.object({ orderId: z.string(), amount: z.number() }),
+);
 
-const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
+const OrderShipped = event(
+  "OrderShipped",
+  z.object({ orderId: z.string(), carrier: z.string() }),
+);
 
-const OrderSelected = uiEvent("OrderSelected", z.object({ orderId: z.string() }));
+const OrderSelected = uiEvent(
+  "OrderSelected",
+  z.object({ orderId: z.string() }),
+);
 
 function envelope<P>(type: string, payload: P): Envelope<P> {
   return {
@@ -54,7 +63,10 @@ describe("is", () => {
     const e = envelope("OrderPlaced", { orderId: "o1", amount: 42 });
     expect(OrderPlaced.is(e)).toBe(true);
     if (OrderPlaced.is(e)) {
-      expectTypeOf(e.payload).toEqualTypeOf<{ orderId: string; amount: number }>();
+      expectTypeOf(e.payload).toEqualTypeOf<{
+        orderId: string;
+        amount: number;
+      }>();
     }
   });
 
@@ -82,7 +94,10 @@ describe("reserved namespace", () => {
 describe("buildEventRegistry", () => {
   test("maps event names to their definitions", () => {
     const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
-    expect([...registry.keys()].sort()).toEqual(["OrderPlaced", "OrderShipped"]);
+    expect([...registry.keys()].sort()).toEqual([
+      "OrderPlaced",
+      "OrderShipped",
+    ]);
     expect(registry.get("OrderPlaced")).toBe(OrderPlaced);
   });
 
@@ -113,7 +128,10 @@ describe("buildEventRegistry", () => {
   });
 
   test("accepts system event definitions", () => {
-    const Started = systemEvent("stelis.Started", z.object({ pid: z.number() }));
+    const Started = systemEvent(
+      "stelis.Started",
+      z.object({ pid: z.number() }),
+    );
     const registry = buildEventRegistry({ Started });
     expect(registry.get("stelis.Started")).toBe(Started);
   });
@@ -161,15 +179,24 @@ describe("eventUnion", () => {
   const OrderEvent = eventUnion(OrderPlaced, OrderShipped);
 
   test("parses any member and drops envelope fields", () => {
-    expect(OrderEvent.parse(envelope("OrderShipped", { orderId: "o1", carrier: "ups" }))).toEqual({
+    expect(
+      OrderEvent.parse(
+        envelope("OrderShipped", { orderId: "o1", carrier: "ups" }),
+      ),
+    ).toEqual({
       type: "OrderShipped",
       payload: { orderId: "o1", carrier: "ups" },
     });
   });
 
   test("rejects unknown types and invalid payloads", () => {
-    expect(OrderEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" })).success).toBe(false);
-    expect(OrderEvent.safeParse(envelope("OrderPlaced", { orderId: "o1" })).success).toBe(false);
+    expect(
+      OrderEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" }))
+        .success,
+    ).toBe(false);
+    expect(
+      OrderEvent.safeParse(envelope("OrderPlaced", { orderId: "o1" })).success,
+    ).toBe(false);
   });
 
   test("infers a union discriminated by type", () => {
@@ -180,12 +207,18 @@ describe("eventUnion", () => {
   });
 
   test("accepts what create returns", () => {
-    expectTypeOf(OrderPlaced.create).returns.toExtend<z.infer<typeof OrderEvent>>();
+    expectTypeOf(OrderPlaced.create).returns.toExtend<
+      z.infer<typeof OrderEvent>
+    >();
   });
 
   test("composes with another union, keeping every event it was built from", () => {
     const PageEvent = eventUnion(OrderEvent, OrderSelected);
-    expect(PageEvent.parse(envelope("OrderShipped", { orderId: "o1", carrier: "ups" }))).toEqual({
+    expect(
+      PageEvent.parse(
+        envelope("OrderShipped", { orderId: "o1", carrier: "ups" }),
+      ),
+    ).toEqual({
       type: "OrderShipped",
       payload: { orderId: "o1", carrier: "ups" },
     });
@@ -193,8 +226,15 @@ describe("eventUnion", () => {
       type: "OrderSelected",
       payload: { orderId: "o1" },
     });
-    expect(PageEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" })).success).toBe(false);
-    expect(PageEvent.events).toEqual([OrderPlaced, OrderShipped, OrderSelected]);
+    expect(
+      PageEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" }))
+        .success,
+    ).toBe(false);
+    expect(PageEvent.events).toEqual([
+      OrderPlaced,
+      OrderShipped,
+      OrderSelected,
+    ]);
     expectTypeOf<z.infer<typeof PageEvent>>().toEqualTypeOf<
       | { type: "OrderPlaced"; payload: { orderId: string; amount: number } }
       | { type: "OrderShipped"; payload: { orderId: string; carrier: string } }
@@ -205,7 +245,9 @@ describe("eventUnion", () => {
 
 describe("the events entry point", () => {
   test("package.json exports the events barrel", async () => {
-    const manifest = fileURLToPath(new URL("../../../../../package.json", import.meta.url));
+    const manifest = fileURLToPath(
+      new URL("../../../../../package.json", import.meta.url),
+    );
     const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
       exports: Record<string, { types: string; import: string }>;
     };

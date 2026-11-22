@@ -98,7 +98,12 @@ const decoded = decodeSdJwtSync(rawToken, hasher);
 const evtPayload = decoded.jwt.payload;
 const iss = evtPayload.iss;
 
-if (!expectedNonce || !decoded.kbJwt || !iss || evtPayload.email_verified !== true) {
+if (
+  !expectedNonce ||
+  !decoded.kbJwt ||
+  !iss ||
+  evtPayload.email_verified !== true
+) {
   throw new Error("Missing nonce, KB-JWT, issuer, or email_verified !== true.");
 }
 // MANDATORY: Compare email addresses case-insensitively
@@ -118,13 +123,20 @@ import dns from "node:dns/promises";
 import { createRemoteJWKSet } from "jose";
 
 const domain = submittedEmail.split("@")[1];
-const txtRecords = (await dns.resolveTxt(`_email-verification.${domain}`)).map((r) => r.join(""));
-if (!txtRecords.some((txt) => txt.startsWith("iss=") && `https://${txt.slice(4).trim()}` === iss)) {
+const txtRecords = (await dns.resolveTxt(`_email-verification.${domain}`)).map(
+  (r) => r.join(""),
+);
+if (
+  !txtRecords.some(
+    (txt) => txt.startsWith("iss=") && `https://${txt.slice(4).trim()}` === iss,
+  )
+) {
   throw new Error(`Issuer "${iss}" is not delegated via DNS for "${domain}".`);
 }
 
 const discoveryUrl = new URL("/.well-known/email-verification", iss);
-if (discoveryUrl.protocol !== "https:") throw new Error("Issuer must use HTTPS.");
+if (discoveryUrl.protocol !== "https:")
+  throw new Error("Issuer must use HTTPS.");
 const metadata = await (await fetch(discoveryUrl)).json();
 if (metadata.issuer !== iss || !metadata.jwks_uri?.startsWith("https://")) {
   throw new Error("Invalid issuer metadata or non-HTTPS jwks_uri.");

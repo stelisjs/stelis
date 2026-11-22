@@ -1,7 +1,13 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
-import { sessionTagOf, type SessionTag } from "../../sessions/definitions/session-type.js";
-import { ExecuteCliCommand, RunAgentSession } from "../../system/commands/stelis-commands.js";
+import {
+  sessionTagOf,
+  type SessionTag,
+} from "../../sessions/definitions/session-type.js";
+import {
+  ExecuteCliCommand,
+  RunAgentSession,
+} from "../../system/commands/stelis-commands.js";
 import {
   RunStarted,
   SessionTitled,
@@ -10,7 +16,9 @@ import {
   StepExited,
 } from "../../system/events/stelis-events.js";
 
-export type RunListCommand = typeof RunAgentSession.name | typeof ExecuteCliCommand.name;
+export type RunListCommand =
+  | typeof RunAgentSession.name
+  | typeof ExecuteCliCommand.name;
 
 /** `idle` is an agent session whose turn has ended while its process lives on. */
 export type RunListStatus = "inProgress" | "idle" | "exited";
@@ -79,7 +87,11 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
   return { ...list, [runId]: run };
 }
 
-function withStatus(list: RunList, runId: string, status: RunListStatus): RunList {
+function withStatus(
+  list: RunList,
+  runId: string,
+  status: RunListStatus,
+): RunList {
   const run = list[runId];
   return run === undefined || run.status === status
     ? list
@@ -87,12 +99,17 @@ function withStatus(list: RunList, runId: string, status: RunListStatus): RunLis
 }
 
 function sessionDetail(session: SessionTag | undefined): string | undefined {
-  return session && [session.type, session.model, session.effort].filter(Boolean).join(" · ");
+  return (
+    session &&
+    [session.type, session.model, session.effort].filter(Boolean).join(" · ")
+  );
 }
 
 /** Every listed run, the latest started first. */
 export function newestRuns(list: RunList): RunSummary[] {
-  return Object.values(list).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return Object.values(list).sort((a, b) =>
+    b.startedAt.localeCompare(a.startedAt),
+  );
 }
 
 /** The runs `<Chat>` lists. */

@@ -22,9 +22,11 @@ export function App() {
   const { Navigate, DismissError } = useCommands();
 
   useEffect(() => {
-    const follow = () => Navigate({ location: parsePath(window.location.pathname) });
+    const follow = () =>
+      Navigate({ location: parsePath(window.location.pathname) });
     const click = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      const link =
+        event.target instanceof Element ? event.target.closest("a") : null;
       if (
         !link ||
         link.origin !== window.location.origin ||
@@ -77,7 +79,10 @@ export function App() {
                 {label}
               </a>
             ))}
-          <a href="/narudzba" aria-current={location.page === "order" || undefined}>
+          <a
+            href="/narudzba"
+            aria-current={location.page === "order" || undefined}
+          >
             Narudžba
           </a>
           <a href={`mailto:${EMAIL}`}>Kontakt</a>

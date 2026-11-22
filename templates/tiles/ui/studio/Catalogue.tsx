@@ -4,10 +4,18 @@ import { Kolekcija } from "../../events/schema.ts";
 import { Swatch } from "./Colours.tsx";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Card, CardContent, CardHeader, CardTitle } from "./components/ui/card.tsx";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card.tsx";
 import { Field, FieldGroup, FieldLabel } from "./components/ui/field.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { NativeSelect, NativeSelectOption } from "./components/ui/native-select.tsx";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "./components/ui/native-select.tsx";
 import {
   Table,
   TableBody,
@@ -28,7 +36,8 @@ const COLLECTION_NAMES: Record<Kolekcija, string> = {
 
 export function Catalogue() {
   const catalogue = useStore((state) => state.catalogue);
-  const { DodajVrstuPlocice, DodajPlocicu, PovuciVrstuPlocice, PovuciPlocicu } = useCommands();
+  const { DodajVrstuPlocice, DodajPlocicu, PovuciVrstuPlocice, PovuciPlocicu } =
+    useCommands();
   const id = useId();
   const vrste = Object.values(catalogue.vrste);
   return (
@@ -53,7 +62,9 @@ export function Catalogue() {
                 key={vrsta.vrstaId}
                 className={vrsta.povucena ? "text-muted-foreground" : undefined}
               >
-                <TableCell className="pl-4 font-medium">{vrsta.naziv}</TableCell>
+                <TableCell className="pl-4 font-medium">
+                  {vrsta.naziv}
+                </TableCell>
                 <TableCell>{dimensionsOf(vrsta)}</TableCell>
                 <TableCell>{vrsta.danaSusenja} d</TableCell>
                 <TableCell>{vrsta.komadaPoM2}</TableCell>
@@ -64,7 +75,9 @@ export function Catalogue() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => PovuciVrstuPlocice({ vrstaId: vrsta.vrstaId })}
+                      onClick={() =>
+                        PovuciVrstuPlocice({ vrstaId: vrsta.vrstaId })
+                      }
                     >
                       Povuci
                     </Button>
@@ -102,7 +115,12 @@ export function Catalogue() {
               <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
                 <Field>
                   <FieldLabel htmlFor={`${id}-naziv`}>Naziv</FieldLabel>
-                  <Input id={`${id}-naziv`} name="naziv" required pattern=".*\S.*" />
+                  <Input
+                    id={`${id}-naziv`}
+                    name="naziv"
+                    required
+                    pattern=".*\S.*"
+                  />
                 </Field>
                 {(
                   [
@@ -167,7 +185,10 @@ export function Catalogue() {
                 <TableCell>{tile.dimenzije}</TableCell>
                 <TableCell className="whitespace-normal">
                   {tile.cijene
-                    .map((tier) => `${colourCount(tier.brojBoja)}: ${tier.cijenaPoM2}`)
+                    .map(
+                      (tier) =>
+                        `${colourCount(tier.brojBoja)}: ${tier.cijenaPoM2}`,
+                    )
                     .join(", ")}
                 </TableCell>
                 <TableCell>
@@ -182,7 +203,9 @@ export function Catalogue() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => PovuciPlocicu({ plocicaId: tile.plocicaId })}
+                      onClick={() =>
+                        PovuciPlocicu({ plocicaId: tile.plocicaId })
+                      }
                     >
                       Povuci
                     </Button>
@@ -223,22 +246,37 @@ export function Catalogue() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Field>
                   <FieldLabel htmlFor={`${id}-name`}>Naziv</FieldLabel>
-                  <Input id={`${id}-name`} name="name" required pattern=".*\S.*" />
+                  <Input
+                    id={`${id}-name`}
+                    name="name"
+                    required
+                    pattern=".*\S.*"
+                  />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`${id}-vrsta`}>Vrsta</FieldLabel>
-                  <NativeSelect id={`${id}-vrsta`} name="vrstaId" className="w-full" required>
+                  <NativeSelect
+                    id={`${id}-vrsta`}
+                    name="vrstaId"
+                    className="w-full"
+                    required
+                  >
                     {vrste
                       .filter((vrsta) => !vrsta.povucena)
                       .map((vrsta) => (
-                        <NativeSelectOption key={vrsta.vrstaId} value={vrsta.vrstaId}>
+                        <NativeSelectOption
+                          key={vrsta.vrstaId}
+                          value={vrsta.vrstaId}
+                        >
                           {vrsta.naziv}
                         </NativeSelectOption>
                       ))}
                   </NativeSelect>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`${id}-collection`}>Kolekcija</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-collection`}>
+                    Kolekcija
+                  </FieldLabel>
                   <NativeSelect
                     id={`${id}-collection`}
                     name="collection"
@@ -263,7 +301,9 @@ export function Catalogue() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`${id}-colour`}>Boja za prikaz</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-colour`}>
+                    Boja za prikaz
+                  </FieldLabel>
                   <Input
                     id={`${id}-colour`}
                     name="colour"
@@ -273,7 +313,9 @@ export function Catalogue() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`${id}-price`}>€ po m², jedna boja</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-price`}>
+                    € po m², jedna boja
+                  </FieldLabel>
                   <Input
                     id={`${id}-price`}
                     name="pricePerSqm"
@@ -285,7 +327,9 @@ export function Catalogue() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`${id}-max-colours`}>Najviše boja</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-max-colours`}>
+                    Najviše boja
+                  </FieldLabel>
                   <Input
                     id={`${id}-max-colours`}
                     name="maxColours"
@@ -298,8 +342,14 @@ export function Catalogue() {
                 </Field>
               </div>
               <Field>
-                <FieldLabel htmlFor={`${id}-description`}>Opis, kako ga čita klijent</FieldLabel>
-                <Textarea id={`${id}-description`} name="description" rows={2} />
+                <FieldLabel htmlFor={`${id}-description`}>
+                  Opis, kako ga čita klijent
+                </FieldLabel>
+                <Textarea
+                  id={`${id}-description`}
+                  name="description"
+                  rows={2}
+                />
               </Field>
               <Field orientation="horizontal">
                 <Button type="submit">Dodaj pločicu</Button>

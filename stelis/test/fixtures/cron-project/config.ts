@@ -20,14 +20,19 @@ export default {
     defineHandler({
       trigger: RefreshFeed,
       async handler(_, { sendCommand }) {
-        await sendCommand(ExecuteCliCommand.create({ command: "node scripts/refresh-feed.ts" }));
+        await sendCommand(
+          ExecuteCliCommand.create({ command: "node scripts/refresh-feed.ts" }),
+        );
       },
     }),
     defineHandler({
       trigger: WriteReport,
       async handler(_, { sendCommand }) {
         await sendCommand(
-          ExecuteCliCommand.create({ command: "node scripts/report.ts", cwd: "../reports" }),
+          ExecuteCliCommand.create({
+            command: "node scripts/report.ts",
+            cwd: "../reports",
+          }),
         );
       },
     }),

@@ -62,8 +62,14 @@ test("a projection over an event union reduces parsed events of its own types be
   const parsed = projection(Item, {
     initial: () => [] as unknown[],
     reduce: (list, e, envelope) => {
-      expectTypeOf(e).toEqualTypeOf<{ type: "Added"; payload: { item: string } }>();
-      expect(envelope).toMatchObject({ type: "Added", timestamp: expect.any(Date) });
+      expectTypeOf(e).toEqualTypeOf<{
+        type: "Added";
+        payload: { item: string };
+      }>();
+      expect(envelope).toMatchObject({
+        type: "Added",
+        timestamp: expect.any(Date),
+      });
       list.push(e);
       return list;
     },
@@ -99,10 +105,16 @@ test("a projection over a union with a command folds the command beside the even
   });
 
   expect(asked.types).toEqual([Add, Added]);
-  expect(await createLogGetState(log)(asked)).toEqual(["command:Add", "event:Added"]);
+  expect(await createLogGetState(log)(asked)).toEqual([
+    "command:Add",
+    "event:Added",
+  ]);
   const entries = [];
   for await (const entry of log.read({ kinds: ["event", "command"] })) {
     entries.push(entry);
   }
-  expect(await testGetState(entries)(asked)).toEqual(["command:Add", "event:Added"]);
+  expect(await testGetState(entries)(asked)).toEqual([
+    "command:Add",
+    "event:Added",
+  ]);
 });

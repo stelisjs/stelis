@@ -19,7 +19,9 @@ export const TodoItem = memo(function TodoItem({ todo }: { todo: Todo }) {
         aria-label={todo.completed ? "Reopen" : "Complete"}
         checked={todo.completed}
         disabled={todo.archived}
-        onChange={() => (todo.completed ? ReopenTodo({ todoId }) : CompleteTodo({ todoId }))}
+        onChange={() =>
+          todo.completed ? ReopenTodo({ todoId }) : CompleteTodo({ todoId })
+        }
       />
       <span className="text">{todo.text}</span>
       {!todo.archived && (

@@ -65,7 +65,8 @@ export function liveStreamSockets(deps: LiveStreamDeps): SocketRoute {
         return;
       }
       const origin = req.headers.origin;
-      const foreign = origin !== undefined && !deps.allowedOrigin(origin, req.headers.host);
+      const foreign =
+        origin !== undefined && !deps.allowedOrigin(origin, req.headers.host);
       if (foreign && (token === undefined || !deps.checksTokens)) {
         refuseUpgrade(socket, 403);
         return;
@@ -126,7 +127,10 @@ function streamPlan(
   access: Access,
   deps: LiveStreamDeps,
 ): StreamPlan {
-  const source = access.role === undefined ? deps.snapshots : deps.roleSnapshots?.get(access.role);
+  const source =
+    access.role === undefined
+      ? deps.snapshots
+      : deps.roleSnapshots?.get(access.role);
   const start =
     resumed === undefined &&
     source !== undefined &&
@@ -167,7 +171,10 @@ async function stream(
 
   try {
     if (start !== undefined) {
-      await send(ws, `{"type":"snapshot","position":${start.position},"states":${start.states}}`);
+      await send(
+        ws,
+        `{"type":"snapshot","position":${start.position},"states":${start.states}}`,
+      );
     }
     for await (const event of deps.log.readThenLive({
       fromPosition,
@@ -184,12 +191,20 @@ async function stream(
   }
 }
 
-function watchTerminals(ws: WebSocket, sessions: SessionTerminals | undefined): () => void {
+function watchTerminals(
+  ws: WebSocket,
+  sessions: SessionTerminals | undefined,
+): () => void {
   let queued = false;
   const publish = () => {
     queued = false;
     if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify({ type: "terminals", terminals: sessions?.snapshot() ?? [] }));
+      ws.send(
+        JSON.stringify({
+          type: "terminals",
+          terminals: sessions?.snapshot() ?? [],
+        }),
+      );
     }
   };
   const unsubscribe = sessions?.onChange(() => {

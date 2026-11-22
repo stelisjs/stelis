@@ -11,21 +11,32 @@ export function createMessageListener(api: API, options: DiscordOptions) {
     async handler(_, context) {
       const token = discordToken(options);
       if (!token?.trim()) {
-        console.warn("Discord message listener is disabled. Set DISCORD_BOT_TOKEN.");
+        console.warn(
+          "Discord message listener is disabled. Set DISCORD_BOT_TOKEN.",
+        );
         return;
       }
       api.rest.setToken(token);
-      await listenForMessages(api.rest, token, context.signal, async (message) => {
-        const outcome = await context.sendCommand(ImportMessage.create(message));
-        if (outcome.status !== "done") {
-          throw new Error(outcome.reason ?? `Discord message import ${outcome.status}.`);
-        }
-        if (outcome.result?.failed === true) {
-          console.warn(
-            `Discord message ${message.messageId} attachment import failed; fetch it again to retry.`,
+      await listenForMessages(
+        api.rest,
+        token,
+        context.signal,
+        async (message) => {
+          const outcome = await context.sendCommand(
+            ImportMessage.create(message),
           );
-        }
-      });
+          if (outcome.status !== "done") {
+            throw new Error(
+              outcome.reason ?? `Discord message import ${outcome.status}.`,
+            );
+          }
+          if (outcome.result?.failed === true) {
+            console.warn(
+              `Discord message ${message.messageId} attachment import failed; fetch it again to retry.`,
+            );
+          }
+        },
+      );
     },
   });
 }

@@ -19,7 +19,9 @@ export function createMessageForwarder() {
         }),
       );
       if (outcome.status !== "done") {
-        context.log(`Message for ${bot} ${outcome.status}: ${outcome.reason ?? "no reason given"}`);
+        context.log(
+          `Message for ${bot} ${outcome.status}: ${outcome.reason ?? "no reason given"}`,
+        );
       }
     },
   });

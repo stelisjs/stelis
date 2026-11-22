@@ -1,11 +1,24 @@
-import { eventUnion, projection, StepExited, type Envelope } from "stelisjs/events";
+import {
+  eventUnion,
+  projection,
+  StepExited,
+  type Envelope,
+} from "stelisjs/events";
 import type { z } from "zod";
 import { SidebarOptionsChanged } from "../events/events.ts";
 import type { ClaudeOptions, SidebarOptions } from "../events/schema.ts";
 import { IssueEvent } from "./issueProjection.ts";
-import { initialList, reduceIssueList, type IssueList } from "./issueListProjection.ts";
+import {
+  initialList,
+  reduceIssueList,
+  type IssueList,
+} from "./issueListProjection.ts";
 
-export const PageEvent = eventUnion(IssueEvent, StepExited, SidebarOptionsChanged);
+export const PageEvent = eventUnion(
+  IssueEvent,
+  StepExited,
+  SidebarOptionsChanged,
+);
 export type PageEvent = z.infer<typeof PageEvent>;
 
 export interface RunView {
@@ -45,14 +58,23 @@ export function reducePage<State extends PageState>(
     }
     case "stelis.RunStarted": {
       const { runId, tags } = event.payload;
-      const command = typeof tags["command"] === "string" ? tags["command"] : undefined;
-      return { ...next, runs: { ...next.runs, [runId]: { running: true, command } } };
+      const command =
+        typeof tags["command"] === "string" ? tags["command"] : undefined;
+      return {
+        ...next,
+        runs: { ...next.runs, [runId]: { running: true, command } },
+      };
     }
     case "stelis.StepExited":
     case "stelis.RunFailed": {
       const { runId } = event.payload;
       const run = next.runs[runId];
-      return run ? { ...next, runs: { ...next.runs, [runId]: { ...run, running: false } } } : next;
+      return run
+        ? {
+            ...next,
+            runs: { ...next.runs, [runId]: { ...run, running: false } },
+          }
+        : next;
     }
     case "SidebarOptionsChanged":
       return { ...next, sidebar: { ...next.sidebar, ...event.payload } };
@@ -61,4 +83,7 @@ export function reducePage<State extends PageState>(
   }
 }
 
-export const page = projection(PageEvent, { initial: initialPage, reduce: reducePage });
+export const page = projection(PageEvent, {
+  initial: initialPage,
+  reduce: reducePage,
+});

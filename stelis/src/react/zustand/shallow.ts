@@ -2,7 +2,12 @@ export function shallow(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) {
     return true;
   }
-  if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) {
+  if (
+    typeof a !== "object" ||
+    a === null ||
+    typeof b !== "object" ||
+    b === null
+  ) {
     return false;
   }
   if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) {
@@ -14,7 +19,10 @@ export function shallow(a: unknown, b: unknown): boolean {
     }
     return compareIterables(a, b);
   }
-  return compareEntries({ entries: () => Object.entries(a) }, { entries: () => Object.entries(b) });
+  return compareEntries(
+    { entries: () => Object.entries(a) },
+    { entries: () => Object.entries(b) },
+  );
 }
 
 function isIterable(value: object): value is Iterable<unknown> {

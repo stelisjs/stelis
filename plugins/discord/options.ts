@@ -36,7 +36,9 @@ export function discordToken(options: DiscordOptions): string | undefined {
 export function authenticate(rest: REST, options: DiscordOptions): void {
   const token = discordToken(options);
   if (!token?.trim()) {
-    throw new PluginNotConfigured("Set DISCORD_BOT_TOKEN before using the Discord plugin.");
+    throw new PluginNotConfigured(
+      "Set DISCORD_BOT_TOKEN before using the Discord plugin.",
+    );
   }
   rest.setToken(token);
 }

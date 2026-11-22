@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { local, command, defineHandler, event, type StelisConfig } from "stelisjs";
+import {
+  local,
+  command,
+  defineHandler,
+  event,
+  type StelisConfig,
+} from "stelisjs";
 
 const Summarize = command("Summarize", z.object({}));
 const Summarized = event("Summarized", z.object({}));

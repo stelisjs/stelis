@@ -30,7 +30,9 @@ Link your input to its error message by setting the input's `data-error` attribu
   <div class="field">
     <label for="email">Email</label>
     <input type="email" id="email" required data-error="email-error" />
-    <span id="email-error" class="error-msg"> Please enter a valid email address. </span>
+    <span id="email-error" class="error-msg">
+      Please enter a valid email address.
+    </span>
   </div>
 </form>
 ```
@@ -143,7 +145,9 @@ const syncAria = (el, announce = false) => {
 };
 
 // Start every field at aria-invalid="false".
-document.querySelectorAll("input, select, textarea").forEach((el) => syncAria(el));
+document
+  .querySelectorAll("input, select, textarea")
+  .forEach((el) => syncAria(el));
 
 // Update on blur (to show and announce an error) and input (to clear it)
 document.addEventListener("blur", (e) => syncAria(e.target, true), true);
@@ -277,14 +281,20 @@ const UserInvalidFallback = (() => {
     }
 
     if (event.type === "input" || event.type === "change") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasInteracted = true;
       dirtyState.set(input, state);
       if (state.hasBlurred) {
         updateState(input);
       }
     } else if (event.type === "blur") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasBlurred = true;
       dirtyState.set(input, state);
       if (state.hasInteracted) {
@@ -298,7 +308,8 @@ const UserInvalidFallback = (() => {
 
     // Firefox and Safari expose an empty required field as invalid from page load.
     root.querySelectorAll("input, select, textarea").forEach((el) => {
-      if (!el.hasAttribute("aria-invalid")) el.setAttribute("aria-invalid", "false");
+      if (!el.hasAttribute("aria-invalid"))
+        el.setAttribute("aria-invalid", "false");
     });
 
     root.addEventListener("blur", handleEvent, true); // Capture phase

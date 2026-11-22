@@ -46,9 +46,15 @@ export const COLOURWAYS: Record<string, Sample[]> = {
     colourway("fish-scale-deep-green-beige", "Deep Green x Beige"),
     colourway("fish-scale-clay-rose-cherry", "Clay Rose x Cherry"),
     colourway("fish-scale-cherry-beige", "Cherry x Beige"),
-    colourway("fish-scale-aquamarine-watergreen-petrolej", "Aquamarine x Watergreen x Petrolej"),
+    colourway(
+      "fish-scale-aquamarine-watergreen-petrolej",
+      "Aquamarine x Watergreen x Petrolej",
+    ),
     colourway("fish-scale-rose-beige-green", "Rose x Beige x Green"),
-    colourway("fish-scale-cobalt-sky-blue-bluegrey", "Cobalt x Sky blue x Bluegrey"),
+    colourway(
+      "fish-scale-cobalt-sky-blue-bluegrey",
+      "Cobalt x Sky blue x Bluegrey",
+    ),
   ],
   [lineaId]: [
     colourway("linea-terra", "Terra", "Ravno"),
@@ -72,7 +78,10 @@ export const COLOURWAYS: Record<string, Sample[]> = {
 const PHOTOS: Record<string, Sample[]> = {
   [arabesqueId]: [
     { file: "arabesque.jpg", glaze: "a single deep wine red" },
-    { file: "arabesque-kuhinja.jpg", glaze: "a single sage green, on a kitchen wall" },
+    {
+      file: "arabesque-kuhinja.jpg",
+      glaze: "a single sage green, on a kitchen wall",
+    },
   ],
   [ovalId]: [
     {
@@ -82,7 +91,8 @@ const PHOTOS: Record<string, Sample[]> = {
     },
     {
       file: "oval-u-pomaku-ilustracija.jpg",
-      glaze: "sage greens and terracotta, mixed at random, as a flat illustration",
+      glaze:
+        "sage greens and terracotta, mixed at random, as a flat illustration",
       layout: "U pomaku",
     },
     {
@@ -97,12 +107,22 @@ const PHOTOS: Record<string, Sample[]> = {
     },
   ],
   [fishScaleId]: [
-    { file: "fish-scale.jpg", glaze: "pale aqua, sky blue and mint, mixed at random" },
-    { file: "fish-scale-prostor.jpg", glaze: "a single sea green, on a kitchen backsplash" },
+    {
+      file: "fish-scale.jpg",
+      glaze: "pale aqua, sky blue and mint, mixed at random",
+    },
+    {
+      file: "fish-scale-prostor.jpg",
+      glaze: "a single sea green, on a kitchen backsplash",
+    },
   ],
   [lineaId]: [
     { file: "linea.jpg", glaze: "a single cream", layout: "Ravno" },
-    { file: "linea-prostor.jpg", glaze: "a single warm sand, on a kitchen wall", layout: "Ravno" },
+    {
+      file: "linea-prostor.jpg",
+      glaze: "a single warm sand, on a kitchen wall",
+      layout: "Ravno",
+    },
   ],
   [moduleId]: [
     { file: "module.jpg", glaze: "a white ground with a plum motif" },
@@ -119,19 +139,26 @@ const PHOTOS: Record<string, Sample[]> = {
     },
     {
       file: "curve-prostor.jpg",
-      glaze: "a white ground with a coral red motif, laid in several directions",
+      glaze:
+        "a white ground with a coral red motif, laid in several directions",
     },
   ],
   [waveId]: [
     { file: "wave.jpg", glaze: "a white ground with a grey-green motif" },
     {
       file: "wave-prostor.jpg",
-      glaze: "a white ground with ochre, cobalt, black and terracotta motifs, on a kitchen wall",
+      glaze:
+        "a white ground with ochre, cobalt, black and terracotta motifs, on a kitchen wall",
     },
   ],
-  [mouldedReliefId]: [{ file: "reljefne-kalup.jpg", glaze: "a white relief, on a lounge wall" }],
+  [mouldedReliefId]: [
+    { file: "reljefne-kalup.jpg", glaze: "a white relief, on a lounge wall" },
+  ],
   [carvedReliefId]: [
-    { file: "reljefne-rezbarene.jpg", glaze: "a bronze gold relief, on a living room wall" },
+    {
+      file: "reljefne-rezbarene.jpg",
+      glaze: "a bronze gold relief, on a living room wall",
+    },
   ],
 };
 

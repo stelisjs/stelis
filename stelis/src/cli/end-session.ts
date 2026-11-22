@@ -6,7 +6,9 @@ export interface EndSessionOptions {
   server?: string;
 }
 
-export async function endSession(options: EndSessionOptions = {}): Promise<void> {
+export async function endSession(
+  options: EndSessionOptions = {},
+): Promise<void> {
   const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
   if (chatId === undefined || runId === undefined) {

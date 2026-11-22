@@ -116,7 +116,9 @@ const reopened = tasks.with(-1, { ...tasks.at(-1), status: "open" });
 
 // Reverse search without allocating a reversed copy
 const lastCompleted = tasks.findLast((task) => task.status === "done");
-const lastCompletedIndex = tasks.findLastIndex((task) => task.status === "done");
+const lastCompletedIndex = tasks.findLastIndex(
+  (task) => task.status === "done",
+);
 ```
 
 ---
@@ -149,7 +151,9 @@ const euShipments = byRegion["eu-west"] ?? [];
 // Non-string or object keys preserved in a Map
 const heavyKey = { tier: "heavy" };
 const standardKey = { tier: "standard" };
-const byTier = Map.groupBy(deliveries, (item) => (item.weightKg >= 5 ? heavyKey : standardKey));
+const byTier = Map.groupBy(deliveries, (item) =>
+  item.weightKg >= 5 ? heavyKey : standardKey,
+);
 ```
 
 ---
@@ -196,7 +200,11 @@ Use `AbortSignal.timeout(ms)` for time-bounded asynchronous operations and `Abor
 #### Code Example
 
 ```js
-export async function fetchJsonWithDeadline(url, userSignal, timeoutMs = 5_000) {
+export async function fetchJsonWithDeadline(
+  url,
+  userSignal,
+  timeoutMs = 5_000,
+) {
   const signal = userSignal
     ? AbortSignal.any([userSignal, AbortSignal.timeout(timeoutMs)])
     : AbortSignal.timeout(timeoutMs);
@@ -209,7 +217,9 @@ export async function fetchJsonWithDeadline(url, userSignal, timeoutMs = 5_000) 
     return await response.json();
   } catch (err) {
     if (err instanceof DOMException && err.name === "TimeoutError") {
-      throw new Error(`Request to ${url} timed out after ${timeoutMs}ms`, { cause: err });
+      throw new Error(`Request to ${url} timed out after ${timeoutMs}ms`, {
+        cause: err,
+      });
     }
     throw err;
   }
@@ -243,9 +253,12 @@ export async function loadUserProfile(userId, readRecord) {
     const raw = await readRecord(`users:${userId}`);
     return JSON.parse(raw);
   } catch (err) {
-    throw new ProfileLoadError(`Failed to load profile for user "${userId}": ${err.message}`, {
-      cause: err,
-    });
+    throw new ProfileLoadError(
+      `Failed to load profile for user "${userId}": ${err.message}`,
+      {
+        cause: err,
+      },
+    );
   }
 }
 ```

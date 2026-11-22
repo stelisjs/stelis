@@ -3,7 +3,8 @@ import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
 import { CommandClaimed } from "../../system/events/stelis-events.js";
 
-export const commandStream = (commandId: string): string => `stelis.command-${commandId}`;
+export const commandStream = (commandId: string): string =>
+  `stelis.command-${commandId}`;
 
 export interface MachineIdentity {
   machineId: string;
@@ -15,13 +16,20 @@ export interface CommandClaims {
   claim(command: Envelope): Promise<boolean>;
 }
 
-export function logClaims(log: EventLog, owner: MachineIdentity): CommandClaims {
+export function logClaims(
+  log: EventLog,
+  owner: MachineIdentity,
+): CommandClaims {
   return {
     owner,
     async claim(command) {
       try {
         await log.append(
-          CommandClaimed.create({ commandId: command.id, command: command.type, ...owner }),
+          CommandClaimed.create({
+            commandId: command.id,
+            command: command.type,
+            ...owner,
+          }),
           {
             origin: "stelis",
             causationId: command.id,

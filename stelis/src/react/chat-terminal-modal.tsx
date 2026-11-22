@@ -36,7 +36,9 @@ export function ChatTerminalModal({
             return;
           }
           return returnFocus.matches(":disabled")
-            ? returnFocus.closest(".stelis-chat-panel")?.querySelector<HTMLElement>("textarea")
+            ? returnFocus
+                .closest(".stelis-chat-panel")
+                ?.querySelector<HTMLElement>("textarea")
             : returnFocus;
         }}
       >
@@ -44,7 +46,11 @@ export function ChatTerminalModal({
           <DialogTitle>{labels.terminal}</DialogTitle>
           <span className="stelis-chat-terminal-session">
             {describeSession(session, labels)} ·{" "}
-            {waiting ? labels.waiting : running ? labels.running : labels.exited}
+            {waiting
+              ? labels.waiting
+              : running
+                ? labels.running
+                : labels.exited}
           </span>
           <Button
             variant="ghost"
@@ -59,7 +65,9 @@ export function ChatTerminalModal({
         <details className="stelis-chat-session-details">
           <summary>{labels.sessionDetails}</summary>
           <div>
-            {session.handler ? `${session.handler} · ${session.commandId}` : labels.botSession}
+            {session.handler
+              ? `${session.handler} · ${session.commandId}`
+              : labels.botSession}
           </div>
           <code>{session.runId}</code>
           {session.cwd ? (

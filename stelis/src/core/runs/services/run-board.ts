@@ -1,7 +1,12 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import { RUN_LIFECYCLE_EVENT_TYPES } from "../../system/events/stelis-events.js";
-import { foldRun, type RunMap, type RunState, type WarningHook } from "../projections/run-fold.js";
+import {
+  foldRun,
+  type RunMap,
+  type RunState,
+  type WarningHook,
+} from "../projections/run-fold.js";
 import { reason } from "../../../shared/reason.js";
 
 const noop: WarningHook = () => {};
@@ -57,11 +62,15 @@ export class RunBoard {
       if (signal.aborted) {
         controller.abort();
       } else {
-        signal.addEventListener("abort", () => controller.abort(), { once: true });
+        signal.addEventListener("abort", () => controller.abort(), {
+          once: true,
+        });
       }
     }
 
-    for await (const event of this.#log.read({ types: [...RUN_LIFECYCLE_EVENT_TYPES] })) {
+    for await (const event of this.#log.read({
+      types: [...RUN_LIFECYCLE_EVENT_TYPES],
+    })) {
       this.#apply(event);
     }
 
@@ -96,6 +105,8 @@ export class RunBoard {
   }
 
   all(): RunState[] {
-    return [...this.#runs.values()].sort((a, b) => a.startedPosition - b.startedPosition);
+    return [...this.#runs.values()].sort(
+      (a, b) => a.startedPosition - b.startedPosition,
+    );
   }
 }

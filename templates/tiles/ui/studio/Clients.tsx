@@ -10,7 +10,12 @@ import {
   CardHeader,
   CardTitle,
 } from "./components/ui/card.tsx";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "./components/ui/empty.tsx";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./components/ui/empty.tsx";
 import { Field } from "./components/ui/field.tsx";
 import { Input } from "./components/ui/input.tsx";
 import {
@@ -49,7 +54,9 @@ export function Clients({ customerId }: { customerId?: string }) {
             </ItemContent>
           </Item>
         ))}
-        {list.length === 0 && <p className="text-muted-foreground">Još nema klijenata.</p>}
+        {list.length === 0 && (
+          <p className="text-muted-foreground">Još nema klijenata.</p>
+        )}
       </ItemGroup>
       {customerId && customers[customerId] ? (
         <ClientDetail customer={customers[customerId]} />
@@ -74,9 +81,15 @@ function ClientDetail({ customer }: { customer: Klijent }) {
   const production = useStore((state) => state.production);
   const { DodajBiljesku, PosaljiUzorak } = useCommands();
   const { klijentId: customerId } = customer;
-  const notes = clients.biljeske.filter((note) => note.klijentId === customerId).reverse();
-  const samples = Object.values(clients.uzorci).filter((s) => s.klijentId === customerId);
-  const enquiries = Object.values(sales.upiti).filter((e) => e.klijentId === customerId);
+  const notes = clients.biljeske
+    .filter((note) => note.klijentId === customerId)
+    .reverse();
+  const samples = Object.values(clients.uzorci).filter(
+    (s) => s.klijentId === customerId,
+  );
+  const enquiries = Object.values(sales.upiti).filter(
+    (e) => e.klijentId === customerId,
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -142,16 +155,22 @@ function ClientDetail({ customer }: { customer: Klijent }) {
             {samples.map((sample) => (
               <Item key={sample.uzorakId} size="sm" variant="outline">
                 <ItemContent>
-                  <ItemTitle>{catalogue.plocice[sample.plocicaId]?.naziv}</ItemTitle>
+                  <ItemTitle>
+                    {catalogue.plocice[sample.plocicaId]?.naziv}
+                  </ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   {sample.poslan ? (
-                    <span className="text-muted-foreground">poslano {day(sample.poslan)}</span>
+                    <span className="text-muted-foreground">
+                      poslano {day(sample.poslan)}
+                    </span>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => PosaljiUzorak({ uzorakId: sample.uzorakId })}
+                      onClick={() =>
+                        PosaljiUzorak({ uzorakId: sample.uzorakId })
+                      }
                     >
                       Označi kao poslano
                     </Button>
@@ -159,7 +178,9 @@ function ClientDetail({ customer }: { customer: Klijent }) {
                 </ItemActions>
               </Item>
             ))}
-            {samples.length === 0 && <p className="text-muted-foreground">Nema uzoraka.</p>}
+            {samples.length === 0 && (
+              <p className="text-muted-foreground">Nema uzoraka.</p>
+            )}
           </ItemGroup>
         </CardContent>
       </Card>
@@ -179,7 +200,8 @@ function ClientDetail({ customer }: { customer: Klijent }) {
               >
                 <ItemContent>
                   <ItemTitle>
-                    {catalogue.plocice[enquiry.plocicaId]?.naziv}, {enquiry.povrsinaM2} m²
+                    {catalogue.plocice[enquiry.plocicaId]?.naziv},{" "}
+                    {enquiry.povrsinaM2} m²
                   </ItemTitle>
                 </ItemContent>
                 <ItemActions>
@@ -187,7 +209,9 @@ function ClientDetail({ customer }: { customer: Klijent }) {
                 </ItemActions>
               </Item>
             ))}
-            {enquiries.length === 0 && <p className="text-muted-foreground">Nema upita.</p>}
+            {enquiries.length === 0 && (
+              <p className="text-muted-foreground">Nema upita.</p>
+            )}
           </ItemGroup>
         </CardContent>
       </Card>

@@ -21,13 +21,20 @@ export interface MigrationPlan {
   failures: MigrationFailure[];
 }
 
-export function migrateRow(row: StoredEventRow, registry: EventRegistry): StoredEventRow {
+export function migrateRow(
+  row: StoredEventRow,
+  registry: EventRegistry,
+): StoredEventRow {
   const def = row.kind === "event" ? registry.get(row.type) : undefined;
   if (def === undefined) {
     return row;
   }
   const from = storedVersion(row.schemaVersion);
-  return { ...row, payload: upcast(def, row.payload, from), schemaVersion: def.version };
+  return {
+    ...row,
+    payload: upcast(def, row.payload, from),
+    schemaVersion: def.version,
+  };
 }
 
 export async function planMigration(
@@ -51,7 +58,12 @@ export async function planMigration(
       continue;
     }
     const key = `${row.type}\u0000${from}`;
-    const step = steps.get(key) ?? { type: row.type, from, to: def.version, count: 0 };
+    const step = steps.get(key) ?? {
+      type: row.type,
+      from,
+      to: def.version,
+      count: 0,
+    };
     step.count++;
     steps.set(key, step);
   }

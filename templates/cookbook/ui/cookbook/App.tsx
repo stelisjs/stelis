@@ -13,18 +13,25 @@ import "./controls.css";
 
 export function App() {
   const catchingUp = useCatchingUp();
-  const { book, current, count, panel, savingLanguage, languageFailed } = useStore(
-    useShallow((state) => ({
-      book: state.book,
-      current: currentPage(state),
-      count: pageCount(state),
-      panel: state.panel,
-      savingLanguage: state.savingLanguage,
-      languageFailed: state.languageFailed,
-    })),
-  );
-  const { ChooseLanguage, ClosePanel, OpenChat, OpenPantry, ReadLocation, TurnPage } =
-    useCommands();
+  const { book, current, count, panel, savingLanguage, languageFailed } =
+    useStore(
+      useShallow((state) => ({
+        book: state.book,
+        current: currentPage(state),
+        count: pageCount(state),
+        panel: state.panel,
+        savingLanguage: state.savingLanguage,
+        languageFailed: state.languageFailed,
+      })),
+    );
+  const {
+    ChooseLanguage,
+    ClosePanel,
+    OpenChat,
+    OpenPantry,
+    ReadLocation,
+    TurnPage,
+  } = useCommands();
   const copy = dictionaries[book.language];
   const recipe = book.recipes[current - 2];
   useEffect(() => {
@@ -37,7 +44,8 @@ export function App() {
     document.title = copy.title;
   }, [book.language, copy.title]);
   useEffect(() => {
-    const go = (page: number) => TurnPage({ page: Math.max(0, Math.min(count - 1, page)) });
+    const go = (page: number) =>
+      TurnPage({ page: Math.max(0, Math.min(count - 1, page)) });
     const key = (event: KeyboardEvent) => {
       if (
         panel ||
@@ -87,7 +95,10 @@ export function App() {
           <button className="quiet" onClick={() => TurnPage({ page: 1 })}>
             {copy.contents}
           </button>
-          <button className="quiet" onClick={() => OpenPantry({ tab: "index" })}>
+          <button
+            className="quiet"
+            onClick={() => OpenPantry({ tab: "index" })}
+          >
             {copy.index}
           </button>
         </div>
@@ -97,7 +108,9 @@ export function App() {
             aria-label={copy.language}
             value={book.language}
             disabled={catchingUp || savingLanguage}
-            onChange={(event) => ChooseLanguage({ language: event.target.value as Language })}
+            onChange={(event) =>
+              ChooseLanguage({ language: event.target.value as Language })
+            }
           >
             <option value="en" lang="en">
               English
@@ -145,7 +158,11 @@ export function App() {
               aria-label={copy.recipeCheck}
               title={copy.recipeCheck}
               onClick={() => OpenPantry({ tab: "recipe" })}
-              style={{ "--ready": matches.length ? ready / matches.length : 0 } as CSSProperties}
+              style={
+                {
+                  "--ready": matches.length ? ready / matches.length : 0,
+                } as CSSProperties
+              }
             >
               <span>{copy.pantry}</span>
               <strong>

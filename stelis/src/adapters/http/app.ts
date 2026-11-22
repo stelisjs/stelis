@@ -81,7 +81,11 @@ export interface StelisServer {
 
 type Routes = (router: Router, deps: RouteDeps) => void;
 
-const USER_ROUTES: readonly Routes[] = [eventRoutes, commandRoutes, queryRoutes];
+const USER_ROUTES: readonly Routes[] = [
+  eventRoutes,
+  commandRoutes,
+  queryRoutes,
+];
 
 const MACHINE_ROUTES: readonly Routes[] = [
   runRoutes,
@@ -96,7 +100,10 @@ export function createStelisServer(
   mounts: readonly Mount[] = [],
 ): StelisServer {
   const warn = deps.warn ?? (() => {});
-  const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS };
+  const routeDeps: RouteDeps = {
+    ...deps,
+    uploads: deps.uploads ?? DEFAULT_UPLOADS,
+  };
   const version = packageVersion();
   const accessOf = requestAccess(deps.access, deps.queries);
   const allowedOrigin = allowedOrigins(deps.origins);
@@ -138,7 +145,14 @@ export function createStelisServer(
   }
 
   app.use((req: Request, res: Response) => {
-    sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
+    sendError(
+      res,
+      new HttpError(
+        404,
+        "not_found",
+        `No route for ${req.method} ${req.path}.`,
+      ),
+    );
   });
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
@@ -189,7 +203,10 @@ export function createStelisServer(
       }
       const closed = new Promise<void>((resolve, reject) => {
         server.close((err) => {
-          if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+          if (
+            err &&
+            (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING"
+          ) {
             reject(err);
           } else {
             resolve();
@@ -204,7 +221,11 @@ export function createStelisServer(
 
 const fullOnly: RequestHandler = (_req, res, next) => {
   if (accessFor(res).role !== undefined) {
-    throw new HttpError(403, "forbidden", "This route is closed to user roles.");
+    throw new HttpError(
+      403,
+      "forbidden",
+      "This route is closed to user roles.",
+    );
   }
   next();
 };
@@ -212,7 +233,10 @@ const fullOnly: RequestHandler = (_req, res, next) => {
 export function packageVersion(): string {
   try {
     const pkg = JSON.parse(
-      readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
+      readFileSync(
+        new URL("../../../../package.json", import.meta.url),
+        "utf8",
+      ),
     ) as { version: string };
     return pkg.version;
   } catch {

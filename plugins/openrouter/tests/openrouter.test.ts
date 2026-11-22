@@ -1,6 +1,20 @@
 import { Readable } from "node:stream";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { app, appended, dispatch, expectRejected, setupApp, testApp } from "stelisjs/testing";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
+import {
+  app,
+  appended,
+  dispatch,
+  expectRejected,
+  setupApp,
+  testApp,
+} from "stelisjs/testing";
 import { createOpenRouterPlugin, GenerateImage } from "../config.js";
 import { local } from "stelisjs";
 
@@ -9,7 +23,10 @@ const KEY = "sk-or-env-key";
 const PICTURE = Buffer.from("a tiled kitchen");
 
 const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 let openRouter: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -24,7 +41,11 @@ const request = () => {
 
 const upload = async (text: string, mediaType: string) => {
   const [file] = await app().attachments.write([
-    { filename: "room.jpg", mediaType, open: async () => Readable.from([Buffer.from(text)]) },
+    {
+      filename: "room.jpg",
+      mediaType,
+      open: async () => Readable.from([Buffer.from(text)]),
+    },
   ]);
   return file!;
 };
@@ -41,7 +62,11 @@ setupApp(
 beforeEach(() => {
   vi.stubEnv("OPENROUTER_API_KEY", KEY);
   openRouter = vi.fn<typeof fetch>(async () =>
-    reply({ data: [{ b64_json: PICTURE.toString("base64"), media_type: "image/webp" }] }),
+    reply({
+      data: [
+        { b64_json: PICTURE.toString("base64"), media_type: "image/webp" },
+      ],
+    }),
   );
   vi.stubGlobal("fetch", openRouter);
 });
@@ -71,13 +96,20 @@ describe("generating an image", () => {
         input_references: [
           {
             type: "image_url",
-            image_url: { url: `data:image/jpeg;base64,${Buffer.from("room").toString("base64")}` },
+            image_url: {
+              url: `data:image/jpeg;base64,${Buffer.from("room").toString("base64")}`,
+            },
           },
         ],
       },
     });
-    expect(image).toMatchObject({ filename: "kitchen.webp", mediaType: "image/webp" });
-    expect(Buffer.from(await app().attachments.read(image.attachmentId))).toEqual(PICTURE);
+    expect(image).toMatchObject({
+      filename: "kitchen.webp",
+      mediaType: "image/webp",
+    });
+    expect(
+      Buffer.from(await app().attachments.read(image.attachmentId)),
+    ).toEqual(PICTURE);
     expect(JSON.stringify(appended())).not.toContain(KEY);
   });
 
@@ -93,7 +125,9 @@ describe("generating an image", () => {
   });
 
   test("passes on OpenRouter's HTTP error", async () => {
-    openRouter.mockResolvedValueOnce(reply({ error: { message: "Insufficient credits" } }, 402));
+    openRouter.mockResolvedValueOnce(
+      reply({ error: { message: "Insufficient credits" } }, 402),
+    );
 
     await expectRejected(
       GenerateImage,
@@ -121,7 +155,10 @@ test("takes the API key from the plugin's option before the environment", async 
   });
   try {
     const outcome = await configured.send(
-      GenerateImage.create({ model: "meta/muse-image", prompt: "Tile the wall." }),
+      GenerateImage.create({
+        model: "meta/muse-image",
+        prompt: "Tile the wall.",
+      }),
     );
 
     expect(outcome.status).toBe("done");

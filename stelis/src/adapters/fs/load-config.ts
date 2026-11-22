@@ -2,7 +2,10 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ConfigError } from "../../core/config/errors/config-errors.js";
-import { resolveConfig, type LoadedConfig } from "../../core/config/services/config.js";
+import {
+  resolveConfig,
+  type LoadedConfig,
+} from "../../core/config/services/config.js";
 import { reason } from "../../shared/reason.js";
 
 export async function loadConfig(dir: string): Promise<LoadedConfig> {
@@ -73,7 +76,11 @@ function configLoadErrorMessage(configPath: string, cause: unknown): string {
   const code = (cause as { code?: string } | undefined)?.code;
   const message = reason(cause);
 
-  if (configPath.endsWith(".ts") && code !== undefined && TYPE_STRIPPING_CODES.has(code)) {
+  if (
+    configPath.endsWith(".ts") &&
+    code !== undefined &&
+    TYPE_STRIPPING_CODES.has(code)
+  ) {
     return (
       `Failed to load config from "${configPath}": ${message}\n` +
       `Stelis runs a TypeScript config directly via Node's native type stripping, which ` +

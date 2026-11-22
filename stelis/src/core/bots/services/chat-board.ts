@@ -7,7 +7,11 @@ import {
   ChatMessageSent,
 } from "../../system/events/stelis-events.js";
 import type { ChatMessage } from "../definitions/bot.js";
-import { foldChat, type ChatMap, type ChatState } from "../projections/chat-fold.js";
+import {
+  foldChat,
+  type ChatMap,
+  type ChatState,
+} from "../projections/chat-fold.js";
 import { reason } from "../../../shared/reason.js";
 
 const noop: WarningHook = () => {};
@@ -50,11 +54,15 @@ export class ChatBoard {
       if (signal.aborted) {
         controller.abort();
       } else {
-        signal.addEventListener("abort", () => controller.abort(), { once: true });
+        signal.addEventListener("abort", () => controller.abort(), {
+          once: true,
+        });
       }
     }
 
-    for await (const event of this.#log.read({ types: [...CHAT_EVENT_TYPES] })) {
+    for await (const event of this.#log.read({
+      types: [...CHAT_EVENT_TYPES],
+    })) {
       controller.signal.throwIfAborted();
       this.#apply(event);
     }
@@ -114,7 +122,9 @@ export class ChatBoard {
   }
 
   all(): ChatState[] {
-    return [...this.#chats.values()].sort((a, b) => a.openedPosition - b.openedPosition);
+    return [...this.#chats.values()].sort(
+      (a, b) => a.openedPosition - b.openedPosition,
+    );
   }
 
   forBot(bot: string): ChatState[] {
@@ -125,13 +135,22 @@ export class ChatBoard {
     return this.#eventIdByMessageId.get(messageId);
   }
 
-  messagesAfter(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
+  messagesAfter(
+    chatId: string,
+    after?: string,
+    from?: ChatMessage["from"],
+  ): ChatMessage[] {
     const chat = this.#chats.get(chatId);
     if (chat === undefined) {
       return [];
     }
-    const index = after === undefined ? -1 : chat.messages.findIndex((m) => m.messageId === after);
+    const index =
+      after === undefined
+        ? -1
+        : chat.messages.findIndex((m) => m.messageId === after);
     const later = chat.messages.slice(index + 1);
-    return from === undefined ? later : later.filter((message) => message.from === from);
+    return from === undefined
+      ? later
+      : later.filter((message) => message.from === from);
   }
 }

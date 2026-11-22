@@ -20,9 +20,12 @@ printf "sha384-%s\n" "$(openssl dgst -sha384 -binary app.min.js | openssl base64
 ```javascript
 // Build-time / tooling helper (Node.js 19+, Deno, Bun) to compute an SRI string from known-good local bytes
 export async function computeIntegrityMetadata(bytes) {
-  const rawBytes = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
+  const rawBytes =
+    typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
   const digestBuffer = await crypto.subtle.digest("SHA-384", rawBytes);
-  const binary = Array.from(new Uint8Array(digestBuffer), (b) => String.fromCharCode(b)).join("");
+  const binary = Array.from(new Uint8Array(digestBuffer), (b) =>
+    String.fromCharCode(b),
+  ).join("");
   return `sha384-${btoa(binary)}`;
 }
 ```
@@ -63,7 +66,8 @@ When fetching external subresources programmatically with `fetch()`, pass the ma
 
 ```javascript
 const response = await fetch("https://cdn.example.com/ui@2.4.0/manifest.json", {
-  integrity: "sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC",
+  integrity:
+    "sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC",
   mode: "cors",
   credentials: "omit",
   referrerPolicy: "no-referrer",
@@ -127,7 +131,8 @@ If your Baseline target does not yet support CSS `url()` request modifiers (`cro
 @font-face {
   font-family: "BrandSans";
   /* 1. Parse-time fallback for browsers without url() modifier support */
-  src: url("https://cdn.example.com/fonts@1.0.0/brand-sans.woff2") format("woff2");
+  src: url("https://cdn.example.com/fonts@1.0.0/brand-sans.woff2")
+    format("woff2");
   /* 2. Parse-time fallback for browsers supporting cross-origin() and referrer-policy() */
   src: url("https://cdn.example.com/fonts@1.0.0/brand-sans.woff2" cross-origin(anonymous) referrer-policy(no-referrer))
     format("woff2");

@@ -64,7 +64,8 @@ function ShapeFacts({ tile }: { tile: PlocicaUKatalogu }) {
       <dd>mat i sjajno</dd>
       <dt>Boje</dt>
       <dd>
-        {colourRange(leastColours(tile), tile.najviseBoja)} iz karte s {COLOUR_CHART.length} boja
+        {colourRange(leastColours(tile), tile.najviseBoja)} iz karte s{" "}
+        {COLOUR_CHART.length} boja
       </dd>
       <dt>Cijena</dt>
       <dd>
@@ -74,7 +75,10 @@ function ShapeFacts({ tile }: { tile: PlocicaUKatalogu }) {
             <span key={tier.brojBoja}>
               {tile.kolekcija === "reljefne" ? "od " : ""}
               {perSqm(tier.cijenaPoM2)}{" "}
-              {tierLabel(tier.brojBoja, next ? next.brojBoja - 1 : tile.najviseBoja)}
+              {tierLabel(
+                tier.brojBoja,
+                next ? next.brojBoja - 1 : tile.najviseBoja,
+              )}
             </span>
           );
         })}
@@ -94,7 +98,9 @@ export function ShapeSheet({
   onAction: () => void;
   onClose: () => void;
 }) {
-  const collection = COLLECTIONS.find((candidate) => candidate.id === tile.kolekcija);
+  const collection = COLLECTIONS.find(
+    (candidate) => candidate.id === tile.kolekcija,
+  );
   const colourways = colourwaysOf(tile.plocicaId);
   return (
     <div
@@ -116,7 +122,13 @@ export function ShapeSheet({
           }
         }}
       >
-        <button type="button" className="close" aria-label="Zatvori" onClick={onClose} autoFocus>
+        <button
+          type="button"
+          className="close"
+          aria-label="Zatvori"
+          onClick={onClose}
+          autoFocus
+        >
           ×
         </button>
         <div className="shape-detail">
@@ -139,7 +151,11 @@ export function ShapeSheet({
             <ul>
               {colourways.map((colourway) => (
                 <li key={colourway.src}>
-                  <img src={colourway.src} alt={`${tile.naziv}, ${colourway.alt}`} loading="lazy" />
+                  <img
+                    src={colourway.src}
+                    alt={`${tile.naziv}, ${colourway.alt}`}
+                    loading="lazy"
+                  />
                   <span>{colourway.alt}</span>
                 </li>
               ))}

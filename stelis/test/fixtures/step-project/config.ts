@@ -19,7 +19,10 @@ const AssignIssue = command("AssignIssue", z.object({ url: z.string() }));
 const SlowRequested = command("SlowRequested", z.object({}));
 const PlanShipped = event("PlanShipped", z.object({ plan: z.string() }));
 
-async function run({ sendCommand }: HandlerContext, command: string): Promise<string> {
+async function run(
+  { sendCommand }: HandlerContext,
+  command: string,
+): Promise<string> {
   const ran = await sendCommand(ExecuteCliCommand.create({ command }));
   if (ran.status !== "done") {
     throw new Error(ran.reason ?? `${command} did not run.`);

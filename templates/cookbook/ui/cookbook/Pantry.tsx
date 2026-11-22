@@ -12,7 +12,15 @@ import { text, type Copy } from "./i18n.ts";
 import { recipePage } from "./state.ts";
 import { useCommands, useStore } from "./store.ts";
 
-export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecipe; copy: Copy }) {
+export function Pantry({
+  book,
+  recipe,
+  copy,
+}: {
+  book: Book;
+  recipe?: SavedRecipe;
+  copy: Copy;
+}) {
   const { tab, search, pending, failed } = useStore(
     useShallow((state) => ({
       tab: state.pantryTab,
@@ -21,8 +29,10 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
       failed: state.failedStock,
     })),
   );
-  const { ChoosePantryTab, OpenRecipe, SearchIngredients, SetStock } = useCommands();
-  const name = (value: Parameters<typeof text>[0]) => text(value, book.language);
+  const { ChoosePantryTab, OpenRecipe, SearchIngredients, SetStock } =
+    useCommands();
+  const name = (value: Parameters<typeof text>[0]) =>
+    text(value, book.language);
   const thumb = (item: { name: Parameters<typeof text>[0]; image?: string }) =>
     item.image ? (
       <img className="thumb" src={item.image} alt="" />
@@ -39,7 +49,9 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
     ingredient: { id: string; name: Parameters<typeof text>[0] },
     have: boolean,
   ) => SetStock({ item: pantryToggle(book, ingredient, have) });
-  const tabs: PantryTab[] = recipe ? ["pantry", "index", "recipe"] : ["pantry", "index"];
+  const tabs: PantryTab[] = recipe
+    ? ["pantry", "index", "recipe"]
+    : ["pantry", "index"];
   return (
     <>
       <div className="tabs">
@@ -57,7 +69,8 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
         {tab === "recipe" && (
           <>
             <p className="shopping">
-              {matches.filter((item) => item.available).length} / {matches.length} · {copy.presence}
+              {matches.filter((item) => item.available).length} /{" "}
+              {matches.length} · {copy.presence}
             </p>
             <ul className="tracked">
               {matches.map((item) => (
@@ -68,7 +81,9 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
                       checked={item.available}
                       disabled={pending.includes(item.id)}
                       aria-label={name(item.name)}
-                      onChange={(event) => toggleStock(item, event.target.checked)}
+                      onChange={(event) =>
+                        toggleStock(item, event.target.checked)
+                      }
                     />
                   </label>
                   {thumb(item)}
@@ -81,7 +96,9 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
                     <small>{item.pantry?.quantity}</small>
                   </span>
                   {failed.includes(item.id) && (
-                    <small className="field-error">{copy.pantryUpdateFailed}</small>
+                    <small className="field-error">
+                      {copy.pantryUpdateFailed}
+                    </small>
                   )}
                 </li>
               ))}
@@ -92,17 +109,26 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
           <>
             {!book.pantry.length && <p className="muted">{copy.pantryEmpty}</p>}
             {(["pantry", "fridge", "freezer"] as const).map((location) => {
-              const items = book.pantry.filter((item) => item.location === location);
+              const items = book.pantry.filter(
+                (item) => item.location === location,
+              );
               return items.length ? (
                 <section className="place" key={location}>
-                  <h3>{location === "pantry" ? copy.pantryPlace : copy[location]}</h3>
+                  <h3>
+                    {location === "pantry" ? copy.pantryPlace : copy[location]}
+                  </h3>
                   <ul className="stock-grid">
                     {items.map((item) => (
                       <li key={item.id} className={item.stock}>
-                        {thumb({ name: item.name, image: book.ingredientImages[item.id] })}
+                        {thumb({
+                          name: item.name,
+                          image: book.ingredientImages[item.id],
+                        })}
                         <strong>{name(item.name)}</strong>
                         <small>{item.quantity || copy.quantity}</small>
-                        <span className={`stock ${item.stock}`}>{copy[item.stock]}</span>
+                        <span className={`stock ${item.stock}`}>
+                          {copy[item.stock]}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -118,12 +144,16 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
               aria-label={copy.search}
               placeholder={copy.search}
               value={search}
-              onChange={(event) => SearchIngredients({ query: event.target.value })}
+              onChange={(event) =>
+                SearchIngredients({ query: event.target.value })
+              }
             />
             {!filtered.length && <p className="muted">{copy.noMatch}</p>}
             <ul className="ingredient-index">
               {filtered.map((item) => {
-                const stocked = book.pantry.find((entry) => entry.id === item.id);
+                const stocked = book.pantry.find(
+                  (entry) => entry.id === item.id,
+                );
                 const have = stocked !== undefined && stocked.stock !== "out";
                 return (
                   <li key={item.id}>
@@ -132,24 +162,32 @@ export function Pantry({ book, recipe, copy }: { book: Book; recipe?: SavedRecip
                         type="checkbox"
                         checked={have}
                         disabled={pending.includes(item.id)}
-                        onChange={(event) => toggleStock(item, event.target.checked)}
+                        onChange={(event) =>
+                          toggleStock(item, event.target.checked)
+                        }
                       />
                       {thumb(item)}
                       <strong>{name(item.name)}</strong>
                     </label>
                     {failed.includes(item.id) && (
-                      <small className="field-error">{copy.pantryUpdateFailed}</small>
+                      <small className="field-error">
+                        {copy.pantryUpdateFailed}
+                      </small>
                     )}
                     {book.recipes
                       .filter((saved) =>
-                        saved.recipe.ingredients.some((ingredient) => ingredient.id === item.id),
+                        saved.recipe.ingredients.some(
+                          (ingredient) => ingredient.id === item.id,
+                        ),
                       )
                       .map((saved) => (
                         <button
                           className="link"
                           key={saved.recipeId}
                           onClick={() =>
-                            OpenRecipe({ page: recipePage(book.recipes, saved.recipeId) })
+                            OpenRecipe({
+                              page: recipePage(book.recipes, saved.recipeId),
+                            })
                           }
                         >
                           {name(saved.recipe.title)} →

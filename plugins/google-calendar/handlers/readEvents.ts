@@ -9,11 +9,23 @@ type When = { date: string } | { dateTime: string };
 
 interface EventList {
   summary: string;
-  items: { id: string; summary?: string; start: When; end: When; htmlLink?: string }[];
+  items: {
+    id: string;
+    summary?: string;
+    start: When;
+    end: When;
+    htmlLink?: string;
+  }[];
   nextPageToken?: string;
 }
 
-const eventOf = ({ id, summary, start, end, htmlLink }: EventList["items"][number]) => ({
+const eventOf = ({
+  id,
+  summary,
+  start,
+  end,
+  htmlLink,
+}: EventList["items"][number]) => ({
   id,
   title: summary ?? "",
   start: "date" in start ? start.date : start.dateTime,

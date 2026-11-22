@@ -7,7 +7,10 @@ import { Selection } from "@milkdown/kit/prose/state";
 import { Milkdown, MilkdownProvider, useEditor } from "@milkdown/react";
 import { useEffect, useRef } from "react";
 
-type MarkdownEditorProps = { value: string; onChange: (markdown: string) => void };
+type MarkdownEditorProps = {
+  value: string;
+  onChange: (markdown: string) => void;
+};
 
 function Surface({ value, onChange }: MarkdownEditorProps) {
   const changed = useRef(onChange);
@@ -18,10 +21,17 @@ function Surface({ value, onChange }: MarkdownEditorProps) {
     const crepe = new Crepe({
       root,
       defaultValue: value,
-      features: { [Crepe.Feature.ImageBlock]: false, [Crepe.Feature.Latex]: false },
-      featureConfigs: { [Crepe.Feature.Placeholder]: { text: "What to build." } },
+      features: {
+        [Crepe.Feature.ImageBlock]: false,
+        [Crepe.Feature.Latex]: false,
+      },
+      featureConfigs: {
+        [Crepe.Feature.Placeholder]: { text: "What to build." },
+      },
     });
-    crepe.on((api) => api.markdownUpdated((_, markdown) => changed.current(markdown)));
+    crepe.on((api) =>
+      api.markdownUpdated((_, markdown) => changed.current(markdown)),
+    );
     return crepe;
   });
   const placed = useRef<Editor>(undefined);

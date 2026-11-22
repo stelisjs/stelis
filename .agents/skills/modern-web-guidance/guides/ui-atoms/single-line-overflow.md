@@ -116,7 +116,8 @@ Put both versions in the markup and switch them with a container query on the ce
 <!-- The wrapper is the container: size containment has no effect on table cells themselves -->
 <td>
   <div class="day">
-    <span class="long">Saturday</span><span class="short" aria-hidden="true">Sat</span>
+    <span class="long">Saturday</span
+    ><span class="short" aria-hidden="true">Sat</span>
   </div>
 </td>
 ```
@@ -314,7 +315,10 @@ No property reports truncation. Derive it from overflow: the element is truncate
   ```js
   const observer = new ResizeObserver((entries) => {
     for (const { target } of entries) {
-      target.classList.toggle("truncated", target.scrollWidth > target.clientWidth);
+      target.classList.toggle(
+        "truncated",
+        target.scrollWidth > target.clientWidth,
+      );
     }
   });
   observer.observe(label);
@@ -333,7 +337,10 @@ Without scroll-driven animations the fade never shows, the hint never shows, and
 if (!CSS.supports("animation-timeline", "scroll()")) {
   const observer = new ResizeObserver((entries) => {
     for (const { target } of entries) {
-      target.classList.toggle("truncated", target.scrollWidth > target.clientWidth);
+      target.classList.toggle(
+        "truncated",
+        target.scrollWidth > target.clientWidth,
+      );
     }
   });
 

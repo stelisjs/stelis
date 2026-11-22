@@ -29,7 +29,12 @@ interface Requested {
 export type Visualisation = Requested &
   (
     | { status: "pending" }
-    | { status: "rendered"; photoId: string; imageId: string; renderedAt: string }
+    | {
+        status: "rendered";
+        photoId: string;
+        imageId: string;
+        renderedAt: string;
+      }
     | { status: "failed"; reason: string; failedAt: string }
   );
 
@@ -37,13 +42,20 @@ export type Visualisations = Record<string, Visualisation>;
 
 export const noVisualisations: Visualisations = {};
 
-export function reduceVisualisations(state: Visualisations, event: DomainEvent): Visualisations {
+export function reduceVisualisations(
+  state: Visualisations,
+  event: DomainEvent,
+): Visualisations {
   switch (event.type) {
     case "VisualisationRequested": {
       const { at, ...requested } = event.payload;
       return {
         ...state,
-        [requested.visualisationId]: { ...requested, requestedAt: at, status: "pending" },
+        [requested.visualisationId]: {
+          ...requested,
+          requestedAt: at,
+          status: "pending",
+        },
       };
     }
     case "VisualisationRendered": {
@@ -57,7 +69,11 @@ export function reduceVisualisations(state: Visualisations, event: DomainEvent):
     }
     case "VisualisationFailed": {
       const { visualisationId, reason, at } = event.payload;
-      return patch(state, visualisationId, { status: "failed", reason, failedAt: at });
+      return patch(state, visualisationId, {
+        status: "failed",
+        reason,
+        failedAt: at,
+      });
     }
     default:
       return state;
@@ -69,12 +85,19 @@ export const visualisations = projection(VisualisationEvent, {
   reduce: reduceVisualisations,
 });
 
-export const ofEnquiry = (state: Visualisations, enquiryId: string): Visualisation[] =>
+export const ofEnquiry = (
+  state: Visualisations,
+  enquiryId: string,
+): Visualisation[] =>
   Object.values(state)
     .filter((visualisation) => visualisation.enquiryId === enquiryId)
     .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
 
-export const pendingIn = (state: Visualisations, chatId: string): Visualisation | undefined =>
+export const pendingIn = (
+  state: Visualisations,
+  chatId: string,
+): Visualisation | undefined =>
   Object.values(state).find(
-    (visualisation) => visualisation.chatId === chatId && visualisation.status === "pending",
+    (visualisation) =>
+      visualisation.chatId === chatId && visualisation.status === "pending",
   );

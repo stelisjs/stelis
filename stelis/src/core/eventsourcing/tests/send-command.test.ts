@@ -11,7 +11,11 @@ import { buildEventRegistry, type Envelope } from "../definitions/event.js";
 import { EventLog } from "../services/event-log.js";
 import type { Queries } from "../services/queries.js";
 import { tool } from "../../bots/definitions/bot.js";
-import { sendAndAwait, sendTool, type CommandRouter } from "../services/send-command.js";
+import {
+  sendAndAwait,
+  sendTool,
+  type CommandRouter,
+} from "../services/send-command.js";
 
 const Save = command("Save", z.object({ label: z.string().min(1) }));
 const Work = command("Work", z.object({}));
@@ -37,7 +41,11 @@ function setup(router: Partial<CommandRouter> = {}) {
     registry: buildEventRegistry({}),
     commands: buildCommandRegistry({ Save, Work }),
   });
-  const done = (command: Envelope): CommandOutcome => ({ command, status: "done", caused: [] });
+  const done = (command: Envelope): CommandOutcome => ({
+    command,
+    status: "done",
+    caused: [],
+  });
   return {
     log,
     router: {
@@ -49,21 +57,38 @@ function setup(router: Partial<CommandRouter> = {}) {
 }
 
 describe("sendAndAwait", () => {
-  const save = { kind: "command" as const, type: "Save", payload: { label: "x" } };
+  const save = {
+    kind: "command" as const,
+    type: "Save",
+    payload: { label: "x" },
+  };
   const signal = new AbortController().signal;
 
   test("resolves with the handler's outcome", async () => {
     const { log, router } = setup();
-    const outcome = await sendAndAwait(log, router, save, { origin: "test" }, signal);
-    expect(outcome).toMatchObject({ status: "done", command: { type: "Save" } });
+    const outcome = await sendAndAwait(
+      log,
+      router,
+      save,
+      { origin: "test" },
+      signal,
+    );
+    expect(outcome).toMatchObject({
+      status: "done",
+      command: { type: "Save" },
+    });
   });
 
   test("is pending when nothing handles the command", async () => {
     const { log, router } = setup({ handles: () => false });
-    expect(await sendAndAwait(log, router, save, { origin: "test" }, signal)).toMatchObject({
+    expect(
+      await sendAndAwait(log, router, save, { origin: "test" }, signal),
+    ).toMatchObject({
       status: "pending",
     });
-    expect(await sendAndAwait(log, undefined, save, { origin: "test" }, signal)).toMatchObject({
+    expect(
+      await sendAndAwait(log, undefined, save, { origin: "test" }, signal),
+    ).toMatchObject({
       status: "pending",
     });
   });
@@ -82,7 +107,13 @@ describe("sendAndAwait", () => {
   test("stops waiting once the caller aborts", async () => {
     const { log, router } = setup({ awaitCommand: untilAborted });
     const controller = new AbortController();
-    const waiting = sendAndAwait(log, router, save, { origin: "test" }, controller.signal);
+    const waiting = sendAndAwait(
+      log,
+      router,
+      save,
+      { origin: "test" },
+      controller.signal,
+    );
     controller.abort();
     expect((await waiting).status).toBe("pending");
   });
@@ -102,7 +133,13 @@ describe("sendTool", () => {
   test("a command tool replies with its outcome", async () => {
     const { log, router } = setup();
     expect(
-      await sendTool({ log, router }, Save, { label: "x" }, { origin: "mcp" }, signal),
+      await sendTool(
+        { log, router },
+        Save,
+        { label: "x" },
+        { origin: "mcp" },
+        signal,
+      ),
     ).toEqual({ commandId: expect.any(String), status: "done", caused: [] });
   });
 
@@ -115,7 +152,11 @@ describe("sendTool", () => {
       { origin: "mcp" },
       signal,
     );
-    expect(reply).toEqual({ commandId: expect.any(String), status: "pending", caused: [] });
+    expect(reply).toEqual({
+      commandId: expect.any(String),
+      status: "pending",
+      caused: [],
+    });
     const [sent] = await Array.fromAsync(log.read({ kinds: ["command"] }));
     expect(reply.commandId).toBe(sent!.id);
     expect(router.awaitCommand).not.toHaveBeenCalled();
@@ -127,7 +168,13 @@ describe("sendTool", () => {
       query: vi.fn(async () => ({ notes: ["buy clay"] })),
     } as unknown as Queries;
     expect(
-      await sendTool({ log, router, queries }, ReadNotes, { tag: "x" }, { origin: "mcp" }, signal),
+      await sendTool(
+        { log, router, queries },
+        ReadNotes,
+        { tag: "x" },
+        { origin: "mcp" },
+        signal,
+      ),
     ).toEqual({ result: { notes: ["buy clay"] } });
     expect(queries.query).toHaveBeenCalledWith(
       { kind: "query", type: "ReadNotes", payload: { tag: "x" } },

@@ -26,10 +26,19 @@ interface Activity {
   reason?: string;
 }
 
-const COOKBOOK_COMMANDS = [AddRecipe, EditRecipe, ScanRecipe, UpdatePantry, PictureIngredients];
-const isCookbookCommand = (type: string) => COOKBOOK_COMMANDS.some((def) => def.name === type);
+const COOKBOOK_COMMANDS = [
+  AddRecipe,
+  EditRecipe,
+  ScanRecipe,
+  UpdatePantry,
+  PictureIngredients,
+];
+const isCookbookCommand = (type: string) =>
+  COOKBOOK_COMMANDS.some((def) => def.name === type);
 
-function ended(entry: Envelope): Pick<Activity, "commandId" | "status" | "reason"> | undefined {
+function ended(
+  entry: Envelope,
+): Pick<Activity, "commandId" | "status" | "reason"> | undefined {
   if (CommandHandled.is(entry)) {
     return { commandId: entry.payload.commandId, status: "done" };
   }
@@ -44,9 +53,15 @@ function ended(entry: Envelope): Pick<Activity, "commandId" | "status" | "reason
   return undefined;
 }
 
-export function commandActivity(state: Activity[], entry: Envelope): Activity[] {
+export function commandActivity(
+  state: Activity[],
+  entry: Envelope,
+): Activity[] {
   if (entry.kind === "command" && isCookbookCommand(entry.type)) {
-    return [...state, { commandId: entry.id, command: entry.type, status: "pending" }];
+    return [
+      ...state,
+      { commandId: entry.id, command: entry.type, status: "pending" },
+    ];
   }
   let update: Partial<Activity> & { commandId: string };
   if (
@@ -54,7 +69,10 @@ export function commandActivity(state: Activity[], entry: Envelope): Activity[] 
     entry.payload.runType === STEP_RUN_TYPE &&
     typeof entry.payload.tags.commandId === "string"
   ) {
-    update = { commandId: entry.payload.tags.commandId, runId: entry.payload.runId };
+    update = {
+      commandId: entry.payload.tags.commandId,
+      runId: entry.payload.runId,
+    };
   } else {
     const end = ended(entry);
     if (!end) {
@@ -62,7 +80,9 @@ export function commandActivity(state: Activity[], entry: Envelope): Activity[] 
     }
     update = end;
   }
-  return state.map((item) => (item.commandId === update.commandId ? { ...item, ...update } : item));
+  return state.map((item) =>
+    item.commandId === update.commandId ? { ...item, ...update } : item,
+  );
 }
 
 export const workflowStatus = defineHandler({
@@ -70,11 +90,19 @@ export const workflowStatus = defineHandler({
   handler: async (request, { getState }) => {
     const state = await getState(cookbookProjection);
     const activity = projection(
-      [...COOKBOOK_COMMANDS, RunStarted, CommandHandled, CommandRejected, CommandFailed],
+      [
+        ...COOKBOOK_COMMANDS,
+        RunStarted,
+        CommandHandled,
+        CommandRejected,
+        CommandFailed,
+      ],
       {
         initial: (): Activity[] => [],
         reduce: (history, entry) =>
-          entry.correlationId === request.correlationId ? commandActivity(history, entry) : history,
+          entry.correlationId === request.correlationId
+            ? commandActivity(history, entry)
+            : history,
       },
     );
     const commands = await getState(activity);

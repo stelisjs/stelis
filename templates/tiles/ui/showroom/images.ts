@@ -57,9 +57,13 @@ export interface Picture {
 const rooms: Record<string, Picture[]> = {
   [arabesqueId]: [{ src: kitchen, alt: "Arabesque pločice u kuhinji" }],
   [ovalId]: [{ src: ovalRoom, alt: "Oval pločice u kupaonici, bež i bijele" }],
-  [fishScaleId]: [{ src: fishScaleRoom, alt: "Fish scale pločice iznad kuhinjske ploče" }],
+  [fishScaleId]: [
+    { src: fishScaleRoom, alt: "Fish scale pločice iznad kuhinjske ploče" },
+  ],
   [lineaId]: [{ src: lineaRoom, alt: "Linea pločice u kuhinji" }],
-  [moduleId]: [{ src: moduleRoom, alt: "Module pločice u kupaonici, White x Cobalt blue" }],
+  [moduleId]: [
+    { src: moduleRoom, alt: "Module pločice u kupaonici, White x Cobalt blue" },
+  ],
   [curveId]: [
     { src: curvePattern, alt: "Curve u kombinaciji pozitiva i negativa" },
     { src: curveRoom, alt: "Curve pločice složene u više smjerova" },
@@ -69,7 +73,10 @@ const rooms: Record<string, Picture[]> = {
 
 export function galleryOf(tileId: string, name: string): Picture[] {
   const photo = photos[tileId];
-  return [...(photo ? [{ src: photo, alt: name }] : []), ...(rooms[tileId] ?? [])];
+  return [
+    ...(photo ? [{ src: photo, alt: name }] : []),
+    ...(rooms[tileId] ?? []),
+  ];
 }
 
 const swatches = import.meta.glob<string>("./images/boje/*.jpg", {

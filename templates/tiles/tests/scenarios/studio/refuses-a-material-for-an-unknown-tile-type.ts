@@ -4,6 +4,11 @@ import { clayId } from "../../../seedData.ts";
 
 export default {
   description: "refuses a material use for a tile type it does not know",
-  when: [IzmijeniMaterijal.create({ materijalId: clayId, poKomadu: { [clayId]: 1 } })],
+  when: [
+    IzmijeniMaterijal.create({
+      materijalId: clayId,
+      poKomadu: { [clayId]: 1 },
+    }),
+  ],
   rejected: "Vrsta not found.",
 } satisfies Scenario;

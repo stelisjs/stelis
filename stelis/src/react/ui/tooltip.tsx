@@ -6,8 +6,17 @@ import type { StyledProps } from "./utils.js";
 import { cn } from "./utils.js";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 
-function TooltipProvider({ delay = 0, ...props }: StyledProps<typeof TooltipPrimitive.Provider>) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
+function TooltipProvider({
+  delay = 0,
+  ...props
+}: StyledProps<typeof TooltipPrimitive.Provider>) {
+  return (
+    <TooltipPrimitive.Provider
+      data-slot="tooltip-provider"
+      delay={delay}
+      {...props}
+    />
+  );
 }
 
 const TooltipId = createContext<string | undefined>(undefined);
@@ -20,7 +29,9 @@ function Tooltip({ ...props }: StyledProps<typeof TooltipPrimitive.Root>) {
   );
 }
 
-function TooltipTrigger({ ...props }: StyledProps<typeof TooltipPrimitive.Trigger>) {
+function TooltipTrigger({
+  ...props
+}: StyledProps<typeof TooltipPrimitive.Trigger>) {
   return (
     <TooltipPrimitive.Trigger
       aria-describedby={useContext(TooltipId)}
@@ -38,7 +49,10 @@ function TooltipContent({
   children,
   ...props
 }: StyledProps<typeof TooltipPrimitive.Popup> &
-  Pick<StyledProps<typeof TooltipPrimitive.Positioner>, "align" | "side" | "sideOffset">) {
+  Pick<
+    StyledProps<typeof TooltipPrimitive.Positioner>,
+    "align" | "side" | "sideOffset"
+  >) {
   return (
     <TooltipPrimitive.Portal container={useChatPortal()}>
       <TooltipPrimitive.Positioner

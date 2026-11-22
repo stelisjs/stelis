@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { local, command, defineBot, defineHandler, event, type StelisConfig } from "stelisjs";
+import {
+  local,
+  command,
+  defineBot,
+  defineHandler,
+  event,
+  type StelisConfig,
+} from "stelisjs";
 
 export const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
@@ -15,7 +22,8 @@ export const helper = defineBot({
   id: "helper",
   name: "helper",
   newSessionPrompt: "You are the release helper.",
-  newSession: ({ prompt, message }) => `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
+  newSession: ({ prompt, message }) =>
+    `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
   mcpTools: [Rebase],
 });
 

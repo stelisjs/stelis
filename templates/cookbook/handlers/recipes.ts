@@ -17,7 +17,8 @@ export const addRecipe = defineHandler({
 export const editRecipe = defineHandler({
   trigger: EditRecipe,
   handler: async ({ payload }, { getState, emit }) => {
-    const { recipeId, expectedRevision, recipe } = EditRecipe.schema.parse(payload);
+    const { recipeId, expectedRevision, recipe } =
+      EditRecipe.schema.parse(payload);
     const state = await getState(cookbookProjection);
     const previous = state.recipes.find((item) => item.recipeId === recipeId);
     if (!previous) {

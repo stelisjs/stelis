@@ -18,7 +18,9 @@ Place the foreground content first and the revealed controls (action buttons or 
   <div class="SwipeReveal-content">
     <strong>Design review notes</strong>
     <p>Updated component specs for the Q3 release.</p>
-    <button aria-label="Design review notes actions" aria-expanded="false">…</button>
+    <button aria-label="Design review notes actions" aria-expanded="false">
+      …
+    </button>
   </div>
   <div class="SwipeReveal-panel" role="group" aria-label="Item actions">
     <button type="button" tabindex="-1">Pin</button>
@@ -28,10 +30,17 @@ Place the foreground content first and the revealed controls (action buttons or 
 </div>
 
 <!-- Example B: Scrollable content pane with a revealable side menu -->
-<div class="SwipeReveal" role="region" aria-label="Document preview with swipeable side menu">
+<div
+  class="SwipeReveal"
+  role="region"
+  aria-label="Document preview with swipeable side menu"
+>
   <div class="SwipeReveal-content is-scrollable" tabindex="0">
     <h2>Article Preview</h2>
-    <p>Scroll vertically through this pane, or swipe left to reveal the side menu...</p>
+    <p>
+      Scroll vertically through this pane, or swipe left to reveal the side
+      menu...
+    </p>
     <button aria-label="Article actions" aria-expanded="false">…</button>
   </div>
   <nav class="SwipeReveal-panel" aria-label="Contextual menu">
@@ -114,7 +123,9 @@ Make `.SwipeReveal` a two-column grid (`grid-template-columns: 100% max-content`
 Because the buttons or links inside `.SwipeReveal-panel` are off-screen at rest and do not receive focus by default (due to the `tabindex="-1"` attributes), when the corresponding trigger button is activated, we need to ensure that they are revealed as expected. When this happens, we also need to set the `tabindex` attributes to be `tabindex="0"` so that people can move to them and interact with them, and set the `aria-expanded` attribute on the trigger control to be `aria-expanded="true"`. When the trigger control is interacted with when the controls are already revealed, these changes should be reversed.
 
 ```js
-for (const trigger of document.querySelectorAll('.SwipeReveal-content [aria-label$="actions"]')) {
+for (const trigger of document.querySelectorAll(
+  '.SwipeReveal-content [aria-label$="actions"]',
+)) {
   trigger.addEventListener("click", () => {
     const reveal = trigger.closest(".SwipeReveal");
     if (!reveal) return;
@@ -123,13 +134,15 @@ for (const trigger of document.querySelectorAll('.SwipeReveal-content [aria-labe
     const isExpanded = trigger.getAttribute("aria-expanded") === "true";
     if (isExpanded) {
       if (label.includes("leading")) {
-        let leadingScrollPanelWidth = reveal.querySelector(".SwipeReveal-panel").offsetWidth;
+        let leadingScrollPanelWidth =
+          reveal.querySelector(".SwipeReveal-panel").offsetWidth;
         reveal.scrollTo({
           left: leadingScrollPanelWidth,
           behavior: "smooth",
         });
       } else if (label.includes("trailing")) {
-        let leadingScrollPanelWidth = reveal.querySelector(".SwipeReveal-panel").offsetWidth;
+        let leadingScrollPanelWidth =
+          reveal.querySelector(".SwipeReveal-panel").offsetWidth;
         reveal.scrollTo({
           left: leadingScrollPanelWidth,
           behavior: "smooth",
@@ -141,7 +154,9 @@ for (const trigger of document.querySelectorAll('.SwipeReveal-content [aria-labe
         });
       }
 
-      for (const actionButton of reveal.querySelectorAll('[aria-label$="actions"]')) {
+      for (const actionButton of reveal.querySelectorAll(
+        '[aria-label$="actions"]',
+      )) {
         actionButton.setAttribute("aria-expanded", "false");
       }
       setActionTabIndexes(reveal, false);
@@ -170,8 +185,13 @@ for (const trigger of document.querySelectorAll('.SwipeReveal-content [aria-labe
       behavior: "smooth",
     });
 
-    for (const actionButton of reveal.querySelectorAll('[aria-label$="actions"]')) {
-      actionButton.setAttribute("aria-expanded", actionButton === trigger ? "true" : "false");
+    for (const actionButton of reveal.querySelectorAll(
+      '[aria-label$="actions"]',
+    )) {
+      actionButton.setAttribute(
+        "aria-expanded",
+        actionButton === trigger ? "true" : "false",
+      );
     }
     setActionTabIndexes(reveal, true);
   });

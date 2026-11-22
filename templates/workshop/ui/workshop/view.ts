@@ -1,5 +1,13 @@
-import { closedReason, type IssueCard } from "../../projections/issueProjection.ts";
-import { atStep, awaitedApproval, labelOf, progress } from "../../projections/issuesSelectors.ts";
+import {
+  closedReason,
+  type IssueCard,
+} from "../../projections/issueProjection.ts";
+import {
+  atStep,
+  awaitedApproval,
+  labelOf,
+  progress,
+} from "../../projections/issuesSelectors.ts";
 
 export type Tone = "planned" | "active" | "done" | "closed" | "failed";
 
@@ -63,7 +71,9 @@ export function statusLabel(issue: IssueCard): string {
   if (status === "done") {
     return "done";
   }
-  return issue.next === undefined ? "waiting for a session" : `waiting for ${named(issue.next)}`;
+  return issue.next === undefined
+    ? "waiting for a session"
+    : `waiting for ${named(issue.next)}`;
 }
 
 export const vscodeUrl = (path: string) =>

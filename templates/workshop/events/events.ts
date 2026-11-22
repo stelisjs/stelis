@@ -161,7 +161,10 @@ export const IssueRebased = event(
   z.object({ issueNum: IssueNum, base: z.string() }),
 );
 
-export const PreviewStarted = event("PreviewStarted", z.object({ issueNum: IssueNum }));
+export const PreviewStarted = event(
+  "PreviewStarted",
+  z.object({ issueNum: IssueNum }),
+);
 
 export const MergeStarted = event(
   "MergeStarted",
@@ -188,11 +191,20 @@ export const TurnChangesRecorded = event(
   z.object({ runId: z.string(), changes: z.string() }),
 );
 
-export const IssueMarkedDone = event("IssueMarkedDone", z.object({ issueNum: IssueNum }));
+export const IssueMarkedDone = event(
+  "IssueMarkedDone",
+  z.object({ issueNum: IssueNum }),
+);
 
-export const IssueDeleted = event("IssueDeleted", z.object({ issueNum: IssueNum }));
+export const IssueDeleted = event(
+  "IssueDeleted",
+  z.object({ issueNum: IssueNum }),
+);
 
-export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptions.partial());
+export const SidebarOptionsChanged = event(
+  "SidebarOptionsChanged",
+  SidebarOptions.partial(),
+);
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const DiffRead = uiEvent(
@@ -221,10 +233,19 @@ export const IssueSelected = uiEvent(
   }),
 );
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
-export const IssueLoading = uiEvent("IssueLoading", z.object({ issueNum: IssueNum }));
+export const IssueLoading = uiEvent(
+  "IssueLoading",
+  z.object({ issueNum: IssueNum }),
+);
 export const IssueLoaded = uiEvent(
   "IssueLoaded",
   z.object({ issueNum: IssueNum, state: z.custom<IssueState>() }),
 );
-export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
-export const NoticeDismissed = uiEvent("NoticeDismissed", z.object({ id: z.string() }));
+export const CommandFailed = uiEvent(
+  "CommandFailed",
+  z.object({ reason: z.string() }),
+);
+export const NoticeDismissed = uiEvent(
+  "NoticeDismissed",
+  z.object({ id: z.string() }),
+);

@@ -73,7 +73,8 @@ Build trust by being open about your data practices and providing easy ways for 
   <input id="phone" type="tel" name="phone" />
   <a href="#phone-help">Why do we ask for this?</a>
   <aside id="phone-help">
-    We only use your phone number to send two-factor authentication codes for account security.
+    We only use your phone number to send two-factor authentication codes for
+    account security.
   </aside>
 </div>
 ```
@@ -93,7 +94,9 @@ _Note: If clearing the cache, avoid sending this on the main navigation page to 
 <!-- Declarative permission element with fallback -->
 <permission type="geolocation" onpromptdismiss="updateMap()">
   <!-- Fallback for unsupported browsers -->
-  <button onclick="navigator.geolocation.getCurrentPosition(updateMap)">Use my location</button>
+  <button onclick="navigator.geolocation.getCurrentPosition(updateMap)">
+    Use my location
+  </button>
 </permission>
 ```
 
@@ -163,7 +166,11 @@ Third-party scripts and resources are a common source of privacy leaks. You are 
 
 ```html
 <div id="video-container" data-video-id="abc123">
-  <img src="https://img.youtube.com/vi/abc123/maxresdefault.jpg" alt="Play Video" id="play-btn" />
+  <img
+    src="https://img.youtube.com/vi/abc123/maxresdefault.jpg"
+    alt="Play Video"
+    id="play-btn"
+  />
 </div>
 
 <script>
@@ -254,9 +261,11 @@ if ('IntersectionObserver' in window) {
 
 ```javascript
 if (navigator.userAgentData) {
-  navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture"]).then((ua) => {
-    console.log(ua.platformVersion);
-  });
+  navigator.userAgentData
+    .getHighEntropyValues(["platformVersion", "architecture"])
+    .then((ua) => {
+      console.log(ua.platformVersion);
+    });
 }
 ```
 

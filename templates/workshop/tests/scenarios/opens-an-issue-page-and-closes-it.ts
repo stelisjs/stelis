@@ -8,6 +8,9 @@ const issueNum = 1;
 export default {
   description: "opens an issue's page and closes it",
   given: [IssueCreated.create({ issueNum })],
-  when: [SelectIssue.create({ issueNum, page: "issue" }), CloseIssueView.create({})],
+  when: [
+    SelectIssue.create({ issueNum, page: "issue" }),
+    CloseIssueView.create({}),
+  ],
   expectUiState: { selected: undefined, page: undefined },
 } satisfies Scenario<State>;

@@ -4,9 +4,18 @@ import { defineBot } from "../../bots/definitions/bot.js";
 import type { StelisConfig } from "../../config/services/config.js";
 import { ConfigError } from "../../config/errors/config-errors.js";
 import { resolveConfig } from "../../config/services/config.js";
-import { ChatToolFinished, ChatToolStarted } from "../../system/events/stelis-events.js";
-import { ReadRegistry, SendChatMessage } from "../../system/commands/stelis-commands.js";
-import { defineHandler, defineProcessManager } from "../../runs/definitions/reaction.js";
+import {
+  ChatToolFinished,
+  ChatToolStarted,
+} from "../../system/events/stelis-events.js";
+import {
+  ReadRegistry,
+  SendChatMessage,
+} from "../../system/commands/stelis-commands.js";
+import {
+  defineHandler,
+  defineProcessManager,
+} from "../../runs/definitions/reaction.js";
 import { projection } from "../definitions/projection.js";
 import { command, query } from "../definitions/command.js";
 import { event } from "../definitions/event.js";
@@ -16,12 +25,20 @@ import { local } from "../../config/definitions/api.js";
 
 const Noted = event("Noted", z.object({ text: z.string() }));
 const AddNote = command("AddNote", z.object({ text: z.string() }));
-const ReadNotes = query("ReadNotes", z.object({ containing: z.string().default("") }), {
-  result: z.object({ notes: z.array(z.string()) }),
-});
-const ReadBroken = query("ReadBroken", z.object({ mode: z.enum(["throw", "invalid"]) }), {
-  result: z.object({ notes: z.array(z.string()) }),
-});
+const ReadNotes = query(
+  "ReadNotes",
+  z.object({ containing: z.string().default("") }),
+  {
+    result: z.object({ notes: z.array(z.string()) }),
+  },
+);
+const ReadBroken = query(
+  "ReadBroken",
+  z.object({ mode: z.enum(["throw", "invalid"]) }),
+  {
+    result: z.object({ notes: z.array(z.string()) }),
+  },
+);
 
 const notes = projection(eventUnion(Noted), {
   initial: (): string[] => [],
@@ -38,7 +55,9 @@ const handlers = [
   defineHandler({
     trigger: ReadNotes,
     handler: async ({ payload }, { getState }) => ({
-      notes: (await getState(notes)).filter((note) => note.includes(payload.containing)),
+      notes: (await getState(notes)).filter((note) =>
+        note.includes(payload.containing),
+      ),
     }),
   }),
   defineHandler({
@@ -83,13 +102,19 @@ describe("a query", () => {
   test("rejects with the handler's reason, or when its result does not parse", async () => {
     app = await testApp(config);
 
-    await expect(app.query(ReadBroken.create({ mode: "throw" }))).rejects.toMatchObject({
+    await expect(
+      app.query(ReadBroken.create({ mode: "throw" })),
+    ).rejects.toMatchObject({
       name: "QueryRejected",
       message: "The calendar is unreachable.",
     });
-    await expect(app.query(ReadBroken.create({ mode: "invalid" }))).rejects.toMatchObject({
+    await expect(
+      app.query(ReadBroken.create({ mode: "invalid" })),
+    ).rejects.toMatchObject({
       name: "QueryRejected",
-      message: expect.stringContaining('Handler for query "ReadBroken" returned no valid result'),
+      message: expect.stringContaining(
+        'Handler for query "ReadBroken" returned no valid result',
+      ),
     });
   });
 
@@ -98,7 +123,9 @@ describe("a query", () => {
     await app.send(AddNote.create({ text: "buy clay" }));
     const { url } = await app.serve();
     const ask = (name: string, input: unknown) =>
-      fetch(`${url}/api/queries/${name}?input=${encodeURIComponent(JSON.stringify(input))}`);
+      fetch(
+        `${url}/api/queries/${name}?input=${encodeURIComponent(JSON.stringify(input))}`,
+      );
 
     const answered = await ask("ReadNotes", { containing: "clay" });
     expect(answered.status).toBe(200);
@@ -109,7 +136,9 @@ describe("a query", () => {
 
     const unknown = await ask("AddNote", { text: "x" });
     expect(unknown.status).toBe(400);
-    expect(await unknown.json()).toMatchObject({ error: { code: "unknown_query_type" } });
+    expect(await unknown.json()).toMatchObject({
+      error: { code: "unknown_query_type" },
+    });
 
     const invalid = await ask("ReadNotes", { containing: 7 });
     expect(invalid.status).toBe(400);
@@ -123,7 +152,10 @@ describe("a query", () => {
     const rejected = await ask("ReadBroken", { mode: "throw" });
     expect(rejected.status).toBe(422);
     expect(await rejected.json()).toMatchObject({
-      error: { code: "query_rejected", message: "The calendar is unreachable." },
+      error: {
+        code: "query_rejected",
+        message: "The calendar is unreachable.",
+      },
     });
   });
 
@@ -134,9 +166,16 @@ describe("a query", () => {
     const registry = (await (
       await fetch(`${url}/api/queries/${ReadRegistry.name}`)
     ).json()) as Record<string, { name: string }[]>;
-    const projectQueries = registry["queries"]!.filter(({ name }) => !name.startsWith("stelis."));
-    expect(projectQueries.map(({ name }) => name)).toEqual(["ReadNotes", "ReadBroken"]);
-    expect(registry["commands"]!.map(({ name }) => name)).not.toContain("ReadNotes");
+    const projectQueries = registry["queries"]!.filter(
+      ({ name }) => !name.startsWith("stelis."),
+    );
+    expect(projectQueries.map(({ name }) => name)).toEqual([
+      "ReadNotes",
+      "ReadBroken",
+    ]);
+    expect(registry["commands"]!.map(({ name }) => name)).not.toContain(
+      "ReadNotes",
+    );
   });
 
   test("is a read-only bot tool whose call the chat still records", async () => {
@@ -164,16 +203,22 @@ describe("a query", () => {
     );
     await app.send(AddNote.create({ text: "buy clay" }));
 
-    await app.send(SendChatMessage.create({ bot: "scribe", content: "what do I need?" }));
+    await app.send(
+      SendChatMessage.create({ bot: "scribe", content: "what do I need?" }),
+    );
     await app.settled();
 
     expect(answer).toEqual({ result: { notes: ["buy clay"] } });
     expect(app.log.filter((entry) => entry.type === "ReadNotes")).toEqual([]);
-    expect(app.log.find((entry) => ChatToolStarted.is(entry))?.payload).toMatchObject({
+    expect(
+      app.log.find((entry) => ChatToolStarted.is(entry))?.payload,
+    ).toMatchObject({
       tool: "ReadNotes",
       input: { containing: "clay" },
     });
-    expect(app.log.find((entry) => ChatToolFinished.is(entry))?.payload).toMatchObject({
+    expect(
+      app.log.find((entry) => ChatToolFinished.is(entry))?.payload,
+    ).toMatchObject({
       output: expect.stringContaining("buy clay"),
     });
   });
@@ -193,7 +238,10 @@ describe("the registry", () => {
 
   test("refuses a process manager triggered by a query", () => {
     expect(() =>
-      defineProcessManager({ trigger: ReadNotes as never, handler: async () => {} }),
+      defineProcessManager({
+        trigger: ReadNotes as never,
+        handler: async () => {},
+      }),
     ).toThrow('Process manager triggers on query "ReadNotes".');
   });
 });

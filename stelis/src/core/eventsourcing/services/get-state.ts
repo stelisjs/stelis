@@ -21,7 +21,10 @@ export function createLogGetState(
 ): GetState {
   const fold = getStateFrom(async (reducer, initial, options) => {
     let state = initial;
-    for await (const event of log.read({ types: typeNames(options.types), kinds: options.kinds })) {
+    for await (const event of log.read({
+      types: typeNames(options.types),
+      kinds: options.kinds,
+    })) {
       if (options.until && event.position > options.until.position) {
         break;
       }
@@ -32,7 +35,9 @@ export function createLogGetState(
   const cachedSet = new Set<Projection<any, any>>(cached);
   const states = new Map<Projection<any, any>, Kept>();
 
-  async function readKept<State, Getters>(source: Projection<State, Getters>): Promise<State> {
+  async function readKept<State, Getters>(
+    source: Projection<State, Getters>,
+  ): Promise<State> {
     let kept = states.get(source);
     if (kept === undefined) {
       kept = { state: source.initial(), position: 0 };
@@ -63,7 +68,10 @@ export function createLogGetState(
     return structuredClone(kept.state as State);
   }
 
-  return (async <State, Getters>(source: Projection<State, Getters>, options?: GetStateOptions) => {
+  return (async <State, Getters>(
+    source: Projection<State, Getters>,
+    options?: GetStateOptions,
+  ) => {
     if (!cachedSet.has(source) || options?.until) {
       return fold(source, options);
     }

@@ -1,5 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
+import {
+  startStubServer,
+  type StubServer,
+} from "../../../test/helpers/stub-server.js";
 import { nextUserMessage, say } from "../say.js";
 import { run } from "../run.js";
 
@@ -9,7 +19,9 @@ let logged: string[];
 beforeEach(async () => {
   stub = await startStubServer();
   logged = [];
-  vi.spyOn(console, "log").mockImplementation((line: string) => void logged.push(line));
+  vi.spyOn(console, "log").mockImplementation(
+    (line: string) => void logged.push(line),
+  );
 });
 
 afterEach(async () => {
@@ -71,7 +83,12 @@ describe("stelis say", () => {
       ],
     };
     stub.reply({ status: 200, body: { message: withFile } });
-    await say(undefined, { chat: "c1", run: "s1", wait: true, server: stub.url });
+    await say(undefined, {
+      chat: "c1",
+      run: "s1",
+      wait: true,
+      server: stub.url,
+    });
     expect(JSON.parse(logged[0])).toEqual(withFile);
   });
 
@@ -80,19 +97,28 @@ describe("stelis say", () => {
       status: 200,
       body: { message },
     });
-    await say(undefined, { chat: "c1", run: "s1", wait: true, server: stub.url });
-    expect(stub.requests).toEqual(["GET /api/chats/c1/wait?from=user&runId=s1"]);
+    await say(undefined, {
+      chat: "c1",
+      run: "s1",
+      wait: true,
+      server: stub.url,
+    });
+    expect(stub.requests).toEqual([
+      "GET /api/chats/c1/wait?from=user&runId=s1",
+    ]);
     expect(logged).toEqual(["next?"]);
   });
 
   test("refuses to run without a chat, a session, or anything to do", async () => {
-    await expect(say("x", { run: "s1", server: stub.url })).rejects.toThrow(/needs the chat/);
+    await expect(say("x", { run: "s1", server: stub.url })).rejects.toThrow(
+      /needs the chat/,
+    );
     await expect(say("x", { chat: "c1", server: stub.url })).rejects.toThrow(
       /speaks for a session/,
     );
-    await expect(say(undefined, { chat: "c1", run: "s1", server: stub.url })).rejects.toThrow(
-      /Nothing to say/,
-    );
+    await expect(
+      say(undefined, { chat: "c1", run: "s1", server: stub.url }),
+    ).rejects.toThrow(/Nothing to say/);
     expect(stub.requests).toEqual([]);
   });
 
@@ -104,7 +130,10 @@ describe("stelis say", () => {
 
 describe("stelis run", () => {
   test("sends the tool with its input and prints the reply", async () => {
-    stub.reply({ status: 202, body: { commandId: "cmd-1", status: "pending" } });
+    stub.reply({
+      status: 202,
+      body: { commandId: "cmd-1", status: "pending" },
+    });
     await run("Rebase", {
       input: '{"branch":"main"}',
       chat: "c1",
@@ -122,13 +151,17 @@ describe("stelis run", () => {
         error: {
           code: "invalid_tool_input",
           message: 'Input for tool "Rebase" is invalid.',
-          details: [{ path: ["branch"], message: "Invalid input: expected string" }],
+          details: [
+            { path: ["branch"], message: "Invalid input: expected string" },
+          ],
         },
       },
     });
     await expect(
       run("Rebase", { input: "{}", chat: "c1", run: "s1", server: stub.url }),
-    ).rejects.toThrow(/Rebase" is invalid\.\n {2}branch: Invalid input: expected string/);
+    ).rejects.toThrow(
+      /Rebase" is invalid\.\n {2}branch: Invalid input: expected string/,
+    );
   });
 
   test("needs a tool name and a session", async () => {

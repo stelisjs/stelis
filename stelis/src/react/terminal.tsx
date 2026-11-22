@@ -76,7 +76,13 @@ interface TerminalPaneProps extends TerminalProps {
   name: string;
 }
 
-function TerminalPane({ path, name, running = true, visible = true, testId }: TerminalPaneProps) {
+function TerminalPane({
+  path,
+  name,
+  running = true,
+  visible = true,
+  testId,
+}: TerminalPaneProps) {
   const client = useStelisClient();
   const inChatShadow = useInChatShadow();
   const holder = useRef<HTMLDivElement>(null);
@@ -94,13 +100,16 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
     let observer: ResizeObserver | undefined;
 
     void (async () => {
-      const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebglAddon }] = await Promise.all([
-        import("@xterm/xterm"),
-        import("@xterm/addon-fit"),
-        import("@xterm/addon-unicode11"),
-        import("@xterm/addon-webgl"),
-        inChatShadow ? Promise.resolve() : import("@xterm/xterm/css/xterm.css"),
-      ]);
+      const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebglAddon }] =
+        await Promise.all([
+          import("@xterm/xterm"),
+          import("@xterm/addon-fit"),
+          import("@xterm/addon-unicode11"),
+          import("@xterm/addon-webgl"),
+          inChatShadow
+            ? Promise.resolve()
+            : import("@xterm/xterm/css/xterm.css"),
+        ]);
       if (cancelled || holder.current === null) {
         return;
       }
@@ -152,10 +161,14 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
         }
       };
       socket.onmessage = (event) => opened?.write(String(event.data));
-      socket.onopen = () => send({ type: "resize", cols: opened!.cols, rows: opened!.rows });
+      socket.onopen = () =>
+        send({ type: "resize", cols: opened!.cols, rows: opened!.rows });
       let reportedFocus: boolean | undefined;
       const reportFocus = () => {
-        if (!opened?.modes.sendFocusMode || reportedFocus === document.hasFocus()) {
+        if (
+          !opened?.modes.sendFocusMode ||
+          reportedFocus === document.hasFocus()
+        ) {
           return;
         }
         reportedFocus = document.hasFocus();

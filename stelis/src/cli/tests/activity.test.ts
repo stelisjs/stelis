@@ -1,5 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
+import {
+  startStubServer,
+  type StubServer,
+} from "../../../test/helpers/stub-server.js";
 import { activity } from "../activity.js";
 
 let stub: StubServer;
@@ -20,7 +30,10 @@ describe("stelis activity", () => {
   test("shows the text for the session named in the environment, and --clear takes it down", async () => {
     await activity("  Searching the web ", { server: stub.url });
     await activity(undefined, { clear: true, server: stub.url });
-    expect(stub.requests).toEqual(["POST /api/chats/c1/activity", "POST /api/chats/c1/activity"]);
+    expect(stub.requests).toEqual([
+      "POST /api/chats/c1/activity",
+      "POST /api/chats/c1/activity",
+    ]);
   });
 
   test("explicit session arguments override the environment", async () => {
@@ -30,11 +43,19 @@ describe("stelis activity", () => {
 
   test("refuses to run without a session, without text, or with text to clear", async () => {
     vi.stubEnv("STELIS_RUN_ID", "");
-    await expect(activity("Reading", { server: stub.url })).rejects.toThrow(/--chat and --run/);
+    await expect(activity("Reading", { server: stub.url })).rejects.toThrow(
+      /--chat and --run/,
+    );
     vi.stubEnv("STELIS_RUN_ID", "s1");
-    await expect(activity(undefined, { server: stub.url })).rejects.toThrow(/Nothing to show/);
-    await expect(activity("  ", { server: stub.url })).rejects.toThrow(/Nothing to show/);
-    await expect(activity("x", { clear: true, server: stub.url })).rejects.toThrow(/--clear/);
+    await expect(activity(undefined, { server: stub.url })).rejects.toThrow(
+      /Nothing to show/,
+    );
+    await expect(activity("  ", { server: stub.url })).rejects.toThrow(
+      /Nothing to show/,
+    );
+    await expect(
+      activity("x", { clear: true, server: stub.url }),
+    ).rejects.toThrow(/--clear/);
     expect(stub.requests).toEqual([]);
   });
 
@@ -43,6 +64,8 @@ describe("stelis activity", () => {
       status: 404,
       body: { error: { code: "unknown_chat", message: "No chat c1" } },
     });
-    await expect(activity("Reading", { server: stub.url })).rejects.toThrow("No chat c1");
+    await expect(activity("Reading", { server: stub.url })).rejects.toThrow(
+      "No chat c1",
+    );
   });
 });

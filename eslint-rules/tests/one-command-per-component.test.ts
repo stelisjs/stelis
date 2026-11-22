@@ -66,7 +66,10 @@ new RuleTester().run("one-command-per-component", rule, {
         }
       `),
       errors: [
-        { messageId: "looped", data: { name: "ArchiveTodo", flag: "isInFlight", count: "1" } },
+        {
+          messageId: "looped",
+          data: { name: "ArchiveTodo", flag: "isInFlight", count: "1" },
+        },
       ],
     },
     {
@@ -92,7 +95,10 @@ new RuleTester().run("one-command-per-component", rule, {
         }
       `),
       errors: [
-        { messageId: "multipleCalls", data: { name: "RunStage", flag: "isInFlight", count: "2" } },
+        {
+          messageId: "multipleCalls",
+          data: { name: "RunStage", flag: "isInFlight", count: "2" },
+        },
       ],
     },
     {
@@ -102,7 +108,12 @@ new RuleTester().run("one-command-per-component", rule, {
           return <p>{AddTodo.isIdle ? "idle" : "busy"}</p>;
         }
       `),
-      errors: [{ messageId: "neverCalled", data: { name: "AddTodo", flag: "isIdle", count: "0" } }],
+      errors: [
+        {
+          messageId: "neverCalled",
+          data: { name: "AddTodo", flag: "isIdle", count: "0" },
+        },
+      ],
     },
   ],
 });

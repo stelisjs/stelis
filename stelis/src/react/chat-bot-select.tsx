@@ -1,6 +1,12 @@
 import { ChevronDownIcon } from "lucide-react";
 import { Button } from "./ui/button.js";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select.js";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -37,7 +43,9 @@ export function ChatBotSelect({
         onValueChange={(index) => onChange(choices[Number(index)])}
       >
         <SelectTrigger id={id} className="st:w-full" {...aria}>
-          <SelectValue>{selected < 0 ? "—" : String(choices[selected])}</SelectValue>
+          <SelectValue>
+            {selected < 0 ? "—" : String(choices[selected])}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice, index) => (
@@ -50,7 +58,9 @@ export function ChatBotSelect({
     );
   }
   const values = Array.isArray(value) ? value : [];
-  const chosen = choices.filter((choice) => values.includes(choice)).map(String);
+  const chosen = choices
+    .filter((choice) => values.includes(choice))
+    .map(String);
   const label =
     chosen.length > 2 && moreLabel
       ? `${chosen.slice(0, 2).join(", ")} ${moreLabel.replace("{count}", String(chosen.length - 2))}`
@@ -79,7 +89,9 @@ export function ChatBotSelect({
             closeOnClick={false}
             onCheckedChange={(checked) =>
               onChange(
-                choices.filter((item) => (item === choice ? checked : values.includes(item))),
+                choices.filter((item) =>
+                  item === choice ? checked : values.includes(item),
+                ),
               )
             }
           >

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { local, defineProcessManager, event, cron, type StelisConfig } from "stelisjs";
+import {
+  local,
+  defineProcessManager,
+  event,
+  cron,
+  type StelisConfig,
+} from "stelisjs";
 
 const First = event("First", z.object({ value: z.string() }));
 const Second = event("Second", z.object({ count: z.number() }));

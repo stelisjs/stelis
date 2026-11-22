@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../definitions/event.js";
 import { ConcurrencyError } from "../errors/event-errors.js";
 import { EventLog } from "../services/event-log.js";
 import type { SqliteEventStore } from "../../../adapters/sqlite/event-store.js";
@@ -28,7 +32,10 @@ function counted(n: number) {
   return Counted.create({ n });
 }
 
-async function take(iter: AsyncGenerator<Envelope>, n: number): Promise<Envelope[]> {
+async function take(
+  iter: AsyncGenerator<Envelope>,
+  n: number,
+): Promise<Envelope[]> {
   const out: Envelope[] = [];
   for await (const e of iter) {
     out.push(e);
@@ -128,7 +135,9 @@ describe("read", () => {
   });
 
   test("applies the types filter", async () => {
-    await log.append([counted(0), Other.create({ n: 1 }), counted(2)], { origin: "cli" });
+    await log.append([counted(0), Other.create({ n: 1 }), counted(2)], {
+      origin: "cli",
+    });
     const kept: Envelope[] = [];
     for await (const e of log.read({ types: ["Counted"] })) {
       kept.push(e);
@@ -162,7 +171,9 @@ describe("readThenLive", () => {
     const positions = collected.map((e) => e.position);
     expect(positions).toEqual([1, 2, 3, 4, 5, 6]);
     expect(new Set(positions).size).toBe(positions.length);
-    expect(collected.map((e) => (e.payload as { n: number }).n)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(collected.map((e) => (e.payload as { n: number }).n)).toEqual([
+      0, 1, 2, 3, 4, 5,
+    ]);
   });
 
   test("respects the types filter across history and live", async () => {
@@ -181,7 +192,9 @@ describe("readThenLive", () => {
     controller.abort();
 
     expect(collected.map((e) => e.type)).toEqual(["Counted", "Counted"]);
-    expect(collected.map((e) => (e.payload as { n: number }).n)).toEqual([0, 3]);
+    expect(collected.map((e) => (e.payload as { n: number }).n)).toEqual([
+      0, 3,
+    ]);
   });
 
   test("stops when the signal aborts", async () => {

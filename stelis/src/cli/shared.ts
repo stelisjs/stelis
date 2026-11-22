@@ -8,7 +8,9 @@ import type {
 import { resolveStelisUrl } from "./stelis-url.js";
 
 export const stelisVersion: string = (
-  JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as {
+  JSON.parse(
+    readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+  ) as {
     version: string;
   }
 ).version;
@@ -57,7 +59,12 @@ export class ApiError extends CliError {
   readonly code: string;
   readonly details: unknown;
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -78,7 +85,10 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T | undefined> {
   const { method = "GET", body, signal } = options;
-  const payload = body === undefined || body instanceof FormData ? body : JSON.stringify(body);
+  const payload =
+    body === undefined || body instanceof FormData
+      ? body
+      : JSON.stringify(body);
 
   let response: Response;
   try {
@@ -86,7 +96,9 @@ export async function request<T>(
       method,
       signal,
       headers: {
-        ...(typeof payload === "string" ? { "content-type": "application/json" } : {}),
+        ...(typeof payload === "string"
+          ? { "content-type": "application/json" }
+          : {}),
         ...(process.env.STELIS_TOKEN
           ? { authorization: `Bearer ${process.env.STELIS_TOKEN}` }
           : {}),
@@ -108,9 +120,13 @@ export async function request<T>(
     return undefined;
   }
 
-  const parsed = (await response.json().catch(() => undefined)) as T | ErrorBody | undefined;
+  const parsed = (await response.json().catch(() => undefined)) as
+    | T
+    | ErrorBody
+    | undefined;
   if (!response.ok) {
-    const { code, message, details } = (parsed as ErrorBody | undefined)?.error ?? {};
+    const { code, message, details } =
+      (parsed as ErrorBody | undefined)?.error ?? {};
     throw new ApiError(
       response.status,
       code ?? "unknown",
@@ -121,7 +137,10 @@ export async function request<T>(
   return parsed as T;
 }
 
-export async function query<T>(baseUrl: string, pending: PendingQuery): Promise<T> {
+export async function query<T>(
+  baseUrl: string,
+  pending: PendingQuery,
+): Promise<T> {
   const input = new URLSearchParams({ input: JSON.stringify(pending.payload) });
   const answer = await request<T>(
     baseUrl,
@@ -137,10 +156,14 @@ export async function send<Result = Record<string, unknown>>(
   baseUrl: string,
   pending: PendingCommand<unknown, string, Result>,
 ): Promise<Result> {
-  const outcome = await request<CommandOutcome<Result>>(baseUrl, "/api/commands?await=1", {
-    method: "POST",
-    body: { type: pending.type, payload: pending.payload },
-  });
+  const outcome = await request<CommandOutcome<Result>>(
+    baseUrl,
+    "/api/commands?await=1",
+    {
+      method: "POST",
+      body: { type: pending.type, payload: pending.payload },
+    },
+  );
   if (outcome === undefined) {
     throw new CliError(`The server sent no outcome for ${pending.type}.`);
   }
@@ -168,12 +191,16 @@ export function issueLines(details: unknown, rootLabel: string): string[] {
   }
   return details.map((issue) => {
     const { path, message } = issue as { path?: unknown[]; message?: string };
-    const field = Array.isArray(path) && path.length > 0 ? path.join(".") : rootLabel;
+    const field =
+      Array.isArray(path) && path.length > 0 ? path.join(".") : rootLabel;
     return `  ${field}: ${message ?? "invalid"}`;
   });
 }
 
-export function fromEnv(flag: string | undefined, name: string): string | undefined {
+export function fromEnv(
+  flag: string | undefined,
+  name: string,
+): string | undefined {
   const value = flag ?? process.env[name];
   return value === undefined || value.trim() === "" ? undefined : value.trim();
 }

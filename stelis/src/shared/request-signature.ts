@@ -5,7 +5,11 @@ export const SIGNATURE_MAX_AGE_MS = 5 * 60_000;
 
 const encoder = new TextEncoder();
 
-async function hmac(token: string, timestamp: string, body: string): Promise<Uint8Array> {
+async function hmac(
+  token: string,
+  timestamp: string,
+  body: string,
+): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(token),
@@ -14,7 +18,11 @@ async function hmac(token: string, timestamp: string, body: string): Promise<Uin
     ["sign"],
   );
   return new Uint8Array(
-    await crypto.subtle.sign("HMAC", key, encoder.encode(`${timestamp}.${body}`)),
+    await crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(`${timestamp}.${body}`),
+    ),
   );
 }
 

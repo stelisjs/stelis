@@ -19,11 +19,20 @@ import {
   defineProcessManager,
   defineRunHandler,
 } from "../../../core/runs/definitions/reaction.js";
-import { ReadUserRole, stelisCommands } from "../../../core/system/commands/stelis-commands.js";
-import { CommandHandled, stelisEvents } from "../../../core/system/events/stelis-events.js";
+import {
+  ReadUserRole,
+  stelisCommands,
+} from "../../../core/system/commands/stelis-commands.js";
+import {
+  CommandHandled,
+  stelisEvents,
+} from "../../../core/system/events/stelis-events.js";
 import { serveGroup } from "../../../main/function-group.js";
 import { signatureHeaders } from "../../../shared/request-signature.js";
-import { startCentralServer, type CentralServer } from "../../../testing/central-server.js";
+import {
+  startCentralServer,
+  type CentralServer,
+} from "../../../testing/central-server.js";
 import { runGroup, type Worker } from "../index.js";
 
 const RequestSample = command("RequestSample", z.object({ tile: z.string() }), {
@@ -38,7 +47,10 @@ const Render = command("Render", z.object({ tile: z.string() }));
 const ReadStudio = query("ReadStudio", z.object({ studio: z.string() }), {
   result: z.object({ requested: z.number() }),
 });
-const SampleRequested = event("SampleRequested", z.object({ tile: z.string() }));
+const SampleRequested = event(
+  "SampleRequested",
+  z.object({ tile: z.string() }),
+);
 const TileOrdered = event("TileOrdered", z.object({ tile: z.string() }));
 const Restocked = event("Restocked", z.object({ tile: z.string() }));
 
@@ -54,7 +66,12 @@ beforeEach(async () => {
   server = await startCentralServer({ app: "tiles", token: "secret" });
   log = new EventLog({
     store: server.store,
-    registry: buildEventRegistry({ ...stelisEvents, SampleRequested, TileOrdered, Restocked }),
+    registry: buildEventRegistry({
+      ...stelisEvents,
+      SampleRequested,
+      TileOrdered,
+      Restocked,
+    }),
     commands: buildCommandRegistry({
       ...stelisCommands,
       RequestSample,
@@ -92,7 +109,9 @@ function config(): StelisConfig {
               if (sent.payload.fail === true) {
                 throw new Error("No such tile.");
               }
-              const restocked = await sendCommand(Restock.create({ tile: sent.payload.tile }));
+              const restocked = await sendCommand(
+                Restock.create({ tile: sent.payload.tile }),
+              );
               if (restocked.status !== "done") {
                 throw new Error(`Restock ${restocked.status}.`);
               }
@@ -108,7 +127,8 @@ function config(): StelisConfig {
           }),
           defineHandler({
             trigger: ReadUserRole,
-            handler: async ({ payload }) => (payload.headers["x-role"] ? { role: "customer" } : {}),
+            handler: async ({ payload }) =>
+              payload.headers["x-role"] ? { role: "customer" } : {},
           }),
         ],
         processManagers: {
@@ -116,7 +136,10 @@ function config(): StelisConfig {
             trigger: SampleRequested,
             where: (sampled) => sampled.payload.tile !== "plain",
             handler: async (sampled, { sendCommand }) => {
-              await sendCommand(Restock.create({ tile: sampled.payload.tile }), { await: false });
+              await sendCommand(
+                Restock.create({ tile: sampled.payload.tile }),
+                { await: false },
+              );
             },
           }),
         },
@@ -173,7 +196,9 @@ async function call(
   return { status: response.status, body: await response.json() };
 }
 
-async function send(pending: Parameters<EventLog["append"]>[0]): Promise<Envelope> {
+async function send(
+  pending: Parameters<EventLog["append"]>[0],
+): Promise<Envelope> {
   const [sent] = await log.append(pending, { origin: "api" });
   return sent!;
 }
@@ -192,7 +217,10 @@ test("a command runs its handler, which reads state and appends through central 
 
   const answer = await call(worker, "/command", { command: sent });
 
-  expect(answer).toEqual({ status: 200, body: { status: "done", result: { requested: 1 } } });
+  expect(answer).toEqual({
+    status: 200,
+    body: { status: "done", result: { requested: 1 } },
+  });
   const [, sampled] = await entries();
   expect(sampled).toMatchObject({
     type: "SampleRequested",
@@ -201,12 +229,16 @@ test("a command runs its handler, which reads state and appends through central 
     causationId: sent.id,
     correlationId: sent.correlationId,
   });
-  expect(server.runLogs.get(sent.id)?.slice(1)).toEqual(["requesting terrazzo\n"]);
+  expect(server.runLogs.get(sent.id)?.slice(1)).toEqual([
+    "requesting terrazzo\n",
+  ]);
 });
 
 test("a handler that throws before it appends is rejected, and after it appends is failed", async () => {
   const worker = runGroup(config(), "functions");
-  const refused = await send(OrderTile.create({ tile: "terrazzo", fail: true }));
+  const refused = await send(
+    OrderTile.create({ tile: "terrazzo", fail: true }),
+  );
 
   expect((await call(worker, "/command", { command: refused })).body).toEqual({
     status: "rejected",
@@ -220,19 +252,31 @@ test("a handler that throws before it appends is rejected, and after it appends 
     restock = (await entries()).find((entry) => Restock.is(entry));
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  await log.append(CommandHandled.create({ commandId: restock.id, command: Restock.name }), {
-    origin: "handler:Restock",
-    causationId: restock.id,
-    correlationId: restock.correlationId,
-  });
+  await log.append(
+    CommandHandled.create({ commandId: restock.id, command: Restock.name }),
+    {
+      origin: "handler:Restock",
+      causationId: restock.id,
+      correlationId: restock.correlationId,
+    },
+  );
 
-  expect((await answering).body).toEqual({ status: "failed", reason: "Ordered, then broke." });
-  expect(restock).toMatchObject({ origin: "handler:OrderTile", causationId: ordered.id });
+  expect((await answering).body).toEqual({
+    status: "failed",
+    reason: "Ordered, then broke.",
+  });
+  expect(restock).toMatchObject({
+    origin: "handler:OrderTile",
+    causationId: ordered.id,
+  });
   expect((await entries()).map((entry) => entry.type)).toContain("TileOrdered");
 });
 
 test("a command it awaits that has not ended by the time limit fails the handler", async () => {
-  const serve = serveGroup(config(), "functions", { timeLimitMs: 300, pollMs: 20 })("secret");
+  const serve = serveGroup(config(), "functions", {
+    timeLimitMs: 300,
+    pollMs: 20,
+  })("secret");
   const ordered = await send(OrderTile.create({ tile: "terrazzo" }));
 
   const answer = await call({ fetch: serve }, "/command", { command: ordered });
@@ -247,7 +291,9 @@ test("a command it awaits that has not ended by the time limit fails the handler
 
 test("a process manager's where runs in the Worker; a declined trigger appends nothing", async () => {
   const worker = runGroup(config(), "functions");
-  const [plain] = await log.append(SampleRequested.create({ tile: "plain" }), { origin: "test" });
+  const [plain] = await log.append(SampleRequested.create({ tile: "plain" }), {
+    origin: "test",
+  });
   const before = (await entries()).length;
 
   const declined = await call(worker, "/process-manager", {
@@ -258,12 +304,21 @@ test("a process manager's where runs in the Worker; a declined trigger appends n
   expect(declined.body).toEqual({ status: "declined" });
   expect(await entries()).toHaveLength(before);
 
-  const [sampled] = await log.append(SampleRequested.create({ tile: "terrazzo" }), {
-    origin: "test",
+  const [sampled] = await log.append(
+    SampleRequested.create({ tile: "terrazzo" }),
+    {
+      origin: "test",
+    },
+  );
+  const ran = await call(worker, "/process-manager", {
+    name: "restockSampled",
+    trigger: sampled,
   });
-  const ran = await call(worker, "/process-manager", { name: "restockSampled", trigger: sampled });
 
-  expect(ran.body).toEqual({ status: "succeeded", processManagerId: expect.any(String) });
+  expect(ran.body).toEqual({
+    status: "succeeded",
+    processManagerId: expect.any(String),
+  });
   expect((await entries()).at(-1)).toMatchObject({
     kind: "command",
     type: "Restock",
@@ -275,10 +330,15 @@ test("a process manager's where runs in the Worker; a declined trigger appends n
 
 test("queries are answered on /query, ReadUserRole among them", async () => {
   const worker = runGroup(config(), "functions");
-  await log.append(SampleRequested.create({ tile: "terrazzo" }), { origin: "test" });
+  await log.append(SampleRequested.create({ tile: "terrazzo" }), {
+    origin: "test",
+  });
 
   expect(
-    await call(worker, "/query", { type: "ReadStudio", payload: { studio: "zagreb" } }),
+    await call(worker, "/query", {
+      type: "ReadStudio",
+      payload: { studio: "zagreb" },
+    }),
   ).toEqual({
     status: 200,
     body: { requested: 1 },
@@ -287,38 +347,73 @@ test("queries are answered on /query, ReadUserRole among them", async () => {
     (
       await call(worker, "/query", {
         type: ReadUserRole.name,
-        payload: { url: "https://tiles.example.com/", headers: { "x-role": "yes" } },
+        payload: {
+          url: "https://tiles.example.com/",
+          headers: { "x-role": "yes" },
+        },
       })
     ).body,
   ).toEqual({ role: "customer" });
-  expect((await call(worker, "/query", { type: "ReadStudio", payload: {} })).status).toBe(400);
+  expect(
+    (await call(worker, "/query", { type: "ReadStudio", payload: {} })).status,
+  ).toBe(400);
 });
 
 test("a handler or process manager outside the group answers 404, and an event a process manager does not list answers 400", async () => {
   const worker = runGroup(config(), "functions");
   const restock = await send(Restock.create({ tile: "terrazzo" }));
-  const [ordered] = await log.append(TileOrdered.create({ tile: "terrazzo" }), { origin: "test" });
+  const [ordered] = await log.append(TileOrdered.create({ tile: "terrazzo" }), {
+    origin: "test",
+  });
 
-  expect((await call(worker, "/command", { command: restock })).status).toBe(404);
+  expect((await call(worker, "/command", { command: restock })).status).toBe(
+    404,
+  );
   expect(
-    (await call(worker, "/process-manager", { name: "renderOrdered", trigger: ordered })).status,
+    (
+      await call(worker, "/process-manager", {
+        name: "renderOrdered",
+        trigger: ordered,
+      })
+    ).status,
   ).toBe(404);
-  expect((await call(worker, "/query", { type: "stelis.ReadRuns", payload: {} })).status).toBe(404);
   expect(
-    await call(worker, "/process-manager", { name: "restockSampled", trigger: ordered }),
+    (await call(worker, "/query", { type: "stelis.ReadRuns", payload: {} }))
+      .status,
+  ).toBe(404);
+  expect(
+    await call(worker, "/process-manager", {
+      name: "restockSampled",
+      trigger: ordered,
+    }),
   ).toEqual({
     status: 400,
-    body: { error: '"TileOrdered" does not trigger process manager "restockSampled".' },
+    body: {
+      error: '"TileOrdered" does not trigger process manager "restockSampled".',
+    },
   });
-  expect((await entries()).map((entry) => entry.type)).toEqual(["Restock", "TileOrdered"]);
+  expect((await entries()).map((entry) => entry.type)).toEqual([
+    "Restock",
+    "TileOrdered",
+  ]);
 });
 
 test("a request with a bad signature or an old timestamp is refused", async () => {
   const worker = runGroup(config(), "functions");
   const sent = await send(RequestSample.create({ tile: "terrazzo" }));
 
-  const forged = await call(worker, "/command", { command: sent }, { token: "guess" });
-  const stale = await call(worker, "/command", { command: sent }, { now: Date.now() - 6 * 60_000 });
+  const forged = await call(
+    worker,
+    "/command",
+    { command: sent },
+    { token: "guess" },
+  );
+  const stale = await call(
+    worker,
+    "/command",
+    { command: sent },
+    { now: Date.now() - 6 * 60_000 },
+  );
   const unsigned = await worker.fetch(
     new Request("https://tiles-functions.example.workers.dev/command", {
       method: "POST",
@@ -329,14 +424,21 @@ test("a request with a bad signature or an old timestamp is refused", async () =
 
   expect(forged).toEqual({
     status: 401,
-    body: { error: "The request's signature does not match its body and the app token." },
+    body: {
+      error:
+        "The request's signature does not match its body and the app token.",
+    },
   });
   expect(stale).toEqual({
     status: 401,
-    body: { error: "The request's timestamp is more than five minutes from now." },
+    body: {
+      error: "The request's timestamp is more than five minutes from now.",
+    },
   });
   expect(unsigned.status).toBe(401);
-  expect((await entries()).map((entry) => entry.type)).toEqual(["RequestSample"]);
+  expect((await entries()).map((entry) => entry.type)).toEqual([
+    "RequestSample",
+  ]);
 });
 
 test("a Worker without the STELIS_APP_TOKEN secret answers 500", async () => {
@@ -368,8 +470,11 @@ test("runGroup refuses a group the config does not name, a config without a cent
     handler: async () => {},
   });
   const base = config();
-  const functions = { ...base.groups?.["functions"], processManagers: { settle } };
-  expect(() => runGroup({ ...base, groups: { ...base.groups, functions } }, "functions")).toThrow(
-    'Process manager "settle" in group "functions" sets `debounce`',
-  );
+  const functions = {
+    ...base.groups?.["functions"],
+    processManagers: { settle },
+  };
+  expect(() =>
+    runGroup({ ...base, groups: { ...base.groups, functions } }, "functions"),
+  ).toThrow('Process manager "settle" in group "functions" sets `debounce`');
 });

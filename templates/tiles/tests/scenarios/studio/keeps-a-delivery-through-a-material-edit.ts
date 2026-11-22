@@ -1,5 +1,8 @@
 import type { Scenario } from "stelisjs/testing";
-import { IzmijeniMaterijal, ZaprimiZalihu } from "../../../commands/commands.ts";
+import {
+  IzmijeniMaterijal,
+  ZaprimiZalihu,
+} from "../../../commands/commands.ts";
 import { catalogue } from "../../../projections/catalogue.ts";
 import { clayId, ovalVrstaId } from "../../../seedData.ts";
 
@@ -7,7 +10,10 @@ export default {
   description: "adds a delivery to stock and keeps it through a material edit",
   when: [
     ZaprimiZalihu.create({ materijalId: clayId, kolicina: 22.5 }),
-    IzmijeniMaterijal.create({ materijalId: clayId, poKomadu: { [ovalVrstaId]: 0.4 } }),
+    IzmijeniMaterijal.create({
+      materijalId: clayId,
+      poKomadu: { [ovalVrstaId]: 0.4 },
+    }),
   ],
   expectProjection: [
     catalogue,

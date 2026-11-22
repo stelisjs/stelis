@@ -1,5 +1,9 @@
 import { reason } from "../../../shared/reason.js";
-import type { ProcessHandle, ProcessHost, ProcessSpec } from "../ports/processes.js";
+import type {
+  ProcessHandle,
+  ProcessHost,
+  ProcessSpec,
+} from "../ports/processes.js";
 
 export type SessionStatus = "running" | "exited";
 
@@ -81,7 +85,9 @@ export class RunTerminal {
       try {
         listener(chunk);
       } catch (err) {
-        this.#warn(`A terminal listener for "${this.#label}" threw: ${reason(err)}`);
+        this.#warn(
+          `A terminal listener for "${this.#label}" threw: ${reason(err)}`,
+        );
       }
     }
   }
@@ -119,7 +125,10 @@ export interface SessionReopens {
 
 export type TerminalKey = "enter" | "escape";
 
-const KEYS: Partial<Record<string, TerminalKey>> = { "\r": "enter", "\x1b": "escape" };
+const KEYS: Partial<Record<string, TerminalKey>> = {
+  "\r": "enter",
+  "\x1b": "escape",
+};
 
 export function watchKeys(
   host: SessionTerminals,
@@ -143,7 +152,9 @@ export function watchKeys(
   };
 }
 
-export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTerminals {
+export function combineTerminals(
+  hosts: readonly SessionTerminals[],
+): SessionTerminals {
   const owner = (name: string): SessionTerminals | undefined =>
     hosts.find((host) => host.has(name));
   const required = (name: string): SessionTerminals => {

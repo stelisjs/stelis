@@ -1,8 +1,22 @@
-import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
-import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
-import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../../eventsourcing/definitions/event.js";
+import {
+  buildCommandRegistry,
+  command,
+} from "../../eventsourcing/definitions/command.js";
 import {
   CommandHandled,
   CronTriggered,
@@ -55,7 +69,13 @@ async function start(
   warn = vi.fn(),
   handlers: HandlerDef[] = [],
 ) {
-  router = new ReactionRouter({ log, processManagers, handlers, executor, warn });
+  router = new ReactionRouter({
+    log,
+    processManagers,
+    handlers,
+    executor,
+    warn,
+  });
   await router.start();
   return warn;
 }
@@ -85,7 +105,10 @@ test("cron validates expressions and types the handler payload", () => {
 
 test("Stelis records each tick and runs only its process manager, whose command carries the tick's lineage", async () => {
   const handler = vi.fn(
-    async (_: Envelope, { sendCommand }: Parameters<ProcessManagerDef["handler"]>[1]) => {
+    async (
+      _: Envelope,
+      { sendCommand }: Parameters<ProcessManagerDef["handler"]>[1],
+    ) => {
       await sendCommand(Note.create({ value: "scheduled" }));
     },
   );
@@ -100,7 +123,10 @@ test("Stelis records each tick and runs only its process manager, whose command 
   await start(
     {
       minute: defineProcessManager({ trigger: cron("* * * * *"), handler }),
-      later: defineProcessManager({ trigger: cron("*/5 * * * *"), handler: later }),
+      later: defineProcessManager({
+        trigger: cron("*/5 * * * *"),
+        handler: later,
+      }),
     },
     vi.fn(),
     [note],
@@ -148,16 +174,24 @@ test("two process managers sharing a schedule each run exactly once", async () =
 test("scheduled instances queue behind concurrency.limit and stop aborts active handlers", async () => {
   const releases: (() => void)[] = [];
   const handler = vi.fn(
-    async (_: Envelope, { signal }: Parameters<ProcessManagerDef["handler"]>[1]) => {
+    async (
+      _: Envelope,
+      { signal }: Parameters<ProcessManagerDef["handler"]>[1],
+    ) => {
       await new Promise<void>((resolve) => {
         releases.push(resolve);
         signal.addEventListener("abort", () => resolve(), { once: true });
       });
     },
   );
-  await start({ slow: defineProcessManager({ trigger: cron("* * * * *"), handler }) });
+  await start({
+    slow: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+  });
   await vi.advanceTimersByTimeAsync(90_000);
-  expect(router.snapshot().map((instance) => instance.status)).toEqual(["running", "queued"]);
+  expect(router.snapshot().map((instance) => instance.status)).toEqual([
+    "running",
+    "queued",
+  ]);
   releases[0]();
   await vi.advanceTimersByTimeAsync(0);
   expect(handler).toHaveBeenCalledTimes(2);
@@ -169,7 +203,9 @@ test("scheduled instances queue behind concurrency.limit and stop aborts active 
 
 test("ticks missed while stopped fire once on the next start, and a restart within the minute fires none", async () => {
   const handler = vi.fn(async () => {});
-  const processManagers = { tick: defineProcessManager({ trigger: cron("* * * * *"), handler }) };
+  const processManagers = {
+    tick: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+  };
   await start(processManagers);
   await vi.advanceTimersByTimeAsync(30_000);
   await router.stop();
@@ -182,7 +218,11 @@ test("ticks missed while stopped fire once on the next start, and a restart with
   await start(processManagers);
   await vi.advanceTimersByTimeAsync(0);
   expect(handler).toHaveBeenCalledTimes(2);
-  expect((await history()).filter(CronTriggered.is).map((e) => e.payload.scheduledAt)).toEqual([
+  expect(
+    (await history())
+      .filter(CronTriggered.is)
+      .map((e) => e.payload.scheduledAt),
+  ).toEqual([
     new Date(2026, 0, 1, 12, 1).toISOString(),
     new Date(2026, 0, 1, 12, 2).toISOString(),
   ]);
@@ -192,10 +232,16 @@ test("ticks missed while stopped fire once on the next start, and a restart with
 
 test("a failed trigger append warns and the next minute still runs", async () => {
   const handler = vi.fn(async () => {});
-  const warn = await start({ tick: defineProcessManager({ trigger: cron("* * * * *"), handler }) });
-  vi.spyOn(store, "append").mockRejectedValueOnce(new Error("database unavailable"));
+  const warn = await start({
+    tick: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+  });
+  vi.spyOn(store, "append").mockRejectedValueOnce(
+    new Error("database unavailable"),
+  );
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("database unavailable"));
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("database unavailable"),
+  );
   expect(handler).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(handler).toHaveBeenCalledTimes(1);
@@ -203,7 +249,9 @@ test("a failed trigger append warns and the next minute still runs", async () =>
 
 test("a distant schedule uses bounded timers without firing early", async () => {
   const handler = vi.fn(async () => {});
-  await start({ yearly: defineProcessManager({ trigger: cron("0 0 1 1 *"), handler }) });
+  await start({
+    yearly: defineProcessManager({ trigger: cron("0 0 1 1 *"), handler }),
+  });
   await vi.advanceTimersByTimeAsync(2 ** 31);
   expect(handler).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(1);
@@ -211,7 +259,9 @@ test("a distant schedule uses bounded timers without firing early", async () => 
 
 test("shutdown waits for an in-flight tick append and never starts its handler", async () => {
   const handler = vi.fn(async () => {});
-  await start({ tick: defineProcessManager({ trigger: cron("* * * * *"), handler }) });
+  await start({
+    tick: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+  });
   const append = store.append.bind(store);
   let release!: () => void;
   vi.spyOn(store, "append").mockImplementationOnce(async (batch) => {
@@ -243,8 +293,16 @@ test("a process manager can mix events and multiple schedules without duplicate 
   });
   expect(router.definitions()[0].triggers).toEqual([
     { kind: "event", name: "Noted" },
-    { kind: "cron", expression: "* * * * *", nextAt: new Date(2026, 0, 1, 12, 1).getTime() },
-    { kind: "cron", expression: "*/2 * * * *", nextAt: new Date(2026, 0, 1, 12, 2).getTime() },
+    {
+      kind: "cron",
+      expression: "* * * * *",
+      nextAt: new Date(2026, 0, 1, 12, 1).getTime(),
+    },
+    {
+      kind: "cron",
+      expression: "*/2 * * * *",
+      nextAt: new Date(2026, 0, 1, 12, 2).getTime(),
+    },
   ]);
   await log.append(Noted.create({ value: "manual" }), { origin: "test" });
   await vi.advanceTimersByTimeAsync(0);

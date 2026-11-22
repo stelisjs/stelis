@@ -23,7 +23,12 @@ export default {
     }),
   ],
   when: [
-    AddSlide.create({ issueNum, title: "Overview", plan: "1. Add a log.", elements }),
+    AddSlide.create({
+      issueNum,
+      title: "Overview",
+      plan: "1. Add a log.",
+      elements,
+    }),
     UpdateSlide.create({ issueNum, slide: 2, elements }),
   ],
   rejected: "There is no slide 2; the sketch has 1.",

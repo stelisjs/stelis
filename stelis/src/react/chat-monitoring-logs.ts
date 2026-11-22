@@ -56,7 +56,10 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
       }
       for (const [runId, added] of runs) {
         const known = byRun.get(runId) ?? [];
-        byRun.set(runId, where === "start" ? [...added, ...known] : [...known, ...added]);
+        byRun.set(
+          runId,
+          where === "start" ? [...added, ...known] : [...known, ...added],
+        );
         changed.add(runId);
       }
     };
@@ -70,7 +73,9 @@ export function useRunLogs(enabled: boolean): LogFeed & { loadOlder(): void } {
         }
       }
       changed.clear();
-      const items = [...groups.values()].sort((a, b) => a.at.getTime() - b.at.getTime());
+      const items = [...groups.values()].sort(
+        (a, b) => a.at.getTime() - b.at.getTime(),
+      );
       if (!closed) {
         setFeed({ items, hasMore, error });
       }

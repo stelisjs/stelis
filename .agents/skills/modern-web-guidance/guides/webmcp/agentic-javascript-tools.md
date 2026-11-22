@@ -124,7 +124,10 @@ await document.modelContext.registerTool({
   },
   async execute({ query, sort = "newest" }, { signal }) {
     if (typeof query !== "string" || !SORT_ORDERS.includes(sort)) {
-      return { error: "Pass a search query and a supported sort order.", sortOrders: SORT_ORDERS };
+      return {
+        error: "Pass a search query and a supported sort order.",
+        sortOrders: SORT_ORDERS,
+      };
     }
     return await productService.search({ query, sort }, { signal });
   },
@@ -247,7 +250,10 @@ await document.modelContext.registerTool({
     type: "object",
     properties: {
       flightId: { type: "string", description: "ID of the flight to book" },
-      passengers: { type: "number", description: "Number of tickets to purchase" },
+      passengers: {
+        type: "number",
+        description: "Number of tickets to purchase",
+      },
     },
     required: ["flightId", "passengers"],
   },
@@ -272,7 +278,8 @@ Since Chrome 156, `annotations` supports `debugging`. Set `annotations.debugging
 ```javascript
 await document.modelContext.registerTool({
   name: "dump_app_state",
-  description: "Returns a snapshot of the internal application store for debugging.",
+  description:
+    "Returns a snapshot of the internal application store for debugging.",
   execute() {
     return appStore.getState();
   },
@@ -305,7 +312,9 @@ const tools = await document.modelContext.getTools();
 // In-page agents can listen for tools being registered or unregistered dynamically:
 document.modelContext.addEventListener("toolchange", async () => {
   const updatedTools = await document.modelContext.getTools();
-  console.log(`Active tools updated: ${updatedTools.map((t) => t.name).join(", ")}`);
+  console.log(
+    `Active tools updated: ${updatedTools.map((t) => t.name).join(", ")}`,
+  );
 });
 ```
 
@@ -338,7 +347,11 @@ if (areaTool) {
   // 2. Pass input arguments as a JavaScript object, with a JSON string fallback for Chrome <155:
   let resultString;
   try {
-    resultString = await document.modelContext.executeTool(areaTool, inputObject, options);
+    resultString = await document.modelContext.executeTool(
+      areaTool,
+      inputObject,
+      options,
+    );
   } catch (err) {
     if (err?.message?.startsWith("Failed to parse input")) {
       resultString = await document.modelContext.executeTool(

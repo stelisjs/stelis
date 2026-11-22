@@ -33,7 +33,12 @@ export const claudeTemplate = defineDynamicBotTemplate({
     "Manage recipes and pantry stock. Use cookbook tools to read and save changes. Reply in {{languageCode}}.\n\nRecent messages:\n{{recentMessages}}",
   configurable: {
     model: z
-      .enum(["claude-fable-5-1", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"])
+      .enum([
+        "claude-fable-5-1",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-haiku-4-5",
+      ])
       .default("claude-sonnet-5")
       .meta({ title: "Model" }),
     effort: z
@@ -49,11 +54,13 @@ export const claudeTemplate = defineDynamicBotTemplate({
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
     languageCode: async () =>
-      (await readLastEvent(LanguageChanged, { url: session.stelisUrl }))?.payload.language ??
-      initial.language,
+      (await readLastEvent(LanguageChanged, { url: session.stelisUrl }))
+        ?.payload.language ?? initial.language,
     allowedTools: [
       ...config.allowedTools.map((tool) =>
-        cookbookTools.some((name) => name === tool) ? `mcp__stelis__${tool}` : tool,
+        cookbookTools.some((name) => name === tool)
+          ? `mcp__stelis__${tool}`
+          : tool,
       ),
       ...sessionTools.map((tool) => `mcp__stelis__${tool}`),
     ],

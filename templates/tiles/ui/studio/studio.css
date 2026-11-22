@@ -146,21 +146,25 @@
 
 @theme {
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
-    "Segoe UI Symbol", "Noto Color Emoji";
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
-    monospace;
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
 
   --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
   --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-  --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
+  --shadow-sm:
+    0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
   --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-  --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
-  --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-  --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
+  --shadow-md:
+    0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
+  --shadow-lg:
+    0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
+  --shadow-xl:
+    0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
   --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
 }
 
@@ -222,13 +226,37 @@
 :root {
   --fc-monarch-popover: var(--popover);
   --fc-monarch-background: var(--card);
-  --fc-monarch-faint: color-mix(in oklch, var(--muted-foreground) 10%, transparent);
-  --fc-monarch-muted: color-mix(in oklch, var(--muted-foreground) 15%, transparent);
-  --fc-monarch-strong: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
-  --fc-monarch-stronger: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
-  --fc-monarch-strongest: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+  --fc-monarch-faint: color-mix(
+    in oklch,
+    var(--muted-foreground) 10%,
+    transparent
+  );
+  --fc-monarch-muted: color-mix(
+    in oklch,
+    var(--muted-foreground) 15%,
+    transparent
+  );
+  --fc-monarch-strong: color-mix(
+    in oklch,
+    var(--muted-foreground) 30%,
+    transparent
+  );
+  --fc-monarch-stronger: color-mix(
+    in oklch,
+    var(--muted-foreground) 35%,
+    transparent
+  );
+  --fc-monarch-strongest: color-mix(
+    in oklch,
+    var(--muted-foreground) 40%,
+    transparent
+  );
   --fc-monarch-foreground: var(--foreground);
-  --fc-monarch-faint-foreground: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+  --fc-monarch-faint-foreground: color-mix(
+    in oklch,
+    var(--muted-foreground) 55%,
+    transparent
+  );
   --fc-monarch-muted-foreground: var(--muted-foreground);
   --fc-monarch-border: var(--border);
   --fc-monarch-strong-border: var(--input);

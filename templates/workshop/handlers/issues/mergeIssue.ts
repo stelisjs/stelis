@@ -1,9 +1,19 @@
 import { defineHandler, ExecuteCliCommand } from "stelisjs";
 import { MergeIssue } from "../../commands/commands.ts";
-import { IssueMerged, MergeFailed, MergeStarted, StageEnded } from "../../events/events.ts";
+import {
+  IssueMerged,
+  MergeFailed,
+  MergeStarted,
+  StageEnded,
+} from "../../events/events.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
 import type { IssueCard } from "../../projections/issueProjection.ts";
-import { checkedOutBranch, isAncestor, isClean, revParse } from "../../git/git.ts";
+import {
+  checkedOutBranch,
+  isAncestor,
+  isClean,
+  revParse,
+} from "../../git/git.ts";
 import { workshop } from "../../project.config.ts";
 import {
   checkIfIssueIsReady,
@@ -47,7 +57,10 @@ export default defineHandler({
       }
     };
     await emit(MergeStarted.create({ issueNum, into: mainBranch }));
-    const ran = await ExecuteCliCommand.send({ cwd: target, command: payload.command });
+    const ran = await ExecuteCliCommand.send({
+      cwd: target,
+      command: payload.command,
+    });
     if (ran.status !== "done") {
       throw new Error(ran.reason);
     }
@@ -55,7 +68,10 @@ export default defineHandler({
     await recordRebase(ctx, issue);
     if (exitCode !== 0) {
       await emit(
-        MergeFailed.create({ issueNum, reason: `The rebase and merge into ${mainBranch} failed.` }),
+        MergeFailed.create({
+          issueNum,
+          reason: `The rebase and merge into ${mainBranch} failed.`,
+        }),
       );
       await ended("failed", output.trim());
       return;

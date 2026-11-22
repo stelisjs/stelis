@@ -41,6 +41,9 @@ export function colourOrder(tile: PlocicaUKatalogu): string[] {
 }
 
 export function defaultColours(tile: PlocicaUKatalogu): string[] {
-  const count = Math.max(leastColours(tile), CURATED[tile.plocicaId]?.length ?? 0);
+  const count = Math.max(
+    leastColours(tile),
+    CURATED[tile.plocicaId]?.length ?? 0,
+  );
   return colourOrder(tile).slice(0, Math.min(count, tile.najviseBoja));
 }

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { local, command, defineHandler } from "stelisjs";
 const Read = command("Read", z.object({}));
-const handler = defineHandler({ trigger: Read, handler: async () => ({ count: 1 }) });
+const handler = defineHandler({
+  trigger: Read,
+  handler: async () => ({ count: 1 }),
+});
 export default {
   api: local({ db: "postgres://localhost/stelis" }),
   events: {},

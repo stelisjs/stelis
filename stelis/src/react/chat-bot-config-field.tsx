@@ -4,14 +4,21 @@ import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
-import { ChatFieldOptions, type FieldOptionsControlLabels } from "./chat-field-options.js";
+import {
+  ChatFieldOptions,
+  type FieldOptionsControlLabels,
+} from "./chat-field-options.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
 
 export function configFieldKind(schema: BotConfigSchema) {
   if (schema.$ref || schema.anyOf || schema.oneOf) {
     return "json";
   }
-  if (schema.enum?.every((value) => ["string", "number", "boolean"].includes(typeof value))) {
+  if (
+    schema.enum?.every((value) =>
+      ["string", "number", "boolean"].includes(typeof value),
+    )
+  ) {
     return "enum";
   }
   if (schema.type === "array" && schema.items?.enum) {
@@ -29,7 +36,10 @@ export function configFieldKind(schema: BotConfigSchema) {
   return "json";
 }
 
-export function configDefaults(properties: Record<string, BotConfigSchema>, required: string[]) {
+export function configDefaults(
+  properties: Record<string, BotConfigSchema>,
+  required: string[],
+) {
   return Object.fromEntries(
     Object.entries(properties).flatMap(([name, schema]) => {
       const value = "default" in schema ? schema.default : schema.const;
@@ -72,7 +82,9 @@ export function configFormValues(
   };
 }
 
-export function detailIssues(details: readonly { path?: unknown; message?: unknown }[]) {
+export function detailIssues(
+  details: readonly { path?: unknown; message?: unknown }[],
+) {
   const issues: Record<string, string> = {};
   for (const issue of details) {
     if (!Array.isArray(issue.path) || typeof issue.message !== "string") {
@@ -114,15 +126,18 @@ export function ChatBotConfigField({
     [schema.description ? `${id}-help` : "", error ? `${id}-error` : ""]
       .filter(Boolean)
       .join(" ") || undefined;
-  const common = { "aria-describedby": describedBy, "aria-invalid": Boolean(error) };
+  const common = {
+    "aria-describedby": describedBy,
+    "aria-invalid": Boolean(error),
+  };
   const title = fieldTitle(name, schema);
   return (
     <div className="stelis-chat-config-field">
       <Label htmlFor={id}>
         {title}
-        {!required && schema.default === undefined && schema.const === undefined && (
-          <small>{optionalLabel}</small>
-        )}
+        {!required &&
+          schema.default === undefined &&
+          schema.const === undefined && <small>{optionalLabel}</small>}
       </Label>
       <ConfigControl
         id={id}
@@ -275,7 +290,9 @@ function ConfigControl({
       id={id}
       type={numeric ? "number" : secret ? "password" : "text"}
       autoComplete={secret ? "new-password" : undefined}
-      value={typeof value === "string" || typeof value === "number" ? value : ""}
+      value={
+        typeof value === "string" || typeof value === "number" ? value : ""
+      }
       required={required}
       minLength={schema.minLength}
       maxLength={schema.maxLength}
@@ -298,11 +315,18 @@ function inputValue(input: HTMLInputElement, numeric: boolean): unknown {
 export function inlineMarkdown(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let offset = 0;
-  for (const match of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`/g)) {
+  for (const match of text.matchAll(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`/g,
+  )) {
     parts.push(text.slice(offset, match.index));
     parts.push(
       match[3] === undefined ? (
-        <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer">
+        <a
+          key={match.index}
+          href={match[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {match[1]}
         </a>
       ) : (

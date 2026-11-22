@@ -26,7 +26,13 @@ export default {
       workflow: outlineOf(workshop.workflows[0]!),
     }),
   ],
-  when: [WriteIssue.create({ issueNum, title: "Add a login page", prompt: "With email." })],
+  when: [
+    WriteIssue.create({
+      issueNum,
+      title: "Add a login page",
+      prompt: "With email.",
+    }),
+  ],
   expectProjection: [
     issue(issueNum),
     {

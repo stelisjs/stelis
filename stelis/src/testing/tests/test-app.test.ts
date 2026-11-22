@@ -4,7 +4,10 @@ import { command } from "../../core/eventsourcing/definitions/command.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
 import { defineBot } from "../../core/bots/definitions/bot.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
-import { ExecuteCliCommand, SendChatMessage } from "../../core/system/commands/stelis-commands.js";
+import {
+  ExecuteCliCommand,
+  SendChatMessage,
+} from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import { testApp, type TestApp } from "../test-app.js";
@@ -45,7 +48,9 @@ const config = {
         if (!payload.question) {
           throw new Error("Ask something.");
         }
-        await sendCommand(SendChatMessage.create({ bot: "helper", content: payload.question }));
+        await sendCommand(
+          SendChatMessage.create({ bot: "helper", content: payload.question }),
+        );
       },
     }),
     defineHandler({
@@ -61,7 +66,14 @@ const config = {
       },
     }),
   ],
-  bots: [defineBot({ id: "helper", name: "Helper", newSession: "helper", mcpTools: [Answer] })],
+  bots: [
+    defineBot({
+      id: "helper",
+      name: "Helper",
+      newSession: "helper",
+      mcpTools: [Answer],
+    }),
+  ],
 };
 
 let app: TestApp;
@@ -81,8 +93,12 @@ test("a CLI command answers with the output `steps` returns, or fails with what 
       return { output: command };
     },
   });
-  expect(await app.send(Plan.create({ topic: "lunch" }))).toMatchObject({ status: "done" });
-  expect((await app.events()).find((entry) => Planned.is(entry))?.payload).toEqual({
+  expect(await app.send(Plan.create({ topic: "lunch" }))).toMatchObject({
+    status: "done",
+  });
+  expect(
+    (await app.events()).find((entry) => Planned.is(entry))?.payload,
+  ).toEqual({
     plan: "plan lunch",
   });
   expect(await app.send(Plan.create({ topic: "nothing" }))).toMatchObject({
@@ -141,7 +157,9 @@ test("a fake bot answers with the bot's tools, as its session, and exits when do
   const session = events.find((entry) => entry.type === "stelis.RunStarted")!;
   expect(answer.runId).toBe(session.runId);
   expect(answer.origin).toBe("bot:helper");
-  expect(events.find((entry) => Answered.is(entry))?.payload).toEqual({ text: "re: why?" });
+  expect(events.find((entry) => Answered.is(entry))?.payload).toEqual({
+    text: "re: why?",
+  });
   expect(await types()).toEqual(
     expect.arrayContaining(["stelis.ChatMessageSent", "stelis.RunSucceeded"]),
   );

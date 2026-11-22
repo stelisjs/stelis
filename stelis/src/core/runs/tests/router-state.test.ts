@@ -1,10 +1,31 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
-import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
-import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
-import type { ReadOptions, StoredEventRow } from "../../eventsourcing/ports/event-log-store.js";
+import {
+  buildCommandRegistry,
+  command,
+} from "../../eventsourcing/definitions/command.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../../eventsourcing/definitions/event.js";
+import type {
+  ReadOptions,
+  StoredEventRow,
+} from "../../eventsourcing/ports/event-log-store.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
-import { CommandRejected, CronTriggered, stelisEvents } from "../../system/events/stelis-events.js";
+import {
+  CommandRejected,
+  CronTriggered,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { cron } from "../definitions/cron.js";
 import {
@@ -32,7 +53,10 @@ const noSteps: StepExecutor = {
   kill: () => Promise.resolve(),
 };
 
-const build: HandlerDef = defineHandler({ trigger: Build, handler: async () => {} });
+const build: HandlerDef = defineHandler({
+  trigger: Build,
+  handler: async () => {},
+});
 
 class RecordingStore extends MemoryStore {
   positionsRead: number[] = [];
@@ -54,7 +78,10 @@ interface RouterOptions {
   warn?: (message: string) => void;
 }
 
-async function startApi(log: EventLog, options: RouterOptions): Promise<ReactionRouter> {
+async function startApi(
+  log: EventLog,
+  options: RouterOptions,
+): Promise<ReactionRouter> {
   const router = new ReactionRouter({
     log,
     handlers: [build],
@@ -125,7 +152,9 @@ describe("starting from a stored state", () => {
 
     await startApi(log, { state });
 
-    expect(store.positionsRead.filter((position) => position <= stored)).toEqual([stored]);
+    expect(
+      store.positionsRead.filter((position) => position <= stored),
+    ).toEqual([stored]);
     expect(store.positionsRead).toContain(stored + 2);
   });
 
@@ -135,9 +164,13 @@ describe("starting from a stored state", () => {
     const set = vi.spyOn(timers, "set");
     await note(log, "before");
     const first = await startApi(log, { state, timers });
-    const [sent] = await log.append(Build.create({ target: "app" }), { origin: "test" });
+    const [sent] = await log.append(Build.create({ target: "app" }), {
+      origin: "test",
+    });
     await vi.advanceTimersByTimeAsync(0);
-    expect(first.inFlight()).toMatchObject([{ commandId: sent!.id, status: "waiting" }]);
+    expect(first.inFlight()).toMatchObject([
+      { commandId: sent!.id, status: "waiting" },
+    ]);
     expect(set).toHaveBeenCalledWith(
       `claim:${sent!.id}`,
       new Date(sent!.timestamp.getTime() + 60_000),
@@ -151,10 +184,15 @@ describe("starting from a stored state", () => {
     await startApi(log, { state });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(store.positionsRead.filter((position) => position < stored)).toEqual([]);
+    expect(store.positionsRead.filter((position) => position < stored)).toEqual(
+      [],
+    );
     expect(await entries(log, CommandRejected.is)).toMatchObject([
       {
-        payload: { commandId: sent!.id, reason: "No machine claimed the command within 1 minute." },
+        payload: {
+          commandId: sent!.id,
+          reason: "No machine claimed the command within 1 minute.",
+        },
       },
     ]);
   });
@@ -162,7 +200,9 @@ describe("starting from a stored state", () => {
   test("a cron tick that passed while the host was stopped fires once on the next start", async () => {
     const state = new MemoryRouterState();
     const handler = vi.fn(async () => {});
-    const processManagers = { tick: defineProcessManager({ trigger: cron("* * * * *"), handler }) };
+    const processManagers = {
+      tick: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+    };
     await note(log, "before");
     const first = await startApi(log, { state, processManagers });
     await vi.advanceTimersByTimeAsync(30_000);
@@ -176,7 +216,9 @@ describe("starting from a stored state", () => {
 
     expect(store.positionsRead).not.toContain(1);
     expect(handler).toHaveBeenCalledTimes(2);
-    expect((await entries(log, CronTriggered.is)).map((e) => e.payload.scheduledAt)).toEqual([
+    expect(
+      (await entries(log, CronTriggered.is)).map((e) => e.payload.scheduledAt),
+    ).toEqual([
       new Date(2026, 0, 1, 12, 1).toISOString(),
       new Date(2026, 0, 1, 12, 2).toISOString(),
     ]);
@@ -191,9 +233,13 @@ describe("starting from a stored state", () => {
         trigger: Noted,
         handler: async (event, ctx) => {
           if (event.payload.value === "send") {
-            await ctx.sendCommand(Build.create({ target: "app" }), { await: false });
+            await ctx.sendCommand(Build.create({ target: "app" }), {
+              await: false,
+            });
           }
-          await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+          await new Promise((resolve) =>
+            ctx.signal.addEventListener("abort", resolve),
+          );
         },
       }),
     };
@@ -208,8 +254,12 @@ describe("starting from a stored state", () => {
     store.positionsRead = [];
     const second = await startApi(log, { state, processManagers });
 
-    expect(store.positionsRead.filter((position) => position < stored)).toEqual([]);
-    expect(second.snapshot()).toMatchObject([{ name: "watch", status: "abandoned" }]);
+    expect(store.positionsRead.filter((position) => position < stored)).toEqual(
+      [],
+    );
+    expect(second.snapshot()).toMatchObject([
+      { name: "watch", status: "abandoned" },
+    ]);
   });
 
   test("a stored state from a different log is ignored", async () => {
@@ -242,9 +292,17 @@ describe("starting from a stored state", () => {
     };
     const warn = vi.fn();
     const processManagers = {
-      tick: defineProcessManager({ trigger: cron("* * * * *"), handler: async () => {} }),
+      tick: defineProcessManager({
+        trigger: cron("* * * * *"),
+        handler: async () => {},
+      }),
     };
-    await startApi(log, { state: new MemoryRouterState(), timers, warn, processManagers });
+    await startApi(log, {
+      state: new MemoryRouterState(),
+      timers,
+      warn,
+      processManagers,
+    });
     const head = await store.head();
 
     fire("claim:no-such-command");

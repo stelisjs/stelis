@@ -14,7 +14,11 @@ import {
   SendChatMessage,
   type Attachment,
 } from "stelisjs/events";
-import { EndVisualiserSession, GenerateImage, RequestVisualisation } from "../commands/commands.ts";
+import {
+  EndVisualiserSession,
+  GenerateImage,
+  RequestVisualisation,
+} from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../domain/colourChart.ts";
 import {
   VisualisationFailed,
@@ -60,21 +64,47 @@ interface Attempt {
 }
 
 const attempts = projection(
-  [VisualisationRequested, VisualisationRendered, VisualisationFailed, RunStarted, ChatToolStarted],
+  [
+    VisualisationRequested,
+    VisualisationRendered,
+    VisualisationFailed,
+    RunStarted,
+    ChatToolStarted,
+  ],
   {
-    initial: () => ({ chats: new Map<string, string>(), pending: new Map<string, Attempt>() }),
+    initial: () => ({
+      chats: new Map<string, string>(),
+      pending: new Map<string, Attempt>(),
+    }),
     reduce: (state, event) => {
       if (VisualisationRequested.is(event)) {
         state.chats.set(event.payload.chatId, event.payload.visualisationId);
-        state.pending.set(event.payload.visualisationId, { runs: [], generating: false });
-      } else if (VisualisationRendered.is(event) || VisualisationFailed.is(event)) {
+        state.pending.set(event.payload.visualisationId, {
+          runs: [],
+          generating: false,
+        });
+      } else if (
+        VisualisationRendered.is(event) ||
+        VisualisationFailed.is(event)
+      ) {
         state.pending.delete(event.payload.visualisationId);
-      } else if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
+      } else if (
+        RunStarted.is(event) &&
+        event.payload.runType === BOT_SESSION_RUN_TYPE
+      ) {
         const chatId = event.payload.tags["chatId"];
-        const visualisationId = typeof chatId === "string" ? state.chats.get(chatId) : undefined;
-        state.pending.get(visualisationId ?? "")?.runs.push(event.payload.runId);
-      } else if (ChatToolStarted.is(event) && event.payload.tool === GenerateImage.name) {
-        const attempt = state.pending.get(state.chats.get(event.payload.chatId) ?? "");
+        const visualisationId =
+          typeof chatId === "string" ? state.chats.get(chatId) : undefined;
+        state.pending
+          .get(visualisationId ?? "")
+          ?.runs.push(event.payload.runId);
+      } else if (
+        ChatToolStarted.is(event) &&
+        event.payload.tool === GenerateImage.name
+      ) {
+        const attempt = state.pending.get(
+          state.chats.get(event.payload.chatId) ?? "",
+        );
         if (attempt) {
           attempt.generating = true;
         }
@@ -92,8 +122,17 @@ interface Asked {
   clientId: string;
 }
 
-const failed = ({ visualisationId, enquiryId, clientId }: Asked, reason: string) =>
-  VisualisationFailed.create({ visualisationId, enquiryId, clientId, reason, at: now() });
+const failed = (
+  { visualisationId, enquiryId, clientId }: Asked,
+  reason: string,
+) =>
+  VisualisationFailed.create({
+    visualisationId,
+    enquiryId,
+    clientId,
+    reason,
+    at: now(),
+  });
 
 export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
@@ -149,7 +188,8 @@ class Refusal extends Error {}
 
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;
 
-const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${glaze}`;
+const shown = ({ glaze }: Sample, index: number) =>
+  `image ${index + 2} in ${glaze}`;
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
@@ -172,7 +212,8 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   }
   const samples = payload.samples.map((file) => {
     const sample = known.find(
-      (candidate) => candidate.file === file || samplePath(candidate.file) === file,
+      (candidate) =>
+        candidate.file === file || samplePath(candidate.file) === file,
     );
     if (!sample) {
       throw new Error(`${file} is not a sample of ${tile.naziv}.`);
@@ -221,7 +262,9 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     filename: `${tile.naziv.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}`,
   }).finally(() => attachments.remove(references));
   if (rendered.status !== "done" || !rendered.result) {
-    throw new Error(`The image model returned no picture: ${rendered.reason ?? rendered.status}`);
+    throw new Error(
+      `The image model returned no picture: ${rendered.reason ?? rendered.status}`,
+    );
   }
   const file = rendered.result.image;
   try {
@@ -262,13 +305,20 @@ export const generateImage = defineHandler({
       return await generate(command, context);
     } catch (error) {
       const { runId, correlationId: chatId } = command;
-      const reason = error instanceof Refusal ? error.message : VISUALISATION_FAILED;
-      const visualisation = pendingIn(await context.getState(visualisations), chatId);
+      const reason =
+        error instanceof Refusal ? error.message : VISUALISATION_FAILED;
+      const visualisation = pendingIn(
+        await context.getState(visualisations),
+        chatId,
+      );
       if (visualisation) {
         await context.emit(failed(visualisation, reason));
       }
       if (runId !== undefined && !context.signal.aborted) {
-        await SendBotReply.send({ chatId, runId, content: reason }, { await: false });
+        await SendBotReply.send(
+          { chatId, runId, content: reason },
+          { await: false },
+        );
       }
       throw error;
     }

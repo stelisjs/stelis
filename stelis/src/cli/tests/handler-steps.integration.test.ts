@@ -18,7 +18,9 @@ import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import type { RunState } from "../../core/runs/projections/run-fold.js";
 import type { CommandInstance } from "../../core/runs/services/reaction-router.js";
 
-const projectDir = fileURLToPath(new URL("../../../test/fixtures/step-project", import.meta.url));
+const projectDir = fileURLToPath(
+  new URL("../../../test/fixtures/step-project", import.meta.url),
+);
 
 let sqlite!: TestLog;
 let binDir!: string;
@@ -27,7 +29,10 @@ let server: StartedCli | undefined;
 beforeAll(async () => {
   binDir = await mkdtemp(join(tmpdir(), "stelis-steps-bin-"));
   const shim = join(binDir, "stelis");
-  await writeFile(shim, `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`);
+  await writeFile(
+    shim,
+    `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`,
+  );
   await chmod(shim, 0o755);
 });
 
@@ -67,12 +72,18 @@ async function commandEnd(command: Envelope): Promise<Envelope | undefined> {
   );
 }
 
-async function send(type: string, payload: Record<string, unknown>): Promise<Envelope> {
-  const response = await fetch(`http://localhost:${server!.port}/api/commands`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type, payload }),
-  });
+async function send(
+  type: string,
+  payload: Record<string, unknown>,
+): Promise<Envelope> {
+  const response = await fetch(
+    `http://localhost:${server!.port}/api/commands`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type, payload }),
+    },
+  );
   expect(response.ok).toBe(true);
   return ((await response.json()) as CommandReceipt).command;
 }
@@ -83,7 +94,9 @@ async function runs(): Promise<RunState[]> {
 }
 
 async function loggedEvents(query = ""): Promise<Envelope[]> {
-  const response = await fetch(`http://localhost:${server!.port}/api/events${query}`);
+  const response = await fetch(
+    `http://localhost:${server!.port}/api/events${query}`,
+  );
   return ((await response.json()) as { events: Envelope[] }).events;
 }
 
@@ -107,8 +120,12 @@ test("a command's handler runs CLI commands to done, one's output feeding the ne
     'echo "consumed: plan for https://issues/7"',
   ]);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
-  expect(steps.map((t) => t.tags["commandId"])).toEqual(executed.map((e) => e.id));
-  expect(steps.every((t) => t.tags["handler"] === "stelis.ExecuteCliCommand")).toBe(true);
+  expect(steps.map((t) => t.tags["commandId"])).toEqual(
+    executed.map((e) => e.id),
+  );
+  expect(
+    steps.every((t) => t.tags["handler"] === "stelis.ExecuteCliCommand"),
+  ).toBe(true);
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");
   expect(shipped?.payload).toEqual({ plan: "plan for https://issues/7" });
 
@@ -130,9 +147,13 @@ test("shutdown cancels the running command and a restart closes its step", async
   const executing = async () =>
     (await inFlight()).find((c) => c.command === "stelis.ExecuteCliCommand");
   await expect
-    .poll(async () => (await executing())?.runIds.length ?? 0, { timeout: 30_000 })
+    .poll(async () => (await executing())?.runIds.length ?? 0, {
+      timeout: 30_000,
+    })
     .toBe(1);
-  expect((await inFlight()).find((c) => c.commandId === requested.id)).toMatchObject({
+  expect(
+    (await inFlight()).find((c) => c.commandId === requested.id),
+  ).toMatchObject({
     command: "SlowRequested",
     status: "running",
   });
@@ -141,7 +162,11 @@ test("shutdown cancels the running command and a restart closes its step", async
   const at = eventsAndCommands.findIndex((e) => e.id === requested.id);
   expect(eventsAndCommands.slice(at, at + 3)).toMatchObject([
     { kind: "command", type: "SlowRequested" },
-    { kind: "command", type: "stelis.ExecuteCliCommand", causationId: requested.id },
+    {
+      kind: "command",
+      type: "stelis.ExecuteCliCommand",
+      causationId: requested.id,
+    },
     { type: "stelis.RunStarted", correlationId: requested.correlationId },
   ]);
   expect((await loggedEvents()).some((e) => e.id === requested.id)).toBe(false);

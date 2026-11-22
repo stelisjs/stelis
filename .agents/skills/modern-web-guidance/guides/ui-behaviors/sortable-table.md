@@ -30,12 +30,19 @@ table.addEventListener("command", (event) => {
   if (event.command !== "--sort") return;
 
   const th = event.source.closest("th");
-  const direction = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+  const direction =
+    th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
 
-  for (const header of table.tHead.rows[0].cells) header.removeAttribute("aria-sort");
+  for (const header of table.tHead.rows[0].cells)
+    header.removeAttribute("aria-sort");
   th.setAttribute("aria-sort", direction);
 
-  const rows = sortRows([...tbody.rows], th.cellIndex, th.dataset.type, direction);
+  const rows = sortRows(
+    [...tbody.rows],
+    th.cellIndex,
+    th.dataset.type,
+    direction,
+  );
   reorderWithTransition(rows);
   // One message per sort; the status element must already be in the DOM.
   status.textContent = `Sorted by ${event.source.textContent.trim()}, ${direction}, ${rows.length} rows`;
@@ -53,16 +60,23 @@ table.addEventListener("command", (event) => {
 - `Array.prototype.sort` is stable, so equal rows keep their previous relative order.
 
 ```javascript
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 
 function sortRows(rows, index, type, direction) {
   const factor = direction === "ascending" ? 1 : -1;
   // Prefer the raw value when the displayed text is formatted.
   // This reads the DOM on every comparison; for large tables, read each row's value once before sorting.
-  const value = (row) => row.cells[index].dataset.value ?? row.cells[index].textContent.trim();
+  const value = (row) =>
+    row.cells[index].dataset.value ?? row.cells[index].textContent.trim();
   return rows.sort(
     (a, b) =>
-      factor * (type === "number" ? value(a) - value(b) : collator.compare(value(a), value(b))),
+      factor *
+      (type === "number"
+        ? value(a) - value(b)
+        : collator.compare(value(a), value(b))),
   );
 }
 ```

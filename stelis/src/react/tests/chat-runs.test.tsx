@@ -4,7 +4,10 @@ import { chatRoot, pick } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
+import {
+  envelope,
+  MockWebSocket,
+} from "../../../test/helpers/mock-web-socket.js";
 import {
   click,
   mount,
@@ -16,9 +19,13 @@ import {
 import { Chat, StelisProvider } from "../index.js";
 
 vi.mock("../terminal.js", () => ({
-  SessionTerminal: ({ runId, running }: { runId: string; running: boolean }) => (
-    <div data-terminal={runId} data-running={running} />
-  ),
+  SessionTerminal: ({
+    runId,
+    running,
+  }: {
+    runId: string;
+    running: boolean;
+  }) => <div data-terminal={runId} data-running={running} />,
 }));
 
 let mounted: Mounted | undefined;
@@ -36,8 +43,16 @@ const configurable = {
   type: "object",
   properties: {
     prompt: { type: "string", format: "multiline", title: "Prompt" },
-    model: { type: "string", enum: ["fable", "opus", "sonnet", "haiku"], title: "Model" },
-    effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"], title: "Effort" },
+    model: {
+      type: "string",
+      enum: ["fable", "opus", "sonnet", "haiku"],
+      title: "Model",
+    },
+    effort: {
+      type: "string",
+      enum: ["low", "medium", "high", "xhigh", "max"],
+      title: "Effort",
+    },
   },
   required: ["prompt"],
 };
@@ -53,11 +68,16 @@ const types = [
   },
   {
     id: "review",
-    settings: { configurable, config: { prompt: "Review {{issueNum}}." }, version: 0 },
+    settings: {
+      configurable,
+      config: { prompt: "Review {{issueNum}}." },
+      version: 0,
+    },
   },
 ];
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
 
 function server(sessionTypes = types) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -65,7 +85,11 @@ function server(sessionTypes = types) {
       return json({ sessionTypes });
     }
     if (url.endsWith("/api/session-types/implement/settings")) {
-      return json({ configurable, ...JSON.parse(String(init!.body)), version: 1 });
+      return json({
+        configurable,
+        ...JSON.parse(String(init!.body)),
+        version: 1,
+      });
     }
     if (url.includes("/api/queries/stelis.ListBots?")) {
       return json({ bots: [] });
@@ -111,7 +135,9 @@ const deliver = (...events: ReturnType<typeof envelope>[]) =>
 const navigation = (label: string) =>
   chatRoot().querySelector(`.stelis-chat-navigation [aria-label="${label}"]`);
 const screen = () => chatRoot().querySelector(".stelis-chat-runs");
-const runRows = () => [...(screen()?.querySelectorAll(".stelis-chat-run-row") ?? [])];
+const runRows = () => [
+  ...(screen()?.querySelectorAll(".stelis-chat-run-row") ?? []),
+];
 const rows = () =>
   runRows().map((row) => [
     row.querySelector('[role="img"]')?.getAttribute("aria-label"),
@@ -120,7 +146,8 @@ const rows = () =>
     row.querySelector(".stelis-chat-run-detail")?.textContent,
   ]);
 const title = () =>
-  chatRoot().querySelector(".stelis-chat-workspace .stelis-chat-title strong")?.textContent;
+  chatRoot().querySelector(".stelis-chat-workspace .stelis-chat-title strong")
+    ?.textContent;
 const inputFor = (text: string) => {
   const label = [...chatRoot().querySelectorAll("label")].find((node) =>
     node.textContent?.startsWith(text),
@@ -128,12 +155,19 @@ const inputFor = (text: string) => {
   return chatRoot().getElementById(label.htmlFor)!;
 };
 const button = (text: string) =>
-  [...chatRoot().querySelectorAll("button")].find((node) => node.textContent === text);
+  [...chatRoot().querySelectorAll("button")].find(
+    (node) => node.textContent === text,
+  );
 
 async function mountChat() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat open bots={[{ bot: "notes", title: "Notes", entries: [], catchingUp: false }]} />
+      <Chat
+        open
+        bots={[
+          { bot: "notes", title: "Notes", entries: [], catchingUp: false },
+        ]}
+      />
     </StelisProvider>,
   );
 }
@@ -161,13 +195,27 @@ test("lists the runs of both stelis commands in one list, the latest started fir
     cli(2, "r2", "pnpm lint"),
     session(3, "r3", "commit"),
     cli(4, "r4", "node merge.ts", "MergeIssue"),
-    envelope(5, "stelis.RunStarted", { runId: "b1", runType: "stelis.bot.session", tags: {} }),
+    envelope(5, "stelis.RunStarted", {
+      runId: "b1",
+      runType: "stelis.bot.session",
+      tags: {},
+    }),
   );
   await click(navigation("Runs"));
 
   expect(rows()).toEqual([
-    ["Claude Code", "RunAgentSession", expect.stringMatching(/^\d+d$/), "commit"],
-    ["Terminal", "ExecuteCliCommand", expect.stringMatching(/^\d+d$/), "pnpm lint"],
+    [
+      "Claude Code",
+      "RunAgentSession",
+      expect.stringMatching(/^\d+d$/),
+      "commit",
+    ],
+    [
+      "Terminal",
+      "ExecuteCliCommand",
+      expect.stringMatching(/^\d+d$/),
+      "pnpm lint",
+    ],
     [
       "Claude Code",
       "RunAgentSession",
@@ -194,7 +242,9 @@ test("groups the runs as in progress, idle and exited, leaving out empty groups"
   const groups = () =>
     [...screen()!.querySelectorAll(".stelis-chat-run-group")].map((group) => [
       group.querySelector(".stelis-chat-run-group-title")?.textContent,
-      [...group.querySelectorAll(".stelis-chat-run-detail")].map((detail) => detail.textContent),
+      [...group.querySelectorAll(".stelis-chat-run-detail")].map(
+        (detail) => detail.textContent,
+      ),
     ]);
 
   expect(groups()).toEqual([
@@ -223,17 +273,23 @@ test("a run opens its terminal", async () => {
   await click(navigation("Runs"));
 
   await click(runRows()[1]!);
-  await act(async () => MockWebSocket.watching.terminals([{ runId: "r1", status: "running" }]));
+  await act(async () =>
+    MockWebSocket.watching.terminals([{ runId: "r1", status: "running" }]),
+  );
   const terminal = () => screen()!.querySelector("[data-terminal]");
   expect(terminal()?.getAttribute("data-terminal")).toBe("r1");
   expect(terminal()?.getAttribute("data-running")).toBe("true");
   expect(title()).toBe("review");
-  expect(screen()!.querySelector(".stelis-chat-workspace .stelis-chat-claude")).not.toBeNull();
+  expect(
+    screen()!.querySelector(".stelis-chat-workspace .stelis-chat-claude"),
+  ).not.toBeNull();
 
   await click(runRows()[0]!);
   expect(terminal()?.getAttribute("data-terminal")).toBe("r2");
   expect(title()).toBe("pnpm test");
-  expect(screen()!.querySelector(".stelis-chat-workspace .stelis-chat-run-icon")).not.toBeNull();
+  expect(
+    screen()!.querySelector(".stelis-chat-workspace .stelis-chat-run-icon"),
+  ).not.toBeNull();
 });
 
 test("an open run shows the payload of the command that started it on request", async () => {
@@ -254,8 +310,10 @@ test("an open run shows the payload of the command that started it on request", 
     cli(3, "r2", "pnpm test"),
   );
   await click(navigation("Runs"));
-  const toggle = () => screen()!.querySelector<HTMLElement>(".stelis-chat-run-payload button");
-  const shown = () => screen()!.querySelector(".stelis-chat-run-payload pre")?.textContent;
+  const toggle = () =>
+    screen()!.querySelector<HTMLElement>(".stelis-chat-run-payload button");
+  const shown = () =>
+    screen()!.querySelector(".stelis-chat-run-payload pre")?.textContent;
 
   await click(runRows()[0]!);
   expect(toggle()).toBeNull();
@@ -294,7 +352,11 @@ test("a session type's settings are under Settings, and saving them keeps the ch
   )!;
   expect(put[1]!.method).toBe("PUT");
   expect(JSON.parse(String(put[1]!.body))).toEqual({
-    config: { prompt: "Implement {{issueNum}}.", model: "opus", effort: "high" },
+    config: {
+      prompt: "Implement {{issueNum}}.",
+      model: "opus",
+      effort: "high",
+    },
     version: 0,
   });
 

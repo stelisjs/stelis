@@ -1,4 +1,7 @@
-import { pluginTree, type StelisPlugin } from "../../config/definitions/plugin.js";
+import {
+  pluginTree,
+  type StelisPlugin,
+} from "../../config/definitions/plugin.js";
 import type { GetState } from "../../runs/definitions/reaction.js";
 import { UnknownFieldOptions } from "../errors/plugin-errors.js";
 
@@ -17,10 +20,15 @@ export interface PluginOptionsContext {
   getState: GetState;
 }
 
-export type PluginOptionsProvider = (context: PluginOptionsContext) => Promise<FieldOption[]>;
+export type PluginOptionsProvider = (
+  context: PluginOptionsContext,
+) => Promise<FieldOption[]>;
 
 export class PluginOptions {
-  private readonly providers = new Map<string, Record<string, PluginOptionsProvider>>();
+  private readonly providers = new Map<
+    string,
+    Record<string, PluginOptionsProvider>
+  >();
   private readonly getState: GetState;
 
   constructor(
@@ -39,7 +47,10 @@ export class PluginOptions {
     this.getState = getState;
   }
 
-  async get(pluginName: string, source: string): Promise<{ options: FieldOption[] }> {
+  async get(
+    pluginName: string,
+    source: string,
+  ): Promise<{ options: FieldOption[] }> {
     const providers = this.providers.get(pluginName);
     if (!providers || !Object.hasOwn(providers, source)) {
       throw new UnknownFieldOptions();

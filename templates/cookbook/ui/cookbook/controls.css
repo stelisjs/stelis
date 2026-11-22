@@ -65,7 +65,8 @@ select:disabled {
   justify-content: center;
   background:
     linear-gradient(var(--fill), var(--fill)) padding-box,
-    conic-gradient(var(--accent) calc(var(--ready) * 1turn), var(--ink-soft) 0) border-box;
+    conic-gradient(var(--accent) calc(var(--ready) * 1turn), var(--ink-soft) 0)
+      border-box;
   font: 0.6rem var(--sans);
   box-shadow: 0 8px 22px rgb(0 0 0 / 25%);
 }

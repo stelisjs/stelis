@@ -28,7 +28,10 @@ export class SseStreams {
     });
     res.flushHeaders();
 
-    const heartbeat = setInterval(() => res.write(": ping\n\n"), this.#heartbeatMs);
+    const heartbeat = setInterval(
+      () => res.write(": ping\n\n"),
+      this.#heartbeatMs,
+    );
     const end = () => {
       clearInterval(heartbeat);
       this.#open.delete(controller);
@@ -41,7 +44,9 @@ export class SseStreams {
       signal: controller.signal,
       async write(frame) {
         if (!res.write(frame)) {
-          await once(res, "drain", { signal: controller.signal }).catch(() => {});
+          await once(res, "drain", { signal: controller.signal }).catch(
+            () => {},
+          );
         }
       },
       end,

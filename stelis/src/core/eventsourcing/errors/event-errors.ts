@@ -47,7 +47,11 @@ export class ConcurrencyError extends Error {
   readonly expectedVersion: number;
   readonly actualVersion: number;
 
-  constructor(streamId: string, expectedVersion: number, actualVersion: number) {
+  constructor(
+    streamId: string,
+    expectedVersion: number,
+    actualVersion: number,
+  ) {
     super(
       `Concurrency conflict on stream "${streamId}": expected version ${expectedVersion}, but it is at ${actualVersion}.`,
     );
@@ -62,7 +66,11 @@ export class AppendConflictError extends Error {
   readonly streamId: string;
   readonly attempts: number;
 
-  constructor(streamId: string, attempts: number, options?: { cause?: unknown }) {
+  constructor(
+    streamId: string,
+    attempts: number,
+    options?: { cause?: unknown },
+  ) {
     super(
       `Append to stream "${streamId}" gave up after ${attempts} attempts due to sustained contention.`,
       options,
@@ -101,7 +109,9 @@ export class UnreadableLog extends Error {
         "The event log has events this build cannot read:",
         ...lines,
         ...(missing
-          ? ["Add the upcasters, or run `stelis migrate` with a build that still has them."]
+          ? [
+              "Add the upcasters, or run `stelis migrate` with a build that still has them.",
+            ]
           : []),
         ...(newer ? ["Run a build that defines the newer versions."] : []),
       ].join("\n"),

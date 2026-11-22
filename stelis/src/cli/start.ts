@@ -38,8 +38,12 @@ export async function start(
       ...(options.name === undefined ? {} : { name: options.name }),
       ...(port === undefined ? {} : { port }),
       onLost: () => {
-        console.error("The API lost this machine, so its commands and runs fail. Exiting.");
-        void (running?.stop() ?? Promise.resolve()).finally(() => process.exit(1));
+        console.error(
+          "The API lost this machine, so its commands and runs fail. Exiting.",
+        );
+        void (running?.stop() ?? Promise.resolve()).finally(() =>
+          process.exit(1),
+        );
       },
     });
   } catch (err) {
@@ -87,7 +91,9 @@ export function explained(err: unknown): unknown {
 }
 
 function describeLocation(log: LogLocation): string {
-  return log.kind === "central" ? `${log.api.url} (app ${log.api.app})` : describeLog(log);
+  return log.kind === "central"
+    ? `${log.api.url} (app ${log.api.app})`
+    : describeLog(log);
 }
 
 function printSummary({
@@ -101,29 +107,41 @@ function printSummary({
   hostsBots,
   machine,
 }: RunningStelis): void {
-  console.log(`stelis server    http://localhost:${port}        (api + live stream)`);
+  console.log(
+    `stelis server    http://localhost:${port}        (api + live stream)`,
+  );
   console.log(`${"event log".padEnd(16)} ${describeLocation(log)}`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");
-    console.log(`${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`);
+    console.log(
+      `${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`,
+    );
   }
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
   const members = Object.values(config.groups);
   const groupedHandlers = new Set(members.flatMap((member) => member.handlers));
-  const groupedManagers = new Set(members.flatMap((member) => Object.keys(member.processManagers)));
+  const groupedManagers = new Set(
+    members.flatMap((member) => Object.keys(member.processManagers)),
+  );
   const sections: readonly (readonly [string, string, readonly string[]])[] = [
     [
       "process managers",
       "",
-      api ? Object.keys(config.processManagers).filter((name) => !groupedManagers.has(name)) : [],
+      api
+        ? Object.keys(config.processManagers).filter(
+            (name) => !groupedManagers.has(name),
+          )
+        : [],
     ],
     [
       "handlers",
       "",
       api
-        ? config.handlers.filter((def) => !groupedHandlers.has(def)).map((def) => def.trigger.name)
+        ? config.handlers
+            .filter((def) => !groupedHandlers.has(def))
+            .map((def) => def.trigger.name)
         : [],
     ],
     ...groups.flatMap((group) => {
@@ -137,7 +155,9 @@ function printSummary({
     [
       "bot templates",
       "",
-      hostsBots ? config.dynamicBotTemplates.map((template) => template.name) : [],
+      hostsBots
+        ? config.dynamicBotTemplates.map((template) => template.name)
+        : [],
     ],
   ];
   let previous: string | undefined;

@@ -1,6 +1,11 @@
 import { join } from "node:path";
 import type { Scenario } from "stelisjs/testing";
-import { IssueCreated, StepEnded, StepStarted, WorktreeCreated } from "../../events/events.ts";
+import {
+  IssueCreated,
+  StepEnded,
+  StepStarted,
+  WorktreeCreated,
+} from "../../events/events.ts";
 import { workshop } from "../../project.config.ts";
 import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
@@ -36,7 +41,12 @@ export default {
   given: [
     ...started,
     commit,
-    StepEnded.create({ issueNum, stepId: "c1", outcome: "failed", output: "Not rebased." }),
+    StepEnded.create({
+      issueNum,
+      stepId: "c1",
+      outcome: "failed",
+      output: "Not rebased.",
+    }),
     commit,
   ],
   when: [],
@@ -45,7 +55,14 @@ export default {
     {
       issues: {
         [issueNum]: {
-          steps: [{ stepId: "c1", status: "running", output: undefined, endedAt: undefined }],
+          steps: [
+            {
+              stepId: "c1",
+              status: "running",
+              output: undefined,
+              endedAt: undefined,
+            },
+          ],
         },
       },
     },

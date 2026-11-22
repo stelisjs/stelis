@@ -9,7 +9,11 @@ import { reason } from "../../../shared/reason.js";
 export function queryRoutes(router: Router, { queries }: RouteDeps): void {
   router.get("/api/queries/:name", async (req, res) => {
     if (!accessFor(res).allows(req.params.name)) {
-      throw new HttpError(403, "forbidden", `This user role may not ask "${req.params.name}".`);
+      throw new HttpError(
+        403,
+        "forbidden",
+        `This user role may not ask "${req.params.name}".`,
+      );
     }
     if (queries === undefined) {
       throw new QueryRefused(
@@ -20,7 +24,11 @@ export function queryRoutes(router: Router, { queries }: RouteDeps): void {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const result = await queries.query(
-      { kind: "query", type: req.params.name, payload: inputOf(req.query.input) },
+      {
+        kind: "query",
+        type: req.params.name,
+        payload: inputOf(req.query.input),
+      },
       controller.signal,
     );
     if (res.closed) {

@@ -1,8 +1,18 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vite-plus/test";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../core/system/definitions/stelis-runs.js";
 import {
   killSpawned,
   runCli,

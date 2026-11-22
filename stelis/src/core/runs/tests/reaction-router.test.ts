@@ -12,7 +12,11 @@ import {
   type Mock,
 } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../../eventsourcing/definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { provideAsyncContext } from "../../eventsourcing/services/send-scope.js";
 import {
@@ -65,14 +69,20 @@ import {
   type StepRunOptions,
 } from "../definitions/reaction.js";
 import { StepCancelled } from "../errors/run-errors.js";
-import { ReactionRouter, type ProcessManagerInstance } from "../services/reaction-router.js";
+import {
+  ReactionRouter,
+  type ProcessManagerInstance,
+} from "../services/reaction-router.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { plainText } from "../../../shared/plain-text.js";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const PlanReady = event("PlanReady", z.object({ url: z.string() }));
 const NoteAdded = event("NoteAdded", z.object({ note: z.string() }));
-const RunNoted = event("RunNoted", z.object({ runId: z.string(), note: z.string() }));
+const RunNoted = event(
+  "RunNoted",
+  z.object({ runId: z.string(), note: z.string() }),
+);
 
 const Summarize = command("Summarize", z.object({ url: z.string() }));
 const Report = command("Report", z.object({ url: z.string() }), {
@@ -103,7 +113,9 @@ function thrown(fn: () => unknown): unknown {
 
 test("process manager origins round-trip and reject everything else", () => {
   expect(processManagerOrigin("issueFlow")).toBe("process-manager:issueFlow");
-  expect(processManagerNameFromOrigin("process-manager:issueFlow")).toBe("issueFlow");
+  expect(processManagerNameFromOrigin("process-manager:issueFlow")).toBe(
+    "issueFlow",
+  );
   expect(processManagerNameFromOrigin("handler:issueFlow")).toBeUndefined();
   expect(processManagerNameFromOrigin("cli")).toBeUndefined();
 });
@@ -119,11 +131,17 @@ test("execute resolves with the exit code and output, or with how a step that en
   });
   expectTypeOf(calls)
     .returns.toHaveProperty("exit")
-    .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
+    .toEqualTypeOf<
+      Promise<{ runId: string; exitCode: number; output: string }>
+    >();
   expectTypeOf(calls)
     .returns.toHaveProperty("async")
-    .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
-  expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<StepEnding>>();
+    .toEqualTypeOf<
+      Promise<{ runId: string; exitCode: number; output: string }>
+    >();
+  expectTypeOf(calls)
+    .returns.toHaveProperty("entry")
+    .toEqualTypeOf<Promise<StepEnding>>();
 });
 
 test("a command handler sends commands and cannot execute; stelis's own run handlers can", () => {
@@ -134,7 +152,9 @@ test("a command handler sends commands and cannot execute; stelis's own run hand
 test("sending a stelis command resolves with its declared result", () => {
   const sent = (ctx: HandlerContext) => ({
     cli: ctx.sendCommand(ExecuteCliCommand.create({ command: "pnpm lint" })),
-    session: ctx.sendCommand(RunAgentSession.create({ sessionType: "implement" })),
+    session: ctx.sendCommand(
+      RunAgentSession.create({ sessionType: "implement" }),
+    ),
     plain: ctx.sendCommand(Summarize.create({ url: "https://issues/1" })),
   });
   expectTypeOf(sent)
@@ -158,7 +178,9 @@ test("multiple triggers infer a union of payloads", () => {
   defineProcessManager({
     trigger: [IssueAssigned, NoteAdded],
     async handler(event) {
-      expectTypeOf(event.payload).toEqualTypeOf<{ url: string } | { note: string }>();
+      expectTypeOf(event.payload).toEqualTypeOf<
+        { url: string } | { note: string }
+      >();
     },
   });
 });
@@ -166,9 +188,9 @@ test("multiple triggers infer a union of payloads", () => {
 test("process manager definitions reject invalid concurrency and ambiguous triggers", () => {
   const spec = { trigger: IssueAssigned, async handler() {} };
   for (const limit of [0, -1, 1.5, NaN, -Infinity]) {
-    expect(() => defineProcessManager({ ...spec, concurrency: { limit } })).toThrow(
-      /positive integer/,
-    );
+    expect(() =>
+      defineProcessManager({ ...spec, concurrency: { limit } }),
+    ).toThrow(/positive integer/);
   }
   expect(() =>
     defineProcessManager({
@@ -177,15 +199,20 @@ test("process manager definitions reject invalid concurrency and ambiguous trigg
     }),
   ).toThrow(/key must be a function/);
   expect(() =>
-    defineProcessManager({ ...spec, concurrency: { limit: 2, onOverlap: "restart" } }),
+    defineProcessManager({
+      ...spec,
+      concurrency: { limit: 2, onOverlap: "restart" },
+    }),
   ).toThrow(/restart requires/);
-  expect(() => defineProcessManager({ ...spec, trigger: [] })).toThrow(/at least one trigger/);
-  expect(() => defineProcessManager({ ...spec, trigger: [IssueAssigned, undefined!] })).toThrow(
-    "Process manager trigger 1 is not an event or cron trigger.",
+  expect(() => defineProcessManager({ ...spec, trigger: [] })).toThrow(
+    /at least one trigger/,
   );
-  expect(() => defineProcessManager({ ...spec, trigger: [IssueAssigned, IssueAssigned] })).toThrow(
-    /duplicate triggers/,
-  );
+  expect(() =>
+    defineProcessManager({ ...spec, trigger: [IssueAssigned, undefined!] }),
+  ).toThrow("Process manager trigger 1 is not an event or cron trigger.");
+  expect(() =>
+    defineProcessManager({ ...spec, trigger: [IssueAssigned, IssueAssigned] }),
+  ).toThrow(/duplicate triggers/);
   for (const debounce of [-1, NaN, Infinity]) {
     expect(() => defineProcessManager({ ...spec, debounce })).toThrow(
       "Process manager debounce must be a number of milliseconds, 0 or more.",
@@ -201,23 +228,35 @@ test("handler definitions reject invalid concurrency", () => {
     );
   }
   expect(() =>
-    defineHandler({ ...spec, concurrency: { key: "url" as unknown as () => string } }),
+    defineHandler({
+      ...spec,
+      concurrency: { key: "url" as unknown as () => string },
+    }),
   ).toThrow(/key must be a function/);
-  expect(() => defineHandler({ ...spec, concurrency: { limit: 2, onOverlap: "restart" } })).toThrow(
-    /restart requires/,
-  );
-  expect(defineHandler(spec).concurrency).toEqual({ limit: 1, onOverlap: "queue" });
+  expect(() =>
+    defineHandler({ ...spec, concurrency: { limit: 2, onOverlap: "restart" } }),
+  ).toThrow(/restart requires/);
+  expect(defineHandler(spec).concurrency).toEqual({
+    limit: 1,
+    onOverlap: "queue",
+  });
 });
 
 test("a handler takes a command or a query, and a process manager events and crons", () => {
   const handler = async () => {};
-  expect(thrown(() => defineHandler({ trigger: IssueAssigned as never, handler }))).toEqual(
+  expect(
+    thrown(() => defineHandler({ trigger: IssueAssigned as never, handler })),
+  ).toEqual(
     new TypeError(
       'A handler triggers on event "IssueAssigned". A handler answers one command or query; ' +
         "react to events and crons with defineProcessManager.",
     ),
   );
-  expect(thrown(() => defineHandler({ trigger: cron("* * * * *") as never, handler }))).toEqual(
+  expect(
+    thrown(() =>
+      defineHandler({ trigger: cron("* * * * *") as never, handler }),
+    ),
+  ).toEqual(
     new TypeError(
       "A handler triggers on a cron. A handler answers one command or query; " +
         "react to events and crons with defineProcessManager.",
@@ -225,17 +264,34 @@ test("a handler takes a command or a query, and a process manager events and cro
   );
   expect(
     thrown(() =>
-      defineHandler({ trigger: ReadNotes, concurrency: { limit: 1 }, handler } as never),
+      defineHandler({
+        trigger: ReadNotes,
+        concurrency: { limit: 1 },
+        handler,
+      } as never),
     ),
-  ).toEqual(new TypeError('Handler for "ReadNotes" answers a query, which takes no concurrency.'));
-  expect(thrown(() => defineProcessManager({ trigger: Summarize as never, handler }))).toEqual(
+  ).toEqual(
+    new TypeError(
+      'Handler for "ReadNotes" answers a query, which takes no concurrency.',
+    ),
+  );
+  expect(
+    thrown(() =>
+      defineProcessManager({ trigger: Summarize as never, handler }),
+    ),
+  ).toEqual(
     new TypeError(
       'Process manager triggers on command "Summarize". A process manager reacts to events and crons; ' +
         "handle a command with defineHandler.",
     ),
   );
   expect(
-    thrown(() => defineProcessManager({ trigger: [IssueAssigned, ReadNotes] as never, handler })),
+    thrown(() =>
+      defineProcessManager({
+        trigger: [IssueAssigned, ReadNotes] as never,
+        handler,
+      }),
+    ),
   ).toEqual(
     new TypeError(
       'Process manager triggers on query "ReadNotes". A process manager reacts to events and crons; ' +
@@ -265,13 +321,20 @@ class ScriptedExecutor implements StepExecutor {
     const runId = `step-${++this.#counter}`;
     this.steps.push(step);
     const command =
-      typeof step.command === "function" ? await step.command({ runId }) : step.command;
+      typeof step.command === "function"
+        ? await step.command({ runId })
+        : step.command;
     this.commands.push(command);
     await this.deps.log.append(
       RunStarted.create({
         runId,
         runType: STEP_RUN_TYPE,
-        tags: { commandId: step.commandId, handler: step.handler, command, cwd: step.cwd },
+        tags: {
+          commandId: step.commandId,
+          handler: step.handler,
+          command,
+          cwd: step.cwd,
+        },
       }),
       {
         origin: step.lineage.origin,
@@ -304,7 +367,10 @@ describe("ReactionRouter", () => {
   let router: ReactionRouter;
   let warn: Mock<(message: string) => void>;
 
-  async function until(predicate: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  async function until(
+    predicate: () => boolean | Promise<boolean>,
+    what: string,
+  ): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
       if (await predicate()) {
         return;
@@ -327,7 +393,8 @@ describe("ReactionRouter", () => {
     instances().find((i) => i.processManagerId === processManagerId)!;
   const triggeredBy = (eventId: string): ProcessManagerInstance | undefined =>
     instances().find((i) => i.triggerEventId === eventId);
-  const inFlight = (sent: Envelope) => router.inFlight().find((c) => c.commandId === sent.id);
+  const inFlight = (sent: Envelope) =>
+    router.inFlight().find((c) => c.commandId === sent.id);
 
   async function startRouter(
     handlers: HandlerDef[],
@@ -346,7 +413,9 @@ describe("ReactionRouter", () => {
     await router.start();
   }
 
-  async function triggerIssue(url = "https://issues/1"): Promise<ProcessManagerInstance> {
+  async function triggerIssue(
+    url = "https://issues/1",
+  ): Promise<ProcessManagerInstance> {
     const before = new Set(instances().map((i) => i.processManagerId));
     await log.append(IssueAssigned.create({ url }), { origin: "test" });
     await until(
@@ -357,14 +426,22 @@ describe("ReactionRouter", () => {
   }
 
   async function send(url = "https://issues/9"): Promise<Envelope> {
-    const [sent] = await log.append(Summarize.create({ url }), { origin: "http" });
+    const [sent] = await log.append(Summarize.create({ url }), {
+      origin: "http",
+    });
     return sent!;
   }
 
   const ended = (sent: Envelope) => router.awaitCommand(sent, never);
 
-  async function completeStep(runId: string, data: Record<string, unknown>): Promise<void> {
-    await until(() => board.get(runId) !== undefined, `run ${runId} on the board`);
+  async function completeStep(
+    runId: string,
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    await until(
+      () => board.get(runId) !== undefined,
+      `run ${runId} on the board`,
+    );
     await service.succeed(runId, data);
   }
 
@@ -399,9 +476,12 @@ describe("ReactionRouter", () => {
         },
       });
       await startRouter([plain, starting]);
-      const [report] = await log.append(Report.create({ url: "https://issues/9" }), {
-        origin: "http",
-      });
+      const [report] = await log.append(
+        Report.create({ url: "https://issues/9" }),
+        {
+          origin: "http",
+        },
+      );
       await ended(await send());
       await ended(report!);
 
@@ -430,11 +510,17 @@ describe("ReactionRouter", () => {
       const sent = await send();
 
       await completeStep("step-1", { exitCode: 0 });
-      await until(() => executor.commands.length === 2, "the second step to start");
+      await until(
+        () => executor.commands.length === 2,
+        "the second step to start",
+      );
       await completeStep("step-2", { exitCode: 0 });
 
       expect((await ended(sent)).status).toBe("done");
-      expect(executor.commands).toEqual(["plan step-1 https://issues/9", "implement the plan"]);
+      expect(executor.commands).toEqual([
+        "plan step-1 https://issues/9",
+        "implement the plan",
+      ]);
       expect(seen).toEqual(["the plan"]);
     });
 
@@ -442,7 +528,11 @@ describe("ReactionRouter", () => {
       const summarize = defineRunHandler({
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
-          await execute({ command: "true", cwd: "../the-repo", reopen: "claude --resume abc" });
+          await execute({
+            command: "true",
+            cwd: "../the-repo",
+            reopen: "claude --resume abc",
+          });
         },
       });
       await startRouter([summarize]);
@@ -466,7 +556,10 @@ describe("ReactionRouter", () => {
       await completeStep("step-1", { exitCode: 0 });
       await ended(sent);
 
-      expect(executor.steps[0]).toMatchObject({ commandId: sent.id, handler: "Summarize" });
+      expect(executor.steps[0]).toMatchObject({
+        commandId: sent.id,
+        handler: "Summarize",
+      });
       const started = (await loggedEvents()).find((e) => RunStarted.is(e))!;
       expect(started.origin).toBe("handler:Summarize");
       expect(started.processManagerId).toBeUndefined();
@@ -490,7 +583,10 @@ describe("ReactionRouter", () => {
       const sent = await send();
 
       await completeStep("step-1", { exitCode: 0 });
-      await until(() => inFlight(sent)?.runIds.length === 2, "the second step to start");
+      await until(
+        () => inFlight(sent)?.runIds.length === 2,
+        "the second step to start",
+      );
       expect(router.inFlight()).toEqual([
         {
           commandId: sent.id,
@@ -504,7 +600,10 @@ describe("ReactionRouter", () => {
 
       await completeStep("step-2", { exitCode: 0 });
       await ended(sent);
-      await until(() => router.inFlight().length === 0, "the command to leave inFlight");
+      await until(
+        () => router.inFlight().length === 0,
+        "the command to leave inFlight",
+      );
       expect(router.isRunning(sent.id)).toBe(false);
       expect(router.snapshot()).toEqual([]);
     });
@@ -518,11 +617,17 @@ describe("ReactionRouter", () => {
       });
       await startRouter([summarize]);
       const sent = await send();
-      await until(() => inFlight(sent)?.runIds.length === 1, "the step to start");
+      await until(
+        () => inFlight(sent)?.runIds.length === 1,
+        "the step to start",
+      );
 
       router.inFlight()[0]!.status = "queued";
       router.inFlight()[0]!.runIds.push("forged");
-      expect(inFlight(sent)).toMatchObject({ status: "running", runIds: ["step-1"] });
+      expect(inFlight(sent)).toMatchObject({
+        status: "running",
+        runIds: ["step-1"],
+      });
     });
 
     test("a plain step resolves with its exit code and output, whatever the code", async () => {
@@ -537,11 +642,18 @@ describe("ReactionRouter", () => {
       executor.outputs.set("step-1", "it broke\n");
       const sent = await send();
 
-      await until(() => board.get("step-1") !== undefined, "the step on the board");
+      await until(
+        () => board.get("step-1") !== undefined,
+        "the step on the board",
+      );
       await service.fail("step-1", { exitCode: 2 });
       expect((await ended(sent)).status).toBe("done");
 
-      expect(resolved).toEqual({ runId: "step-1", exitCode: 2, output: "it broke\n" });
+      expect(resolved).toEqual({
+        runId: "step-1",
+        exitCode: 2,
+        output: "it broke\n",
+      });
     });
 
     test("a step failed without an exit code resolves with code 1", async () => {
@@ -555,7 +667,10 @@ describe("ReactionRouter", () => {
       await startRouter([summarize]);
       const sent = await send();
 
-      await until(() => board.get("step-1") !== undefined, "the step on the board");
+      await until(
+        () => board.get("step-1") !== undefined,
+        "the step on the board",
+      );
       await service.fail("step-1", { reason: "Stopped by a handler." });
       await ended(sent);
 
@@ -613,27 +728,39 @@ describe("ReactionRouter", () => {
         });
         await startRouter([summarize]);
         const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
+        await until(
+          () => board.get("step-1") !== undefined,
+          "the step on the board",
+        );
 
-        await log.append(NoteAdded.create({ note: "someone else" }), { origin: "test" });
+        await log.append(NoteAdded.create({ note: "someone else" }), {
+          origin: "test",
+        });
         for (let i = 0; i < 10; i++) {
           await tick();
         }
         expect(finished).toBe(false);
         expect(board.get("step-1")?.status).toBe("running");
 
-        await log.append(NoteAdded.create({ note: "step-1" }), { origin: "test" });
+        await log.append(NoteAdded.create({ note: "step-1" }), {
+          origin: "test",
+        });
         expect((await ended(sent)).status).toBe("done");
         expect(finished).toBe(true);
         expect(executor.steps[0]?.endOn).toBe(untilNoted);
-        const outcome = (await loggedEvents()).find((e) => e.type === "stelis.RunSucceeded")!;
+        const outcome = (await loggedEvents()).find(
+          (e) => e.type === "stelis.RunSucceeded",
+        )!;
         expect(outcome.payload).toMatchObject({
           runId: "step-1",
           data: { event: "NoteAdded", eventId: expect.any(String) },
         });
         expect(resolved).toEqual({
           status: "succeeded",
-          entry: expect.objectContaining({ type: "NoteAdded", payload: { note: "step-1" } }),
+          entry: expect.objectContaining({
+            type: "NoteAdded",
+            payload: { note: "step-1" },
+          }),
         });
         expect(warn).not.toHaveBeenCalled();
       });
@@ -673,9 +800,14 @@ describe("ReactionRouter", () => {
         });
         await startRouter([summarize]);
         const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
+        await until(
+          () => board.get("step-1") !== undefined,
+          "the step on the board",
+        );
 
-        await log.append(StepExited.create({ runId: "step-1", exitCode: 1 }), { origin: "test" });
+        await log.append(StepExited.create({ runId: "step-1", exitCode: 1 }), {
+          origin: "test",
+        });
         await ended(sent);
         expect(board.get("step-1")?.status).toBe("succeeded");
       });
@@ -690,7 +822,10 @@ describe("ReactionRouter", () => {
         });
         await startRouter([summarize]);
         const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
+        await until(
+          () => board.get("step-1") !== undefined,
+          "the step on the board",
+        );
         await service.fail("step-1", { exitCode: 143 });
         await ended(sent);
         expect(resolved).toEqual({ status: "failed", exitCode: 143 });
@@ -706,10 +841,16 @@ describe("ReactionRouter", () => {
         });
         await startRouter([summarize]);
         const sent = await send();
-        await until(() => board.get("step-1") !== undefined, "the step on the board");
+        await until(
+          () => board.get("step-1") !== undefined,
+          "the step on the board",
+        );
         await service.fail("step-1", { reason: "Resumed with a new prompt." });
         await ended(sent);
-        expect(resolved).toEqual({ status: "failed", reason: "Resumed with a new prompt." });
+        expect(resolved).toEqual({
+          status: "failed",
+          reason: "Resumed with a new prompt.",
+        });
       });
 
       test("stops watching once the step is over", async () => {
@@ -724,7 +865,9 @@ describe("ReactionRouter", () => {
         await completeStep("step-1", {});
         await ended(sent);
 
-        await log.append(NoteAdded.create({ note: "step-1" }), { origin: "test" });
+        await log.append(NoteAdded.create({ note: "step-1" }), {
+          origin: "test",
+        });
         for (let i = 0; i < 10; i++) {
           await tick();
         }
@@ -736,7 +879,8 @@ describe("ReactionRouter", () => {
   describe("a command handler", () => {
     const urls = projection([IssueAssigned], {
       initial: (): string[] => [],
-      reduce: (state, e) => (IssueAssigned.is(e) ? [...state, e.payload.url] : state),
+      reduce: (state, e) =>
+        IssueAssigned.is(e) ? [...state, e.payload.url] : state,
     });
 
     test("reads state, decides and emits under the command's lineage", async () => {
@@ -753,13 +897,17 @@ describe("ReactionRouter", () => {
           await emit(NoteAdded.create({ note: sent.payload.url }));
         },
       });
-      await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "https://issues/9" }), {
+        origin: "test",
+      });
       await startRouter([summarize]);
       const sent = await send();
 
       await ended(sent);
       expect(seen).toEqual([["https://issues/9"]]);
-      const caused = (await loggedEvents()).filter((e) => e.causationId === sent.id);
+      const caused = (await loggedEvents()).filter(
+        (e) => e.causationId === sent.id,
+      );
       expect(caused.map((e) => e.type)).toEqual([
         "PlanReady",
         "NoteAdded",
@@ -771,7 +919,9 @@ describe("ReactionRouter", () => {
         expect(e.processManagerId).toBeUndefined();
       }
       expect(instances()).toEqual([]);
-      expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toEqual([]);
+      expect(
+        (await loggedEvents()).filter((e) => CommandRejected.is(e)),
+      ).toEqual([]);
     });
 
     test("a throw before the first append records the refusal", async () => {
@@ -785,16 +935,24 @@ describe("ReactionRouter", () => {
       const sent = await send();
 
       await ended(sent);
-      const [rejected] = (await loggedEvents()).filter((e) => CommandRejected.is(e));
+      const [rejected] = (await loggedEvents()).filter((e) =>
+        CommandRejected.is(e),
+      );
       expect(rejected).toMatchObject({
-        payload: { commandId: sent.id, command: "Summarize", reason: "not on the pages" },
+        payload: {
+          commandId: sent.id,
+          command: "Summarize",
+          reason: "not on the pages",
+        },
         causationId: sent.id,
         correlationId: sent.correlationId,
         origin: "handler:Summarize",
       });
       expect(rejected!.processManagerId).toBeUndefined();
       expect(instances()).toEqual([]);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("not on the pages"));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("not on the pages"),
+      );
     });
 
     test("a return records the command's end with its result", async () => {
@@ -810,9 +968,16 @@ describe("ReactionRouter", () => {
 
       await ended(sent);
       const logged = await loggedEvents();
-      expect(logged.map((e) => e.type)).toEqual(["NoteAdded", "stelis.CommandHandled"]);
+      expect(logged.map((e) => e.type)).toEqual([
+        "NoteAdded",
+        "stelis.CommandHandled",
+      ]);
       expect(logged[1]).toMatchObject({
-        payload: { commandId: sent.id, command: "Summarize", result: { count: 1 } },
+        payload: {
+          commandId: sent.id,
+          command: "Summarize",
+          result: { count: 1 },
+        },
         causationId: sent.id,
         origin: "handler:Summarize",
       });
@@ -831,9 +996,16 @@ describe("ReactionRouter", () => {
 
       await ended(sent);
       const logged = await loggedEvents();
-      expect(logged.map((e) => e.type)).toEqual(["NoteAdded", "stelis.CommandFailed"]);
+      expect(logged.map((e) => e.type)).toEqual([
+        "NoteAdded",
+        "stelis.CommandFailed",
+      ]);
       expect(logged[1]).toMatchObject({
-        payload: { commandId: sent.id, command: "Summarize", reason: "the index is gone" },
+        payload: {
+          commandId: sent.id,
+          command: "Summarize",
+          reason: "the index is gone",
+        },
         causationId: sent.id,
       });
       expect(logged[1]!.payload).not.toHaveProperty("cancelled");
@@ -852,7 +1024,9 @@ describe("ReactionRouter", () => {
       await completeStep("step-1", {});
 
       expect((await ended(sent)).status).toBe("failed");
-      expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toEqual([]);
+      expect(
+        (await loggedEvents()).filter((e) => CommandRejected.is(e)),
+      ).toEqual([]);
     });
 
     test("the boot replay does not re-run a command already in history", async () => {
@@ -873,21 +1047,29 @@ describe("ReactionRouter", () => {
           write("summarising", { url: sent.payload.url });
         },
       });
-      await startRouter([summarize], {}, (key, chunk) => recorded.push([key, chunk]));
+      await startRouter([summarize], {}, (key, chunk) =>
+        recorded.push([key, chunk]),
+      );
       const sent = await send();
 
       await until(() => recorded.length === 2, "the header and the line");
-      const [[key, header], [sameKey, line]] = recorded as [[string, string], [string, string]];
+      const [[key, header], [sameKey, line]] = recorded as [
+        [string, string],
+        [string, string],
+      ];
       expect(key).toBe(sent.id);
       expect(sameKey).toBe(key);
-      expect(plainText(header)).toBe(`[stelis] handler for Summarize (${sent.id})\n`);
+      expect(plainText(header)).toBe(
+        `[stelis] handler for Summarize (${sent.id})\n`,
+      );
       expect(line).toBe('summarising {\n  "url": "https://issues/9"\n}\n');
     });
 
     test("ctx.getState reads the log, narrowed to the projection's types", async () => {
       const read: unknown[] = [];
-      const counting = (...types: (typeof PlanReady | typeof IssueAssigned)[]) =>
-        projection(types, { initial: () => 0, reduce: (n) => n + 1 });
+      const counting = (
+        ...types: (typeof PlanReady | typeof IssueAssigned)[]
+      ) => projection(types, { initial: () => 0, reduce: (n) => n + 1 });
       const summarize = defineHandler({
         trigger: Summarize,
         handler: async (_sent, { getState }) => {
@@ -907,21 +1089,29 @@ describe("ReactionRouter", () => {
     });
 
     test("two handlers for one command are refused", () => {
-      const one = defineHandler({ trigger: Summarize, handler: async () => {} });
-      expect(() => new ReactionRouter({ log, handlers: [one, one], executor })).toThrow(
-        /Command "Summarize" has two handlers/,
-      );
+      const one = defineHandler({
+        trigger: Summarize,
+        handler: async () => {},
+      });
+      expect(
+        () => new ReactionRouter({ log, handlers: [one, one], executor }),
+      ).toThrow(/Command "Summarize" has two handlers/);
     });
 
     describe("a declared result", () => {
       async function report(): Promise<Envelope> {
-        const [sent] = await log.append(Report.create({ url: "x" }), { origin: "http" });
+        const [sent] = await log.append(Report.create({ url: "x" }), {
+          origin: "http",
+        });
         return sent!;
       }
 
       test("is recorded on CommandHandled", async () => {
         await startRouter([
-          defineHandler({ trigger: Report, handler: async () => ({ outcome: "skipped" }) }),
+          defineHandler({
+            trigger: Report,
+            handler: async () => ({ outcome: "skipped" }),
+          }),
         ]);
         const sent = await report();
 
@@ -929,7 +1119,9 @@ describe("ReactionRouter", () => {
           status: "done",
           result: { outcome: "skipped" },
         });
-        const handled = (await loggedEvents()).find((e) => CommandHandled.is(e))!;
+        const handled = (await loggedEvents()).find((e) =>
+          CommandHandled.is(e),
+        )!;
         expect(commandEnd(handled)).toEqual({
           commandId: sent.id,
           end: { status: "done", result: { outcome: "skipped" } },
@@ -937,23 +1129,39 @@ describe("ReactionRouter", () => {
       });
 
       test("is not recorded when the handler returns nothing", async () => {
-        await startRouter([defineHandler({ trigger: Report, handler: async () => {} })]);
+        await startRouter([
+          defineHandler({ trigger: Report, handler: async () => {} }),
+        ]);
         const sent = await report();
 
-        expect(await ended(sent)).toEqual({ command: sent, status: "done", caused: [] });
-        const handled = (await loggedEvents()).find((e) => CommandHandled.is(e))!;
-        expect(handled.payload).toEqual({ commandId: sent.id, command: "Report" });
+        expect(await ended(sent)).toEqual({
+          command: sent,
+          status: "done",
+          caused: [],
+        });
+        const handled = (await loggedEvents()).find((e) =>
+          CommandHandled.is(e),
+        )!;
+        expect(handled.payload).toEqual({
+          commandId: sent.id,
+          command: "Report",
+        });
       });
 
       test("that does not parse rejects the command when nothing was appended", async () => {
         await startRouter([
-          defineHandler({ trigger: Report, handler: async () => ({ outcome: "nope" }) as never }),
+          defineHandler({
+            trigger: Report,
+            handler: async () => ({ outcome: "nope" }) as never,
+          }),
         ]);
         const sent = await report();
 
         expect(await ended(sent)).toMatchObject({
           status: "rejected",
-          reason: expect.stringMatching(/Handler for "Report" returned no valid result/),
+          reason: expect.stringMatching(
+            /Handler for "Report" returned no valid result/,
+          ),
         });
       });
 
@@ -992,13 +1200,19 @@ describe("ReactionRouter", () => {
       const outcome = await ended(sent);
       expect(outcome.status).toBe("done");
       expect(outcome.command).toBe(sent);
-      expect(outcome.caused.map((e) => e.type)).toEqual(["NoteAdded", "PlanReady"]);
+      expect(outcome.caused.map((e) => e.type)).toEqual([
+        "NoteAdded",
+        "PlanReady",
+      ]);
       expect(outcome.reason).toBeUndefined();
     });
 
     test("returns a read-only handler result without an instance", async () => {
       await startRouter([
-        defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) }),
+        defineHandler({
+          trigger: Summarize,
+          handler: async () => ({ count: 3 }),
+        }),
       ]);
       const sent = await send();
       await tick();
@@ -1027,7 +1241,9 @@ describe("ReactionRouter", () => {
         reason: "still being extracted",
         caused: [],
       });
-      expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toHaveLength(1);
+      expect(
+        (await loggedEvents()).filter((e) => CommandRejected.is(e)),
+      ).toHaveLength(1);
     });
 
     test("resolves `failed` when a handler throws after executing, with its step", async () => {
@@ -1050,7 +1266,9 @@ describe("ReactionRouter", () => {
     });
 
     test("answers a waiter that arrives after the handler already returned", async () => {
-      await startRouter([defineHandler({ trigger: Summarize, handler: async () => {} })]);
+      await startRouter([
+        defineHandler({ trigger: Summarize, handler: async () => {} }),
+      ]);
       const sent = await send();
       await tick();
       await tick();
@@ -1071,11 +1289,17 @@ describe("ReactionRouter", () => {
       const waiting = router.awaitCommand(sent, controller.signal);
       controller.abort();
 
-      expect(await waiting).toEqual({ command: sent, status: "pending", caused: [] });
+      expect(await waiting).toEqual({
+        command: sent,
+        status: "pending",
+        caused: [],
+      });
     });
 
     test("`handles` says whether a command settles here", async () => {
-      await startRouter([defineHandler({ trigger: Summarize, handler: async () => {} })]);
+      await startRouter([
+        defineHandler({ trigger: Summarize, handler: async () => {} }),
+      ]);
       expect(router.handles("Summarize")).toBe(true);
       expect(router.handles("Elsewhere")).toBe(false);
     });
@@ -1087,7 +1311,9 @@ describe("ReactionRouter", () => {
       const summarize = defineHandler({
         trigger: Summarize,
         handler: async (sent, { sendCommand }) => {
-          const outcome = await sendCommand(Implement.create({ url: sent.payload.url }));
+          const outcome = await sendCommand(
+            Implement.create({ url: sent.payload.url }),
+          );
           awaited = { status: outcome.status, result: outcome.result };
           return { implemented: outcome.status };
         },
@@ -1097,14 +1323,18 @@ describe("ReactionRouter", () => {
         handler: async (_sent, { execute }) => {
           const ending = await execute({
             command: "claude",
-            endOn: (entry, { runId }) => RunNoted.is(entry) && entry.payload.runId === runId,
+            endOn: (entry, { runId }) =>
+              RunNoted.is(entry) && entry.payload.runId === runId,
           });
           return { outcome: ending.status === "succeeded" ? "done" : "stuck" };
         },
       });
       await startRouter([summarize, implement]);
       const sent = await send();
-      await until(() => board.get("step-1") !== undefined, "the step on the board");
+      await until(
+        () => board.get("step-1") !== undefined,
+        "the step on the board",
+      );
 
       for (let i = 0; i < 10; i++) {
         await tick();
@@ -1115,17 +1345,20 @@ describe("ReactionRouter", () => {
         ["Implement", "running"],
       ]);
 
-      await log.append(RunNoted.create({ runId: "step-1", note: "turn ended" }), {
-        origin: "test",
-      });
+      await log.append(
+        RunNoted.create({ runId: "step-1", note: "turn ended" }),
+        {
+          origin: "test",
+        },
+      );
       expect(await ended(sent)).toMatchObject({
         status: "done",
         result: { implemented: "done" },
       });
       expect(awaited).toEqual({ status: "done", result: { outcome: "done" } });
-      const implementCommand = (await Array.fromAsync(log.read({ kinds: ["command"] }))).find((c) =>
-        Implement.is(c),
-      )!;
+      const implementCommand = (
+        await Array.fromAsync(log.read({ kinds: ["command"] }))
+      ).find((c) => Implement.is(c))!;
       expect(implementCommand).toMatchObject({
         origin: "handler:Summarize",
         causationId: sent.id,
@@ -1138,8 +1371,12 @@ describe("ReactionRouter", () => {
       const issueFlow = defineProcessManager({
         trigger: IssueAssigned,
         async handler(issue, { sendCommand }) {
-          const queued = await sendCommand(Summarize.create({ url: "first" }), { await: false });
-          const outcome = await sendCommand(Summarize.create({ url: issue.payload.url }));
+          const queued = await sendCommand(Summarize.create({ url: "first" }), {
+            await: false,
+          });
+          const outcome = await sendCommand(
+            Summarize.create({ url: issue.payload.url }),
+          );
           seen = {
             queuedId: queued.id,
             status: outcome.status,
@@ -1157,7 +1394,10 @@ describe("ReactionRouter", () => {
       });
       await startRouter([summarize], { issueFlow });
       const instance = await triggerIssue("nested");
-      await until(() => recorded(instance.processManagerId).status === "done", "the commands");
+      await until(
+        () => recorded(instance.processManagerId).status === "done",
+        "the commands",
+      );
       const sent = await Array.fromAsync(log.read({ kinds: ["command"] }));
       expect(sent).toHaveLength(2);
       expect(sent[1]).toMatchObject({
@@ -1167,7 +1407,10 @@ describe("ReactionRouter", () => {
         processManagerId: instance.processManagerId,
       });
       const notes = (await loggedEvents()).filter(NoteAdded.is);
-      expect(notes.map((event) => event.payload.note)).toEqual(["first", "nested"]);
+      expect(notes.map((event) => event.payload.note)).toEqual([
+        "first",
+        "nested",
+      ]);
       expect(notes[1]).toMatchObject({
         causationId: sent[1]!.id,
         correlationId: sent[1]!.correlationId,
@@ -1204,7 +1447,10 @@ describe("ReactionRouter", () => {
         },
       );
       const instance = await triggerIssue();
-      await until(() => recorded(instance.processManagerId).status === "done", "the refusal");
+      await until(
+        () => recorded(instance.processManagerId).status === "done",
+        "the refusal",
+      );
       expect(seen).toEqual({ status: "rejected", reason: "cannot import" });
     });
 
@@ -1238,7 +1484,9 @@ describe("ReactionRouter", () => {
             async handler(_, { signal }) {
               receiving = true;
               await new Promise<void>((resolve) =>
-                signal.addEventListener("abort", () => resolve(), { once: true }),
+                signal.addEventListener("abort", () => resolve(), {
+                  once: true,
+                }),
               );
             },
           }),
@@ -1291,12 +1539,16 @@ describe("ReactionRouter", () => {
       correlationId: entry.correlationId,
       processManagerId: entry.processManagerId,
     });
-    const sentCommands = () => Array.fromAsync(log.read({ kinds: ["command"] }));
-    const reports = async () => (await sentCommands()).filter((entry) => Report.is(entry));
+    const sentCommands = () =>
+      Array.fromAsync(log.read({ kinds: ["command"] }));
+    const reports = async () =>
+      (await sentCommands()).filter((entry) => Report.is(entry));
 
     test("infers the outcome from the definition, or the envelope with `await: false`", () => {
       expectTypeOf(Report.send).parameter(0).toEqualTypeOf<{ url: string }>();
-      expectTypeOf(() => Report.send({ url: "x" })).returns.resolves.toEqualTypeOf<
+      expectTypeOf(() =>
+        Report.send({ url: "x" }),
+      ).returns.resolves.toEqualTypeOf<
         CommandOutcome<{ outcome: "done" | "skipped" }>
       >();
       expectTypeOf(() =>
@@ -1327,7 +1579,10 @@ describe("ReactionRouter", () => {
         causationId: sent.id,
         correlationId: sent.correlationId,
       });
-      expect(outcome).toMatchObject({ status: "done", result: { outcome: "done" } });
+      expect(outcome).toMatchObject({
+        status: "done",
+        result: { outcome: "done" },
+      });
       expect(appended?.id).toBe(unawaited!.id);
     });
 
@@ -1341,7 +1596,10 @@ describe("ReactionRouter", () => {
       });
       await startRouter([report], { flow });
       const instance = await triggerIssue();
-      await until(() => recorded(instance.processManagerId).status === "done", "the instance");
+      await until(
+        () => recorded(instance.processManagerId).status === "done",
+        "the instance",
+      );
 
       const [viaContext, viaDefinition] = await reports();
       expect(lineageOf(viaDefinition!)).toEqual(lineageOf(viaContext!));
@@ -1370,7 +1628,9 @@ describe("ReactionRouter", () => {
       const sent = await send();
       await ended(sent);
 
-      const implementing = (await sentCommands()).find((entry) => Implement.is(entry))!;
+      const implementing = (await sentCommands()).find((entry) =>
+        Implement.is(entry),
+      )!;
       const [reported] = await reports();
       expect(reported).toMatchObject({
         origin: "handler:Implement",
@@ -1436,7 +1696,10 @@ describe("ReactionRouter", () => {
     expect(router.isRunning(sent.id)).toBe(false);
     expect(router.inFlight()).toEqual([]);
     const failed = (await loggedEvents()).find((e) => CommandFailed.is(e))!;
-    expect(failed.payload).toMatchObject({ commandId: sent.id, cancelled: true });
+    expect(failed.payload).toMatchObject({
+      commandId: sent.id,
+      cancelled: true,
+    });
   });
 
   test("stop waits for all cleanup and drops queued work, even when one cleanup throws", async () => {
@@ -1478,8 +1741,14 @@ describe("ReactionRouter", () => {
       ],
       { origin: "test" },
     );
-    await until(() => signals.length === 2 && instances().length === 2, "both active runs");
-    expect(router.inFlight().map((c) => c.status)).toEqual(["running", "queued"]);
+    await until(
+      () => signals.length === 2 && instances().length === 2,
+      "both active runs",
+    );
+    expect(router.inFlight().map((c) => c.status)).toEqual([
+      "running",
+      "queued",
+    ]);
     let stopped = false;
     const stopping = router.stop();
     void stopping.then(() => {
@@ -1511,12 +1780,16 @@ describe("ReactionRouter", () => {
       ),
     ).toHaveLength(0);
     expect(
-      logged.filter(CommandFailed.is).map(({ payload }) => [payload.reason, payload.cancelled]),
+      logged
+        .filter(CommandFailed.is)
+        .map(({ payload }) => [payload.reason, payload.cancelled]),
     ).toEqual([
       ["stelis stopped before the command finished.", true],
       ["stelis stopped before the command finished.", true],
     ]);
-    expect(instances().find((instance) => instance.status !== "queued")?.status).toBe("abandoned");
+    expect(
+      instances().find((instance) => instance.status !== "queued")?.status,
+    ).toBe("abandoned");
   });
 
   test("startup process managers run for each new Started event, never for history", async () => {
@@ -1554,7 +1827,10 @@ describe("ReactionRouter", () => {
         output.set(key, (output.get(key) ?? "") + chunk),
       );
       const instance = await triggerIssue();
-      await until(() => recorded(instance.processManagerId).status === "done", "the instance");
+      await until(
+        () => recorded(instance.processManagerId).status === "done",
+        "the instance",
+      );
 
       expect(plainText(output.get(instance.processManagerId) ?? "")).toBe(
         `[stelis] process manager "issueFlow" (${instance.processManagerId})\ntriaging https://issues/1\n`,
@@ -1563,15 +1839,21 @@ describe("ReactionRouter", () => {
 
     test("a finished instance records ProcessManagerSucceeded", async () => {
       await startRouter([], {
-        issueFlow: defineProcessManager({ trigger: IssueAssigned, handler: async () => {} }),
+        issueFlow: defineProcessManager({
+          trigger: IssueAssigned,
+          handler: async () => {},
+        }),
       });
       const instance = await triggerIssue();
       await until(
-        async () => (await loggedEvents()).some((e) => ProcessManagerSucceeded.is(e)),
+        async () =>
+          (await loggedEvents()).some((e) => ProcessManagerSucceeded.is(e)),
         "the outcome",
       );
 
-      const end = (await loggedEvents()).find((e) => ProcessManagerSucceeded.is(e))!;
+      const end = (await loggedEvents()).find((e) =>
+        ProcessManagerSucceeded.is(e),
+      )!;
       expect(end.payload).toEqual({
         processManagerId: instance.processManagerId,
         name: "issueFlow",
@@ -1593,11 +1875,14 @@ describe("ReactionRouter", () => {
       });
       const instance = await triggerIssue();
       await until(
-        async () => (await loggedEvents()).some((e) => ProcessManagerFailed.is(e)),
+        async () =>
+          (await loggedEvents()).some((e) => ProcessManagerFailed.is(e)),
         "the outcome",
       );
 
-      const end = (await loggedEvents()).find((e) => ProcessManagerFailed.is(e))!;
+      const end = (await loggedEvents()).find((e) =>
+        ProcessManagerFailed.is(e),
+      )!;
       expect(end.payload).toEqual({
         processManagerId: instance.processManagerId,
         name: "issueFlow",
@@ -1630,7 +1915,9 @@ describe("ReactionRouter", () => {
         name: "issueFlow",
         status: "succeeded",
       });
-      expect(await router.awaitInstance(instance.processManagerId, never)).toMatchObject({
+      expect(
+        await router.awaitInstance(instance.processManagerId, never),
+      ).toMatchObject({
         status: "succeeded",
       });
       await expect(router.awaitInstance("nope", never)).rejects.toThrow(
@@ -1641,12 +1928,18 @@ describe("ReactionRouter", () => {
     test("awaitInstance resolves undefined when the signal fires first", async () => {
       const gate = Promise.withResolvers<void>();
       await startRouter([], {
-        issueFlow: defineProcessManager({ trigger: IssueAssigned, handler: () => gate.promise }),
+        issueFlow: defineProcessManager({
+          trigger: IssueAssigned,
+          handler: () => gate.promise,
+        }),
       });
       try {
         const instance = await triggerIssue();
         const controller = new AbortController();
-        const waiting = router.awaitInstance(instance.processManagerId, controller.signal);
+        const waiting = router.awaitInstance(
+          instance.processManagerId,
+          controller.signal,
+        );
         controller.abort();
         expect(await waiting).toBeUndefined();
       } finally {
@@ -1655,7 +1948,10 @@ describe("ReactionRouter", () => {
     });
 
     test("a replay knows a finished instance from the event that ended it", async () => {
-      const issueFlow = defineProcessManager({ trigger: IssueAssigned, handler: async () => {} });
+      const issueFlow = defineProcessManager({
+        trigger: IssueAssigned,
+        handler: async () => {},
+      });
       const planFlow = defineProcessManager({
         trigger: PlanReady,
         handler: async () => {
@@ -1666,11 +1962,15 @@ describe("ReactionRouter", () => {
       const finished = await triggerIssue();
       await log.append(PlanReady.create({ url: "x" }), { origin: "test" });
       await until(
-        () => instances().filter((i) => i.status === "done" || i.status === "failed").length === 2,
+        () =>
+          instances().filter(
+            (i) => i.status === "done" || i.status === "failed",
+          ).length === 2,
         "both to end",
       );
       await until(
-        async () => (await loggedEvents()).some((e) => ProcessManagerFailed.is(e)),
+        async () =>
+          (await loggedEvents()).some((e) => ProcessManagerFailed.is(e)),
         "the fail record",
       );
       const failed = instances().find((i) => i.name === "planFlow")!;
@@ -1684,14 +1984,20 @@ describe("ReactionRouter", () => {
       });
       await replayed.start();
       const again = replayed.snapshot();
-      expect(again.find((i) => i.processManagerId === finished.processManagerId)).toMatchObject({
+      expect(
+        again.find((i) => i.processManagerId === finished.processManagerId),
+      ).toMatchObject({
         status: "done",
       });
-      expect(again.find((i) => i.processManagerId === failed.processManagerId)).toMatchObject({
+      expect(
+        again.find((i) => i.processManagerId === failed.processManagerId),
+      ).toMatchObject({
         status: "failed",
         error: "broke",
       });
-      expect(await replayed.awaitInstance(finished.processManagerId, never)).toMatchObject({
+      expect(
+        await replayed.awaitInstance(finished.processManagerId, never),
+      ).toMatchObject({
         status: "succeeded",
       });
       await replayed.stop();
@@ -1699,17 +2005,25 @@ describe("ReactionRouter", () => {
 
     test("snapshot hands out copies", async () => {
       await startRouter([], {
-        issueFlow: defineProcessManager({ trigger: IssueAssigned, handler: async () => {} }),
+        issueFlow: defineProcessManager({
+          trigger: IssueAssigned,
+          handler: async () => {},
+        }),
       });
       const instance = await triggerIssue();
-      await until(() => recorded(instance.processManagerId).status === "done", "the instance");
+      await until(
+        () => recorded(instance.processManagerId).status === "done",
+        "the instance",
+      );
 
       instances()[0]!.status = "failed";
       expect(recorded(instance.processManagerId).status).toBe("done");
     });
 
     test("boot replay marks a process manager id from history abandoned, not respawned", async () => {
-      const [trigger] = await log.append(IssueAssigned.create({ url: "u" }), { origin: "test" });
+      const [trigger] = await log.append(IssueAssigned.create({ url: "u" }), {
+        origin: "test",
+      });
       await log.append(Summarize.create({ url: "u" }), {
         origin: "process-manager:issueFlow",
         processManagerId: "pm-old",
@@ -1727,7 +2041,9 @@ describe("ReactionRouter", () => {
           triggerEventId: trigger!.id,
         },
       ]);
-      expect(await router.awaitInstance("pm-old", never)).toMatchObject({ status: "abandoned" });
+      expect(await router.awaitInstance("pm-old", never)).toMatchObject({
+        status: "abandoned",
+      });
     });
   });
 
@@ -1743,7 +2059,9 @@ describe("ReactionRouter", () => {
           },
         }),
       });
-      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), {
+        origin: "test",
+      });
       const second = await triggerIssue("https://issues/2");
       await until(
         () => recorded(second.processManagerId).status === "done",
@@ -1755,7 +2073,9 @@ describe("ReactionRouter", () => {
       const outcomes = (await loggedEvents()).filter((e) =>
         e.type.startsWith("stelis.ProcessManager"),
       );
-      expect(outcomes.map((e) => e.causationId)).toEqual([second.triggerEventId]);
+      expect(outcomes.map((e) => e.causationId)).toEqual([
+        second.triggerEventId,
+      ]);
     });
 
     test("a declined trigger does not count against an ignore limit", async () => {
@@ -1770,11 +2090,15 @@ describe("ReactionRouter", () => {
       });
       try {
         await triggerIssue();
-        await log.append(IssueAssigned.create({ url: "skip" }), { origin: "test" });
+        await log.append(IssueAssigned.create({ url: "skip" }), {
+          origin: "test",
+        });
         await tick();
         await tick();
         expect(instances()).toHaveLength(1);
-        expect((await loggedEvents()).filter((e) => e.type.startsWith("stelis."))).toEqual([]);
+        expect(
+          (await loggedEvents()).filter((e) => e.type.startsWith("stelis.")),
+        ).toEqual([]);
       } finally {
         gate.resolve();
       }
@@ -1790,7 +2114,9 @@ describe("ReactionRouter", () => {
           handler: async () => {},
         }),
       });
-      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), {
+        origin: "test",
+      });
       await until(() => warn.mock.calls.length > 0, "the warning");
       expect(warn).toHaveBeenCalledWith(
         'Process manager "broken" could not judge "IssueAssigned" as a trigger: bad predicate',
@@ -1802,7 +2128,9 @@ describe("ReactionRouter", () => {
       defineProcessManager({
         trigger: [IssueAssigned, NoteAdded],
         where: (event) => {
-          expectTypeOf(event.payload).toEqualTypeOf<{ url: string } | { note: string }>();
+          expectTypeOf(event.payload).toEqualTypeOf<
+            { url: string } | { note: string }
+          >();
           return true;
         },
         handler: async () => {},
@@ -1833,7 +2161,9 @@ describe("ReactionRouter", () => {
 
       expect(router.flushDebounced()).toBe(true);
       await until(
-        () => instances().length === 2 && instances().every((i) => i.status === "done"),
+        () =>
+          instances().length === 2 &&
+          instances().every((i) => i.status === "done"),
         "both keys to run",
       );
       expect(seen.sort()).toEqual(["a#2", "b#1"]);
@@ -1843,14 +2173,18 @@ describe("ReactionRouter", () => {
     test("starts the waiting trigger once the debounce passes", async () => {
       const seen: string[] = [];
       await startRouter([], { titles: debounced(seen, 10) });
-      await log.append(IssueAssigned.create({ url: "a#1" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "a#1" }), {
+        origin: "test",
+      });
       await vi.waitFor(() => expect(seen).toEqual(["a#1"]));
     });
 
     test("drops the waiting triggers when the router stops", async () => {
       const seen: string[] = [];
       await startRouter([], { titles: debounced(seen, 10) });
-      await log.append(IssueAssigned.create({ url: "a#1" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "a#1" }), {
+        origin: "test",
+      });
       await tick();
       await router.stop();
       await new Promise((resolve) => setTimeout(resolve, 30));
@@ -1874,14 +2208,28 @@ describe("ReactionRouter", () => {
       });
       try {
         const first = await triggerIssue();
-        const [note] = await log.append(NoteAdded.create({ note: "next" }), { origin: "test" });
-        await until(() => triggeredBy(note!.id) !== undefined, "the second instance");
+        const [note] = await log.append(NoteAdded.create({ note: "next" }), {
+          origin: "test",
+        });
+        await until(
+          () => triggeredBy(note!.id) !== undefined,
+          "the second instance",
+        );
         expect(triggeredBy(note!.id)?.status).toBe("queued");
         gate.resolve();
-        await until(() => instances().every((i) => i.status === "done"), "both triggers to finish");
-        expect(seen.map((e) => e.type)).toEqual([IssueAssigned.name, NoteAdded.name]);
+        await until(
+          () => instances().every((i) => i.status === "done"),
+          "both triggers to finish",
+        );
+        expect(seen.map((e) => e.type)).toEqual([
+          IssueAssigned.name,
+          NoteAdded.name,
+        ]);
         const ends = (await loggedEvents()).filter(ProcessManagerSucceeded.is);
-        expect(ends.map((e) => e.causationId)).toEqual([first.triggerEventId, note!.id]);
+        expect(ends.map((e) => e.causationId)).toEqual([
+          first.triggerEventId,
+          note!.id,
+        ]);
         expect(router.definitions()[0]).toMatchObject({
           triggers: [{ name: IssueAssigned.name }, { name: NoteAdded.name }],
           concurrency: { limit: 1, onOverlap: "queue" },
@@ -1912,10 +2260,16 @@ describe("ReactionRouter", () => {
       await startRouter([], { listener });
       try {
         const first = await triggerIssue("first");
-        const [secondEvent] = await log.append(PlanReady.create({ url: "second" }), {
-          origin: "test",
-        });
-        await until(() => triggeredBy(secondEvent!.id) !== undefined, "the second instance");
+        const [secondEvent] = await log.append(
+          PlanReady.create({ url: "second" }),
+          {
+            origin: "test",
+          },
+        );
+        await until(
+          () => triggeredBy(secondEvent!.id) !== undefined,
+          "the second instance",
+        );
         const second = triggeredBy(secondEvent!.id)!;
         await until(() => signals[0]!.aborted, "the first listener to abort");
         const third = await triggerIssue("third");
@@ -1925,13 +2279,19 @@ describe("ReactionRouter", () => {
         cleanup.resolve();
         await until(() => starts.length === 2, "replacement after cleanup");
         expect(starts).toEqual(["first", "third"]);
-        expect(await router.awaitInstance(first.processManagerId, never)).toMatchObject({
+        expect(
+          await router.awaitInstance(first.processManagerId, never),
+        ).toMatchObject({
           status: "cancelled",
           reason: "Restarted by a newer trigger.",
         });
         await router.stop();
-        const cancellations = (await loggedEvents()).filter(ProcessManagerCancelled.is);
-        expect(cancellations.map((e) => e.processManagerId)).toEqual([first.processManagerId]);
+        const cancellations = (await loggedEvents()).filter(
+          ProcessManagerCancelled.is,
+        );
+        expect(cancellations.map((e) => e.processManagerId)).toEqual([
+          first.processManagerId,
+        ]);
         const replay = new ReactionRouter({
           log,
           processManagers: { listener },
@@ -1939,7 +2299,9 @@ describe("ReactionRouter", () => {
           warn,
         });
         await replay.start();
-        expect(replay.snapshot().filter((i) => i.status === "cancelled")).toHaveLength(1);
+        expect(
+          replay.snapshot().filter((i) => i.status === "cancelled"),
+        ).toHaveLength(1);
         expect(replay.has(second.processManagerId)).toBe(false);
         expect(starts).toEqual(["first", "third"]);
         await replay.stop();
@@ -1990,14 +2352,21 @@ describe("ReactionRouter", () => {
       });
       try {
         await triggerIssue();
-        await log.append(IssueAssigned.create({ url: "ignored" }), { origin: "test" });
+        await log.append(IssueAssigned.create({ url: "ignored" }), {
+          origin: "test",
+        });
         await tick();
         await tick();
         expect(instances()).toHaveLength(1);
         gate.resolve();
-        await until(() => instances().every((i) => i.status === "done"), "the instance to finish");
+        await until(
+          () => instances().every((i) => i.status === "done"),
+          "the instance to finish",
+        );
         expect(handler).toHaveBeenCalledTimes(1);
-        expect((await loggedEvents()).filter(ProcessManagerCancelled.is)).toEqual([]);
+        expect(
+          (await loggedEvents()).filter(ProcessManagerCancelled.is),
+        ).toEqual([]);
       } finally {
         gate.resolve();
       }
@@ -2015,7 +2384,9 @@ describe("ReactionRouter", () => {
           handler: async () => {},
         }),
       });
-      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), {
+        origin: "test",
+      });
       await until(() => warn.mock.calls.length > 0, "the warning");
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("no key"));
       expect(instances()).toEqual([]);
@@ -2041,15 +2412,19 @@ describe("ReactionRouter", () => {
 
       const restarted = new ReactionRouter({ log, executor, warn });
       await restarted.start();
-      expect(restarted.snapshot().some((i) => i.processManagerId === queued.processManagerId)).toBe(
-        false,
-      );
+      expect(
+        restarted
+          .snapshot()
+          .some((i) => i.processManagerId === queued.processManagerId),
+      ).toBe(false);
       await restarted.stop();
     });
   });
 
   describe("handler concurrency", () => {
-    const stepHandler = (concurrency?: HandlerSpec<typeof Summarize>["concurrency"]) =>
+    const stepHandler = (
+      concurrency?: HandlerSpec<typeof Summarize>["concurrency"],
+    ) =>
       defineRunHandler({
         trigger: Summarize,
         concurrency,
@@ -2077,7 +2452,10 @@ describe("ReactionRouter", () => {
         const first = await send("https://issues/1");
         const second = await send("https://issues/2");
         const third = await send("https://issues/3");
-        await until(() => router.inFlight().length === 3, "all three in flight");
+        await until(
+          () => router.inFlight().length === 3,
+          "all three in flight",
+        );
 
         expect(status(first)).toBe("running");
         expect(status(second)).toBe("queued");
@@ -2099,26 +2477,32 @@ describe("ReactionRouter", () => {
       },
     );
 
-    test.each([2, Infinity])("honors an explicit concurrency limit of %s", async (limit) => {
-      await startRouter([stepHandler({ limit })]);
-      const first = await send("https://issues/1");
-      const second = await send("https://issues/2");
-      const third = await send("https://issues/3");
-      await until(() => router.inFlight().length === 3, "all three in flight");
-      expect(status(first)).toBe("running");
-      expect(status(second)).toBe("running");
-      expect(status(third)).toBe(limit === 2 ? "queued" : "running");
+    test.each([2, Infinity])(
+      "honors an explicit concurrency limit of %s",
+      async (limit) => {
+        await startRouter([stepHandler({ limit })]);
+        const first = await send("https://issues/1");
+        const second = await send("https://issues/2");
+        const third = await send("https://issues/3");
+        await until(
+          () => router.inFlight().length === 3,
+          "all three in flight",
+        );
+        expect(status(first)).toBe("running");
+        expect(status(second)).toBe("running");
+        expect(status(third)).toBe(limit === 2 ? "queued" : "running");
 
-      await completeStep("step-1", { exitCode: 0 });
-      await until(() => status(third) === "running", "the third to start");
-      expect(status(second)).toBe("running");
-      await completeStep("step-2", { exitCode: 0 });
-      await completeStep("step-3", { exitCode: 0 });
-      for (const sent of [first, second, third]) {
-        expect((await ended(sent)).status).toBe("done");
-      }
-      expect(executor.steps).toHaveLength(3);
-    });
+        await completeStep("step-1", { exitCode: 0 });
+        await until(() => status(third) === "running", "the third to start");
+        expect(status(second)).toBe("running");
+        await completeStep("step-2", { exitCode: 0 });
+        await completeStep("step-3", { exitCode: 0 });
+        for (const sent of [first, second, third]) {
+          expect((await ended(sent)).status).toBe("done");
+        }
+        expect(executor.steps).toHaveLength(3);
+      },
+    );
 
     test("two commands on one key run one after the other while another key runs alongside", async () => {
       await startRouter([stepHandler({ key: ({ payload }) => payload.url })]);
@@ -2136,7 +2520,11 @@ describe("ReactionRouter", () => {
 
       await completeStep("step-1", { exitCode: 0 });
       await until(() => status(again) === "running", "the queued key to start");
-      expect(executor.steps.map((step) => step.commandId)).toEqual([first.id, other.id, again.id]);
+      expect(executor.steps.map((step) => step.commandId)).toEqual([
+        first.id,
+        other.id,
+        again.id,
+      ]);
       await completeStep("step-3", { exitCode: 0 });
       for (const sent of [first, other, again]) {
         expect((await ended(sent)).status).toBe("done");
@@ -2171,7 +2559,11 @@ describe("ReactionRouter", () => {
         await gate.promise;
       });
       await startRouter([
-        defineHandler({ trigger: Summarize, concurrency: { onOverlap: "ignore" }, handler }),
+        defineHandler({
+          trigger: Summarize,
+          concurrency: { onOverlap: "ignore" },
+          handler,
+        }),
       ]);
       try {
         const first = await send("first");
@@ -2266,7 +2658,9 @@ describe("ReactionRouter", () => {
 
       await router.stop();
       const failed = (await loggedEvents()).filter(CommandFailed.is);
-      expect(failed.find((e) => e.payload.commandId === queued.id)?.payload).toEqual({
+      expect(
+        failed.find((e) => e.payload.commandId === queued.id)?.payload,
+      ).toEqual({
         commandId: queued.id,
         command: "Summarize",
         reason: "stelis stopped before the command finished.",

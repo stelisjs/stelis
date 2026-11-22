@@ -6,7 +6,10 @@ import { arabesqueId } from "../../../seedData.ts";
 export default {
   description: "edits a tile's listing",
   when: [
-    IzmijeniPlocicu.create({ plocicaId: arabesqueId, cijene: [{ brojBoja: 1, cijenaPoM2: 320 }] }),
+    IzmijeniPlocicu.create({
+      plocicaId: arabesqueId,
+      cijene: [{ brojBoja: 1, cijenaPoM2: 320 }],
+    }),
   ],
   expectProjection: [
     catalogue,

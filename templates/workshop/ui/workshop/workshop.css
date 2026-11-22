@@ -87,15 +87,16 @@
 
 @theme {
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
-    "Segoe UI Symbol", "Noto Color Emoji";
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-system:
-    -apple-system-body, ui-sans-serif, -apple-system, system-ui, "Segoe UI", "Helvetica",
-    "Apple Color Emoji", "Arial", sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+    -apple-system-body, ui-sans-serif, -apple-system, system-ui, "Segoe UI",
+    "Helvetica", "Apple Color Emoji", "Arial", sans-serif, "Segoe UI Emoji",
+    "Segoe UI Symbol";
   --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
-    monospace;
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
   --animate-blink: blink 1s ease-in-out infinite;
 
   @keyframes blink {
@@ -190,7 +191,10 @@
   margin-top: 0;
 }
 
-:is(.issue-editor, .markdown-view) .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+:is(.issue-editor, .markdown-view)
+  .milkdown
+  .ProseMirror
+  :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 1rem;
   font-weight: 600;
 }
@@ -223,6 +227,9 @@
   display: none;
 }
 
-:is(.issue-editor, .markdown-view) .milkdown .milkdown-code-block .cm-activeLine {
+:is(.issue-editor, .markdown-view)
+  .milkdown
+  .milkdown-code-block
+  .cm-activeLine {
   background: transparent;
 }

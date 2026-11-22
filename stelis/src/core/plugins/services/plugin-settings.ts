@@ -1,10 +1,21 @@
 import { z } from "zod";
-import { pluginTree, type StelisPlugin } from "../../config/definitions/plugin.js";
+import {
+  pluginTree,
+  type StelisPlugin,
+} from "../../config/definitions/plugin.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
-import { PluginSettingsRefused, UnknownPlugin } from "../errors/plugin-errors.js";
-import { inspectInputSchema, type JsonSchema } from "../../runs/services/schema-inspection.js";
+import {
+  PluginSettingsRefused,
+  UnknownPlugin,
+} from "../errors/plugin-errors.js";
+import {
+  inspectInputSchema,
+  type JsonSchema,
+} from "../../runs/services/schema-inspection.js";
 
-const settingsBody = z.object({ values: z.record(z.string(), z.unknown()) }).strict();
+const settingsBody = z
+  .object({ values: z.record(z.string(), z.unknown()) })
+  .strict();
 
 export class PluginSettings {
   private readonly plugins = new Map<string, StelisPlugin>();
@@ -17,7 +28,10 @@ export class PluginSettings {
     for (const plugin of pluginTree(plugins)) {
       this.plugins.set(plugin.name, plugin);
       if (plugin.userSettings) {
-        this.schemas.set(plugin.name, inspectInputSchema(plugin.userSettings.schema).schema);
+        this.schemas.set(
+          plugin.name,
+          inspectInputSchema(plugin.userSettings.schema).schema,
+        );
       }
     }
   }
@@ -33,7 +47,9 @@ export class PluginSettings {
     let values: Record<string, unknown> = {};
     let saved = false;
     if (plugin.userSettings) {
-      for await (const event of this.log.read({ types: [plugin.userSettings.name] })) {
+      for await (const event of this.log.read({
+        types: [plugin.userSettings.name],
+      })) {
         values = event.payload as Record<string, unknown>;
         saved = true;
       }
@@ -45,9 +61,12 @@ export class PluginSettings {
       setupGuide: plugin.setupGuide,
       schema: schema ?? null,
       values: Object.fromEntries(
-        Object.entries(values).filter(([key]) => Object.hasOwn(properties, key)),
+        Object.entries(values).filter(([key]) =>
+          Object.hasOwn(properties, key),
+        ),
       ),
-      configured: saved || (plugin.userSettings?.schema.safeParse({}).success ?? true),
+      configured:
+        saved || (plugin.userSettings?.schema.safeParse({}).success ?? true),
     };
   }
 
@@ -60,11 +79,17 @@ export class PluginSettings {
   private async append(name: string, body: unknown) {
     const plugin = this.find(name);
     if (!plugin.userSettings) {
-      throw new PluginSettingsRefused("no_plugin_settings", "This plugin has no settings.");
+      throw new PluginSettingsRefused(
+        "no_plugin_settings",
+        "This plugin has no settings.",
+      );
     }
     const input = settingsBody.safeParse(body);
     if (!input.success) {
-      throw new PluginSettingsRefused("invalid_plugin_settings", "Expected { values: { ... } }.");
+      throw new PluginSettingsRefused(
+        "invalid_plugin_settings",
+        "Expected { values: { ... } }.",
+      );
     }
     const values = input.data.values;
     const parsed = plugin.userSettings.schema.safeParse(values);
@@ -72,7 +97,10 @@ export class PluginSettings {
       throw new PluginSettingsRefused(
         "invalid_plugin_settings",
         "Check the highlighted settings.",
-        parsed.error.issues.map(({ path }) => ({ path, message: "Enter a valid value." })),
+        parsed.error.issues.map(({ path }) => ({
+          path,
+          message: "Enter a valid value.",
+        })),
       );
     }
     await this.log.append(

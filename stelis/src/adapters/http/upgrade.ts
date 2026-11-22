@@ -7,7 +7,10 @@ export interface SocketRoute {
   close(): void;
 }
 
-export function serveSockets(server: Server, routes: readonly SocketRoute[]): { close(): void } {
+export function serveSockets(
+  server: Server,
+  routes: readonly SocketRoute[],
+): { close(): void } {
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (req.url ?? "").split("?", 1)[0]!;
     const route = routes.find((candidate) => candidate.matches(path));
@@ -30,6 +33,8 @@ export function refuseUpgrade(socket: Duplex, status: number): void {
   if (socket.destroyed) {
     return;
   }
-  socket.write(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nconnection: close\r\n\r\n`);
+  socket.write(
+    `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nconnection: close\r\n\r\n`,
+  );
   socket.destroy();
 }

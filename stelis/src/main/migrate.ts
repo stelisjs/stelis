@@ -1,5 +1,11 @@
-import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
-import { buildEventRegistry, type EventRegistry } from "../core/eventsourcing/definitions/event.js";
+import {
+  assertSingleStelisCopy,
+  loadConfig,
+} from "../adapters/fs/load-config.js";
+import {
+  buildEventRegistry,
+  type EventRegistry,
+} from "../core/eventsourcing/definitions/event.js";
 import {
   migrateRow,
   planMigration,
@@ -40,7 +46,10 @@ export async function migrate(
 ): Promise<MigrationReport> {
   assertSingleStelisCopy(cwd);
   const { config, events: projectEvents } = await loadConfig(cwd);
-  const registry: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
+  const registry: EventRegistry = new Map([
+    ...buildEventRegistry(stelisEvents),
+    ...projectEvents,
+  ]);
   const log = await openToMigrate(logLocation(config.api, cwd));
   try {
     const plan = await planMigration(log.read(), registry);

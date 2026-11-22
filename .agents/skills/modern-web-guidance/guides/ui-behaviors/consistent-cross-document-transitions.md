@@ -53,7 +53,8 @@ If a non-blocking script in the `<head>` must run before the transition animates
   <script type="module" blocking="render">
     // Example: apply a stored theme before the page renders,
     // so the transition snapshot reflects the correct theme.
-    document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || "light";
   </script>
 </head>
 ```
@@ -109,7 +110,12 @@ Because `<link rel="expect">` only pauses rendering until the target DOM element
     <link rel="expect"> only waits for the DOM element to be parsed,
     NOT for image pixels to download or decode.
   -->
-  <link rel="preload" as="image" href="/img/product.webp" fetchpriority="high" />
+  <link
+    rel="preload"
+    as="image"
+    href="/img/product.webp"
+    fetchpriority="high"
+  />
 
   <!--
     DO: Block rendering until the element participating in the
@@ -159,8 +165,18 @@ Different viewport sizes may show different amounts of content above the fold. U
     so block until both are parsed. On narrow screens, only the
     hero is visible initially.
   -->
-  <link rel="expect" href="#hero" blocking="render" media="screen and (width <= 768px)" />
-  <link rel="expect" href="#sidebar" blocking="render" media="screen and (width > 768px)" />
+  <link
+    rel="expect"
+    href="#hero"
+    blocking="render"
+    media="screen and (width <= 768px)"
+  />
+  <link
+    rel="expect"
+    href="#sidebar"
+    blocking="render"
+    media="screen and (width > 768px)"
+  />
 </head>
 ```
 

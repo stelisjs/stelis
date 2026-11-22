@@ -5,7 +5,9 @@ import { workshop } from "../../project.config.ts";
 import { outlineOf } from "../../workflows.ts";
 
 const issueNum = 1;
-const planned = workshop.workflows.find(({ id }) => id === "plan-implement-review")!;
+const planned = workshop.workflows.find(
+  ({ id }) => id === "plan-implement-review",
+)!;
 
 export default {
   description: "rejects a plan that draws a sketch it has not saved",
@@ -19,6 +21,11 @@ export default {
       workflow: outlineOf(planned),
     }),
   ],
-  when: [UpsertPlan.create({ issueNum, plan: "1. Add the page\n\n```excalidraw\nflow\n```" })],
+  when: [
+    UpsertPlan.create({
+      issueNum,
+      plan: "1. Add the page\n\n```excalidraw\nflow\n```",
+    }),
+  ],
   rejected: 'The markdown draws sketches that are not saved: "flow".',
 } satisfies Scenario;

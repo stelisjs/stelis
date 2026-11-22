@@ -58,16 +58,18 @@ if (availability === "available") {
   const translator = await Translator.create(options);
 } else if (availability === "downloadable" || availability === "downloading") {
   // User gesture is strictly required before create() triggers or attaches to download
-  document.getElementById("start-translation-btn").addEventListener("click", async () => {
-    const translator = await Translator.create({
-      ...options,
-      monitor(m) {
-        m.addEventListener("downloadprogress", (e) => {
-          console.log(`Downloaded ${Math.round(e.loaded * 100)}%`);
-        });
-      },
+  document
+    .getElementById("start-translation-btn")
+    .addEventListener("click", async () => {
+      const translator = await Translator.create({
+        ...options,
+        monitor(m) {
+          m.addEventListener("downloadprogress", (e) => {
+            console.log(`Downloaded ${Math.round(e.loaded * 100)}%`);
+          });
+        },
+      });
     });
-  });
 } else if (availability === "unavailable") {
   // Language pair or hardware unsupported; execute fallback
   console.warn("Translation model is unavailable on this device.");
@@ -92,7 +94,9 @@ const translator = await Translator.create({
   },
 });
 
-const result = await translator.translate("Where is the next bus stop, please?");
+const result = await translator.translate(
+  "Where is the next bus stop, please?",
+);
 console.log(result);
 // Output: "Où est le prochain arrêt de bus, s'il vous plaît ?"
 ```

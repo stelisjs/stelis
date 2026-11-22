@@ -19,5 +19,8 @@ export default {
     }),
   ],
   when: [PictureIngredients.create({ images: [egg] })],
-  expectProjection: [cookbookProjection, { ingredientImages: { egg: original, tomato } }],
+  expectProjection: [
+    cookbookProjection,
+    { ingredientImages: { egg: original, tomato } },
+  ],
 } satisfies Scenario;

@@ -1,6 +1,14 @@
-import { IssueNum, Page, StageName, StepId, type IssueLocation } from "../../events/schema.ts";
+import {
+  IssueNum,
+  Page,
+  StageName,
+  StepId,
+  type IssueLocation,
+} from "../../events/schema.ts";
 
-export type Route = Partial<Omit<IssueLocation, "issueNum">> & { selected?: number };
+export type Route = Partial<Omit<IssueLocation, "issueNum">> & {
+  selected?: number;
+};
 
 export function routeOf(path: string): Route {
   const [, issue, num, page, detail] = path.split("/");
@@ -21,7 +29,10 @@ export function routeOf(path: string): Route {
       : { selected: selected.data };
   }
   const pinned = Page.safeParse(page);
-  return { selected: selected.data, page: pinned.success ? pinned.data : undefined };
+  return {
+    selected: selected.data,
+    page: pinned.success ? pinned.data : undefined,
+  };
 }
 
 export function pathOf({ selected, page, stage, stepId }: Route): string {

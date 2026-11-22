@@ -1,5 +1,13 @@
-import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
-import type { Envelope, EventKind } from "../core/eventsourcing/definitions/event.js";
+import {
+  requestJson,
+  reviveEnvelope,
+  reviveOutcome,
+  trimTrailingSlash,
+} from "../client/http.js";
+import type {
+  Envelope,
+  EventKind,
+} from "../core/eventsourcing/definitions/event.js";
 import type {
   CommandOutcome,
   CommandReceipt,
@@ -38,7 +46,9 @@ export interface TerminalRun {
 
 export type TerminalsListener = (terminals: readonly TerminalRun[]) => void;
 
-export type StelisToken = string | (() => string | undefined | Promise<string | undefined>);
+export type StelisToken =
+  | string
+  | (() => string | undefined | Promise<string | undefined>);
 
 export interface StelisClientOptions {
   url: string;
@@ -83,7 +93,8 @@ export class StelisClient {
 
   constructor(options: StelisClientOptions) {
     this.url = trimTrailingSlash(options.url);
-    this.origin = options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
+    this.origin =
+      options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
     this.#kinds = options.kinds;
     this.#ui = options.snapshot;
     this.#token = options.token;
@@ -125,9 +136,18 @@ export class StelisClient {
    * Resolves with the outcome once the command's handler ends; with
    * `await: false`, with the receipt once the command is in the log.
    */
-  send(pending: PendingCommand, options: SendOptions & { await: false }): Promise<CommandReceipt>;
-  send(pending: PendingCommand, options?: SendOptions & { await?: true }): Promise<CommandOutcome>;
-  send(pending: PendingCommand, options?: SendOptions): Promise<CommandReceipt | CommandOutcome>;
+  send(
+    pending: PendingCommand,
+    options: SendOptions & { await: false },
+  ): Promise<CommandReceipt>;
+  send(
+    pending: PendingCommand,
+    options?: SendOptions & { await?: true },
+  ): Promise<CommandOutcome>;
+  send(
+    pending: PendingCommand,
+    options?: SendOptions,
+  ): Promise<CommandReceipt | CommandOutcome>;
   async send(
     pending: PendingCommand,
     options: SendOptions = {},
@@ -138,18 +158,26 @@ export class StelisClient {
       origin: options.origin ?? this.origin,
     });
     if (options.await !== false) {
-      const outcome = await requestJson<CommandOutcome>(this.url, "/api/commands?await=1", {
+      const outcome = await requestJson<CommandOutcome>(
+        this.url,
+        "/api/commands?await=1",
+        {
+          method: "POST",
+          body,
+          token: await this.#currentToken(),
+        },
+      );
+      return reviveOutcome(outcome);
+    }
+    const receipt = await requestJson<CommandReceipt>(
+      this.url,
+      "/api/commands",
+      {
         method: "POST",
         body,
         token: await this.#currentToken(),
-      });
-      return reviveOutcome(outcome);
-    }
-    const receipt = await requestJson<CommandReceipt>(this.url, "/api/commands", {
-      method: "POST",
-      body,
-      token: await this.#currentToken(),
-    });
+      },
+    );
     reviveEnvelope(receipt.command);
     return receipt;
   }
@@ -177,11 +205,17 @@ export class StelisClient {
   }
 
   async #currentToken(): Promise<string | undefined> {
-    return typeof this.#token === "function" ? await this.#token() : this.#token;
+    return typeof this.#token === "function"
+      ? await this.#token()
+      : this.#token;
   }
 
   #connect(): void {
-    if (this.#socket !== undefined || this.#opening || this.#retry !== undefined) {
+    if (
+      this.#socket !== undefined ||
+      this.#opening ||
+      this.#retry !== undefined
+    ) {
       return;
     }
     const generation = this.#generation;
@@ -227,7 +261,9 @@ export class StelisClient {
         this.#request({ type: "terminals", watch: true });
       }
     });
-    socket.addEventListener("message", (message) => this.#receive(message.data as string));
+    socket.addEventListener("message", (message) =>
+      this.#receive(message.data as string),
+    );
     socket.addEventListener("close", () => {
       if (this.#socket !== socket) {
         return;

@@ -14,11 +14,14 @@ test("say answers 202 once the reply command is saved", async () => {
   });
   const port = await server.listen(0);
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/chats/chat/say`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ runId: "run", content: "Hello" }),
-    });
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/chats/chat/say`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ runId: "run", content: "Hello" }),
+      },
+    );
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({});
     expect(say).toHaveBeenCalledWith("chat", "run", "Hello");
@@ -78,11 +81,14 @@ test("the done endpoint defers termination until after acknowledging completion"
   });
   const port = await server.listen(0);
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/chats/chat/done`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ runId: "run" }),
-    });
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/chats/chat/done`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ runId: "run" }),
+      },
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ done: true });
     expect(done).toHaveBeenCalledWith("chat", "run", expect.any(Function));

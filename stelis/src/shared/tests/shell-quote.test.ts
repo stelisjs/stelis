@@ -11,7 +11,9 @@ describe("shellQuote", () => {
   test("quotes anything else, including what a prompt is made of", () => {
     expect(shellQuote("two words")).toBe("'two words'");
     expect(shellQuote("")).toBe("''");
-    expect(shellQuote('report with {"line": "…"}')).toBe(`'report with {"line": "…"}'`);
+    expect(shellQuote('report with {"line": "…"}')).toBe(
+      `'report with {"line": "…"}'`,
+    );
     expect(shellQuote("$HOME `whoami`")).toBe("'$HOME `whoami`'");
     expect(shellQuote("first\nsecond")).toBe("'first\nsecond'");
   });

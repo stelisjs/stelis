@@ -12,7 +12,9 @@ async function post<T>(url: string, form: FormData): Promise<T> {
 }
 
 export async function openRoom(client: StelisClient): Promise<string> {
-  const { status, result, reason } = await client.send(OpenChat.create({ bot: VISUALISER }));
+  const { status, result, reason } = await client.send(
+    OpenChat.create({ bot: VISUALISER }),
+  );
   if (status !== "done" || result === undefined) {
     throw new Error(reason ?? status);
   }

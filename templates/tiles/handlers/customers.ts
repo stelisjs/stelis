@@ -37,7 +37,9 @@ async function customerFor(
   contact: Kontakt,
   emit: HandlerContext["emit"],
 ): Promise<string> {
-  const known = Object.values(customers).find((customer) => customer.email === contact.email);
+  const known = Object.values(customers).find(
+    (customer) => customer.email === contact.email,
+  );
   if (known) {
     return known.klijentId;
   }
@@ -50,7 +52,11 @@ export const requestSample = defineHandler({
   trigger: ZatraziUzorak,
   handler: async ({ payload }, { getState, emit }) => {
     const tile = listedTile(await getState(catalogue), payload.plocicaId);
-    const customerId = await customerFor(await getState(clients), payload, emit);
+    const customerId = await customerFor(
+      await getState(clients),
+      payload,
+      emit,
+    );
     const sampleId = randomUUID();
     await emit(
       UzorakZatrazen.create({
@@ -89,7 +95,9 @@ export const saveEnquiry = defineHandler({
     if ((await getState(sales)).upiti[payload.upitId]) {
       return;
     }
-    await emit(UpitSpremljen.create({ ...payload, timestamp: new Date().toISOString() }));
+    await emit(
+      UpitSpremljen.create({ ...payload, timestamp: new Date().toISOString() }),
+    );
   },
 });
 
@@ -97,7 +105,9 @@ export const submitEnquiry = defineHandler({
   trigger: PosaljiUpit,
   handler: async ({ payload }, { getState, emit }) => {
     const tile = listedTile(await getState(catalogue), payload.plocicaId);
-    const unknown = payload.boje.find((code) => chartColour(code) === undefined);
+    const unknown = payload.boje.find(
+      (code) => chartColour(code) === undefined,
+    );
     if (unknown) {
       throw new Error(`Colour ${unknown} is not on the colour chart.`);
     }
@@ -105,16 +115,24 @@ export const submitEnquiry = defineHandler({
       throw new Error("Each colour can be chosen only once.");
     }
     if (payload.boje.length < leastColours(tile)) {
-      throw new Error(`${tile.naziv} takes at least ${leastColours(tile)} colours.`);
+      throw new Error(
+        `${tile.naziv} takes at least ${leastColours(tile)} colours.`,
+      );
     }
     if (payload.boje.length > tile.najviseBoja) {
-      throw new Error(`${tile.naziv} takes at most ${tile.najviseBoja} colours.`);
+      throw new Error(
+        `${tile.naziv} takes at most ${tile.najviseBoja} colours.`,
+      );
     }
     if ((await getState(sales)).upiti[payload.upitId]) {
       throw new Error("Upit has already been sent.");
     }
     const { ime: _name, email: _email, uzorak: sample, ...enquiry } = payload;
-    const customerId = await customerFor(await getState(clients), payload, emit);
+    const customerId = await customerFor(
+      await getState(clients),
+      payload,
+      emit,
+    );
     const at = new Date().toISOString();
     await emit(
       UpitZaprimljen.create({
@@ -149,7 +167,9 @@ export const updateCustomer = defineHandler({
     const customer = { ...known, ...payload };
     if (
       Object.values(customers).some(
-        (other) => other.klijentId !== customer.klijentId && other.email === customer.email,
+        (other) =>
+          other.klijentId !== customer.klijentId &&
+          other.email === customer.email,
       )
     ) {
       throw new Error("Another klijent already uses this email address.");

@@ -103,7 +103,9 @@ if (!("onscrollsnapchange" in HTMLElement.prototype)) {
         // Exclude targets whose bottom has scrolled past the 1px top rootMargin
         if (bottom <= scrollportTop + 1) return currentTop;
         if (!currentTop) return header;
-        return bottom < currentTop.getBoundingClientRect().bottom ? header : currentTop;
+        return bottom < currentTop.getBoundingClientRect().bottom
+          ? header
+          : currentTop;
       }, undefined);
       if (topEntry) setActiveLink(topEntry.id);
     },

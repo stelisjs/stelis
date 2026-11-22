@@ -3,11 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
-import { startServer, stopCli, testLog, type StartedCli } from "../../../../test/helpers/cli.js";
+import {
+  startServer,
+  stopCli,
+  testLog,
+  type StartedCli,
+} from "../../../../test/helpers/cli.js";
 
 const log = testLog();
 const project = fileURLToPath(
-  new URL("../../../../test/fixtures/discord-attachments-project", import.meta.url),
+  new URL(
+    "../../../../test/fixtures/discord-attachments-project",
+    import.meta.url,
+  ),
 );
 let dir: string;
 let server: StartedCli | undefined;
@@ -59,7 +67,10 @@ const importMessage = (id: string, content = "", fileIds = ["90"]) =>
       })),
     },
   });
-const expected = (id: string) => ({ filename: `${id}.txt`, bytes: `bytes ${id}` });
+const expected = (id: string) => ({
+  filename: `${id}.txt`,
+  bytes: `bytes ${id}`,
+});
 
 test("Discord files reach real bot sessions, waiting MCP calls, queued messages and restart downloads", async () => {
   await boot();
@@ -67,7 +78,11 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   await expect.poll(async () => (await api("/api/chats")).chats.length).toBe(1);
   const chatId: string = (await api("/api/chats")).chats[0].chatId;
   const reply = async (after?: string) =>
-    (await api(`/api/chats/${chatId}/wait?from=bot${after ? `&after=${after}` : ""}`)).message;
+    (
+      await api(
+        `/api/chats/${chatId}/wait?from=bot${after ? `&after=${after}` : ""}`,
+      )
+    ).message;
   const first = await reply();
   expect(JSON.parse(first.content)).toMatchObject({
     pending: [expected("90"), expected("91")],
@@ -75,16 +90,24 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   });
   await importMessage("101", "", ["92"]);
   const queued = await reply(first.messageId);
-  expect(JSON.parse(queued.content)).toMatchObject({ pending: [expected("92")] });
-  await expect.poll(async () => (await api(`/api/chats/${chatId}`)).status).toBe("idle");
+  expect(JSON.parse(queued.content)).toMatchObject({
+    pending: [expected("92")],
+  });
+  await expect
+    .poll(async () => (await api(`/api/chats/${chatId}`)).status)
+    .toBe("idle");
   await importMessage("102", "wait", []);
   const waiting = await reply(queued.messageId);
-  await expect.poll(async () => (await api(`/api/chats/${chatId}`)).waitingForMessage).toBe(true);
+  await expect
+    .poll(async () => (await api(`/api/chats/${chatId}`)).waitingForMessage)
+    .toBe(true);
   await importMessage("103", "", ["93"]);
   expect(JSON.parse((await reply(waiting.messageId)).content)).toEqual({
     waited: [expected("93")],
   });
-  await expect.poll(async () => (await api(`/api/chats/${chatId}`)).status).toBe("idle");
+  await expect
+    .poll(async () => (await api(`/api/chats/${chatId}`)).status)
+    .toBe("idle");
   const messages = (await api(`/api/chats/${chatId}/messages`)).messages;
   const files = messages.flatMap((message: any) => message.attachments ?? []);
   expect(files).toHaveLength(4);
@@ -97,9 +120,13 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   await stopCli(server!);
   server = undefined;
   await boot();
-  expect((await api(`/api/chats/${chatId}/messages`)).messages).toEqual(messages);
+  expect((await api(`/api/chats/${chatId}/messages`)).messages).toEqual(
+    messages,
+  );
   expect(await readdir(dir)).toHaveLength(4);
-  const response = await fetch(url(`/api/chats/${chatId}/attachments/${files[0].attachmentId}`));
+  const response = await fetch(
+    url(`/api/chats/${chatId}/attachments/${files[0].attachmentId}`),
+  );
   expect(response.headers.get("content-disposition")).toContain("attachment;");
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   expect(await response.text()).toBe("bytes 90");

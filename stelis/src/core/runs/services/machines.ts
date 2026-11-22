@@ -9,7 +9,11 @@ import {
 } from "../../system/events/stelis-events.js";
 import { commandStream, type MachineIdentity } from "./command-claims.js";
 import type { Signals } from "../ports/signals.js";
-import type { AnnouncedMachine, MachineLink, MachinePresence } from "../ports/machine-link.js";
+import type {
+  AnnouncedMachine,
+  MachineLink,
+  MachinePresence,
+} from "../ports/machine-link.js";
 import type { CommandInstance } from "./reaction-router.js";
 import { isTerminal, type RunState } from "../projections/run-fold.js";
 import type { SessionHealth, SessionTerminals } from "./terminals.js";
@@ -18,7 +22,8 @@ import { DEFAULT_LOST_AFTER_MS, LiveMachines } from "./live-machines.js";
 
 export const TERMINALS_CHANNEL = "stelis_terminals";
 
-export const machineStream = (machineId: string): string => `stelis.machine-${machineId}`;
+export const machineStream = (machineId: string): string =>
+  `stelis.machine-${machineId}`;
 
 const MachineTerminals = z.object({
   machineId: z.string(),
@@ -55,7 +60,10 @@ export interface MachinesOptions {
 export class Machines implements MachinePresence {
   readonly #options: MachinesOptions;
   readonly #warn: (message: string) => void;
-  readonly #started = new Map<string, { machine: string; groups: string[]; startedAt: Date }>();
+  readonly #started = new Map<
+    string,
+    { machine: string; groups: string[]; startedAt: Date }
+  >();
   readonly #terminals = new Map<string, SessionHealth[]>();
   readonly #presence: LiveMachines;
   readonly #losing = new Set<string>();
@@ -119,7 +127,10 @@ export class Machines implements MachinePresence {
     }
     const publish = () => {
       this.#options.signals
-        .publish(TERMINALS_CHANNEL, { machineId: self.machineId, terminals: terminals.snapshot() })
+        .publish(TERMINALS_CHANNEL, {
+          machineId: self.machineId,
+          terminals: terminals.snapshot(),
+        })
         .catch((err: unknown) =>
           this.#warn(`Sending this machine's terminals failed: ${reason(err)}`),
         );
@@ -151,18 +162,21 @@ export class Machines implements MachinePresence {
     for (const machineId of this.#started.keys()) {
       this.#expect(machineId);
     }
-    const unsubscribe = this.#options.signals.subscribe(TERMINALS_CHANNEL, (message) => {
-      const parsed = MachineTerminals.safeParse(message);
-      if (!parsed.success) {
-        return;
-      }
-      const { machineId, terminals } = parsed.data;
-      const before = this.#terminals.get(machineId);
-      this.#terminals.set(machineId, terminals);
-      if (JSON.stringify(before) !== JSON.stringify(terminals)) {
-        this.#notify();
-      }
-    });
+    const unsubscribe = this.#options.signals.subscribe(
+      TERMINALS_CHANNEL,
+      (message) => {
+        const parsed = MachineTerminals.safeParse(message);
+        if (!parsed.success) {
+          return;
+        }
+        const { machineId, terminals } = parsed.data;
+        const before = this.#terminals.get(machineId);
+        this.#terminals.set(machineId, terminals);
+        if (JSON.stringify(before) !== JSON.stringify(terminals)) {
+          this.#notify();
+        }
+      },
+    );
     this.#stops.push(unsubscribe);
   }
 
@@ -185,30 +199,39 @@ export class Machines implements MachinePresence {
       return;
     }
     try {
-      await this.#options.log.append(MachineStopped.create({ ...self, reason: "stopped" }), {
-        origin: "stelis",
-        streamId: machineStream(self.machineId),
-        expectedVersion: 1,
-      });
+      await this.#options.log.append(
+        MachineStopped.create({ ...self, reason: "stopped" }),
+        {
+          origin: "stelis",
+          streamId: machineStream(self.machineId),
+          expectedVersion: 1,
+        },
+      );
     } catch (err) {
       if (!(err instanceof ConcurrencyError)) {
-        this.#warn(`Recording that this machine stopped failed: ${reason(err)}`);
+        this.#warn(
+          `Recording that this machine stopped failed: ${reason(err)}`,
+        );
       }
     }
   }
 
   list(): MachineView[] {
-    return [...this.#started].map(([machineId, { machine, groups, startedAt }]) => ({
-      machineId,
-      machine,
-      groups,
-      startedAt: startedAt.toISOString(),
-      terminals: this.#terminals.get(machineId) ?? [],
-    }));
+    return [...this.#started].map(
+      ([machineId, { machine, groups, startedAt }]) => ({
+        machineId,
+        machine,
+        groups,
+        startedAt: startedAt.toISOString(),
+        terminals: this.#terminals.get(machineId) ?? [],
+      }),
+    );
   }
 
   terminals(): SessionHealth[] {
-    return [...this.#started.keys()].flatMap((machineId) => this.#terminals.get(machineId) ?? []);
+    return [...this.#started.keys()].flatMap(
+      (machineId) => this.#terminals.get(machineId) ?? [],
+    );
   }
 
   onChange(listener: () => void): () => void {
@@ -226,7 +249,11 @@ export class Machines implements MachinePresence {
       try {
         await this.#options.log.append(
           MachineStopped.create({ machineId, machine, reason: "lost" }),
-          { origin: "stelis", streamId: machineStream(machineId), expectedVersion: 1 },
+          {
+            origin: "stelis",
+            streamId: machineStream(machineId),
+            expectedVersion: 1,
+          },
         );
       } catch (err) {
         if (err instanceof ConcurrencyError) {
@@ -244,8 +271,12 @@ export class Machines implements MachinePresence {
           continue;
         }
         await this.#options.runs
-          .fail(run.runId, { reason: `Machine "${machine}" was lost before the run finished.` })
-          .catch((err: unknown) => this.#warn(`Failing run ${run.runId} failed: ${reason(err)}`));
+          .fail(run.runId, {
+            reason: `Machine "${machine}" was lost before the run finished.`,
+          })
+          .catch((err: unknown) =>
+            this.#warn(`Failing run ${run.runId} failed: ${reason(err)}`),
+          );
       }
     } catch (err) {
       this.#warn(`Losing machine ${machineId} failed: ${reason(err)}`);
@@ -254,7 +285,10 @@ export class Machines implements MachinePresence {
     }
   }
 
-  async #failCommand(instance: CommandInstance, machine: string): Promise<void> {
+  async #failCommand(
+    instance: CommandInstance,
+    machine: string,
+  ): Promise<void> {
     const { commandId, command } = instance;
     try {
       await this.#options.log.append(
@@ -280,7 +314,11 @@ export class Machines implements MachinePresence {
   #expect(machineId: string): void {
     const started = this.#started.get(machineId);
     if (started !== undefined && machineId !== this.#self?.machineId) {
-      this.#presence.expect({ machineId, machine: started.machine, groups: started.groups });
+      this.#presence.expect({
+        machineId,
+        machine: started.machine,
+        groups: started.groups,
+      });
     }
   }
 
@@ -295,7 +333,11 @@ export class Machines implements MachinePresence {
   #fold(event: Envelope): void {
     if (MachineStarted.is(event)) {
       const { machineId, machine, groups } = event.payload;
-      this.#started.set(machineId, { machine, groups, startedAt: event.timestamp });
+      this.#started.set(machineId, {
+        machine,
+        groups,
+        startedAt: event.timestamp,
+      });
       if (this.#watching) {
         this.#expect(machineId);
       }
@@ -304,7 +346,10 @@ export class Machines implements MachinePresence {
       this.#started.delete(machineId);
       this.#terminals.delete(machineId);
       this.#presence.forget(machineId);
-      if (event.payload.reason === "lost" && machineId === this.#self?.machineId) {
+      if (
+        event.payload.reason === "lost" &&
+        machineId === this.#self?.machineId
+      ) {
         this.#loseSelf();
       }
     } else {

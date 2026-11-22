@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
 import {
   buildEventRegistry,
@@ -10,7 +17,10 @@ import {
   eventLogStoreContract,
   watchContract,
 } from "../../../core/eventsourcing/tests/event-log-store-contract.js";
-import { startCentralServer, type CentralServer } from "../../../testing/central-server.js";
+import {
+  startCentralServer,
+  type CentralServer,
+} from "../../../testing/central-server.js";
 import { ApiEventStore } from "../event-store.js";
 import { ApiClientError, ApiClient } from "../client.js";
 import { ApiRunLogs } from "../run-log-store.js";
@@ -40,11 +50,18 @@ function client(token = server.token): ApiClient {
   return new ApiClient({ url: `${server.url}/apps/${server.app}`, token });
 }
 
-function socket(token = server.token, options: MachineSocketOptions = {}): MachineSocket {
+function socket(
+  token = server.token,
+  options: MachineSocketOptions = {},
+): MachineSocket {
   machines += 1;
   const opened = new MachineSocket(
     { url: `${server.url}/apps/${server.app}`, token },
-    { machineId: `m${machines}`, machine: `machine-${machines}`, groups: ["myMac"] },
+    {
+      machineId: `m${machines}`,
+      machine: `machine-${machines}`,
+      groups: ["myMac"],
+    },
     options,
   );
   stops.push(() => opened.close());
@@ -80,7 +97,9 @@ test("a machine joins with its hello and hears which other machines are live", a
   ]);
   await laptop.close();
   await vi.waitFor(() =>
-    expect(server.machines.list().map((machine) => machine.machineId)).toEqual(["m2"]),
+    expect(server.machines.list().map((machine) => machine.machineId)).toEqual([
+      "m2",
+    ]),
   );
 });
 
@@ -129,7 +148,9 @@ test("signals reach a subscriber on another machine's socket, also after the soc
     () => publishing.close(),
   );
   const received: unknown[] = [];
-  const unsubscribe = listening.subscribe("machines", (message) => received.push(message));
+  const unsubscribe = listening.subscribe("machines", (message) =>
+    received.push(message),
+  );
   stops.push(unsubscribe);
 
   await vi.waitFor(async () => {

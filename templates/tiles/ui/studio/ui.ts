@@ -1,4 +1,9 @@
-import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
+import {
+  defineUiHandler,
+  uiCommand,
+  uiEvent,
+  type UiHandlerContext,
+} from "stelisjs/events";
 import { z } from "zod";
 import {
   Connect,
@@ -56,29 +61,48 @@ export const SECTION_NAMES: Record<Section, string> = {
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
 export const DismissError = uiCommand("DismissError", z.object({}));
-export const FilterCalendar = uiCommand("FilterCalendar", z.object({ hidden: HiddenTasks }));
+export const FilterCalendar = uiCommand(
+  "FilterCalendar",
+  z.object({ hidden: HiddenTasks }),
+);
 export const ChangePlanSettings = uiCommand(
   "ChangePlanSettings",
   z.object({ settings: PlanSettings }),
 );
-export const ChangeColour = uiCommand("ChangeColour", z.object({ colour: Colour }));
+export const ChangeColour = uiCommand(
+  "ChangeColour",
+  z.object({ colour: Colour }),
+);
 export const RefreshCalendar = uiCommand("RefreshCalendar", z.object({}));
 export const ConnectGoogle = uiCommand("ConnectGoogle", z.object({}));
 export const FinishGoogleConnect = uiCommand(
   "FinishGoogleConnect",
-  z.object({ state: z.string(), code: z.string().optional(), error: z.string().optional() }),
+  z.object({
+    state: z.string(),
+    code: z.string().optional(),
+    error: z.string().optional(),
+  }),
 );
 export const DisconnectGoogle = uiCommand("DisconnectGoogle", z.object({}));
 
 export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
-export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
+export const CommandFailed = uiEvent(
+  "CommandFailed",
+  z.object({ reason: z.string() }),
+);
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
-export const CalendarFiltered = uiEvent("CalendarFiltered", z.object({ hidden: HiddenTasks }));
+export const CalendarFiltered = uiEvent(
+  "CalendarFiltered",
+  z.object({ hidden: HiddenTasks }),
+);
 export const PlanSettingsChanged = uiEvent(
   "PlanSettingsChanged",
   z.object({ settings: PlanSettings }),
 );
-export const ColourChanged = uiEvent("ColourChanged", z.object({ colour: Colour }));
+export const ColourChanged = uiEvent(
+  "ColourChanged",
+  z.object({ colour: Colour }),
+);
 export const GoogleCalendarRead = uiEvent(
   "GoogleCalendarRead",
   z.object({ calendar: Calendar.nullable() }),
@@ -163,8 +187,13 @@ async function sent(
   }
 }
 
-async function readGoogle(query: UiHandlerContext["query"], emit: UiHandlerContext["emit"]) {
-  const { calendar } = await query(ReadEvents.create({ from: isoOf(1), to: isoOf(PLAN_DAYS + 1) }));
+async function readGoogle(
+  query: UiHandlerContext["query"],
+  emit: UiHandlerContext["emit"],
+) {
+  const { calendar } = await query(
+    ReadEvents.create({ from: isoOf(1), to: isoOf(PLAN_DAYS + 1) }),
+  );
   await emit(GoogleCalendarRead.create({ calendar }));
 }
 
@@ -172,7 +201,9 @@ export const connectGoogle = defineUiHandler({
   trigger: ConnectGoogle,
   handler: async (_, { query }) => {
     const state = crypto.randomUUID();
-    const { url } = await query(ReadConsentUrl.create({ redirectUri: redirectUri(), state }));
+    const { url } = await query(
+      ReadConsentUrl.create({ redirectUri: redirectUri(), state }),
+    );
     sessionStorage.setItem(GOOGLE_STATE, state);
     window.location.assign(url);
   },
@@ -189,7 +220,10 @@ export const finishGoogleConnect = defineUiHandler({
     if (!payload.code) {
       throw new Error(`Google refused the connection: ${payload.error}.`);
     }
-    await sent(sendCommand, Connect.create({ code: payload.code, redirectUri: redirectUri() }));
+    await sent(
+      sendCommand,
+      Connect.create({ code: payload.code, redirectUri: redirectUri() }),
+    );
     await emit(Navigated.create({ location: { view: "calendar" } }));
   },
 });

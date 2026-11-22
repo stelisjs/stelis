@@ -47,7 +47,8 @@ const escapePolicy = trustedTypes.createPolicy("escape-html", {
 Instead of passing a string directly to a sink, you call the policy's creation method.
 
 ```javascript
-const untrustedInput = '<p>Hello, <strong>world</strong>!</p><img src="x" onerror="alert(1)">';
+const untrustedInput =
+  '<p>Hello, <strong>world</strong>!</p><img src="x" onerror="alert(1)">';
 
 // In an enforced environment, this would throw a TypeError:
 // element.innerHTML = untrustedInput;

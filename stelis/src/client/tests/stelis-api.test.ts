@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
 import { DEFAULT_PORT } from "../../core/config/services/config.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
@@ -18,15 +26,18 @@ let calls: Call[];
 
 function stubFetch(responder: (call: Call) => Response): void {
   calls = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call: Call = {
-      url: String(input),
-      method: init?.method ?? "GET",
-      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
-    };
-    calls.push(call);
-    return responder(call);
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call: Call = {
+        url: String(input),
+        method: init?.method ?? "GET",
+        body:
+          init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      };
+      calls.push(call);
+      return responder(call);
+    },
+  ) as typeof fetch;
 }
 
 function json(status: number, body: unknown): Response {
@@ -36,7 +47,11 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-function envelope(type: string, payload: unknown, position = 1): Record<string, unknown> {
+function envelope(
+  type: string,
+  payload: unknown,
+  position = 1,
+): Record<string, unknown> {
   return {
     id: "018f",
     type,
@@ -65,7 +80,11 @@ describe("readLastEvent", () => {
     const tick = await readLastEvent(Tick);
 
     expect(calls).toEqual([
-      { url: "http://stelis.test/api/events/last?type=Tick", method: "GET", body: undefined },
+      {
+        url: "http://stelis.test/api/events/last?type=Tick",
+        method: "GET",
+        body: undefined,
+      },
     ]);
     expect(tick?.payload.n).toBe(7);
     expect(tick?.position).toBe(12);
@@ -80,8 +99,12 @@ describe("readLastEvent", () => {
 
   test("encodes bare type names and accepts a URL override", async () => {
     stubFetch(() => json(200, { event: null }));
-    const result = await readLastEvent("setting/a & b", { url: "http://elsewhere:1111/" });
-    expect(calls[0]!.url).toBe("http://elsewhere:1111/api/events/last?type=setting%2Fa+%26+b");
+    const result = await readLastEvent("setting/a & b", {
+      url: "http://elsewhere:1111/",
+    });
+    expect(calls[0]!.url).toBe(
+      "http://elsewhere:1111/api/events/last?type=setting%2Fa+%26+b",
+    );
     expectTypeOf(result?.payload).toBeUnknown();
   });
 
@@ -100,7 +123,9 @@ describe("readLastEvent", () => {
   });
 
   test("says which server it could not reach", async () => {
-    globalThis.fetch = vi.fn(() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    globalThis.fetch = vi.fn(() =>
+      Promise.reject(new TypeError("fetch failed")),
+    ) as typeof fetch;
 
     await expect(readLastEvent(Tick)).rejects.toThrow(
       /Cannot reach the Stelis server at http:\/\/stelis\.test/,
@@ -108,7 +133,12 @@ describe("readLastEvent", () => {
   });
 
   test("propagates server errors", async () => {
-    stubFetch(() => json(400, { error: { code: "invalid_type", message: "Invalid type" } }));
-    await expect(readLastEvent("")).rejects.toMatchObject({ status: 400, code: "invalid_type" });
+    stubFetch(() =>
+      json(400, { error: { code: "invalid_type", message: "Invalid type" } }),
+    );
+    await expect(readLastEvent("")).rejects.toMatchObject({
+      status: 400,
+      code: "invalid_type",
+    });
   });
 });

@@ -34,7 +34,9 @@ export function observeInteractionPaints(onInteractionPaint) {
   // do not throw or log console warnings.
   if (
     typeof PerformanceObserver === "undefined" ||
-    !PerformanceObserver.supportedEntryTypes?.includes("interaction-contentful-paint")
+    !PerformanceObserver.supportedEntryTypes?.includes(
+      "interaction-contentful-paint",
+    )
   ) {
     return null;
   }
@@ -81,7 +83,9 @@ export function trackSoftNavigationLCP(onSoftNavReport) {
   const supported =
     typeof PerformanceObserver !== "undefined" &&
     PerformanceObserver.supportedEntryTypes?.includes("soft-navigation") &&
-    PerformanceObserver.supportedEntryTypes?.includes("interaction-contentful-paint");
+    PerformanceObserver.supportedEntryTypes?.includes(
+      "interaction-contentful-paint",
+    );
 
   if (!supported) {
     return null;
@@ -128,7 +132,10 @@ export function trackSoftNavigationLCP(onSoftNavReport) {
     for (const icpEntry of list.getEntries()) {
       // MANDATORY: Match by interactionId (not navigationId) so only paints caused
       // by the soft navigation's initiating interaction update the route's LCP.
-      if (activeSoftNav && icpEntry.interactionId === activeSoftNav.interactionId) {
+      if (
+        activeSoftNav &&
+        icpEntry.interactionId === activeSoftNav.interactionId
+      ) {
         activeLcpEntry = icpEntry;
       }
     }

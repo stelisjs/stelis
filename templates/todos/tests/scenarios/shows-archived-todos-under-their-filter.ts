@@ -7,7 +7,10 @@ const todoId = crypto.randomUUID();
 
 export default {
   description: "shows archived todos under their filter",
-  given: [TodoAdded.create({ todoId, text: "Buy bread" }), TodoArchived.create({ todoId })],
+  given: [
+    TodoAdded.create({ todoId, text: "Buy bread" }),
+    TodoArchived.create({ todoId }),
+  ],
   when: [ChangeFilter.create({ filter: "archived" })],
   expectUiState: { filter: "archived" },
 } satisfies Scenario<State>;

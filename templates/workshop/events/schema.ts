@@ -18,7 +18,13 @@ export type PermissionMode = z.infer<typeof PermissionMode>;
 export const ClaudeOptions = SessionOptions;
 export type ClaudeOptions = z.infer<typeof ClaudeOptions>;
 
-export const StepKind = z.enum(["agent", "command", "commit", "screenshots", "approval"]);
+export const StepKind = z.enum([
+  "agent",
+  "command",
+  "commit",
+  "screenshots",
+  "approval",
+]);
 export type StepKind = z.infer<typeof StepKind>;
 
 export const StageName = z.string().regex(/^\w+$/);
@@ -28,7 +34,13 @@ export const SessionTypeName = z.string().regex(/^\w+$/);
 export const StageFailure = z.object({ stage: StageName, output: z.string() });
 export type StageFailure = z.infer<typeof StageFailure>;
 
-export const ApprovalType = z.enum(["default", "plan", "sketch", "markdown", "review"]);
+export const ApprovalType = z.enum([
+  "default",
+  "plan",
+  "sketch",
+  "markdown",
+  "review",
+]);
 export type ApprovalType = z.infer<typeof ApprovalType>;
 
 export const StageRuns = z.enum([
@@ -55,19 +67,26 @@ export type WorkflowStage = z.infer<typeof WorkflowStage>;
 
 export const isRetryable = (stage: WorkflowStage) => stage.retryable !== false;
 
-export const isAgentStage = (stage: WorkflowStage) => stage.runs === "RunIssueSession";
+export const isAgentStage = (stage: WorkflowStage) =>
+  stage.runs === "RunIssueSession";
 
-export const isCommandStage = (stage: WorkflowStage) => stage.runs === "RunProjectCommand";
+export const isCommandStage = (stage: WorkflowStage) =>
+  stage.runs === "RunProjectCommand";
 
-export const isCommitStage = (stage: WorkflowStage) => stage.runs === "CommitIssue";
+export const isCommitStage = (stage: WorkflowStage) =>
+  stage.runs === "CommitIssue";
 
-export const isScreenshotsStage = (stage: WorkflowStage) => stage.runs === "RecordScreenshots";
+export const isScreenshotsStage = (stage: WorkflowStage) =>
+  stage.runs === "RecordScreenshots";
 
-export const isMergeStage = (stage: WorkflowStage) => stage.runs === "MergeIssue";
+export const isMergeStage = (stage: WorkflowStage) =>
+  stage.runs === "MergeIssue";
 
-export const isApproval = (stage: WorkflowStage) => stage.runs === "RequestApproval";
+export const isApproval = (stage: WorkflowStage) =>
+  stage.runs === "RequestApproval";
 
-export const isAgentOrApproval = (stage: WorkflowStage) => isAgentStage(stage) || isApproval(stage);
+export const isAgentOrApproval = (stage: WorkflowStage) =>
+  isAgentStage(stage) || isApproval(stage);
 
 export const Workflow = z.object({
   id: z.string().min(1),
@@ -85,7 +104,10 @@ export const Repository = z.object({
 });
 export type Repository = z.infer<typeof Repository>;
 
-export const DiffStat = z.object({ added: z.number().int(), removed: z.number().int() });
+export const DiffStat = z.object({
+  added: z.number().int(),
+  removed: z.number().int(),
+});
 export type DiffStat = z.infer<typeof DiffStat>;
 
 export const ScenarioScreenshots = z.object({
@@ -95,7 +117,9 @@ export const ScenarioScreenshots = z.object({
 });
 export type ScenarioScreenshots = z.infer<typeof ScenarioScreenshots>;
 
-export const Screenshots = z.object({ scenarios: z.array(ScenarioScreenshots) });
+export const Screenshots = z.object({
+  scenarios: z.array(ScenarioScreenshots),
+});
 
 export const ScreenshotImage = z.object({ url: z.string() });
 
@@ -144,10 +168,15 @@ export const IssueUpdate = z.object({
 });
 export type IssueUpdate = z.infer<typeof IssueUpdate>;
 
-const Coordinate = z.number().describe("Pixels on the slide's canvas; y grows downwards.");
+const Coordinate = z
+  .number()
+  .describe("Pixels on the slide's canvas; y grows downwards.");
 
 const Label = z
-  .object({ text: z.string().min(1), fontSize: z.number().positive().optional() })
+  .object({
+    text: z.string().min(1),
+    fontSize: z.number().positive().optional(),
+  })
   .describe("Text centred inside the shape or along the arrow.");
 
 const Style = {
@@ -156,12 +185,23 @@ const Style = {
     .min(1)
     .optional()
     .describe("Names the element so an arrow's start or end can bind to it."),
-  strokeColor: z.string().optional().describe('A CSS colour, such as "#1e1e1e".'),
-  backgroundColor: z.string().optional().describe('A CSS colour, or "transparent".'),
+  strokeColor: z
+    .string()
+    .optional()
+    .describe('A CSS colour, such as "#1e1e1e".'),
+  backgroundColor: z
+    .string()
+    .optional()
+    .describe('A CSS colour, or "transparent".'),
   fillStyle: z.enum(["solid", "hachure", "cross-hatch"]).optional(),
   strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
   strokeWidth: z.number().positive().optional(),
-  roughness: z.number().min(0).max(2).optional().describe("0 is crisp, 2 is sketchy."),
+  roughness: z
+    .number()
+    .min(0)
+    .max(2)
+    .optional()
+    .describe("0 is crisp, 2 is sketchy."),
   opacity: z.number().min(0).max(100).optional(),
 };
 
@@ -204,7 +244,10 @@ const Linear = z.object({
     ),
   start: Binding.optional().describe("The shape the arrow leaves from."),
   end: Binding.optional().describe("The shape the arrow points to."),
-  startArrowhead: z.enum(["arrow", "triangle", "dot", "bar"]).nullable().optional(),
+  startArrowhead: z
+    .enum(["arrow", "triangle", "dot", "bar"])
+    .nullable()
+    .optional(),
   endArrowhead: z
     .enum(["arrow", "triangle", "dot", "bar"])
     .nullable()
@@ -224,7 +267,10 @@ export const SlideElements = z
     const ids = elements.flatMap(({ id }) => (id === undefined ? [] : [id]));
     const duplicate = ids.find((id, at) => ids.indexOf(id) !== at);
     if (duplicate !== undefined) {
-      ctx.addIssue({ code: "custom", message: `Two elements have the id "${duplicate}".` });
+      ctx.addIssue({
+        code: "custom",
+        message: `Two elements have the id "${duplicate}".`,
+      });
     }
     const shapes = new Set(
       elements.flatMap(({ type, id }) =>
@@ -259,10 +305,18 @@ export const SlidePlan = z
     "A short markdown explanation, in simple English, of the part of the plan this slide draws. It shows in a narrow column: code examples of a few lines under 40 characters each, and no tables.",
   );
 
-export const Slide = z.object({ title: SlideTitle, plan: SlidePlan, elements: SlideElements });
+export const Slide = z.object({
+  title: SlideTitle,
+  plan: SlidePlan,
+  elements: SlideElements,
+});
 export type Slide = z.infer<typeof Slide>;
 
-export const SlideNum = z.number().int().positive().describe("The slide's place, from 1.");
+export const SlideNum = z
+  .number()
+  .int()
+  .positive()
+  .describe("The slide's place, from 1.");
 
 export const SketchName = z
   .string()

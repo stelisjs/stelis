@@ -1,4 +1,9 @@
-import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
+import {
+  defineUiHandler,
+  uiCommand,
+  uiEvent,
+  type UiHandlerContext,
+} from "stelisjs/events";
 import { z } from "zod";
 import { SpremiUpit, PosaljiUpit } from "../../commands/commands.ts";
 import { NacrtUpita, ObrazacUpita, Id } from "../../events/schema.ts";
@@ -6,7 +11,11 @@ import { closeEnquiry } from "./visitor.ts";
 
 export const Location = z.discriminatedUnion("page", [
   z.object({ page: z.literal("home") }),
-  z.object({ page: z.literal("order"), enquiryId: Id.optional(), tileId: Id.optional() }),
+  z.object({
+    page: z.literal("order"),
+    enquiryId: Id.optional(),
+    tileId: Id.optional(),
+  }),
   z.object({ page: z.literal("customer"), customerId: Id }),
   z.object({ page: z.literal("quote"), quoteId: Id }),
 ]);
@@ -18,7 +27,10 @@ export const SendEnquiry = uiCommand("SendEnquiry", ObrazacUpita);
 export const DismissError = uiCommand("DismissError", z.object({}));
 
 export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
-export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
+export const CommandFailed = uiEvent(
+  "CommandFailed",
+  z.object({ reason: z.string() }),
+);
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
 
 function route(path: string) {
@@ -45,7 +57,9 @@ export function pathOf(location: Location): string {
     case "home":
       return "/";
     case "order":
-      return location.enquiryId ? `/narudzba/${location.enquiryId}` : "/narudzba";
+      return location.enquiryId
+        ? `/narudzba/${location.enquiryId}`
+        : "/narudzba";
     case "customer":
       return `/klijenti/${location.customerId}`;
     case "quote":
@@ -74,7 +88,11 @@ export const navigate = defineUiHandler({
 export const saveDraft = defineUiHandler({
   trigger: SaveDraft,
   handler: async ({ payload }, { sendCommand, emit }) => {
-    await emit(Navigated.create({ location: { page: "order", enquiryId: payload.upitId } }));
+    await emit(
+      Navigated.create({
+        location: { page: "order", enquiryId: payload.upitId },
+      }),
+    );
     closeEnquiry();
     await placed(sendCommand, SpremiUpit.create(payload));
   },
@@ -88,7 +106,9 @@ export const sendEnquiry = defineUiHandler({
       PosaljiUpit.create(payload),
     );
     closeEnquiry();
-    await emit(Navigated.create({ location: { page: "customer", customerId } }));
+    await emit(
+      Navigated.create({ location: { page: "customer", customerId } }),
+    );
   },
 });
 

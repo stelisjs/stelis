@@ -1,5 +1,9 @@
 import type { Scenario } from "stelisjs/testing";
-import { DiscardIssue, DismissNotice, SelectIssue } from "../../commands/commands.ts";
+import {
+  DiscardIssue,
+  DismissNotice,
+  SelectIssue,
+} from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
 import type { State } from "../../ui/workshop/state.ts";
 

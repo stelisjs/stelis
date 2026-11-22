@@ -11,9 +11,13 @@ export interface Worker {
 
 export const WORKER_TIME_LIMIT_MS = 30_000;
 
-export function worker(open: (token: string) => (request: Request) => Promise<Response>): Worker {
+export function worker(
+  open: (token: string) => (request: Request) => Promise<Response>,
+): Worker {
   provideAsyncContext(new AsyncLocalStorage());
-  let served: { token: string; serve: (request: Request) => Promise<Response> } | undefined;
+  let served:
+    | { token: string; serve: (request: Request) => Promise<Response> }
+    | undefined;
   return {
     async fetch(request, env) {
       const token = env.STELIS_APP_TOKEN;

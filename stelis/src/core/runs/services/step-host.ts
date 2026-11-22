@@ -30,8 +30,14 @@ export interface StepTags extends Record<string, unknown> {
 }
 
 export interface StepLog {
-  started(step: { runId: string; tags: StepTags }, lineage: Lineage): Promise<void>;
-  exited(step: { runId: string; exitCode: number }, lineage: Lineage): Promise<void>;
+  started(
+    step: { runId: string; tags: StepTags },
+    lineage: Lineage,
+  ): Promise<void>;
+  exited(
+    step: { runId: string; exitCode: number },
+    lineage: Lineage,
+  ): Promise<void>;
   succeeded(runId: string, data: Record<string, unknown>): Promise<void>;
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
@@ -149,7 +155,10 @@ export class StepHost implements StepExecutor {
     return [...this.#runs.values()].map(({ health, terminal, reopen }) => ({
       ...health,
       ...(reopen === undefined ? {} : { reopenable: true }),
-      uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
+      uptimeMs:
+        terminal.startedAt === undefined
+          ? undefined
+          : Date.now() - terminal.startedAt,
     }));
   }
 
@@ -190,7 +199,10 @@ export class StepHost implements StepExecutor {
     }
   }
 
-  async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
+  async run(
+    step: StepRun,
+    options: StepRunOptions = {},
+  ): Promise<StepExecution> {
     if (!this.#started || this.#stopping) {
       throw new Error("StepHost is not running.");
     }
@@ -218,7 +230,9 @@ export class StepHost implements StepExecutor {
     }
     let run = this.#runs.get(runId);
     const recordedReopen = state.tags["reopen"];
-    const reopen = run?.reopen ?? (typeof recordedReopen === "string" ? recordedReopen : undefined);
+    const reopen =
+      run?.reopen ??
+      (typeof recordedReopen === "string" ? recordedReopen : undefined);
     if (reopen === undefined) {
       return "not-declared";
     }
@@ -272,7 +286,10 @@ export class StepHost implements StepExecutor {
       run.exited = exited;
     } catch (err) {
       this.#warn(`Reopen for step "${runId}" could not start: ${reason(err)}`);
-      this.#options.recordOutput?.(runId, note(`reopen could not start: ${reason(err)}`));
+      this.#options.recordOutput?.(
+        runId,
+        note(`reopen could not start: ${reason(err)}`),
+      );
       this.#finish(run, 1);
       this.#prune();
       return undefined;
@@ -298,19 +315,27 @@ export class StepHost implements StepExecutor {
           reason: "The step did not survive the last `stelis start`.",
         });
       } catch (err) {
-        this.#warn(`Step "${run.runId}" could not be failed at boot: ${reason(err)}`);
+        this.#warn(
+          `Step "${run.runId}" could not be failed at boot: ${reason(err)}`,
+        );
       }
     }
   }
 
-  async #execute(step: StepRun, runId: string, options: StepRunOptions): Promise<StepExecution> {
+  async #execute(
+    step: StepRun,
+    runId: string,
+    options: StepRunOptions,
+  ): Promise<StepExecution> {
     const command = await this.#resolve(step.command, runId, options.signal);
     const reopen =
       step.reopen === undefined
         ? undefined
         : await this.#resolve(step.reopen, runId, options.signal);
     const tags =
-      step.tags === undefined ? {} : await this.#resolve(step.tags, runId, options.signal);
+      step.tags === undefined
+        ? {}
+        : await this.#resolve(step.tags, runId, options.signal);
     this.#throwIfPreparationCancelled(runId, options.signal);
 
     await this.#options.stepLog.started(
@@ -343,7 +368,10 @@ export class StepHost implements StepExecutor {
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
-      recordOutput(runId, note(`${step.handler} (${step.commandId}) step: ${command}`));
+      recordOutput(
+        runId,
+        note(`${step.handler} (${step.commandId}) step: ${command}`),
+      );
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
@@ -374,7 +402,10 @@ export class StepHost implements StepExecutor {
         recordOutput?.(runId, note(`step could not start: ${reason(err)}`));
         this.#finish(state, 1);
         const output = `The step could not start: ${reason(err)}`;
-        const outcome = await this.#report(runId, "failed", { exitCode: 1, reason: output });
+        const outcome = await this.#report(runId, "failed", {
+          exitCode: 1,
+          reason: output,
+        });
         return { runId, outcome, output };
       }
 
@@ -403,7 +434,9 @@ export class StepHost implements StepExecutor {
     let rejectCancelled: ((error: Error) => void) | undefined;
     const cancelled = new Promise<never>((_resolve, reject) => {
       rejectCancelled = reject;
-      this.#shutdown.signal.addEventListener("abort", onCancelled, { once: true });
+      this.#shutdown.signal.addEventListener("abort", onCancelled, {
+        once: true,
+      });
       signal?.addEventListener("abort", onCancelled, { once: true });
     });
 
@@ -416,21 +449,35 @@ export class StepHost implements StepExecutor {
     }
   }
 
-  #throwIfPreparationCancelled(runId: string, signal: AbortSignal | undefined): void {
+  #throwIfPreparationCancelled(
+    runId: string,
+    signal: AbortSignal | undefined,
+  ): void {
     if (this.#stopping || signal?.aborted) {
       throw preparationCancelled(runId);
     }
   }
 
-  async #settle(runId: string, state: Run, exited: Promise<number>): Promise<RunOutcome> {
+  async #settle(
+    runId: string,
+    state: Run,
+    exited: Promise<number>,
+  ): Promise<RunOutcome> {
     const waiting = new AbortController();
     const reported = this.#options
       .waitForOutcome(runId, { signal: waiting.signal })
       .catch(() => ({ status: "timeout" }) as WaitResult);
     try {
-      const reportedBeforeExit = await Promise.race([reported, exited.then(() => undefined)]);
-      if (reportedBeforeExit !== undefined && reportedBeforeExit.status !== "timeout") {
-        const kept = state.keepAlive === true && reportedBeforeExit.status === "succeeded";
+      const reportedBeforeExit = await Promise.race([
+        reported,
+        exited.then(() => undefined),
+      ]);
+      if (
+        reportedBeforeExit !== undefined &&
+        reportedBeforeExit.status !== "timeout"
+      ) {
+        const kept =
+          state.keepAlive === true && reportedBeforeExit.status === "succeeded";
         this.#endCompleted(state, exited, kept);
         return reportedBeforeExit;
       }
@@ -455,16 +502,24 @@ export class StepHost implements StepExecutor {
     }
   }
 
-  async #ran(state: Run, exited: Promise<number>, tail: OutputTail): Promise<StepExecution> {
+  async #ran(
+    state: Run,
+    exited: Promise<number>,
+    tail: OutputTail,
+  ): Promise<StepExecution> {
     const { runId } = state.health;
     const exitCode = await exited;
     await this.#exit(state, exitCode);
     if (state.cancelled !== undefined) {
       return await this.#cancel(state, exitCode);
     }
-    const outcome = await this.#report(runId, exitCode === 0 ? "succeeded" : "failed", {
-      exitCode,
-    });
+    const outcome = await this.#report(
+      runId,
+      exitCode === 0 ? "succeeded" : "failed",
+      {
+        exitCode,
+      },
+    );
     return { runId, outcome, output: tail.text() };
   }
 
@@ -499,8 +554,11 @@ export class StepHost implements StepExecutor {
   }
 
   #endCompleted(state: Run, exited: Promise<number>, kept: boolean): void {
-    const grace = this.#options.completionGraceMs ?? DEFAULT_COMPLETION_GRACE_MS;
-    const timer = kept ? undefined : setTimeout(() => state.terminal.kill("SIGTERM"), grace);
+    const grace =
+      this.#options.completionGraceMs ?? DEFAULT_COMPLETION_GRACE_MS;
+    const timer = kept
+      ? undefined
+      : setTimeout(() => state.terminal.kill("SIGTERM"), grace);
     const settle = exited
       .then((exitCode) => {
         clearTimeout(timer);
@@ -533,7 +591,10 @@ export class StepHost implements StepExecutor {
     state.health.status = "exited";
     state.health.exitCode = exitCode;
     state.finishedAt = Date.now();
-    this.#options.recordOutput?.(state.health.runId, note(`step exited with code ${exitCode}`));
+    this.#options.recordOutput?.(
+      state.health.runId,
+      note(`step exited with code ${exitCode}`),
+    );
     this.#notify();
   }
 
@@ -541,7 +602,8 @@ export class StepHost implements StepExecutor {
     const finished = [...this.#runs.values()]
       .filter((run) => run.finishedAt !== undefined)
       .sort((a, b) => a.finishedAt! - b.finishedAt!);
-    let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
+    let excess =
+      finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
 
     if (excess <= 0) {
       return;
@@ -558,5 +620,7 @@ export class StepHost implements StepExecutor {
 }
 
 function preparationCancelled(runId: string): StepCancelled {
-  return new StepCancelled(runId, { reason: "The step was cancelled before it started." });
+  return new StepCancelled(runId, {
+    reason: "The step was cancelled before it started.",
+  });
 }

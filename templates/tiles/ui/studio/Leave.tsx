@@ -46,7 +46,8 @@ import { useCommands, useStore } from "./store.ts";
 import { Swatch } from "./Swatch.tsx";
 
 const dayFrom = (iso: string) => clampToPlan(dayOf(new Date(iso)));
-const shortSpan = (od: string, to: string) => `${short(dayFrom(od))} – ${short(dayFrom(to))}`;
+const shortSpan = (od: string, to: string) =>
+  `${short(dayFrom(od))} – ${short(dayFrom(to))}`;
 
 export function CreateMenu() {
   const [leave, setLeave] = useState(false);
@@ -92,7 +93,8 @@ function LeaveForm({ onDone }: { onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Godišnji</DialogTitle>
         <DialogDescription>
-          Dani kad netko nije u radioni. Njegov posao tada stoji, a plan pomiče sve iza njega.
+          Dani kad netko nije u radioni. Njegov posao tada stoji, a plan pomiče
+          sve iza njega.
         </DialogDescription>
       </DialogHeader>
       <Field>
@@ -136,7 +138,9 @@ function LeaveForm({ onDone }: { onDone: () => void }) {
           />
         </Field>
       </div>
-      {od && do_ && <LeaveImpact leave={{ person, from: dayFrom(od), to: dayFrom(do_) }} />}
+      {od && do_ && (
+        <LeaveImpact leave={{ person, from: dayFrom(od), to: dayFrom(do_) }} />
+      )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Odustani
@@ -183,7 +187,9 @@ function LeaveImpact({ leave: { person, from, to } }: { leave: Leave }) {
                   {order.customer}
                 </span>
               </TableCell>
-              <TableCell className="tabular-nums">{after ? short(endOf(after)) : "—"}</TableCell>
+              <TableCell className="tabular-nums">
+                {after ? short(endOf(after)) : "—"}
+              </TableCell>
               <TableCell
                 className={cn(
                   "text-right tabular-nums",
@@ -204,15 +210,23 @@ export function LeaveList() {
   const leaves = useStore((state) => state.zaposlenici.godisnji);
   const { OtkaziGodisnji } = useCommands();
   const sorted = Object.values(leaves).sort(
-    (a, b) => a.zaposlenik.localeCompare(b.zaposlenik) || a.od.localeCompare(b.od),
+    (a, b) =>
+      a.zaposlenik.localeCompare(b.zaposlenik) || a.od.localeCompare(b.od),
   );
   if (sorted.length === 0) {
-    return <p className="px-2 py-1 text-xs text-muted-foreground">Nitko nije na godišnjem.</p>;
+    return (
+      <p className="px-2 py-1 text-xs text-muted-foreground">
+        Nitko nije na godišnjem.
+      </p>
+    );
   }
   return sorted.map((leave) => {
     const span = shortSpan(leave.od, leave.do);
     return (
-      <div key={leave.godisnjiId} className="flex h-8 items-center gap-2 px-2 text-sm">
+      <div
+        key={leave.godisnjiId}
+        className="flex h-8 items-center gap-2 px-2 text-sm"
+      >
         <span>{leave.zaposlenik}</span>
         <span className="ml-auto text-xs whitespace-nowrap tabular-nums text-muted-foreground">
           {span}

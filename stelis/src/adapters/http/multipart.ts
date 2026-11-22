@@ -10,7 +10,10 @@ export interface MultipartLimits {
   maxFiles: number;
 }
 
-export function readMultipart(request: IncomingMessage, limits: MultipartLimits): ChatUpload {
+export function readMultipart(
+  request: IncomingMessage,
+  limits: MultipartLimits,
+): ChatUpload {
   let content = "";
   return {
     get content() {
@@ -67,14 +70,20 @@ async function* fileParts(
     }
     setContent(value);
   });
-  parser.on("filesLimit", () => refuse(`At most ${maxFiles} files are allowed.`));
-  parser.on("fieldsLimit", () => refuse("Only one content field is allowed.", false));
+  parser.on("filesLimit", () =>
+    refuse(`At most ${maxFiles} files are allowed.`),
+  );
+  parser.on("fieldsLimit", () =>
+    refuse("Only one content field is allowed.", false),
+  );
   parser.on("partsLimit", () => refuse("Too many multipart parts."));
   parser.on("file", (_name, file, filename, _encoding, mimeType) => {
     streams.add(file);
     file.on("error", () => {});
     file.once("close", () => streams.delete(file));
-    file.on("limit", () => refuse(`Files must be at most ${maxFileSize} bytes.`));
+    file.on("limit", () =>
+      refuse(`Files must be at most ${maxFileSize} bytes.`),
+    );
     queue.push({ filename, mediaType: mimeType, open: async () => file });
     notify();
   });

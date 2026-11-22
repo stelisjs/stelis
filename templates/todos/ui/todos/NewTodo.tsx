@@ -13,7 +13,13 @@ export function NewTodo() {
         form.reset();
       }}
     >
-      <input name="text" placeholder="What needs doing?" required pattern=".*\S.*" autoFocus />
+      <input
+        name="text"
+        placeholder="What needs doing?"
+        required
+        pattern=".*\S.*"
+        autoFocus
+      />
       <button>Add</button>
     </form>
   );

@@ -7,7 +7,10 @@ export interface BuildOptions {
   url?: string;
 }
 
-export async function build(options: BuildOptions, cwd = process.cwd()): Promise<void> {
+export async function build(
+  options: BuildOptions,
+  cwd = process.cwd(),
+): Promise<void> {
   const url = options.url === undefined ? undefined : httpUrl(options.url);
   let built;
   try {

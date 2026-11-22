@@ -1,6 +1,9 @@
 import type { z } from "zod";
 import { DEFAULT_PORT } from "../core/config/services/config.js";
-import type { Envelope, EventDef } from "../core/eventsourcing/definitions/event.js";
+import type {
+  Envelope,
+  EventDef,
+} from "../core/eventsourcing/definitions/event.js";
 import {
   StelisError,
   requestJson,
@@ -12,7 +15,9 @@ import {
 export type EventSelector = EventDef | string;
 
 type SelectedPayload<Selector> =
-  Selector extends EventDef<string, infer Schema extends z.ZodType> ? z.infer<Schema> : unknown;
+  Selector extends EventDef<string, infer Schema extends z.ZodType>
+    ? z.infer<Schema>
+    : unknown;
 
 export interface ReadLastEventOptions {
   url?: string;
@@ -32,11 +37,12 @@ export async function readLastEvent<const Selector extends EventSelector>(
   type: Selector,
   options: ReadLastEventOptions = {},
 ): Promise<Envelope<SelectedPayload<Selector>> | undefined> {
-  const query = new URLSearchParams({ type: typeof type === "string" ? type : type.name });
-  const { event } = await request<{ event: Envelope<SelectedPayload<Selector>> | null }>(
-    serverUrl(options.url),
-    `/api/events/last?${query.toString()}`,
-  );
+  const query = new URLSearchParams({
+    type: typeof type === "string" ? type : type.name,
+  });
+  const { event } = await request<{
+    event: Envelope<SelectedPayload<Selector>> | null;
+  }>(serverUrl(options.url), `/api/events/last?${query.toString()}`);
   return event === null ? undefined : reviveEnvelope(event);
 }
 
@@ -45,9 +51,16 @@ function serverUrl(override: string | undefined): string {
   return url ? trimTrailingSlash(url) : `http://localhost:${DEFAULT_PORT}`;
 }
 
-async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {
+async function request<T>(
+  url: string,
+  path: string,
+  options?: JsonRequestOptions,
+): Promise<T> {
   try {
-    return await requestJson<T>(url, path, { token: process.env.STELIS_TOKEN, ...options });
+    return await requestJson<T>(url, path, {
+      token: process.env.STELIS_TOKEN,
+      ...options,
+    });
   } catch (err) {
     if (err instanceof StelisError) {
       throw err;

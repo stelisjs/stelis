@@ -18,8 +18,13 @@ export const pictureIngredients = defineHandler({
       return { pictured: [], sources: [] };
     }
     await emit(
-      IngredientImagesUpdated.create({ items: images.map(({ id, image }) => ({ id, image })) }),
+      IngredientImagesUpdated.create({
+        items: images.map(({ id, image }) => ({ id, image })),
+      }),
     );
-    return { pictured: images.map((item) => item.id), sources: images.map((item) => item.source) };
+    return {
+      pictured: images.map((item) => item.id),
+      sources: images.map((item) => item.source),
+    };
   },
 });

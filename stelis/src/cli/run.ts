@@ -1,6 +1,13 @@
 import type { BotToolResult } from "../core/eventsourcing/services/send-command.js";
 import { parseData } from "./complete.js";
-import { ApiError, CliError, fromEnv, issueLines, request, resolveBaseUrl } from "./shared.js";
+import {
+  ApiError,
+  CliError,
+  fromEnv,
+  issueLines,
+  request,
+  resolveBaseUrl,
+} from "./shared.js";
 
 export interface RunOptions {
   input?: string;
@@ -11,7 +18,10 @@ export interface RunOptions {
 
 const USAGE = "stelis run <tool> --input '{...}' [--chat <id>]";
 
-export async function run(toolName: string | undefined, options: RunOptions = {}): Promise<void> {
+export async function run(
+  toolName: string | undefined,
+  options: RunOptions = {},
+): Promise<void> {
   const tool = toolName?.trim();
   if (tool === undefined || tool === "") {
     throw new CliError(`Usage: ${USAGE}`);
@@ -29,13 +39,19 @@ export async function run(toolName: string | undefined, options: RunOptions = {}
   const baseUrl = await resolveBaseUrl(options.server);
   let started: BotToolResult | undefined;
   try {
-    started = await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/tools`, {
-      method: "POST",
-      body: { runId, tool, input },
-    });
+    started = await request(
+      baseUrl,
+      `/api/chats/${encodeURIComponent(chatId)}/tools`,
+      {
+        method: "POST",
+        body: { runId, tool, input },
+      },
+    );
   } catch (err) {
     if (err instanceof ApiError && err.code === "invalid_tool_input") {
-      throw new CliError([err.message, ...issueLines(err.details, "(whole input)")].join("\n"));
+      throw new CliError(
+        [err.message, ...issueLines(err.details, "(whole input)")].join("\n"),
+      );
     }
     throw err;
   }

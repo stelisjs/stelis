@@ -5,7 +5,10 @@ const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const UNPREFLIGHTED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-export type AllowedOrigin = (origin: string, host: string | undefined) => boolean;
+export type AllowedOrigin = (
+  origin: string,
+  host: string | undefined,
+) => boolean;
 
 export function allowedOrigins(listed: readonly string[] = []): AllowedOrigin {
   const origins = new Set(listed.map((origin) => new URL(origin).origin));

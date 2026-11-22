@@ -59,7 +59,10 @@ export async function buildRoleSnapshots(
 ): Promise<Map<string, Snapshots>> {
   const byRole = new Map<string, Snapshots>();
   for (const [role, entries] of Object.entries(roles)) {
-    byRole.set(role, await buildSnapshots(log, uis, roleAccess(role, entries).reads));
+    byRole.set(
+      role,
+      await buildSnapshots(log, uis, roleAccess(role, entries).reads),
+    );
   }
   return byRole;
 }

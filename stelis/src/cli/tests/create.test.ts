@@ -1,7 +1,21 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { create, DEFAULT_TEMPLATE, templates } from "../create.js";
 import { stelisVersion } from "../shared.js";
 
@@ -77,7 +91,9 @@ describe("stelis create", () => {
   test("leaves the repo's own link to the library behind", async () => {
     await create("demo", {}, cwd);
 
-    await expect(read("demo", join("node_modules", "stelisjs", "package.json"))).rejects.toThrow();
+    await expect(
+      read("demo", join("node_modules", "stelisjs", "package.json")),
+    ).rejects.toThrow();
   });
 
   test("prints the next steps", async () => {
@@ -103,7 +119,9 @@ describe("stelis create", () => {
     await mkdir(join(cwd, "demo"));
     await writeFile(join(cwd, "demo", "notes.txt"), "mine");
 
-    await expect(create("demo", {}, cwd)).rejects.toThrow(/already exists and is not empty/);
+    await expect(create("demo", {}, cwd)).rejects.toThrow(
+      /already exists and is not empty/,
+    );
     await expect(read("demo", "notes.txt")).resolves.toBe("mine");
   });
 
@@ -116,7 +134,9 @@ describe("stelis create", () => {
   test.each(["../src", "..", "."])(
     "takes a template name, not a path out of the package: %j",
     async (template) => {
-      await expect(create("demo", { template }, cwd)).rejects.toThrow(`no "${template}" template`);
+      await expect(create("demo", { template }, cwd)).rejects.toThrow(
+        `no "${template}" template`,
+      );
       expect(await readdir(cwd)).toEqual([]);
     },
   );
@@ -158,12 +178,20 @@ describe("stelis create", () => {
       "dynamicBotTemplates: [claudeTemplate]",
     );
     expect(await read("my-cookbook", "config.ts")).toContain("  seedData,");
-    expect(await read("my-cookbook", "seedData.ts")).toContain("DynamicBotCreated.create({");
+    expect(await read("my-cookbook", "seedData.ts")).toContain(
+      "DynamicBotCreated.create({",
+    );
     expect(await read("my-cookbook", "README.md")).toContain("# my-cookbook");
-    await expect(read("my-cookbook", "workflows/recipeAgent.ts")).rejects.toThrow();
-    await expect(read("my-cookbook", "workflows/ingredientAgent.ts")).rejects.toThrow();
+    await expect(
+      read("my-cookbook", "workflows/recipeAgent.ts"),
+    ).rejects.toThrow();
+    await expect(
+      read("my-cookbook", "workflows/ingredientAgent.ts"),
+    ).rejects.toThrow();
     await expect(read("my-cookbook", "ui/desk/App.tsx")).rejects.toThrow();
-    await expect(read("my-cookbook", "node_modules/stelisjs/package.json")).rejects.toThrow();
+    await expect(
+      read("my-cookbook", "node_modules/stelisjs/package.json"),
+    ).rejects.toThrow();
   });
 
   test("scaffolds the tile workshop with its showroom and studio UIs", async () => {
@@ -186,7 +214,9 @@ describe("stelis create", () => {
       await expect(read("my-workshop", file)).resolves.toBeTypeOf("string");
     }
     expect(await read("my-workshop", "README.md")).toContain("# my-workshop");
-    await expect(read("my-workshop", "node_modules/stelisjs/package.json")).rejects.toThrow();
+    await expect(
+      read("my-workshop", "node_modules/stelisjs/package.json"),
+    ).rejects.toThrow();
   });
 
   test("ships the default template", async () => {

@@ -1,7 +1,18 @@
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { AttachmentUrls } from "../services/attachment-urls.js";
-import { BotSessionHost, type BotSessionLog } from "../services/bot-session-host.js";
+import {
+  BotSessionHost,
+  type BotSessionLog,
+} from "../services/bot-session-host.js";
 import {
   defineBot,
   type BotDef,
@@ -22,7 +33,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const message = (content: string, at = new Date().toISOString()): ChatMessage => ({
+const message = (
+  content: string,
+  at = new Date().toISOString(),
+): ChatMessage => ({
   chatId: "chat",
   messageId: content,
   from: "user",
@@ -30,7 +44,11 @@ const message = (content: string, at = new Date().toISOString()): ChatMessage =>
   at,
 });
 
-async function start(bot: BotDef, history: ChatMessage[] = [], runs: RunState[] = []) {
+async function start(
+  bot: BotDef,
+  history: ChatMessage[] = [],
+  runs: RunState[] = [],
+) {
   const sessionLog = {
     started: vi.fn<BotSessionLog["started"]>(async () => {}),
     succeeded: vi.fn(async () => {}),
@@ -40,8 +58,14 @@ async function start(bot: BotDef, history: ChatMessage[] = [], runs: RunState[] 
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
     bots: [bot],
-    chats: { get: () => ({ bot: bot.id, messages: history }), eventIdOf: (id) => id },
-    runBoard: { get: (id) => runs.find((run) => run.runId === id), all: () => runs },
+    chats: {
+      get: () => ({ bot: bot.id, messages: history }),
+      eventIdOf: (id) => id,
+    },
+    runBoard: {
+      get: (id) => runs.find((run) => run.runId === id),
+      all: () => runs,
+    },
     sessionLog,
   });
   hosts.push(host);
@@ -81,7 +105,9 @@ describe("bot session preparation", () => {
     for (let index = 1; index <= 7; index++) {
       receive(message(`queued ${index}`));
     }
-    expect(contexts[0]!.getPendingMessages().map((m) => m.content)).toEqual(["first"]);
+    expect(contexts[0]!.getPendingMessages().map((m) => m.content)).toEqual([
+      "first",
+    ]);
     release();
     await vi.waitFor(() => expect(contexts).toHaveLength(2));
     await idle(host);
@@ -100,7 +126,11 @@ describe("bot session preparation", () => {
       "queued 7",
     ]);
     expect(JSON.parse(pending.toString())).toEqual(
-      pending.map(({ messageId, from, content }) => ({ messageId, from, content })),
+      pending.map(({ messageId, from, content }) => ({
+        messageId,
+        from,
+        content,
+      })),
     );
     expect(pending[0]!.chatId).toBe("chat");
     expect(JSON.parse(JSON.stringify(pending))).toEqual([...pending]);
@@ -150,10 +180,20 @@ describe("bot session preparation", () => {
     language = "hr";
     receive(message("second"));
     await idle(host);
-    expect(order).toEqual(["language", "prompt", "new", "language", "prompt", "new"]);
+    expect(order).toEqual([
+      "language",
+      "prompt",
+      "new",
+      "language",
+      "prompt",
+      "new",
+    ]);
     expect(loader).toHaveBeenCalledTimes(2);
     expect(stateFactory).toHaveBeenCalledTimes(2);
-    expect(processes.specs.map((spec) => spec.command)).toEqual(["start en", "start hr"]);
+    expect(processes.specs.map((spec) => spec.command)).toEqual([
+      "start en",
+      "start hr",
+    ]);
   });
 
   test("queues arrivals during state resolution and bounds history to the session start", async () => {
@@ -181,7 +221,11 @@ describe("bot session preparation", () => {
       state: factory,
       newSessionPrompt: ({ recent, messages }) => {
         expect(JSON.parse(recent.toString())).toEqual(
-          recent.map(({ messageId, from, content }) => ({ messageId, from, content })),
+          recent.map(({ messageId, from, content }) => ({
+            messageId,
+            from,
+            content,
+          })),
         );
         const prompt = `${recent.map((m) => m.content)}|${messages.map((m) => m.content)}`;
         prompts.push(prompt);
@@ -217,15 +261,24 @@ describe("bot session preparation", () => {
         name: "Display name",
         state: () => {
           attempts += 1;
-          return { value: stage === "state" && attempts === 1 ? async () => fail() : "ready" };
+          return {
+            value:
+              stage === "state" && attempts === 1
+                ? async () => fail()
+                : "ready",
+          };
         },
-        newSessionPrompt: () => (stage === "newSessionPrompt" && attempts === 1 ? fail() : "ready"),
-        newSession: () => (stage === "newSession" && attempts === 1 ? fail() : "true"),
+        newSessionPrompt: () =>
+          stage === "newSessionPrompt" && attempts === 1 ? fail() : "ready",
+        newSession: () =>
+          stage === "newSession" && attempts === 1 ? fail() : "true",
       });
       const { host, sessionLog } = await start(bot);
       host.received(message("first"));
       host.received(message("second"));
-      await vi.waitFor(() => expect(sessionLog.succeeded).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() =>
+        expect(sessionLog.succeeded).toHaveBeenCalledTimes(1),
+      );
       await idle(host);
       expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
         exitCode: 1,
@@ -257,7 +310,9 @@ describe("a session per message batch", () => {
     const runs = sessionLog.started.mock.calls.map(([run]) => run);
     expect(runs).toHaveLength(2);
     expect(runs[0]!.runId).not.toBe(runs[1]!.runId);
-    expect(runs.map((run) => run.tags.command)).toEqual(runs.map((run) => `new ${run.runId}`));
+    expect(runs.map((run) => run.tags.command)).toEqual(
+      runs.map((run) => `new ${run.runId}`),
+    );
     expect(processes.specs.map((spec) => spec.command)).toEqual(
       runs.map((run) => `new ${run.runId}`),
     );
@@ -265,7 +320,11 @@ describe("a session per message batch", () => {
 });
 
 describe("reopening a finished session's terminal", () => {
-  const run = (runId: string, status: RunState["status"], tags = {}): RunState => ({
+  const run = (
+    runId: string,
+    status: RunState["status"],
+    tags = {},
+  ): RunState => ({
     runId,
     runType: BOT_SESSION_RUN_TYPE,
     status,
@@ -280,7 +339,8 @@ describe("reopening a finished session's terminal", () => {
       id: "helper",
       name: "helper",
       newSession: ({ runId }) => `new ${runId}`,
-      reopenTerminal: ({ runId }, state) => `attach ${runId} ${JSON.stringify(state)}`,
+      reopenTerminal: ({ runId }, state) =>
+        `attach ${runId} ${JSON.stringify(state)}`,
     });
     const runs: RunState[] = [];
     const { host, receive, sessionLog } = await start(bot, [], runs);
@@ -288,7 +348,9 @@ describe("reopening a finished session's terminal", () => {
     await idle(host);
     const { runId, tags } = sessionLog.started.mock.calls[0]![0];
     expect(tags.reopenTerminal).toBe(`attach ${runId} {}`);
-    expect(host.snapshot()).toEqual([expect.objectContaining({ runId, reopenable: true })]);
+    expect(host.snapshot()).toEqual([
+      expect.objectContaining({ runId, reopenable: true }),
+    ]);
 
     runs.push(run(runId, "running", tags));
     expect(host.reopen(runId)).toBe("not-finished");
@@ -317,10 +379,17 @@ describe("reopening a finished session's terminal", () => {
     expect(host.reopen("missing")).toBe("unknown-run");
     expect(host.reopen("plain")).toBe("not-declared");
     expect(host.reopen("kept")).toBeUndefined();
-    expect(processes.specs.at(-1)).toMatchObject({ command: "attach kept", cwd: "sub" });
+    expect(processes.specs.at(-1)).toMatchObject({
+      command: "attach kept",
+      cwd: "sub",
+    });
     await idle(host);
     expect(host.snapshot()).toEqual([
-      expect.objectContaining({ runId: "kept", status: "exited", reopenable: true }),
+      expect.objectContaining({
+        runId: "kept",
+        status: "exited",
+        reopenable: true,
+      }),
     ]);
   });
 });

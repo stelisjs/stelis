@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, DEFAULT_STREAM, event, type Envelope } from "../definitions/event.js";
+import {
+  buildEventRegistry,
+  DEFAULT_STREAM,
+  event,
+  type Envelope,
+} from "../definitions/event.js";
 import { EventLog } from "../services/event-log.js";
 import { type EventLogStore } from "../ports/event-log-store.js";
 import { buildCommandRegistry, command } from "../definitions/command.js";
@@ -12,11 +17,18 @@ import type {
 } from "../ports/event-log-store.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 
-const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
-const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
+const OrderPlaced = event(
+  "OrderPlaced",
+  z.object({ orderId: z.string(), amount: z.number() }),
+);
+const OrderShipped = event(
+  "OrderShipped",
+  z.object({ orderId: z.string(), carrier: z.string() }),
+);
 const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
 
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUID_V7 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 class StubStore implements EventLogStore {
   rows: NewEventRow[] = [];
@@ -61,9 +73,12 @@ function metaOf(i: number) {
 describe("append stamping", () => {
   test("stamps id, timestamp and origin", async () => {
     const before = Date.now();
-    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "cli",
-    });
+    const [e] = await log.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "cli",
+      },
+    );
     expect(e!.id).toMatch(UUID_V7);
     expect(e!.origin).toBe("cli");
     expect(e!.timestamp.getTime()).toBeGreaterThanOrEqual(before);
@@ -71,9 +86,12 @@ describe("append stamping", () => {
   });
 
   test("defaults to the unversioned $all stream", async () => {
-    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "cli",
-    });
+    const [e] = await log.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "cli",
+      },
+    );
     expect(e!.streamId).toBe(DEFAULT_STREAM);
     expect(e!.version).toBeUndefined();
     expect(store.lastBatch!.streamId).toBe(DEFAULT_STREAM);
@@ -97,22 +115,28 @@ describe("append stamping", () => {
   });
 
   test("root event correlates to itself and has no causation", async () => {
-    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "cli",
-    });
+    const [e] = await log.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "cli",
+      },
+    );
     expect(e!.correlationId).toBe(e!.id);
     expect(e!.causationId).toBeUndefined();
     expect(metaOf(0).causationId).toBeUndefined();
   });
 
   test("carries opts causation, correlation, processManagerId and runId", async () => {
-    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "process-manager:x",
-      causationId: "cause-1",
-      correlationId: "corr-1",
-      processManagerId: "p1",
-      runId: "t1",
-    });
+    const [e] = await log.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "process-manager:x",
+        causationId: "cause-1",
+        correlationId: "corr-1",
+        processManagerId: "p1",
+        runId: "t1",
+      },
+    );
     expect(e!.causationId).toBe("cause-1");
     expect(e!.correlationId).toBe("corr-1");
     expect(e!.processManagerId).toBe("p1");
@@ -171,15 +195,17 @@ describe("append stamping", () => {
     expect(meta.correlationId).toBe("corr-1");
     expect(meta.processManagerId).toBe("p1");
     expect(typeof meta.timestamp).toBe("string");
-    expect(new Date(meta.timestamp as string).toISOString()).toBe(meta.timestamp);
+    expect(new Date(meta.timestamp as string).toISOString()).toBe(
+      meta.timestamp,
+    );
   });
 });
 
 describe("append validation", () => {
   test("throws on an unknown event type", async () => {
-    await expect(log.append({ type: "Nope", payload: {} }, { origin: "cli" })).rejects.toThrow(
-      /Unknown event type/,
-    );
+    await expect(
+      log.append({ type: "Nope", payload: {} }, { origin: "cli" }),
+    ).rejects.toThrow(/Unknown event type/);
     expect(store.rows).toHaveLength(0);
   });
 
@@ -301,12 +327,18 @@ describe("subscribe", () => {
     const seen: number[] = [];
     raceLog.subscribe((e) => seen.push(e.position));
 
-    const first = raceLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "cli",
-    });
-    const second = raceLog.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), {
-      origin: "cli",
-    });
+    const first = raceLog.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "cli",
+      },
+    );
+    const second = raceLog.append(
+      OrderPlaced.create({ orderId: "o2", amount: 2 }),
+      {
+        origin: "cli",
+      },
+    );
     await Promise.all([first, second]);
 
     expect(seen).toEqual([1, 2]);
@@ -329,7 +361,9 @@ describe("readThenLive", () => {
 
     const controller = new AbortController();
     controller.abort();
-    const result = await trackingLog.readThenLive({ signal: controller.signal }).next();
+    const result = await trackingLog
+      .readThenLive({ signal: controller.signal })
+      .next();
 
     expect(result.done).toBe(true);
     expect(readCalls).toBe(0);
@@ -338,7 +372,9 @@ describe("readThenLive", () => {
   test("announces the switch to live after the last replayed event", async () => {
     const memStore = new MemoryStore();
     const memLog = new EventLog({ store: memStore, registry });
-    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
 
     const order: string[] = [];
     const controller = new AbortController();
@@ -351,7 +387,10 @@ describe("readThenLive", () => {
     expect(order).toEqual(["replayed 1"]);
 
     const pending = iter.next();
-    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), { origin: "cli" });
+    await memLog.append(
+      OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      { origin: "cli" },
+    );
     order.push(`live ${(await pending).value!.position}`);
 
     expect(order).toEqual(["replayed 1", "caught-up", "live 2"]);
@@ -371,17 +410,23 @@ describe("readThenLive", () => {
     const r1 = await iter.next();
     expect(r1.value!.position).toBe(1);
 
-    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), {
-      origin: "cli",
-    });
+    await memLog.append(
+      OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      {
+        origin: "cli",
+      },
+    );
 
     const r2 = await iter.next();
     expect(r2.value!.position).toBe(2);
 
     const r3Promise = iter.next();
-    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
-      origin: "cli",
-    });
+    await memLog.append(
+      OrderShipped.create({ orderId: "o1", carrier: "ups" }),
+      {
+        origin: "cli",
+      },
+    );
     const r3 = await r3Promise;
     expect(r3.value!.position).toBe(3);
 
@@ -441,33 +486,48 @@ describe("commands", () => {
   });
 
   test("resolves a command against the command registry and stamps its kind", async () => {
-    const [c] = await log.append(Summarize.create({ scope: "all" }), { origin: "http" });
+    const [c] = await log.append(Summarize.create({ scope: "all" }), {
+      origin: "http",
+    });
     expect(c!.kind).toBe("command");
     expect(c!.type).toBe("Summarize");
     expect(store.rows[0]!.kind).toBe("command");
   });
 
   test("an event append stays an event", async () => {
-    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
-      origin: "cli",
-    });
+    const [e] = await log.append(
+      OrderPlaced.create({ orderId: "o1", amount: 1 }),
+      {
+        origin: "cli",
+      },
+    );
     expect(e!.kind).toBe("event");
     expect(store.rows[0]!.kind).toBe("event");
   });
 
   test("refuses a command the registry does not know", async () => {
     await expect(
-      log.append({ kind: "command", type: "Nope", payload: {} }, { origin: "http" }),
+      log.append(
+        { kind: "command", type: "Nope", payload: {} },
+        { origin: "http" },
+      ),
     ).rejects.toThrow('Unknown command type: "Nope"');
   });
 
   test("a command's name does not resolve as an event, nor an event's as a command", async () => {
     await expect(
-      log.append({ type: "Summarize", payload: { scope: "all" } }, { origin: "http" }),
+      log.append(
+        { type: "Summarize", payload: { scope: "all" } },
+        { origin: "http" },
+      ),
     ).rejects.toThrow('Unknown event type: "Summarize"');
     await expect(
       log.append(
-        { kind: "command", type: "OrderPlaced", payload: { orderId: "o1", amount: 1 } },
+        {
+          kind: "command",
+          type: "OrderPlaced",
+          payload: { orderId: "o1", amount: 1 },
+        },
         { origin: "http" },
       ),
     ).rejects.toThrow('Unknown command type: "OrderPlaced"');
@@ -482,7 +542,9 @@ describe("reading by kind", () => {
   beforeEach(async () => {
     memory = new MemoryStore();
     log = new EventLog({ store: memory, registry, commands });
-    await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+    await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
     await log.append(Summarize.create({}), { origin: "http" });
     await log.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
       origin: "cli",
@@ -502,7 +564,9 @@ describe("reading by kind", () => {
   });
 
   test("read selects commands alone, or both, or nothing", async () => {
-    expect(await types(log.read({ kinds: ["command"] }))).toEqual(["Summarize"]);
+    expect(await types(log.read({ kinds: ["command"] }))).toEqual([
+      "Summarize",
+    ]);
     expect(await types(log.read({ kinds: ["event", "command"] }))).toEqual([
       "OrderPlaced",
       "Summarize",
@@ -521,7 +585,9 @@ describe("reading by kind", () => {
     })();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await log.append(Summarize.create({}), { origin: "http" });
-    await log.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), { origin: "cli" });
+    await log.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), {
+      origin: "cli",
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
     await reading;
@@ -534,16 +600,25 @@ describe("follow", () => {
     const shared = new MemoryStore();
     const here = new EventLog({ store: shared, registry });
     const there = new EventLog({ store: shared, registry });
-    await here.append(OrderPlaced.create({ orderId: "before", amount: 1 }), { origin: "cli" });
+    await here.append(OrderPlaced.create({ orderId: "before", amount: 1 }), {
+      origin: "cli",
+    });
     const unfollow = await here.follow();
     const seen: number[] = [];
     here.subscribe((entry) => seen.push(entry.position));
 
-    await there.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
-    const [own] = await here.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
+    await there.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
       origin: "cli",
     });
-    await there.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), { origin: "cli" });
+    const [own] = await here.append(
+      OrderShipped.create({ orderId: "o1", carrier: "ups" }),
+      {
+        origin: "cli",
+      },
+    );
+    await there.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), {
+      origin: "cli",
+    });
     for (let i = 0; i < 10 && seen.length < 3; i++) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
@@ -560,7 +635,9 @@ describe("follow", () => {
     const seen: string[] = [];
     here.subscribe((entry) => seen.push(entry.type));
 
-    await here.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+    await here.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
 
     expect(seen).toEqual(["OrderPlaced"]);
     unfollow();

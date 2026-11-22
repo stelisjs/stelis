@@ -3,7 +3,8 @@ import { CreateIssue, DeleteIssue } from "../../commands/commands.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
 
 export default {
-  description: "numbers issues from 1 and never reuses a deleted issue's number",
+  description:
+    "numbers issues from 1 and never reuses a deleted issue's number",
   when: [
     CreateIssue.create({}),
     CreateIssue.create({}),
@@ -12,6 +13,9 @@ export default {
   ],
   expectProjection: [
     issueList,
-    { issues: { 1: { status: "new" }, 2: undefined, 3: { status: "new" } }, last: 3 },
+    {
+      issues: { 1: { status: "new" }, 2: undefined, 3: { status: "new" } },
+      last: 3,
+    },
   ],
 } satisfies Scenario;

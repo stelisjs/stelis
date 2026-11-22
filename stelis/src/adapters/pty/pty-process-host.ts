@@ -2,7 +2,11 @@ import { chmodSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
-import type { ProcessHandle, ProcessHost, ProcessSpec } from "../../core/runs/ports/processes.js";
+import type {
+  ProcessHandle,
+  ProcessHost,
+  ProcessSpec,
+} from "../../core/runs/ports/processes.js";
 import { reason } from "../../shared/reason.js";
 import { spawnEnv } from "./spawn-env.js";
 
@@ -15,7 +19,8 @@ const DEFAULT_ROWS = 24;
 
 const SIGNAL_EXIT_CODE_BASE = 128;
 
-const RESET_TERMINAL_MODES = "\x1b[?1049l\x1b[?1000;1002;1003;1006l\x1b[?2004l\x1b[?1004l\x1b[?25h";
+const RESET_TERMINAL_MODES =
+  "\x1b[?1049l\x1b[?1000;1002;1003;1006l\x1b[?2004l\x1b[?1004l\x1b[?25h";
 
 // oxlint-disable-next-line no-control-regex
 const DEC_PRIVATE_MODES = /\x1b\[\?([\d;]+)([hl])/g;
@@ -63,7 +68,12 @@ class PtyProcessHandle implements ProcessHandle {
   #bytes = 0;
   #pty: IPty | undefined;
 
-  constructor(nodePty: NodePty, projectRoot: string, maxBytes: number, spec: ProcessSpec) {
+  constructor(
+    nodePty: NodePty,
+    projectRoot: string,
+    maxBytes: number,
+    spec: ProcessSpec,
+  ) {
     this.#nodePty = nodePty;
     this.#projectRoot = projectRoot;
     this.#maxBytes = maxBytes;
@@ -86,7 +96,9 @@ class PtyProcessHandle implements ProcessHandle {
     if (this.#trimmedModes.size === 0) {
       return this.#chunks;
     }
-    const modes = [...this.#trimmedModes].map(([mode, state]) => `\x1b[?${mode}${state}`);
+    const modes = [...this.#trimmedModes].map(
+      ([mode, state]) => `\x1b[?${mode}${state}`,
+    );
     return [modes.join(""), ...this.#chunks];
   }
 
@@ -147,14 +159,14 @@ class PtyProcessHandle implements ProcessHandle {
       this.#record(chunk);
     });
 
-    return new Promise<{ exitCode: number; signal?: number }>((done) => proc.onExit(done)).then(
-      ({ exitCode, signal }) => {
-        this.#pty = undefined;
-        const code = signal ? SIGNAL_EXIT_CODE_BASE + signal : exitCode;
-        this.#record(exitNoteOf(code));
-        return code;
-      },
-    );
+    return new Promise<{ exitCode: number; signal?: number }>((done) =>
+      proc.onExit(done),
+    ).then(({ exitCode, signal }) => {
+      this.#pty = undefined;
+      const code = signal ? SIGNAL_EXIT_CODE_BASE + signal : exitCode;
+      this.#record(exitNoteOf(code));
+      return code;
+    });
   }
 
   #record(chunk: string): void {

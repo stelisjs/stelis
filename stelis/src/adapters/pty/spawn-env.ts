@@ -17,7 +17,10 @@ function stelisBinDir(): string | undefined {
   try {
     const dir = mkdtempSync(join(tmpdir(), "stelis-bin-"));
     const shim = join(dir, "stelis");
-    writeFileSync(shim, `#!/bin/sh\nexec '${process.execPath}' '${cliPath}' "$@"\n`);
+    writeFileSync(
+      shim,
+      `#!/bin/sh\nexec '${process.execPath}' '${cliPath}' "$@"\n`,
+    );
     chmodSync(shim, 0o755);
     binDir = dir;
   } catch {
@@ -26,7 +29,9 @@ function stelisBinDir(): string | undefined {
   return binDir ?? undefined;
 }
 
-export function spawnEnv(vars: Record<string, string | undefined>): Record<string, string> {
+export function spawnEnv(
+  vars: Record<string, string | undefined>,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) {
@@ -35,7 +40,8 @@ export function spawnEnv(vars: Record<string, string | undefined>): Record<strin
   }
   const bin = stelisBinDir();
   if (bin !== undefined) {
-    env["PATH"] = env["PATH"] === undefined ? bin : `${bin}${delimiter}${env["PATH"]}`;
+    env["PATH"] =
+      env["PATH"] === undefined ? bin : `${bin}${delimiter}${env["PATH"]}`;
   }
   for (const [key, value] of Object.entries(vars)) {
     if (value !== undefined) {

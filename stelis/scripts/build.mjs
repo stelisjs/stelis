@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import postcss from "postcss";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "vite";
@@ -35,7 +42,10 @@ if (cssBuild.status !== 0) {
 }
 const stylesheet = postcss.parse(cssBuild.stdout);
 const localUnits = (value) =>
-  value.replace(/(-?\d*\.?\d+)rem\b/g, (_, amount) => Number(amount) * 16 + "px");
+  value.replace(
+    /(-?\d*\.?\d+)rem\b/g,
+    (_, amount) => Number(amount) * 16 + "px",
+  );
 stylesheet.walkDecls((declaration) => {
   declaration.value = localUnits(declaration.value);
 });
@@ -50,16 +60,26 @@ stylesheet.walkRules((rule) => {
 
 const defaults = postcss.rule({ selector: "*,::before,::after" });
 stylesheet.walkAtRules("property", (rule) => {
-  const declarations = Object.fromEntries(rule.nodes.map((node) => [node.prop, node.value]));
+  const declarations = Object.fromEntries(
+    rule.nodes.map((node) => [node.prop, node.value]),
+  );
   if (declarations.inherits !== "false") {
     throw new Error("Unexpected inherited CSS property: " + rule.params);
   }
-  defaults.append({ prop: rule.params, value: declarations["initial-value"] ?? "initial" });
+  defaults.append({
+    prop: rule.params,
+    value: declarations["initial-value"] ?? "initial",
+  });
   rule.remove();
 });
-stylesheet.append(postcss.atRule({ name: "layer", params: "base" }).append(defaults));
+stylesheet.append(
+  postcss.atRule({ name: "layer", params: "base" }).append(defaults),
+);
 const compiledCss = stylesheet.toString();
-const terminalCss = readFileSync(require.resolve("@xterm/xterm/css/xterm.css"), "utf8");
+const terminalCss = readFileSync(
+  require.resolve("@xterm/xterm/css/xterm.css"),
+  "utf8",
+);
 writeFileSync(
   join(generated, "chat-styles.ts"),
   `export const chatStyles: string = ${JSON.stringify(compiledCss + "\n" + terminalCss)};
@@ -85,7 +105,10 @@ for (const file of await buildReact()) {
   emitted.add(file);
 }
 const compatibilityCss = join(root, "stelis/dist/react/chat.css");
-writeFileSync(compatibilityCss, "/* Chat styles are bundled inside its shadow root. */\n");
+writeFileSync(
+  compatibilityCss,
+  "/* Chat styles are bundled inside its shadow root. */\n",
+);
 emitted.add(compatibilityCss);
 
 for (const dir of ["ui", "zustand"]) {
@@ -117,7 +140,10 @@ function tsc(args) {
 
 async function buildReact() {
   const outDir = join(root, "stelis/dist/react");
-  const result = await build({ configFile: join(root, "vite.config.ts"), logLevel: "warn" });
+  const result = await build({
+    configFile: join(root, "vite.config.ts"),
+    logLevel: "warn",
+  });
   return [result]
     .flat()
     .flatMap(({ output }) => output)

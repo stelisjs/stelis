@@ -10,5 +10,8 @@ export default {
   given: [IssueCreated.create({ issueNum })],
   when: [RunProjectCommand.create({ issueNum, command: "pnpm lint" })],
   rejected: /not started/,
-  expectProjection: [issue(issueNum), { issues: { [issueNum]: { steps: [] } } }],
+  expectProjection: [
+    issue(issueNum),
+    { issues: { [issueNum]: { steps: [] } } },
+  ],
 } satisfies Scenario;

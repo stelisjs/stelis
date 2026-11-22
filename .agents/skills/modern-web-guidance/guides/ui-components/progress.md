@@ -130,7 +130,8 @@ progress {
 progress:indeterminate {
   --progress-bar-animation: var(
     --progress-bar-indeterminate-animation,
-    progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear
+    progress-bar-indeterminate
+      var(--progress-bar-indeterminate-animation-duration) infinite linear
   );
 }
 

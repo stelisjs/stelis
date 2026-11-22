@@ -11,11 +11,19 @@ export default {
   when: [
     SelectIssue.create({ issueNum }),
     LoadIssue.create({ issueNum }),
-    WriteIssue.create({ issueNum, title: "Add a login page", prompt: "With email." }),
+    WriteIssue.create({
+      issueNum,
+      title: "Add a login page",
+      prompt: "With email.",
+    }),
   ],
   expectUiState: {
     selected: issueNum,
     issues: { [issueNum]: { status: "new", title: "Add a login page" } },
-    loaded: { [issueNum]: { state: { issues: { [issueNum]: { prompt: "With email." } } } } },
+    loaded: {
+      [issueNum]: {
+        state: { issues: { [issueNum]: { prompt: "With email." } } },
+      },
+    },
   },
 } satisfies Scenario<State>;

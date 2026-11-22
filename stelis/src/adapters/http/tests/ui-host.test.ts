@@ -3,7 +3,9 @@ import { describe, expect, test } from "vite-plus/test";
 import { projection } from "../../../core/eventsourcing/definitions/projection.js";
 import { resolveUiEntrypoint, servedSettings } from "../ui-host.js";
 
-const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));
+const projectDir = fileURLToPath(
+  new URL("../../../../test/fixtures/ui-project", import.meta.url),
+);
 
 describe("resolveUiEntrypoint", () => {
   test("resolves a relative path against the project", () => {
@@ -22,7 +24,9 @@ describe("resolveUiEntrypoint", () => {
   });
 
   test("names a package subdirectory after the subdirectory, not the package", () => {
-    expect(resolveUiEntrypoint("demo-ui/admin", projectDir).appName).toBe("admin");
+    expect(resolveUiEntrypoint("demo-ui/admin", projectDir).appName).toBe(
+      "admin",
+    );
   });
 
   test("reports a path that is not there without throwing", () => {
@@ -51,13 +55,18 @@ describe("servedSettings", () => {
   const url = "http://localhost:1234";
 
   test("names the UI's entrypoint as its snapshot when it lists snapshots", () => {
-    const page = projection(["Added"], { initial: () => 0, reduce: (count) => count + 1 });
+    const page = projection(["Added"], {
+      initial: () => 0,
+      reduce: (count) => count + 1,
+    });
     const entry = { port: 0, entrypoint: "./ui/app", snapshots: { page } };
     expect(servedSettings(entry, url)).toEqual({ url, snapshot: "./ui/app" });
   });
 
   test("leaves the snapshot out for a UI without snapshots", () => {
-    expect(servedSettings({ port: 0, entrypoint: "./ui/app" }, url)).toEqual({ url });
+    expect(servedSettings({ port: 0, entrypoint: "./ui/app" }, url)).toEqual({
+      url,
+    });
   });
 
   test("leaves the URL out for a page that calls its own origin", () => {

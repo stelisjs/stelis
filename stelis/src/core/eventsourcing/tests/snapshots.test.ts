@@ -1,7 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { buildCommandRegistry, command } from "../definitions/command.js";
-import { buildEventRegistry, event, type Envelope } from "../definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../definitions/event.js";
 import { EventLog } from "../services/event-log.js";
 import { eventUnion } from "../definitions/event-union.js";
 import { projection } from "../definitions/projection.js";
@@ -31,7 +35,10 @@ const seen = (reduced: string[]) =>
 
 const asked = projection(eventUnion(Add, Noted), {
   initial: () => [] as string[],
-  reduce: (list, entry, envelope) => [...list, `${envelope.kind}:${entry.type}`],
+  reduce: (list, entry, envelope) => [
+    ...list,
+    `${envelope.kind}:${entry.type}`,
+  ],
 });
 
 test("each UI gets the states it named, each folded over its own types and kinds", async () => {
@@ -75,7 +82,10 @@ test("an empty log gives each UI its initial states at position 0", async () => 
     { entrypoint: "./ui/one", snapshots: { items: seen([]) } },
   ]);
 
-  expect(snapshots).toEqual({ position: 0, data: { "./ui/one": '{"items":[]}' } });
+  expect(snapshots).toEqual({
+    position: 0,
+    data: { "./ui/one": '{"items":[]}' },
+  });
 });
 
 test("an entry the reader may not read is not folded, but the position passes it", async () => {

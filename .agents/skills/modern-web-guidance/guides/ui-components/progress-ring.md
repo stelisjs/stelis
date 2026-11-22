@@ -20,7 +20,12 @@ Use a wrapper to hold both the visual ring and the optional center content. The 
 
 ```html
 <div class="progress-ring-wrapper">
-  <progress value="75" max="100" aria-label="Task progress" class="progress-ring"></progress>
+  <progress
+    value="75"
+    max="100"
+    aria-label="Task progress"
+    class="progress-ring"
+  ></progress>
   <!-- Optional: Content to display in the center. Hidden from assistive
        technologies because it repeats the value of the <progress> element. -->
   <div class="progress-ring-content" aria-hidden="true">75%</div>
@@ -80,7 +85,10 @@ progress.progress-ring {
   transition: --value 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   border-radius: 50%;
 
-  background: conic-gradient(var(--fill-color) calc(var(--value) * 1%), var(--track-color) 0);
+  background: conic-gradient(
+    var(--fill-color) calc(var(--value) * 1%),
+    var(--track-color) 0
+  );
 
   /* MANDATORY: Clip the background to the border-area. */
   background-clip: border-area;

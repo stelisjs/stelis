@@ -187,9 +187,15 @@ Implement the behaviors above for your own markup. Arrow, `Home`/`End`, wrap-aro
     position: absolute;
     inset: -100vh -100vw; /* Room for the triangle. In this box the submenu runs from 100vw/100vh to 100% - 100vw/100vh. */
     --bridge-slack: 5px; /* The apex moves away from the submenu by this much and is twice this tall. */
-    --bridge-side: sign(var(--pointer-x)); /* -1: pointer left of the submenu, 1: right. */
-    --bridge-edge: calc(50% + var(--bridge-side) * (50% - 100vw)); /* The submenu's near edge. */
-    --bridge-apex: calc(100vw + var(--pointer-x) + var(--bridge-side) * var(--bridge-slack));
+    --bridge-side: sign(
+      var(--pointer-x)
+    ); /* -1: pointer left of the submenu, 1: right. */
+    --bridge-edge: calc(
+      50% + var(--bridge-side) * (50% - 100vw)
+    ); /* The submenu's near edge. */
+    --bridge-apex: calc(
+      100vw + var(--pointer-x) + var(--bridge-side) * var(--bridge-slack)
+    );
     clip-path: polygon(
       var(--bridge-apex) calc(100vh + var(--pointer-y) - var(--bridge-slack)),
       var(--bridge-edge) 100vh,
@@ -221,7 +227,8 @@ function startBridge(submenu, event) {
   };
   const extend = ({ target, clientX }) => {
     // Reached an item, or turned away from the submenu.
-    if (target !== submenu || (left ? clientX < lastX : clientX > lastX)) return stop();
+    if (target !== submenu || (left ? clientX < lastX : clientX > lastX))
+      return stop();
     lastX = clientX;
     clearTimeout(timer);
     timer = setTimeout(stop, 300);
@@ -333,11 +340,15 @@ if (!("focusGroup" in HTMLElement.prototype)) {
     group.addEventListener(
       "keydown",
       (event) => {
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+          return;
         // Own items only: a nested submenu has its own focusgroup, a role="group" wrapper does not.
         const items = [...group.querySelectorAll("button")]
           .filter((item) => item.closest("[focusgroup]") === group)
-          .filter((item) => !item.disabled && item.getAttribute("aria-disabled") !== "true");
+          .filter(
+            (item) =>
+              !item.disabled && item.getAttribute("aria-disabled") !== "true",
+          );
         const current = items.indexOf(document.activeElement);
         if (current < 0) return;
         const next =
@@ -345,7 +356,8 @@ if (!("focusGroup" in HTMLElement.prototype)) {
             ? 0
             : event.key === "End"
               ? items.length - 1
-              : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+              : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) %
+                items.length;
         event.preventDefault();
         event.stopImmediatePropagation();
         items[next].focus({ preventScroll: true });
@@ -439,7 +451,11 @@ If your Baseline target lacks `sign()`, skip `--bridge-side` and pick the edge a
     --bridge-edge: clamp(100vw, 50% + var(--pointer-x) * 1e6, 100% - 100vw);
     --bridge-apex: calc(
       100vw + var(--pointer-x) +
-        clamp(-1 * var(--bridge-slack), var(--pointer-x) * 1e6, var(--bridge-slack))
+        clamp(
+          -1 * var(--bridge-slack),
+          var(--pointer-x) * 1e6,
+          var(--bridge-slack)
+        )
     );
   }
 }

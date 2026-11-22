@@ -15,7 +15,11 @@ let dir: string;
 let store: FileAttachmentStore;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "attachment-store-"));
-  store = new FileAttachmentStore(dir, { dir: "files", maxFileSize: 4, maxFiles: 2 });
+  store = new FileAttachmentStore(dir, {
+    dir: "files",
+    maxFileSize: 4,
+    maxFiles: 2,
+  });
 });
 afterEach(async () => await rm(dir, { recursive: true, force: true }));
 const source = (bytes: string) => ({
@@ -26,22 +30,30 @@ const source = (bytes: string) => ({
 test("batch writes enforce configured limits and roll back earlier files on failure", async () => {
   expect(store.dir).toBe(join(dir, "files"));
   const open = vi.fn(source("a").open);
-  await expect(store.write(Array.from({ length: 3 }, () => ({ open })))).rejects.toMatchObject({
+  await expect(
+    store.write(Array.from({ length: 3 }, () => ({ open }))),
+  ).rejects.toMatchObject({
     tooLarge: true,
   });
   expect(open).not.toHaveBeenCalled();
-  await expect(store.write([source("ok"), source("12345")])).rejects.toMatchObject({
+  await expect(
+    store.write([source("ok"), source("12345")]),
+  ).rejects.toMatchObject({
     tooLarge: true,
   });
   expect(await readdir(store.dir)).toEqual([]);
   const files = await store.write([source("good"), source("")]);
   expect(files.map((file) => file.size)).toEqual([4, 0]);
-  expect(await readFile(store.path(files[0].attachmentId), "utf8")).toBe("good");
+  expect(await readFile(store.path(files[0].attachmentId), "utf8")).toBe(
+    "good",
+  );
 });
 
 test("reads a stored attachment back and refuses one it never wrote", async () => {
   const [file] = await store.write([source("tile")]);
-  expect(new TextDecoder().decode(await store.read(file!.attachmentId))).toBe("tile");
+  expect(new TextDecoder().decode(await store.read(file!.attachmentId))).toBe(
+    "tile",
+  );
   await expect(store.read(uuidv7())).rejects.toThrow("Unknown attachment.");
   await expect(store.read("../escape")).rejects.toThrow("Unknown attachment.");
 });
@@ -100,5 +112,7 @@ test("stages the whole batch before publishing any attachment IDs", async () => 
       },
     },
   ]);
-  expect((await readdir(store.dir)).sort()).toEqual(files.map((file) => file.attachmentId).sort());
+  expect((await readdir(store.dir)).sort()).toEqual(
+    files.map((file) => file.attachmentId).sort(),
+  );
 });

@@ -2,7 +2,11 @@ import { join } from "node:path";
 import { ConfigError } from "../../core/config/errors/config-errors.js";
 import type { UiEntry } from "../../core/config/services/config.js";
 import { importAtRuntime } from "../../shared/import-at-runtime.js";
-import { resolveUiEntrypoint, servedSettings, uiViteConfig } from "./ui-host.js";
+import {
+  resolveUiEntrypoint,
+  servedSettings,
+  uiViteConfig,
+} from "./ui-host.js";
 
 export interface UiBuildOptions {
   uis: readonly UiEntry[];
@@ -20,11 +24,16 @@ export async function buildUis(options: UiBuildOptions): Promise<BuiltUi[]> {
   const buildable: { entry: UiEntry; appName: string; root: string }[] = [];
   const problems: string[] = [];
   for (const entry of options.uis) {
-    const { appName, root, problem } = resolveUiEntrypoint(entry.entrypoint, options.projectRoot);
+    const { appName, root, problem } = resolveUiEntrypoint(
+      entry.entrypoint,
+      options.projectRoot,
+    );
     if (root === undefined) {
       problems.push(`UI "${appName}" cannot be built: ${problem}`);
     } else if (buildable.some((other) => other.appName === appName)) {
-      problems.push(`Two UIs are named "${appName}" and would build into the same directory.`);
+      problems.push(
+        `Two UIs are named "${appName}" and would build into the same directory.`,
+      );
     } else {
       buildable.push({ entry, appName, root });
     }

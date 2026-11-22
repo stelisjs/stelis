@@ -8,7 +8,8 @@ export const reopenRunHandler = defineHandler({
   machine: ({ payload: { runId } }, { runs }) => runs.find(runId)?.machine,
   handler: async ({ payload: { runId } }, ctx) => {
     const { reopens } = stelisHost(ctx);
-    const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
+    const refusal =
+      reopens === undefined ? "not-declared" : reopens.reopen(runId);
     if (refusal !== undefined) {
       throw new Error(REOPEN_REFUSALS[refusal]);
     }
@@ -19,7 +20,8 @@ export const reopenRunHandler = defineHandler({
 const REOPEN_REFUSALS: Record<ReopenRefusal, string> = {
   "unknown-run": "No run with this run id.",
   "not-declared": 'No "reopen" command is held for this run.',
-  "not-finished": "The run has not reached an outcome; reopen is for finished runs.",
+  "not-finished":
+    "The run has not reached an outcome; reopen is for finished runs.",
   "already-open": "This run's terminal is already open.",
   unavailable: "The step host is shutting down.",
 };

@@ -10,7 +10,10 @@ import {
   isBotDef,
 } from "../definitions/bot.js";
 
-const Rebase = command("Rebase", z.object({ branch: z.string(), force: z.boolean().optional() }));
+const Rebase = command(
+  "Rebase",
+  z.object({ branch: z.string(), force: z.boolean().optional() }),
+);
 
 describe("defineBot", () => {
   test("fills in empty tools and keeps the rest", () => {
@@ -29,13 +32,17 @@ describe("defineBot", () => {
   });
 
   test.each([undefined, "", " "])("rejects a missing or empty ID: %s", (id) => {
-    expect(() => defineBot({ id: id as string, name: "Helper", newSession: "true" })).toThrow(
-      /non-empty ID/,
-    );
+    expect(() =>
+      defineBot({ id: id as string, name: "Helper", newSession: "true" }),
+    ).toThrow(/non-empty ID/);
   });
 
   test("keeps identity independent of the display name", () => {
-    const first = defineBot({ id: "stable", name: "Original", newSession: "true" });
+    const first = defineBot({
+      id: "stable",
+      name: "Original",
+      newSession: "true",
+    });
     const renamed = defineBot({ ...first, name: "Renamed" });
     expect(renamed.id).toBe(first.id);
     expect(renamed.name).toBe("Renamed");
@@ -43,12 +50,12 @@ describe("defineBot", () => {
   });
 
   test("refuses an empty name or a missing command", () => {
-    expect(() => defineBot({ id: "helper", name: " ", newSession: "true" })).toThrow(
-      /non-empty name/,
-    );
-    expect(() => defineBot({ id: "x", name: "x", newSession: 3 as unknown as string })).toThrow(
-      /needs a `newSession`/,
-    );
+    expect(() =>
+      defineBot({ id: "helper", name: " ", newSession: "true" }),
+    ).toThrow(/non-empty name/);
+    expect(() =>
+      defineBot({ id: "x", name: "x", newSession: 3 as unknown as string }),
+    ).toThrow(/needs a `newSession`/);
   });
 
   test("rejects an invalid newSessionPrompt", () => {
@@ -123,7 +130,10 @@ describe("parseToolInput", () => {
     const rejected = parseToolInput(Rebase, { force: "yes" });
     expect(rejected.success).toBe(false);
     if (!rejected.success) {
-      expect(rejected.issues.map((issue) => issue.path.join("."))).toEqual(["branch", "force"]);
+      expect(rejected.issues.map((issue) => issue.path.join("."))).toEqual([
+        "branch",
+        "force",
+      ]);
     }
   });
 });
@@ -145,28 +155,31 @@ describe("recentBotMessages", () => {
     const current = message("current", 0);
     const queued = message("queued", 0);
     const history = [old, boundary, recent, pending, current, queued];
-    expect(recentBotMessages(history, [pending, current], 10 * 60_000, now)).toEqual([
-      boundary,
-      recent,
+    expect(
+      recentBotMessages(history, [pending, current], 10 * 60_000, now),
+    ).toEqual([boundary, recent, pending, current]);
+    expect(
+      recentBotMessages(history, [pending, current], 60 * 60_000, now),
+    ).toEqual([old, boundary, recent, pending, current]);
+    expect(recentBotMessages(history, [pending, current], 0, now)).toEqual([
       pending,
       current,
     ]);
-    expect(recentBotMessages(history, [pending, current], 60 * 60_000, now)).toEqual([
-      old,
-      boundary,
-      recent,
+    expect(recentBotMessages([], [pending, current], 0, now)).toEqual([
       pending,
       current,
     ]);
-    expect(recentBotMessages(history, [pending, current], 0, now)).toEqual([pending, current]);
-    expect(recentBotMessages([], [pending, current], 0, now)).toEqual([pending, current]);
     expect(() => recentBotMessages(history, [current], -1, now)).toThrow(
       /withinMs must be a finite, non-negative number/,
     );
   });
 
   test("recognizes the new definition and rejects the old command-only shape", () => {
-    expect(isBotDef(defineBot({ id: "helper", name: "helper", newSession: "true" }))).toBe(true);
-    expect(isBotDef({ name: "helper", command: "true", mcpTools: [] })).toBe(false);
+    expect(
+      isBotDef(defineBot({ id: "helper", name: "helper", newSession: "true" })),
+    ).toBe(true);
+    expect(isBotDef({ name: "helper", command: "true", mcpTools: [] })).toBe(
+      false,
+    );
   });
 });

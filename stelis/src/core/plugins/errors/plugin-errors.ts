@@ -8,7 +8,9 @@ export class UnknownPlugin extends Error {
   }
 }
 
-export type PluginSettingsRefusal = "no_plugin_settings" | "invalid_plugin_settings";
+export type PluginSettingsRefusal =
+  | "no_plugin_settings"
+  | "invalid_plugin_settings";
 
 export class PluginSettingsRefused extends Error {
   readonly code: PluginSettingsRefusal;

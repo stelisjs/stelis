@@ -4,5 +4,8 @@ declare module "*.jpg" {
 }
 
 interface ImportMeta {
-  glob<T>(pattern: string, options: { eager: true; import: "default" }): Record<string, T>;
+  glob<T>(
+    pattern: string,
+    options: { eager: true; import: "default" },
+  ): Record<string, T>;
 }

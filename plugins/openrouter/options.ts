@@ -7,7 +7,9 @@ export interface OpenRouterOptions {
 export function requireApiKey(options: OpenRouterOptions): string {
   const key = options.apiKey ?? process.env.OPENROUTER_API_KEY;
   if (!key) {
-    throw new PluginNotConfigured("Set OPENROUTER_API_KEY before generating an image.");
+    throw new PluginNotConfigured(
+      "Set OPENROUTER_API_KEY before generating an image.",
+    );
   }
   return key;
 }

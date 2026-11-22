@@ -193,14 +193,19 @@ if (!("focusGroup" in HTMLElement.prototype)) {
     const items = () =>
       [...group.querySelectorAll("button")]
         .filter((item) => item.closest("[focusgroup]") === group)
-        .filter((item) => !item.disabled && item.getAttribute("aria-disabled") !== "true");
+        .filter(
+          (item) =>
+            !item.disabled && item.getAttribute("aria-disabled") !== "true",
+        );
 
     const syncTabIndex = () => {
       const list = items();
       let current = list.indexOf(document.activeElement);
 
       if (current < 0) {
-        current = list.indexOf(list.find((item) => item.getAttribute("aria-current") === "true"));
+        current = list.indexOf(
+          list.find((item) => item.getAttribute("aria-current") === "true"),
+        );
       }
 
       list.forEach((item, index) => {
@@ -216,7 +221,9 @@ if (!("focusGroup" in HTMLElement.prototype)) {
         const list = items();
         const current = list.indexOf(document.activeElement);
         if (current < 0) return;
-        const next = (current + (event.key === "ArrowLeft" ? -1 : 1) + list.length) % list.length;
+        const next =
+          (current + (event.key === "ArrowLeft" ? -1 : 1) + list.length) %
+          list.length;
         event.preventDefault();
         event.stopImmediatePropagation();
         list.forEach((item, index) => {

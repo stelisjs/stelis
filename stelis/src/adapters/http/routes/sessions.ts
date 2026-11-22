@@ -2,14 +2,21 @@ import type { Request, Router } from "express";
 import type { RouteDeps } from "../app.js";
 import { HttpError } from "../errors.js";
 
-export function sessionRoutes(router: Router, { sessionTypes, launcher }: RouteDeps): void {
+export function sessionRoutes(
+  router: Router,
+  { sessionTypes, launcher }: RouteDeps,
+): void {
   router.get("/api/session-types", (_req, res) => {
     res.json({ sessionTypes: sessionTypes?.list() ?? [] });
   });
 
   router.put("/api/session-types/:id/settings", async (req, res) => {
     if (sessionTypes === undefined) {
-      throw new HttpError(404, "unknown_session_type", "This server has no session types.");
+      throw new HttpError(
+        404,
+        "unknown_session_type",
+        "This server has no session types.",
+      );
     }
     res.json(await sessionTypes.updateSettings(req.params.id, req.body));
   });
@@ -26,7 +33,11 @@ export function sessionRoutes(router: Router, { sessionTypes, launcher }: RouteD
 
   function launched() {
     if (launcher === undefined) {
-      throw new HttpError(404, "unknown_run", "This server starts no sessions.");
+      throw new HttpError(
+        404,
+        "unknown_run",
+        "This server starts no sessions.",
+      );
     }
     return launcher;
   }

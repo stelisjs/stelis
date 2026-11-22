@@ -1,4 +1,10 @@
-import { ApiError, CliError, issueLines, request, resolveBaseUrl } from "./shared.js";
+import {
+  ApiError,
+  CliError,
+  issueLines,
+  request,
+  resolveBaseUrl,
+} from "./shared.js";
 
 export interface CompleteOptions {
   run?: string;
@@ -10,10 +16,15 @@ export type Completion = "success" | "fail";
 
 const REJECTED = "invalid_completion_data";
 
-export async function complete(kind: Completion, options: CompleteOptions = {}): Promise<void> {
+export async function complete(
+  kind: Completion,
+  options: CompleteOptions = {},
+): Promise<void> {
   const runId = options.run?.trim();
   if (runId === undefined || runId === "") {
-    throw new CliError(`Usage: stelis ${kind} --run <id> [--data '{"…": "…"}']`);
+    throw new CliError(
+      `Usage: stelis ${kind} --run <id> [--data '{"…": "…"}']`,
+    );
   }
   const data = parseData(options.data);
 
@@ -21,13 +32,19 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
 
   let result: { orphaned?: boolean } | undefined;
   try {
-    result = await request(baseUrl, `/api/runs/${encodeURIComponent(runId)}/${kind}`, {
-      method: "POST",
-      body: { data },
-    });
+    result = await request(
+      baseUrl,
+      `/api/runs/${encodeURIComponent(runId)}/${kind}`,
+      {
+        method: "POST",
+        body: { data },
+      },
+    );
   } catch (err) {
     if (err instanceof ApiError && err.code === REJECTED) {
-      throw new CliError([err.message, ...issueLines(err.details, "(whole payload)")].join("\n"));
+      throw new CliError(
+        [err.message, ...issueLines(err.details, "(whole payload)")].join("\n"),
+      );
     }
     throw err;
   }
@@ -53,7 +70,9 @@ export function parseData(json: string | undefined): Record<string, unknown> {
     throw new CliError(`--data is not valid JSON: ${(err as Error).message}`);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new CliError(`--data must be a JSON object of outcome fields, not ${describe(parsed)}.`);
+    throw new CliError(
+      `--data must be a JSON object of outcome fields, not ${describe(parsed)}.`,
+    );
   }
   return parsed as Record<string, unknown>;
 }

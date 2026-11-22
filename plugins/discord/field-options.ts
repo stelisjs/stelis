@@ -25,7 +25,11 @@ export function createFieldOptions(
             )
             .map((channel) => ({
               value: channel.id,
-              label: [guild.name, categories.get(channel.parent_id ?? ""), `#${channel.name}`]
+              label: [
+                guild.name,
+                categories.get(channel.parent_id ?? ""),
+                `#${channel.name}`,
+              ]
                 .filter(Boolean)
                 .join(" / "),
             }));

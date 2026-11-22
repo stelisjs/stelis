@@ -14,10 +14,16 @@ export default {
     RecipeSaved.create({ recipeId, revision: 2, recipe: latest }),
   ],
   when: [
-    EditRecipe.create({ recipeId, expectedRevision: 2, recipe: { ...latest, cookTime: "10 min" } }),
+    EditRecipe.create({
+      recipeId,
+      expectedRevision: 2,
+      recipe: { ...latest, cookTime: "10 min" },
+    }),
   ],
   expectProjection: [
     cookbookProjection,
-    { recipes: [{ revision: 3, recipe: { servings: "4", cookTime: "10 min" } }] },
+    {
+      recipes: [{ revision: 3, recipe: { servings: "4", cookTime: "10 min" } }],
+    },
   ],
 } satisfies Scenario;

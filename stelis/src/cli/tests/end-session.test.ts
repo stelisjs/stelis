@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
+import {
+  startStubServer,
+  type StubServer,
+} from "../../../test/helpers/stub-server.js";
 import { endSession } from "../end-session.js";
 
 let stub: StubServer;
@@ -35,9 +38,15 @@ test("explicit session arguments override the environment", async () => {
 });
 
 test("missing session context is rejected before making a request", async () => {
-  await expect(endSession({ server: stub.url })).rejects.toThrow(/--chat and --run/);
-  await expect(endSession({ chat: "chat", server: stub.url })).rejects.toThrow(/--chat and --run/);
-  await expect(endSession({ run: "run", server: stub.url })).rejects.toThrow(/--chat and --run/);
+  await expect(endSession({ server: stub.url })).rejects.toThrow(
+    /--chat and --run/,
+  );
+  await expect(endSession({ chat: "chat", server: stub.url })).rejects.toThrow(
+    /--chat and --run/,
+  );
+  await expect(endSession({ run: "run", server: stub.url })).rejects.toThrow(
+    /--chat and --run/,
+  );
   expect(stub.requests).toEqual([]);
 });
 
@@ -46,7 +55,7 @@ test("a completion failure reaches the hook", async () => {
     status: 400,
     body: { error: { code: "not_a_chat_session", message: "Wrong session" } },
   });
-  await expect(endSession({ chat: "chat", run: "run", server: stub.url })).rejects.toThrow(
-    "Wrong session",
-  );
+  await expect(
+    endSession({ chat: "chat", run: "run", server: stub.url }),
+  ).rejects.toThrow("Wrong session");
 });

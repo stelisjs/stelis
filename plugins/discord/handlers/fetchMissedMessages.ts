@@ -1,4 +1,8 @@
-import { defineHandler, type AttachmentWriter, type HandlerContext } from "stelisjs";
+import {
+  defineHandler,
+  type AttachmentWriter,
+  type HandlerContext,
+} from "stelisjs";
 import type { API } from "@discordjs/core";
 import type { z } from "zod";
 import { FetchMissedMessages } from "../commands.js";
@@ -13,7 +17,10 @@ const PAGE_SIZE = 100;
 
 type Received = z.infer<typeof receivedPayload>;
 
-export function createFetchMissedMessagesHandler(api: API, options: DiscordOptions) {
+export function createFetchMissedMessagesHandler(
+  api: API,
+  options: DiscordOptions,
+) {
   return defineHandler({
     trigger: FetchMissedMessages,
     async handler({ payload }, context) {
@@ -26,9 +33,17 @@ export function createFetchMissedMessagesHandler(api: API, options: DiscordOptio
       authenticate(api.rest, options);
 
       for (const [channelId, after] of lastRead) {
-        const missed = await fetchMissed(channelId, after, context, api, options);
+        const missed = await fetchMissed(
+          channelId,
+          after,
+          context,
+          api,
+          options,
+        );
         if (missed?.length) {
-          await context.emit(MissedMessagesReceived.create(batch(channelId, missed)));
+          await context.emit(
+            MissedMessagesReceived.create(batch(channelId, missed)),
+          );
         }
       }
     },
@@ -60,7 +75,9 @@ async function fetchMissed(
     await discard(context.attachments, messages);
     context.signal.throwIfAborted();
     const reason = error instanceof Error ? error.message : String(error);
-    console.warn(`Discord missed messages in channel ${channelId} were not fetched: ${reason}`);
+    console.warn(
+      `Discord missed messages in channel ${channelId} were not fetched: ${reason}`,
+    );
     return undefined;
   }
 }
@@ -71,11 +88,19 @@ async function fetchSince(
   after: string,
   signal: AbortSignal,
 ): Promise<z.infer<typeof importPayload>[]> {
-  const page = await fetchChannelMessages(api, channelId, { after, limit: PAGE_SIZE }, signal);
+  const page = await fetchChannelMessages(
+    api,
+    channelId,
+    { after, limit: PAGE_SIZE },
+    signal,
+  );
   if (page.length < PAGE_SIZE) {
     return page;
   }
-  return [...page, ...(await fetchSince(api, channelId, page.at(-1)!.messageId, signal))];
+  return [
+    ...page,
+    ...(await fetchSince(api, channelId, page.at(-1)!.messageId, signal)),
+  ];
 }
 
 async function withAttachments(
@@ -122,7 +147,9 @@ function batch(channelId: string, messages: Received[]) {
   return {
     channelId,
     messages,
-    content: messages.map((message) => `[${message.timestamp}] ${message.content}`).join("\n\n"),
+    content: messages
+      .map((message) => `[${message.timestamp}] ${message.content}`)
+      .join("\n\n"),
     ...(attachments.length ? { attachments } : {}),
   };
 }

@@ -7,7 +7,10 @@ const todoId = crypto.randomUUID();
 
 export default {
   description: "reopens a completed todo",
-  given: [TodoAdded.create({ todoId, text: "Buy milk" }), TodoCompleted.create({ todoId })],
+  given: [
+    TodoAdded.create({ todoId, text: "Buy milk" }),
+    TodoCompleted.create({ todoId }),
+  ],
   when: [ReopenTodo.create({ todoId })],
   expectProjection: [todoList, [{ todoId, completed: false }]],
 } satisfies Scenario;

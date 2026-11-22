@@ -20,7 +20,8 @@ export const DEFAULT_COLOUR: Colour = "#c2603f";
 
 const ORDER_COLOURS = 4;
 
-export const orderColour = (index: number) => `var(--order-${(index % ORDER_COLOURS) + 1})`;
+export const orderColour = (index: number) =>
+  `var(--order-${(index % ORDER_COLOURS) + 1})`;
 
 export const variablesOf = (colour: Colour): Record<string, string> => ({
   "--primary": colour,

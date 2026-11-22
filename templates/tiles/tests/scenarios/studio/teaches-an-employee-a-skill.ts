@@ -10,6 +10,8 @@ export default {
     DodijeliVjestinu.create({ zaposlenik: "Lorena", vjestina: "oblikovanje" }),
   ],
   expectUiState: {
-    zaposlenici: { vjestine: { Lorena: ["glaziranje", "oslikavanje", "oblikovanje"] } },
+    zaposlenici: {
+      vjestine: { Lorena: ["glaziranje", "oslikavanje", "oblikovanje"] },
+    },
   },
 } satisfies Scenario<State>;

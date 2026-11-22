@@ -11,6 +11,8 @@ export default defineHandler({
     if (payload.title === issue.title) {
       return;
     }
-    await emit(IssueWritten.create({ issueNum: issue.issueNum, title: payload.title }));
+    await emit(
+      IssueWritten.create({ issueNum: issue.issueNum, title: payload.title }),
+    );
   },
 });

@@ -6,7 +6,10 @@ import { ApiClient } from "../../adapters/api-client/client.js";
 import { ApiEventStore } from "../../adapters/api-client/event-store.js";
 import { MachineSocket } from "../../adapters/api-client/machine-socket.js";
 import { tokenCheck } from "../../adapters/http/access.js";
-import { createStelisServer, type StelisServer } from "../../adapters/http/app.js";
+import {
+  createStelisServer,
+  type StelisServer,
+} from "../../adapters/http/app.js";
 import { storeRoutes } from "../../adapters/http/store-routes.js";
 import {
   buildEventRegistry,
@@ -125,7 +128,9 @@ test("an append a machine sends over HTTP reaches the API process's subscribers"
     seen.push(envelope);
   });
 
-  const [sent] = await machineLog().append(Noted.create({ n: 1 }), { origin: "laptop" });
+  const [sent] = await machineLog().append(Noted.create({ n: 1 }), {
+    origin: "laptop",
+  });
 
   expect(seen).toEqual([
     expect.objectContaining({
@@ -154,7 +159,10 @@ test("a machine following the API process hears what the API process appends", a
 
 test("the store routes need the token in a project without roles", async () => {
   const head = (authorization?: string) =>
-    fetch(`${url}/store/head`, authorization === undefined ? {} : { headers: { authorization } });
+    fetch(
+      `${url}/store/head`,
+      authorization === undefined ? {} : { headers: { authorization } },
+    );
 
   expect((await head()).status).toBe(401);
   expect((await head("Bearer wrong")).status).toBe(401);

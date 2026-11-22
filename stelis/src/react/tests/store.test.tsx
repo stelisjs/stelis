@@ -2,11 +2,31 @@
 
 import { act, Component, useState, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
-import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
-import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { command, query, uiCommand } from "../../core/eventsourcing/definitions/command.js";
+import {
+  envelope,
+  MockWebSocket,
+} from "../../../test/helpers/mock-web-socket.js";
+import {
+  click,
+  mount,
+  settle,
+  type Mounted,
+} from "../../../test/helpers/react.js";
+import {
+  command,
+  query,
+  uiCommand,
+} from "../../core/eventsourcing/definitions/command.js";
 import { event, uiEvent } from "../../core/eventsourcing/definitions/event.js";
 import { eventUnion } from "../../core/eventsourcing/definitions/event-union.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
@@ -21,13 +41,24 @@ const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
 const ClearSelection = uiCommand("ClearSelection", z.object({}));
 const commands = { AddNote, SelectNote, ClearSelection };
 
-const NoteAdded = event("NoteAdded", z.object({ noteId: z.string(), text: z.string() }));
+const NoteAdded = event(
+  "NoteAdded",
+  z.object({ noteId: z.string(), text: z.string() }),
+);
 const NoteSelected = uiEvent("NoteSelected", z.object({ noteId: z.string() }));
 const SelectionCleared = uiEvent("SelectionCleared", z.object({}));
-const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
+const CommandFailed = uiEvent(
+  "CommandFailed",
+  z.object({ reason: z.string() }),
+);
 
 const NoteEvent = eventUnion(NoteAdded);
-const StoreEvent = eventUnion(NoteEvent, NoteSelected, SelectionCleared, CommandFailed);
+const StoreEvent = eventUnion(
+  NoteEvent,
+  NoteSelected,
+  SelectionCleared,
+  CommandFailed,
+);
 
 interface State {
   notes: string[];
@@ -47,7 +78,11 @@ function reduce(state: State, e: z.infer<typeof StoreEvent>): State {
     case "SelectionCleared":
       return { ...state, selected: undefined };
     case "CommandFailed":
-      return { ...state, error: e.payload.reason, failures: [...state.failures, e.payload.reason] };
+      return {
+        ...state,
+        error: e.payload.reason,
+        failures: [...state.failures, e.payload.reason],
+      };
   }
 }
 
@@ -83,7 +118,10 @@ function Notes() {
       <p data-testid="selected">{state.selected ?? "none"}</p>
       <p data-testid="error">{state.error ?? ""}</p>
       <button data-testid="add" onClick={() => AddNote({ text: "x" })} />
-      <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />
+      <button
+        data-testid="select"
+        onClick={() => SelectNote({ noteId: "n-1" })}
+      />
       <button data-testid="clear" onClick={ClearSelection} />
     </>
   );
@@ -103,11 +141,16 @@ const realFetch = globalThis.fetch;
 let mounted: Mounted | undefined;
 
 function text(testid: string): string {
-  return mounted?.container.querySelector(`[data-testid="${testid}"]`)?.textContent ?? "";
+  return (
+    mounted?.container.querySelector(`[data-testid="${testid}"]`)
+      ?.textContent ?? ""
+  );
 }
 
 function press(testid: string): Promise<void> {
-  return click(mounted?.container.querySelector(`[data-testid="${testid}"]`) ?? null);
+  return click(
+    mounted?.container.querySelector(`[data-testid="${testid}"]`) ?? null,
+  );
 }
 
 function live(): MockWebSocket {
@@ -118,10 +161,15 @@ function live(): MockWebSocket {
 
 function serverAcknowledges(handled = true) {
   const sent: { url: string; body: unknown }[] = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
-    return Response.json({ command: sentCommand(`cmd-${sent.length}`), handled });
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return Response.json({
+        command: sentCommand(`cmd-${sent.length}`),
+        handled,
+      });
+    },
+  ) as typeof fetch;
   return sent;
 }
 
@@ -138,8 +186,17 @@ function causedBy(
   return { ...envelope(position, type, payload), causationId: commandId };
 }
 
-function ended(commandId: string, position: number, type: string, payload: object = {}) {
-  return causedBy(commandId, position, type, { commandId, command: "AddNote", ...payload });
+function ended(
+  commandId: string,
+  position: number,
+  type: string,
+  payload: object = {},
+) {
+  return causedBy(commandId, position, type, {
+    commandId,
+    command: "AddNote",
+    ...payload,
+  });
 }
 
 let renders: string[] = [];
@@ -155,7 +212,8 @@ function Status() {
       <p data-testid="failures">{failures}</p>
       <p data-testid="status">
         {AddNote.status},{AddNote.isSending ? "sending" : "-"},
-        {AddNote.isInFlight ? "flying" : "landed"},{AddNote.isIdle ? "idle" : "-"}
+        {AddNote.isInFlight ? "flying" : "landed"},
+        {AddNote.isIdle ? "idle" : "-"}
       </p>
       <button data-testid="add" onClick={() => AddNote({ text: "x" })} />
     </>
@@ -256,7 +314,12 @@ test("a server event reaches the reducer with its envelope, a UI event without o
   });
   function Select() {
     const { SelectNote } = logged.useCommands();
-    return <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />;
+    return (
+      <button
+        data-testid="select"
+        onClick={() => SelectNote({ noteId: "n-1" })}
+      />
+    );
   }
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -301,7 +364,11 @@ test("a server command is posted without waiting, and its rejection in the log b
   ]);
   expect(text("error")).toBe("");
 
-  live().deliver(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }));
+  live().deliver(
+    ended("cmd-1", 1, "stelis.CommandRejected", {
+      reason: "Notes are read-only.",
+    }),
+  );
   await settle();
   expect(text("error")).toBe("Notes are read-only.");
 });
@@ -311,7 +378,10 @@ test("a server command is sending, then acknowledged, then succeeded once its en
   globalThis.fetch = vi.fn(
     () =>
       new Promise<Response>((resolve) => {
-        answer = () => resolve(Response.json({ command: sentCommand("cmd-1"), handled: true }));
+        answer = () =>
+          resolve(
+            Response.json({ command: sentCommand("cmd-1"), handled: true }),
+          );
       }),
   ) as typeof fetch;
   mounted = await mount(<StatusApp />);
@@ -325,7 +395,9 @@ test("a server command is sending, then acknowledged, then succeeded once its en
   await settle();
   expect(text("status")).toBe("acknowledged,-,flying,-");
 
-  live().deliver(causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }));
+  live().deliver(
+    causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }),
+  );
   await settle();
   expect(text("notes")).toBe("x");
   expect(text("status")).toBe("acknowledged,-,flying,-");
@@ -356,7 +428,10 @@ test("an end that arrives before the receipt still ends the command", async () =
   globalThis.fetch = vi.fn(
     () =>
       new Promise<Response>((resolve) => {
-        answer = () => resolve(Response.json({ command: sentCommand("cmd-1"), handled: true }));
+        answer = () =>
+          resolve(
+            Response.json({ command: sentCommand("cmd-1"), handled: true }),
+          );
       }),
   ) as typeof fetch;
   mounted = await mount(<StatusApp />);
@@ -383,14 +458,21 @@ test("each way a command fails ends it as failed, and all but a cancellation say
     expect(text("status")).toBe("failed,-,landed,idle");
   };
 
-  await failsWith(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Read-only." }));
+  await failsWith(
+    ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Read-only." }),
+  );
   await failsWith(
     ended("cmd-2", 2, "stelis.CommandFailed", { reason: "No disk." }),
     ended("cmd-2", 3, "stelis.CommandRejected", { reason: "No disk." }),
   );
-  await failsWith(ended("cmd-3", 4, "stelis.CommandFailed", { reason: "Index gone." }));
   await failsWith(
-    ended("cmd-4", 5, "stelis.CommandFailed", { reason: "Restarted.", cancelled: true }),
+    ended("cmd-3", 4, "stelis.CommandFailed", { reason: "Index gone." }),
+  );
+  await failsWith(
+    ended("cmd-4", 5, "stelis.CommandFailed", {
+      reason: "Restarted.",
+      cancelled: true,
+    }),
   );
 
   expect(text("failures")).toBe("Read-only.;No disk.;Index gone.");
@@ -436,7 +518,9 @@ test("the status is the latest send's, and the command is in flight while any se
   await settle();
   expect(text("status")).toBe("succeeded,-,flying,-");
 
-  live().deliver(ended("cmd-1", 2, "stelis.CommandRejected", { reason: "Late." }));
+  live().deliver(
+    ended("cmd-1", 2, "stelis.CommandRejected", { reason: "Late." }),
+  );
   await settle();
   expect(text("status")).toBe("succeeded,-,landed,idle");
   expect(text("failures")).toBe("Late.");
@@ -488,7 +572,10 @@ test("another component's send of the same command never shows, nor re-renders i
 });
 
 test("a UI command is sending while its handler runs, and a command it awaits resolves from the log", async () => {
-  const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
+  const AddAndSelect = uiCommand(
+    "AddAndSelect",
+    z.object({ text: z.string() }),
+  );
   const outcomes: unknown[] = [];
   const addAndSelect = defineUiHandler({
     trigger: AddAndSelect,
@@ -516,7 +603,10 @@ test("a UI command is sending while its handler runs, and a command it awaits re
         <p data-testid="selected">{state.selected ?? "none"}</p>
         <p data-testid="failures">{state.failures.join(";")}</p>
         <p data-testid="status">{AddAndSelect.status}</p>
-        <button data-testid="add-select" onClick={() => AddAndSelect({ text: "y" })} />
+        <button
+          data-testid="add-select"
+          onClick={() => AddAndSelect({ text: "y" })}
+        />
       </>
     );
   }
@@ -559,9 +649,15 @@ test("a UI command is sending while its handler runs, and a command it awaits re
 
   await press("add-select");
   await settle();
-  live().deliver(ended("cmd-3", 5, "stelis.CommandRejected", { reason: "Read-only." }));
+  live().deliver(
+    ended("cmd-3", 5, "stelis.CommandRejected", { reason: "Read-only." }),
+  );
   await settle();
-  expect(outcomes[2]).toMatchObject({ status: "rejected", reason: "Read-only.", caused: [] });
+  expect(outcomes[2]).toMatchObject({
+    status: "rejected",
+    reason: "Read-only.",
+    caused: [],
+  });
 });
 
 test("a UI handler's throw becomes the failed event", async () => {
@@ -585,7 +681,10 @@ test("a UI handler's throw becomes the failed event", async () => {
     return (
       <>
         <p data-testid="error">{state.error ?? ""}</p>
-        <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />
+        <button
+          data-testid="select"
+          onClick={() => SelectNote({ noteId: "n-1" })}
+        />
       </>
     );
   }
@@ -627,7 +726,11 @@ test("without a failed event, a failure is logged", async () => {
 
   await press("add");
   await settle();
-  live().deliver(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }));
+  live().deliver(
+    ended("cmd-1", 1, "stelis.CommandRejected", {
+      reason: "Notes are read-only.",
+    }),
+  );
   await settle();
 
   expect(errors).toHaveBeenCalledWith("Notes are read-only.");
@@ -661,7 +764,11 @@ test("a reducer's throw reaches the error boundary and leaves other stores foldi
     }
   }
   function BrittleNotes() {
-    return <p data-testid="brittle">{brittle.useStore((state) => state.notes.join(","))}</p>;
+    return (
+      <p data-testid="brittle">
+        {brittle.useStore((state) => state.notes.join(","))}
+      </p>
+    );
   }
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -710,7 +817,10 @@ test("a new provider url restarts the fold instead of appending to it", async ()
     return (
       <>
         <App url={url} />
-        <button data-testid="switch" onClick={() => setUrl("http://second.test")} />
+        <button
+          data-testid="switch"
+          onClick={() => setUrl("http://second.test")}
+        />
       </>
     );
   }
@@ -736,7 +846,12 @@ test("a selection re-renders on its own changes, commands when one takes off or 
   function Commands() {
     renders.commands++;
     const { SelectNote } = useCommands();
-    return <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />;
+    return (
+      <button
+        data-testid="select"
+        onClick={() => SelectNote({ noteId: "n-1" })}
+      />
+    );
   }
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -771,7 +886,10 @@ test("useShallow keeps an object selection while its values are unchanged", asyn
       <>
         <p data-testid="selected">{selected ?? "none"}</p>
         <p data-testid="error">{error ?? ""}</p>
-        <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />
+        <button
+          data-testid="select"
+          onClick={() => SelectNote({ noteId: "n-1" })}
+        />
       </>
     );
   }
@@ -801,7 +919,8 @@ test("useShallow compares Map entries, not own keys", async () => {
     handlers: [selectNote, clearSelection],
     events: NoteEvent,
     initial: new Map<string, string>(),
-    reduce: (state, e) => new Map([...state, [e.payload.noteId, e.payload.text]]),
+    reduce: (state, e) =>
+      new Map([...state, [e.payload.noteId, e.payload.text]]),
   });
   function Ids() {
     const notes = byId.useStore(useShallow((state) => state));
@@ -836,7 +955,9 @@ test("refuses a failed event outside the store's events", () => {
       reduce,
       failed: CommandFailed,
     }),
-  ).toThrow('The failed event "CommandFailed" is not one of the store\'s events.');
+  ).toThrow(
+    'The failed event "CommandFailed" is not one of the store\'s events.',
+  );
 });
 
 test("useStore outside its provider says so", async () => {
@@ -853,7 +974,13 @@ test("useStore outside its provider says so", async () => {
 
 test("refuses a UI command without a handler", () => {
   expect(() =>
-    createStore({ commands, handlers: [selectNote], events: StoreEvent, initial, reduce }),
+    createStore({
+      commands,
+      handlers: [selectNote],
+      events: StoreEvent,
+      initial,
+      reduce,
+    }),
   ).toThrow('UI command "ClearSelection" has no handler.');
 });
 
@@ -862,7 +989,9 @@ test("binds each command as a function of its payload, or of nothing", () => {
   expectTypeOf<Bound["AddNote"]>().toEqualTypeOf<
     ((payload: { text: string }) => void) & CommandStatus
   >();
-  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<(() => void) & CommandStatus>();
+  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<
+    (() => void) & CommandStatus
+  >();
   expectTypeOf<CommandStatus["status"]>().toEqualTypeOf<
     "idle" | "sending" | "acknowledged" | "succeeded" | "failed"
   >();
@@ -886,7 +1015,9 @@ test("the page bridge dispatches a store's commands and reads its state", async 
     handled: true,
   });
   expect(sent).toHaveLength(1);
-  expect(() => store!.dispatch("Nope", {})).toThrow('The store has no command "Nope".');
+  expect(() => store!.dispatch("Nope", {})).toThrow(
+    'The store has no command "Nope".',
+  );
 
   live().deliver(envelope(7, "NoteAdded", { noteId: "n-1", text: "a" }));
   await settle();
@@ -901,8 +1032,14 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
   const ReadNotes = query("ReadNotes", z.object({ containing: z.string() }), {
     result: z.object({ notes: z.array(z.string()) }),
   });
-  const RefreshNotes = uiCommand("RefreshNotes", z.object({ containing: z.string() }));
-  const NotesRead = uiEvent("NotesRead", z.object({ notes: z.array(z.string()) }));
+  const RefreshNotes = uiCommand(
+    "RefreshNotes",
+    z.object({ containing: z.string() }),
+  );
+  const NotesRead = uiEvent(
+    "NotesRead",
+    z.object({ notes: z.array(z.string()) }),
+  );
   const Events = eventUnion(NotesRead, CommandFailed);
   const store = createStore({
     commands: { ReadNotes, RefreshNotes },
@@ -922,17 +1059,26 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
         : { ...state, error: e.payload.reason },
     failed: CommandFailed,
   });
-  expectTypeOf<keyof ReturnType<typeof store.useCommands>>().toEqualTypeOf<"RefreshNotes">();
+  expectTypeOf<
+    keyof ReturnType<typeof store.useCommands>
+  >().toEqualTypeOf<"RefreshNotes">();
   const asked: string[] = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    asked.push(`${init?.method ?? "GET"} ${String(input)}`);
-    return asked.length === 1
-      ? Response.json({ notes: ["buy clay"] })
-      : Response.json(
-          { error: { code: "query_rejected", message: "The notes are offline." } },
-          { status: 422 },
-        );
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+      return asked.length === 1
+        ? Response.json({ notes: ["buy clay"] })
+        : Response.json(
+            {
+              error: {
+                code: "query_rejected",
+                message: "The notes are offline.",
+              },
+            },
+            { status: 422 },
+          );
+    },
+  ) as typeof fetch;
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <store.StoreProvider />
@@ -947,10 +1093,15 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
   ]);
   expect(bridge!.state()).toMatchObject({ notes: ["buy clay"] });
 
-  expect(await act(() => bridge!.dispatch("RefreshNotes", { containing: "kiln" }))).toEqual({
+  expect(
+    await act(() => bridge!.dispatch("RefreshNotes", { containing: "kiln" })),
+  ).toEqual({
     outcome: { status: "rejected", reason: "The notes are offline." },
   });
-  expect(bridge!.state()).toMatchObject({ notes: ["buy clay"], error: "The notes are offline." });
+  expect(bridge!.state()).toMatchObject({
+    notes: ["buy clay"],
+    error: "The notes are offline.",
+  });
 });
 
 describe("a store that starts from a snapshot", () => {
@@ -975,11 +1126,17 @@ describe("a store that starts from a snapshot", () => {
         return () => {};
       },
     };
-    return { client, push: (snapshot: Parameters<Listener>[0]) => listener(snapshot) };
+    return {
+      client,
+      push: (snapshot: Parameters<Listener>[0]) => listener(snapshot),
+    };
   }
 
   const added = (position: number, text: string) =>
-    envelope(position, "NoteAdded", { noteId: `n-${position}`, text }) as Envelope;
+    envelope(position, "NoteAdded", {
+      noteId: `n-${position}`,
+      text,
+    }) as Envelope;
   const start = { position: 7, states: { notes: { notes: ["a", "b"] } } };
 
   test("starts from the named state at its position and folds the entries after it", () => {
@@ -999,7 +1156,11 @@ describe("a store that starts from a snapshot", () => {
     await store.dispatch("SelectNote", { noteId: "n-1" });
     push({ events: [], catchingUp: false, start });
 
-    expect(store.state()).toEqual({ notes: ["a", "b"], selected: "n-1", failures: [] });
+    expect(store.state()).toEqual({
+      notes: ["a", "b"],
+      selected: "n-1",
+      failures: [],
+    });
     expect(store.position()).toBe(7);
     store.close();
   });
@@ -1009,7 +1170,9 @@ describe("a store that starts from a snapshot", () => {
     const store = snapshotted.open(client);
     push({ events: [], catchingUp: false, start: { position: 7, states: {} } });
 
-    expect(() => store.state()).toThrow(`The UI's "snapshots" in the config has no "notes".`);
+    expect(() => store.state()).toThrow(
+      `The UI's "snapshots" in the config has no "notes".`,
+    );
     store.close();
   });
 

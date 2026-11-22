@@ -21,7 +21,11 @@ export default {
   description: "takes one visualisation at a time in a chat",
   given: [
     ChatOpened.create({ chatId, bot: VISUALISER }),
-    VisualisationRequested.create({ visualisationId: crypto.randomUUID(), ...asked, at }),
+    VisualisationRequested.create({
+      visualisationId: crypto.randomUUID(),
+      ...asked,
+      at,
+    }),
   ],
   when: [RequestVisualisation.create({ ...asked, message: "Boje: 004" })],
   rejected: "The previous picture is still being made.",

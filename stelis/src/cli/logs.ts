@@ -13,14 +13,20 @@ interface RunLogs {
   chunks: string[];
 }
 
-export async function logs(runId: string | undefined, options: LogsOptions = {}): Promise<void> {
+export async function logs(
+  runId: string | undefined,
+  options: LogsOptions = {},
+): Promise<void> {
   const id = runId?.trim();
   if (id === undefined || id === "") {
     throw new CliError(`Usage: ${USAGE}`);
   }
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const { chunks } = await query<RunLogs>(baseUrl, ReadRunLogs.create({ runId: id }));
+  const { chunks } = await query<RunLogs>(
+    baseUrl,
+    ReadRunLogs.create({ runId: id }),
+  );
   const output = chunks.join("");
 
   if (output === "") {

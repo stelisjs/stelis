@@ -67,7 +67,8 @@ onINP((metric) => {
       // (with forcedStyleAndLayoutDuration as a combined fallback):
       forcedStyleDuration: longestScript?.entry?.forcedStyleDuration,
       forcedLayoutDuration: longestScript?.entry?.forcedLayoutDuration,
-      forcedStyleAndLayoutDuration: longestScript?.entry?.forcedStyleAndLayoutDuration,
+      forcedStyleAndLayoutDuration:
+        longestScript?.entry?.forcedStyleAndLayoutDuration,
       // Rendering-phase style and layout work across the interaction's frames
       // (with totalStyleAndLayoutDuration as a combined fallback):
       renderStyleDuration,

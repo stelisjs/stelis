@@ -36,7 +36,9 @@ const endTimeStr = "12:00:00";
 const start = Temporal.PlainDate.from(startDateStr)
   .toPlainDateTime(startTimeStr)
   .toZonedDateTime(tz);
-const end = Temporal.PlainDate.from(endDateStr).toPlainDateTime(endTimeStr).toZonedDateTime(tz);
+const end = Temporal.PlainDate.from(endDateStr)
+  .toPlainDateTime(endTimeStr)
+  .toZonedDateTime(tz);
 
 // 3. Calculate differences using .since() and .until()
 // ZonedDateTime differences default to largestUnit: 'hour' (days are not a fixed
@@ -44,14 +46,24 @@ const end = Temporal.PlainDate.from(endDateStr).toPlainDateTime(endTimeStr).toZo
 // largestUnit: 'day' or a calendar unit ('week', 'month', 'year') when you want a
 // human-scale breakdown instead of e.g. PT720H. smallestUnit rounds away
 // seconds and sub-second noise so the formatted string stays readable.
-const timeActive = now.since(start, { largestUnit: "year", smallestUnit: "minute" });
-const timeRemaining = now.until(end, { largestUnit: "year", smallestUnit: "minute" });
+const timeActive = now.since(start, {
+  largestUnit: "year",
+  smallestUnit: "minute",
+});
+const timeRemaining = now.until(end, {
+  largestUnit: "year",
+  smallestUnit: "minute",
+});
 
 // 4. Format durations for display with .toLocaleString() (Intl.DurationFormat)
 // instead of manually concatenating unit numbers and suffixes. 'en-US' is used
 // here for deterministic output; pass undefined to use the user's locale.
-console.log(`Active: ${timeActive.toLocaleString("en-US", { style: "narrow" })}`);
-console.log(`Remaining: ${timeRemaining.toLocaleString("en-US", { style: "long" })}`);
+console.log(
+  `Active: ${timeActive.toLocaleString("en-US", { style: "narrow" })}`,
+);
+console.log(
+  `Remaining: ${timeRemaining.toLocaleString("en-US", { style: "long" })}`,
+);
 
 // Use .toString() for ISO 8601 serialization (e.g., API payloads or <time datetime="...">)
 console.log(`ISO 8601: ${timeRemaining.toString()}`);
@@ -59,7 +71,8 @@ console.log(`ISO 8601: ${timeRemaining.toString()}`);
 // 5. Check status via .sign, and compare durations with Temporal.Duration.compare()
 const isExpired = timeRemaining.sign < 0;
 // Pass relativeTo when comparing durations that may include calendar months/years or DST shifts
-const isPastHalfway = Temporal.Duration.compare(timeActive, timeRemaining, { relativeTo: now }) > 0;
+const isPastHalfway =
+  Temporal.Duration.compare(timeActive, timeRemaining, { relativeTo: now }) > 0;
 ```
 
 ### Example: Balancing Standalone Durations (`round` and `Intl.DurationFormat`)

@@ -12,7 +12,10 @@ import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import type { Base } from "./base.js";
 import { GroupInUse } from "./group-in-use.js";
 
-export function createStepHost(base: Base, identity: MachineIdentity | undefined): StepHost {
+export function createStepHost(
+  base: Base,
+  identity: MachineIdentity | undefined,
+): StepHost {
   const { cwd, log, runBoard, runService, runLogRecorder, warn } = base;
   return new StepHost({
     processes: new PtyProcessHost({ projectRoot: cwd, configKey: "handlers" }),
@@ -20,7 +23,12 @@ export function createStepHost(base: Base, identity: MachineIdentity | undefined
     stepLog: {
       started: async ({ runId, tags }, lineage) => {
         await log.append(
-          RunStarted.create({ runId, runType: STEP_RUN_TYPE, tags: { ...tags }, ...identity }),
+          RunStarted.create({
+            runId,
+            runType: STEP_RUN_TYPE,
+            tags: { ...tags },
+            ...identity,
+          }),
           {
             origin: lineage.origin,
             runId,
@@ -44,7 +52,8 @@ export function createStepHost(base: Base, identity: MachineIdentity | undefined
         await runService.fail(runId, data);
       },
     },
-    waitForOutcome: (runId, options) => runService.waitForOutcome(runId, options),
+    waitForOutcome: (runId, options) =>
+      runService.waitForOutcome(runId, options),
     recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
     sweep: identity === undefined,
     warn,
@@ -82,7 +91,8 @@ export function assertGroupsFree(
       continue;
     }
     const other = others.find(
-      (view) => view.machine !== identity.machine && view.groups.includes(group),
+      (view) =>
+        view.machine !== identity.machine && view.groups.includes(group),
     );
     if (other !== undefined) {
       throw new GroupInUse(

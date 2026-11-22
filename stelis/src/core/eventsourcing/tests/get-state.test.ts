@@ -1,6 +1,10 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../definitions/event.js";
 import { EventLog } from "../services/event-log.js";
 import { createLogGetState } from "../services/get-state.js";
 import { projection, type Projection } from "../definitions/projection.js";
@@ -9,7 +13,10 @@ import { MemoryStore } from "../../../testing/memory-store.js";
 const Added = event("Added", z.object({ item: z.string() }));
 
 function setup() {
-  const log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry({ Added }) });
+  const log = new EventLog({
+    store: new MemoryStore(),
+    registry: buildEventRegistry({ Added }),
+  });
   const reduced: string[] = [];
   const items = projection([Added], {
     initial: () => [] as string[],
@@ -53,7 +60,11 @@ test("reads started together apply each event once", async () => {
   await getState(items);
   await add("b");
   await add("c");
-  const reads = await Promise.all([getState(items), getState(items), getState(items)]);
+  const reads = await Promise.all([
+    getState(items),
+    getState(items),
+    getState(items),
+  ]);
   expect(reads).toEqual([
     ["a", "b", "c"],
     ["a", "b", "c"],
@@ -119,7 +130,10 @@ test("a read waiting on the log does not keep the state a failed reduce left beh
   await getState(items);
   await add("b");
   failOnce = "b";
-  const [failed, read] = await Promise.allSettled([getState(items), getState(items)]);
+  const [failed, read] = await Promise.allSettled([
+    getState(items),
+    getState(items),
+  ]);
   expect(failed.status).toBe("rejected");
   expect(read).toEqual({ status: "fulfilled", value: ["a", "b"] });
   expect(await getState(items)).toEqual(["a", "b"]);

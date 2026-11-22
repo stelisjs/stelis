@@ -70,7 +70,9 @@ export const openSession = defineUiHandler({
   trigger: OpenSession,
   handler: async ({ payload }, { emit, sendCommand }) => {
     const { issueNum } = payload;
-    const sent = await sendCommand(RunIssueSession.create({ issueNum }), { await: false });
+    const sent = await sendCommand(RunIssueSession.create({ issueNum }), {
+      await: false,
+    });
     await emit(IssueSelected.create({ issueNum, stepId: sent.id }));
   },
 });
@@ -143,7 +145,12 @@ export const restartSession = defineUiHandler({
     if (stopped.status !== "done") {
       return;
     }
-    const resumed = { issueNum, session: { stepId, sessionId }, claude, prompt: "" };
+    const resumed = {
+      issueNum,
+      session: { stepId, sessionId },
+      claude,
+      prompt: "",
+    };
     await sendCommand(RunIssueSession.create(resumed), { await: false });
   },
 });
@@ -155,7 +162,9 @@ export const restartStep = defineUiHandler({
     if (stopped.status !== "done") {
       return;
     }
-    await sendCommand(RunStage.create({ issueNum, stage: step }), { await: false });
+    await sendCommand(RunStage.create({ issueNum, stage: step }), {
+      await: false,
+    });
   },
 });
 

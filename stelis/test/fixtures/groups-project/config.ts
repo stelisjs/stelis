@@ -19,7 +19,10 @@ const StageEnded = event("StageEnded", z.object({}));
 const StartStage = command("StartStage", z.object({}));
 
 export default {
-  api: local({ db: process.env.STELIS_DB, port: Number(process.env.STELIS_PORT ?? 0) }),
+  api: local({
+    db: process.env.STELIS_DB,
+    port: Number(process.env.STELIS_PORT ?? 0),
+  }),
   events: { StageEnded },
   commands: { StartStage },
   bots: [
@@ -31,7 +34,9 @@ export default {
   ],
   groups: {
     local: {
-      handlers: [defineHandler({ trigger: StartStage, handler: async () => {} })],
+      handlers: [
+        defineHandler({ trigger: StartStage, handler: async () => {} }),
+      ],
       processManagers: {
         startNextStage: defineProcessManager({
           trigger: StageEnded,

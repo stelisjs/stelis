@@ -4,10 +4,20 @@ import type { Browser, Page } from "playwright-core";
 import { resolveUiEntrypoint, UiHost } from "../adapters/http/ui-host.js";
 import type { StelisConfig } from "../core/config/services/config.js";
 import { PAGE_BRIDGE, type PageBridge } from "../shared/page-bridge.js";
-import { app, configure, drive, reset, start, type Driver, type TestHooks } from "./harness.js";
+import {
+  app,
+  configure,
+  drive,
+  reset,
+  start,
+  type Driver,
+  type TestHooks,
+} from "./harness.js";
 
 export interface PageHooks extends TestHooks {
-  beforeEach(hook: (context: { task: { file: { filepath: string } } }) => Promise<void>): void;
+  beforeEach(
+    hook: (context: { task: { file: { filepath: string } } }) => Promise<void>,
+  ): void;
   beforeAll(hook: () => Promise<void>): void;
   afterAll(hook: () => Promise<void>): void;
 }
@@ -49,7 +59,11 @@ let recordings: string | undefined;
  * The browser is Playwright's Chromium when `playwright-core install chromium`
  * has run, and the Chrome on this machine otherwise.
  */
-export function setupPage(config: StelisConfig, hooks: PageHooks, options: PageOptions = {}): void {
+export function setupPage(
+  config: StelisConfig,
+  hooks: PageHooks,
+  options: PageOptions = {},
+): void {
   configure(config);
   hooks.beforeAll(async () => {
     browser = await launch();
@@ -88,9 +102,9 @@ export function page(): Page {
 
 async function storeState(): Promise<unknown> {
   return await page().evaluate((key) => {
-    const store = (globalThis as unknown as Record<string, PageBridge | undefined>)[
-      key
-    ]?.stores.find((candidate) => !candidate.system);
+    const store = (
+      globalThis as unknown as Record<string, PageBridge | undefined>
+    )[key]?.stores.find((candidate) => !candidate.system);
     if (store === undefined) {
       throw new Error("The page has no store.");
     }
@@ -106,7 +120,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
   const root = rootOf(options);
   const entrypoint = options.ui ?? config.ui?.[0]?.entrypoint;
   if (entrypoint === undefined) {
-    throw new Error("setupPage() needs a UI: pass { ui } or list one under `ui` in the config.");
+    throw new Error(
+      "setupPage() needs a UI: pass { ui } or list one under `ui` in the config.",
+    );
   }
   const { problem } = resolveUiEntrypoint(entrypoint, root);
   if (problem !== undefined) {
@@ -114,7 +130,9 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
   }
 
   const served = await app().serve();
-  const snapshots = config.ui?.find((entry) => entry.entrypoint === entrypoint)?.snapshots;
+  const snapshots = config.ui?.find(
+    (entry) => entry.entrypoint === entrypoint,
+  )?.snapshots;
   const host = new UiHost({
     uis: [{ entrypoint, port: 0, snapshots }],
     projectRoot: root,
@@ -146,8 +164,12 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
       return await opened.evaluate(
         ([key, type, input]) => {
           const stores =
-            (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores ?? [];
-          const store = stores.find((candidate) => candidate.commands.includes(type));
+            (globalThis as unknown as Record<string, PageBridge | undefined>)[
+              key
+            ]?.stores ?? [];
+          const store = stores.find((candidate) =>
+            candidate.commands.includes(type),
+          );
           if (store === undefined) {
             throw new Error(`No store on the page has a command "${type}".`);
           }
@@ -158,12 +180,18 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
     },
     async settled() {
       check();
-      const target = app().log.findLast((entry) => entry.kind === "event")?.position ?? 0;
+      const target =
+        app().log.findLast((entry) => entry.kind === "event")?.position ?? 0;
       await opened.waitForFunction(
         ([key, position]) => {
           const stores =
-            (globalThis as unknown as Record<string, PageBridge | undefined>)[key]?.stores ?? [];
-          return stores.length > 0 && stores.every((store) => store.position() >= position);
+            (globalThis as unknown as Record<string, PageBridge | undefined>)[
+              key
+            ]?.stores ?? [];
+          return (
+            stores.length > 0 &&
+            stores.every((store) => store.position() >= position)
+          );
         },
         [PAGE_BRIDGE, target] as const,
         { timeout: READY_TIMEOUT_MS },
@@ -176,7 +204,10 @@ async function open(config: StelisConfig, options: PageOptions): Promise<void> {
       }
       const name = `${String(index + 1).padStart(2, "0")}-${command.type}.png`;
       await opened.evaluate("new Promise(requestAnimationFrame)");
-      await opened.screenshot({ path: join(recordings, name), animations: "disabled" });
+      await opened.screenshot({
+        path: join(recordings, name),
+        animations: "disabled",
+      });
     },
     uiState: storeState,
   };

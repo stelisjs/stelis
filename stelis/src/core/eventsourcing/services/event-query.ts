@@ -14,9 +14,13 @@ export interface EventQuery {
   reads?: (entry: Envelope) => boolean;
 }
 
-export async function queryEvents(log: EventLog, query: EventQuery = {}): Promise<Envelope[]> {
+export async function queryEvents(
+  log: EventLog,
+  query: EventQuery = {},
+): Promise<Envelope[]> {
   const matches = (event: Envelope) =>
-    (query.causationId === undefined || event.causationId === query.causationId) &&
+    (query.causationId === undefined ||
+      event.causationId === query.causationId) &&
     (query.streamId === undefined || event.streamId === query.streamId) &&
     (query.origin === undefined || event.origin === query.origin) &&
     matchesPayload(event.payload, query.payload ?? {}) &&
@@ -25,7 +29,10 @@ export async function queryEvents(log: EventLog, query: EventQuery = {}): Promis
   const collected: Envelope[] = [];
   for await (const event of log.read({
     fromPosition: query.from ?? 0,
-    types: query.types !== undefined && query.types.length > 0 ? [...query.types] : undefined,
+    types:
+      query.types !== undefined && query.types.length > 0
+        ? [...query.types]
+        : undefined,
     kinds: query.kinds,
     correlationId: query.correlationId,
   })) {
@@ -40,12 +47,19 @@ export async function queryEvents(log: EventLog, query: EventQuery = {}): Promis
   return collected;
 }
 
-function matchesPayload(payload: unknown, filters: Readonly<Record<string, string>>): boolean {
+function matchesPayload(
+  payload: unknown,
+  filters: Readonly<Record<string, string>>,
+): boolean {
   const fields = Object.entries(filters);
   if (fields.length === 0) {
     return true;
   }
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
     return false;
   }
   const record = payload as Record<string, unknown>;

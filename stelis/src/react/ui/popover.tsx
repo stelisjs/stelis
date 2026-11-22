@@ -9,7 +9,9 @@ function Popover({ ...props }: StyledProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-function PopoverTrigger({ ...props }: StyledProps<typeof PopoverPrimitive.Trigger>) {
+function PopoverTrigger({
+  ...props
+}: StyledProps<typeof PopoverPrimitive.Trigger>) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
@@ -20,7 +22,10 @@ function PopoverContent({
   sideOffset = 4,
   ...props
 }: StyledProps<typeof PopoverPrimitive.Popup> &
-  Pick<StyledProps<typeof PopoverPrimitive.Positioner>, "align" | "side" | "sideOffset">) {
+  Pick<
+    StyledProps<typeof PopoverPrimitive.Positioner>,
+    "align" | "side" | "sideOffset"
+  >) {
   return (
     <PopoverPrimitive.Portal container={useChatPortal()}>
       <PopoverPrimitive.Positioner

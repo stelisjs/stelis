@@ -21,10 +21,18 @@ export function createImportMessageHandler(api: API, options: DiscordOptions) {
       let attachments: Attachment[] | undefined;
       if (remoteAttachments?.length) {
         if (!store) {
-          throw new Error("Discord attachment imports require an attachment store.");
+          throw new Error(
+            "Discord attachment imports require an attachment store.",
+          );
         }
         try {
-          attachments = await downloadAttachments(payload, store, context, api, options);
+          attachments = await downloadAttachments(
+            payload,
+            store,
+            context,
+            api,
+            options,
+          );
         } catch (error) {
           signal.throwIfAborted();
           if (!(error instanceof AttachmentImportError)) {
@@ -43,7 +51,12 @@ export function createImportMessageHandler(api: API, options: DiscordOptions) {
       }
       try {
         signal.throwIfAborted();
-        await emit(MessageReceived.create({ ...message, ...(attachments ? { attachments } : {}) }));
+        await emit(
+          MessageReceived.create({
+            ...message,
+            ...(attachments ? { attachments } : {}),
+          }),
+        );
       } catch (error) {
         if (store && attachments) {
           await store.remove(attachments);

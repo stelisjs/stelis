@@ -26,7 +26,9 @@ const stored: StoredRouterState = {
   cronTicks: { "cron:tidy:* * * * *": "2026-01-01T12:01:00.000Z" },
 };
 
-export function routerStateContract(open: () => RouterState | Promise<RouterState>): void {
+export function routerStateContract(
+  open: () => RouterState | Promise<RouterState>,
+): void {
   let state: RouterState;
 
   beforeEach(async () => {
@@ -44,7 +46,16 @@ export function routerStateContract(open: () => RouterState | Promise<RouterStat
 
   test("a save replaces the one before it", async () => {
     await state.save(stored);
-    await state.save({ ...stored, position: 13, entryId: "entry-13", commands: [] });
-    expect(await state.load()).toMatchObject({ position: 13, entryId: "entry-13", commands: [] });
+    await state.save({
+      ...stored,
+      position: 13,
+      entryId: "entry-13",
+      commands: [],
+    });
+    expect(await state.load()).toMatchObject({
+      position: 13,
+      entryId: "entry-13",
+      commands: [],
+    });
   });
 }

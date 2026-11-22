@@ -82,7 +82,8 @@ async function authenticateWithImmediateUi() {
     throw new Error("Failed to fetch authentication options");
   }
   const optionsJSON = await optionsResponse.json();
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON);
+  const publicKey =
+    PublicKeyCredential.parseRequestOptionsFromJSON(optionsJSON);
 
   // MANDATORY: Request both password and publicKey with uiMode: 'immediate' and NO signal parameter
   const cred = await navigator.credentials.get({
@@ -110,7 +111,9 @@ async function authenticateWithImmediateUi() {
           credentialId: encoded.id, // Base64URL-encoded credential ID string
         });
       }
-      throw new Error("Passkey credential is no longer recognized by the server");
+      throw new Error(
+        "Passkey credential is no longer recognized by the server",
+      );
     }
 
     if (!verifyResponse.ok) {
@@ -165,7 +168,10 @@ favoriteButton.addEventListener("click", async (event) => {
     if (err.name === "NotAllowedError") {
       // No local credentials available or user dismissed dialog:
       // reveal fallback sign-in UI (moving focus to its first input) or redirect with return URL
-      showFallbackSignInUi({ returnAction: "favorite", returnFocusEl: favoriteButton });
+      showFallbackSignInUi({
+        returnAction: "favorite",
+        returnFocusEl: favoriteButton,
+      });
       return;
     }
     console.error("Authentication error:", err);
@@ -183,7 +189,10 @@ favoriteButton.addEventListener("click", async (event) => {
 
 ```javascript
 async function isImmediateUiSupported() {
-  if (!window.PublicKeyCredential || !PublicKeyCredential.getClientCapabilities) {
+  if (
+    !window.PublicKeyCredential ||
+    !PublicKeyCredential.getClientCapabilities
+  ) {
     return false;
   }
   try {
@@ -199,7 +208,10 @@ async function authenticateWithImmediateUi() {
   const supported = await isImmediateUiSupported();
   if (!supported) {
     // Throw NotAllowedError so the caller's single catch path treats "unsupported" like "no local credentials"
-    throw new DOMException("Immediate UI mode is not supported", "NotAllowedError");
+    throw new DOMException(
+      "Immediate UI mode is not supported",
+      "NotAllowedError",
+    );
   }
   // Proceed with fetching options and calling navigator.credentials.get({ password: true, publicKey, uiMode: 'immediate' })
 }

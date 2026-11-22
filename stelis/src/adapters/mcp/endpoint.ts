@@ -11,7 +11,9 @@ export interface StelisMcpEndpoint {
   close(): Promise<void>;
 }
 
-export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): StelisMcpEndpoint {
+export function createStelisMcpEndpoint(
+  options: StelisMcpEndpointOptions,
+): StelisMcpEndpoint {
   validateMcpTools(options.mcp?.tools ?? []);
   const warn = options.warn ?? (() => {});
   const handler = createMcpHandler(
@@ -19,8 +21,10 @@ export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): Stel
       return createStelisMcpServer({
         ...options,
         session: {
-          runId: requestInfo?.headers.get("X-Stelis-Run-Id")?.trim() || undefined,
-          chatId: requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
+          runId:
+            requestInfo?.headers.get("X-Stelis-Run-Id")?.trim() || undefined,
+          chatId:
+            requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
         },
       });
     },

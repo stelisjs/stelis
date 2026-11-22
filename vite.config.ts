@@ -4,7 +4,16 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig, lazyPlugins, type Plugin } from "vite-plus";
 
 const reactSource = join(import.meta.dirname, "stelis/src/react");
-const adapters = ["api-client", "cloudflare", "fs", "http", "mcp", "postgres", "pty", "sqlite"];
+const adapters = [
+  "api-client",
+  "cloudflare",
+  "fs",
+  "http",
+  "mcp",
+  "postgres",
+  "pty",
+  "sqlite",
+];
 
 const importOutsideReactFromDist: Plugin = {
   name: "import-outside-react-from-dist",
@@ -26,6 +35,7 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   fmt: {
+    printWidth: 80,
     sortPackageJson: false,
     ignorePatterns: [".claude/settings.local.json"],
   },
@@ -61,13 +71,33 @@ export default defineConfig({
     overrides: [
       layer("core", {
         patterns: [
-          outside("adapters", "main", "platforms", "client", "cli", "react", "testing"),
-          { regex: "^(?!\\.|zod(/|$)|uuidv7$)", message: "core/ imports only zod and uuidv7." },
+          outside(
+            "adapters",
+            "main",
+            "platforms",
+            "client",
+            "cli",
+            "react",
+            "testing",
+          ),
+          {
+            regex: "^(?!\\.|zod(/|$)|uuidv7$)",
+            message: "core/ imports only zod and uuidv7.",
+          },
         ],
       }),
       layer("shared", {
         patterns: [
-          outside("core", "adapters", "main", "platforms", "client", "cli", "react", "testing"),
+          outside(
+            "core",
+            "adapters",
+            "main",
+            "platforms",
+            "client",
+            "cli",
+            "react",
+            "testing",
+          ),
           { regex: "^(?!\\.)", message: "shared/ imports no packages." },
         ],
       }),
@@ -77,17 +107,26 @@ export default defineConfig({
             outside("main", "client", "cli", "react", "testing"),
             {
               regex: `^(\\.\\./)+(${adapters.filter((other) => other !== adapter).join("|")})/`,
-              message: "An adapter never imports another adapter; main/ wires them together.",
+              message:
+                "An adapter never imports another adapter; main/ wires them together.",
             },
           ],
         }),
       ),
-      layer("main", { patterns: [outside("platforms", "client", "cli", "react", "testing")] }),
-      layer("platforms", { patterns: [outside("client", "cli", "react", "testing")] }),
-      layer("client", {
-        patterns: [outside("adapters", "main", "platforms", "cli", "react", "testing")],
+      layer("main", {
+        patterns: [outside("platforms", "client", "cli", "react", "testing")],
       }),
-      layer("cli", { patterns: [outside("adapters", "platforms", "react", "testing")] }),
+      layer("platforms", {
+        patterns: [outside("client", "cli", "react", "testing")],
+      }),
+      layer("client", {
+        patterns: [
+          outside("adapters", "main", "platforms", "cli", "react", "testing"),
+        ],
+      }),
+      layer("cli", {
+        patterns: [outside("adapters", "platforms", "react", "testing")],
+      }),
       layer(
         "react",
         {
@@ -95,15 +134,24 @@ export default defineConfig({
             {
               name: "react",
               importNames: ["useMemo", "useCallback", "memo"],
-              message: "React Compiler memoizes this code; write the plain version.",
+              message:
+                "React Compiler memoizes this code; write the plain version.",
             },
           ],
-          patterns: [outside("adapters", "main", "platforms", "cli", "testing")],
+          patterns: [
+            outside("adapters", "main", "platforms", "cli", "testing"),
+          ],
         },
         "**/*.{ts,tsx}",
       ),
-      { files: ["stelis/src/**/tests/**"], rules: { "no-restricted-imports": "off" } },
-      { files: ["templates/**"], rules: { "vite-plus/prefer-vite-plus-imports": "off" } },
+      {
+        files: ["stelis/src/**/tests/**"],
+        rules: { "no-restricted-imports": "off" },
+      },
+      {
+        files: ["templates/**"],
+        rules: { "vite-plus/prefer-vite-plus-imports": "off" },
+      },
     ],
     options: {
       typeAware: true,
@@ -148,7 +196,8 @@ export default defineConfig({
     sourcemap: true,
     lib: { entry: join(reactSource, "index.ts"), formats: ["es"] },
     rolldownOptions: {
-      external: (id) => !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("\0"),
+      external: (id) =>
+        !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("\0"),
       output: {
         preserveModules: true,
         preserveModulesRoot: reactSource,
@@ -187,7 +236,9 @@ export default defineConfig({
 function layer(dir: string, restrictions: object, files = "**/*.ts") {
   return {
     files: [`stelis/src/${dir}/${files}`],
-    rules: { "no-restricted-imports": ["error", restrictions] as ["error", object] },
+    rules: {
+      "no-restricted-imports": ["error", restrictions] as ["error", object],
+    },
   };
 }
 

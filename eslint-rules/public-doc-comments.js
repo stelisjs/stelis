@@ -7,11 +7,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const src = resolve(root, "stelis/src") + "/";
 
 function entrypoints() {
-  const { exports } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+  const { exports } = JSON.parse(
+    readFileSync(resolve(root, "package.json"), "utf8"),
+  );
   return Object.values(exports)
-    .flatMap((target) => (typeof target === "object" && target.types ? [target.types] : []))
+    .flatMap((target) =>
+      typeof target === "object" && target.types ? [target.types] : [],
+    )
     .map((types) =>
-      resolve(root, types.replace("stelis/dist/", "stelis/src/").replace(/\.d\.ts$/, ".ts")),
+      resolve(
+        root,
+        types.replace("stelis/dist/", "stelis/src/").replace(/\.d\.ts$/, ".ts"),
+      ),
     )
     .map((file) => (existsSync(file) ? file : file.replace(/\.ts$/, ".tsx")));
 }
@@ -22,7 +29,11 @@ const { options } = ts.getParsedCommandLineOfConfigFile(
   {},
   { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} },
 );
-const compilerOptions = { ...options, lib: ["lib.es2023.d.ts", "lib.dom.d.ts"], noEmit: true };
+const compilerOptions = {
+  ...options,
+  lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
+  noEmit: true,
+};
 
 const overrides = new Map();
 const host = ts.createCompilerHost(compilerOptions);
@@ -31,7 +42,12 @@ host.readFile = (fileName) => overrides.get(fileName) ?? readFile(fileName);
 const getSourceFile = host.getSourceFile;
 host.getSourceFile = (fileName, ...rest) =>
   overrides.has(fileName)
-    ? ts.createSourceFile(fileName, overrides.get(fileName), ts.ScriptTarget.Latest, true)
+    ? ts.createSourceFile(
+        fileName,
+        overrides.get(fileName),
+        ts.ScriptTarget.Latest,
+        true,
+      )
     : getSourceFile(fileName, ...rest);
 
 let program;
@@ -41,7 +57,9 @@ function isPrivate(node) {
   return (
     (node.name && ts.isPrivateIdentifier(node.name)) ||
     (ts.canHaveModifiers(node) &&
-      ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword))
+      ts
+        .getModifiers(node)
+        ?.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword))
   );
 }
 
@@ -133,13 +151,18 @@ export default {
       Program() {
         const docs = sourceCode
           .getAllComments()
-          .filter((comment) => comment.type === "Block" && comment.value.startsWith("*"));
+          .filter(
+            (comment) =>
+              comment.type === "Block" && comment.value.startsWith("*"),
+          );
         if (docs.length === 0) {
           return;
         }
         const starts = documentableStarts(context.filename, sourceCode.text);
         for (const comment of docs) {
-          const next = sourceCode.getTokenAfter(comment, { includeComments: false });
+          const next = sourceCode.getTokenAfter(comment, {
+            includeComments: false,
+          });
           if (next && starts.has(next.range[0])) {
             continue;
           }

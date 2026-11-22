@@ -10,7 +10,10 @@ export interface SayOptions {
 
 const USAGE = 'stelis say [--chat <id>] [--wait] "text"';
 
-export async function say(text: string | undefined, options: SayOptions = {}): Promise<void> {
+export async function say(
+  text: string | undefined,
+  options: SayOptions = {},
+): Promise<void> {
   const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
   if (chatId === undefined) {
@@ -39,7 +42,9 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
   }
 
   const message = await nextUserMessage(baseUrl, chatId, runId);
-  console.log(message.attachments?.length ? JSON.stringify(message) : message.content);
+  console.log(
+    message.attachments?.length ? JSON.stringify(message) : message.content,
+  );
 }
 
 export async function nextUserMessage(
@@ -49,7 +54,10 @@ export async function nextUserMessage(
 ): Promise<BotChatMessage> {
   const path = `/api/chats/${encodeURIComponent(chatId)}/wait?from=user&runId=${encodeURIComponent(runId)}`;
   for (;;) {
-    const body = await request<{ message: BotChatMessage } | { pending: true }>(baseUrl, path);
+    const body = await request<{ message: BotChatMessage } | { pending: true }>(
+      baseUrl,
+      path,
+    );
     if (body !== undefined && "message" in body) {
       return body.message;
     }

@@ -35,7 +35,11 @@ export function ChatBotAvatarPicker({
       >
         <img src={avatar.src} alt="" />
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label={label} className="stelis-chat-avatar-options">
+      <PopoverContent
+        align="start"
+        aria-label={label}
+        className="stelis-chat-avatar-options"
+      >
         {CHAT_BOT_AVATARS.map((entry) => (
           <Button
             key={entry.id}

@@ -8,7 +8,10 @@ export default {
   when: [
     Navigate.create({ location: { view: "plan" } }),
     ChangePlanSettings.create({
-      settings: { ...DEFAULT_PLAN_SETTINGS, orders: { kovac: { days: { dry: 3 } } } },
+      settings: {
+        ...DEFAULT_PLAN_SETTINGS,
+        orders: { kovac: { days: { dry: 3 } } },
+      },
     }),
   ],
   expectUiState: { planSettings: { orders: { kovac: { days: { dry: 3 } } } } },

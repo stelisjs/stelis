@@ -94,9 +94,18 @@ import {
 } from "./components/ui/select.tsx";
 import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group.tsx";
 import { Switch } from "./components/ui/switch.tsx";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs.tsx";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "./components/ui/tabs.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "./components/ui/tooltip.tsx";
 import { promptOf } from "./issueMarkdown.ts";
 import { lineDiff, type DiffLine } from "./lineDiff.ts";
 import { MarkdownEditor } from "./MarkdownEditor.tsx";
@@ -142,7 +151,9 @@ function defaultPick(issue: Issue): Picked {
   }
   const at = atStep(issue);
   const serving =
-    at?.status === "running" ? issue.steps.find(({ stepId }) => stepId === at.session) : undefined;
+    at?.status === "running"
+      ? issue.steps.find(({ stepId }) => stepId === at.session)
+      : undefined;
   if (serving) {
     return { session: serving };
   }
@@ -176,9 +187,14 @@ const PERMISSION_MODES: Record<PermissionMode, string> = {
   bypassPermissions: "Bypass permissions",
 };
 
-const setByEveryAgent = (stages: readonly WorkflowStage[], option: "model" | "effort") =>
+const setByEveryAgent = (
+  stages: readonly WorkflowStage[],
+  option: "model" | "effort",
+) =>
   stages.length > 0 &&
-  stages.every((stage) => !isAgentStage(stage) || stage.claude?.[option] !== undefined);
+  stages.every(
+    (stage) => !isAgentStage(stage) || stage.claude?.[option] !== undefined,
+  );
 
 function Choice<T extends string>({
   name,
@@ -228,7 +244,8 @@ function Prompt({ issue }: { issue: Issue }) {
   const { SetupWorktree, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
   const lastWorkflow = useStore((state) => state.workflow);
-  const workflows = useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
+  const workflows =
+    useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
   const [markdown, setMarkdown] = useState(() => issue.prompt);
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const [picked, setPicked] = useState(lastWorkflow);
@@ -245,10 +262,15 @@ function Prompt({ issue }: { issue: Issue }) {
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, [source]);
-  const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
-  const unsaved = useRef<{ markdown: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const choose = (change: Partial<ClaudeOptions>) =>
+    setClaude({ ...claude, ...change });
+  const unsaved = useRef<{
+    markdown: string;
+    timer: ReturnType<typeof setTimeout>;
+  }>(undefined);
   const { issueNum } = issue;
-  const save = (written: string) => WriteIssue({ issueNum, prompt: promptOf(written) });
+  const save = (written: string) =>
+    WriteIssue({ issueNum, prompt: promptOf(written) });
   const cancel = () => {
     if (unsaved.current) {
       clearTimeout(unsaved.current.timer);
@@ -290,7 +312,11 @@ function Prompt({ issue }: { issue: Issue }) {
     SetupWorktree({ issueNum, prompt, claude, workflow: workflow?.id });
   };
   return (
-    <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
+    <form
+      aria-label="Issue"
+      className="flex min-h-0 flex-1 flex-col gap-3"
+      onSubmit={submit}
+    >
       <div className="issue-editor flex min-h-0 flex-1 flex-col overflow-y-auto">
         {source ? (
           <textarea
@@ -359,8 +385,14 @@ function Prompt({ issue }: { issue: Issue }) {
               value={claude.permissionMode}
               onChange={(permissionMode) => choose({ permissionMode })}
             />
-            <Button type="submit" size="sm" disabled={!ready || SetupWorktree.isInFlight}>
-              {SetupWorktree.isInFlight && <LoaderIcon className="animate-spin" />}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!ready || SetupWorktree.isInFlight}
+            >
+              {SetupWorktree.isInFlight && (
+                <LoaderIcon className="animate-spin" />
+              )}
               Start
             </Button>
           </>
@@ -383,10 +415,17 @@ function Shell({
   actions?: ReactNode;
   children?: ReactNode;
 }) {
-  const command = useStore((state) => (runId ? state.runs[runId]?.command : undefined));
+  const command = useStore((state) =>
+    runId ? state.runs[runId]?.command : undefined,
+  );
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={label}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+      aria-label={label}
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        {children}
+      </div>
       <div className="flex shrink-0 items-center justify-end gap-2 empty:hidden">
         {(command || tools) && (
           <div className="mr-auto flex items-center gap-1">
@@ -404,7 +443,13 @@ function CliCommand({ command }: { command: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground" />}
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="font-normal text-muted-foreground"
+          />
+        }
       >
         <TerminalIcon />
         CLI command
@@ -416,7 +461,13 @@ function CliCommand({ command }: { command: string }) {
   );
 }
 
-function RunChanges({ issue, runId }: { issue: Issue; runId: string | undefined }) {
+function RunChanges({
+  issue,
+  runId,
+}: {
+  issue: Issue;
+  runId: string | undefined;
+}) {
   const changes = issue.turns.find((turn) => turn.runId === runId)?.changes;
   if (!changes) {
     return null;
@@ -424,7 +475,13 @@ function RunChanges({ issue, runId }: { issue: Issue; runId: string | undefined 
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground" />}
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="font-normal text-muted-foreground"
+          />
+        }
       >
         <FileDiffIcon />
         {changes.split("\n").at(-1)?.trim()}
@@ -442,7 +499,9 @@ function IssuePage({ issue }: { issue: Issue }) {
       {!closedReason(issue) ? (
         <Prompt key={issue.issueNum} issue={issue} />
       ) : (
-        <pre className="m-0 font-sans text-sm whitespace-pre-wrap">{issue.prompt.trimEnd()}</pre>
+        <pre className="m-0 font-sans text-sm whitespace-pre-wrap">
+          {issue.prompt.trimEnd()}
+        </pre>
       )}
     </Shell>
   );
@@ -545,7 +604,12 @@ function Controls({
           Stop
         </Action>
         {restart && (
-          <Action variant="outline" icon={<RotateCwIcon />} busy={restarting} onClick={restart}>
+          <Action
+            variant="outline"
+            icon={<RotateCwIcon />}
+            busy={restarting}
+            onClick={restart}
+          >
             Restart
           </Action>
         )}
@@ -580,7 +644,10 @@ function Next({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
   const variant = step.status === "failed" ? "outline" : "default";
   if (!isAgentStage(next) && !isCommandStage(next)) {
     return (
-      <Button variant={variant} onClick={() => SelectIssue({ issueNum, page: "stage", stage })}>
+      <Button
+        variant={variant}
+        onClick={() => SelectIssue({ issueNum, page: "stage", stage })}
+      >
         Next: {labelOf(stage)}
       </Button>
     );
@@ -649,7 +716,9 @@ function SessionMenu({
           );
         })}
         {sessions.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onClick={() => onPick(undefined)}>New session</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onPick(undefined)}>
+          New session
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -658,7 +727,11 @@ function SessionMenu({
 function SendToClaude({ issue, name }: { issue: Issue; name: string }) {
   const { RunIssueSession } = useCommands();
   const failed = stepOf(issue, name);
-  if (failed?.status !== "failed" || failed.exit?.stopped || failed.output === undefined) {
+  if (
+    failed?.status !== "failed" ||
+    failed.exit?.stopped ||
+    failed.output === undefined
+  ) {
     return null;
   }
   const { issueNum } = issue;
@@ -700,7 +773,10 @@ function AgentStatus({
     <img
       src={CLAUDE_ICON}
       alt={alt}
-      className={cn(running && "animate-blink motion-reduce:animate-none", className)}
+      className={cn(
+        running && "animate-blink motion-reduce:animate-none",
+        className,
+      )}
     />
   );
 }
@@ -715,10 +791,18 @@ function useRunStage(issueNum: number, stage: string) {
 }
 
 const timeOf = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
-const sessionFor = (issue: Issue, step: IssueStep | undefined): IssueStep | undefined =>
-  step?.kind === "agent" ? step : issue.steps.find(({ stepId }) => stepId === step?.session);
+const sessionFor = (
+  issue: Issue,
+  step: IssueStep | undefined,
+): IssueStep | undefined =>
+  step?.kind === "agent"
+    ? step
+    : issue.steps.find(({ stepId }) => stepId === step?.session);
 
 const changedIn = (issue: Issue, step: IssueStep): string | undefined =>
   step.kind === "agent"
@@ -731,7 +815,13 @@ const ENDED: Record<"done" | "failed" | "skipped", string> = {
   skipped: "Skipped",
 };
 
-function OpenSession({ issue, session }: { issue: Issue; session: IssueStep | undefined }) {
+function OpenSession({
+  issue,
+  session,
+}: {
+  issue: Issue;
+  session: IssueStep | undefined;
+}) {
   const { SelectIssue } = useCommands();
   if (!session) {
     return null;
@@ -740,7 +830,9 @@ function OpenSession({ issue, session }: { issue: Issue; session: IssueStep | un
     <Button
       variant="outline"
       size="sm"
-      onClick={() => SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })}
+      onClick={() =>
+        SelectIssue({ issueNum: issue.issueNum, stepId: session.stepId })
+      }
     >
       <TerminalIcon />
       Open session
@@ -748,9 +840,19 @@ function OpenSession({ issue, session }: { issue: Issue; session: IssueStep | un
   );
 }
 
-function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined }) {
+function StageState({
+  issue,
+  step,
+}: {
+  issue: Issue;
+  step: IssueStep | undefined;
+}) {
   if (!step || step.status === "pending") {
-    return <p className="m-0 text-muted-foreground">Claude has not worked on this stage yet.</p>;
+    return (
+      <p className="m-0 text-muted-foreground">
+        Claude has not worked on this stage yet.
+      </p>
+    );
   }
   const session = sessionFor(issue, step);
   const where = session && ` in ${sessionName(issue, session)}`;
@@ -782,16 +884,20 @@ function StageState({ issue, step }: { issue: Issue; step: IssueStep | undefined
         <RunChanges issue={issue} runId={changedIn(issue, step)} />
       </div>
       {step.kind === "commit" && step.status === "skipped" && (
-        <p className="m-0 text-muted-foreground">There was nothing to commit or rebase.</p>
+        <p className="m-0 text-muted-foreground">
+          There was nothing to commit or rebase.
+        </p>
       )}
       {step.sha && (
         <p className="m-0 text-muted-foreground">
-          Committed <code className="font-mono text-xs">{step.sha.slice(0, 7)}</code>
+          Committed{" "}
+          <code className="font-mono text-xs">{step.sha.slice(0, 7)}</code>
         </p>
       )}
       {stale && (
         <p className="m-0 text-muted-foreground">
-          Stale: {sessionName(issue, stale)} changed the code after this session.
+          Stale: {sessionName(issue, stale)} changed the code after this
+          session.
         </p>
       )}
     </>
@@ -832,7 +938,10 @@ function RunAgain({
     return null;
   }
   const disabledReason =
-    closed ?? (openClaude(session) ? "Claude is still working in this session." : undefined);
+    closed ??
+    (openClaude(session)
+      ? "Claude is still working in this session."
+      : undefined);
   return (
     <div className="flex">
       <Action
@@ -861,14 +970,19 @@ function RunAgain({
           <ChevronDownIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => run("new")}>Run in new session</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => run("new")}>
+            Run in new session
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
 }
 
-const DIFF_LINE: Record<DiffLine["change"], { sign: string; className?: string }> = {
+const DIFF_LINE: Record<
+  DiffLine["change"],
+  { sign: string; className?: string }
+> = {
   kept: { sign: " ", className: "text-muted-foreground" },
   added: { sign: "+", className: "bg-done/10 text-done" },
   removed: { sign: "−", className: "bg-destructive/10 text-destructive" },
@@ -907,7 +1021,13 @@ function Update({
         </summary>
         <pre className="m-0 mt-1 max-h-80 overflow-auto rounded-md bg-muted py-2 font-mono text-xs">
           {lines.map(({ change, text }, at) => (
-            <div key={at} className={cn("px-3 whitespace-pre-wrap", DIFF_LINE[change].className)}>
+            <div
+              key={at}
+              className={cn(
+                "px-3 whitespace-pre-wrap",
+                DIFF_LINE[change].className,
+              )}
+            >
               {DIFF_LINE[change].sign} {text}
             </div>
           ))}
@@ -951,7 +1071,10 @@ function SavedLog({ issue, stage }: { issue: Issue; stage: string }) {
       return (
         <UpdateLog
           noun="Document"
-          versions={issue.documents.map(({ time, markdown }) => ({ time, text: markdown }))}
+          versions={issue.documents.map(({ time, markdown }) => ({
+            time,
+            text: markdown,
+          }))}
         />
       );
     case undefined:
@@ -996,13 +1119,18 @@ function LastMessage({
 }) {
   if (markdown) {
     return (
-      <section aria-label={label} className="markdown-view min-h-0 flex-1 overflow-y-auto">
+      <section
+        aria-label={label}
+        className="markdown-view min-h-0 flex-1 overflow-y-auto"
+      >
         <MarkdownView markdown={markdown} sketches={sketches} />
       </section>
     );
   }
   if (reviewed?.status === "done" || reviewed?.status === "skipped") {
-    return missing ? <p className="m-0 text-muted-foreground">{missing}</p> : null;
+    return missing ? (
+      <p className="m-0 text-muted-foreground">{missing}</p>
+    ) : null;
   }
   return (
     <p className="m-0 text-muted-foreground">
@@ -1036,11 +1164,20 @@ function Feedback({
       return;
     }
     const { stepId, sessionId, claude } = reviewed;
-    RunIssueSession({ issueNum, session: { stepId, sessionId }, claude, prompt });
+    RunIssueSession({
+      issueNum,
+      session: { stepId, sessionId },
+      claude,
+      prompt,
+    });
     setFeedback("");
   };
   return (
-    <form aria-label="Feedback" className="flex flex-1 flex-col gap-2" onSubmit={send}>
+    <form
+      aria-label="Feedback"
+      className="flex flex-1 flex-col gap-2"
+      onSubmit={send}
+    >
       <Textarea
         aria-label="Feedback"
         placeholder={`What should change in the ${label.toLowerCase()}?`}
@@ -1092,7 +1229,15 @@ function ReviewDetails({ issue }: { issue: Issue }) {
   );
 }
 
-function Screenshot({ issueNum, file, alt }: { issueNum: number; file: string; alt: string }) {
+function Screenshot({
+  issueNum,
+  file,
+  alt,
+}: {
+  issueNum: number;
+  file: string;
+  alt: string;
+}) {
   const { LoadScreenshot } = useCommands();
   const url = useStore((state) => state.screenshots[issueNum]?.images[file]);
   const loaded = url !== undefined;
@@ -1121,13 +1266,18 @@ function Screenshots({
 }) {
   const [picked, setPicked] = useState<string>();
   const saved = scenarios.flatMap(({ name, screenshots }) =>
-    screenshots.map((screenshot) => ({ ...screenshot, scenario: scenarioTitle(name) })),
+    screenshots.map((screenshot) => ({
+      ...screenshot,
+      scenario: scenarioTitle(name),
+    })),
   );
   const shown = saved.find(({ file }) => file === picked) ?? saved[0];
   if (!shown) {
     return (
       <>
-        <p className="m-0 text-muted-foreground">The worktree holds no screenshots.</p>
+        <p className="m-0 text-muted-foreground">
+          The worktree holds no screenshots.
+        </p>
         {message && (
           <section aria-label="Screenshots message" className="markdown-view">
             <MarkdownView markdown={message} />
@@ -1140,7 +1290,11 @@ function Screenshots({
     <div className="flex min-h-0 flex-1 gap-4">
       <div className="no-scrollbar flex w-64 shrink-0 flex-col gap-3 overflow-y-auto">
         {scenarios.map(({ directory, name, screenshots }) => (
-          <section key={directory} aria-label={scenarioTitle(name)} className="flex flex-col gap-1">
+          <section
+            key={directory}
+            aria-label={scenarioTitle(name)}
+            className="flex flex-col gap-1"
+          >
             <h3 className="m-0 text-sm font-medium" title={directory}>
               {scenarioTitle(name)}
             </h3>
@@ -1156,7 +1310,9 @@ function Screenshots({
                     aria-current={file === shown.file ? "true" : undefined}
                     onClick={() => setPicked(file)}
                   >
-                    <span className="text-xs text-muted-foreground tabular-nums">{at + 1}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {at + 1}
+                    </span>
                     <span className="truncate">{labelOf(command)}</span>
                   </button>
                 </li>
@@ -1205,7 +1361,11 @@ function Review({ issue, preview }: { issue: Issue; preview: boolean }) {
       </TabsList>
       <TabsContent value="screenshots" className={REVIEW_PANEL}>
         {scenarios && (
-          <Screenshots issueNum={issueNum} scenarios={scenarios} message={recorded?.message} />
+          <Screenshots
+            issueNum={issueNum}
+            scenarios={scenarios}
+            message={recorded?.message}
+          />
         )}
       </TabsContent>
       <TabsContent value="files" className={REVIEW_PANEL}>
@@ -1279,10 +1439,13 @@ function ApprovalPage({
   preview?: string;
 }) {
   const { ApproveStage } = useCommands();
-  const before = stagesOf(issue).find(({ onSuccess }) => onSuccess === stage)?.name;
+  const before = stagesOf(issue).find(
+    ({ onSuccess }) => onSuccess === stage,
+  )?.name;
   const reviewed = before === undefined ? undefined : stepOf(issue, before);
   const label = before === undefined ? "previous" : labelOf(before);
-  const working = reviewed?.status === "running" || openClaude(reviewed) !== undefined;
+  const working =
+    reviewed?.status === "running" || openClaude(reviewed) !== undefined;
   const pending = awaitedApproval(issue) === stage;
   const approved = !pending && stepOf(issue, stage)?.status === "done";
   const plan = type === "plan";
@@ -1291,12 +1454,18 @@ function ApprovalPage({
   const saved = documentOf(issue);
   const disabledReason =
     closedReason(issue) ??
-    (pending ? undefined : `The ${label.toLowerCase()} stage has not finished.`) ??
+    (pending
+      ? undefined
+      : `The ${label.toLowerCase()} stage has not finished.`) ??
     ((plan || sketch) && planOf(issue) === undefined
       ? "There is no plan to approve."
       : undefined) ??
-    (sketch && issue.slides.length === 0 ? "There is no sketch to approve." : undefined) ??
-    (written && saved === undefined ? "There is no document to approve." : undefined);
+    (sketch && issue.slides.length === 0
+      ? "There is no sketch to approve."
+      : undefined) ??
+    (written && saved === undefined
+      ? "There is no document to approve."
+      : undefined);
   const { issueNum } = issue;
   const approve = approved ? (
     <p className="m-0 text-muted-foreground">Approved</p>
@@ -1317,7 +1486,12 @@ function ApprovalPage({
       label={labelOf(stage)}
       actions={
         (plan || sketch || written) && !approved && reviewed?.sessionId ? (
-          <Feedback issue={issue} reviewed={reviewed} label={label} working={working}>
+          <Feedback
+            issue={issue}
+            reviewed={reviewed}
+            label={label}
+            working={working}
+          >
             {approve}
           </Feedback>
         ) : (
@@ -1328,11 +1502,24 @@ function ApprovalPage({
       {type === "review" ? (
         <Review issue={issue} preview={Boolean(preview)} />
       ) : sketch ? (
-        <SketchReview issue={issue} reviewed={reviewed} label={label} working={working} />
+        <SketchReview
+          issue={issue}
+          reviewed={reviewed}
+          label={label}
+          working={working}
+        />
       ) : (
         <LastMessage
-          markdown={plan ? planOf(issue) : written ? saved?.markdown : reviewed?.message}
-          sketches={plan ? planVersionOf(issue)?.sketches : written ? saved?.sketches : undefined}
+          markdown={
+            plan ? planOf(issue) : written ? saved?.markdown : reviewed?.message
+          }
+          sketches={
+            plan
+              ? planVersionOf(issue)?.sketches
+              : written
+                ? saved?.sketches
+                : undefined
+          }
           reviewed={reviewed}
           label={label}
           working={working}
@@ -1364,7 +1551,11 @@ function StagePage({ issue, stage }: { issue: Issue; stage: string }) {
       />
     );
   }
-  if (isAgentStage(found) || isCommitStage(found) || isScreenshotsStage(found)) {
+  if (
+    isAgentStage(found) ||
+    isCommitStage(found) ||
+    isScreenshotsStage(found)
+  ) {
     return <SessionStagePage issue={issue} stage={stage} />;
   }
   if (isMergeStage(found)) {
@@ -1386,7 +1577,8 @@ function SessionControls({
   const ref = { issueNum: issue.issueNum, stepId: session.stepId };
   const { sessionId, claude } = session;
   const open = openClaude(session);
-  const busy = closedReason(issue) !== undefined && session.status !== "running";
+  const busy =
+    closedReason(issue) !== undefined && session.status !== "running";
   const resumable = sessionId !== undefined && !open && !busy;
   const resume = () => {
     if (sessionId) {
@@ -1416,7 +1608,13 @@ function SessionControls({
   );
 }
 
-function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
+function SessionPanel({
+  issue,
+  session,
+}: {
+  issue: Issue;
+  session: IssueStep;
+}) {
   return (
     <Shell
       label={sessionName(issue, session)}
@@ -1435,10 +1633,14 @@ function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) 
   );
 }
 
-const statusOf = (step: IssueStep | undefined): StepStatus => step?.status ?? "pending";
+const statusOf = (step: IssueStep | undefined): StepStatus =>
+  step?.status ?? "pending";
 
 function Failure({ step }: { step: IssueStep | undefined }) {
-  if (!step?.output || (step.status !== "failed" && step.status !== "pending")) {
+  if (
+    !step?.output ||
+    (step.status !== "failed" && step.status !== "pending")
+  ) {
     return null;
   }
   return <Output output={step.output} />;
@@ -1451,7 +1653,9 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
   const open = openClaude(step);
   const found = stageNamed(issue, name);
   const startable = !step || !found || isRetryable(found);
-  const start = startable ? () => RunStage({ issueNum, stage: name }) : undefined;
+  const start = startable
+    ? () => RunStage({ issueNum, stage: name })
+    : undefined;
   const starting = RunStage.isInFlight || step?.status === "running";
   const disabledReason = closedReason(issue);
   return (
@@ -1465,7 +1669,9 @@ function StepPanel({ issue, name }: { issue: Issue; name: string }) {
             start={start}
             restart={
               startable
-                ? () => open && RestartStep({ issueNum, step: name, runIds: [open] })
+                ? () =>
+                    open &&
+                    RestartStep({ issueNum, step: name, runIds: [open] })
                 : undefined
             }
             starting={starting}
@@ -1498,7 +1704,8 @@ function useMissingWorktree(issue: Issue): ReactNode {
   if (worktrees && !worktrees.includes(worktree)) {
     return (
       <p className="m-0 text-muted-foreground">
-        The worktree <code className="font-mono text-xs">{worktree}</code> is gone.
+        The worktree <code className="font-mono text-xs">{worktree}</code> is
+        gone.
       </p>
     );
   }
@@ -1543,7 +1750,10 @@ function PreviewPanel({ issue }: { issue: Issue }) {
   const start = () => PreviewIssue({ issueNum });
   const starting = PreviewIssue.isSending || Boolean(preview?.running);
   return (
-    <section className="flex min-h-80 flex-1 flex-col gap-2" aria-label="Preview">
+    <section
+      className="flex min-h-80 flex-1 flex-col gap-2"
+      aria-label="Preview"
+    >
       <div className="flex items-center gap-2">
         <Controls
           runId={preview?.running ? preview.runId : undefined}
@@ -1605,11 +1815,16 @@ function NewSessionItems({ issue }: { issue: Issue }) {
   return (
     <>
       {stagesOf(issue)
-        .filter((stage) => isAgentStage(stage) && !stageSession(issue, stage.name))
+        .filter(
+          (stage) => isAgentStage(stage) && !stageSession(issue, stage.name),
+        )
         .map(({ name }) => (
           <StageItem key={name} issueNum={issueNum} stage={name} />
         ))}
-      <DropdownMenuItem disabled={OpenSession.isInFlight} onClick={() => OpenSession({ issueNum })}>
+      <DropdownMenuItem
+        disabled={OpenSession.isInFlight}
+        onClick={() => OpenSession({ issueNum })}
+      >
         Empty session
       </DropdownMenuItem>
     </>
@@ -1617,7 +1832,8 @@ function NewSessionItems({ issue }: { issue: Issue }) {
 }
 
 function NewSession({ issue }: { issue: Issue }) {
-  const disabledReason = issue.status === "new" ? "Start the issue first." : closedReason(issue);
+  const disabledReason =
+    issue.status === "new" ? "Start the issue first." : closedReason(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -1675,7 +1891,8 @@ function pageShade(issue: Issue, { page, stage }: NavSpot): Shade {
   return STATUS_SHADE[statusOf(stepOf(issue, stage))];
 }
 
-const MARKER = "pointer-events-none absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2";
+const MARKER =
+  "pointer-events-none absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2";
 
 function Dot({ shade }: { shade: Shade }) {
   return (
@@ -1729,7 +1946,9 @@ function Row({
 }
 
 const pageDisabledReason = (issue: Issue, page: Page): string | undefined =>
-  page === "issue" || issue.status !== "new" ? undefined : "Start the issue first.";
+  page === "issue" || issue.status !== "new"
+    ? undefined
+    : "Start the issue first.";
 
 function stageAgent(issue: Issue, stage: string): string | undefined {
   const found = stageNamed(issue, stage);
@@ -1777,19 +1996,29 @@ function PageRow({
       {staged && reviewApproval(issue, stage) && issue.worktree && (
         <DiffStat issueNum={issue.issueNum} />
       )}
-      {staged && <span className="text-xs text-muted-foreground">{stageAgent(issue, stage)}</span>}
+      {staged && (
+        <span className="text-xs text-muted-foreground">
+          {stageAgent(issue, stage)}
+        </span>
+      )}
     </Row>
   );
 }
 
 function reviewApproval(issue: Issue, stage: string): boolean {
   const found = stageNamed(issue, stage);
-  return found !== undefined && isApproval(found) && found.approval === "review";
+  return (
+    found !== undefined && isApproval(found) && found.approval === "review"
+  );
 }
 
 function spotOf(issue: Issue, session: IssueStep): Spot | undefined {
-  const latest = issue.turns.findLast((turn) => turn.session === session.stepId);
-  const served = issue.steps.find(({ stepId }) => stepId === latest?.forStep)?.step;
+  const latest = issue.turns.findLast(
+    (turn) => turn.session === session.stepId,
+  );
+  const served = issue.steps.find(
+    ({ stepId }) => stepId === latest?.forStep,
+  )?.step;
   const stage = stageNamed(issue, served) ?? stageNamed(issue, session.step);
   return stage && { page: "stage", stage: stage.name };
 }
@@ -1841,7 +2070,11 @@ function Nav({
               label={sessionName(issue, session)}
               marker={
                 <span className={MARKER} style={{ left: DOT_X }}>
-                  <AgentStatus running={running} alt={agentStatus(running)} className="size-3" />
+                  <AgentStatus
+                    running={running}
+                    alt={agentStatus(running)}
+                    className="size-3"
+                  />
                 </span>
               }
               current={picked.session?.stepId === session.stepId}
@@ -1862,7 +2095,10 @@ function DependencyOf({ issueNum }: { issueNum: number }) {
     (candidate) => !lineage(issues, candidate.issueNum).includes(issueNum),
   );
   const labels = Object.fromEntries(
-    candidates.map(({ issueNum, title }) => [issueNum, `#${issueNum} ${title || "New issue"}`]),
+    candidates.map(({ issueNum, title }) => [
+      issueNum,
+      `#${issueNum} ${title || "New issue"}`,
+    ]),
   );
   const parent = issues[issueNum]?.parent;
   return (
@@ -1870,7 +2106,9 @@ function DependencyOf({ issueNum }: { issueNum: number }) {
       name="Dependency of"
       labels={labels}
       empty="None"
-      value={parent !== undefined && parent in labels ? String(parent) : undefined}
+      value={
+        parent !== undefined && parent in labels ? String(parent) : undefined
+      }
       onChange={(next) => {
         if (next !== undefined) {
           AddIssueDependency({ issueNum: Number(next), dependsOn: issueNum });
@@ -1891,7 +2129,11 @@ function MarkDone({ issueNum }: { issueNum: number }) {
       disabled={MarkIssueDone.isInFlight}
       onClick={() => MarkIssueDone({ issueNum })}
     >
-      {MarkIssueDone.isInFlight ? <LoaderIcon className="animate-spin" /> : <CheckIcon />}
+      {MarkIssueDone.isInFlight ? (
+        <LoaderIcon className="animate-spin" />
+      ) : (
+        <CheckIcon />
+      )}
       Mark done
     </Button>
   );
@@ -1899,7 +2141,8 @@ function MarkDone({ issueNum }: { issueNum: number }) {
 
 function Duplicate({ issue }: { issue: Issue }) {
   const { StartOver } = useCommands();
-  const workflows = useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
+  const workflows =
+    useStore((state) => state.repository?.workflows) ?? NO_WORKFLOWS;
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(issue.workflow?.id);
   const [close, setClose] = useState(true);
@@ -1914,15 +2157,25 @@ function Duplicate({ issue }: { issue: Issue }) {
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="ghost" size="sm" disabled={StartOver.isInFlight} />}>
-        {StartOver.isInFlight ? <LoaderIcon className="animate-spin" /> : <CopyIcon />}
+      <DialogTrigger
+        render={
+          <Button variant="ghost" size="sm" disabled={StartOver.isInFlight} />
+        }
+      >
+        {StartOver.isInFlight ? (
+          <LoaderIcon className="animate-spin" />
+        ) : (
+          <CopyIcon />
+        )}
         Duplicate
       </DialogTrigger>
       <DialogContent>
         <form className="grid gap-4" onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Duplicate issue</DialogTitle>
-            <DialogDescription>Starts a new issue with the same title and text.</DialogDescription>
+            <DialogDescription>
+              Starts a new issue with the same title and text.
+            </DialogDescription>
           </DialogHeader>
           <Choice
             name="Workflow"
@@ -1948,17 +2201,23 @@ function Duplicate({ issue }: { issue: Issue }) {
             </RadioGroup>
           )}
           <label className="flex items-start gap-2">
-            <Switch className="mt-0.5" checked={replace} onCheckedChange={setReplace} />
+            <Switch
+              className="mt-0.5"
+              checked={replace}
+              onCheckedChange={setReplace}
+            />
             <span className="grid gap-1">
               Update issue dependencies
               <span className="text-muted-foreground">
-                The new issue takes over this issue's sub-issues and the issue it is a dependency
-                of.
+                The new issue takes over this issue's sub-issues and the issue
+                it is a dependency of.
               </span>
             </span>
           </label>
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" size="sm" />}>
+            <DialogClose
+              render={<Button type="button" variant="outline" size="sm" />}
+            >
               Cancel
             </DialogClose>
             <Button type="submit" size="sm" disabled={!workflow}>
@@ -1973,13 +2232,18 @@ function Duplicate({ issue }: { issue: Issue }) {
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const card = useStore((state) => state.issues[issueNum]);
-  const issue = useStore((state) => state.loaded[issueNum]?.state?.issues[issueNum]);
+  const issue = useStore(
+    (state) => state.loaded[issueNum]?.state?.issues[issueNum],
+  );
   const unloaded = useStore((state) => !state.loaded[issueNum]);
   const page = useStore((state) => state.page);
   const stage = useStore((state) => state.stage);
   const stepId = useStore((state) => state.stepId);
-  const gone = useStore((state) => state.last >= issueNum && !state.issues[issueNum]);
-  const { LoadIssue, LoadRepository, SelectIssue, CloseIssueView } = useCommands();
+  const gone = useStore(
+    (state) => state.last >= issueNum && !state.issues[issueNum],
+  );
+  const { LoadIssue, LoadRepository, SelectIssue, CloseIssueView } =
+    useCommands();
   const worktree = card?.worktree;
   const label = card ? statusLabel(card) : undefined;
   const seen = useRef({ issueNum, label });
@@ -1991,11 +2255,13 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);
-  const pinned = page !== undefined || stage !== undefined || stepId !== undefined;
+  const pinned =
+    page !== undefined || stage !== undefined || stepId !== undefined;
   useEffect(() => {
     const before = seen.current;
     seen.current = { issueNum, label };
-    const advanced = before.issueNum === issueNum && before.label && label !== before.label;
+    const advanced =
+      before.issueNum === issueNum && before.label && label !== before.label;
     if (pinned && label && advanced) {
       SelectIssue({ issueNum });
     }
@@ -2008,20 +2274,38 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   if (!issue) {
     return null;
   }
-  const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
+  const session = sessionsOf(issue).find(
+    (candidate) => candidate.stepId === stepId,
+  );
   const staged =
-    page !== "stage" || (stage !== undefined && stageNamed(issue, stage) !== undefined);
-  const picked = page && staged ? { page, stage } : session ? { session } : defaultPick(issue);
+    page !== "stage" ||
+    (stage !== undefined && stageNamed(issue, stage) !== undefined);
+  const picked =
+    page && staged
+      ? { page, stage }
+      : session
+        ? { session }
+        : defaultPick(issue);
   return (
-    <article className="flex h-full flex-col" aria-label={issue.title || "New issue"}>
+    <article
+      className="flex h-full flex-col"
+      aria-label={issue.title || "New issue"}
+    >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b pr-2 pl-5">
-        <h1 className="m-0 min-w-0 truncate text-base font-medium">{issue.title || "New issue"}</h1>
+        <h1 className="m-0 min-w-0 truncate text-base font-medium">
+          {issue.title || "New issue"}
+        </h1>
         <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
         <span className="ml-auto" />
         <DependencyOf issueNum={issueNum} />
         {issue.status !== "new" && <Duplicate key={issueNum} issue={issue} />}
         {issue.status === "open" && <MarkDone issueNum={issueNum} />}
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={CloseIssueView}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          onClick={CloseIssueView}
+        >
           <XIcon />
         </Button>
       </header>
@@ -2038,7 +2322,11 @@ export function IssueView({ issueNum }: { issueNum: number }) {
             <StagePage key={picked.stage} issue={issue} stage={picked.stage} />
           )}
           {picked.page === undefined && picked.session && (
-            <SessionPanel key={picked.session.stepId} issue={issue} session={picked.session} />
+            <SessionPanel
+              key={picked.session.stepId}
+              issue={issue}
+              session={picked.session}
+            />
           )}
         </div>
       </div>

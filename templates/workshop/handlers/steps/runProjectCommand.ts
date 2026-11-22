@@ -18,7 +18,15 @@ export default defineHandler({
     checkIfIssueIsReady(issue);
     const cwd = worktreeOf(issue);
     const step = stage ?? "command";
-    await ctx.emit(StepStarted.create({ issueNum, stepId, step, kind: "command", stage: step }));
+    await ctx.emit(
+      StepStarted.create({
+        issueNum,
+        stepId,
+        step,
+        kind: "command",
+        stage: step,
+      }),
+    );
 
     const ran = await ExecuteCliCommand.send({ cwd, command });
     if (ran.status !== "done") {
@@ -28,7 +36,9 @@ export default defineHandler({
     return endStage(
       ctx,
       { issueNum, stepId, stage },
-      exitCode === 0 ? { outcome: "done" } : { outcome: "failed", output: output.trim() },
+      exitCode === 0
+        ? { outcome: "done" }
+        : { outcome: "failed", output: output.trim() },
     );
   },
 });

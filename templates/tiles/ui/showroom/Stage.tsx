@@ -1,4 +1,10 @@
-import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { ImagePlus, Sparkles } from "lucide-react";
 import { ACCEPTED, type Photo } from "./photo.ts";
 import type { Render } from "./renders.ts";
@@ -74,7 +80,10 @@ function Working({ swatches, since }: { swatches: string[]; since: number }) {
           ))}
         </div>
         <strong>Slažemo pločice na vaš zid</strong>
-        <span>Obično traje do minute · {Math.max(0, Math.floor((now - since) / 1000))} s</span>
+        <span>
+          Obično traje do minute ·{" "}
+          {Math.max(0, Math.floor((now - since) / 1000))} s
+        </span>
       </div>
     </div>
   );
@@ -83,7 +92,10 @@ function Working({ swatches, since }: { swatches: string[]; since: number }) {
 function Compare({ render }: { render: Render }) {
   const [split, setSplit] = useState(50);
   return (
-    <div className="compare" style={{ "--split": `${split}%` } as CSSProperties}>
+    <div
+      className="compare"
+      style={{ "--split": `${split}%` } as CSSProperties}
+    >
       <img src={render.after} alt="Vaš prostor s pločicama" />
       <img className="before" src={render.before} alt="Vaš prostor prije" />
       <span className="tag" aria-hidden>
@@ -194,24 +206,35 @@ export function Stage({
             onVisualise={onVisualise}
           />
         )}
-        {busy && since !== undefined && <Working swatches={swatches} since={since} />}
+        {busy && since !== undefined && (
+          <Working swatches={swatches} since={since} />
+        )}
       </div>
       <p className="upload-row">
         {render && (
-          <button type="button" disabled={!canVisualise || busy} onClick={onVisualise}>
+          <button
+            type="button"
+            disabled={!canVisualise || busy}
+            onClick={onVisualise}
+          >
             <ActionIcon icon={icon} />
             {action}
           </button>
         )}
         <label className={busy ? "upload disabled" : "upload"}>
-          <FileInput label="Učitajte svoju fotografiju" disabled={busy} onFile={onPhoto} />
+          <FileInput
+            label="Učitajte svoju fotografiju"
+            disabled={busy}
+            onFile={onPhoto}
+          />
           <ImagePlus aria-hidden />
           Učitajte svoju fotografiju
         </label>
       </p>
       {render && (
         <p className="disclaimer">
-          Prikaz je izrađen pomoću umjetne inteligencije i može sadržavati pogreške.
+          Prikaz je izrađen pomoću umjetne inteligencije i može sadržavati
+          pogreške.
         </p>
       )}
       {notice && <p className="caption">{notice}</p>}

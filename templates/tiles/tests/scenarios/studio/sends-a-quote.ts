@@ -10,10 +10,14 @@ export default {
   description: "sends a quote",
   given: draftedQuote(order),
   when: [
-    Navigate.create({ location: { view: "enquiries", enquiryId: order.upitId } }),
+    Navigate.create({
+      location: { view: "enquiries", enquiryId: order.upitId },
+    }),
     PosaljiPonudu.create({ ponudaId: order.ponudaId }),
   ],
   expectUiState: {
-    sales: { ponude: { [order.ponudaId]: { status: "poslana", komada: terms.komada } } },
+    sales: {
+      ponude: { [order.ponudaId]: { status: "poslana", komada: terms.komada } },
+    },
   },
 } satisfies Scenario<State>;

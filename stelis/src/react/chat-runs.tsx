@@ -11,7 +11,10 @@ import {
   type RunListStatus,
   type RunSummary,
 } from "../core/runs/projections/run-list.js";
-import { ReopenRun, RunAgentSession } from "../core/system/commands/stelis-commands.js";
+import {
+  ReopenRun,
+  RunAgentSession,
+} from "../core/system/commands/stelis-commands.js";
 import { ChatCloseButton } from "./chat-header-buttons.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { useRuns } from "./chat-session.js";
@@ -99,8 +102,15 @@ function useRunCommand(run: RunSummary): Envelope | undefined {
       return unsubscribe;
     }
     let current = true;
-    const query = new URLSearchParams({ correlationId, kinds: "command", types: type });
-    requestJson<{ events: Envelope[] }>(client.url, `/api/events?${query.toString()}`)
+    const query = new URLSearchParams({
+      correlationId,
+      kinds: "command",
+      types: type,
+    });
+    requestJson<{ events: Envelope[] }>(
+      client.url,
+      `/api/events?${query.toString()}`,
+    )
       .then(({ events }) => {
         const entry = events.find(({ id }) => id === commandId);
         if (current && !found && entry !== undefined) {
@@ -137,7 +147,10 @@ function runAge(startedAt: string, now: number, labels: RunLabels): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-function runStatus(run: RunSummary, terminal: TerminalRun | undefined): RunListStatus {
+function runStatus(
+  run: RunSummary,
+  terminal: TerminalRun | undefined,
+): RunListStatus {
   if (terminal?.status === "exited") {
     return "exited";
   }
@@ -152,7 +165,13 @@ function commandName(command: string): string {
   return command.slice(command.indexOf(".") + 1);
 }
 
-function RunIcon({ command, labels }: { command: RunListCommand; labels: RunLabels }) {
+function RunIcon({
+  command,
+  labels,
+}: {
+  command: RunListCommand;
+  labels: RunLabels;
+}) {
   const claude = command === RunAgentSession.name;
   return (
     <span
@@ -163,7 +182,10 @@ function RunIcon({ command, labels }: { command: RunListCommand; labels: RunLabe
       {claude ? (
         <ClaudeAvatar />
       ) : (
-        <span className="stelis-chat-avatar stelis-chat-run-icon" aria-hidden="true">
+        <span
+          className="stelis-chat-avatar stelis-chat-run-icon"
+          aria-hidden="true"
+        >
           <TerminalIcon strokeWidth={1.8} focusable="false" />
         </span>
       )}
@@ -192,13 +214,20 @@ export function ChatRuns({
         <header className="stelis-chat-header stelis-chat-list-header">
           <strong>{labels.runs}</strong>
         </header>
-        <nav className="stelis-chat-bots stelis-chat-run-list" aria-label={labels.runs}>
+        <nav
+          className="stelis-chat-bots stelis-chat-run-list"
+          aria-label={labels.runs}
+        >
           {runGroups.map(([status, label]) => {
             const group = newest.filter(
               (run) => runStatus(run, terminals.get(run.runId)) === status,
             );
             return group.length === 0 ? null : (
-              <section key={status} className="stelis-chat-run-group" aria-label={labels[label]}>
+              <section
+                key={status}
+                className="stelis-chat-run-group"
+                aria-label={labels[label]}
+              >
                 <h3 className="stelis-chat-run-group-title">{labels[label]}</h3>
                 {group.map((run) => (
                   <Button
@@ -206,7 +235,9 @@ export function ChatRuns({
                     variant="ghost"
                     type="button"
                     className="stelis-chat-bot-row stelis-chat-run-row"
-                    aria-current={viewed?.runId === run.runId ? "true" : undefined}
+                    aria-current={
+                      viewed?.runId === run.runId ? "true" : undefined
+                    }
                     onClick={() => setSelected(run.runId)}
                   >
                     <RunIcon command={run.command} labels={labels} />
@@ -219,7 +250,9 @@ export function ChatRuns({
                           {runAge(run.startedAt, now, labels)}
                         </span>
                       </span>
-                      <span className="stelis-chat-run-detail">{run.detail}</span>
+                      <span className="stelis-chat-run-detail">
+                        {run.detail}
+                      </span>
                     </span>
                   </Button>
                 ))}
@@ -307,7 +340,9 @@ function ChatRunTerminal({
               <BracesIcon aria-hidden="true" focusable="false" />
               {commandName(command.type)}
             </button>
-            {payloadShown ? <pre>{JSON.stringify(command.payload, null, 2)}</pre> : null}
+            {payloadShown ? (
+              <pre>{JSON.stringify(command.payload, null, 2)}</pre>
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -1,10 +1,16 @@
 import { describe, expect, test, vi } from "vite-plus/test";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { ChatBoard } from "../../../core/bots/services/chat-board.js";
-import { ChatService, type ChatSessions } from "../../../core/bots/services/chat-service.js";
+import {
+  ChatService,
+  type ChatSessions,
+} from "../../../core/bots/services/chat-service.js";
 import type { ChatHistoryPage } from "../../../core/bots/projections/chat-history.js";
 import {
   ChatOpened,
@@ -21,7 +27,9 @@ import type { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
+  return createStelisServer(deps, [
+    mcpMount({ ...deps, router: deps.reactions }),
+  ]);
 }
 
 describe("the MCP HTTP endpoint", () => {
@@ -29,11 +37,20 @@ describe("the MCP HTTP endpoint", () => {
     const say = vi.fn(async () => {});
     const wait = vi.fn(async () => ({ status: "timeout" }));
     const history = vi.fn(() => ({ messages: [] }));
-    const runTool = vi.fn(async () => ({ commandId: "command", status: "done" }));
+    const runTool = vi.fn(async () => ({
+      commandId: "command",
+      status: "done",
+    }));
     const server = serveMcp({
       log: {} as EventLog,
       runService: {} as RunService,
-      chats: { say, wait, history, runTool, toolsForChat: () => [] } as unknown as ChatService,
+      chats: {
+        say,
+        wait,
+        history,
+        runTool,
+        toolsForChat: () => [],
+      } as unknown as ChatService,
     });
     const port = await server.listen(0);
     const clients: Client[] = [];
@@ -44,16 +61,28 @@ describe("the MCP HTTP endpoint", () => {
       );
       clients.push(client);
       await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-          requestInit: { headers },
-        }),
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${port}/mcp`),
+          {
+            requestInit: { headers },
+          },
+        ),
       );
       return client;
     };
     try {
-      const first = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Run-Id": "run-1" });
-      const reopened = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Run-Id": "run-2" });
-      const other = await connect({ "X-Stelis-Chat-Id": "other", "X-Stelis-Run-Id": "run-3" });
+      const first = await connect({
+        "X-Stelis-Chat-Id": "chat",
+        "X-Stelis-Run-Id": "run-1",
+      });
+      const reopened = await connect({
+        "X-Stelis-Chat-Id": "chat",
+        "X-Stelis-Run-Id": "run-2",
+      });
+      const other = await connect({
+        "X-Stelis-Chat-Id": "other",
+        "X-Stelis-Run-Id": "run-3",
+      });
       const listed = (await reopened.listTools()).tools;
       expect(listed.map((tool) => tool.name)).not.toContain("stelis_wait");
       expect(listed.map((tool) => tool.name)).not.toContain("stelis_ask");
@@ -64,16 +93,25 @@ describe("the MCP HTTP endpoint", () => {
         }),
       ).rejects.toThrow(/not found/i);
       await expect(
-        reopened.callTool({ name: "stelis_wait", arguments: { runId: "run-2" } }),
+        reopened.callTool({
+          name: "stelis_wait",
+          arguments: { runId: "run-2" },
+        }),
       ).rejects.toThrow(/not found/i);
-      for (const name of ["stelis_say", "stelis_run_tool", "stelis_chat_history"]) {
-        const required = listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
+      for (const name of [
+        "stelis_say",
+        "stelis_run_tool",
+        "stelis_chat_history",
+      ]) {
+        const required =
+          listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
         expect(required).not.toContain("chatId");
         expect(required).not.toContain("runId");
       }
-      expect(listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema.required).toContain(
-        "runId",
-      );
+      expect(
+        listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
+          .required,
+      ).toContain("runId");
       for (const [client, chatId, runId] of [
         [first, "chat", "run-1"],
         [reopened, "chat", "run-2"],
@@ -101,7 +139,9 @@ describe("the MCP HTTP endpoint", () => {
       });
       expect(rejected.isError).toBe(true);
       expect(rejected.content).toEqual([
-        expect.objectContaining({ text: expect.stringContaining("not_a_session") }),
+        expect.objectContaining({
+          text: expect.stringContaining("not_a_session"),
+        }),
       ]);
       const idsFromResumedHistory = { chatId: "old-chat", runId: "old-run" };
       expect(
@@ -112,7 +152,10 @@ describe("the MCP HTTP endpoint", () => {
           })
         ).isError,
       ).not.toBe(true);
-      expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ runId: "run-2" }));
+      expect(wait).toHaveBeenLastCalledWith(
+        "chat",
+        expect.objectContaining({ runId: "run-2" }),
+      );
       expect(
         (
           await reopened.callTool({
@@ -123,9 +166,17 @@ describe("the MCP HTTP endpoint", () => {
       ).not.toBe(true);
       expect(history).toHaveBeenLastCalledWith("chat", expect.any(Object));
       expect(
-        (await reopened.callTool({ name: "stelis_chat_history", arguments: {} })).isError,
+        (
+          await reopened.callTool({
+            name: "stelis_chat_history",
+            arguments: {},
+          })
+        ).isError,
       ).not.toBe(true);
-      expect(history).toHaveBeenLastCalledWith("chat", { limit: 10, order: "desc" });
+      expect(history).toHaveBeenLastCalledWith("chat", {
+        limit: 10,
+        order: "desc",
+      });
       expect(
         (
           await reopened.callTool({
@@ -144,17 +195,30 @@ describe("the MCP HTTP endpoint", () => {
 
       const unbound = await connect({});
       expect(
-        (await unbound.callTool({ name: "stelis_say", arguments: { content: "Hello" } })).isError,
+        (
+          await unbound.callTool({
+            name: "stelis_say",
+            arguments: { content: "Hello" },
+          })
+        ).isError,
       ).toBe(true);
       expect(
         (
           await unbound.callTool({
             name: "stelis_say",
-            arguments: { chatId: "manual-chat", runId: "manual-run", content: "Hello" },
+            arguments: {
+              chatId: "manual-chat",
+              runId: "manual-run",
+              content: "Hello",
+            },
           })
         ).isError,
       ).not.toBe(true);
-      expect(say).toHaveBeenLastCalledWith("manual-chat", "manual-run", "Hello");
+      expect(say).toHaveBeenLastCalledWith(
+        "manual-chat",
+        "manual-run",
+        "Hello",
+      );
     } finally {
       await Promise.all(clients.map((client) => client.close()));
       await server.close();
@@ -188,7 +252,11 @@ describe("the MCP HTTP endpoint", () => {
       board,
       bots: [],
       sessions: {} as ChatSessions,
-      runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
+      runBoard: {
+        get: () => undefined,
+        all: () => [],
+        onChange: () => () => {},
+      },
     });
     const server = serveMcp({ log, chats, runService: {} as RunService });
     const port = await server.listen(0);
@@ -198,23 +266,43 @@ describe("the MCP HTTP endpoint", () => {
     );
     try {
       await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${port}/mcp`),
+        ),
       );
       const read = (args: Record<string, unknown>) =>
-        client.callTool({ name: "stelis_chat_history", arguments: { chatId: "chat", ...args } });
+        client.callTool({
+          name: "stelis_chat_history",
+          arguments: { chatId: "chat", ...args },
+        });
       const first = await read({});
       expect(first.isError).not.toBe(true);
       const page = first.structuredContent as unknown as ChatHistoryPage;
       expect(page.messages).toHaveLength(10);
-      expect(page.messages[0]).toMatchObject({ messageId: "chat-12", from: "bot" });
-      expect(page.messages[1]).toMatchObject({ messageId: "chat-11", from: "user" });
+      expect(page.messages[0]).toMatchObject({
+        messageId: "chat-12",
+        from: "bot",
+      });
+      expect(page.messages[1]).toMatchObject({
+        messageId: "chat-11",
+        from: "user",
+      });
       expect(page.nextCursor).toBe("chat-3");
-      const second = await read({ before: page.nextCursor, limit: 10, order: "desc" });
+      const second = await read({
+        before: page.nextCursor,
+        limit: 10,
+        order: "desc",
+      });
       expect(second.structuredContent).toMatchObject({
         messages: [{ messageId: "chat-2" }, { messageId: "chat-1" }],
       });
       expect(second.structuredContent).not.toHaveProperty("nextCursor");
-      const forward = await read({ after: "chat-3", before: "chat-7", order: "asc", limit: 2 });
+      const forward = await read({
+        after: "chat-3",
+        before: "chat-7",
+        order: "asc",
+        limit: 2,
+      });
       expect(forward.structuredContent).toMatchObject({
         messages: [{ messageId: "chat-4" }, { messageId: "chat-5" }],
         nextCursor: "chat-5",
@@ -222,7 +310,10 @@ describe("the MCP HTTP endpoint", () => {
       const foreignCursor = await read({ before: "other-5" });
       expect(foreignCursor.isError).toBe(true);
       expect(foreignCursor.content).toEqual([
-        { type: "text", text: expect.stringContaining('"code": "unknown_chat_message"') },
+        {
+          type: "text",
+          text: expect.stringContaining('"code": "unknown_chat_message"'),
+        },
       ]);
       expect((await read({ chatId: "missing" })).isError).toBe(true);
       for (const limit of [0, 101, 1.5]) {

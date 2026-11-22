@@ -13,7 +13,9 @@ export default defineHandler({
     const { findIssue } = await getState(issueList);
     const issue = findIssue(payload.issueNum);
     const worktree = worktreeOf(issue);
-    const command = stagesOf(issue).find((stage) => stage.preview !== undefined)?.preview;
+    const command = stagesOf(issue).find(
+      (stage) => stage.preview !== undefined,
+    )?.preview;
     if (!command) {
       throw new Error("The issue's workflow has no preview.");
     }

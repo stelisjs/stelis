@@ -2,7 +2,10 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command, query } from "../../eventsourcing/definitions/command.js";
 import { defineHandler } from "../../runs/definitions/reaction.js";
-import { ReadSessionTitle, RunAgentSession } from "../../system/commands/stelis-commands.js";
+import {
+  ReadSessionTitle,
+  RunAgentSession,
+} from "../../system/commands/stelis-commands.js";
 import {
   RunStarted,
   SessionTitled,
@@ -15,9 +18,15 @@ import {
   type TestAppOptions,
   type TestStep,
 } from "../../../testing/test-app.js";
-import { sessionCommand, type RunAgentSessionOptions } from "../services/session-launcher.js";
+import {
+  sessionCommand,
+  type RunAgentSessionOptions,
+} from "../services/session-launcher.js";
 import { defineSessionType } from "../definitions/session-type.js";
-import { readSessionTitleHandler, runAgentSessionHandler } from "../handlers/session-handlers.js";
+import {
+  readSessionTitleHandler,
+  runAgentSessionHandler,
+} from "../handlers/session-handlers.js";
 import { local } from "../../config/definitions/api.js";
 
 const Lookup = query("Lookup", z.object({}));
@@ -70,13 +79,18 @@ async function started(
 
 const pending = () => new Promise<never>(() => {});
 
-const nth = (n: number) => vi.waitFor(() => ran[n - 1] ?? expect.fail(`no step ${n} yet`));
+const nth = (n: number) =>
+  vi.waitFor(() => ran[n - 1] ?? expect.fail(`no step ${n} yet`));
 
 const run = (options: Partial<RunAgentSessionOptions> = {}) =>
-  app.send(RunAgentSession.create({ sessionType: "fix", cwd: "/work", ...options }));
+  app.send(
+    RunAgentSession.create({ sessionType: "fix", cwd: "/work", ...options }),
+  );
 
 const sessionTags = async () =>
-  (await app.events()).filter((entry) => RunStarted.is(entry)).map((entry) => entry.payload.tags);
+  (await app.events())
+    .filter((entry) => RunStarted.is(entry))
+    .map((entry) => entry.payload.tags);
 
 test("a session starts with its type's prompt, defaults, tools and flags, and ends at its turn end", async () => {
   await started(pending);
@@ -90,15 +104,26 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
       "Fix issue 1.",
     ]),
   );
-  expect(step.command).toContain("--model sonnet --add-dir /tmp/logs --session-id");
+  expect(step.command).toContain(
+    "--model sonnet --add-dir /tmp/logs --session-id",
+  );
   expect(step.command).toContain("mcp__stelis__Lookup");
-  expect(step.command).toContain(`${STELIS_URL}/api/runs/${step.runId}/turn-end`);
-  expect(step.command).toContain(`${STELIS_URL}/api/runs/${step.runId}/turn-start`);
+  expect(step.command).toContain(
+    `${STELIS_URL}/api/runs/${step.runId}/turn-end`,
+  );
+  expect(step.command).toContain(
+    `${STELIS_URL}/api/runs/${step.runId}/turn-start`,
+  );
   expect(step.cwd).toBe("/work");
   expect(await sessionTags()).toMatchObject([
     {
       handler: RunAgentSession.name,
-      session: { id: step.runId, type: "fix", prompt: "Fix issue 1.", model: "sonnet" },
+      session: {
+        id: step.runId,
+        type: "fix",
+        prompt: "Fix issue 1.",
+        model: "sonnet",
+      },
     },
   ]);
 
@@ -116,7 +141,9 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
 });
 
 const titled = async () =>
-  (await app.events()).filter((entry) => SessionTitled.is(entry)).map((entry) => entry.payload);
+  (await app.events())
+    .filter((entry) => SessionTitled.is(entry))
+    .map((entry) => entry.payload);
 
 test("a running session's title is read on a schedule and recorded each time it changes", async () => {
   let title: string | undefined;
@@ -126,11 +153,16 @@ test("a running session's title is read on a schedule and recorded each time it 
 
   title = "Fix issue 1";
   await vi.waitFor(async () =>
-    expect(await titled()).toEqual([{ runId: step.runId, sessionId: step.runId, title }]),
+    expect(await titled()).toEqual([
+      { runId: step.runId, sessionId: step.runId, title },
+    ]),
   );
   title = "Fix the parser";
   await vi.waitFor(async () =>
-    expect((await titled()).map((entry) => entry.title)).toEqual(["Fix issue 1", "Fix the parser"]),
+    expect((await titled()).map((entry) => entry.title)).toEqual([
+      "Fix issue 1",
+      "Fix the parser",
+    ]),
   );
 });
 
@@ -140,19 +172,27 @@ test("a session's title is read at its turn end and when its process exits", asy
   void run({ values: { issueNum: "1" } });
   const opened = await nth(1);
   const reads = async () =>
-    (await app.events()).filter((entry) => ReadSessionTitle.is(entry)).map(({ runId }) => runId);
+    (await app.events())
+      .filter((entry) => ReadSessionTitle.is(entry))
+      .map(({ runId }) => runId);
 
   await app.endTurn(opened.runId);
   await vi.waitFor(async () => expect(await reads()).toEqual([opened.runId]));
   await vi.waitFor(async () =>
     expect(await titled()).toEqual([
-      { runId: opened.runId, sessionId: opened.runId, title: `Session ${opened.runId}` },
+      {
+        runId: opened.runId,
+        sessionId: opened.runId,
+        title: `Session ${opened.runId}`,
+      },
     ]),
   );
 
   void run({ prompt: "Go on.", resume: opened.runId });
   await nth(2);
-  await vi.waitFor(async () => expect(await reads()).toEqual([opened.runId, opened.runId]));
+  await vi.waitFor(async () =>
+    expect(await reads()).toEqual([opened.runId, opened.runId]),
+  );
   expect(await titled()).toHaveLength(1);
 });
 
@@ -162,12 +202,19 @@ test("without titles, no session title is read", async () => {
   const step = await nth(1);
   await app.endTurn(step.runId);
   await app.settled();
-  expect((await app.events()).some((entry) => ReadSessionTitle.is(entry))).toBe(false);
+  expect((await app.events()).some((entry) => ReadSessionTitle.is(entry))).toBe(
+    false,
+  );
 });
 
 test("a call's model, effort, permission mode and prompt win over the type's", async () => {
   await started(pending);
-  void run({ prompt: "Tidy up.", model: "haiku", effort: "low", permissionMode: "plan" });
+  void run({
+    prompt: "Tidy up.",
+    model: "haiku",
+    effort: "low",
+    permissionMode: "plan",
+  });
   const step = await nth(1);
   expect(step.command).toBe(
     sessionCommand(
@@ -185,7 +232,10 @@ test("an empty prompt starts Claude with none", async () => {
   void run({ prompt: "" });
   const step = await nth(1);
   expect(step.command).toBe(
-    sessionCommand(STELIS_URL, step.runId, fix, { model: "sonnet" }, ["--session-id", step.runId]),
+    sessionCommand(STELIS_URL, step.runId, fix, { model: "sonnet" }, [
+      "--session-id",
+      step.runId,
+    ]),
   );
   expect((await sessionTags())[0]?.["session"]).not.toHaveProperty("prompt");
 });
@@ -209,9 +259,14 @@ test("resuming a session kills its previous run and starts a new one under the s
   const entries = await app.events();
   const exited = entries.findIndex((entry) => StepExited.is(entry));
   const restarted = entries.findLastIndex((entry) => RunStarted.is(entry));
-  expect(entries[exited]?.payload).toEqual({ runId: opened.runId, exitCode: 143 });
+  expect(entries[exited]?.payload).toEqual({
+    runId: opened.runId,
+    exitCode: 143,
+  });
   expect(exited).toBeLessThan(restarted);
-  expect((await sessionTags())[1]?.["session"]).toMatchObject({ id: opened.runId });
+  expect((await sessionTags())[1]?.["session"]).toMatchObject({
+    id: opened.runId,
+  });
 
   await app.endTurn(resumed.runId, "Done.");
   expect((await second).result).toMatchObject({
@@ -236,7 +291,9 @@ test("a session can end on an entry its run appends instead of the turn end", as
 });
 
 test("a session whose process exits before its turn ends is done on 0 and failed otherwise", async () => {
-  await started(({ command }) => ({ exitCode: command.endsWith("ok") ? 0 : 1 }));
+  await started(({ command }) => ({
+    exitCode: command.endsWith("ok") ? 0 : 1,
+  }));
   expect((await run({ prompt: "ok" })).result).toMatchObject({
     outcome: "done",
   });
@@ -289,19 +346,24 @@ test("saved settings survive in the log and start the sessions after them", asyn
       config: { prompt: "Review {{issueNum}}.", model: "opus", effort: "max" },
       version: 1,
     });
-    expect((await save({ config: { model: "opus" }, version: 1 })).status).toBe(400);
-    expect((await fetch(`${url}/api/session-types/nope/settings`, { method: "PUT" })).status).toBe(
-      404,
+    expect((await save({ config: { model: "opus" }, version: 1 })).status).toBe(
+      400,
     );
+    expect(
+      (await fetch(`${url}/api/session-types/nope/settings`, { method: "PUT" }))
+        .status,
+    ).toBe(404);
 
     void run({ values: { issueNum: "1" } });
     const step = await nth(1);
     expect(step.command).toBe(
-      sessionCommand(STELIS_URL, step.runId, fix, { model: "opus", effort: "max" }, [
-        "--session-id",
+      sessionCommand(
+        STELIS_URL,
         step.runId,
-        "Review 1.",
-      ]),
+        fix,
+        { model: "opus", effort: "max" },
+        ["--session-id", step.runId, "Review 1."],
+      ),
     );
   } finally {
     await close();
@@ -320,7 +382,9 @@ test("the turn hooks record turns of session runs and refuse other runs", async 
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    expect((await post(step.runId, "turn-start", { prompt: "Hi." })).status).toBe(200);
+    expect(
+      (await post(step.runId, "turn-start", { prompt: "Hi." })).status,
+    ).toBe(200);
     expect(
       (
         await post(step.runId, "turn-end", {
@@ -341,7 +405,11 @@ test("the turn hooks record turns of session runs and refuse other runs", async 
       },
       {
         type: "stelis.SessionTurnEnded",
-        payload: { runId: step.runId, sessionId: step.runId, message: "Hello." },
+        payload: {
+          runId: step.runId,
+          sessionId: step.runId,
+          message: "Hello.",
+        },
         runId: step.runId,
       },
     ]);

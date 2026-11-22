@@ -42,7 +42,9 @@ const observer = new ResizeObserver(([entry]) => {
 const supportsDevicePixelContentBox =
   typeof ResizeObserverEntry !== "undefined" &&
   "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
-const options = supportsDevicePixelContentBox ? { box: "device-pixel-content-box" } : {};
+const options = supportsDevicePixelContentBox
+  ? { box: "device-pixel-content-box" }
+  : {};
 observer.observe(canvas, options);
 ```
 
@@ -156,12 +158,20 @@ canvas.onpaint = () => {
   const size = getElementImageSize(canvas, uiElement);
   if (!size) return;
   const previousTexture = textureState.texture;
-  const texture = ensureElementTexture(device, textureState, size.width, size.height);
+  const texture = ensureElementTexture(
+    device,
+    textureState,
+    size.width,
+    size.height,
+  );
   if (texture !== previousTexture) {
     // New texture: create, or rebuild, the bind groups that reference it.
   }
   try {
-    device.queue.drawElementImageToTexture({ source: uiElement }, { texture, size });
+    device.queue.drawElementImageToTexture(
+      { source: uiElement },
+      { texture, size },
+    );
   } catch (err) {
     console.error("drawElementImageToTexture copy failed:", err);
   }
@@ -217,7 +227,11 @@ function computeCanvasTransform(canvas, element, mvp) {
     // Move center (0,0) to center of canvas
     .translate(canvas.clientWidth / 2, canvas.clientHeight / 2)
     // Scale normalized clip (-1..1) to viewport size, and flip Y back
-    .scale(canvas.clientWidth / 2, -canvas.clientHeight / 2, canvas.clientHeight / 2);
+    .scale(
+      canvas.clientWidth / 2,
+      -canvas.clientHeight / 2,
+      canvas.clientHeight / 2,
+    );
 
   // 4. Multiply: (Clip -> Pixels) * (MVP) * (pixels -> unit square)
   return clipToCanvasViewport.multiply(mvpDOM).multiply(toGLModel);
@@ -228,7 +242,11 @@ Then pass the transform to `canvas.updateElementGeometry()` as `canvasTransform`
 
 ```js
 canvas.updateElementGeometry(targetHTMLElement, {
-  canvasTransform: computeCanvasTransform(canvas, targetHTMLElement, htmlElementMVP),
+  canvasTransform: computeCanvasTransform(
+    canvas,
+    targetHTMLElement,
+    htmlElementMVP,
+  ),
 });
 ```
 
@@ -311,7 +329,11 @@ renderer.render(scene, camera);
 
     // 2. Sync DOM position, hit testing, and accessibility bounds with 3D scene
     canvas.updateElementGeometry(uiElement, {
-      canvasTransform: computeCanvasTransform(canvas, uiElement, htmlElementMVP),
+      canvasTransform: computeCanvasTransform(
+        canvas,
+        uiElement,
+        htmlElementMVP,
+      ),
     });
   };
 </script>
@@ -343,12 +365,20 @@ renderer.render(scene, camera);
     const size = getElementImageSize(canvas, uiElement);
     if (size) {
       const previousTexture = textureState.texture;
-      const texture = ensureElementTexture(device, textureState, size.width, size.height);
+      const texture = ensureElementTexture(
+        device,
+        textureState,
+        size.width,
+        size.height,
+      );
       if (texture !== previousTexture) {
         // New texture: create, or rebuild, the bind groups that reference it.
       }
       try {
-        device.queue.drawElementImageToTexture({ source: uiElement }, { texture, size });
+        device.queue.drawElementImageToTexture(
+          { source: uiElement },
+          { texture, size },
+        );
       } catch (err) {
         console.error("drawElementImageToTexture copy failed:", err);
       }
@@ -358,7 +388,11 @@ renderer.render(scene, camera);
 
     // 2. Sync DOM position, hit testing, and accessibility bounds (same matrix math as WebGL)
     canvas.updateElementGeometry(uiElement, {
-      canvasTransform: computeCanvasTransform(canvas, uiElement, htmlElementMVP),
+      canvasTransform: computeCanvasTransform(
+        canvas,
+        uiElement,
+        htmlElementMVP,
+      ),
     });
   };
 </script>
@@ -380,7 +414,10 @@ element.innerHTML = "<h1>Hello World</h1>";
 
 // 4. Create geometry and material
 const geometry = new RoundedBoxGeometry(100, 100, 100, 10, 10);
-const material = new THREE.MeshStandardMaterial({ roughness: 0, metalness: 0.5 });
+const material = new THREE.MeshStandardMaterial({
+  roughness: 0,
+  metalness: 0.5,
+});
 
 // 5. Pass the DOM element into THREE.HTMLTexture
 material.map = new THREE.HTMLTexture(element);

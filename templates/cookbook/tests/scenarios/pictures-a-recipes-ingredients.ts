@@ -6,7 +6,12 @@ import { egg, recipe } from "../recipe.ts";
 
 export default {
   description: "saves the pictures supplied for a recipe's ingredients",
-  given: [RecipeSaved.create({ recipeId: crypto.randomUUID(), revision: 1, recipe })],
+  given: [
+    RecipeSaved.create({ recipeId: crypto.randomUUID(), revision: 1, recipe }),
+  ],
   when: [PictureIngredients.create({ images: [egg] })],
-  expectProjection: [cookbookProjection, { ingredientImages: { egg: egg.image } }],
+  expectProjection: [
+    cookbookProjection,
+    { ingredientImages: { egg: egg.image } },
+  ],
 } satisfies Scenario;

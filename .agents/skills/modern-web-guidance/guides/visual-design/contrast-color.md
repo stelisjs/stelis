@@ -70,7 +70,10 @@ Supported by: Chrome 125 (May 2024), Edge 125 (May 2024), Firefox 128 (Jul 2024)
 ```css
 --wcag-y-threshold: 0.17913;
 --y: max(0, sign(var(--wcag-y-threshold) - y));
-color: color(from var(--color) xyz-d65 calc(var(--y) * 0.9505) var(--y) calc(var(--y) * 1.089));
+color: color(
+  from var(--color) xyz-d65 calc(var(--y) * 0.9505) var(--y)
+    calc(var(--y) * 1.089)
+);
 ```
 
 ### Alternative CSS Fallbacks
@@ -138,7 +141,12 @@ Supported by: Chrome 5 (May 2010), Edge 12 (Jul 2015), Firefox 3 (Jun 2008), and
 
 ```html
 <!-- Technique from https://miunau.com/posts/dynamic-text-contrast-in-css/ -->
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" height="0" style="display: none;">
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  version="1.1"
+  height="0"
+  style="display: none;"
+>
   <defs>
     <filter id="contrast-filter" color-interpolation-filters="sRGB">
       <feColorMatrix

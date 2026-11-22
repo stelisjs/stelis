@@ -60,12 +60,21 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     case "VrstaPlociceDodana":
       return {
         ...state,
-        vrste: { ...state.vrste, [event.payload.vrstaId]: { ...event.payload, povucena: false } },
+        vrste: {
+          ...state.vrste,
+          [event.payload.vrstaId]: { ...event.payload, povucena: false },
+        },
       };
     case "VrstaPlociceIzmijenjena":
-      return { ...state, vrste: patch(state.vrste, event.payload.vrstaId, event.payload) };
+      return {
+        ...state,
+        vrste: patch(state.vrste, event.payload.vrstaId, event.payload),
+      };
     case "VrstaPlocicePovucena":
-      return { ...state, vrste: patch(state.vrste, event.payload.vrstaId, { povucena: true }) };
+      return {
+        ...state,
+        vrste: patch(state.vrste, event.payload.vrstaId, { povucena: true }),
+      };
     case "PlocicaDodana":
       return {
         ...state,
@@ -82,7 +91,9 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     case "PlocicaPovucena":
       return {
         ...state,
-        plocice: patch(state.plocice, event.payload.plocicaId, { povucena: true }),
+        plocice: patch(state.plocice, event.payload.plocicaId, {
+          povucena: true,
+        }),
       };
     case "MaterijalDodan":
       return {
@@ -100,7 +111,11 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
     case "MaterijalIzmijenjen":
       return {
         ...state,
-        materijali: patch(state.materijali, event.payload.materijalId, event.payload),
+        materijali: patch(
+          state.materijali,
+          event.payload.materijalId,
+          event.payload,
+        ),
       };
     case "ZalihaZaprimljena": {
       const material = state.materijali[event.payload.materijalId];
@@ -135,11 +150,15 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
       if (!material) {
         return state;
       }
-      const { [event.payload.serijaId]: _freed, ...reserved } = material.rezervirano;
+      const { [event.payload.serijaId]: _freed, ...reserved } =
+        material.rezervirano;
       return {
         ...state,
         materijali: patch(state.materijali, event.payload.materijalId, {
-          uUpotrebi: Math.max(0, round(material.uUpotrebi - event.payload.kolicina)),
+          uUpotrebi: Math.max(
+            0,
+            round(material.uUpotrebi - event.payload.kolicina),
+          ),
           rezervirano: reserved,
         }),
       };
@@ -149,12 +168,16 @@ export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
       if (!material) {
         return state;
       }
-      const { [event.payload.serijaId]: _used, ...reserved } = material.rezervirano;
+      const { [event.payload.serijaId]: _used, ...reserved } =
+        material.rezervirano;
       return {
         ...state,
         materijali: patch(state.materijali, event.payload.materijalId, {
           naStanju: round(material.naStanju - event.payload.kolicina),
-          uUpotrebi: Math.max(0, round(material.uUpotrebi - event.payload.kolicina)),
+          uUpotrebi: Math.max(
+            0,
+            round(material.uUpotrebi - event.payload.kolicina),
+          ),
           rezervirano: reserved,
         }),
       };

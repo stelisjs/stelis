@@ -1,6 +1,9 @@
 import { toolName } from "../definitions/bot.js";
 import type { ChatService } from "../services/chat-service.js";
-import { defineHandler, type QueryHandlerDef } from "../../runs/definitions/reaction.js";
+import {
+  defineHandler,
+  type QueryHandlerDef,
+} from "../../runs/definitions/reaction.js";
 import {
   ListBots,
   ListChats,

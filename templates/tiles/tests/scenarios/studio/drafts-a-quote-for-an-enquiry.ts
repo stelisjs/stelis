@@ -11,7 +11,9 @@ export default {
   description: "drafts a quote for an enquiry",
   given: enquiry(order),
   when: [
-    Navigate.create({ location: { view: "enquiries", enquiryId: order.upitId } }),
+    Navigate.create({
+      location: { view: "enquiries", enquiryId: order.upitId },
+    }),
     SastaviPonudu.create({
       upitId: order.upitId,
       komada: 143,

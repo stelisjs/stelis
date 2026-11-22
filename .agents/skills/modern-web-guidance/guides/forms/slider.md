@@ -5,7 +5,8 @@
 Use a labeled `<input type="range">` rather than recreating a slider with `<div>` elements or custom pointer handlers. The native control preserves keyboard and pointer interaction, touch behavior, and accessibility support. Configure `min`, `max`, `step`, and `value` for the use case.
 
 ```html
-<label for="range-slider">Volume</label> <input type="range" id="range-slider" value="70" />
+<label for="range-slider">Volume</label>
+<input type="range" id="range-slider" value="70" />
 ```
 
 If the value requires a formatted label or unit, expose it in ordinary DOM content and update `aria-valuetext` when changed. Do not use `::before` or `::after` on slider pseudo-elements, as generated content on form controls is not interoperable. If a tooltip that follows the thumb is required, anchor it to the thumb with CSS anchor positioning; see `position-aware-tooltips` (via `npx -y modern-web-guidance@latest retrieve "position-aware-tooltips"`) for tooltips that stay correctly oriented when they flip.
@@ -46,7 +47,9 @@ input[type="range"] {
   --attr-min: attr(min type(<number>), 0);
   --attr-max: attr(max type(<number>), 100);
   --control-value: attr(value type(<number>), 50);
-  --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
+  --slider-progress: calc(
+    progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+  );
 
   appearance: none;
   inline-size: 100%;
@@ -76,7 +79,9 @@ input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   inline-size: var(--slider-thumb-size);
   block-size: var(--slider-thumb-size);
-  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+  );
   border: 0;
   border-radius: var(--slider-thumb-radius);
   background: var(--slider-thumb-color);
@@ -156,7 +161,8 @@ When `progress()` is unsupported, compute `--slider-progress` with `calc()`:
 @supports not (opacity: progress(1, 0, 100)) {
   input[type="range"] {
     --slider-progress: calc(
-      (var(--control-value) - var(--attr-min)) / (var(--attr-max) - var(--attr-min)) * 100%
+      (var(--control-value) - var(--attr-min)) /
+        (var(--attr-max) - var(--attr-min)) * 100%
     );
   }
 }

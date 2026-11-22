@@ -43,7 +43,10 @@ export async function openPostgres(
   };
 }
 
-export async function openPostgresToCopy(url: string, side: CopySide): Promise<CopyableLog> {
+export async function openPostgresToCopy(
+  url: string,
+  side: CopySide,
+): Promise<CopyableLog> {
   const pool = new Pool({ connectionString: url });
   try {
     const store = new EventStore(pool);
@@ -76,7 +79,8 @@ export async function openPostgresToCopy(url: string, side: CopySide): Promise<C
       writeEvents: (rows) => store.writeRows(rows),
       writeRunLogs: (entries) => runLogs.writeRows(entries),
       isEmpty: async () =>
-        (await store.head()) === 0 && (await runLogs.entries()).entries.length === 0,
+        (await store.head()) === 0 &&
+        (await runLogs.entries()).entries.length === 0,
       count: () => store.count(),
       head: () => store.head(),
       close: async () => {
@@ -90,13 +94,17 @@ export async function openPostgresToCopy(url: string, side: CopySide): Promise<C
   }
 }
 
-export async function openPostgresToMigrate(url: string): Promise<MigratableLog> {
+export async function openPostgresToMigrate(
+  url: string,
+): Promise<MigratableLog> {
   const pool = new Pool({ connectionString: url });
   try {
     const store = new EventStore(pool);
     const unlock = await reachingPostgres(url, () => store.lock("exclusive"));
     if (unlock === undefined) {
-      throw new LogInUse("`stelis start` is running against this database. Stop it, then migrate.");
+      throw new LogInUse(
+        "`stelis start` is running against this database. Stop it, then migrate.",
+      );
     }
     try {
       await store.ensureSchema();

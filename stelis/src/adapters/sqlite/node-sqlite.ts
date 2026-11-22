@@ -12,7 +12,9 @@ export class NodeSqlite implements SqliteDriver {
   #savepoints = 0;
 
   constructor(file: string, options: NodeSqliteOptions = {}) {
-    this.#db = new DatabaseSync(file, { timeout: options.busyTimeoutMs ?? 5_000 });
+    this.#db = new DatabaseSync(file, {
+      timeout: options.busyTimeoutMs ?? 5_000,
+    });
   }
 
   query<T extends object = Record<string, SqlValue>>(

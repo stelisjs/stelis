@@ -1,4 +1,8 @@
-import type { HostOnlyKey, ResolvedStelisConfig, StelisConfig } from "../services/config.js";
+import type {
+  HostOnlyKey,
+  ResolvedStelisConfig,
+  StelisConfig,
+} from "../services/config.js";
 import {
   buildEventRegistry,
   isEventDef,
@@ -23,19 +27,29 @@ export type StelisPlugin = Omit<StelisConfig, HostOnlyKey | "groups"> & {
   fieldOptions?: Record<string, PluginOptionsProvider>;
 };
 
-export function definePlugin<const Config extends StelisPlugin>(config: Config): Config {
-  if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(config.name) || config.name === "stelis") {
+export function definePlugin<const Config extends StelisPlugin>(
+  config: Config,
+): Config {
+  if (
+    !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(config.name) ||
+    config.name === "stelis"
+  ) {
     throw new TypeError(
       `Plugin name "${config.name}" must start with a letter, contain only letters, digits, underscores or hyphens, and cannot be "stelis".`,
     );
   }
   for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
     if (key in config) {
-      throw new TypeError(`Plugin "${config.name}" declares "${key}": ${message}`);
+      throw new TypeError(
+        `Plugin "${config.name}" declares "${key}": ${message}`,
+      );
     }
   }
   if (config.userSettings !== undefined) {
-    if (!isEventDef(config.userSettings) || !(config.userSettings.schema instanceof z.ZodObject)) {
+    if (
+      !isEventDef(config.userSettings) ||
+      !(config.userSettings.schema instanceof z.ZodObject)
+    ) {
       throw new TypeError(
         `Plugin "${config.name}" userSettings must be an event with a Zod object schema.`,
       );
@@ -51,7 +65,10 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
     buildCommandRegistry(config.commands ?? {}),
   ]) {
     for (const name of definitions.keys()) {
-      if (!name.startsWith(`${config.name}.`) || name.length === config.name.length + 1) {
+      if (
+        !name.startsWith(`${config.name}.`) ||
+        name.length === config.name.length + 1
+      ) {
         throw new TypeError(
           `Plugin "${config.name}" definition "${name}" must use the "${config.name}." namespace.`,
         );
@@ -141,7 +158,9 @@ export function mergePlugins(
   return merged;
 }
 
-export function* pluginTree(plugins: readonly StelisPlugin[]): Generator<StelisPlugin> {
+export function* pluginTree(
+  plugins: readonly StelisPlugin[],
+): Generator<StelisPlugin> {
   for (const plugin of plugins) {
     yield* pluginTree(plugin.plugins ?? []);
     yield plugin;

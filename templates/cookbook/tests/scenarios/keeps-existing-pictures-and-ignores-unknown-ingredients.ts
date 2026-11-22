@@ -12,14 +12,25 @@ const tomato = {
 };
 
 export default {
-  description: "keeps existing pictures and ignores ingredients the cookbook does not have",
+  description:
+    "keeps existing pictures and ignores ingredients the cookbook does not have",
   given: [
     RecipeSaved.create({ recipeId: crypto.randomUUID(), revision: 1, recipe }),
     IngredientImagesUpdated.create({ items: [{ id: "egg", image: original }] }),
   ],
-  when: [PictureIngredients.create({ images: [egg, tomato, { ...egg, id: "pepper" }] })],
+  when: [
+    PictureIngredients.create({
+      images: [egg, tomato, { ...egg, id: "pepper" }],
+    }),
+  ],
   expectProjection: [
     cookbookProjection,
-    { ingredientImages: { egg: original, tomato: tomato.image, pepper: undefined } },
+    {
+      ingredientImages: {
+        egg: original,
+        tomato: tomato.image,
+        pepper: undefined,
+      },
+    },
   ],
 } satisfies Scenario;

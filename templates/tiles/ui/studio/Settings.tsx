@@ -14,7 +14,13 @@ import {
   SidebarMenuItem,
 } from "./components/ui/sidebar.tsx";
 import { Employees } from "./Employees.tsx";
-import { hashOf, SECTION_NAMES, SECTIONS, VIEW_NAMES, type Section } from "./ui.ts";
+import {
+  hashOf,
+  SECTION_NAMES,
+  SECTIONS,
+  VIEW_NAMES,
+  type Section,
+} from "./ui.ts";
 
 const SECTION_ICONS: Record<Section, LucideIcon> = {
   employees: IdCard,
@@ -25,7 +31,10 @@ const linkTo = (section: Section) => hashOf({ view: "settings", section });
 
 export function SettingsSidebar({ section }: { section: Section }) {
   return (
-    <Sidebar collapsible="none" className="sticky top-0 hidden h-svh w-56 border-r md:flex">
+    <Sidebar
+      collapsible="none"
+      className="sticky top-0 hidden h-svh w-56 border-r md:flex"
+    >
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>{VIEW_NAMES.settings}</SidebarGroupLabel>

@@ -21,7 +21,8 @@ writeFileSync(join(worktree, second), "second");
 writeFileSync(join(worktree, recording, "notes.txt"), "");
 
 export default {
-  description: "lists an issue's screenshots by scenario and reads the one it shows",
+  description:
+    "lists an issue's screenshots by scenario and reads the one it shows",
   given: [
     IssueCreated.create({ issueNum }),
     WorktreeCreated.create({
@@ -35,7 +36,10 @@ export default {
       workflow: outlineOf(workshop.workflows[0]!),
     }),
   ],
-  when: [LoadScreenshots.create({ issueNum }), LoadScreenshot.create({ issueNum, file: second })],
+  when: [
+    LoadScreenshots.create({ issueNum }),
+    LoadScreenshot.create({ issueNum, file: second }),
+  ],
   expectUiState: {
     screenshots: {
       [issueNum]: {

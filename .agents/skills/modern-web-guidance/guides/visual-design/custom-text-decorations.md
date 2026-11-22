@@ -142,7 +142,8 @@ Use a pseudo-element when the line must be a shape `text-decoration` cannot draw
   inset: auto 0 0 0;
   block-size: 0.4em; /* Height of the squiggle; example value */
   pointer-events: none;
-  border: var(--deco-thickness, max(1px, 0.08em)) solid var(--deco-color, currentColor);
+  border: var(--deco-thickness, max(1px, 0.08em)) solid
+    var(--deco-color, currentColor);
   /* A single shape strokes along its path, using the border width as the stroke. Example squiggle. */
   border-shape: shape(
     from 0% 50%,
@@ -182,7 +183,11 @@ Two box properties decorate text by outlining it rather than running a line alon
   /* The border width is the visible outline thickness. Relative to the font size, with a 2px
      minimum so it stays visible on small text; example value. */
   border: var(--ring-width, max(2px, 0.12em)) solid transparent;
-  background: linear-gradient(135deg, var(--ring-start, #2563eb), var(--ring-end, #db2777))
+  background: linear-gradient(
+      135deg,
+      var(--ring-start, #2563eb),
+      var(--ring-end, #db2777)
+    )
     border-box;
   /* Paint the background only under the border, so the inside stays transparent. */
   background-clip: border-area;
@@ -191,7 +196,8 @@ Two box properties decorate text by outlining it rather than running a line alon
 /* Border that follows a shape that border-radius cannot draw, such as a tag with a pointed end */
 .tag {
   padding: 0.2em 1.5em 0.2em 0.9em; /* Example values: extra room at the point so the text is not clipped */
-  border: var(--shape-stroke, max(2px, 0.08em)) solid var(--shape-color, currentColor); /* Example stroke width */
+  border: var(--shape-stroke, max(2px, 0.08em)) solid
+    var(--shape-color, currentColor); /* Example stroke width */
   /* A single shape strokes along its path. Two shapes fill the area between them.
      This polygon is an example; use shape() for curves. */
   border-shape: polygon(0 0, 85% 0, 100% 50%, 85% 100%, 0 100%);
@@ -205,7 +211,8 @@ When only the corners need a different shape, such as a beveled, scooped, or not
 ```css
 .label {
   padding: 0.2em 0.9em; /* Example values */
-  border: var(--shape-stroke, max(2px, 0.08em)) solid var(--shape-color, currentColor);
+  border: var(--shape-stroke, max(2px, 0.08em)) solid
+    var(--shape-color, currentColor);
   border-radius: 0.6em; /* Corner size; example value */
   corner-shape: bevel; /* round (default) | scoop | bevel | notch | square | squircle */
 }
@@ -259,12 +266,21 @@ Use an opaque layer when the element's background is a known flat color. Paint t
   /* Fallback: an opaque surface layer hides the gradient inside the border. */
   background:
     linear-gradient(var(--surface, canvas) 0 100%) padding-box,
-    linear-gradient(135deg, var(--ring-start, #2563eb), var(--ring-end, #db2777)) border-box;
+    linear-gradient(
+        135deg,
+        var(--ring-start, #2563eb),
+        var(--ring-end, #db2777)
+      )
+      border-box;
 }
 
 @supports (background-clip: border-area) {
   .ring {
-    background: linear-gradient(135deg, var(--ring-start, #2563eb), var(--ring-end, #db2777))
+    background: linear-gradient(
+        135deg,
+        var(--ring-start, #2563eb),
+        var(--ring-end, #db2777)
+      )
       border-box;
     background-clip: border-area; /* The inside stays transparent */
   }
@@ -283,10 +299,16 @@ Use a masked pseudo-element when the inside must stay transparent. The pseudo-el
   .ring::before {
     content: "";
     position: absolute;
-    inset: calc(var(--ring-width, max(2px, 0.12em)) * -1); /* Cover the border box */
+    inset: calc(
+      var(--ring-width, max(2px, 0.12em)) * -1
+    ); /* Cover the border box */
     padding: var(--ring-width, max(2px, 0.12em)); /* Ring thickness */
     border-radius: inherit;
-    background: linear-gradient(135deg, var(--ring-start, #2563eb), var(--ring-end, #db2777));
+    background: linear-gradient(
+      135deg,
+      var(--ring-start, #2563eb),
+      var(--ring-end, #db2777)
+    );
     /* Keep only the area between the content box and the border box. */
     mask:
       linear-gradient(#000 0 0) content-box,

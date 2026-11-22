@@ -8,7 +8,12 @@ export default {
   description: "duplicates an issue beside it and keeps it open",
   given: issueTree,
   when: [
-    DuplicateIssue.create({ issueNum: 2, workflow: "markdown", close: false, replace: false }),
+    DuplicateIssue.create({
+      issueNum: 2,
+      workflow: "markdown",
+      close: false,
+      replace: false,
+    }),
   ],
   expectProjection: [issue(4), { issues: { 4: { title, prompt } } }],
   expectUiState: {

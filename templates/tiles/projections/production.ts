@@ -72,9 +72,17 @@ export interface Proizvodnja {
   biskvit: Record<string, number>;
 }
 
-export const noProduction: Proizvodnja = { narudzbe: {}, izrade: {}, glaziranja: {}, biskvit: {} };
+export const noProduction: Proizvodnja = {
+  narudzbe: {},
+  izrade: {},
+  glaziranja: {},
+  biskvit: {},
+};
 
-export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizvodnja {
+export function reduceProduction(
+  state: Proizvodnja,
+  event: DomainEvent,
+): Proizvodnja {
   switch (event.type) {
     case "NarudzbaZaprimljena": {
       const { timestamp: at, ...order } = event.payload;
@@ -90,7 +98,10 @@ export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizv
       const { timestamp, ...izrada } = event.payload;
       return {
         ...state,
-        izrade: { ...state.izrade, [izrada.serijaId]: { ...izrada, zapoceta: timestamp } },
+        izrade: {
+          ...state.izrade,
+          [izrada.serijaId]: { ...izrada, zapoceta: timestamp },
+        },
       };
     }
     case "PlociceIzrezane":
@@ -111,7 +122,8 @@ export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizv
         izrade: patch(state.izrade, serijaId, { pecenje }),
         biskvit: {
           ...state.biskvit,
-          [izrada.vrstaId]: (state.biskvit[izrada.vrstaId] ?? 0) + pecenje.ispravnih,
+          [izrada.vrstaId]:
+            (state.biskvit[izrada.vrstaId] ?? 0) + pecenje.ispravnih,
         },
       };
     }
@@ -125,13 +137,17 @@ export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizv
         },
         biskvit: {
           ...state.biskvit,
-          [glaziranje.vrstaId]: (state.biskvit[glaziranje.vrstaId] ?? 0) - glaziranje.komada,
+          [glaziranje.vrstaId]:
+            (state.biskvit[glaziranje.vrstaId] ?? 0) - glaziranje.komada,
         },
       };
     }
     case "GlazuraIspecena": {
       const { serijaId, ...pecenje } = event.payload;
-      return { ...state, glaziranja: patch(state.glaziranja, serijaId, { pecenje }) };
+      return {
+        ...state,
+        glaziranja: patch(state.glaziranja, serijaId, { pecenje }),
+      };
     }
     case "NarudzbaOtkazana": {
       const { narudzbaId, timestamp } = event.payload;

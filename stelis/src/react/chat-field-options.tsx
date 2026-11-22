@@ -1,12 +1,21 @@
 import { useEffect, useState } from "react";
-import type { FieldOption, FieldOptionsSource } from "../core/plugins/services/plugin-options.js";
+import type {
+  FieldOption,
+  FieldOptionsSource,
+} from "../core/plugins/services/plugin-options.js";
 import { ReadPluginOptions } from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { StelisClient } from "./client.js";
 import { Button } from "./ui/button.js";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.js";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select.js";
 
 export const fieldOptionsLabels = {
   chooseFieldOption: "Choose…",
@@ -14,14 +23,23 @@ export const fieldOptionsLabels = {
   noFieldOptions: "No available choices.",
   retryFieldOptions: "Refresh",
 };
-export type FieldOptionsLabels = { [Key in keyof typeof fieldOptionsLabels]: string };
-export type FieldOptionsControlLabels = FieldOptionsLabels & { loading: string };
+export type FieldOptionsLabels = {
+  [Key in keyof typeof fieldOptionsLabels]: string;
+};
+export type FieldOptionsControlLabels = FieldOptionsLabels & {
+  loading: string;
+};
 
 type Lookup = { options?: FieldOption[]; error?: string };
 
 const cache = new WeakMap<StelisClient, Map<string, Promise<FieldOption[]>>>();
 
-function fetchOptions(client: StelisClient, plugin: string, source: string, refresh: boolean) {
+function fetchOptions(
+  client: StelisClient,
+  plugin: string,
+  source: string,
+  refresh: boolean,
+) {
   let byKey = cache.get(client);
   if (!byKey) {
     cache.set(client, (byKey = new Map()));
@@ -91,7 +109,9 @@ export function ChatFieldOptions({
   const [revision, setRevision] = useState(0);
   const { options, error } = useOptions(source, revision);
   const selected = options?.find((option) => option.value === value);
-  const status = error ?? (!options ? labels.loading : options.length ? "" : labels.noFieldOptions);
+  const status =
+    error ??
+    (!options ? labels.loading : options.length ? "" : labels.noFieldOptions);
   return (
     <Select
       value={value || null}
@@ -123,7 +143,9 @@ export function ChatFieldOptions({
             {status}
           </p>
         )}
-        {!required && <SelectItem value={null}>{labels.noFieldOption}</SelectItem>}
+        {!required && (
+          <SelectItem value={null}>{labels.noFieldOption}</SelectItem>
+        )}
         {options?.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}

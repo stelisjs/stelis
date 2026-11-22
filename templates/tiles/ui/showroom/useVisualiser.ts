@@ -38,10 +38,12 @@ export function useVisualiser(enquiryId: string): Visualiser {
   const renders = rendersOf(asked, url);
   const fresh = !!photo.file && !photo.sent;
   const render =
-    renders.find((option) => option.id === selected) ?? (fresh ? undefined : renders.at(-1));
+    renders.find((option) => option.id === selected) ??
+    (fresh ? undefined : renders.at(-1));
   const busy = sending !== undefined || !!pending;
   const since = pending ? Date.parse(pending.requestedAt) : sending;
-  const notice = error ?? (busy || latest?.status !== "failed" ? undefined : latest.reason);
+  const notice =
+    error ?? (busy || latest?.status !== "failed" ? undefined : latest.reason);
 
   const choosePhoto = (file: File) => {
     if (!ACCEPTED.includes(file.type)) {
@@ -71,9 +73,14 @@ export function useVisualiser(enquiryId: string): Visualiser {
           tileId: choice.tile.plocicaId,
           colours: choice.colours,
           finish: choice.finish,
-          layout: choice.shape && choice.shape.layouts.length > 1 ? choice.layout?.name : undefined,
+          layout:
+            choice.shape && choice.shape.layouts.length > 1
+              ? choice.layout?.name
+              : undefined,
           message: request(choice),
-          photo: uploading ? await upload(client.url, await fileOf(photo)) : undefined,
+          photo: uploading
+            ? await upload(client.url, await fileOf(photo))
+            : undefined,
         }),
       );
       if (status !== "done") {

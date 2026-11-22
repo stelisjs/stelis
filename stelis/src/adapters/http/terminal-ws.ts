@@ -1,7 +1,10 @@
 import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import type { SessionTerminals, TerminalHost } from "../../core/runs/services/terminals.js";
+import type {
+  SessionTerminals,
+  TerminalHost,
+} from "../../core/runs/services/terminals.js";
 import type { AccessOf } from "./access.js";
 import type { AllowedOrigin } from "./origins.js";
 import { refuseUpgrade, type SocketRoute } from "./upgrade.js";
@@ -40,11 +43,17 @@ export function terminalSockets(
         return;
       }
       const runId = terminalRunId(req);
-      if (runId === undefined || sessions === undefined || !sessions.has(runId)) {
+      if (
+        runId === undefined ||
+        sessions === undefined ||
+        !sessions.has(runId)
+      ) {
         refuseUpgrade(socket, 404);
         return;
       }
-      terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, runId, sessions));
+      terminals.handleUpgrade(req, socket, head, (ws) =>
+        attachTerminal(ws, runId, sessions),
+      );
     },
     close() {
       for (const client of terminals.clients) {
@@ -83,7 +92,9 @@ function terminalRunId(req: IncomingMessage): string | undefined {
   }
 }
 
-function parseTerminalMessage(raw: unknown): z.infer<typeof terminalMessage> | undefined {
+function parseTerminalMessage(
+  raw: unknown,
+): z.infer<typeof terminalMessage> | undefined {
   let body: unknown;
   try {
     body = JSON.parse(String(raw));

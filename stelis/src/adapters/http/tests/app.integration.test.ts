@@ -1,5 +1,12 @@
 import { once } from "node:events";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { z } from "zod";
 import {
   buildEventRegistry,
@@ -25,7 +32,10 @@ import {
   type CommandInstance,
   type ProcessManagerInstance,
 } from "../../../core/runs/services/reaction-router.js";
-import { defineHandler, defineProcessManager } from "../../../core/runs/definitions/reaction.js";
+import {
+  defineHandler,
+  defineProcessManager,
+} from "../../../core/runs/definitions/reaction.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 import {
   closeLiveStreams,
@@ -53,7 +63,10 @@ import {
 } from "../../../core/system/definitions/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/services/run-board.js";
 import { RunService } from "../../../core/runs/services/run-service.js";
-import { buildSnapshots, type Snapshots } from "../../../core/eventsourcing/services/snapshots.js";
+import {
+  buildSnapshots,
+  type Snapshots,
+} from "../../../core/eventsourcing/services/snapshots.js";
 import { readLastEvent } from "../../../client/stelis-api.js";
 import type { SqliteRunLogStore } from "../../sqlite/run-log-store.js";
 import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
@@ -61,7 +74,12 @@ import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 const Counted = event("Counted", z.object({ n: z.number() }));
 const Started = event("Started", z.object({}));
 const Keyed = event("Keyed", z.object({ key: z.string() }));
-const registry = buildEventRegistry({ ...stelisEvents, Counted, Started, Keyed });
+const registry = buildEventRegistry({
+  ...stelisEvents,
+  Counted,
+  Started,
+  Keyed,
+});
 const Summarize = command("Summarize", z.object({ n: z.number() }));
 const Count = command("Count", z.object({ n: z.number() }));
 const Stall = command("Stall", z.object({}));
@@ -141,20 +159,34 @@ afterEach(async () => {
   sqlite.remove();
 });
 
-const appended = (pending: PendingEvent) => log.append(pending, { origin: "test" });
+const appended = (pending: PendingEvent) =>
+  log.append(pending, { origin: "test" });
 
 function serve(runLogs?: RunLogReads, snapshots?: Snapshots): StelisServer {
   const runService = new RunService({ log, runBoard });
   const queries = new Queries({
     queries: buildQueryRegistry(stelisQueries),
-    handlers: runHandlers({ runs: runService, runLogs, reactions: () => reactions }),
+    handlers: runHandlers({
+      runs: runService,
+      runLogs,
+      reactions: () => reactions,
+    }),
     getState: createLogGetState(log),
   });
-  return createStelisServer({ log, snapshots, queries, reactions, runService, heartbeatMs: 20 });
+  return createStelisServer({
+    log,
+    snapshots,
+    queries,
+    reactions,
+    runService,
+    heartbeatMs: 20,
+  });
 }
 
 const ask = (url: string, type: string, input: Record<string, unknown> = {}) =>
-  fetch(`${url}/api/queries/${type}?${new URLSearchParams({ input: JSON.stringify(input) })}`);
+  fetch(
+    `${url}/api/queries/${type}?${new URLSearchParams({ input: JSON.stringify(input) })}`,
+  );
 
 async function history(): Promise<Envelope[]> {
   const events: Envelope[] = [];
@@ -179,7 +211,9 @@ async function processManagers(
 ): Promise<ProcessManagerInstance[]> {
   for (let attempt = 0; attempt < 50; attempt++) {
     const res = await ask(base, ListProcessManagers.name);
-    const body = (await res.json()) as { processManagers: ProcessManagerInstance[] };
+    const body = (await res.json()) as {
+      processManagers: ProcessManagerInstance[];
+    };
     if (until(body.processManagers)) {
       return body.processManagers;
     }
@@ -210,8 +244,12 @@ describe("cross-origin access", () => {
 
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
-    expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
-    expect(preflight.headers.get("access-control-allow-methods")).toContain("PUT");
+    expect(preflight.headers.get("access-control-allow-headers")).toContain(
+      "content-type",
+    );
+    expect(preflight.headers.get("access-control-allow-methods")).toContain(
+      "PUT",
+    );
 
     const events = await fetch(`${base}/api/events`, { headers: { origin } });
     expect(events.headers.get("access-control-allow-origin")).toBe(origin);
@@ -234,12 +272,17 @@ describe("cross-origin access", () => {
   test("refuses a write from a foreign origin even when it needs no preflight", async () => {
     const res = await fetch(`${base}/api/runs/t-1/success`, {
       method: "POST",
-      headers: { origin: "https://evil.example", "content-type": "multipart/form-data" },
+      headers: {
+        origin: "https://evil.example",
+        "content-type": "multipart/form-data",
+      },
       body: "",
     });
 
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("foreign_origin");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "foreign_origin",
+    );
   });
 });
 
@@ -267,7 +310,9 @@ describe("POST /api/commands", () => {
         correlationId: sent.correlationId,
       });
     await expect
-      .poll(async () => (await history()).some((e) => e.type === "stelis.CommandHandled"))
+      .poll(async () =>
+        (await history()).some((e) => e.type === "stelis.CommandHandled"),
+      )
       .toBe(true);
 
     expect((await history()).some((e) => e.id === sent.id)).toBe(false);
@@ -275,7 +320,11 @@ describe("POST /api/commands", () => {
     for await (const e of log.read({ kinds: ["event", "command"] })) {
       both.push(e);
     }
-    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.CommandHandled"]);
+    expect(both.map((e) => e.type)).toEqual([
+      "Summarize",
+      "Counted",
+      "stelis.CommandHandled",
+    ]);
   });
 
   test("records the origin and the run the body names", async () => {
@@ -315,18 +364,35 @@ describe("POST /api/commands", () => {
 
   test("refuses an unknown command, a reserved name, a bad payload and an array", async () => {
     const codes = async (body: unknown) =>
-      ((await (await sendCommand(body)).json()) as { error: { code: string } }).error.code;
+      ((await (await sendCommand(body)).json()) as { error: { code: string } })
+        .error.code;
 
-    expect(await codes({ type: "Nope", payload: {} })).toBe("unknown_command_type");
-    expect(await codes({ type: "stelis.Anything", payload: {} })).toBe("reserved_command_type");
-    expect(await codes({ type: "Summarize", payload: { n: "five" } })).toBe("invalid_payload");
-    expect(await codes([{ type: "Summarize", payload: { n: 1 } }])).toBe("invalid_body");
-    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "process-manager:x" })).toBe(
-      "reserved_origin",
+    expect(await codes({ type: "Nope", payload: {} })).toBe(
+      "unknown_command_type",
     );
-    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "handler:x" })).toBe(
-      "reserved_origin",
+    expect(await codes({ type: "stelis.Anything", payload: {} })).toBe(
+      "reserved_command_type",
     );
+    expect(await codes({ type: "Summarize", payload: { n: "five" } })).toBe(
+      "invalid_payload",
+    );
+    expect(await codes([{ type: "Summarize", payload: { n: 1 } }])).toBe(
+      "invalid_body",
+    );
+    expect(
+      await codes({
+        type: "Summarize",
+        payload: { n: 1 },
+        origin: "process-manager:x",
+      }),
+    ).toBe("reserved_origin");
+    expect(
+      await codes({
+        type: "Summarize",
+        payload: { n: 1 },
+        origin: "handler:x",
+      }),
+    ).toBe("reserved_origin");
     expect(await history()).toEqual([]);
   });
 
@@ -341,7 +407,10 @@ describe("POST /api/commands", () => {
     expect(sent).toMatchObject({ type: "Summarize", origin: "http" });
     expect(sent.payload).toEqual({ n: 7 });
     await expect
-      .poll(async () => (await history()).find((e) => e.type === "Counted")?.payload)
+      .poll(
+        async () =>
+          (await history()).find((e) => e.type === "Counted")?.payload,
+      )
       .toEqual({ n: 7 });
   });
 
@@ -353,7 +422,11 @@ describe("POST /api/commands", () => {
     });
     expect(res.status).toBe(200);
     const sent = (await res.json()) as Envelope;
-    expect(sent).toMatchObject({ type: "Summarize", runId: "run-7", payload: { n: 7 } });
+    expect(sent).toMatchObject({
+      type: "Summarize",
+      runId: "run-7",
+      payload: { n: 7 },
+    });
   });
 
   describe("?await=1", () => {
@@ -392,7 +465,10 @@ describe("POST /api/commands", () => {
     });
 
     test("answers 202 pending only once the wait runs out", async () => {
-      const stalled = await sendAwaited({ type: "Stall", payload: {} }, "await=1&timeoutMs=50");
+      const stalled = await sendAwaited(
+        { type: "Stall", payload: {} },
+        "await=1&timeoutMs=50",
+      );
       expect(stalled.status).toBe(202);
       expect((await stalled.json()) as CommandOutcome).toMatchObject({
         status: "pending",
@@ -402,17 +478,22 @@ describe("POST /api/commands", () => {
     });
 
     test("refuses a value other than 1 or true", async () => {
-      const res = await sendAwaited({ type: "Count", payload: { n: 1 } }, "await=yes");
+      const res = await sendAwaited(
+        { type: "Count", payload: { n: 1 } },
+        "await=yes",
+      );
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_await");
+      expect(
+        ((await res.json()) as { error: { code: string } }).error.code,
+      ).toBe("invalid_await");
     });
   });
 
   test("an event type is not a command", async () => {
     const asCommand = await sendCommand({ type: "Counted", payload: { n: 1 } });
-    expect(((await asCommand.json()) as { error: { code: string } }).error.code).toBe(
-      "unknown_command_type",
-    );
+    expect(
+      ((await asCommand.json()) as { error: { code: string } }).error.code,
+    ).toBe("unknown_command_type");
   });
 });
 
@@ -441,15 +522,19 @@ describe("GET /api/events", () => {
       );
     }
     const positions = expected.map((event) => event.position);
-    expect((await selected("correlationId=chat-1")).map((event) => event.position)).toEqual(
-      positions,
-    );
-    expect((await selected("correlationId=chat-1&limit=3")).map((event) => event.position)).toEqual(
-      positions,
-    );
-    expect((await selected("correlationId=chat-1&limit=2")).map((event) => event.position)).toEqual(
-      positions.slice(-2),
-    );
+    expect(
+      (await selected("correlationId=chat-1")).map((event) => event.position),
+    ).toEqual(positions);
+    expect(
+      (await selected("correlationId=chat-1&limit=3")).map(
+        (event) => event.position,
+      ),
+    ).toEqual(positions);
+    expect(
+      (await selected("correlationId=chat-1&limit=2")).map(
+        (event) => event.position,
+      ),
+    ).toEqual(positions.slice(-2));
   });
 
   test.each(["correlationId", "causationId", "streamId", "origin"] as const)(
@@ -459,12 +544,19 @@ describe("GET /api/events", () => {
         origin: "cli",
         [field]: "wanted",
       });
-      await log.append(Keyed.create({ key: "other" }), { origin: "other", [field]: "other" });
-      expect((await selected(`${field}=wanted`)).map((event) => event.id)).toEqual([match!.id]);
+      await log.append(Keyed.create({ key: "other" }), {
+        origin: "other",
+        [field]: "other",
+      });
+      expect(
+        (await selected(`${field}=wanted`)).map((event) => event.id),
+      ).toEqual([match!.id]);
       expect(await selected(`${field}=unknown`)).toEqual([]);
-      expect((await selected(`${field}=unknown&${field}=wanted`)).map((event) => event.id)).toEqual(
-        [match!.id],
-      );
+      expect(
+        (await selected(`${field}=unknown&${field}=wanted`)).map(
+          (event) => event.id,
+        ),
+      ).toEqual([match!.id]);
     },
   );
 
@@ -478,7 +570,10 @@ describe("GET /api/events", () => {
     await log.append(Keyed.create({ key: "yes" }), options);
     const [match] = await log.append(Keyed.create({ key: "yes" }), options);
     await log.append(Keyed.create({ key: "no" }), options);
-    await log.append(Keyed.create({ key: "yes" }), { ...options, origin: "other" });
+    await log.append(Keyed.create({ key: "yes" }), {
+      ...options,
+      origin: "other",
+    });
     expect(
       (
         await selected(
@@ -489,9 +584,16 @@ describe("GET /api/events", () => {
   });
 
   test("comma-separated, repeated and mixed type lists select the same events", async () => {
-    await log.append([Keyed.create({ key: "yes" }), Counted.create({ n: 1 }), Started.create({})], {
-      origin: "cli",
-    });
+    await log.append(
+      [
+        Keyed.create({ key: "yes" }),
+        Counted.create({ n: 1 }),
+        Started.create({}),
+      ],
+      {
+        origin: "cli",
+      },
+    );
     const expected = await selected("types=Keyed&types=Counted");
     expect(expected.map((event) => event.type)).toEqual(["Keyed", "Counted"]);
     expect(await selected("types=Keyed,Counted")).toEqual(expected);
@@ -504,22 +606,24 @@ describe("GET /api/events", () => {
     await expect.poll(async () => (await history()).length).toBe(2);
 
     const only = await fetch(`${base}/api/events?kinds=command`);
-    expect(((await only.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
-      "Summarize",
-    ]);
+    expect(
+      ((await only.json()) as { events: Envelope[] }).events.map((e) => e.type),
+    ).toEqual(["Summarize"]);
     const both = await fetch(`${base}/api/events?kinds=command&kinds=event`);
-    expect(((await both.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
-      "Summarize",
-      "Counted",
-      "stelis.CommandHandled",
-    ]);
+    expect(
+      ((await both.json()) as { events: Envelope[] }).events.map((e) => e.type),
+    ).toEqual(["Summarize", "Counted", "stelis.CommandHandled"]);
     const bad = await fetch(`${base}/api/events?kinds=thing`);
     expect(bad.status).toBe(400);
-    expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("invalid_kinds");
+    expect(((await bad.json()) as { error: { code: string } }).error.code).toBe(
+      "invalid_kinds",
+    );
   });
 
   test("answers with the selected history and nothing live", async () => {
-    await log.append([Counted.create({ n: 0 }), Started.create({})], { origin: "cli" });
+    await log.append([Counted.create({ n: 0 }), Started.create({})], {
+      origin: "cli",
+    });
     await log.append(Counted.create({ n: 1 }), { origin: "cli" });
 
     const res = await fetch(`${base}/api/events?from=1&types=Counted`);
@@ -533,16 +637,24 @@ describe("GET /api/events", () => {
   test("rejects an unparseable ?from", async () => {
     const res = await fetch(`${base}/api/events?from=abc`);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_from");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "invalid_from",
+    );
   });
 
   test("a payload filter and a type filter compose", async () => {
     await log.append(
-      [Keyed.create({ key: "o/r#1" }), Keyed.create({ key: "o/r#2" }), Counted.create({ n: 1 })],
+      [
+        Keyed.create({ key: "o/r#1" }),
+        Keyed.create({ key: "o/r#2" }),
+        Counted.create({ n: 1 }),
+      ],
       { origin: "cli" },
     );
 
-    const res = await fetch(`${base}/api/events?types=Keyed&key=${encodeURIComponent("o/r#2")}`);
+    const res = await fetch(
+      `${base}/api/events?types=Keyed&key=${encodeURIComponent("o/r#2")}`,
+    );
     const body = (await res.json()) as { events: Envelope[] };
 
     expect(body.events).toHaveLength(1);
@@ -551,7 +663,11 @@ describe("GET /api/events", () => {
 
   test("?limit keeps only the last matches", async () => {
     await log.append(
-      [Counted.create({ n: 1 }), Counted.create({ n: 2 }), Counted.create({ n: 3 })],
+      [
+        Counted.create({ n: 1 }),
+        Counted.create({ n: 2 }),
+        Counted.create({ n: 3 }),
+      ],
       { origin: "cli" },
     );
 
@@ -564,14 +680,20 @@ describe("GET /api/events", () => {
   test("rejects an unparseable ?limit", async () => {
     const res = await fetch(`${base}/api/events?limit=0`);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_limit");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "invalid_limit",
+    );
   });
 });
 
 describe("GET /api/events/last", () => {
   test("reads the latest matching event through the client without replaying history", async () => {
     await log.append(
-      [Counted.create({ n: 1 }), Counted.create({ n: 2 }), Keyed.create({ key: "later" })],
+      [
+        Counted.create({ n: 1 }),
+        Counted.create({ n: 2 }),
+        Keyed.create({ key: "later" }),
+      ],
       { origin: "cli" },
     );
     const replay = vi.spyOn(log, "read");
@@ -650,17 +772,23 @@ describe("stelis.ReadRun", () => {
       }),
       { origin: "handler:Flow", runId: "t-2", correlationId: "corr-2" },
     );
-    await log.append(RunSucceeded.create({ runId: "t-2", data: { branch: "feature/x" } }), {
-      origin: "server",
-      runId: "t-2",
-      correlationId: "corr-2",
-    });
+    await log.append(
+      RunSucceeded.create({ runId: "t-2", data: { branch: "feature/x" } }),
+      {
+        origin: "server",
+        runId: "t-2",
+        correlationId: "corr-2",
+      },
+    );
     await terminal("t-2");
 
     const res = await ask(base, ReadRun.name, { runId: "t-2" });
     const { run } = (await res.json()) as { run: Record<string, unknown> };
 
-    expect(run).toMatchObject({ status: "succeeded", data: { branch: "feature/x" } });
+    expect(run).toMatchObject({
+      status: "succeeded",
+      data: { branch: "feature/x" },
+    });
   });
 
   test("is rejected for a run the log has never seen", async () => {
@@ -726,7 +854,9 @@ describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
   });
 
   test("answers with nothing recorded for a run that recorded nothing", async () => {
-    const res = await ask(loggedBase, ReadRunLogs.name, { runId: "never-worked" });
+    const res = await ask(loggedBase, ReadRunLogs.name, {
+      runId: "never-worked",
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ chunks: [] });
   });
@@ -740,7 +870,9 @@ describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
   test("timestamped output validates cursors and returns exact run scopes", async () => {
     await runLogs.append("t-1", ["first"]);
     await runLogs.append("t-10", ["other"]);
-    const response = await ask(loggedBase, ReadLogEntries.name, { runIds: ["t-1"] });
+    const response = await ask(loggedBase, ReadLogEntries.name, {
+      runIds: ["t-1"],
+    });
     const page = (await response.json()) as {
       entries: { id: string; recordedAt: string; runId: string }[];
     };
@@ -757,10 +889,16 @@ describe("stelis.ReadRunLogs and stelis.ReadLogEntries", () => {
       { before: "9223372036854775808" },
       { before: ["1", "2"] },
     ]) {
-      expect((await ask(loggedBase, ReadLogEntries.name, input)).status).toBe(400);
+      expect((await ask(loggedBase, ReadLogEntries.name, input)).status).toBe(
+        400,
+      );
     }
     const unavailable = await ask(base, ReadLogEntries.name);
-    expect(await unavailable.json()).toEqual({ entries: [], hasMore: false, available: false });
+    expect(await unavailable.json()).toEqual({
+      entries: [],
+      hasMore: false,
+      available: false,
+    });
   });
 });
 
@@ -769,19 +907,32 @@ describe("the live stream", () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
     await expect.poll(async () => (await history()).length).toBe(2);
 
-    const both = await openLiveStream(base, { query: "?kinds=event&kinds=command" });
-    expect(events(await both.take(2)).map((e) => e.type)).toEqual(["Summarize", "Counted"]);
+    const both = await openLiveStream(base, {
+      query: "?kinds=event&kinds=command",
+    });
+    expect(events(await both.take(2)).map((e) => e.type)).toEqual([
+      "Summarize",
+      "Counted",
+    ]);
 
     const eventsOnly = await openLiveStream(base);
-    expect(events(await eventsOnly.take(1)).map((e) => e.type)).toEqual(["Counted"]);
+    expect(events(await eventsOnly.take(1)).map((e) => e.type)).toEqual([
+      "Counted",
+    ]);
   });
 
   test("sends history, marks the switch to live, then sends live events in order", async () => {
-    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], {
+      origin: "cli",
+    });
 
     const stream = await openLiveStream(base);
     const replayed = await stream.untilCaughtUp();
-    expect(replayed.map((message) => message.type)).toEqual(["event", "event", "caught-up"]);
+    expect(replayed.map((message) => message.type)).toEqual([
+      "event",
+      "event",
+      "caught-up",
+    ]);
     expect(events(replayed).map((e) => [e.position, e.payload])).toEqual([
       [1, { n: 0 }],
       [2, { n: 1 }],
@@ -795,7 +946,11 @@ describe("the live stream", () => {
 
   test("resumes after the position in ?from, without a gap or a repeat", async () => {
     await log.append(
-      [Counted.create({ n: 0 }), Counted.create({ n: 1 }), Counted.create({ n: 2 })],
+      [
+        Counted.create({ n: 0 }),
+        Counted.create({ n: 1 }),
+        Counted.create({ n: 2 }),
+      ],
       { origin: "cli" },
     );
     const first = await openLiveStream(base);
@@ -803,7 +958,9 @@ describe("the live stream", () => {
     await first.close();
     await appended(Counted.create({ n: 3 }));
 
-    const resumed = await openLiveStream(base, { query: `?from=${seen.at(-1)!.position}` });
+    const resumed = await openLiveStream(base, {
+      query: `?from=${seen.at(-1)!.position}`,
+    });
     const rest = events(await resumed.untilCaughtUp());
     expect([...seen, ...rest].map((e) => e.position)).toEqual([1, 2, 3, 4]);
   });
@@ -815,10 +972,15 @@ describe("the live stream", () => {
 
   test("refuses a foreign origin, with a token or without, when no token is checked", async () => {
     await openLiveStream(base, { origin: "http://localhost:1236" });
-    expect(await refusedStatus(base, { origin: "https://evil.example" })).toBe(403);
-    expect(await refusedStatus(base, { origin: "https://evil.example", token: "made-up" })).toBe(
+    expect(await refusedStatus(base, { origin: "https://evil.example" })).toBe(
       403,
     );
+    expect(
+      await refusedStatus(base, {
+        origin: "https://evil.example",
+        token: "made-up",
+      }),
+    ).toBe(403);
   });
 
   test("answers the stream's own subprotocol, never the token", async () => {
@@ -831,8 +993,12 @@ describe("the live stream with ?snapshot=", () => {
   const ui = "./ui/app";
 
   beforeEach(async () => {
-    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
-    const snapshots = await buildSnapshots(log, [{ entrypoint: ui, snapshots: { counted } }]);
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], {
+      origin: "cli",
+    });
+    const snapshots = await buildSnapshots(log, [
+      { entrypoint: ui, snapshots: { counted } },
+    ]);
     await server.close();
     server = serve(undefined, snapshots);
     base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -840,17 +1006,28 @@ describe("the live stream with ?snapshot=", () => {
   });
 
   test("starts with the UI's snapshot, then the entries appended after it", async () => {
-    const stream = await openLiveStream(base, { query: `?snapshot=${encodeURIComponent(ui)}` });
+    const stream = await openLiveStream(base, {
+      query: `?snapshot=${encodeURIComponent(ui)}`,
+    });
     const [start, next] = await stream.take(2);
-    expect(start).toEqual({ type: "snapshot", position: 2, states: { counted: [0, 1] } });
-    expect(next).toMatchObject({ type: "event", event: { position: 3, payload: { n: 2 } } });
+    expect(start).toEqual({
+      type: "snapshot",
+      position: 2,
+      states: { counted: [0, 1] },
+    });
+    expect(next).toMatchObject({
+      type: "event",
+      event: { position: 3, payload: { n: 2 } },
+    });
 
     await appended(Counted.create({ n: 3 }));
     expect(events(await stream.take(2))[0]!.payload).toEqual({ n: 3 });
   });
 
   test("an unknown UI gets the whole log and no snapshot", async () => {
-    const stream = await openLiveStream(base, { query: "?snapshot=constructor" });
+    const stream = await openLiveStream(base, {
+      query: "?snapshot=constructor",
+    });
     const replayed = await stream.untilCaughtUp();
     expect(replayed.map((message) => message.type)).toEqual([
       "event",
@@ -865,7 +1042,10 @@ describe("the live stream with ?snapshot=", () => {
       query: `?from=2&snapshot=${encodeURIComponent(ui)}`,
     });
     const [resumed] = await stream.take(1);
-    expect(resumed).toMatchObject({ type: "event", event: { position: 3, payload: { n: 2 } } });
+    expect(resumed).toMatchObject({
+      type: "event",
+      event: { position: 3, payload: { n: 2 } },
+    });
   });
 });
 
@@ -879,10 +1059,16 @@ describe("live stream lifecycle", () => {
     const baseline = log.subscriberCount;
 
     const stream = await openLiveStream(base);
-    await until(() => log.subscriberCount === baseline + 1, "the stream to subscribe");
+    await until(
+      () => log.subscriberCount === baseline + 1,
+      "the stream to subscribe",
+    );
 
     await stream.close();
-    await until(() => log.subscriberCount === baseline, "the stream to unsubscribe");
+    await until(
+      () => log.subscriberCount === baseline,
+      "the stream to unsubscribe",
+    );
   });
 
   test("close() ends an open stream instead of waiting for it", async () => {
@@ -902,11 +1088,17 @@ describe("stelis.ListProcessManagers", () => {
     await appended(Started.create({}));
 
     const [instance] = await processManagers((list) => list.length > 0);
-    expect(instance).toMatchObject({ name: "watched", status: "running", startedAtPosition: 1 });
+    expect(instance).toMatchObject({
+      name: "watched",
+      status: "running",
+      startedAtPosition: 1,
+    });
   });
 
   test("waiting on an instance the router has never seen is a 404", async () => {
-    const res = await fetch(`${base}/api/process-managers/no-such-instance/wait`);
+    const res = await fetch(
+      `${base}/api/process-managers/no-such-instance/wait`,
+    );
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       "unknown_process_manager",
@@ -925,7 +1117,9 @@ describe("stelis.ListInFlightCommands", () => {
 
     await expect
       .poll(async () => {
-        const body = (await (await ask(base, ListInFlightCommands.name)).json()) as {
+        const body = (await (
+          await ask(base, ListInFlightCommands.name)
+        ).json()) as {
           commands: CommandInstance[];
         };
         return body.commands;
@@ -953,5 +1147,7 @@ describe("unknown route", () => {
 
 test("the removed cron endpoints return 404", async () => {
   expect((await fetch(`${base}/api/crons`)).status).toBe(404);
-  expect((await fetch(`${base}/api/crons/tick/run`, { method: "POST" })).status).toBe(404);
+  expect(
+    (await fetch(`${base}/api/crons/tick/run`, { method: "POST" })).status,
+  ).toBe(404);
 });

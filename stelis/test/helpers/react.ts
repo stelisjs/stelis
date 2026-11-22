@@ -1,7 +1,9 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 export interface Mounted {
   container: HTMLElement;
@@ -29,26 +31,42 @@ export async function click(target: Element | null): Promise<void> {
   if (target === null) {
     throw new Error("Nothing to click: no such element.");
   }
-  const options = { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 };
+  const options = {
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+    button: 0,
+    detail: 1,
+  };
   await act(async () => {
-    target.dispatchEvent(new PointerEvent("pointerdown", { ...options, pointerType: "mouse" }));
+    target.dispatchEvent(
+      new PointerEvent("pointerdown", { ...options, pointerType: "mouse" }),
+    );
     const focus = target.dispatchEvent(new MouseEvent("mousedown", options));
     if (focus) {
       (target as HTMLElement).focus();
     }
   });
   await act(async () => {
-    target.dispatchEvent(new PointerEvent("pointerup", { ...options, pointerType: "mouse" }));
+    target.dispatchEvent(
+      new PointerEvent("pointerup", { ...options, pointerType: "mouse" }),
+    );
     target.dispatchEvent(new MouseEvent("mouseup", options));
     target.dispatchEvent(new MouseEvent("click", options));
   });
 }
 
-export async function type(target: Element | null, value: string): Promise<void> {
+export async function type(
+  target: Element | null,
+  value: string,
+): Promise<void> {
   if (target === null) {
     throw new Error("Nothing to type into: no such element.");
   }
-  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value")!.set!;
+  const setter = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(target),
+    "value",
+  )!.set!;
   await act(async () => {
     setter.call(target, value);
     target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -81,7 +99,9 @@ export async function submit(form: Element | null): Promise<void> {
     throw new Error("Nothing to submit: no such form.");
   }
   await act(async () => {
-    form.dispatchEvent(new Event("submit", { bubbles: true, composed: true, cancelable: true }));
+    form.dispatchEvent(
+      new Event("submit", { bubbles: true, composed: true, cancelable: true }),
+    );
   });
 }
 
@@ -93,7 +113,10 @@ export async function settle(times = 2): Promise<void> {
   }
 }
 
-export async function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
+export async function waitFor(
+  check: () => boolean,
+  timeoutMs = 5_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline) {

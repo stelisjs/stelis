@@ -10,13 +10,18 @@ import type {
   AttachmentStore,
   AttachmentWriter,
 } from "../core/bots/ports/attachments.js";
-import { UnknownAttachment, UploadRefused } from "../core/bots/errors/bot-errors.js";
+import {
+  UnknownAttachment,
+  UploadRefused,
+} from "../core/bots/errors/bot-errors.js";
 
 /**
  * An attachment store that keeps files in memory, under the same limits a project's
  * `uploads` config sets. `text` reads a stored file back.
  */
-export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter {
+export class MemoryAttachmentStore
+  implements AttachmentStore, AttachmentWriter
+{
   readonly files = new Map<string, Uint8Array>();
   readonly maxFileSize: number;
   readonly maxFiles: number;
@@ -35,7 +40,9 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
     for await (const source of sources) {
       signal?.throwIfAborted();
       if (attachments.length === this.maxFiles) {
-        throw new UploadRefused(`At most ${this.maxFiles} files are allowed.`, { tooLarge: true });
+        throw new UploadRefused(`At most ${this.maxFiles} files are allowed.`, {
+          tooLarge: true,
+        });
       }
       const bytes = await this.#read(source, signal);
       const attachment = {
@@ -67,11 +74,14 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
     }
   }
 
-  async sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void> {
+  async sweep(
+    chats: readonly { messages: readonly ChatMessage[] }[],
+  ): Promise<void> {
     const referenced = new Set(
       chats.flatMap((chat) =>
         chat.messages.flatMap(
-          (message) => message.attachments?.map((file) => file.attachmentId) ?? [],
+          (message) =>
+            message.attachments?.map((file) => file.attachmentId) ?? [],
         ),
       ),
     );
@@ -97,15 +107,21 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
     return new TextDecoder().decode(bytes);
   }
 
-  async #read(source: AttachmentSource, signal?: AbortSignal): Promise<Uint8Array> {
+  async #read(
+    source: AttachmentSource,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of await source.open(signal)) {
       size += chunk.length;
       if (size > this.maxFileSize) {
-        throw new UploadRefused(`Files must be at most ${this.maxFileSize} bytes.`, {
-          tooLarge: true,
-        });
+        throw new UploadRefused(
+          `Files must be at most ${this.maxFileSize} bytes.`,
+          {
+            tooLarge: true,
+          },
+        );
       }
       chunks.push(chunk);
     }

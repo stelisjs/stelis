@@ -27,6 +27,8 @@ export default {
   ],
   when: [MarkIssueDone.create({ issueNum })],
   expectUiState: {
-    issues: { [issueNum]: { status: "done", title: "Write an overview", branch } },
+    issues: {
+      [issueNum]: { status: "done", title: "Write an overview", branch },
+    },
   },
 } satisfies Scenario<State>;

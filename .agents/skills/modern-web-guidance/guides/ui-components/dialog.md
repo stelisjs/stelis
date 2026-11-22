@@ -58,7 +58,9 @@ Use `<dialog popover>` for a top-layer panel with popover dismissal (`auto` ligh
 <dialog id="find" popover="manual" aria-labelledby="find-title">
   <h2 id="find-title">Find</h2>
   <input type="search" aria-label="Search" />
-  <button type="button" popovertarget="find" popovertargetaction="hide">Close</button>
+  <button type="button" popovertarget="find" popovertargetaction="hide">
+    Close
+  </button>
 </dialog>
 ```
 
@@ -152,7 +154,12 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   // padding and the gaps between its children, so a target check would close on those clicks
   const outside = (e, dialog) => {
     const r = dialog.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    return (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    );
   };
   for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
     let pressedOutside = false;

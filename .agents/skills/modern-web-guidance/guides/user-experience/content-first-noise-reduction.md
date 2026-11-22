@@ -102,7 +102,10 @@ if (!CSS.supports("container-type", "scroll-state")) {
     "scroll",
     () => {
       // Clamp so rubber-band overscroll at the top or bottom doesn't flip the scroll direction.
-      const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));
+      const y = Math.max(
+        0,
+        Math.min(scrollY, document.documentElement.scrollHeight - innerHeight),
+      );
       if (y === lastY) return;
       // Hide only after scrolling down past the bar's own height, so it doesn't flicker near the top.
       bar?.classList.toggle("is-hidden", y > lastY && y > bar.offsetHeight);

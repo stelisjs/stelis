@@ -43,8 +43,12 @@ export async function checkNetworkPermission(permissionName) {
 }
 
 function updatePermissionUI(permissionName, state) {
-  const statusBadge = document.querySelector(`[data-permission-status="${permissionName}"]`);
-  const remediationBox = document.querySelector(`[data-remediation="${permissionName}"]`);
+  const statusBadge = document.querySelector(
+    `[data-permission-status="${permissionName}"]`,
+  );
+  const remediationBox = document.querySelector(
+    `[data-remediation="${permissionName}"]`,
+  );
   if (statusBadge) {
     statusBadge.textContent = state;
   }
@@ -69,7 +73,9 @@ Explicitly setting `targetAddressSpace` does two critical things:
  * Connects to a local network device (e.g., LAN printer or IoT hub) over HTTP.
  * Example endpoint URL is illustrative; replace with your device's address.
  */
-export async function fetchLocalDeviceStatus(deviceUrl = "http://192.168.1.100:8080/api/status") {
+export async function fetchLocalDeviceStatus(
+  deviceUrl = "http://192.168.1.100:8080/api/status",
+) {
   const request = new Request(deviceUrl, {
     method: "GET",
     mode: "cors",
@@ -88,7 +94,9 @@ export async function fetchLocalDeviceStatus(deviceUrl = "http://192.168.1.100:8
  * Connects to a local companion daemon running on the user's loopback interface.
  * Example loopback port is illustrative; replace with your service's port.
  */
-export async function fetchLoopbackDaemon(daemonUrl = "http://127.0.0.1:45678/health") {
+export async function fetchLoopbackDaemon(
+  daemonUrl = "http://127.0.0.1:45678/health",
+) {
   const request = new Request(daemonUrl, {
     method: "GET",
     mode: "cors",

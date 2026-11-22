@@ -1,7 +1,16 @@
 import { Inbox } from "lucide-react";
 import { useId } from "react";
-import { leadTimeDays, piecesFor, piecesToMake, priceFor } from "../../domain/estimate.ts";
-import { FINISH_NAMES, QUOTE_STATUS_NAMES, STAGE_NAMES } from "../../domain/labels.ts";
+import {
+  leadTimeDays,
+  piecesFor,
+  piecesToMake,
+  priceFor,
+} from "../../domain/estimate.ts";
+import {
+  FINISH_NAMES,
+  QUOTE_STATUS_NAMES,
+  STAGE_NAMES,
+} from "../../domain/labels.ts";
 import { stageOf, type Faza } from "../../domain/stage.ts";
 import type { Upit, Ponuda } from "../../projections/sales.ts";
 import type { UvjetiPonude } from "../../events/schema.ts";
@@ -17,10 +26,21 @@ import {
   CardHeader,
   CardTitle,
 } from "./components/ui/card.tsx";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "./components/ui/empty.tsx";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./components/ui/empty.tsx";
 import { Field, FieldGroup, FieldLabel } from "./components/ui/field.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "./components/ui/item.tsx";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "./components/ui/item.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Fact, Facts } from "./Facts.tsx";
 import { moment } from "./format.ts";
@@ -66,13 +86,16 @@ export function Enquiries({ enquiryId }: { enquiryId?: string }) {
             <ItemContent>
               <ItemTitle>{clients.klijenti[enquiry.klijentId]?.ime}</ItemTitle>
               <ItemDescription>
-                {catalogue.plocice[enquiry.plocicaId]?.naziv}, {enquiry.povrsinaM2} m²
+                {catalogue.plocice[enquiry.plocicaId]?.naziv},{" "}
+                {enquiry.povrsinaM2} m²
               </ItemDescription>
               <StageBadge stage={stageOf(sales, production, enquiry)} />
             </ItemContent>
           </Item>
         ))}
-        {enquiries.length === 0 && <p className="text-muted-foreground">Još nema upita.</p>}
+        {enquiries.length === 0 && (
+          <p className="text-muted-foreground">Još nema upita.</p>
+        )}
       </ItemGroup>
       {enquiryId && sales.upiti[enquiryId] ? (
         <EnquiryDetail enquiry={sales.upiti[enquiryId]} />
@@ -125,7 +148,10 @@ function EnquiryDetail({ enquiry }: { enquiry: Upit }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">
-            <a href={`#/clients/${customer.klijentId}`} className="hover:underline">
+            <a
+              href={`#/clients/${customer.klijentId}`}
+              className="hover:underline"
+            >
               {customer.ime}
             </a>
           </CardTitle>
@@ -144,10 +170,13 @@ function EnquiryDetail({ enquiry }: { enquiry: Upit }) {
             </Fact>
             <Fact label="Boje">
               <Colours codes={enquiry.boje} />
-              {enquiry.posebnaBoja && ` + custom nijansa: ${enquiry.posebnaBoja}`}
+              {enquiry.posebnaBoja &&
+                ` + custom nijansa: ${enquiry.posebnaBoja}`}
             </Fact>
             <Fact label="Završna obrada">{FINISH_NAMES[enquiry.povrsina]}</Fact>
-            {enquiry.slaganje && <Fact label="Slaganje">{enquiry.slaganje}</Fact>}
+            {enquiry.slaganje && (
+              <Fact label="Slaganje">{enquiry.slaganje}</Fact>
+            )}
             <Fact label="Površina">{enquiry.povrsinaM2} m²</Fact>
             <Fact label="Isporuka">
               <span className="whitespace-pre-wrap">
@@ -175,14 +204,17 @@ function EnquiryDetail({ enquiry }: { enquiry: Upit }) {
               {piecesToMake(production, pieces)}, uz trenutnu iskoristivost peći
             </Fact>
             <Fact label="Rok izrade">
-              {suggested.rokIzradeDana} dana, prema redu izrade i dosadašnjim narudžbama
+              {suggested.rokIzradeDana} dana, prema redu izrade i dosadašnjim
+              narudžbama
             </Fact>
             <Fact label="Okvirna cijena">{money(suggested.ukupno)}</Fact>
           </Facts>
         </CardContent>
       </Card>
 
-      {quote === undefined && <QuoteForm enquiryId={enquiry.upitId} terms={suggested} />}
+      {quote === undefined && (
+        <QuoteForm enquiryId={enquiry.upitId} terms={suggested} />
+      )}
       {quote?.status === "nacrt" && <QuoteForm quote={quote} terms={quote} />}
       {quote && quote.status !== "nacrt" && <SentQuote quote={quote} />}
     </div>
@@ -275,7 +307,9 @@ function QuoteForm({
                 {quote ? "Spremi izmjene" : "Spremi u pripremu"}
               </Button>
               {quote && (
-                <Button onClick={() => PosaljiPonudu({ ponudaId: quote.ponudaId })}>
+                <Button
+                  onClick={() => PosaljiPonudu({ ponudaId: quote.ponudaId })}
+                >
                   Pošalji klijentu
                 </Button>
               )}
@@ -294,7 +328,9 @@ function SentQuote({ quote }: { quote: Ponuda }) {
       <CardHeader>
         <CardTitle>Ponuda</CardTitle>
         <CardAction>
-          <Badge variant={quote.status === "odbijena" ? "destructive" : "secondary"}>
+          <Badge
+            variant={quote.status === "odbijena" ? "destructive" : "secondary"}
+          >
             {QUOTE_STATUS_NAMES[quote.status]}
           </Badge>
         </CardAction>
@@ -306,7 +342,9 @@ function SentQuote({ quote }: { quote: Ponuda }) {
           <Fact label="Rok izrade">{quote.rokIzradeDana} dana</Fact>
           <Fact label="Poslano">{quote.poslana && moment(quote.poslana)}</Fact>
           <Fact label="Poveznica za klijenta">
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{link}</code>
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+              {link}
+            </code>
           </Fact>
           {quote.narudzbaId && (
             <Fact label="Narudžba">
@@ -316,7 +354,9 @@ function SentQuote({ quote }: { quote: Ponuda }) {
             </Fact>
           )}
         </Facts>
-        <p className="rounded-lg bg-muted/50 p-3 whitespace-pre-wrap">{quote.poruka}</p>
+        <p className="rounded-lg bg-muted/50 p-3 whitespace-pre-wrap">
+          {quote.poruka}
+        </p>
       </CardContent>
     </Card>
   );

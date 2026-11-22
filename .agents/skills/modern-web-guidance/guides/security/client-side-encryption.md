@@ -23,10 +23,11 @@ Use **`'MLKEM768-X25519'`** by default: it combines post-quantum ML-KEM (standar
 - Pass `extractable: false` and `['encapsulateKey', 'decapsulateKey']` (or `['encapsulateBits', 'decapsulateBits']`) when generating a KEM key pair. Non-extractable `CryptoKey` and `CryptoKeyPair` objects can be persisted across sessions directly in IndexedDB via structured cloning (`objectStore.put(recipientKeyPair, 'recipient-kem-key')`) without ever exporting the private key bytes:
 
 ```javascript
-const recipientKeyPair = await crypto.subtle.generateKey("MLKEM768-X25519", false, [
-  "encapsulateKey",
-  "decapsulateKey",
-]);
+const recipientKeyPair = await crypto.subtle.generateKey(
+  "MLKEM768-X25519",
+  false,
+  ["encapsulateKey", "decapsulateKey"],
+);
 ```
 
 ## 2. Export and import keys
@@ -59,7 +60,10 @@ const importedPublicKey = await crypto.subtle.importKey(
 If you only hold a private `CryptoKey` (even with `extractable: false`) and need its corresponding public `CryptoKey`, call `crypto.subtle.getPublicKey()`:
 
 ```javascript
-const publicKey = await crypto.subtle.getPublicKey(recipientKeyPair.privateKey, ["encapsulateKey"]);
+const publicKey = await crypto.subtle.getPublicKey(
+  recipientKeyPair.privateKey,
+  ["encapsulateKey"],
+);
 ```
 
 ## 3. Encapsulate and decapsulate a shared key
@@ -93,13 +97,14 @@ const recipientKey = await crypto.subtle.decapsulateKey(
 To bind the shared key to a specific protocol context (`info` and `salt`) or derive multiple subkeys from a single encapsulation, pass `'HKDF'` as `sharedKeyAlgorithm` with `['deriveKey']` usage, then call `crypto.subtle.deriveKey()`:
 
 ```javascript
-const { sharedKey: hkdfBaseKey, ciphertext } = await crypto.subtle.encapsulateKey(
-  "MLKEM768-X25519",
-  importedPublicKey,
-  "HKDF",
-  false,
-  ["deriveKey"],
-);
+const { sharedKey: hkdfBaseKey, ciphertext } =
+  await crypto.subtle.encapsulateKey(
+    "MLKEM768-X25519",
+    importedPublicKey,
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
 
 const aeadKey = await crypto.subtle.deriveKey(
   {
@@ -130,7 +135,11 @@ Encrypt payload data with an AEAD algorithm (`'ChaCha20-Poly1305'` or `'AES-GCM'
  * @param {string} plaintext
  * @param {Uint8Array} [additionalData]
  */
-export async function encryptMessage(key, plaintext, additionalData = new Uint8Array(0)) {
+export async function encryptMessage(
+  key,
+  plaintext,
+  additionalData = new Uint8Array(0),
+) {
   // Always generate a fresh 12-byte (96-bit) IV per message
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
@@ -155,7 +164,12 @@ export async function encryptMessage(key, plaintext, additionalData = new Uint8A
  * @param {Uint8Array} ciphertext
  * @param {Uint8Array} [additionalData]
  */
-export async function decryptMessage(key, iv, ciphertext, additionalData = new Uint8Array(0)) {
+export async function decryptMessage(
+  key,
+  iv,
+  ciphertext,
+  additionalData = new Uint8Array(0),
+) {
   const plaintextBuffer = await crypto.subtle.decrypt(
     {
       name: key.algorithm.name,
@@ -194,7 +208,11 @@ const KEM_PUBLIC_KEY_ALGORITHMS = {
 export function supportsPostQuantumEnvelope() {
   return (
     typeof globalThis.SubtleCrypto?.supports === "function" &&
-    SubtleCrypto.supports("encapsulateKey", "MLKEM768-X25519", "ChaCha20-Poly1305")
+    SubtleCrypto.supports(
+      "encapsulateKey",
+      "MLKEM768-X25519",
+      "ChaCha20-Poly1305",
+    )
   );
 }
 
@@ -207,22 +225,40 @@ export async function generateRecipientKeys() {
     const publicKeyBytes = new Uint8Array(
       await crypto.subtle.exportKey("raw-public", keyPair.publicKey),
     );
-    return { suite: "MLKEM768-X25519+ChaCha20-Poly1305", keyPair, publicKeyBytes };
+    return {
+      suite: "MLKEM768-X25519+ChaCha20-Poly1305",
+      keyPair,
+      publicKeyBytes,
+    };
   }
 
   // Classical fallback: X25519 key agreement + HKDF + AES-GCM
-  const keyPair = await crypto.subtle.generateKey("X25519", false, ["deriveBits"]);
-  const publicKeyBytes = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const keyPair = await crypto.subtle.generateKey("X25519", false, [
+    "deriveBits",
+  ]);
+  const publicKeyBytes = new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey),
+  );
   return { suite: "X25519+HKDF+AES-GCM", keyPair, publicKeyBytes };
 }
 
-async function deriveFallbackAesKey(privateKey, peerPublicKey, infoBytes = new Uint8Array(0)) {
+async function deriveFallbackAesKey(
+  privateKey,
+  peerPublicKey,
+  infoBytes = new Uint8Array(0),
+) {
   const sharedSecret = await crypto.subtle.deriveBits(
     { name: "X25519", public: peerPublicKey },
     privateKey,
     256,
   );
-  const hkdfKey = await crypto.subtle.importKey("raw", sharedSecret, "HKDF", false, ["deriveKey"]);
+  const hkdfKey = await crypto.subtle.importKey(
+    "raw",
+    sharedSecret,
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
   return crypto.subtle.deriveKey(
     {
       name: "HKDF",
@@ -251,7 +287,9 @@ export async function encapsulateEnvelopeKey(
               : new Uint8Array(recipientPublicKeyOrBytes);
           const kemName = KEM_PUBLIC_KEY_ALGORITHMS[bytes.byteLength];
           return kemName
-            ? crypto.subtle.importKey("raw-public", bytes, kemName, true, ["encapsulateKey"])
+            ? crypto.subtle.importKey("raw-public", bytes, kemName, true, [
+                "encapsulateKey",
+              ])
             : crypto.subtle.importKey("raw", bytes, "X25519", true, []);
         })();
 
@@ -267,9 +305,17 @@ export async function encapsulateEnvelopeKey(
   }
 
   // Classical fallback: generate ephemeral X25519 key pair and send ephemeral public key as capsule
-  const ephemeral = await crypto.subtle.generateKey("X25519", false, ["deriveBits"]);
-  const capsuleBytes = new Uint8Array(await crypto.subtle.exportKey("raw", ephemeral.publicKey));
-  const sharedKey = await deriveFallbackAesKey(ephemeral.privateKey, pubKey, infoBytes);
+  const ephemeral = await crypto.subtle.generateKey("X25519", false, [
+    "deriveBits",
+  ]);
+  const capsuleBytes = new Uint8Array(
+    await crypto.subtle.exportKey("raw", ephemeral.publicKey),
+  );
+  const sharedKey = await deriveFallbackAesKey(
+    ephemeral.privateKey,
+    pubKey,
+    infoBytes,
+  );
   return { sharedKey, capsuleBytes };
 }
 
@@ -289,7 +335,13 @@ export async function decapsulateEnvelopeKey(
     );
   }
 
-  const ephemeralPubKey = await crypto.subtle.importKey("raw", capsuleBytes, "X25519", true, []);
+  const ephemeralPubKey = await crypto.subtle.importKey(
+    "raw",
+    capsuleBytes,
+    "X25519",
+    true,
+    [],
+  );
   return deriveFallbackAesKey(recipientPrivateKey, ephemeralPubKey, infoBytes);
 }
 ```

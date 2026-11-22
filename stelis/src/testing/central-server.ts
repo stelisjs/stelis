@@ -46,15 +46,21 @@ export async function startCentralServer(
     next();
   });
   const checkToken = tokenCheck(token);
-  routes.put(`/apps/${encodeURIComponent(app)}/manifest`, express.json(), (req, res) => {
-    const bearer = bearerOf(req);
-    if (bearer === undefined || !checkToken(bearer)) {
-      res.status(401).json({ error: { code: "unauthenticated", message: "Wrong app token." } });
-      return;
-    }
-    manifests.push(req.body);
-    res.json({});
-  });
+  routes.put(
+    `/apps/${encodeURIComponent(app)}/manifest`,
+    express.json(),
+    (req, res) => {
+      const bearer = bearerOf(req);
+      if (bearer === undefined || !checkToken(bearer)) {
+        res.status(401).json({
+          error: { code: "unauthenticated", message: "Wrong app token." },
+        });
+        return;
+      }
+      manifests.push(req.body);
+      res.json({});
+    },
+  );
   const served = storeRoutes({
     store,
     runLogs: {
@@ -69,7 +75,9 @@ export async function startCentralServer(
   });
   routes.use(prefix, served.router);
   routes.use((req, res) => {
-    res.status(404).json({ error: { code: "not_found", message: `No route for ${req.url}.` } });
+    res.status(404).json({
+      error: { code: "not_found", message: `No route for ${req.url}.` },
+    });
   });
 
   const server = createServer(routes);

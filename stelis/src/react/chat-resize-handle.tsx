@@ -11,14 +11,20 @@ const MIN_CONVERSATION_WIDTH = 280;
 
 export function ChatResizeHandle({ label }: { label: string }) {
   const handle = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ pointerId: number; start: number; size: number } | undefined>(undefined);
+  const drag = useRef<
+    { pointerId: number; start: number; size: number } | undefined
+  >(undefined);
   const [metrics, setMetrics] = useState<Metrics>({ size: 0, min: 0, max: 0 });
 
   const measure = (): Metrics => {
     const pane = handle.current!.parentElement!;
     const size = Math.round(pane.getBoundingClientRect().width);
     const available = pane.parentElement!.clientWidth;
-    return { size, min: MIN_WIDTH, max: Math.max(MIN_WIDTH, available - MIN_CONVERSATION_WIDTH) };
+    return {
+      size,
+      min: MIN_WIDTH,
+      max: Math.max(MIN_WIDTH, available - MIN_CONVERSATION_WIDTH),
+    };
   };
 
   useEffect(() => {
@@ -27,7 +33,9 @@ export function ChatResizeHandle({ label }: { label: string }) {
     const update = () => {
       const next = measure();
       setMetrics((previous) =>
-        previous.size === next.size && previous.min === next.min && previous.max === next.max
+        previous.size === next.size &&
+        previous.min === next.min &&
+        previous.max === next.max
           ? previous
           : next,
       );
@@ -45,7 +53,9 @@ export function ChatResizeHandle({ label }: { label: string }) {
   }, []);
 
   const resize = (size: number, current = measure()) => {
-    const value = Math.round(Math.max(current.min, Math.min(current.max, size)));
+    const value = Math.round(
+      Math.max(current.min, Math.min(current.max, size)),
+    );
     const panel = handle.current!.closest<HTMLElement>(".stelis-chat-panel")!;
     panel.style.setProperty("--stelis-chat-bots-width", `${value}px`);
     setMetrics({ ...current, size: value });
@@ -98,7 +108,8 @@ export function ChatResizeHandle({ label }: { label: string }) {
           return;
         }
         event.preventDefault();
-        const delta = (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 40 : 10);
+        const delta =
+          (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 40 : 10);
         resize(
           event.key === "Home"
             ? current.min

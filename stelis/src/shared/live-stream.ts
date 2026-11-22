@@ -20,7 +20,10 @@ export function tokenProtocol(token: string): string {
   for (const byte of new TextEncoder().encode(token)) {
     binary += String.fromCharCode(byte);
   }
-  const encoded = btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const encoded = btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
   return `${TOKEN_PROTOCOL_PREFIX}${encoded}`;
 }
 

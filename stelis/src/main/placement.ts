@@ -1,6 +1,9 @@
 import type { ResolvedStelisConfig } from "../core/config/services/config.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
-import type { HandlerDef, QueryHandlerDef } from "../core/runs/definitions/reaction.js";
+import type {
+  HandlerDef,
+  QueryHandlerDef,
+} from "../core/runs/definitions/reaction.js";
 
 export interface PlacementOptions {
   groups?: readonly string[];
@@ -22,7 +25,11 @@ export function placeProcess(
   const known = Object.keys(config.groups);
   const everything = options.groups === undefined && options.api === undefined;
   if (config.api.kind === "central") {
-    assertCentralPlacement(known, options.api === true, (options.groups ?? []).length === 0);
+    assertCentralPlacement(
+      known,
+      options.api === true,
+      (options.groups ?? []).length === 0,
+    );
   }
   const api = everything || options.api === true;
   const groups = everything ? known : [...new Set(options.groups ?? [])];
@@ -38,18 +45,25 @@ export function placeProcess(
   const runs = <T>(members: (group: string) => readonly T[]) => {
     const here = new Set(groups.flatMap(members));
     const grouped = new Set(known.flatMap(members));
-    return (member: T): boolean => (grouped.has(member) ? here.has(member) : api);
+    return (member: T): boolean =>
+      grouped.has(member) ? here.has(member) : api;
   };
   return {
     api,
     groups,
     split: !api || groups.length < known.length,
     runsHandler: runs((group) => config.groups[group]!.handlers),
-    runsProcessManager: runs((group) => Object.keys(config.groups[group]!.processManagers)),
+    runsProcessManager: runs((group) =>
+      Object.keys(config.groups[group]!.processManagers),
+    ),
   };
 }
 
-function assertCentralPlacement(known: readonly string[], api: boolean, noGroup: boolean): void {
+function assertCentralPlacement(
+  known: readonly string[],
+  api: boolean,
+  noGroup: boolean,
+): void {
   if (!api && !noGroup) {
     return;
   }

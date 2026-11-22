@@ -4,7 +4,10 @@ import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
 import { SessionTypeSettingsUpdated } from "../../system/events/stelis-events.js";
 import { reason } from "../../../shared/reason.js";
-import { SessionTypeSettings, type SessionTypeDef } from "../definitions/session-type.js";
+import {
+  SessionTypeSettings,
+  type SessionTypeDef,
+} from "../definitions/session-type.js";
 import { SessionTypeError } from "../errors/session-errors.js";
 
 export interface SessionTypeSettingsView {
@@ -23,9 +26,12 @@ const updateInput = z.strictObject({
   version: z.number().int().nonnegative(),
 });
 
-const CONFIGURABLE: Record<string, unknown> = z.toJSONSchema(SessionTypeSettings, {
-  io: "input",
-});
+const CONFIGURABLE: Record<string, unknown> = z.toJSONSchema(
+  SessionTypeSettings,
+  {
+    io: "input",
+  },
+);
 
 export class SessionTypeRegistry {
   readonly #types: ReadonlyMap<string, SessionTypeDef>;
@@ -64,7 +70,9 @@ export class SessionTypeRegistry {
       }
     });
     try {
-      for await (const event of this.#log.read({ types: [SessionTypeSettingsUpdated.name] })) {
+      for await (const event of this.#log.read({
+        types: [SessionTypeSettingsUpdated.name],
+      })) {
         this.#apply(event);
       }
       for (const event of pending) {
@@ -83,7 +91,10 @@ export class SessionTypeRegistry {
   }
 
   list(): SessionTypeView[] {
-    return [...this.#types.values()].map(({ id }) => ({ id, settings: this.settings(id) }));
+    return [...this.#types.values()].map(({ id }) => ({
+      id,
+      settings: this.settings(id),
+    }));
   }
 
   settings(id: string): SessionTypeSettingsView {
@@ -96,7 +107,10 @@ export class SessionTypeRegistry {
     };
   }
 
-  async updateSettings(id: string, input: unknown): Promise<SessionTypeSettingsView> {
+  async updateSettings(
+    id: string,
+    input: unknown,
+  ): Promise<SessionTypeSettingsView> {
     this.type(id);
     const parsed = updateInput.safeParse(input);
     if (!parsed.success) {
@@ -112,13 +126,20 @@ export class SessionTypeRegistry {
       throw new SessionTypeError(
         "invalid_session_type_settings",
         `Invalid settings for session type "${id}".`,
-        checked.error.issues.map((issue) => ({ ...issue, path: ["config", ...issue.path] })),
+        checked.error.issues.map((issue) => ({
+          ...issue,
+          path: ["config", ...issue.path],
+        })),
       );
     }
     try {
       const [event] = await this.#log.append(
         SessionTypeSettingsUpdated.create({ id, config: checked.data }),
-        { origin: "api", streamId: `session-type-settings:${id}`, expectedVersion: version },
+        {
+          origin: "api",
+          streamId: `session-type-settings:${id}`,
+          expectedVersion: version,
+        },
       );
       this.#apply(event!);
       return this.settings(id);
@@ -136,7 +157,10 @@ export class SessionTypeRegistry {
   type(id: string): SessionTypeDef {
     const type = this.#types.get(id);
     if (!type) {
-      throw new SessionTypeError("unknown_session_type", `There is no session type "${id}".`);
+      throw new SessionTypeError(
+        "unknown_session_type",
+        `There is no session type "${id}".`,
+      );
     }
     return type;
   }
@@ -153,7 +177,9 @@ export class SessionTypeRegistry {
     const version = event.version ?? (previous?.version ?? 0) + 1;
     if (!this.#types.has(id)) {
       this.#saved.set(id, { position: event.position, version });
-      return this.#warn(`Saved settings name session type "${id}", which is not configured.`);
+      return this.#warn(
+        `Saved settings name session type "${id}", which is not configured.`,
+      );
     }
     const parsed = SessionTypeSettings.safeParse(config);
     if (!parsed.success) {

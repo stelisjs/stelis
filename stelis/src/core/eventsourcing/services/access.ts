@@ -1,8 +1,17 @@
 import { commandEvents } from "../../system/events/stelis-events.js";
-import type { CommandDef, QueryDef, UiCommandDef } from "../definitions/command.js";
+import type {
+  CommandDef,
+  QueryDef,
+  UiCommandDef,
+} from "../definitions/command.js";
 import type { Envelope, EventDef, UiEventDef } from "../definitions/event.js";
 
-export type UserRoleEntry = EventDef | UiEventDef | CommandDef | UiCommandDef | QueryDef;
+export type UserRoleEntry =
+  | EventDef
+  | UiEventDef
+  | CommandDef
+  | UiCommandDef
+  | QueryDef;
 
 /** The Events and Commands each user role may read, and the Commands and Queries it may send and ask. */
 export type UserRoles = Record<string, readonly UserRoleEntry[]>;
@@ -20,7 +29,10 @@ const COMMAND_EVENT_TYPES: ReadonlySet<string> = new Set(
   Object.values(commandEvents).map((def) => def.name),
 );
 
-export function roleAccess(role: string, entries: readonly UserRoleEntry[]): Access {
+export function roleAccess(
+  role: string,
+  entries: readonly UserRoleEntry[],
+): Access {
   const names = new Set(entries.map((def) => def.name));
   const allows = (name: string) => names.has(name);
   return {

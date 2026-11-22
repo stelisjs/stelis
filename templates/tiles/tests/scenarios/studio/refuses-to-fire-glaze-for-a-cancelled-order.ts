@@ -2,7 +2,14 @@ import type { Scenario } from "stelisjs/testing";
 import { IspeciGlazuru } from "../../../commands/commands.ts";
 import { NarudzbaOtkazana, ZalihaOslobodena } from "../../../events/events.ts";
 import { clayId, glossGlazeId } from "../../../seedData.ts";
-import { at, bisque, glazeRun, newOrder, placedOrder, shapeRun } from "../../history.ts";
+import {
+  at,
+  bisque,
+  glazeRun,
+  newOrder,
+  placedOrder,
+  shapeRun,
+} from "../../history.ts";
 
 const order = newOrder();
 const shape = crypto.randomUUID();
@@ -16,13 +23,23 @@ const runs = [
 const cancelled = [
   ...runs,
   NarudzbaOtkazana.create({ narudzbaId: order.narudzbaId, timestamp: at }),
-  ZalihaOslobodena.create({ materijalId: clayId, kolicina: 30, serijaId: shape }),
-  ZalihaOslobodena.create({ materijalId: glossGlazeId, kolicina: 4.75, serijaId: glaze }),
+  ZalihaOslobodena.create({
+    materijalId: clayId,
+    kolicina: 30,
+    serijaId: shape,
+  }),
+  ZalihaOslobodena.create({
+    materijalId: glossGlazeId,
+    kolicina: 4.75,
+    serijaId: glaze,
+  }),
 ];
 
 export default {
   description: "refuses to fire the glaze of a cancelled order",
   given: cancelled,
-  when: [IspeciGlazuru.create({ serijaId: glaze, ispravnih: 95, skartiranih: 0 })],
+  when: [
+    IspeciGlazuru.create({ serijaId: glaze, ispravnih: 95, skartiranih: 0 }),
+  ],
   rejected: "Serija has been cancelled.",
 } satisfies Scenario;

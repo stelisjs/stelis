@@ -21,7 +21,8 @@ export const MARKDOWN_TOOLS = [UpsertMarkdown];
 const sessionType = (id: string, prompt?: string) =>
   defineSessionType({
     id,
-    prompt: prompt === undefined ? "" : readFileSync(promptFile(prompt), "utf8"),
+    prompt:
+      prompt === undefined ? "" : readFileSync(promptFile(prompt), "utf8"),
     tools: SESSION_TOOLS,
   });
 
@@ -63,7 +64,9 @@ export const isSessionTypeName = (name: string): name is SessionTypeName =>
 
 export function sessionTypeNamed(name: string) {
   if (!isSessionTypeName(name)) {
-    throw new Error(`There is no session type "${name}" in sessions/sessionTypes.ts.`);
+    throw new Error(
+      `There is no session type "${name}" in sessions/sessionTypes.ts.`,
+    );
   }
   return sessionTypes[name];
 }

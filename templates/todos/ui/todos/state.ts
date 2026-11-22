@@ -36,7 +36,8 @@ export function reduce(state: State, event: StoreEvent): State {
     case "EditingCancelled":
       return { ...state, editing: undefined };
     case "TodoEdited": {
-      const editing = state.editing === event.payload.todoId ? undefined : state.editing;
+      const editing =
+        state.editing === event.payload.todoId ? undefined : state.editing;
       return { ...state, todos: todos(state.todos, event), editing };
     }
     case "FilterChanged":

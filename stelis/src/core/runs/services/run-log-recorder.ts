@@ -36,7 +36,8 @@ export class RunLogRecorder {
     this.#warn = options.warn ?? (() => {});
     this.#flushMs = options.flushMs ?? DEFAULT_FLUSH_MS;
     this.#flushBytes = options.flushBytes ?? DEFAULT_FLUSH_BYTES;
-    this.#maxBufferedBytes = options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
+    this.#maxBufferedBytes =
+      options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
   }
 
   record(runId: string, chunk: string): void {
@@ -98,7 +99,9 @@ export class RunLogRecorder {
           await this.#store.append(runId, chunks);
           this.#dropping = false;
         } catch (err) {
-          this.#warn(`Session output for run "${runId}" could not be recorded: ${reason(err)}`);
+          this.#warn(
+            `Session output for run "${runId}" could not be recorded: ${reason(err)}`,
+          );
         }
       }),
     );
@@ -107,7 +110,10 @@ export class RunLogRecorder {
   #dropOldest(): void {
     let dropped = 0;
     for (const [runId, chunks] of this.#pendingByRunId) {
-      while (chunks.length > 0 && this.#bufferedBytes > this.#maxBufferedBytes) {
+      while (
+        chunks.length > 0 &&
+        this.#bufferedBytes > this.#maxBufferedBytes
+      ) {
         const chunk = chunks.shift()!;
         this.#bufferedBytes -= byteLength(chunk);
         dropped += 1;

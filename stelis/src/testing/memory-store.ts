@@ -9,13 +9,17 @@ import type {
   StoredEventRow,
 } from "../core/eventsourcing/ports/event-log-store.js";
 
-function inStreamAndCorrelation(row: StoredEventRow, options: ReadOptions): boolean {
+function inStreamAndCorrelation(
+  row: StoredEventRow,
+  options: ReadOptions,
+): boolean {
   if (options.streamId !== undefined && row.streamId !== options.streamId) {
     return false;
   }
   return (
     options.correlationId === undefined ||
-    (row.metadata as { correlationId?: string }).correlationId === options.correlationId
+    (row.metadata as { correlationId?: string }).correlationId ===
+      options.correlationId
   );
 }
 
@@ -39,7 +43,9 @@ export class MemoryStore implements EventLogStore {
         );
       }
       if (expectedVersion !== current) {
-        return Promise.reject(new ConcurrencyError(streamId, expectedVersion, current));
+        return Promise.reject(
+          new ConcurrencyError(streamId, expectedVersion, current),
+        );
       }
     }
     const results = batch.events.map<AppendResult>((row, i) => {
@@ -77,7 +83,9 @@ export class MemoryStore implements EventLogStore {
   }
 
   async readLast(type: string): Promise<StoredEventRow | undefined> {
-    return this.committed.findLast((row) => row.type === type && row.kind === "event");
+    return this.committed.findLast(
+      (row) => row.type === type && row.kind === "event",
+    );
   }
 
   async countSchemaVersions(): Promise<SchemaVersionCount[]> {
@@ -88,12 +96,20 @@ export class MemoryStore implements EventLogStore {
       }
       const schemaVersion = row.schemaVersion ?? 1;
       const key = JSON.stringify([row.type, schemaVersion]);
-      const count = counts.get(key) ?? { type: row.type, schemaVersion, count: 0 };
+      const count = counts.get(key) ?? {
+        type: row.type,
+        schemaVersion,
+        count: 0,
+      };
       count.count += 1;
       counts.set(key, count);
     }
     return [...counts.values()].sort((a, b) =>
-      a.type === b.type ? a.schemaVersion - b.schemaVersion : a.type < b.type ? -1 : 1,
+      a.type === b.type
+        ? a.schemaVersion - b.schemaVersion
+        : a.type < b.type
+          ? -1
+          : 1,
     );
   }
 
@@ -119,4 +135,5 @@ export class MemoryStore implements EventLogStore {
   }
 }
 
-export const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+export const tick = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));

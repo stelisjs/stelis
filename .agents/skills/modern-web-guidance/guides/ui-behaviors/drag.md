@@ -98,7 +98,9 @@ Provide feedback for screen reader users when the draggable element is moved. Us
 Update the region when the draggable element is moved:
 
 ```html
-<div class="visually-hidden" aria-live="polite">[Name of element] moved [new position]</div>
+<div class="visually-hidden" aria-live="polite">
+  [Name of element] moved [new position]
+</div>
 ```
 
 Do not display raw coordinates for the position, prefer a descriptive name (e.g. "docked left", "moved left", "moved up", and so on) or omit it if there is no meaningful description.

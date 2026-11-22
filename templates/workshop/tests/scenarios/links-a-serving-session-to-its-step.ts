@@ -1,6 +1,10 @@
 import { join } from "node:path";
 import type { Scenario } from "stelisjs/testing";
-import { IssueCreated, StepStarted, WorktreeCreated } from "../../events/events.ts";
+import {
+  IssueCreated,
+  StepStarted,
+  WorktreeCreated,
+} from "../../events/events.ts";
 import { workshop } from "../../project.config.ts";
 import { issue } from "../../projections/issueProjection.ts";
 import { outlineOf } from "../../workflows.ts";
@@ -27,7 +31,13 @@ export default {
   description: "links a session to the step it serves and stays on that step",
   given: [
     ...started,
-    StepStarted.create({ issueNum, stepId: "c1", step: "commit", kind: "commit", stage: "commit" }),
+    StepStarted.create({
+      issueNum,
+      stepId: "c1",
+      step: "commit",
+      kind: "commit",
+      stage: "commit",
+    }),
     StepStarted.create({
       issueNum,
       stepId: "s1",

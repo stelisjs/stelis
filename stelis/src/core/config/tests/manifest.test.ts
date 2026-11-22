@@ -10,18 +10,29 @@ import {
   defineRunHandler,
 } from "../../runs/definitions/reaction.js";
 import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
-import { ExecuteCliCommand, ReadUserRole } from "../../system/commands/stelis-commands.js";
+import {
+  ExecuteCliCommand,
+  ReadUserRole,
+} from "../../system/commands/stelis-commands.js";
 import { RunFailed, RunSucceeded } from "../../system/events/stelis-events.js";
 import { central } from "../definitions/api.js";
-import { resolveConfig, type Group, type StelisConfig } from "../services/config.js";
+import {
+  resolveConfig,
+  type Group,
+  type StelisConfig,
+} from "../services/config.js";
 import { buildManifest } from "../services/manifest.js";
 
 const RequestSample = command("RequestSample", z.object({ tile: z.string() }));
 const ReadStudio = query("ReadStudio", z.object({ studio: z.string() }));
-const SampleRequested = event("SampleRequested", z.object({ tile: z.string() }), {
-  version: 2,
-  upcast: { 1: (payload) => payload },
-});
+const SampleRequested = event(
+  "SampleRequested",
+  z.object({ tile: z.string() }),
+  {
+    version: 2,
+    upcast: { 1: (payload) => payload },
+  },
+);
 const URL = "https://tiles-functions.example.workers.dev";
 
 function config(functions: Group = {}): StelisConfig {
@@ -53,7 +64,10 @@ function config(functions: Group = {}): StelisConfig {
       laptop: {
         handlers: [executeCliCommandHandler],
         processManagers: {
-          nightly: defineProcessManager({ trigger: cron("0 3 * * *"), handler: async () => {} }),
+          nightly: defineProcessManager({
+            trigger: cron("0 3 * * *"),
+            handler: async () => {},
+          }),
         },
       },
     },
@@ -88,16 +102,24 @@ test("the manifest names the function, places each entry in the group that lists
   expect(built.commands["stelis.SendChatMessage"]).not.toHaveProperty("group");
   expect(built.queries["ReadStudio"]?.group).toBe("functions");
   expect(built.queries[ReadUserRole.name]?.group).toBe("functions");
-  expect(built.events["SampleRequested"]).toMatchObject({ version: 2, schema: { type: "object" } });
+  expect(built.events["SampleRequested"]).toMatchObject({
+    version: 2,
+    schema: { type: "object" },
+  });
   expect(built.events[RunSucceeded.name]?.version).toBe(1);
   expect(built.processManagers).toEqual({
     visualiserSessionEnded: {
       group: "functions",
-      triggers: [{ event: "stelis.RunSucceeded" }, { event: "stelis.RunFailed" }],
+      triggers: [
+        { event: "stelis.RunSucceeded" },
+        { event: "stelis.RunFailed" },
+      ],
     },
     nightly: { group: "laptop", triggers: [{ cron: "0 3 * * *" }] },
   });
-  expect(built.roles).toEqual({ customer: ["ReadStudio", "RequestSample", "SampleRequested"] });
+  expect(built.roles).toEqual({
+    customer: ["ReadStudio", "RequestSample", "SampleRequested"],
+  });
   expect(built.origins).toEqual(["https://tiles.example.com"]);
   expect(JSON.parse(JSON.stringify(built))).toEqual(built);
 });

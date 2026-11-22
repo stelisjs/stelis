@@ -37,7 +37,10 @@ function NativeSelectOption({ className, ...props }: ComponentProps<"option">) {
   );
 }
 
-function NativeSelectOptGroup({ className, ...props }: ComponentProps<"optgroup">) {
+function NativeSelectOptGroup({
+  className,
+  ...props
+}: ComponentProps<"optgroup">) {
   return (
     <optgroup
       data-slot="native-select-optgroup"

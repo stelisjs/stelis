@@ -1,6 +1,12 @@
 import type { StoredEventRow } from "../core/eventsourcing/ports/event-log-store.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
-import { dbLocation, describeLog, openToCopy, type CopyableLog, type OwnLog } from "./stores.js";
+import {
+  dbLocation,
+  describeLog,
+  openToCopy,
+  type CopyableLog,
+  type OwnLog,
+} from "./stores.js";
 
 export { LogCopyFailed } from "./log-copy-failed.js";
 
@@ -11,7 +17,11 @@ export interface CopyReport {
 
 const BATCH_SIZE = 500;
 
-export async function copyLog(from: string, to: string, cwd = process.cwd()): Promise<CopyReport> {
+export async function copyLog(
+  from: string,
+  to: string,
+  cwd = process.cwd(),
+): Promise<CopyReport> {
   const source = dbLocation(from, cwd);
   const target = dbLocation(to, cwd);
   if (sameLog(source, target)) {
@@ -44,7 +54,10 @@ function sameLog(a: OwnLog, b: OwnLog): boolean {
     : b.kind === "postgres" && a.url === b.url;
 }
 
-async function copyEntries(source: CopyableLog, target: CopyableLog): Promise<number> {
+async function copyEntries(
+  source: CopyableLog,
+  target: CopyableLog,
+): Promise<number> {
   let copied = 0;
   let batch: StoredEventRow[] = [];
   for await (const row of source.readEvents()) {
@@ -59,7 +72,10 @@ async function copyEntries(source: CopyableLog, target: CopyableLog): Promise<nu
   return copied + batch.length;
 }
 
-async function copyRunLogs(source: CopyableLog, target: CopyableLog): Promise<number> {
+async function copyRunLogs(
+  source: CopyableLog,
+  target: CopyableLog,
+): Promise<number> {
   const runs = new Set<string>();
   let after = "0";
   while (true) {
@@ -75,7 +91,11 @@ async function copyRunLogs(source: CopyableLog, target: CopyableLog): Promise<nu
   }
 }
 
-async function compare(source: CopyableLog, target: CopyableLog, shown: string): Promise<void> {
+async function compare(
+  source: CopyableLog,
+  target: CopyableLog,
+  shown: string,
+): Promise<void> {
   const [sourceCount, sourceHead, targetCount, targetHead] = await Promise.all([
     source.count(),
     source.head(),

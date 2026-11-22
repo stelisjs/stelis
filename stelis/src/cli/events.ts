@@ -36,8 +36,16 @@ export async function events(
       : parseCount(options.last, "--last", 1);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const query = eventsQueryString({ types: options.type ?? [], from, last, fields: flags });
-  const body = await request<{ events: WireEnvelope[] }>(baseUrl, `/api/events${query}`);
+  const query = eventsQueryString({
+    types: options.type ?? [],
+    from,
+    last,
+    fields: flags,
+  });
+  const body = await request<{ events: WireEnvelope[] }>(
+    baseUrl,
+    `/api/events${query}`,
+  );
   const selected = body?.events ?? [];
 
   if (options.json) {
@@ -84,13 +92,19 @@ export function eventsQueryString(query: EventsQuery): string {
   return encoded === "" ? "" : `?${encoded}`;
 }
 
-function parseCount(value: string | undefined, flag: string, minimum: number): number | undefined {
+function parseCount(
+  value: string | undefined,
+  flag: string,
+  minimum: number,
+): number | undefined {
   if (value === undefined) {
     return undefined;
   }
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < minimum) {
-    throw new CliError(`${flag} takes an integer of at least ${minimum}, got "${value}".`);
+    throw new CliError(
+      `${flag} takes an integer of at least ${minimum}, got "${value}".`,
+    );
   }
   return parsed;
 }
@@ -115,7 +129,11 @@ function print(selected: readonly WireEnvelope[]): void {
 }
 
 function payloadSummary(payload: unknown): string {
-  if (typeof payload === "object" && payload !== null && !Array.isArray(payload)) {
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    !Array.isArray(payload)
+  ) {
     return recordSummary(payload as Record<string, unknown>);
   }
   return JSON.stringify(payload);

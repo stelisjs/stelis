@@ -21,10 +21,21 @@ If the media is intended to autoplay, with audio playing for longer than 3 secon
 ```html
 <!-- Above-the-fold hero video: DO NOT use loading="lazy".
      Omit loading (defaults to "eager") so the poster and initial media load immediately. -->
-<video controls width="1280" height="720" poster="/images/hero-poster.jpg" preload="metadata">
+<video
+  controls
+  width="1280"
+  height="720"
+  poster="/images/hero-poster.jpg"
+  preload="metadata"
+>
   <source src="/media/keynote.webm" type="video/webm" />
   <source src="/media/keynote.mp4" type="video/mp4" />
-  <track src="/media/keynote-en.vtt" kind="captions" srclang="en" label="English" />
+  <track
+    src="/media/keynote-en.vtt"
+    kind="captions"
+    srclang="en"
+    label="English"
+  />
 </video>
 
 <!-- Below-the-fold video player:
@@ -41,7 +52,12 @@ If the media is intended to autoplay, with audio playing for longer than 3 secon
 >
   <source src="/media/tutorial.webm" type="video/webm" />
   <source src="/media/tutorial.mp4" type="video/mp4" />
-  <track src="/media/tutorial-en.vtt" kind="captions" srclang="en" label="English" />
+  <track
+    src="/media/tutorial-en.vtt"
+    kind="captions"
+    srclang="en"
+    label="English"
+  />
 </video>
 
 <!-- Below-the-fold inline product loop:
@@ -60,14 +76,21 @@ If the media is intended to autoplay, with audio playing for longer than 3 secon
 >
   <source src="/media/feature-loop.webm" type="video/webm" />
   <source src="/media/feature-loop.mp4" type="video/mp4" />
-  <track src="/media/feature-loop-en.vtt" kind="captions" srclang="en" label="English" />
+  <track
+    src="/media/feature-loop-en.vtt"
+    kind="captions"
+    srclang="en"
+    label="English"
+  />
 </video>
 
 <!-- Below-the-fold audio player:
      MANDATORY: Include the controls attribute. Lazy-loaded <audio> without
      controls is invisible, cannot intersect the viewport, and will never load. -->
 <figure>
-  <figcaption id="episode-title">Episode 42: Browser Architecture Deep Dive</figcaption>
+  <figcaption id="episode-title">
+    Episode 42: Browser Architecture Deep Dive
+  </figcaption>
   <audio
     controls
     loading="lazy"
@@ -85,7 +108,9 @@ If the media is intended to autoplay, with audio playing for longer than 3 secon
 
 ```javascript
 // Pause autoplaying videos when the user prefers reduced motion
-const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+const reducedMotionQuery = window.matchMedia(
+  "(prefers-reduced-motion: reduce)",
+);
 
 function syncReducedMotion(prefersReducedMotion) {
   for (const video of document.querySelectorAll("video[autoplay]")) {
@@ -178,7 +203,10 @@ if (!supportsLazyMedia) {
       media.dataset.poster = media.getAttribute("poster");
       media.removeAttribute("poster");
     }
-    if (media.hasAttribute("preload") && media.getAttribute("preload") !== "none") {
+    if (
+      media.hasAttribute("preload") &&
+      media.getAttribute("preload") !== "none"
+    ) {
       media.dataset.preload = media.getAttribute("preload");
     }
     media.preload = "none";

@@ -58,7 +58,9 @@ test("lists text and announcement channels across every server, labelled and sor
     { value: "11", label: "Alpha / Community / #news" },
     { value: "20", label: "Beta / #help" },
   ]);
-  expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "Bot option-token" } });
+  expect(fetch.mock.calls[0][1]).toMatchObject({
+    headers: { Authorization: "Bot option-token" },
+  });
 });
 
 test("asks for the bot token before requesting anything from Discord", async () => {
@@ -74,10 +76,16 @@ test("asks for the bot token before requesting anything from Discord", async () 
 test("config loading preserves the provider and channel fields point at it", () => {
   const { plugin } = setup();
   const loaded = resolveConfig(
-    { api: local({ db: "postgres://localhost/test" }), events: {}, plugins: [plugin] },
+    {
+      api: local({ db: "postgres://localhost/test" }),
+      events: {},
+      plugins: [plugin],
+    },
     "test/config.ts",
   );
-  expect(loaded.config.plugins[0].fieldOptions?.channels).toBe(plugin.fieldOptions.channels);
+  expect(loaded.config.plugins[0].fieldOptions?.channels).toBe(
+    plugin.fieldOptions.channels,
+  );
   for (const definition of [
     plugin.events.MessageReceived,
     plugin.events.MissedMessagesReceived,
@@ -88,7 +96,11 @@ test("config loading preserves the provider and channel fields point at it", () 
     expect(inspectInputSchema(definition.schema).schema).toMatchObject({
       properties: {
         channelId: {
-          "x-stelis-options": { plugin: "discord", source: "channels", label: "Channel" },
+          "x-stelis-options": {
+            plugin: "discord",
+            source: "channels",
+            label: "Channel",
+          },
         },
       },
     });

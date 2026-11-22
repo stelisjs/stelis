@@ -37,11 +37,19 @@ function reduce(state: ChatState, event: z.infer<typeof ChatEvent>): ChatState {
     const bot = newBot ? undefined : view.bot;
     return {
       ...shown,
-      chat: { bot, settings: bot !== undefined && view.settings === true, newBot },
+      chat: {
+        bot,
+        settings: bot !== undefined && view.settings === true,
+        newBot,
+      },
     };
   }
   if (view.screen === "settings") {
-    const section = view.sessionType ? "sessionTypes" : view.plugin ? "plugins" : view.section;
+    const section = view.sessionType
+      ? "sessionTypes"
+      : view.plugin
+        ? "plugins"
+        : view.section;
     return {
       ...shown,
       settings:
@@ -55,7 +63,11 @@ function reduce(state: ChatState, event: z.infer<typeof ChatEvent>): ChatState {
 
 const commands = { ShowChat, CloseChat };
 
-export const chatNavigation: StoreSpec<ChatState, z.infer<typeof ChatEvent>, typeof commands> = {
+export const chatNavigation: StoreSpec<
+  ChatState,
+  z.infer<typeof ChatEvent>,
+  typeof commands
+> = {
   commands,
   handlers: [
     defineUiHandler({

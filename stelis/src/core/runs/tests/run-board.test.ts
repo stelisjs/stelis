@@ -6,7 +6,10 @@ import {
 } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { DEFAULT_STREAM } from "../../eventsourcing/definitions/event.js";
-import type { ReadOptions, StoredEventRow } from "../../eventsourcing/ports/event-log-store.js";
+import type {
+  ReadOptions,
+  StoredEventRow,
+} from "../../eventsourcing/ports/event-log-store.js";
 import { runLifecycleEvents } from "../../system/events/stelis-events.js";
 import { foldRun, type RunMap } from "../projections/run-fold.js";
 import { RunBoard } from "../services/run-board.js";
@@ -15,7 +18,10 @@ import { MemoryStore, tick } from "../../../testing/memory-store.js";
 const registry = buildEventRegistry(runLifecycleEvents);
 
 let position = 0;
-function enveloped(pending: PendingEvent, overrides: Partial<Envelope> = {}): Envelope {
+function enveloped(
+  pending: PendingEvent,
+  overrides: Partial<Envelope> = {},
+): Envelope {
   position += 1;
   return {
     id: `e-${position}`,
@@ -48,7 +54,10 @@ const start = (runId: string, overrides: Partial<Envelope> = {}) =>
   );
 
 function fold(events: Envelope[], warn?: (m: string) => void): RunMap {
-  return events.reduce((state, e) => foldRun(state, e, warn), new Map() as RunMap);
+  return events.reduce(
+    (state, e) => foldRun(state, e, warn),
+    new Map() as RunMap,
+  );
 }
 
 describe("foldRun lifecycle", () => {
@@ -58,11 +67,17 @@ describe("foldRun lifecycle", () => {
 
     const run = foldRun(
       started,
-      enveloped(RunSucceeded.create({ runId: "t-1", data: { summary: "done" } })),
+      enveloped(
+        RunSucceeded.create({ runId: "t-1", data: { summary: "done" } }),
+      ),
     ).get("t-1")!;
     expect(run.status).toBe("succeeded");
     expect(run.runType).toBe("stelis.step");
-    expect(run.tags).toEqual({ commandId: "c-1", handler: "Rebase", command: "git rebase main" });
+    expect(run.tags).toEqual({
+      commandId: "c-1",
+      handler: "Rebase",
+      command: "git rebase main",
+    });
     expect(run.correlationId).toBe("corr-1");
     expect(run.startedAt).toEqual(new Date(1000));
     expect(run.startedPosition).toBe(1);
@@ -92,7 +107,9 @@ describe("foldRun lifecycle", () => {
     expect(after).toBe(first);
     expect(after.get("t-1")!.status).toBe("succeeded");
     expect(after.get("t-1")!.data).toEqual({ n: 1 });
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/already-terminal/));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/already-terminal/),
+    );
   });
 });
 
@@ -100,9 +117,15 @@ describe("foldRun ignores bad events with a warning", () => {
   test("never throws and leaves state unchanged for unknown runs", () => {
     const warn = vi.fn();
     const state = fold([start("t-1")]);
-    const after = foldRun(state, enveloped(RunSucceeded.create({ runId: "t-99", data: {} })), warn);
+    const after = foldRun(
+      state,
+      enveloped(RunSucceeded.create({ runId: "t-99", data: {} })),
+      warn,
+    );
     expect(after).toBe(state);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown run "t-99"/));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/unknown run "t-99"/),
+    );
   });
 
   test("a duplicate start is ignored", () => {
@@ -176,7 +199,10 @@ describe("RunBoard", () => {
 
     await append(started("t-1"), "t-1");
     await append(started("t-2", "stelis.bot.session"), "t-2");
-    await append(RunSucceeded.create({ runId: "t-1", data: { ok: true } }), "t-1");
+    await append(
+      RunSucceeded.create({ runId: "t-1", data: { ok: true } }),
+      "t-1",
+    );
     await tick();
 
     const replayed = new RunBoard({ log });

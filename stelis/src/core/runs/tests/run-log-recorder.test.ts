@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { RunLogRecorder } from "../services/run-log-recorder.js";
 import type { RunLogSink } from "../ports/run-log.js";
 
@@ -32,7 +39,9 @@ class FakeStore implements RunLogSink {
   }
 
   chunksFor(runId: string): string[] {
-    return this.appends.filter((a) => a.runId === runId).flatMap((a) => a.chunks);
+    return this.appends
+      .filter((a) => a.runId === runId)
+      .flatMap((a) => a.chunks);
   }
 }
 
@@ -49,7 +58,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function recorder(options: { flushBytes?: number; maxBufferedBytes?: number } = {}) {
+function recorder(
+  options: { flushBytes?: number; maxBufferedBytes?: number } = {},
+) {
   return new RunLogRecorder({
     store,
     flushMs: 100,

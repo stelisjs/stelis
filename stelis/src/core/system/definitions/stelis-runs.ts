@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { defineRunType, RESERVED_RUN_PREFIX, type RunDef } from "../../runs/definitions/run.js";
+import {
+  defineRunType,
+  RESERVED_RUN_PREFIX,
+  type RunDef,
+} from "../../runs/definitions/run.js";
 
 export const STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}step`;
 
@@ -12,7 +16,10 @@ export const stepRun = defineRunType({
     reopen: z.string().optional(),
   }),
   success: z.looseObject({}),
-  failure: z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
+  failure: z.looseObject({
+    exitCode: z.number().optional(),
+    reason: z.string().optional(),
+  }),
 });
 
 export const BOT_SESSION_RUN_TYPE = `${RESERVED_RUN_PREFIX}bot.session`;

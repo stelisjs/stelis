@@ -11,7 +11,8 @@ import { prompt, title } from "../issueTree.ts";
 const { branch, directory } = branchOf(2, title);
 
 export default {
-  description: "duplicates a dependency in its place under the issue it is a dependency of",
+  description:
+    "duplicates a dependency in its place under the issue it is a dependency of",
   given: [
     IssueCreated.create({ issueNum: 1 }),
     IssueCreated.create({ issueNum: 2 }),
@@ -32,6 +33,11 @@ export default {
   ],
   expectProjection: [
     issueList,
-    { issues: { 2: { status: "done", parent: undefined }, 3: { status: "open", parent: 1 } } },
+    {
+      issues: {
+        2: { status: "done", parent: undefined },
+        3: { status: "open", parent: 1 },
+      },
+    },
   ],
 } satisfies Scenario;

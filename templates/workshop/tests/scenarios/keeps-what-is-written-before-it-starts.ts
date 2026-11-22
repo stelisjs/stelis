@@ -10,10 +10,22 @@ export default {
   given: [IssueCreated.create({ issueNum })],
   when: [
     WriteIssue.create({ issueNum, title: "Add a log", prompt: "" }),
-    WriteIssue.create({ issueNum, title: "Add a login page", prompt: "With email." }),
+    WriteIssue.create({
+      issueNum,
+      title: "Add a login page",
+      prompt: "With email.",
+    }),
   ],
   expectProjection: [
     issue(issueNum),
-    { issues: { [issueNum]: { status: "new", title: "Add a login page", prompt: "With email." } } },
+    {
+      issues: {
+        [issueNum]: {
+          status: "new",
+          title: "Add a login page",
+          prompt: "With email.",
+        },
+      },
+    },
   ],
 } satisfies Scenario;

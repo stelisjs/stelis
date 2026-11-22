@@ -21,7 +21,12 @@ Because a 2D panning surface often lacks focusable child controls (for example, 
 ```html
 <!-- Make the 2D scroll container keyboard-focusable and labeled so keyboard
      users can focus the viewport and pan in all directions with Arrow keys. -->
-<div class="pan-viewport" tabindex="0" role="region" aria-label="Interactive canvas">
+<div
+  class="pan-viewport"
+  tabindex="0"
+  role="region"
+  aria-label="Interactive canvas"
+>
   <div class="pan-surface">
     <!-- 2D overflowing content (map tiles, zoomed image, canvas nodes, or grid) -->
   </div>

@@ -9,7 +9,11 @@ import {
   DynamicBotUpdated,
 } from "../../system/events/stelis-events.js";
 import { CreateDynamicBot } from "../../system/commands/stelis-commands.js";
-import { BOT_AVATAR_IDS, defaultBotAvatar, randomBotAvatar } from "../definitions/bot-avatars.js";
+import {
+  BOT_AVATAR_IDS,
+  defaultBotAvatar,
+  randomBotAvatar,
+} from "../definitions/bot-avatars.js";
 import { configureBot, type BotDef } from "../definitions/bot.js";
 import {
   dynamicBotPromptDefaults,
@@ -17,7 +21,10 @@ import {
   type DynamicBotTemplateDef,
 } from "../definitions/dynamic-bot.js";
 
-import { previewDynamicBot, type DynamicBotPreview } from "./dynamic-bot-preview.js";
+import {
+  previewDynamicBot,
+  type DynamicBotPreview,
+} from "./dynamic-bot-preview.js";
 import { reason } from "../../../shared/reason.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import { DynamicBotError } from "../errors/bot-errors.js";
@@ -38,7 +45,10 @@ const updateDynamicBotInput = z.strictObject({
 });
 
 type DynamicBotSettings = z.output<typeof CreateDynamicBot.schema>;
-export type DynamicBotInstance = DynamicBotSettings & { id: string; version: number };
+export type DynamicBotInstance = DynamicBotSettings & {
+  id: string;
+  version: number;
+};
 
 export interface BotSettings {
   configurable: ReturnType<typeof configSchema>;
@@ -46,7 +56,11 @@ export interface BotSettings {
   version: number;
 }
 
-const SETTINGS_EVENTS = [DynamicBotCreated, DynamicBotUpdated, BotSettingsUpdated];
+const SETTINGS_EVENTS = [
+  DynamicBotCreated,
+  DynamicBotUpdated,
+  BotSettingsUpdated,
+];
 
 export class DynamicBotRegistry {
   readonly #bots = new Map<string, BotDef>();
@@ -77,7 +91,9 @@ export class DynamicBotRegistry {
     this.#warn = options.warn ?? (() => {});
     this.#defined = new Map(options.bots.map((bot) => [bot.id, bot]));
     this.#configSchemas = new Map(
-      options.bots.filter(hasSettings).map((bot) => [bot.id, configSchema(bot.configurable)]),
+      options.bots
+        .filter(hasSettings)
+        .map((bot) => [bot.id, configSchema(bot.configurable)]),
     );
     for (const bot of options.bots) {
       this.#bots.set(bot.id, bot);
@@ -165,10 +181,17 @@ export class DynamicBotRegistry {
     };
   }
 
-  async updateSettings(id: string, input: unknown, emit: Emit): Promise<BotSettings> {
+  async updateSettings(
+    id: string,
+    input: unknown,
+    emit: Emit,
+  ): Promise<BotSettings> {
     const defined = this.#defined.get(id);
     if (!defined || !hasSettings(defined)) {
-      throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+      throw new DynamicBotError(
+        "no_bot_settings",
+        `Bot "${id}" has no settings.`,
+      );
     }
     const parsed = updateBotSettingsInput.safeParse(input);
     if (!parsed.success) {
@@ -188,7 +211,10 @@ export class DynamicBotRegistry {
       throw new DynamicBotError(
         "invalid_bot_config",
         `Invalid settings for bot "${id}".`,
-        error.issues.map((issue) => ({ ...issue, path: ["config", ...issue.path] })),
+        error.issues.map((issue) => ({
+          ...issue,
+          path: ["config", ...issue.path],
+        })),
       );
     }
     try {
@@ -211,7 +237,11 @@ export class DynamicBotRegistry {
 
   async create(input: unknown, emit: Emit): Promise<DynamicBotInstance> {
     const { instance: settings } = this.#prepare(input);
-    const instance = { ...settings, id: uuidv7(), avatar: settings.avatar ?? randomBotAvatar() };
+    const instance = {
+      ...settings,
+      id: uuidv7(),
+      avatar: settings.avatar ?? randomBotAvatar(),
+    };
     const event = await emit(DynamicBotCreated.create(instance), {
       streamId: `dynamic-bot:${instance.id}`,
       expectedVersion: 0,
@@ -220,10 +250,17 @@ export class DynamicBotRegistry {
     return { ...instance, version: 1 };
   }
 
-  async update(id: string, input: unknown, emit: Emit): Promise<DynamicBotInstance> {
+  async update(
+    id: string,
+    input: unknown,
+    emit: Emit,
+  ): Promise<DynamicBotInstance> {
     const previous = this.instance(id);
     if (!previous) {
-      throw new DynamicBotError("unknown_dynamic_bot", `Dynamic bot "${id}" does not exist.`);
+      throw new DynamicBotError(
+        "unknown_dynamic_bot",
+        `Dynamic bot "${id}" does not exist.`,
+      );
     }
     const parsed = updateDynamicBotInput.safeParse(input);
     if (!parsed.success) {
@@ -235,7 +272,10 @@ export class DynamicBotRegistry {
     }
     const { version, id: suppliedId, ...settings } = parsed.data;
     if (suppliedId !== undefined && suppliedId !== id) {
-      throw new DynamicBotError("invalid_bot_config", "Bot IDs cannot be changed.");
+      throw new DynamicBotError(
+        "invalid_bot_config",
+        "Bot IDs cannot be changed.",
+      );
     }
     const { instance: prepared } = this.#prepare(settings);
     const instance = { ...prepared, id };
@@ -290,7 +330,13 @@ export class DynamicBotRegistry {
     try {
       return {
         instance,
-        bot: instantiateDynamicBot(template, "preview", instance.name, instance.config, instance),
+        bot: instantiateDynamicBot(
+          template,
+          "preview",
+          instance.name,
+          instance.config,
+          instance,
+        ),
       };
     } catch (error) {
       if (!(error instanceof z.ZodError)) {
@@ -308,7 +354,9 @@ export class DynamicBotRegistry {
     return new Error(`Bot ID "${id}" is already in use.`);
   }
 
-  #applySettings(event: Envelope<z.output<typeof BotSettingsUpdated.schema>>): void {
+  #applySettings(
+    event: Envelope<z.output<typeof BotSettingsUpdated.schema>>,
+  ): void {
     const { id, ...settings } = event.payload;
     const previous = this.#settings.get(id);
     if ((previous?.position ?? -1) >= event.position) {
@@ -320,7 +368,9 @@ export class DynamicBotRegistry {
     });
     const defined = this.#defined.get(id);
     if (!defined) {
-      return this.#warn(`Saved settings name bot "${id}", which is not configured.`);
+      return this.#warn(
+        `Saved settings name bot "${id}", which is not configured.`,
+      );
     }
     try {
       this.#bots.set(id, configureBot(defined, settings));
@@ -361,7 +411,13 @@ export class DynamicBotRegistry {
       }
       this.#bots.set(
         id,
-        instantiateDynamicBot(template, id, instance.name, instance.config, instance),
+        instantiateDynamicBot(
+          template,
+          id,
+          instance.name,
+          instance.config,
+          instance,
+        ),
       );
     } catch (error) {
       if (existing && !this.#defined.has(id)) {
@@ -377,7 +433,10 @@ function hasSettings(bot: BotDef): boolean {
 }
 
 function configSchema(configurable: z.ZodRawShape) {
-  return z.toJSONSchema(z.strictObject(configurable), { io: "input", unrepresentable: "any" });
+  return z.toJSONSchema(z.strictObject(configurable), {
+    io: "input",
+    unrepresentable: "any",
+  });
 }
 
 function templateView(template: DynamicBotTemplateDef) {

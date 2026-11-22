@@ -198,15 +198,16 @@ document.querySelector("#animated").classList.add("scroll-fallback");
 const observer = new IntersectionObserver(
   (entries) => {
     entries.forEach((entry) => {
-      const sectionIndex = Array.from(document.querySelectorAll("#tracked section")).indexOf(
-        entry.target,
-      );
+      const sectionIndex = Array.from(
+        document.querySelectorAll("#tracked section"),
+      ).indexOf(entry.target);
       if (sectionIndex !== -1) {
         const animatedSection = animatedSections[sectionIndex];
         // Reaches 1 once the section fills the viewport, even when it's taller than the viewport
         const ratio = Math.min(
           1,
-          entry.intersectionRect.height / Math.min(entry.boundingClientRect.height, innerHeight),
+          entry.intersectionRect.height /
+            Math.min(entry.boundingClientRect.height, innerHeight),
         );
 
         // Animate-in

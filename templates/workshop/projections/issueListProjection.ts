@@ -25,7 +25,9 @@ const cardOf = (issue: Issue): Issue => ({
   steps: issue.steps.map(
     ({ prompt: _prompt, output: _output, message: _message, ...step }) => step,
   ),
-  turns: issue.turns.map(({ prompt: _prompt, changes: _changes, ...turn }) => turn),
+  turns: issue.turns.map(
+    ({ prompt: _prompt, changes: _changes, ...turn }) => turn,
+  ),
 });
 
 export function reduceIssueList(
@@ -40,7 +42,10 @@ export function reduceIssueList(
   const changed = Object.values(reduced.issues)
     .filter((issue) => issue !== state.issues[issue.issueNum])
     .map((issue) => [issue.issueNum, cardOf(issue)]);
-  return { ...reduced, issues: { ...reduced.issues, ...Object.fromEntries(changed) } };
+  return {
+    ...reduced,
+    issues: { ...reduced.issues, ...Object.fromEntries(changed) },
+  };
 }
 
 export const issueList = projection(IssueEvent, {

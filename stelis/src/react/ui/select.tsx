@@ -43,7 +43,10 @@ function SelectContent({
   align = "center",
   ...props
 }: StyledProps<typeof SelectPrimitive.Popup> &
-  Pick<StyledProps<typeof SelectPrimitive.Positioner>, "align" | "alignItemWithTrigger">) {
+  Pick<
+    StyledProps<typeof SelectPrimitive.Positioner>,
+    "align" | "alignItemWithTrigger"
+  >) {
   return (
     <SelectPrimitive.Portal container={useChatPortal()}>
       <SelectPrimitive.Positioner
@@ -71,7 +74,11 @@ function SelectContent({
   );
 }
 
-function SelectItem({ className, children, ...props }: StyledProps<typeof SelectPrimitive.Item>) {
+function SelectItem({
+  className,
+  children,
+  ...props
+}: StyledProps<typeof SelectPrimitive.Item>) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"

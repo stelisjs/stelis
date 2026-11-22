@@ -16,14 +16,23 @@ import {
   uiHandlers,
   type UiSendCommand,
 } from "../definitions/ui-handler.js";
-import { commandEnd, isHandlerEnd, type CommandEnd } from "../../system/projections/command-end.js";
+import {
+  commandEnd,
+  isHandlerEnd,
+  type CommandEnd,
+} from "../../system/projections/command-end.js";
 import type { OpenStore, StoreClient } from "../ports/store-client.js";
 import type { PageDispatch, PageStore } from "../../../shared/page-bridge.js";
 import { reason } from "../../../shared/reason.js";
 
 type CommandDefs = CommandRecord;
 
-export type SendStatus = "idle" | "sending" | "acknowledged" | "succeeded" | "failed";
+export type SendStatus =
+  | "idle"
+  | "sending"
+  | "acknowledged"
+  | "succeeded"
+  | "failed";
 
 /**
  * Where the calling component's latest send of this command stands. A server
@@ -40,13 +49,17 @@ export interface CommandStatus {
 }
 
 type Bound<Def> = Def extends { create(payload: infer Payload): PendingCommand }
-  ? ([Payload] extends [Record<string, never>] ? () => void : (payload: Payload) => void) &
+  ? ([Payload] extends [Record<string, never>]
+      ? () => void
+      : (payload: Payload) => void) &
       CommandStatus
   : never;
 
 /** Queries are left out: a UI handler asks them through its `query`. */
 export type StoreCommands<Defs extends CommandDefs> = {
-  [Key in keyof Defs as Defs[Key] extends QueryDef ? never : Key]: Bound<Defs[Key]>;
+  [Key in keyof Defs as Defs[Key] extends QueryDef ? never : Key]: Bound<
+    Defs[Key]
+  >;
 };
 
 export interface StoreSpec<State, Event, Defs extends CommandDefs> {
@@ -67,7 +80,10 @@ export interface StoreSpec<State, Event, Defs extends CommandDefs> {
    */
   snapshot?: string;
   /** Receives the reason when a command the page sent is rejected or fails, or a UI handler throws. */
-  failed?: { name: string; create(payload: { reason: string }): PendingUiEvent };
+  failed?: {
+    name: string;
+    create(payload: { reason: string }): PendingUiEvent;
+  };
 }
 
 export type Owner = object;
@@ -89,7 +105,8 @@ export interface OpenedStore<State, Defs extends CommandDefs> {
   bridge: PageStore;
 }
 
-const inFlight = (status: SendStatus) => status === "sending" || status === "acknowledged";
+const inFlight = (status: SendStatus) =>
+  status === "sending" || status === "acknowledged";
 
 export function uiStore<State, Event, Defs extends CommandDefs>(
   spec: StoreSpec<State, Event, Defs>,
@@ -102,7 +119,9 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
   const handlers = uiHandlers(spec.handlers, spec.commands);
   const known = new Set(events.events.map((def) => def.name));
   if (spec.failed && !known.has(spec.failed.name)) {
-    throw new Error(`The failed event "${spec.failed.name}" is not one of the store's events.`);
+    throw new Error(
+      `The failed event "${spec.failed.name}" is not one of the store's events.`,
+    );
   }
 
   function openStore(client: StoreClient): OpenedStore<State, Defs> {
@@ -146,7 +165,11 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
     };
     const begin = (type: string, owner: Owner | undefined): Send => {
       for (const send of sends) {
-        if (send.owner === owner && send.type === type && !inFlight(send.status)) {
+        if (
+          send.owner === owner &&
+          send.type === type &&
+          !inFlight(send.status)
+        ) {
           sends.delete(send);
         }
       }
@@ -172,7 +195,12 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
         status = send.status;
         flying ||= inFlight(send.status);
       }
-      return { status, isSending: status === "sending", isInFlight: flying, isIdle: !flying };
+      return {
+        status,
+        isSending: status === "sending",
+        isInFlight: flying,
+        isIdle: !flying,
+      };
     };
     const ended = (commandId: string, end: CommandEnd) => {
       const follower = following.get(commandId);
@@ -249,7 +277,10 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
       sendCommand,
       query: (pending) => client.query(pending),
     };
-    const dispatch = async (command: PendingCommand, owner?: Owner): Promise<PageDispatch> => {
+    const dispatch = async (
+      command: PendingCommand,
+      owner?: Owner,
+    ): Promise<PageDispatch> => {
       const sending = begin(command.type, owner);
       try {
         if (await handlers.dispatch(command, context)) {
@@ -280,7 +311,9 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
       }
       return state;
     };
-    const defs = new Map(sendable(spec.commands).map(([, def]) => [def.name, def]));
+    const defs = new Map(
+      sendable(spec.commands).map(([, def]) => [def.name, def]),
+    );
 
     return {
       client,
@@ -320,7 +353,13 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
         return () => listeners.delete(listener);
       },
       flights: (owner) =>
-        [...new Set([...sends].filter((send) => send.owner === owner).map((send) => send.type))]
+        [
+          ...new Set(
+            [...sends]
+              .filter((send) => send.owner === owner)
+              .map((send) => send.type),
+          ),
+        ]
           .sort()
           .map((type) => {
             const { status, isInFlight } = statusOf(owner, type);
@@ -344,7 +383,9 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
               if (spec.snapshot !== undefined && snapshot.start !== undefined) {
                 const loaded = snapshot.start.states[spec.snapshot];
                 if (loaded === undefined) {
-                  throw new Error(`The UI's "snapshots" in the config has no "${spec.snapshot}".`);
+                  throw new Error(
+                    `The UI's "snapshots" in the config has no "${spec.snapshot}".`,
+                  );
                 }
                 next = { ...next, ...(loaded as Partial<State>) };
                 position = snapshot.start.position;
@@ -389,7 +430,8 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
 
 function sendable(defs: CommandDefs): [string, CommandDef | UiCommandDef][] {
   return Object.entries(defs).filter(
-    (entry): entry is [string, CommandDef | UiCommandDef] => !isQueryDef(entry[1]),
+    (entry): entry is [string, CommandDef | UiCommandDef] =>
+      !isQueryDef(entry[1]),
   );
 }
 

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { buildEventRegistry, type Envelope } from "../../eventsourcing/definitions/event.js";
+import {
+  buildEventRegistry,
+  type Envelope,
+} from "../../eventsourcing/definitions/event.js";
 import {
   CompletionValidationError,
   RunAlreadyTerminal,
@@ -13,13 +16,20 @@ import {
   RunSucceeded,
   stelisEvents,
 } from "../../system/events/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../system/definitions/stelis-runs.js";
 import { RunBoard } from "../services/run-board.js";
 import { RunService } from "../services/run-service.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);
-const STEP_TAGS = { commandId: "c-1", handler: "Rebase", command: "git rebase main" };
+const STEP_TAGS = {
+  commandId: "c-1",
+  handler: "Rebase",
+  command: "git rebase main",
+};
 
 describe("RunService", () => {
   let log: EventLog;
@@ -60,12 +70,18 @@ describe("RunService", () => {
   describe("list", () => {
     test("lists every run in start order, or the runs of one type", async () => {
       await start("t-1");
-      await start("t-2", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+      await start("t-2", {
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "b", chatId: "c" },
+      });
       await start("t-3");
       await board.start();
 
       expect(service.list().map((t) => t.runId)).toEqual(["t-1", "t-2", "t-3"]);
-      expect(service.list(STEP_RUN_TYPE).map((t) => t.runId)).toEqual(["t-1", "t-3"]);
+      expect(service.list(STEP_RUN_TYPE).map((t) => t.runId)).toEqual([
+        "t-1",
+        "t-3",
+      ]);
       expect(service.list("nothing")).toEqual([]);
     });
   });
@@ -95,7 +111,10 @@ describe("RunService", () => {
         failure: { outcome: "failure", ...contract },
       });
       expect(inspection.completion.failure.schema).toMatchObject({
-        properties: { exitCode: { type: "number" }, reason: { type: "string" } },
+        properties: {
+          exitCode: { type: "number" },
+          reason: { type: "string" },
+        },
       });
     });
 
@@ -115,11 +134,17 @@ describe("RunService", () => {
 
       const completing = service.succeed("t-1", data);
       expect(board.get("t-1")!.status).toBe("running");
-      expect(await service.waitForOutcome("t-1")).toEqual({ status: "succeeded", data });
+      expect(await service.waitForOutcome("t-1")).toEqual({
+        status: "succeeded",
+        data,
+      });
       await completing;
 
       await tick();
-      expect(await service.waitForOutcome("t-1")).toEqual({ status: "succeeded", data });
+      expect(await service.waitForOutcome("t-1")).toEqual({
+        status: "succeeded",
+        data,
+      });
     });
 
     test("a timed-out wait can re-enter and resume", async () => {
@@ -130,12 +155,17 @@ describe("RunService", () => {
       const waiting = service.waitForOutcome("t-1");
       await tick();
       await service.succeed("t-1", { sha: "abc123" });
-      expect(await waiting).toEqual({ status: "succeeded", data: { sha: "abc123" } });
+      expect(await waiting).toEqual({
+        status: "succeeded",
+        data: { sha: "abc123" },
+      });
     });
 
     test("aborts via signal", async () => {
       const controller = new AbortController();
-      const waiting = service.waitForOutcome("t-1", { signal: controller.signal });
+      const waiting = service.waitForOutcome("t-1", {
+        signal: controller.signal,
+      });
       await tick();
       controller.abort(new Error("caller went away"));
 
@@ -144,7 +174,9 @@ describe("RunService", () => {
     });
 
     test("an unknown run throws UnknownRun", async () => {
-      await expect(service.waitForOutcome("t-99")).rejects.toBeInstanceOf(UnknownRun);
+      await expect(service.waitForOutcome("t-99")).rejects.toBeInstanceOf(
+        UnknownRun,
+      );
     });
   });
 
@@ -158,9 +190,15 @@ describe("RunService", () => {
       await service.succeed("t-1", { sha: "abc123" });
 
       const events = await loggedEvents();
-      expect(events.map((e) => e.type)).toEqual([RunStarted.name, RunSucceeded.name]);
+      expect(events.map((e) => e.type)).toEqual([
+        RunStarted.name,
+        RunSucceeded.name,
+      ]);
       const [started, succeeded] = events;
-      expect(succeeded!.payload).toEqual({ runId: "t-1", data: { sha: "abc123" } });
+      expect(succeeded!.payload).toEqual({
+        runId: "t-1",
+        data: { sha: "abc123" },
+      });
       expect(succeeded!.correlationId).toBe(started!.correlationId);
     });
 
@@ -168,7 +206,10 @@ describe("RunService", () => {
       await service.fail("t-1", { exitCode: 1, reason: "conflict" });
 
       const events = await loggedEvents();
-      expect(events.map((e) => e.type)).toEqual([RunStarted.name, "stelis.RunFailed"]);
+      expect(events.map((e) => e.type)).toEqual([
+        RunStarted.name,
+        "stelis.RunFailed",
+      ]);
       expect(events.at(-1)!.payload).toEqual({
         runId: "t-1",
         data: { exitCode: 1, reason: "conflict" },
@@ -176,14 +217,24 @@ describe("RunService", () => {
     });
 
     test("a bot session completes with one event, and its failure's stopped must be a boolean", async () => {
-      await start("s-1", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
-      await start("s-2", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+      await start("s-1", {
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "b", chatId: "c" },
+      });
+      await start("s-2", {
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "b", chatId: "c" },
+      });
       await tick();
 
-      await expect(service.fail("s-1", { stopped: "yes" })).rejects.toBeInstanceOf(
-        CompletionValidationError,
-      );
-      await service.fail("s-1", { exitCode: 143, reason: "Stopped.", stopped: true });
+      await expect(
+        service.fail("s-1", { stopped: "yes" }),
+      ).rejects.toBeInstanceOf(CompletionValidationError);
+      await service.fail("s-1", {
+        exitCode: 143,
+        reason: "Stopped.",
+        stopped: true,
+      });
       await service.succeed("s-2", { exitCode: 0 });
 
       const completions = (await loggedEvents()).filter((e) =>
@@ -199,7 +250,9 @@ describe("RunService", () => {
     });
 
     test("complete reports a step orphaned once the command that ran it is no longer running", async () => {
-      expect(await service.complete("t-1", "fail", { reason: "conflict" })).toEqual({
+      expect(
+        await service.complete("t-1", "fail", { reason: "conflict" }),
+      ).toEqual({
         runId: "t-1",
         status: "failed",
         orphaned: true,
@@ -212,20 +265,27 @@ describe("RunService", () => {
         isCommandRunning: (commandId) => running.has(commandId),
       });
       await start("t-2", { tags: { ...STEP_TAGS, commandId: "c-2" } });
-      await start("t-3", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+      await start("t-3", {
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "b", chatId: "c" },
+      });
       await tick();
-      expect(await tracking.complete("t-2", "fail", { reason: "conflict" })).toMatchObject({
+      expect(
+        await tracking.complete("t-2", "fail", { reason: "conflict" }),
+      ).toMatchObject({
         orphaned: false,
       });
-      expect(await tracking.complete("t-3", "fail", {})).toMatchObject({ orphaned: false });
+      expect(await tracking.complete("t-3", "fail", {})).toMatchObject({
+        orphaned: false,
+      });
     });
 
     test("double completion is rejected", async () => {
       await service.succeed("t-1", { sha: "abc123" });
       await tick();
-      await expect(service.succeed("t-1", { sha: "def456" })).rejects.toBeInstanceOf(
-        RunAlreadyTerminal,
-      );
+      await expect(
+        service.succeed("t-1", { sha: "def456" }),
+      ).rejects.toBeInstanceOf(RunAlreadyTerminal);
     });
 
     test("invalid data returns the issues, leaves state unchanged, and emits the diagnostic", async () => {
@@ -236,17 +296,18 @@ describe("RunService", () => {
         caught = err;
       }
       expect(caught).toBeInstanceOf(CompletionValidationError);
-      expect((caught as CompletionValidationError).issues.map((issue) => issue.path)).toEqual([
-        ["exitCode"],
-        ["reason"],
-      ]);
+      expect(
+        (caught as CompletionValidationError).issues.map((issue) => issue.path),
+      ).toEqual([["exitCode"], ["reason"]]);
 
       await tick();
       expect(board.get("t-1")!.status).toBe("running");
 
       const events = await loggedEvents();
       expect(events.some((e) => e.type === "stelis.RunFailed")).toBe(false);
-      const rejected = events.filter((e) => e.type === RunCompletionRejected.name);
+      const rejected = events.filter(
+        (e) => e.type === RunCompletionRejected.name,
+      );
       expect(rejected).toHaveLength(1);
       expect(rejected[0]!.payload).toMatchObject({ runId: "t-1" });
     });
@@ -260,18 +321,25 @@ describe("RunService", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       const rejected = results.filter((r) => r.status === "rejected");
       expect(rejected).toHaveLength(1);
-      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(RunAlreadyTerminal);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+        RunAlreadyTerminal,
+      );
 
       const events = await loggedEvents();
       expect(
-        events.filter((e) => e.type === "stelis.RunSucceeded" || e.type === "stelis.RunFailed"),
+        events.filter(
+          (e) =>
+            e.type === "stelis.RunSucceeded" || e.type === "stelis.RunFailed",
+        ),
       ).toHaveLength(1);
     });
 
     test("a run of a type Stelis does not ship cannot be completed", async () => {
       await start("t-2", { runType: "rebase", tags: {} });
       await tick();
-      await expect(service.succeed("t-2", {})).rejects.toBeInstanceOf(UnregisteredRunType);
+      await expect(service.succeed("t-2", {})).rejects.toBeInstanceOf(
+        UnregisteredRunType,
+      );
     });
   });
 });

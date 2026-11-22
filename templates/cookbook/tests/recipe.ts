@@ -8,7 +8,10 @@ export const recipe = Recipe.parse({
     { id: "tomato", name: { en: "Tomatoes", hr: "Rajčice" }, amount: "200 g" },
   ],
   steps: [
-    { en: "Cook the tomatoes, then add the eggs.", hr: "Skuhajte rajčice, zatim dodajte jaja." },
+    {
+      en: "Cook the tomatoes, then add the eggs.",
+      hr: "Skuhajte rajčice, zatim dodajte jaja.",
+    },
   ],
 });
 

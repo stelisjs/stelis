@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vite-plus/test";
 import { Pool } from "pg";
 import { EventStore } from "../../adapters/postgres/event-store.js";
 import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
@@ -7,7 +15,10 @@ import type {
   EventLogStore,
   StoredEventRow,
 } from "../../core/eventsourcing/ports/event-log-store.js";
-import type { RunLogEntry, RunLogReads } from "../../core/runs/ports/run-log.js";
+import type {
+  RunLogEntry,
+  RunLogReads,
+} from "../../core/runs/ports/run-log.js";
 import {
   runCli,
   testDatabase,
@@ -23,7 +34,8 @@ let sourcePool: Pool;
 let targetPool: Pool;
 let file: TestLog;
 
-const copy = (from: string, to: string) => runCli(["copy-log", "--from", from, "--to", to]);
+const copy = (from: string, to: string) =>
+  runCli(["copy-log", "--from", from, "--to", to]);
 
 async function entries(store: EventLogStore): Promise<StoredEventRow[]> {
   return await Array.fromAsync(store.read());
@@ -52,11 +64,17 @@ async function seed(): Promise<void> {
     events: Array.from({ length: 700 }, (_, n) => ({
       type: "IssueCreated",
       payload: { issueNum: n, title: `Issue ${n}` },
-      metadata: { id: `event-${n}`, origin: "test", correlationId: `event-${n}` },
+      metadata: {
+        id: `event-${n}`,
+        origin: "test",
+        correlationId: `event-${n}`,
+      },
       schemaVersion: n % 2 === 0 ? 2 : undefined,
     })),
   });
-  await sourcePool.query(`select nextval(pg_get_serial_sequence('events', 'global_position'))`);
+  await sourcePool.query(
+    `select nextval(pg_get_serial_sequence('events', 'global_position'))`,
+  );
   for (const issue of ["issue-1", "issue-2"]) {
     await store.append({
       streamId: issue,
@@ -73,7 +91,11 @@ async function seed(): Promise<void> {
         kind: "command",
         type: "RunIssueSession",
         payload: { issueNum: 1 },
-        metadata: { id: "command-1", origin: "test", correlationId: "command-1" },
+        metadata: {
+          id: "command-1",
+          origin: "test",
+          correlationId: "command-1",
+        },
       },
     ],
   });
@@ -137,8 +159,12 @@ describe("integration: stelis copy-log", () => {
     expect((await copy(source.url, file.file)).code).toBe(0);
     expect((await copy(source.url, target.url)).code).toBe(0);
 
-    const next = { events: [{ type: "IssueCreated", payload: {}, metadata: {} }] };
-    expect(await file.events().append(next)).toEqual([{ position: 1_203, version: null }]);
+    const next = {
+      events: [{ type: "IssueCreated", payload: {}, metadata: {} }],
+    };
+    expect(await file.events().append(next)).toEqual([
+      { position: 1_203, version: null },
+    ]);
     expect(await new EventStore(targetPool).append(next)).toEqual([
       { position: 1_203, version: null },
     ]);
@@ -158,21 +184,31 @@ describe("integration: stelis copy-log", () => {
 
   test("refuses a target that holds an entry, and leaves it as it was", async () => {
     await seed();
-    await file.events().append({ events: [{ type: "Existing", payload: {}, metadata: {} }] });
+    await file
+      .events()
+      .append({ events: [{ type: "Existing", payload: {}, metadata: {} }] });
 
     const result = await copy(source.url, file.file);
     expect(result.code).not.toBe(0);
-    expect(result.output).toContain(`${file.file} already holds a log. Copy into an empty one.`);
-    expect((await entries(file.events())).map((row) => row.type)).toEqual(["Existing"]);
+    expect(result.output).toContain(
+      `${file.file} already holds a log. Copy into an empty one.`,
+    );
+    expect((await entries(file.events())).map((row) => row.type)).toEqual([
+      "Existing",
+    ]);
   });
 
   test("refuses while another process has a log open", async () => {
-    await file.events().append({ events: [{ type: "Existing", payload: {}, metadata: {} }] });
+    await file
+      .events()
+      .append({ events: [{ type: "Existing", payload: {}, metadata: {} }] });
     const unlock = lockLogFile(file.file)!;
     try {
       const result = await copy(file.file, target.url);
       expect(result.code).not.toBe(0);
-      expect(result.output).toContain(`\`stelis start\` has ${file.file} open.`);
+      expect(result.output).toContain(
+        `\`stelis start\` has ${file.file} open.`,
+      );
     } finally {
       unlock();
     }

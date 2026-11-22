@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { EVENT_KINDS, type EventKind } from "../../core/eventsourcing/definitions/event.js";
+import {
+  EVENT_KINDS,
+  type EventKind,
+} from "../../core/eventsourcing/definitions/event.js";
 import { HttpError } from "./errors.js";
 
 export const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
@@ -14,7 +17,8 @@ export const externalEntryBody = z.object({
   correlationId: z.string().optional(),
 });
 
-export const EXTERNAL_ENTRY_SHAPE = "{ type, payload, origin?, runId?, correlationId? }";
+export const EXTERNAL_ENTRY_SHAPE =
+  "{ type, payload, origin?, runId?, correlationId? }";
 
 export function parseBody<T extends z.ZodType>(
   schema: T,
@@ -23,12 +27,20 @@ export function parseBody<T extends z.ZodType>(
 ): z.infer<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    throw new HttpError(400, "invalid_body", `Request body must be ${shape}.`, parsed.error.issues);
+    throw new HttpError(
+      400,
+      "invalid_body",
+      `Request body must be ${shape}.`,
+      parsed.error.issues,
+    );
   }
   return parsed.data as z.infer<T>;
 }
 
-export function parseQuery<T extends z.ZodType>(schema: T, query: unknown): z.infer<T> {
+export function parseQuery<T extends z.ZodType>(
+  schema: T,
+  query: unknown,
+): z.infer<T> {
   const parsed = schema.safeParse(query);
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "query");
@@ -102,7 +114,11 @@ export function awaitFlag(value: unknown): boolean {
   if (flag === "1" || flag === "true") {
     return true;
   }
-  throw new HttpError(400, "invalid_await", "Query parameter `await` is `1` or `true`.");
+  throw new HttpError(
+    400,
+    "invalid_await",
+    "Query parameter `await` is `1` or `true`.",
+  );
 }
 
 export function waitTimeout(value: unknown): number {
@@ -126,7 +142,11 @@ export function fromQuery(value: unknown): number | undefined {
   }
   const parsed = position(value);
   if (parsed === undefined) {
-    throw new HttpError(400, "invalid_from", "Query parameter `from` must be a log position.");
+    throw new HttpError(
+      400,
+      "invalid_from",
+      "Query parameter `from` must be a log position.",
+    );
   }
   return parsed;
 }

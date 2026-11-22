@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler } from "stelisjs";
-import { AddTodo, ArchiveTodo, CompleteTodo, EditTodo, ReopenTodo } from "../commands/commands.ts";
+import {
+  AddTodo,
+  ArchiveTodo,
+  CompleteTodo,
+  EditTodo,
+  ReopenTodo,
+} from "../commands/commands.ts";
 import {
   TodoAdded,
   TodoArchived,
@@ -22,7 +28,9 @@ export const addTodo = defineHandler({
 export const editTodo = defineHandler({
   trigger: EditTodo,
   handler: async ({ payload }, { getState, emit }) => {
-    const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
+    const todo = (await getState(todoList)).find(
+      (item) => item.todoId === payload.todoId,
+    );
     if (!todo) {
       throw new Error("There is no such todo.");
     }
@@ -36,7 +44,9 @@ export const editTodo = defineHandler({
 export const completeTodo = defineHandler({
   trigger: CompleteTodo,
   handler: async ({ payload }, { getState, emit }) => {
-    const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
+    const todo = (await getState(todoList)).find(
+      (item) => item.todoId === payload.todoId,
+    );
     if (!todo) {
       throw new Error("There is no such todo.");
     }
@@ -50,7 +60,9 @@ export const completeTodo = defineHandler({
 export const reopenTodo = defineHandler({
   trigger: ReopenTodo,
   handler: async ({ payload }, { getState, emit }) => {
-    const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
+    const todo = (await getState(todoList)).find(
+      (item) => item.todoId === payload.todoId,
+    );
     if (!todo) {
       throw new Error("There is no such todo.");
     }
@@ -64,7 +76,9 @@ export const reopenTodo = defineHandler({
 export const archiveTodo = defineHandler({
   trigger: ArchiveTodo,
   handler: async ({ payload }, { getState, emit }) => {
-    const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
+    const todo = (await getState(todoList)).find(
+      (item) => item.todoId === payload.todoId,
+    );
     if (!todo) {
       throw new Error("There is no such todo.");
     }

@@ -1,18 +1,40 @@
 import { eventUnion } from "stelisjs/events";
 import type { z } from "zod";
 import { DomainEvent } from "../../events/domainEvent.ts";
-import { noCatalogue, reduceCatalogue, type Katalog } from "../../projections/catalogue.ts";
-import { noClients, reduceClients, type Klijenti } from "../../projections/clients.ts";
-import { noProduction, reduceProduction, type Proizvodnja } from "../../projections/production.ts";
+import {
+  noCatalogue,
+  reduceCatalogue,
+  type Katalog,
+} from "../../projections/catalogue.ts";
+import {
+  noClients,
+  reduceClients,
+  type Klijenti,
+} from "../../projections/clients.ts";
+import {
+  noProduction,
+  reduceProduction,
+  type Proizvodnja,
+} from "../../projections/production.ts";
 import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
 import {
   noVisualisations,
   reduceVisualisations,
   type Visualisations,
 } from "../../projections/visualisations.ts";
-import { CommandFailed, ErrorDismissed, Navigated, type Location } from "./ui.ts";
+import {
+  CommandFailed,
+  ErrorDismissed,
+  Navigated,
+  type Location,
+} from "./ui.ts";
 
-export const StoreEvent = eventUnion(DomainEvent, Navigated, CommandFailed, ErrorDismissed);
+export const StoreEvent = eventUnion(
+  DomainEvent,
+  Navigated,
+  CommandFailed,
+  ErrorDismissed,
+);
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export interface State {

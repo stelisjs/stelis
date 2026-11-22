@@ -31,7 +31,13 @@ export default {
     issue(issueNum),
     {
       issues: {
-        [issueNum]: { status: "open", title: "Add a login page", prompt: "", branch, worktree },
+        [issueNum]: {
+          status: "open",
+          title: "Add a login page",
+          prompt: "",
+          branch,
+          worktree,
+        },
       },
     },
   ],

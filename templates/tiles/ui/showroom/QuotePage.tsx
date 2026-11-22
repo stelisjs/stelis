@@ -20,10 +20,16 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
     return <p className="empty">Ta ponuda još nije spremna.</p>;
   }
 
-  const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
+  const order = quote.narudzbaId
+    ? production.narudzbe[quote.narudzbaId]
+    : undefined;
   const expected =
     quote.odlucena &&
-    day(new Date(Date.parse(quote.odlucena) + quote.rokIzradeDana * DAY_MS).toISOString());
+    day(
+      new Date(
+        Date.parse(quote.odlucena) + quote.rokIzradeDana * DAY_MS,
+      ).toISOString(),
+    );
   const photo = photoOf(tile.plocicaId);
 
   return (
@@ -48,7 +54,9 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
           <dt>Boje</dt>
           <dd>
             <ColourDots codes={enquiry.boje} />
-            {enquiry.posebnaBoja && <span className="note">Custom: {enquiry.posebnaBoja}</span>}
+            {enquiry.posebnaBoja && (
+              <span className="note">Custom: {enquiry.posebnaBoja}</span>
+            )}
           </dd>
           <dt>Završna obrada</dt>
           <dd>{FINISH_NAMES[enquiry.povrsina]}</dd>
@@ -74,8 +82,13 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
 
       {quote.status === "poslana" && (
         <p className="actions">
-          <button onClick={() => PrihvatiPonudu({ ponudaId: quoteId })}>Prihvaćam ponudu</button>
-          <button className="quiet" onClick={() => OdbijiPonudu({ ponudaId: quoteId })}>
+          <button onClick={() => PrihvatiPonudu({ ponudaId: quoteId })}>
+            Prihvaćam ponudu
+          </button>
+          <button
+            className="quiet"
+            onClick={() => OdbijiPonudu({ ponudaId: quoteId })}
+          >
             Odbijam
           </button>
         </p>
@@ -89,7 +102,9 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
               : `Hvala vam. Vaše pločice ulaze u izradu i trebale bi biti gotove do ${expected}.`}
         </p>
       )}
-      {quote.status === "odbijena" && <p className="status">Odbili ste ovu ponudu.</p>}
+      {quote.status === "odbijena" && (
+        <p className="status">Odbili ste ovu ponudu.</p>
+      )}
     </section>
   );
 }

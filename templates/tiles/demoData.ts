@@ -15,7 +15,12 @@ import {
   ZalihaRezervirana,
   ZalihaZaprimljena,
 } from "./events/events.ts";
-import type { Materijal, Plocica, Povrsina, VrstaPlocice } from "./events/schema.ts";
+import type {
+  Materijal,
+  Plocica,
+  Povrsina,
+  VrstaPlocice,
+} from "./events/schema.ts";
 import {
   arabesqueId,
   arabesqueVrstaId,
@@ -34,7 +39,8 @@ import {
 
 export const pigmentsId = "0199f0a0-0000-7000-8000-000000000004";
 
-const id = (n: number) => `0199f0a0-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const id = (n: number) =>
+  `0199f0a0-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const day = (n: number) => new Date(Date.UTC(2026, 9, n, 9)).toISOString();
 
 const tiles = new Map<string, Plocica>();
@@ -57,7 +63,9 @@ const pigments: Materijal = {
   naziv: "Pigmenti po boji",
   jedinica: "kg",
   koristiSeZa: "glaziranje",
-  poKomadu: Object.fromEntries([...vrste.keys()].map((vrstaId) => [vrstaId, 0.002])),
+  poKomadu: Object.fromEntries(
+    [...vrste.keys()].map((vrstaId) => [vrstaId, 0.002]),
+  ),
 };
 
 interface Order {
@@ -69,8 +77,20 @@ interface Order {
 }
 
 const ORDERS: Order[] = [
-  { ime: "Anna Keller", plocicaId: arabesqueId, komada: 120, boje: ["004"], povrsina: "sjaj" },
-  { ime: "Petra Novak", plocicaId: arabesqueId, komada: 96, boje: ["009"], povrsina: "mat" },
+  {
+    ime: "Anna Keller",
+    plocicaId: arabesqueId,
+    komada: 120,
+    boje: ["004"],
+    povrsina: "sjaj",
+  },
+  {
+    ime: "Petra Novak",
+    plocicaId: arabesqueId,
+    komada: 96,
+    boje: ["009"],
+    povrsina: "mat",
+  },
   {
     ime: "Marko Horvat",
     plocicaId: fishScaleId,
@@ -78,14 +98,47 @@ const ORDERS: Order[] = [
     boje: ["005", "010"],
     povrsina: "sjaj",
   },
-  { ime: "Studio Vrt", plocicaId: fishScaleId, komada: 64, boje: ["002"], povrsina: "mat" },
-  { ime: "Hotel Lipa", plocicaId: moduleId, komada: 320, boje: ["007", "003"], povrsina: "sjaj" },
-  { ime: "Kavana Luna", plocicaId: moduleId, komada: 80, boje: ["001", "003"], povrsina: "mat" },
-  { ime: "Ivana Babić", plocicaId: ovalId, komada: 150, boje: ["006", "000"], povrsina: "sjaj" },
-  { ime: "Vila Sunce", plocicaId: mouldedReliefId, komada: 60, boje: ["000"], povrsina: "mat" },
+  {
+    ime: "Studio Vrt",
+    plocicaId: fishScaleId,
+    komada: 64,
+    boje: ["002"],
+    povrsina: "mat",
+  },
+  {
+    ime: "Hotel Lipa",
+    plocicaId: moduleId,
+    komada: 320,
+    boje: ["007", "003"],
+    povrsina: "sjaj",
+  },
+  {
+    ime: "Kavana Luna",
+    plocicaId: moduleId,
+    komada: 80,
+    boje: ["001", "003"],
+    povrsina: "mat",
+  },
+  {
+    ime: "Ivana Babić",
+    plocicaId: ovalId,
+    komada: 150,
+    boje: ["006", "000"],
+    povrsina: "sjaj",
+  },
+  {
+    ime: "Vila Sunce",
+    plocicaId: mouldedReliefId,
+    komada: 60,
+    boje: ["000"],
+    povrsina: "mat",
+  },
 ];
 
-function order({ ime, plocicaId, komada, boje, povrsina }: Order, index: number) {
+function order(
+  { ime, plocicaId, komada, boje, povrsina }: Order,
+  index: number,
+) {
   const tile = tiles.get(plocicaId)!;
   const vrsta = vrste.get(tile.vrstaId)!;
   const klijentId = id(101 + index);
@@ -158,10 +211,20 @@ function fired({ vrstaId, ispravnih, skartiranih }: Run, index: number) {
   const komada = ispravnih + skartiranih;
   const kolicina = clayFor(vrstaId, komada);
   return [
-    IzradaZapoceta.create({ serijaId, vrstaId, komada, timestamp: day(2 + index) }),
+    IzradaZapoceta.create({
+      serijaId,
+      vrstaId,
+      komada,
+      timestamp: day(2 + index),
+    }),
     ZalihaRezervirana.create({ materijalId: clayId, kolicina, serijaId }),
     PlociceIzrezane.create({ serijaId, timestamp: day(4 + index) }),
-    BiskvitIspecen.create({ serijaId, ispravnih, skartiranih, timestamp: day(14 + index) }),
+    BiskvitIspecen.create({
+      serijaId,
+      ispravnih,
+      skartiranih,
+      timestamp: day(14 + index),
+    }),
     ZalihaPotrosena.create({ materijalId: clayId, kolicina, serijaId }),
   ];
 }
@@ -188,12 +251,17 @@ function inProgress(run: (typeof IN_PROGRESS)[number], index: number) {
       kolicina: clayFor(run.vrstaId, run.komada),
       serijaId,
     }),
-    ...(run.cut ? [PlociceIzrezane.create({ serijaId, timestamp: day(26 + index) })] : []),
+    ...(run.cut
+      ? [PlociceIzrezane.create({ serijaId, timestamp: day(26 + index) })]
+      : []),
   ];
 }
 
 const clayUsed = round(
-  FIRED.reduce((sum, run) => sum + clayFor(run.vrstaId, run.ispravnih + run.skartiranih), 0),
+  FIRED.reduce(
+    (sum, run) => sum + clayFor(run.vrstaId, run.ispravnih + run.skartiranih),
+    0,
+  ),
 );
 
 export const demoData = [

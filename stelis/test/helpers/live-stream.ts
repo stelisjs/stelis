@@ -37,14 +37,20 @@ export async function openLiveStream(
   baseUrl: string,
   { query = "", headers = {}, token, origin }: LiveStreamOptions = {},
 ): Promise<LiveStream> {
-  const protocols = [LIVE_STREAM_PROTOCOL, ...(token === undefined ? [] : [tokenProtocol(token)])];
+  const protocols = [
+    LIVE_STREAM_PROTOCOL,
+    ...(token === undefined ? [] : [tokenProtocol(token)]),
+  ];
   const socket = new WebSocket(
     `${baseUrl.replace(/^http/, "ws")}${LIVE_STREAM_PATH}${query}`,
     protocols,
     { headers, ...(origin === undefined ? {} : { origin }) },
   );
   const queued: Message[] = [];
-  const waiting: { resolve(message: Message): void; reject(error: Error): void }[] = [];
+  const waiting: {
+    resolve(message: Message): void;
+    reject(error: Error): void;
+  }[] = [];
   socket.on("message", (raw) => {
     const message = JSON.parse((raw as Buffer).toString()) as Message;
     const waiter = waiting.shift();
@@ -70,7 +76,9 @@ export async function openLiveStream(
     if (socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error("the stream closed"));
     }
-    return new Promise<Message>((resolve, reject) => waiting.push({ resolve, reject }));
+    return new Promise<Message>((resolve, reject) =>
+      waiting.push({ resolve, reject }),
+    );
   };
   return {
     socket,
@@ -116,7 +124,9 @@ export async function refusedStatus(
 }
 
 export function events(messages: readonly Message[]): Envelope[] {
-  return messages.flatMap((message) => (message.type === "event" ? [message.event] : []));
+  return messages.flatMap((message) =>
+    message.type === "event" ? [message.event] : [],
+  );
 }
 
 async function closeSocket(socket: WebSocket): Promise<void> {

@@ -1,4 +1,7 @@
-import type { RouterState, StoredRouterState } from "../../core/runs/ports/router-state.js";
+import type {
+  RouterState,
+  StoredRouterState,
+} from "../../core/runs/ports/router-state.js";
 import type { SqliteDriver } from "./driver.js";
 
 export class SqliteRouterState implements RouterState {
@@ -34,7 +37,10 @@ export class SqliteRouterState implements RouterState {
       ...state,
       commands: state.commands.map((open) => ({
         ...open,
-        command: { ...open.command, timestamp: new Date(open.command.timestamp) },
+        command: {
+          ...open.command,
+          timestamp: new Date(open.command.timestamp),
+        },
       })),
     };
   }

@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { DEFAULT_UPLOADS, type UploadOptions } from "../../bots/definitions/attachment.js";
+import {
+  DEFAULT_UPLOADS,
+  type UploadOptions,
+} from "../../bots/definitions/attachment.js";
 import {
   buildEventRegistry,
   type EventDef,
@@ -27,15 +30,26 @@ import {
   type ProcessManagerRecord,
   type QueryHandlerDef,
 } from "../../runs/definitions/reaction.js";
-import { isBotDef, toolDef, toolName, type BotDef } from "../../bots/definitions/bot.js";
+import {
+  isBotDef,
+  toolDef,
+  toolName,
+  type BotDef,
+} from "../../bots/definitions/bot.js";
 import {
   defineDynamicBotTemplate,
   type DynamicBotTemplateSpec,
   type DynamicBotTemplateDef,
 } from "../../bots/definitions/dynamic-bot.js";
-import { isProjection, type Projection } from "../../eventsourcing/definitions/projection.js";
+import {
+  isProjection,
+  type Projection,
+} from "../../eventsourcing/definitions/projection.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
-import { isSessionTypeDef, type SessionTypeDef } from "../../sessions/definitions/session-type.js";
+import {
+  isSessionTypeDef,
+  type SessionTypeDef,
+} from "../../sessions/definitions/session-type.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
 import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
@@ -158,14 +172,18 @@ const cacheProjections = z
   .default([]);
 
 const mcp = z
-  .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
+  .object({
+    tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]),
+  })
   .default({ tools: [] });
 
 const ui = z
   .array(
     z.object({
       port: portNumber,
-      entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
+      entrypoint: z.string({
+        error: 'each entry in "ui" needs an "entrypoint".',
+      }),
       statusBar: z
         .object({
           background: z.string().optional(),
@@ -173,7 +191,9 @@ const ui = z
           versionOpacity: z
             .number()
             .min(0)
-            .max(1, { error: '"statusBar.versionOpacity" must be between 0 and 1.' })
+            .max(1, {
+              error: '"statusBar.versionOpacity" must be between 0 and 1.',
+            })
             .optional(),
         })
         .optional(),
@@ -191,7 +211,10 @@ const ui = z
 
 const handlerList = z.array(z.custom<HandlerDef | QueryHandlerDef>());
 
-const processManagerRecord = z.record(z.string(), z.custom<ProcessManagerDef>());
+const processManagerRecord = z.record(
+  z.string(),
+  z.custom<ProcessManagerDef>(),
+);
 
 const group = z.strictObject({
   handlers: handlerList.default([]),
@@ -211,7 +234,11 @@ const configSchema = z.object({
   uploads: z
     .object({
       dir: z.string().min(1).default(DEFAULT_UPLOADS.dir),
-      maxFileSize: z.number().int().positive().default(DEFAULT_UPLOADS.maxFileSize),
+      maxFileSize: z
+        .number()
+        .int()
+        .positive()
+        .default(DEFAULT_UPLOADS.maxFileSize),
       maxFiles: z.number().int().positive().default(DEFAULT_UPLOADS.maxFiles),
     })
     .prefault({}),
@@ -221,8 +248,14 @@ const configSchema = z.object({
       z.strictObject({
         kind: z.literal("local"),
         db: z
-          .string({ error: '"api.db" is a SQLite file path or a Postgres connection URL.' })
-          .min(1, { error: '"api.db" is a SQLite file path or a Postgres connection URL.' })
+          .string({
+            error:
+              '"api.db" is a SQLite file path or a Postgres connection URL.',
+          })
+          .min(1, {
+            error:
+              '"api.db" is a SQLite file path or a Postgres connection URL.',
+          })
           .optional(),
         port: portNumber.default(DEFAULT_PORT),
         origins,
@@ -230,7 +263,9 @@ const configSchema = z.object({
       z.strictObject({
         kind: z.literal("central"),
         url: z.url({ error: '"api.url" is the URL of the central API.' }),
-        app: z.string().min(1, { error: '"api.app" names the app on the central API.' }),
+        app: z
+          .string()
+          .min(1, { error: '"api.app" names the app on the central API.' }),
         origins,
       }),
     ],
@@ -244,7 +279,8 @@ const configSchema = z.object({
   processManagers: processManagerRecord.default({}),
   handlers: z
     .array(z.custom<HandlerDef | QueryHandlerDef>(), {
-      error: '"handlers" must be a list. To place handlers in a group, list them under `groups`.',
+      error:
+        '"handlers" must be a list. To place handlers in a group, list them under `groups`.',
     })
     .default([]),
   groups: z.record(z.string(), group).optional(),
@@ -254,7 +290,9 @@ const configSchema = z.object({
   cacheProjections,
   mcp,
   ui,
-  roles: z.record(z.string(), z.array(z.custom<UserRoles[string][number]>())).optional(),
+  roles: z
+    .record(z.string(), z.array(z.custom<UserRoles[string][number]>()))
+    .optional(),
 });
 
 export type HostOnlyKey = "api" | "uploads" | "sessionTypes" | "roles";
@@ -275,9 +313,14 @@ const pluginSchema = z.strictObject({
   description: z.string().optional(),
   icon: z.string().min(1).optional(),
   setupGuide: z
-    .strictObject({ title: z.string().min(1), steps: z.array(z.string().min(1)).min(1) })
+    .strictObject({
+      title: z.string().min(1),
+      steps: z.array(z.string().min(1)).min(1),
+    })
     .optional(),
-  userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
+  userSettings: z
+    .custom<NonNullable<StelisPlugin["userSettings"]>>()
+    .optional(),
   fieldOptions: z
     .record(
       z.string(),
@@ -293,7 +336,10 @@ export interface LoadedConfig {
   queries: QueryRegistry;
 }
 
-export function resolveConfig(config: unknown, configPath: string): LoadedConfig {
+export function resolveConfig(
+  config: unknown,
+  configPath: string,
+): LoadedConfig {
   if (config === null || typeof config !== "object") {
     throw new ConfigError(
       `Config at "${configPath}" must have a default export that is a config object ` +
@@ -306,8 +352,13 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   const resolved = inSection("plugins", configPath, () =>
     mergePlugins(parsed, (plugin) => pluginSchema.parse(plugin)),
   );
-  resolved.dynamicBotTemplates = inSection("dynamicBotTemplates", configPath, () =>
-    resolved.dynamicBotTemplates.map((template) => defineDynamicBotTemplate(template)),
+  resolved.dynamicBotTemplates = inSection(
+    "dynamicBotTemplates",
+    configPath,
+    () =>
+      resolved.dynamicBotTemplates.map((template) =>
+        defineDynamicBotTemplate(template),
+      ),
   );
 
   const events: EventRegistry = inSection("events", configPath, () =>
@@ -331,7 +382,9 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateQueries(queries, events, configPath);
 
   for (const [name, def] of Object.entries(resolved.processManagers)) {
-    inSection("processManagers", configPath, () => validateProcessManager(def, name));
+    inSection("processManagers", configPath, () =>
+      validateProcessManager(def, name),
+    );
   }
   inSection("handlers", configPath, () => {
     for (const def of resolved.handlers) {
@@ -344,7 +397,10 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     assertOneHandlerPerCommand(resolved, commands);
     assertOneHandlerPerQuery(resolved.handlers, queries);
   } catch (cause) {
-    throw new ConfigError(`${(cause as Error).message} (config at "${configPath}")`, { cause });
+    throw new ConfigError(
+      `${(cause as Error).message} (config at "${configPath}")`,
+      { cause },
+    );
   }
 
   validateBots(resolved, configPath);
@@ -360,12 +416,18 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     ];
     for (const tool of resolved.mcp.tools) {
       if (!sendable.includes(toolDef(tool))) {
-        throw new TypeError(`MCP tool "${toolName(tool)}" must be registered in commands.`);
+        throw new TypeError(
+          `MCP tool "${toolName(tool)}" must be registered in commands.`,
+        );
       }
     }
     for (const bot of [...resolved.bots, ...resolved.dynamicBotTemplates]) {
       for (const tool of bot.mcpTools) {
-        if (!resolved.mcp.tools.some((listed) => toolDef(listed) === toolDef(tool))) {
+        if (
+          !resolved.mcp.tools.some(
+            (listed) => toolDef(listed) === toolDef(tool),
+          )
+        ) {
           throw new TypeError(
             `Bot "${bot.name}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
           );
@@ -374,7 +436,11 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     }
     for (const type of resolved.sessionTypes) {
       for (const tool of type.tools) {
-        if (!resolved.mcp.tools.some((listed) => toolDef(listed) === toolDef(tool))) {
+        if (
+          !resolved.mcp.tools.some(
+            (listed) => toolDef(listed) === toolDef(tool),
+          )
+        ) {
           throw new TypeError(
             `Session type "${type.id}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
           );
@@ -438,7 +504,9 @@ function validateBots(
 ): void {
   const names = new Set<string>();
   const commands = new Set<CommandDef | QueryDef>([
-    ...Object.values(config.commands).filter((def) => isCommandDef(def) || isQueryDef(def)),
+    ...Object.values(config.commands).filter(
+      (def) => isCommandDef(def) || isQueryDef(def),
+    ),
     ...Object.values(stelisCommands),
     ...Object.values(stelisQueries),
   ]);
@@ -460,7 +528,9 @@ function validateBots(
 }
 
 function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
-  const answered = config.handlers.some((def) => def.trigger.name === ReadUserRole.name);
+  const answered = config.handlers.some(
+    (def) => def.trigger.name === ReadUserRole.name,
+  );
   if (config.roles !== undefined && !answered) {
     throw new ConfigError(
       `Config at "${configPath}" sets \`roles\` but no handler answers \`${ReadUserRole.name}\`. ` +
@@ -495,7 +565,10 @@ function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
   }
 }
 
-function validateSessionTypes(types: readonly SessionTypeDef[], configPath: string): void {
+function validateSessionTypes(
+  types: readonly SessionTypeDef[],
+  configPath: string,
+): void {
   const ids = new Set<string>();
   for (const type of types) {
     if (!isSessionTypeDef(type)) {
@@ -605,7 +678,11 @@ export function assertOneHandlerPerCommand(
   }
 }
 
-function validateQueries(queries: QueryRegistry, events: EventRegistry, configPath: string): void {
+function validateQueries(
+  queries: QueryRegistry,
+  events: EventRegistry,
+  configPath: string,
+): void {
   for (const def of queries.values()) {
     if (events.has(def.name)) {
       throw new ConfigError(
@@ -645,12 +722,17 @@ function assertOneHandlerPerQuery(
 function assertNoRemovedKeys(config: object, configPath: string): void {
   for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
     if (key in config) {
-      throw new ConfigError(`Config at "${configPath}" declares "${key}": ${message}`);
+      throw new ConfigError(
+        `Config at "${configPath}" declares "${key}": ${message}`,
+      );
     }
   }
 }
 
-function parseConfig(config: unknown, configPath: string): ResolvedStelisConfig {
+function parseConfig(
+  config: unknown,
+  configPath: string,
+): ResolvedStelisConfig {
   const result = configSchema.safeParse(config);
   if (!result.success) {
     const details = result.error.issues

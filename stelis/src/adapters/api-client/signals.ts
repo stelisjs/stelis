@@ -9,7 +9,10 @@ export class ApiSignals implements Signals {
   #published: Promise<void> = Promise.resolve();
   #closed = false;
 
-  constructor(client: ApiClient, socket: Pick<MachineSocket, "subscribe" | "publish">) {
+  constructor(
+    client: ApiClient,
+    socket: Pick<MachineSocket, "subscribe" | "publish">,
+  ) {
     this.#client = client;
     this.#socket = socket;
   }
@@ -17,9 +20,13 @@ export class ApiSignals implements Signals {
   publish(channel: string, message: unknown): Promise<void> {
     const sent = this.#published.then(async () => {
       if (!this.#socket.publish(channel, message)) {
-        await this.#client.request("POST", `/signals/${encodeURIComponent(channel)}`, {
-          body: { message },
-        });
+        await this.#client.request(
+          "POST",
+          `/signals/${encodeURIComponent(channel)}`,
+          {
+            body: { message },
+          },
+        );
       }
     });
     this.#published = sent.catch(() => {});

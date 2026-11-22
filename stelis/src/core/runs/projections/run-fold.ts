@@ -27,11 +27,17 @@ export type WarningHook = (message: string) => void;
 
 const noop: WarningHook = () => {};
 
-export function isTerminal(status: RunStatus): status is "succeeded" | "failed" {
+export function isTerminal(
+  status: RunStatus,
+): status is "succeeded" | "failed" {
   return status === "succeeded" || status === "failed";
 }
 
-export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop): RunMap {
+export function foldRun(
+  state: RunMap,
+  event: Envelope,
+  warn: WarningHook = noop,
+): RunMap {
   const runId = lifecycleRunId(event);
   if (runId === undefined) {
     return state;
@@ -102,7 +108,9 @@ function transition(
     return run;
   }
   if (isTerminal(run.status)) {
-    warn(`Ignoring ${event.type} for already-terminal run "${runId}" (${run.status}).`);
+    warn(
+      `Ignoring ${event.type} for already-terminal run "${runId}" (${run.status}).`,
+    );
     return run;
   }
   return { ...run, ...update };

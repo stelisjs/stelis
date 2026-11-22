@@ -85,7 +85,9 @@ if (!CSS.supports("text-fit", "grow per-line-all")) {
     // MANDATORY: all reads, then all writes. Interleaving them (e.g. reading
     // lockup.clientWidth inside the write loop) forces one reflow per line.
     const scales = lines.map((line) => lockup.clientWidth / line.offsetWidth);
-    lines.forEach((line, i) => line.style.setProperty("--text-fit-scale", scales[i]));
+    lines.forEach((line, i) =>
+      line.style.setProperty("--text-fit-scale", scales[i]),
+    );
   };
   // Refit on resize and font load
   for (const lockup of document.querySelectorAll(".lockup")) {

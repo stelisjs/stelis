@@ -12,7 +12,10 @@ const suggestions = [
 function useCatchingUp(): boolean {
   const client = useStelisClient();
   const [catchingUp, setCatchingUp] = useState(true);
-  useEffect(() => client.subscribe((snapshot) => setCatchingUp(snapshot.catchingUp)), [client]);
+  useEffect(
+    () => client.subscribe((snapshot) => setCatchingUp(snapshot.catchingUp)),
+    [client],
+  );
   return catchingUp;
 }
 

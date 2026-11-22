@@ -2,9 +2,21 @@
 
 import { StrictMode, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
-import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
+import {
+  envelope,
+  MockWebSocket,
+} from "../../../test/helpers/mock-web-socket.js";
+import {
+  click,
+  mount,
+  settle,
+  type Mounted,
+} from "../../../test/helpers/react.js";
+import {
+  ADD_ITEM,
+  App,
+  ITEM_ADDED,
+} from "../../../test/fixtures/react-app/App.tsx";
 import { tokenProtocol } from "../../shared/live-stream.js";
 import { SERVED_UI } from "../../shared/served-ui.js";
 import { StelisProvider, useStelisClient } from "../provider.js";
@@ -13,16 +25,20 @@ const realFetch = globalThis.fetch;
 let mounted: Mounted | undefined;
 
 function text(testid: string): string {
-  return mounted?.container.querySelector(`[data-testid="${testid}"]`)?.textContent ?? "";
-}
-
-function items(): string[] {
-  return [...(mounted?.container.querySelectorAll('[data-testid="items"] li') ?? [])].map(
-    (li) => li.textContent ?? "",
+  return (
+    mounted?.container.querySelector(`[data-testid="${testid}"]`)
+      ?.textContent ?? ""
   );
 }
 
-const item = (position: number, name: string) => envelope(position, ITEM_ADDED, { name });
+function items(): string[] {
+  return [
+    ...(mounted?.container.querySelectorAll('[data-testid="items"] li') ?? []),
+  ].map((li) => li.textContent ?? "");
+}
+
+const item = (position: number, name: string) =>
+  envelope(position, ITEM_ADDED, { name });
 
 function Listener() {
   const client = useStelisClient();
@@ -74,7 +90,10 @@ test("the provider's token reaches the handshake, and a new one the next connect
   }
   mounted = await mount(<Signed />);
   await settle();
-  expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("first")]);
+  expect(MockWebSocket.last.protocols).toEqual([
+    "stelis",
+    tokenProtocol("first"),
+  ]);
 
   await click(mounted.container.querySelector("button"));
   expect(MockWebSocket.instances).toHaveLength(1);
@@ -85,7 +104,10 @@ test("the provider's token reaches the handshake, and a new one the next connect
   } finally {
     vi.useRealTimers();
   }
-  expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("second")]);
+  expect(MockWebSocket.last.protocols).toEqual([
+    "stelis",
+    tokenProtocol("second"),
+  ]);
 });
 
 test("unmounting the provider closes the connection", async () => {
@@ -113,11 +135,16 @@ test("survives React's development double-mount", async () => {
 
 test("a command is sent with the app's origin", async () => {
   const seen: unknown[] = [];
-  globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-    seen.push(JSON.parse(String(init?.body)));
-    const command = { ...envelope(1, ADD_ITEM, { name: "from ui" }), kind: "command" };
-    return Response.json({ command, status: "done", caused: [] });
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(JSON.parse(String(init?.body)));
+      const command = {
+        ...envelope(1, ADD_ITEM, { name: "from ui" }),
+        kind: "command",
+      };
+      return Response.json({ command, status: "done", caused: [] });
+    },
+  ) as typeof fetch;
 
   mounted = await mount(<App url="http://stelis.test" />);
   MockWebSocket.last.caughtUp();
@@ -125,12 +152,16 @@ test("a command is sent with the app's origin", async () => {
   await click(mounted.container.querySelector("button"));
   await settle();
 
-  expect(seen).toEqual([{ type: ADD_ITEM, payload: { name: "from ui" }, origin: "ui:items" }]);
+  expect(seen).toEqual([
+    { type: ADD_ITEM, payload: { name: "from ui" }, origin: "ui:items" },
+  ]);
 });
 
 test("a hook outside the provider says so", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  await expect(mount(<Listener />)).rejects.toThrow(/inside an <StelisProvider>/);
+  await expect(mount(<Listener />)).rejects.toThrow(
+    /inside an <StelisProvider>/,
+  );
   errors.mockRestore();
 });
 

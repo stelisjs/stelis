@@ -17,7 +17,10 @@ export class OutputTail {
   write(chunk: string): void {
     this.#chunks.push(chunk);
     this.#length += chunk.length;
-    while (this.#chunks.length > 1 && this.#length - this.#chunks[0]!.length >= 2 * this.#limit) {
+    while (
+      this.#chunks.length > 1 &&
+      this.#length - this.#chunks[0]!.length >= 2 * this.#limit
+    ) {
       this.#length -= this.#chunks.shift()!.length;
     }
   }

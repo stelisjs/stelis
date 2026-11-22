@@ -1,4 +1,7 @@
-import type { AnnouncedMachine, MachinePresence } from "../ports/machine-link.js";
+import type {
+  AnnouncedMachine,
+  MachinePresence,
+} from "../ports/machine-link.js";
 
 export const DEFAULT_LOST_AFTER_MS = 30_000;
 
@@ -40,7 +43,10 @@ export class LiveMachines implements MachinePresence {
   }
 
   expect(machine: AnnouncedMachine): void {
-    if (!this.#open.has(machine.machineId) && !this.#away.has(machine.machineId)) {
+    if (
+      !this.#open.has(machine.machineId) &&
+      !this.#away.has(machine.machineId)
+    ) {
       this.#leave(machine);
     }
   }
@@ -51,7 +57,10 @@ export class LiveMachines implements MachinePresence {
   }
 
   list(): AnnouncedMachine[] {
-    return [...this.#open.values(), ...[...this.#away.values()].map(({ machine }) => machine)];
+    return [
+      ...this.#open.values(),
+      ...[...this.#away.values()].map(({ machine }) => machine),
+    ];
   }
 
   close(): void {

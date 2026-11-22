@@ -28,7 +28,10 @@ export function ChatBotPromptHelp({
         {labels.stateVariables}
         <InfoIcon className="st:size-3.5" aria-hidden="true" />
       </TooltipTrigger>
-      <TooltipContent side="right" className="st:max-w-72 st:max-h-72 st:overflow-auto">
+      <TooltipContent
+        side="right"
+        className="st:max-w-72 st:max-h-72 st:overflow-auto"
+      >
         <p>{labels.stateVariablesHelp}</p>
         {preview.status || preview.error ? (
           <p role="status">{preview.status || preview.error}</p>

@@ -1,12 +1,19 @@
 import type { Pending } from "../core/eventsourcing/definitions/command.js";
-import { DEFAULT_STREAM, type Envelope } from "../core/eventsourcing/definitions/event.js";
+import {
+  DEFAULT_STREAM,
+  type Envelope,
+} from "../core/eventsourcing/definitions/event.js";
 import {
   getStateFrom,
   typeNames,
   type GetState,
 } from "../core/eventsourcing/definitions/projection.js";
 
-export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-process-host.js";
+export {
+  FakeProcess,
+  FakeProcessHost,
+  type FakeProcessScript,
+} from "./fake-process-host.js";
 export { MemoryAttachmentStore } from "./memory-attachment-store.js";
 export { MemoryStore } from "./memory-store.js";
 export {
@@ -36,7 +43,12 @@ export {
   type TestHooks,
   type UiStore,
 } from "./harness.js";
-export { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
+export {
+  assertMatches,
+  matches,
+  MatchError,
+  type DeepPartial,
+} from "./match.js";
 export { page, setupPage, type PageHooks, type PageOptions } from "./page.js";
 export {
   testApp,
@@ -98,7 +110,9 @@ export function testGetState(events: readonly Envelope[]): GetState {
     return events
       .filter((event) => kinds.includes(event.kind))
       .filter((event) => !types || types.includes(event.type))
-      .filter((event) => !options.until || event.position <= options.until.position)
+      .filter(
+        (event) => !options.until || event.position <= options.until.position,
+      )
       .reduce(reducer, initial);
   });
 }

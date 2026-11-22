@@ -8,11 +8,23 @@ export type {
   TerminalRun,
   TerminalsListener,
 } from "./client.js";
-export { DEFAULT_STELIS_URL, StelisProvider, useStelisClient } from "./provider.js";
+export {
+  DEFAULT_STELIS_URL,
+  StelisProvider,
+  useStelisClient,
+} from "./provider.js";
 export type { StelisProviderProps } from "./provider.js";
 export { createStore, useShallow } from "./store.js";
-export type { CommandStatus, StoreApi, StoreCommands, StoreSpec } from "./store.js";
-export type { OpenStore, StoreClient } from "../core/eventsourcing/ports/store-client.js";
+export type {
+  CommandStatus,
+  StoreApi,
+  StoreCommands,
+  StoreSpec,
+} from "./store.js";
+export type {
+  OpenStore,
+  StoreClient,
+} from "../core/eventsourcing/ports/store-client.js";
 
 export { Chat } from "./chat.js";
 export type {
@@ -49,9 +61,15 @@ export type {
 } from "../core/runs/projections/run-fold.js";
 export { plainText } from "../shared/plain-text.js";
 export type { RunView } from "../core/runs/projections/run-view.js";
-export { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
+export {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../core/system/definitions/stelis-runs.js";
 export * from "../core/system/events/stelis-events.js";
 export * from "../core/system/commands/stelis-commands.js";
 
-export type { Attachment, BotAttachment } from "../core/bots/definitions/attachment.js";
+export type {
+  Attachment,
+  BotAttachment,
+} from "../core/bots/definitions/attachment.js";
 export type { BotChatMessage } from "../core/bots/definitions/bot.js";

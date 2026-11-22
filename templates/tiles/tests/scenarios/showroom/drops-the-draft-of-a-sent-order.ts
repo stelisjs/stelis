@@ -18,7 +18,12 @@ const draft = {
   email: "",
   poruka: "",
 };
-const filled = { ...draft, plocicaId: ovalId, povrsinaM2: 3, adresa: "Ilica 1" };
+const filled = {
+  ...draft,
+  plocicaId: ovalId,
+  povrsinaM2: 3,
+  adresa: "Ilica 1",
+};
 const sent = PosaljiUpit.create({
   ...anna,
   upitId,

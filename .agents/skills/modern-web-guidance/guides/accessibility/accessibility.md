@@ -114,7 +114,9 @@ Contents:
 ```html
 <!-- Good: Semantic landmarks, heading hierarchy, skip link -->
 <header>
-  <a href="#platform-dashboard" class="skip-link visually-hidden">Skip to content</a>
+  <a href="#platform-dashboard" class="skip-link visually-hidden"
+    >Skip to content</a
+  >
   <nav aria-label="Primary">
     <ul>
       <li><a href="/">Home</a></li>

@@ -30,7 +30,8 @@ export const waveVrstaId = "0199f0a0-0000-7000-8000-000000000027";
 export const mouldedReliefVrstaId = "0199f0a0-0000-7000-8000-000000000028";
 export const carvedReliefVrstaId = "0199f0a0-0000-7000-8000-000000000029";
 
-const HANDMADE = "Zbog procesa ručne izrade moguće su manje varijacije u dimenzijama i nijansi.";
+const HANDMADE =
+  "Zbog procesa ručne izrade moguće su manje varijacije u dimenzijama i nijansi.";
 
 export const seedData = [
   VjestinaDodijeljena.create({ zaposlenik: "Lorena", vjestina: "glaziranje" }),

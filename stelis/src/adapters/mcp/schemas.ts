@@ -86,7 +86,12 @@ export function chatHistoryInput(ids: SessionIds) {
     chatId: ids.chatId,
     before: z.string().trim().min(1).optional(),
     after: z.string().trim().min(1).optional(),
-    limit: z.number().int().min(1).max(MAX_CHAT_HISTORY_LIMIT).default(DEFAULT_CHAT_HISTORY_LIMIT),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_CHAT_HISTORY_LIMIT)
+      .default(DEFAULT_CHAT_HISTORY_LIMIT),
     order: z.enum(["asc", "desc"]).default("desc"),
   });
 }

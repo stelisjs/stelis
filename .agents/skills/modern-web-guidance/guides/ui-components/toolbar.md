@@ -14,9 +14,19 @@ MANDATORY: Put `role="toolbar"` and an `aria-label` on the container. Wrap relat
 - Disable with `aria-disabled="true"` rather than `disabled` so the control stays focusable and reachable by arrow keys. Ignore clicks while it is set.
 
 ```html
-<div role="toolbar" focusgroup="toolbar wrap" aria-label="Text formatting" aria-controls="preview">
+<div
+  role="toolbar"
+  focusgroup="toolbar wrap"
+  aria-label="Text formatting"
+  aria-controls="preview"
+>
   <div role="group" aria-label="Style">
-    <button type="button" aria-pressed="false" aria-label="Bold" title="Bold"></button>
+    <button
+      type="button"
+      aria-pressed="false"
+      aria-label="Bold"
+      title="Bold"
+    ></button>
   </div>
   <span role="separator" aria-orientation="vertical"></span>
   <!-- Overflow trigger: the last item in the toolbar -->
@@ -90,16 +100,18 @@ if (
   "interestForElement" in HTMLButtonElement.prototype &&
   CSS.supports("position-area", "block-end")
 ) {
-  document.querySelectorAll('[role="toolbar"] button[title]').forEach((b, i) => {
-    const tip = Object.assign(document.createElement("div"), {
-      id: `tip-${i}`,
-      textContent: b.title,
+  document
+    .querySelectorAll('[role="toolbar"] button[title]')
+    .forEach((b, i) => {
+      const tip = Object.assign(document.createElement("div"), {
+        id: `tip-${i}`,
+        textContent: b.title,
+      });
+      tip.popover = "hint";
+      b.setAttribute("interestfor", tip.id);
+      b.removeAttribute("title"); // avoid a second, native tooltip
+      document.body.append(tip); // keep open hint nodes out of role="group" / role="toolbar"
     });
-    tip.popover = "hint";
-    b.setAttribute("interestfor", tip.id);
-    b.removeAttribute("title"); // avoid a second, native tooltip
-    document.body.append(tip); // keep open hint nodes out of role="group" / role="toolbar"
-  });
 }
 ```
 
@@ -189,7 +201,8 @@ if (!("focusGroup" in HTMLElement.prototype)) {
   // items = every toolbar control across all groups, in DOM order
   items.forEach((b, i) => (b.tabIndex = i ? -1 : 0));
   bar.addEventListener("focusin", ({ target }) => {
-    if (items.includes(target)) items.forEach((b) => (b.tabIndex = b === target ? 0 : -1));
+    if (items.includes(target))
+      items.forEach((b) => (b.tabIndex = b === target ? 0 : -1));
   });
   // Read direction and orientation at event time so runtime changes are honored
   const vertical = bar.getAttribute("aria-orientation") === "vertical";

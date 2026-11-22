@@ -20,7 +20,9 @@ function Collections({
   return (
     <section id="kolekcije" className="collections">
       {COLLECTIONS.map((collection) => {
-        const members = tiles.filter((tile) => tile.kolekcija === collection.id);
+        const members = tiles.filter(
+          (tile) => tile.kolekcija === collection.id,
+        );
         if (members.length === 0) {
           return null;
         }
@@ -36,11 +38,17 @@ function Collections({
                 const photo = photoOf(tile.plocicaId);
                 return (
                   <li key={tile.plocicaId}>
-                    <button type="button" onClick={() => onInfo(tile.plocicaId)}>
+                    <button
+                      type="button"
+                      onClick={() => onInfo(tile.plocicaId)}
+                    >
                       {photo ? (
                         <img src={photo} alt={tile.naziv} loading="lazy" />
                       ) : (
-                        <span className="swatch" style={{ background: tile.boja }} />
+                        <span
+                          className="swatch"
+                          style={{ background: tile.boja }}
+                        />
                       )}
                       <span className="name">{tile.naziv}</span>
                       <span className="meta">{priceFrom(tile)}</span>
@@ -53,7 +61,9 @@ function Collections({
           </article>
         );
       })}
-      {tiles.length === 0 && <p className="empty">Katalog je trenutno prazan.</p>}
+      {tiles.length === 0 && (
+        <p className="empty">Katalog je trenutno prazan.</p>
+      )}
     </section>
   );
 }
@@ -63,7 +73,9 @@ function Process() {
     <section id="proces" className="process">
       <header>
         <h2>Proces narudžbe</h2>
-        <p className="lede">Od prve fotografije zida do pločica na vašem pragu.</p>
+        <p className="lede">
+          Od prve fotografije zida do pločica na vašem pragu.
+        </p>
       </header>
       <div className="process-body">
         <ol className="steps">
@@ -79,7 +91,11 @@ function Process() {
           ))}
         </ol>
         <figure>
-          <img src={glazeShelf} alt="Police s glazurama i pigmentima u radioni" loading="lazy" />
+          <img
+            src={glazeShelf}
+            alt="Police s glazurama i pigmentima u radioni"
+            loading="lazy"
+          />
           <figcaption>Glazure i pigmenti u radioni u Samoboru</figcaption>
         </figure>
       </div>
@@ -94,7 +110,8 @@ export function Showroom() {
   const listed = Object.values(tiles).filter((tile) => !tile.povucena);
   const shown = info ? tiles[info] : undefined;
 
-  const order = (tileId?: string) => Navigate({ location: { page: "order", tileId } });
+  const order = (tileId?: string) =>
+    Navigate({ location: { page: "order", tileId } });
 
   return (
     <>
@@ -103,8 +120,9 @@ export function Showroom() {
           <small>Ručno rađene pločice iz Samobora</small>
           <h1>Pločice po vašoj mjeri, boji i obliku.</h1>
           <p>
-            Za kuhinje, kupaonice i svaki zid između. Odaberite oblik iz naše kolekcije i boje iz
-            karte boja, ili zatražite pločicu po vlastitoj zamisli.
+            Za kuhinje, kupaonice i svaki zid između. Odaberite oblik iz naše
+            kolekcije i boje iz karte boja, ili zatražite pločicu po vlastitoj
+            zamisli.
           </p>
           <p className="actions">
             <button type="button" onClick={() => order()}>
@@ -115,7 +133,10 @@ export function Showroom() {
             </a>
           </p>
         </div>
-        <img src={cover} alt="Kuhinjski zid s pločicama Curve u plavoj, oker, terakota i crnoj" />
+        <img
+          src={cover}
+          alt="Kuhinjski zid s pločicama Curve u plavoj, oker, terakota i crnoj"
+        />
       </section>
 
       <Collections tiles={listed} onInfo={setInfo} />

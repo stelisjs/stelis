@@ -15,7 +15,12 @@ import { pictureIngredients } from "./handlers/ingredients.ts";
 import { workflowStatus } from "./handlers/status.ts";
 import { seedData } from "./seedData.ts";
 import { claudeTemplate } from "./bots/claude-template.ts";
-import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handlers/tools.ts";
+import {
+  changeLanguage,
+  readCookbook,
+  scanRecipe,
+  updatePantry,
+} from "./handlers/tools.ts";
 
 export default {
   plugins: [discord],

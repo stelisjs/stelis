@@ -1,7 +1,10 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
 import { runProjection } from "../../runs/projections/run-list.js";
-import { sessionFromRun, type ChatSession } from "../../runs/projections/run-session.js";
+import {
+  sessionFromRun,
+  type ChatSession,
+} from "../../runs/projections/run-session.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
@@ -14,7 +17,10 @@ import {
   RunStarted,
   RunSucceeded,
 } from "../../system/events/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../system/definitions/stelis-runs.js";
 import type { Attachment } from "../definitions/attachment.js";
 import type { DynamicBotInstance } from "../services/dynamic-bot-registry.js";
 
@@ -61,7 +67,9 @@ const emptyChats = (): Chats => ({
   sessions: {},
 });
 
-function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | undefined {
+function chatMessage(
+  event: Envelope,
+): { chatId: string; entry: ChatEntry } | undefined {
   if (ChatMessageReceived.is(event)) {
     const { chatId, messageId, content, attachments } = event.payload;
     return {
@@ -92,12 +100,16 @@ function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | un
 }
 
 function withBot(state: Chats, bot: string): Chats {
-  return state.bots.includes(bot) ? state : { ...state, bots: [...state.bots, bot] };
+  return state.bots.includes(bot)
+    ? state
+    : { ...state, bots: [...state.bots, bot] };
 }
 
 function appendEntry(state: Chats, chatId: string, entry: ChatEntry): Chats {
   const entries = state.chats[chatId];
-  return entries ? { ...state, chats: { ...state.chats, [chatId]: [...entries, entry] } } : state;
+  return entries
+    ? { ...state, chats: { ...state.chats, [chatId]: [...entries, entry] } }
+    : state;
 }
 
 function finishTools(
@@ -111,14 +123,18 @@ function finishTools(
     return state;
   }
   const finished = entries.map((entry) =>
-    entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
+    entry.tool?.status === "running" &&
+    (callId === undefined || entry.id === callId)
       ? { ...entry, tool: { ...entry.tool, ...result } }
       : entry,
   );
   return { ...state, chats: { ...state.chats, [chatId]: finished } };
 }
 
-function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
+function toolResult(
+  output: string | undefined,
+  error: string | undefined,
+): Partial<ChatToolCall> {
   if (error !== undefined) {
     return { status: "failed", output: error };
   }
@@ -146,21 +162,32 @@ function withSession(state: Chats, event: Envelope): Chats {
   const session = sessionFromRun(event.payload, steps);
   return {
     ...state,
-    sessions: { ...state.sessions, [event.correlationId]: [...started, session] },
+    sessions: {
+      ...state.sessions,
+      [event.correlationId]: [...started, session],
+    },
   };
 }
 
 function reduceChat(state: Chats, event: Envelope): Chats {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
-    const chats = state.chats[chatId] ? state.chats : { ...state.chats, [chatId]: [] };
-    return withBot({ ...state, chats, latest: { ...state.latest, [bot]: chatId } }, bot);
+    const chats = state.chats[chatId]
+      ? state.chats
+      : { ...state.chats, [chatId]: [] };
+    return withBot(
+      { ...state, chats, latest: { ...state.latest, [bot]: chatId } },
+      bot,
+    );
   }
   if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
     const { id } = event.payload;
     const version = event.version ?? (state.instances[id]?.version ?? 0) + 1;
     const instance = { ...event.payload, id, version } as DynamicBotInstance;
-    return withBot({ ...state, instances: { ...state.instances, [id]: instance } }, id);
+    return withBot(
+      { ...state, instances: { ...state.instances, [id]: instance } },
+      id,
+    );
   }
   const message = chatMessage(event);
   if (message) {
@@ -193,9 +220,16 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       return state;
     }
     const { [runId]: _, ...running } = state.running;
-    const finished = finishTools({ ...state, running }, chatId, undefined, { status: "done" });
+    const finished = finishTools({ ...state, running }, chatId, undefined, {
+      status: "done",
+    });
     return RunFailed.is(event)
-      ? appendEntry(finished, chatId, { id: event.id, from: "system", text: "", status: "failed" })
+      ? appendEntry(finished, chatId, {
+          id: event.id,
+          from: "system",
+          text: "",
+          status: "failed",
+        })
       : finished;
   }
   return state;
@@ -222,4 +256,7 @@ export const CHAT_SNAPSHOT = "stelis.chat";
 export const RUNS_SNAPSHOT = "stelis.runs";
 
 /** What a UI that renders `<Chat>` spreads into its `snapshots` in the config. */
-export const chatSnapshots = { [CHAT_SNAPSHOT]: chatProjection, [RUNS_SNAPSHOT]: runProjection };
+export const chatSnapshots = {
+  [CHAT_SNAPSHOT]: chatProjection,
+  [RUNS_SNAPSHOT]: runProjection,
+};

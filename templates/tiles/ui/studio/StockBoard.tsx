@@ -93,7 +93,11 @@ export function StockBoard({ materials, buckets, onReceive }: StockBoardProps) {
           </TableHeader>
           <TableBody>
             {materials.map((material) => (
-              <MaterialRow key={material.materialId} material={material} onReceive={onReceive} />
+              <MaterialRow
+                key={material.materialId}
+                material={material}
+                onReceive={onReceive}
+              />
             ))}
           </TableBody>
         </Table>
@@ -126,16 +130,26 @@ function MaterialRow({
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <>
-      <TableRow className="cursor-pointer" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <TableRow
+        className="cursor-pointer"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         <TableCell className="pl-4 font-medium">
           <span className="inline-flex items-center gap-2">
             <Chevron className="size-4 text-muted-foreground" />
             {material.name}
           </span>
         </TableCell>
-        <TableCell className="text-right tabular-nums">{quantity(material.onHand)}</TableCell>
-        <TableCell className="text-right tabular-nums">{quantity(material.inUse)}</TableCell>
-        <TableCell className="text-right tabular-nums">{quantity(needed)}</TableCell>
+        <TableCell className="text-right tabular-nums">
+          {quantity(material.onHand)}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">
+          {quantity(material.inUse)}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">
+          {quantity(needed)}
+        </TableCell>
         <TableCell className="text-right font-medium text-destructive tabular-nums">
           {toOrder > 0 ? quantity(toOrder) : ""}
         </TableCell>
@@ -154,7 +168,9 @@ function MaterialRow({
               {needs.map(({ bucketId, name, quantity: need }) => (
                 <li key={bucketId} className="flex justify-between">
                   <span>{name}</span>
-                  <span className="text-foreground tabular-nums">{quantity(need)}</span>
+                  <span className="text-foreground tabular-nums">
+                    {quantity(need)}
+                  </span>
                 </li>
               ))}
               {needs.length === 0 && <li>Nijedna narudžba ga ne traži.</li>}
@@ -179,7 +195,10 @@ function BucketCard({ bucket }: { bucket: BucketLine }) {
         <div className="flex items-center gap-3">
           <span className="flex size-11 items-center justify-center rounded-lg bg-muted [&_path]:fill-none [&_path]:stroke-current [&_path]:stroke-[1.2px] [&_path]:[stroke-linejoin:round] [&_path]:[vector-effect:non-scaling-stroke] [&_path:first-child]:fill-white [&_svg]:outline-none">
             {shape && (
-              <ShapeOutline shape={shape} scale={36 / Math.max(shape.width, shape.height)} />
+              <ShapeOutline
+                shape={shape}
+                scale={36 / Math.max(shape.width, shape.height)}
+              />
             )}
           </span>
           <div className="grid gap-0.5">
@@ -189,7 +208,9 @@ function BucketCard({ bucket }: { bucket: BucketLine }) {
         </div>
         <CardAction>
           <CollapsibleTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="Narudžbe" />}
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="Narudžbe" />
+            }
           >
             <ChevronDown className="transition-transform group-data-[panel-open]/button:rotate-180" />
           </CollapsibleTrigger>
@@ -203,7 +224,10 @@ function BucketCard({ bucket }: { bucket: BucketLine }) {
             <Tally label="Traženo" value={demand} />
             <Tally label="Još izraditi" value={missing} missing={missing > 0} />
           </dl>
-          <Allocation demand={demand} stock={bucket.onHand + bucket.inProgress} />
+          <Allocation
+            demand={demand}
+            stock={bucket.onHand + bucket.inProgress}
+          />
         </div>
         <CollapsibleContent>
           <Table>
@@ -217,17 +241,25 @@ function BucketCard({ bucket }: { bucket: BucketLine }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {shares.map(({ orderId, customer, pieces, have, making, missing }) => (
-                <TableRow key={orderId}>
-                  <TableCell>{customer}</TableCell>
-                  <TableCell className="text-right">{pieces}</TableCell>
-                  <TableCell className="text-right">{have}</TableCell>
-                  <TableCell className="text-right">{making}</TableCell>
-                  <TableCell className={missing > 0 ? "text-right text-destructive" : "text-right"}>
-                    {missing}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {shares.map(
+                ({ orderId, customer, pieces, have, making, missing }) => (
+                  <TableRow key={orderId}>
+                    <TableCell>{customer}</TableCell>
+                    <TableCell className="text-right">{pieces}</TableCell>
+                    <TableCell className="text-right">{have}</TableCell>
+                    <TableCell className="text-right">{making}</TableCell>
+                    <TableCell
+                      className={
+                        missing > 0
+                          ? "text-right text-destructive"
+                          : "text-right"
+                      }
+                    >
+                      {missing}
+                    </TableCell>
+                  </TableRow>
+                ),
+              )}
               {shares.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={5} className="text-muted-foreground">
@@ -243,11 +275,25 @@ function BucketCard({ bucket }: { bucket: BucketLine }) {
   );
 }
 
-function Tally({ label, value, missing }: { label: string; value: number; missing?: boolean }) {
+function Tally({
+  label,
+  value,
+  missing,
+}: {
+  label: string;
+  value: number;
+  missing?: boolean;
+}) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={missing ? "text-xl text-destructive tabular-nums" : "text-xl tabular-nums"}>
+      <dd
+        className={
+          missing
+            ? "text-xl text-destructive tabular-nums"
+            : "text-xl tabular-nums"
+        }
+      >
         {value}
       </dd>
     </div>
@@ -278,7 +324,12 @@ function Allocation({ demand, stock }: { demand: number; stock: number }) {
           },
         ],
       },
-      options: { responsive: false, cutout: "74%", events: [], animation: false },
+      options: {
+        responsive: false,
+        cutout: "74%",
+        events: [],
+        animation: false,
+      },
     });
     return () => chart.destroy();
   }, [filled, over]);
@@ -314,7 +365,10 @@ function DeliveryInput({
     setDraft("");
   };
   return (
-    <InputGroup className="ml-auto h-7 w-36" onClick={(event) => event.stopPropagation()}>
+    <InputGroup
+      className="ml-auto h-7 w-36"
+      onClick={(event) => event.stopPropagation()}
+    >
       <InputGroupInput
         type="number"
         min="0"
@@ -325,7 +379,11 @@ function DeliveryInput({
         className="text-right tabular-nums"
         onChange={(event) => setDraft(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          if (
+            event.key === "Enter" &&
+            !event.nativeEvent.isComposing &&
+            event.keyCode !== 229
+          ) {
             receive();
           }
           if (event.key === "Escape") {

@@ -1,4 +1,7 @@
-import { DEFAULT_STREAM, type EventKind } from "../../core/eventsourcing/definitions/event.js";
+import {
+  DEFAULT_STREAM,
+  type EventKind,
+} from "../../core/eventsourcing/definitions/event.js";
 import { ConcurrencyError } from "../../core/eventsourcing/errors/event-errors.js";
 import type {
   AppendResult,
@@ -164,13 +167,19 @@ export class SqliteEventStore implements EventLogStore {
       if (typeof expectedVersion === "number" && expectedVersion !== current) {
         throw new ConcurrencyError(streamId, expectedVersion, current);
       }
-      return events.map((row, i) => this.#insert(row, streamId, current + i + 1));
+      return events.map((row, i) =>
+        this.#insert(row, streamId, current + i + 1),
+      );
     });
     this.#wake();
     return results;
   }
 
-  #insert(row: NewEventRow, streamId: string, version: number | null): AppendResult {
+  #insert(
+    row: NewEventRow,
+    streamId: string,
+    version: number | null,
+  ): AppendResult {
     const [inserted] = this.#driver.query<{ global_position: number }>(
       `insert into events (stream_id, version, kind, type, payload, metadata, schema_version)
        values (?, ?, ?, ?, ?, ?, ?)
@@ -215,7 +224,12 @@ export class SqliteEventStore implements EventLogStore {
     }
   }
 
-  #page(table: string, after: number, options: ReadOptions, limit: number): StoredEventRow[] {
+  #page(
+    table: string,
+    after: number,
+    options: ReadOptions,
+    limit: number,
+  ): StoredEventRow[] {
     const params: SqlValue[] = [after];
     const filter = readFilter(params, options);
     params.push(limit);
@@ -249,7 +263,9 @@ export class SqliteEventStore implements EventLogStore {
   }
 
   async count(): Promise<number> {
-    const [row] = this.#driver.query<{ count: number }>("select count(*) as count from events");
+    const [row] = this.#driver.query<{ count: number }>(
+      "select count(*) as count from events",
+    );
     return row!.count;
   }
 
@@ -272,7 +288,9 @@ export class SqliteEventStore implements EventLogStore {
   }
 
   #dataVersion(): number {
-    return this.#driver.query<{ data_version: number }>("pragma data_version")[0]!.data_version;
+    return this.#driver.query<{ data_version: number }>(
+      "pragma data_version",
+    )[0]!.data_version;
   }
 
   #wake(): void {
@@ -290,10 +308,17 @@ export class SqliteEventStore implements EventLogStore {
          group by 1, 2
          order by 1, 2`,
       )
-      .map((row) => ({ type: row.type, schemaVersion: row.schema_version, count: row.count }));
+      .map((row) => ({
+        type: row.type,
+        schemaVersion: row.schema_version,
+        count: row.count,
+      }));
   }
 
-  rewrite(transform: (row: StoredEventRow) => StoredEventRow, suffix: string): RewriteResult {
+  rewrite(
+    transform: (row: StoredEventRow) => StoredEventRow,
+    suffix: string,
+  ): RewriteResult {
     const result = this.#driver.transaction(() => {
       const archive = this.#freeTableName(`events_${suffix}`);
       for (const { name } of this.#driver.query<{ name: string }>(
@@ -324,9 +349,10 @@ export class SqliteEventStore implements EventLogStore {
       );
       if (sequence !== undefined) {
         this.#driver.query("delete from sqlite_sequence where name = 'events'");
-        this.#driver.query("insert into sqlite_sequence (name, seq) values ('events', ?)", [
-          sequence.seq,
-        ]);
+        this.#driver.query(
+          "insert into sqlite_sequence (name, seq) values ('events', ?)",
+          [sequence.seq],
+        );
       }
       return { archive, copied };
     });
@@ -344,17 +370,20 @@ export class SqliteEventStore implements EventLogStore {
   }
 
   #insertStored(row: StoredEventRow): void {
-    this.#driver.query(`insert into events (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-      row.globalPosition,
-      row.streamId,
-      row.version,
-      row.kind,
-      row.type,
-      JSON.stringify(row.payload),
-      JSON.stringify(row.metadata),
-      row.createdAt.toISOString(),
-      row.schemaVersion ?? null,
-    ]);
+    this.#driver.query(
+      `insert into events (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        row.globalPosition,
+        row.streamId,
+        row.version,
+        row.kind,
+        row.type,
+        JSON.stringify(row.payload),
+        JSON.stringify(row.metadata),
+        row.createdAt.toISOString(),
+        row.schemaVersion ?? null,
+      ],
+    );
   }
 
   #freeTableName(base: string): string {
@@ -363,7 +392,10 @@ export class SqliteEventStore implements EventLogStore {
     }
     for (let n = 1; ; n++) {
       const name = n === 1 ? base : `${base}_${n}`;
-      if (this.#driver.query("select 1 from sqlite_master where name = ?", [name]).length === 0) {
+      if (
+        this.#driver.query("select 1 from sqlite_master where name = ?", [name])
+          .length === 0
+      ) {
         return name;
       }
     }

@@ -11,7 +11,12 @@ import {
   RunSucceeded,
   type Envelope,
 } from "stelisjs/events";
-import type { ChatBot, ChatEntry, ChatLabels, ChatToolCall } from "stelisjs/react";
+import type {
+  ChatBot,
+  ChatEntry,
+  ChatLabels,
+  ChatToolCall,
+} from "stelisjs/react";
 import type { z } from "zod";
 import { ASSISTANT } from "../../events/schema.ts";
 
@@ -35,18 +40,27 @@ export interface Chat {
 
 export const noChat: Chat = { entries: [], running: [] };
 
-function finishTools(chat: Chat, result: Partial<ChatToolCall>, callId?: string): Chat {
+function finishTools(
+  chat: Chat,
+  result: Partial<ChatToolCall>,
+  callId?: string,
+): Chat {
   return {
     ...chat,
     entries: chat.entries.map((entry) =>
-      entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
+      entry.tool?.status === "running" &&
+      (callId === undefined || entry.id === callId)
         ? { ...entry, tool: { ...entry.tool, ...result } }
         : entry,
     ),
   };
 }
 
-export function reduceChat(chat: Chat, event: ChatEvent, envelope?: Envelope): Chat {
+export function reduceChat(
+  chat: Chat,
+  event: ChatEvent,
+  envelope?: Envelope,
+): Chat {
   if ("chatId" in event.payload && event.payload.chatId !== chat.chatId) {
     return event.type === "stelis.ChatOpened" && event.payload.bot === ASSISTANT
       ? { chatId: event.payload.chatId, entries: [], running: chat.running }
@@ -89,7 +103,9 @@ export function reduceChat(chat: Chat, event: ChatEvent, envelope?: Envelope): C
       const { callId, output, error } = event.payload;
       return finishTools(
         chat,
-        error === undefined ? { status: "done", output } : { status: "failed", output: error },
+        error === undefined
+          ? { status: "done", output }
+          : { status: "failed", output: error },
         callId,
       );
     }

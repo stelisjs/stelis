@@ -19,6 +19,8 @@ export default defineHandler({
     if (title === undefined && prompt === undefined) {
       return;
     }
-    await emit(IssueWritten.create({ issueNum: issue.issueNum, title, prompt }));
+    await emit(
+      IssueWritten.create({ issueNum: issue.issueNum, title, prompt }),
+    );
   },
 });

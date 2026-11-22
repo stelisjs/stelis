@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { local, defineBot, defineProcessManager, event, type StelisConfig } from "stelisjs";
+import {
+  local,
+  defineBot,
+  defineProcessManager,
+  event,
+  type StelisConfig,
+} from "stelisjs";
 
 const Ticked = event("Ticked", z.object({}));
 const onTick = defineProcessManager({ trigger: Ticked, async handler() {} });

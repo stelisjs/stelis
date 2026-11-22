@@ -13,10 +13,13 @@
   --accent: #a8322c;
   --desk: #2a2725;
   --serif:
-    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter,
+    Georgia, serif;
   --display:
-    "Didot", "Bodoni 72", "Bodoni MT", "Iowan Old Style", "Playfair Display", Georgia, serif;
-  --sans: -apple-system, system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    "Didot", "Bodoni 72", "Bodoni MT", "Iowan Old Style", "Playfair Display",
+    Georgia, serif;
+  --sans:
+    -apple-system, system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --toolbar-h: 3rem;
   --page-ratio: 0.72;
@@ -40,7 +43,12 @@ body,
 }
 
 body {
-  background: radial-gradient(ellipse at 50% 30%, #3a3532 0%, var(--desk) 60%, #1c1a18 100%);
+  background: radial-gradient(
+    ellipse at 50% 30%,
+    #3a3532 0%,
+    var(--desk) 60%,
+    #1c1a18 100%
+  );
   color: var(--ink);
   font-family: var(--serif);
   font-size: 16px;
@@ -56,7 +64,8 @@ button {
 
 a {
   color: var(--accent);
-  text-decoration: underline 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  text-decoration: underline 1px
+    color-mix(in srgb, var(--accent) 40%, transparent);
   text-underline-offset: 0.2em;
 }
 
@@ -196,12 +205,20 @@ p {
 
 .page.left {
   border-radius: 3px 0 0 3px;
-  background-image: linear-gradient(to left, rgb(0 0 0 / 14%) 0, rgb(0 0 0 / 0%) 6%);
+  background-image: linear-gradient(
+    to left,
+    rgb(0 0 0 / 14%) 0,
+    rgb(0 0 0 / 0%) 6%
+  );
 }
 
 .page.right {
   border-radius: 0 3px 3px 0;
-  background-image: linear-gradient(to right, rgb(0 0 0 / 14%) 0, rgb(0 0 0 / 0%) 6%);
+  background-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 14%) 0,
+    rgb(0 0 0 / 0%) 6%
+  );
 }
 
 .page.blank {
@@ -264,7 +281,8 @@ p {
 .cover-hero.placeholder {
   background:
     radial-gradient(circle at 30% 20%, #d9c8a8 0, transparent 45%),
-    radial-gradient(circle at 75% 80%, #b9433b 0, transparent 40%), var(--paper-deep);
+    radial-gradient(circle at 75% 80%, #b9433b 0, transparent 40%),
+    var(--paper-deep);
 }
 
 .cover-ink {
@@ -439,7 +457,11 @@ button.link {
   flex: 1;
   min-height: 0;
   background: var(--ink);
-  --fade-top: linear-gradient(to bottom, transparent 0, #000 calc(var(--page-w) * 0.34));
+  --fade-top: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 calc(var(--page-w) * 0.34)
+  );
   --fade-sides: linear-gradient(
     to right,
     rgb(0 0 0 / 55%) 0,
@@ -499,7 +521,9 @@ button.link {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 30% 30%, #e6d8bd 0, transparent 50%), var(--paper-deep);
+  background:
+    radial-gradient(circle at 30% 30%, #e6d8bd 0, transparent 50%),
+    var(--paper-deep);
   font-family: var(--display);
   font-size: calc(var(--page-w) * 0.4);
   color: rgb(168 50 44 / 25%);

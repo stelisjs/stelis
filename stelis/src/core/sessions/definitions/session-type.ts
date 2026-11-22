@@ -34,7 +34,9 @@ export const SessionTypeSettings = z.strictObject({
   }),
   model: SessionModel.optional().meta({ title: "Model" }),
   effort: SessionEffort.optional().meta({ title: "Effort" }),
-  permissionMode: SessionPermissionMode.optional().meta({ title: "Permission mode" }),
+  permissionMode: SessionPermissionMode.optional().meta({
+    title: "Permission mode",
+  }),
 });
 export type SessionTypeSettings = z.infer<typeof SessionTypeSettings>;
 
@@ -80,10 +82,15 @@ export function isSessionTypeDef(value: unknown): value is SessionTypeDef {
 export const SessionEnd = z.object({
   outcome: z
     .enum(["done", "failed", "stopped"])
-    .describe("`stopped` when the run was killed or failed before its process exited."),
+    .describe(
+      "`stopped` when the run was killed or failed before its process exited.",
+    ),
   sessionId: z.string(),
   runId: z.string(),
-  message: z.string().optional().describe("Claude's last message at the turn end."),
+  message: z
+    .string()
+    .optional()
+    .describe("Claude's last message at the turn end."),
   entry: z
     .custom<Envelope>()
     .optional()
@@ -100,12 +107,18 @@ export const SessionTag = z.object({
 });
 export type SessionTag = z.infer<typeof SessionTag>;
 
-export function sessionTagOf(tags: Record<string, unknown>): SessionTag | undefined {
+export function sessionTagOf(
+  tags: Record<string, unknown>,
+): SessionTag | undefined {
   const parsed = SessionTag.safeParse(tags["session"]);
   return parsed.success ? parsed.data : undefined;
 }
 
-export function fillPrompt(text: string, values: Record<string, string>, source: string): string {
+export function fillPrompt(
+  text: string,
+  values: Record<string, string>,
+  source: string,
+): string {
   return text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
     const value = values[key];
     if (value === undefined) {

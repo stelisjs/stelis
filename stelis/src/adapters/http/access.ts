@@ -18,14 +18,21 @@ export interface AccessOptions {
 
 export type AccessOf = (req: IncomingMessage) => Promise<Access>;
 
-export function requestAccess({ roles, token }: AccessOptions = {}, queries?: Queries): AccessOf {
+export function requestAccess(
+  { roles, token }: AccessOptions = {},
+  queries?: Queries,
+): AccessOf {
   if (roles === undefined) {
     return async () => FULL_ACCESS;
   }
   const byRole = new Map(
-    Object.entries(roles).map(([role, entries]) => [role, roleAccess(role, entries)]),
+    Object.entries(roles).map(([role, entries]) => [
+      role,
+      roleAccess(role, entries),
+    ]),
   );
-  const machine = token === undefined || token === "" ? undefined : tokenCheck(token);
+  const machine =
+    token === undefined || token === "" ? undefined : tokenCheck(token);
   return async (req) => {
     const bearer = bearerOf(req);
     if (machine !== undefined && bearer !== undefined && machine(bearer)) {
@@ -34,7 +41,11 @@ export function requestAccess({ roles, token }: AccessOptions = {}, queries?: Qu
     const role = await roleOf(req, queries);
     const access = role === undefined ? undefined : byRole.get(role);
     if (access === undefined) {
-      throw new HttpError(401, "unauthenticated", "This request has no user role.");
+      throw new HttpError(
+        401,
+        "unauthenticated",
+        "This request has no user role.",
+      );
     }
     return access;
   };

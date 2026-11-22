@@ -68,7 +68,13 @@ test("routers with different keys keep their states apart", async () => {
   const a = new SqliteRouterState(open(), "a");
   a.ensureSchema();
   const b = new SqliteRouterState(open(), "b");
-  const state = { position: 0, waitsForClaim: [], commands: [], instances: [], cronTicks: {} };
+  const state = {
+    position: 0,
+    waitsForClaim: [],
+    commands: [],
+    instances: [],
+    cronTicks: {},
+  };
   await a.save(state);
   expect(await a.load()).toEqual(state);
   expect(await b.load()).toBeUndefined();
@@ -77,7 +83,9 @@ test("routers with different keys keep their states apart", async () => {
 test("the file is in WAL mode and ensureSchema is idempotent", () => {
   const store = openStore();
   store.ensureSchema();
-  expect(open().query("pragma journal_mode")).toEqual([{ journal_mode: "wal" }]);
+  expect(open().query("pragma journal_mode")).toEqual([
+    { journal_mode: "wal" },
+  ]);
 });
 
 test("a failing row rolls back the whole batch", async () => {
@@ -99,7 +107,9 @@ test("a correlation read uses the correlation index", () => {
      where global_position > 0 and json_extract(metadata, '$.correlationId') = 'c'
      order by global_position`,
   );
-  expect(plan.map((step) => step.detail).join("\n")).toContain("events_correlation_position_idx");
+  expect(plan.map((step) => step.detail).join("\n")).toContain(
+    "events_correlation_position_idx",
+  );
 });
 
 describe("lockLogFile", () => {
@@ -119,12 +129,19 @@ describe("seedIfEmpty", () => {
     const store = openStore();
     await store.seedIfEmpty(async (seeding) => {
       await seeding.append({ events: [newRow("a", 1)] });
-      await seeding.append({ streamId: "s", expectedVersion: 0, events: [newRow("b", 2)] });
+      await seeding.append({
+        streamId: "s",
+        expectedVersion: 0,
+        events: [newRow("b", 2)],
+      });
     });
     await store.seedIfEmpty(async (seeding) => {
       await seeding.append({ events: [newRow("again", 3)] });
     });
-    expect((await drain(store.read())).map((row) => row.type)).toEqual(["a", "b"]);
+    expect((await drain(store.read())).map((row) => row.type)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   test("a failing seed leaves the log empty", async () => {
@@ -153,7 +170,10 @@ describe("rewrite", () => {
   test("copies rows through the transform, archives the old table and keeps counting", async () => {
     const store = openStore();
     await store.append({ events: [newRow("a", 1)] });
-    await store.append({ streamId: "s", events: [newRow("b", 2), newRow("c", 3)] });
+    await store.append({
+      streamId: "s",
+      events: [newRow("b", 2), newRow("c", 3)],
+    });
 
     const { archive, copied } = store.rewrite(
       (row) => ({ ...row, payload: { moved: true }, schemaVersion: 2 }),
@@ -162,19 +182,26 @@ describe("rewrite", () => {
 
     expect([archive, copied]).toEqual(["events_20261121_1200", 3]);
     const rows = await drain(store.read());
-    expect(rows.map((row) => [row.globalPosition, row.streamId, row.version, row.payload])).toEqual(
-      [
-        [1, "$all", null, { moved: true }],
-        [2, "s", 1, { moved: true }],
-        [3, "s", 2, { moved: true }],
-      ],
-    );
+    expect(
+      rows.map((row) => [
+        row.globalPosition,
+        row.streamId,
+        row.version,
+        row.payload,
+      ]),
+    ).toEqual([
+      [1, "$all", null, { moved: true }],
+      [2, "s", 1, { moved: true }],
+      [3, "s", 2, { moved: true }],
+    ]);
     expect(await store.countSchemaVersions()).toEqual([
       { type: "a", schemaVersion: 2, count: 1 },
       { type: "b", schemaVersion: 2, count: 1 },
       { type: "c", schemaVersion: 2, count: 1 },
     ]);
-    const archived = open().query<{ type: string }>(`select type from "${archive}"`);
+    const archived = open().query<{ type: string }>(
+      `select type from "${archive}"`,
+    );
     expect(archived.map((row) => row.type)).toEqual(["a", "b", "c"]);
 
     const [next] = await store.append({
@@ -183,6 +210,8 @@ describe("rewrite", () => {
       events: [newRow("d", 4)],
     });
     expect(next).toEqual({ position: 4, version: 3 });
-    expect(store.rewrite((row) => row, "20261121_1200").archive).toBe("events_20261121_1200_2");
+    expect(store.rewrite((row) => row, "20261121_1200").archive).toBe(
+      "events_20261121_1200_2",
+    );
   });
 });

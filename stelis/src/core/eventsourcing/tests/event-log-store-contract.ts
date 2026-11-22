@@ -11,11 +11,17 @@ export interface ContractStore extends EventLogStore {
   countSchemaVersions(): Promise<SchemaVersionCount[]>;
 }
 
-export type OpenContractStore = (options?: { batchSize?: number }) => ContractStore;
+export type OpenContractStore = (options?: {
+  batchSize?: number;
+}) => ContractStore;
 
-export type OpenWatchedStore = () => ContractStore & { watch(wake: () => void): () => void };
+export type OpenWatchedStore = () => ContractStore & {
+  watch(wake: () => void): () => void;
+};
 
-export function drain(iter: AsyncGenerator<StoredEventRow>): Promise<StoredEventRow[]> {
+export function drain(
+  iter: AsyncGenerator<StoredEventRow>,
+): Promise<StoredEventRow[]> {
   return (async () => {
     const rows: StoredEventRow[] = [];
     for await (const row of iter) {
@@ -70,18 +76,24 @@ export function eventLogStoreContract(open: OpenContractStore): void {
 
   describe("kind", () => {
     test("defaults to event and is kept on both insert paths", async () => {
-      await store.append({ events: [newRow("a", 0), { ...newRow("b", 1), kind: "command" }] });
+      await store.append({
+        events: [newRow("a", 0), { ...newRow("b", 1), kind: "command" }],
+      });
       await store.append({
         streamId: "s",
         events: [newRow("c", 2), { ...newRow("d", 3), kind: "command" }],
       });
 
       const rows = await drain(store.read());
-      expect(rows.map((r) => r.kind)).toEqual(["event", "command", "event", "command"]);
-      expect((await drain(store.read({ kinds: ["command"] }))).map((r) => r.type)).toEqual([
-        "b",
-        "d",
+      expect(rows.map((r) => r.kind)).toEqual([
+        "event",
+        "command",
+        "event",
+        "command",
       ]);
+      expect(
+        (await drain(store.read({ kinds: ["command"] }))).map((r) => r.type),
+      ).toEqual(["b", "d"]);
       expect(await drain(store.read({ kinds: [] }))).toEqual([]);
     });
   });
@@ -98,8 +110,16 @@ export function eventLogStoreContract(open: OpenContractStore): void {
 
       const rows = await drain(store.read());
       expect(rows.map((r) => r.type)).toEqual(["a", "b", "c"]);
-      expect(rows.map((r) => r.payload)).toEqual([{ n: 0 }, { n: 1 }, { n: 2 }]);
-      expect(rows.map((r) => r.metadata)).toEqual([{ seq: 0 }, { seq: 1 }, { seq: 2 }]);
+      expect(rows.map((r) => r.payload)).toEqual([
+        { n: 0 },
+        { n: 1 },
+        { n: 2 },
+      ]);
+      expect(rows.map((r) => r.metadata)).toEqual([
+        { seq: 0 },
+        { seq: 1 },
+        { seq: 2 },
+      ]);
       expect(rows.every((r) => r.streamId === "$all")).toBe(true);
       expect(rows.map((r) => r.globalPosition)).toEqual(positions);
     });
@@ -256,7 +276,9 @@ export function eventLogStoreContract(open: OpenContractStore): void {
       const rejected = settled.filter((s) => s.status === "rejected");
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
-      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConcurrencyError);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+        ConcurrencyError,
+      );
 
       const rows = await drain(store.read());
       expect(rows).toHaveLength(1);
@@ -268,13 +290,20 @@ export function eventLogStoreContract(open: OpenContractStore): void {
       const results = await store.append({
         events: [newRow("a", 0), newRow("b", 1), newRow("c", 2)],
       });
-      const rows = await drain(store.read({ fromPosition: results[0]!.position }));
+      const rows = await drain(
+        store.read({ fromPosition: results[0]!.position }),
+      );
       expect(rows.map((r) => r.type)).toEqual(["b", "c"]);
     });
 
     test("respects types filter", async () => {
       await store.append({
-        events: [newRow("keep", 0), newRow("drop", 1), newRow("keep", 2), newRow("other", 3)],
+        events: [
+          newRow("keep", 0),
+          newRow("drop", 1),
+          newRow("keep", 2),
+          newRow("other", 3),
+        ],
       });
       const rows = await drain(store.read({ types: ["keep", "other"] }));
       expect(rows.map((r) => r.type)).toEqual(["keep", "keep", "other"]);
@@ -287,19 +316,37 @@ export function eventLogStoreContract(open: OpenContractStore): void {
 
     test("combines fromPosition and types filters", async () => {
       const results = await store.append({
-        events: [newRow("keep", 0), newRow("drop", 1), newRow("keep", 2), newRow("keep", 3)],
+        events: [
+          newRow("keep", 0),
+          newRow("drop", 1),
+          newRow("keep", 2),
+          newRow("keep", 3),
+        ],
       });
-      const rows = await drain(store.read({ fromPosition: results[0]!.position, types: ["keep"] }));
+      const rows = await drain(
+        store.read({ fromPosition: results[0]!.position, types: ["keep"] }),
+      );
       expect(rows.map((r) => (r.payload as { n: number }).n)).toEqual([2, 3]);
     });
 
     test("targets one stream", async () => {
-      await store.append({ streamId: "orders/team/a", events: [newRow("a", 1)] });
-      await store.append({ streamId: "orders/team/b", events: [newRow("b", 2)] });
-      await store.append({ streamId: "orders/other/a", events: [newRow("c", 3)] });
+      await store.append({
+        streamId: "orders/team/a",
+        events: [newRow("a", 1)],
+      });
+      await store.append({
+        streamId: "orders/team/b",
+        events: [newRow("b", 2)],
+      });
+      await store.append({
+        streamId: "orders/other/a",
+        events: [newRow("c", 3)],
+      });
 
       expect(
-        (await drain(store.read({ streamId: "orders/team/a" }))).map((row) => row.type),
+        (await drain(store.read({ streamId: "orders/team/a" }))).map(
+          (row) => row.type,
+        ),
       ).toEqual(["a"]);
     });
 
@@ -319,7 +366,9 @@ export function eventLogStoreContract(open: OpenContractStore): void {
         Array.from({ length: total }, (_, n) => n),
       );
       for (let i = 1; i < read.length; i++) {
-        expect(read[i]!.globalPosition).toBeGreaterThan(read[i - 1]!.globalPosition);
+        expect(read[i]!.globalPosition).toBeGreaterThan(
+          read[i - 1]!.globalPosition,
+        );
       }
     });
 
@@ -341,7 +390,10 @@ export function eventLogStoreContract(open: OpenContractStore): void {
   describe("readLast", () => {
     test("selects the last event of a type, excluding other types and commands", async () => {
       await store.append({ events: [newRow("keep", 1), newRow("keep", 2)] });
-      const [latest] = await store.append({ streamId: "another", events: [newRow("keep", 3)] });
+      const [latest] = await store.append({
+        streamId: "another",
+        events: [newRow("keep", 3)],
+      });
       await store.append({
         events: [newRow("other", 4), { ...newRow("keep", 5), kind: "command" }],
       });
@@ -357,7 +409,9 @@ export function eventLogStoreContract(open: OpenContractStore): void {
 
     test("returns undefined for an empty log, unmatched type, or command-only type", async () => {
       expect(await store.readLast("keep")).toBeUndefined();
-      await store.append({ events: [{ ...newRow("keep", 1), kind: "command" }] });
+      await store.append({
+        events: [{ ...newRow("keep", 1), kind: "command" }],
+      });
       expect(await store.readLast("keep")).toBeUndefined();
       expect(await store.readLast("missing")).toBeUndefined();
       expect(await store.readLast("keep' or true --")).toBeUndefined();
@@ -396,14 +450,20 @@ export function eventLogStoreContract(open: OpenContractStore): void {
 
   describe("schema versions", () => {
     test("are kept on both insert paths, and a row without one counts as v1", async () => {
-      await store.append({ events: [{ ...newRow("a", 1), schemaVersion: 2 }, newRow("a", 2)] });
+      await store.append({
+        events: [{ ...newRow("a", 1), schemaVersion: 2 }, newRow("a", 2)],
+      });
       await store.append({
         streamId: "s",
         events: [{ ...newRow("b", 3), schemaVersion: 3 }],
       });
-      await store.append({ events: [{ ...newRow("a", 4), kind: "command", schemaVersion: 7 }] });
+      await store.append({
+        events: [{ ...newRow("a", 4), kind: "command", schemaVersion: 7 }],
+      });
 
-      expect((await drain(store.read())).map((row) => row.schemaVersion)).toEqual([2, null, 3, 7]);
+      expect(
+        (await drain(store.read())).map((row) => row.schemaVersion),
+      ).toEqual([2, null, 3, 7]);
       expect(await store.countSchemaVersions()).toEqual([
         { type: "a", schemaVersion: 1, count: 1 },
         { type: "a", schemaVersion: 2, count: 1 },
@@ -423,7 +483,9 @@ export function watchContract(open: OpenWatchedStore): void {
       await vi.waitFor(() => expect(wakes).toBeGreaterThan(0));
       const before = wakes;
       await other.append({ events: [newRow("Woken", 1)] });
-      await vi.waitFor(() => expect(wakes).toBeGreaterThan(before), { timeout: 1_500 });
+      await vi.waitFor(() => expect(wakes).toBeGreaterThan(before), {
+        timeout: 1_500,
+      });
     } finally {
       unwatch();
     }

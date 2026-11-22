@@ -1,5 +1,8 @@
 import { WebSocket } from "ws";
-import type { AnnouncedMachine, MachineLink } from "../../core/runs/ports/machine-link.js";
+import type {
+  AnnouncedMachine,
+  MachineLink,
+} from "../../core/runs/ports/machine-link.js";
 import {
   MACHINE_PING,
   MACHINE_PING_MS,
@@ -108,13 +111,17 @@ export class MachineSocket implements MachineLink {
     clearTimeout(this.#retry);
     clearInterval(this.#ping);
     for (const { reject } of this.#joins.splice(0)) {
-      reject(new Error("The machine socket closed before the API accepted it."));
+      reject(
+        new Error("The machine socket closed before the API accepted it."),
+      );
     }
     const socket = this.#socket;
     if (socket === undefined || socket.readyState === WebSocket.CLOSED) {
       return;
     }
-    const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+    const closed = new Promise<void>((resolve) =>
+      socket.once("close", () => resolve()),
+    );
     socket.close(1000);
     const timer = setTimeout(() => socket.terminate(), CLOSE_WAIT_MS);
     await closed;
@@ -131,7 +138,11 @@ export class MachineSocket implements MachineLink {
   }
 
   #connect(): void {
-    if (this.#closed || this.#socket !== undefined || this.#retry !== undefined) {
+    if (
+      this.#closed ||
+      this.#socket !== undefined ||
+      this.#retry !== undefined
+    ) {
       return;
     }
     const socket = new WebSocket(this.#url, {
@@ -236,7 +247,9 @@ export class MachineSocket implements MachineLink {
   }
 
   #failure(failure: unknown): ApiClientError {
-    const status = /Unexpected server response: (\d+)/.exec(reason(failure))?.[1];
+    const status = /Unexpected server response: (\d+)/.exec(
+      reason(failure),
+    )?.[1];
     if (status !== undefined) {
       return new ApiClientError(`GET ${this.#url} answered ${status}.`, {
         status: Number(status),

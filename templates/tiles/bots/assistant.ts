@@ -67,7 +67,12 @@ export const TOOLS = [
 
 const settings = {
   model: z
-    .enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"])
+    .enum([
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-1",
+    ])
     .default("claude-sonnet-5-5")
     .meta({ title: "Model" }),
   effort: z
@@ -78,9 +83,11 @@ const settings = {
 
 type Settings = BotConfig<typeof settings>;
 
-const allowedTools = [...TOOLS.map((tool) => tool.name), "stelis_say", "stelis_chat_history"].map(
-  (name) => `mcp__stelis__${name}`,
-);
+const allowedTools = [
+  ...TOOLS.map((tool) => tool.name),
+  "stelis_say",
+  "stelis_chat_history",
+].map((name) => `mcp__stelis__${name}`);
 
 function messages(session: BotSessionContext) {
   const pending = session.getPendingMessages();
@@ -94,9 +101,13 @@ function messages(session: BotSessionContext) {
 type State = ReturnType<typeof messages>;
 
 function messageBlocks({ earlier, messages }: State) {
-  const conversation = earlier.map(({ from, content }) => `${from}: ${content}`).join("\n\n");
+  const conversation = earlier
+    .map(({ from, content }) => `${from}: ${content}`)
+    .join("\n\n");
   return [
-    ...(earlier.length === 0 ? [] : [`## Earlier in this chat, for context\n\n${conversation}`]),
+    ...(earlier.length === 0
+      ? []
+      : [`## Earlier in this chat, for context\n\n${conversation}`]),
     ...messages.map((text) => `## Message from the owner\n\n${text}`),
   ];
 }
@@ -128,7 +139,8 @@ export const assistant = defineBot<State, typeof settings>({
   name: "Assistant",
   configurable: settings,
   state: messages,
-  newSessionPrompt: (state) => [instructions, ...messageBlocks(state)].join("\n\n"),
+  newSessionPrompt: (state) =>
+    [instructions, ...messageBlocks(state)].join("\n\n"),
   newSession: (session, _state, config) => claude(session, config),
   reopenTerminal: (session, _state, { model }) =>
     `claude --model ${model} --resume ${session.runId}`,

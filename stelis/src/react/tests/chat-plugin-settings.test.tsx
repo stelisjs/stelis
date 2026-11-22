@@ -26,12 +26,15 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
 const button = (text: string) =>
   [...chatRoot().querySelectorAll("button")].find(
-    (node) => (node.getAttribute("aria-label") ?? node.textContent)?.trim() === text,
+    (node) =>
+      (node.getAttribute("aria-label") ?? node.textContent)?.trim() === text,
   ) ?? null;
-const form = () => chatRoot().querySelector('form[aria-label="Plugin settings"]');
+const form = () =>
+  chatRoot().querySelector('form[aria-label="Plugin settings"]');
 const input = (name: string) => {
   const label = [...chatRoot().querySelectorAll("label")].find((node) =>
     node.textContent?.startsWith(name),
@@ -69,7 +72,9 @@ const demo = {
   },
 };
 const settingsNav = () =>
-  chatRoot().querySelector('.stelis-chat-navigation button[aria-label^="Settings"]');
+  chatRoot().querySelector(
+    '.stelis-chat-navigation button[aria-label^="Settings"]',
+  );
 async function openPlugins() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -97,23 +102,36 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
   });
   vi.stubGlobal("fetch", fetch);
   await openPlugins();
-  const settingsBadge = () => settingsNav()?.querySelector(".stelis-chat-attention");
+  const settingsBadge = () =>
+    settingsNav()?.querySelector(".stelis-chat-attention");
   expect(settingsBadge()).not.toBeNull();
-  expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings, 1 needing configuration");
+  expect(settingsNav()?.getAttribute("aria-label")).toBe(
+    "Settings, 1 needing configuration",
+  );
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   const guide = chatRoot().querySelector("details.stelis-chat-plugin-guide");
-  expect(guide?.querySelector("summary")?.textContent).toBe("How to get a token?");
-  expect([...guide!.querySelectorAll("li")].map((step) => step.textContent)).toEqual([
+  expect(guide?.querySelector("summary")?.textContent).toBe(
+    "How to get a token?",
+  );
+  expect(
+    [...guide!.querySelectorAll("li")].map((step) => step.textContent),
+  ).toEqual([
     "Open the developer portal.",
     "Start the app with TOKEN=<token> pnpm start",
   ]);
   expect(guide?.querySelector("a")?.getAttribute("href")).toBe(
     "https://discord.com/developers/applications",
   );
-  expect(guide?.querySelector("code")?.textContent).toBe("TOKEN=<token> pnpm start");
+  expect(guide?.querySelector("code")?.textContent).toBe(
+    "TOKEN=<token> pnpm start",
+  );
   expect(input("Bot token")?.getAttribute("type")).toBe("password");
-  const help = chatRoot().getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
-  expect(help?.textContent).toBe("Token from the Bot page in the Discord developer portal");
+  const help = chatRoot().getElementById(
+    input("Bot token")!.getAttribute("aria-describedby")!,
+  );
+  expect(help?.textContent).toBe(
+    "Token from the Bot page in the Discord developer portal",
+  );
   expect(help?.querySelector("a")?.getAttribute("href")).toBe(
     "https://discord.com/developers/applications",
   );
@@ -125,7 +143,13 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
   await click(input("Enabled"));
   await submit(form());
   expect(writes).toEqual([
-    { token: "secret-token", count: 5, enabled: false, mode: "one", nested: { suffix: "!" } },
+    {
+      token: "secret-token",
+      count: 5,
+      enabled: false,
+      mode: "one",
+      nested: { suffix: "!" },
+    },
   ]);
   expect((input("Bot token") as HTMLInputElement).value).toBe("secret-token");
   expect((input("Bot token") as HTMLInputElement).required).toBe(true);
@@ -134,9 +158,15 @@ test("opens plugin settings from the launcher, renders typed defaults, and saves
   expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings");
   const footer = form()!.querySelector("footer")!;
   expect(footer.parentElement!.className).toBe("stelis-chat-plugin-form");
-  expect(footer.previousElementSibling!.className).toBe("stelis-chat-plugin-scroll");
-  expect(footer.querySelector('[role="status"]')?.textContent).toBe("Settings saved.");
-  expect(footer.querySelector('button[type="submit"]')?.textContent).toBe("Save settings");
+  expect(footer.previousElementSibling!.className).toBe(
+    "stelis-chat-plugin-scroll",
+  );
+  expect(footer.querySelector('[role="status"]')?.textContent).toBe(
+    "Settings saved.",
+  );
+  expect(footer.querySelector('button[type="submit"]')?.textContent).toBe(
+    "Save settings",
+  );
   await typeInput(input("Count"), "6");
   await submit(form());
   expect(writes[1]).toEqual({
@@ -164,7 +194,9 @@ test("stelis.ShowChat opens a plugin's settings, and Back returns to the plugin 
   );
   await dispatchChat("stelis.ShowChat", { screen: "settings", plugin: "demo" });
   await settle();
-  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Plugins › demo");
+  expect(
+    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+  ).toBe("Plugins › demo");
   expect(input("Bot token")).not.toBeNull();
   await click(button("Back"));
   expect(form()).toBeNull();
@@ -183,12 +215,18 @@ test("shows field validation without discarding the draft and recovers on retry"
                 error: {
                   code: "invalid_plugin_settings",
                   message: "Check the highlighted settings.",
-                  details: [{ path: ["token"], message: "Enter a valid value." }],
+                  details: [
+                    { path: ["token"], message: "Enter a valid value." },
+                  ],
                 },
               },
               400,
             )
-          : json({ ...demo, configured: true, values: { token: "draft-token" } });
+          : json({
+              ...demo,
+              configured: true,
+              values: { token: "draft-token" },
+            });
       }
       return json({ plugins: [demo], bots: [], sessions: [] });
     }),
@@ -231,7 +269,9 @@ test("offers retry after a load failure, and handles plugins without settings an
     }),
   );
   await openPlugins();
-  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain("Connection failed");
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
+    "Connection failed",
+  );
   fail = false;
   await click(button("Retry"));
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
@@ -252,40 +292,61 @@ test("lists plugins directly in settings without search and opens the selected p
       description: "Send and receive Discord messages",
       icon: "https://example.com/discord.svg",
     },
-    { ...demo, name: "calendar", description: "Plan meetings and events", configured: true },
+    {
+      ...demo,
+      name: "calendar",
+      description: "Plan meetings and events",
+      configured: true,
+    },
   ];
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => json({ plugins, bots: [], sessions: [] })),
   );
   await openPlugins();
-  const rows = () => [...chatRoot().querySelectorAll(".stelis-chat-plugin-card")];
+  const rows = () => [
+    ...chatRoot().querySelectorAll(".stelis-chat-plugin-card"),
+  ];
   expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual([
     "discord, Needs configuration",
     "calendar",
   ]);
   expect(rows()[0].textContent).toContain("Send and receive Discord messages");
   expect(rows()[0].textContent).not.toContain("Needs configuration");
-  expect(rows()[0].querySelector(".stelis-chat-plugin-icon .stelis-chat-attention")).not.toBeNull();
+  expect(
+    rows()[0].querySelector(".stelis-chat-plugin-icon .stelis-chat-attention"),
+  ).not.toBeNull();
   expect(rows()[1].querySelector(".stelis-chat-attention")).toBeNull();
   expect(rows()[0].querySelector("img")?.getAttribute("src")).toBe(
     "https://example.com/discord.svg",
   );
-  expect(rows()[1].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe("C");
-  await act(async () => rows()[0].querySelector("img")!.dispatchEvent(new Event("error")));
+  expect(rows()[1].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe(
+    "C",
+  );
+  await act(async () =>
+    rows()[0].querySelector("img")!.dispatchEvent(new Event("error")),
+  );
   expect(rows()[0].querySelector("img")).toBeNull();
-  expect(rows()[0].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe("D");
-  expect(chatRoot().querySelector(".stelis-chat-settings strong")?.textContent).toBe("Settings");
-  expect(button("Plugins")?.className).toContain("stelis-chat-settings-section");
+  expect(rows()[0].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe(
+    "D",
+  );
+  expect(
+    chatRoot().querySelector(".stelis-chat-settings strong")?.textContent,
+  ).toBe("Settings");
+  expect(button("Plugins")?.className).toContain(
+    "stelis-chat-settings-section",
+  );
   expect(button("Plugins")?.getAttribute("aria-current")).toBe("true");
-  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
+  expect(
+    chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent,
+  ).toBe("Plugins");
   expect(chatRoot().querySelector("h2")).toBeNull();
   expect(chatRoot().querySelector('input[type="search"]')).toBeNull();
   expect(button("Back")).toBeNull();
   await click(rows()[0]);
-  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe(
-    "Plugins › discord",
-  );
+  expect(
+    chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent,
+  ).toBe("Plugins › discord");
   expect(chatRoot().querySelector("h2")).toBeNull();
   expect(form()).not.toBeNull();
   await click(button("Back"));
@@ -293,7 +354,9 @@ test("lists plugins directly in settings without search and opens the selected p
     "discord, Needs configuration",
     "calendar",
   ]);
-  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
+  expect(
+    chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent,
+  ).toBe("Plugins");
   expect(button("Back")).toBeNull();
 });
 
@@ -310,14 +373,20 @@ test("a field with an options source renders the picker, saves the chosen ID, an
           type: "string",
           title: "Reply channel",
           description: "Where replies go.",
-          "x-stelis-options": { plugin: "routing", source: "channels", label: "Channel" },
+          "x-stelis-options": {
+            plugin: "routing",
+            source: "channels",
+            label: "Channel",
+          },
         },
       },
     },
   };
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.includes("/api/queries/stelis.ReadPluginOptions?")) {
-      return json({ options: [{ value: "10", label: "First server / #general" }] });
+      return json({
+        options: [{ value: "10", label: "First server / #general" }],
+      });
     }
     if (url.endsWith("/api/plugins/routing/settings")) {
       const { values } = JSON.parse(String(options?.body));
@@ -334,14 +403,17 @@ test("a field with an options source renders the picker, saves the chosen ID, an
   await openPlugins();
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   await settle();
-  const picker = () => chatRoot().querySelector('[aria-label="Reply channel"]')!;
+  const picker = () =>
+    chatRoot().querySelector('[aria-label="Reply channel"]')!;
   const option = (text: string) =>
-    [...chatRoot().querySelectorAll('[role="option"]')].find((node) => node.textContent === text) ??
-    null;
+    [...chatRoot().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === text,
+    ) ?? null;
   expect(picker().getAttribute("role")).toBe("combobox");
-  expect(chatRoot().getElementById(picker().getAttribute("aria-describedby")!)?.textContent).toBe(
-    "Where replies go.",
-  );
+  expect(
+    chatRoot().getElementById(picker().getAttribute("aria-describedby")!)
+      ?.textContent,
+  ).toBe("Where replies go.");
   await click(picker());
   await settle();
   await click(option("First server / #general"));

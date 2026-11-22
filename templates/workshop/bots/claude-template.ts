@@ -1,12 +1,25 @@
-import { defineDynamicBotTemplate, shellQuote, type BotConfig, type BotSession } from "stelisjs";
+import {
+  defineDynamicBotTemplate,
+  shellQuote,
+  type BotConfig,
+  type BotSession,
+} from "stelisjs";
 import { z } from "zod";
-import { CreateIssue, ReadDiff, ReadRepository, WriteIssue } from "../commands/commands.ts";
+import {
+  CreateIssue,
+  ReadDiff,
+  ReadRepository,
+  WriteIssue,
+} from "../commands/commands.ts";
 import { Model } from "../events/schema.ts";
 
 export const TOOLS = [CreateIssue, WriteIssue, ReadRepository, ReadDiff];
 
 const workshopTools = TOOLS.map((tool) => tool.name);
-const toolOptions = ["Read", "Grep", "Glob", ...workshopTools] as [string, ...string[]];
+const toolOptions = ["Read", "Grep", "Glob", ...workshopTools] as [
+  string,
+  ...string[],
+];
 const sessionTools = ["stelis_get_run", "stelis_say", "stelis_chat_history"];
 
 const configurable = {
@@ -15,7 +28,10 @@ const configurable = {
     .enum(["low", "medium", "high", "xhigh", "max"])
     .default("medium")
     .meta({ title: "Effort" }),
-  allowedTools: z.array(z.enum(toolOptions)).default(toolOptions).meta({ title: "Allowed tools" }),
+  allowedTools: z
+    .array(z.enum(toolOptions))
+    .default(toolOptions)
+    .meta({ title: "Allowed tools" }),
 };
 
 type Settings = BotConfig<typeof configurable>;
@@ -23,7 +39,9 @@ type Settings = BotConfig<typeof configurable>;
 function allowedTools({ allowedTools }: Settings) {
   return [
     ...allowedTools.map((tool) =>
-      workshopTools.some((name) => name === tool) ? `mcp__stelis__${tool}` : tool,
+      workshopTools.some((name) => name === tool)
+        ? `mcp__stelis__${tool}`
+        : tool,
     ),
     ...sessionTools.map((tool) => `mcp__stelis__${tool}`),
   ].join(",");
@@ -49,7 +67,8 @@ export const claudeTemplate = defineDynamicBotTemplate({
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
   }),
-  newSession: (session, _state, config) => claude(config, session, `--session-id ${session.runId}`),
+  newSession: (session, _state, config) =>
+    claude(config, session, `--session-id ${session.runId}`),
   reopenTerminal: (session, _state, { model, effort }) =>
     `claude --model ${model} --effort ${effort} --resume ${session.runId}`,
   mcpTools: TOOLS,

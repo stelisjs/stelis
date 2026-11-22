@@ -7,7 +7,10 @@ export const visualiserSessionEnded = defineProcessManager({
   trigger: [RunSucceeded, RunFailed],
   handler: async ({ payload }, { getState }) => {
     if (await abandonedBy(getState, payload.runId)) {
-      await EndVisualiserSession.send({ runId: payload.runId }, { await: false });
+      await EndVisualiserSession.send(
+        { runId: payload.runId },
+        { await: false },
+      );
     }
   },
 });

@@ -2,7 +2,10 @@ import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { command } from "../../core/eventsourcing/definitions/command.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
-import { defineHandler, defineProcessManager } from "../../core/runs/definitions/reaction.js";
+import {
+  defineHandler,
+  defineProcessManager,
+} from "../../core/runs/definitions/reaction.js";
 import { central, local } from "../../core/config/definitions/api.js";
 import { placeProcess } from "../placement.js";
 
@@ -13,7 +16,10 @@ const Ended = event("Ended", z.object({}));
 const build = defineHandler({ trigger: Build, handler: async () => {} });
 const note = defineHandler({ trigger: Note, handler: async () => {} });
 const plugin = defineHandler({ trigger: Plugin, handler: async () => {} });
-const manager = defineProcessManager({ trigger: Ended, handler: async () => {} });
+const manager = defineProcessManager({
+  trigger: Ended,
+  handler: async () => {},
+});
 const api = { ...local({ db: "postgres://unused" }), port: 0 };
 const grouped = {
   api,
@@ -26,18 +32,30 @@ const grouped = {
 test("with no arguments a process runs the API and every group", () => {
   const placement = placeProcess(grouped, {});
 
-  expect(placement).toMatchObject({ api: true, groups: ["local", "macOs"], split: false });
+  expect(placement).toMatchObject({
+    api: true,
+    groups: ["local", "macOs"],
+    split: false,
+  });
   expect([build, note, plugin].every(placement.runsHandler)).toBe(true);
-  expect(["startNext", "listen", "plugin.watch"].every(placement.runsProcessManager)).toBe(true);
+  expect(
+    ["startNext", "listen", "plugin.watch"].every(placement.runsProcessManager),
+  ).toBe(true);
 });
 
 test("a process with the API and one group runs that group and everything outside a group", () => {
   const placement = placeProcess(grouped, { api: true, groups: ["local"] });
 
-  expect(placement).toMatchObject({ api: true, groups: ["local"], split: true });
+  expect(placement).toMatchObject({
+    api: true,
+    groups: ["local"],
+    split: true,
+  });
   expect([note, plugin].every(placement.runsHandler)).toBe(true);
   expect(placement.runsHandler(build)).toBe(false);
-  expect(["startNext", "plugin.watch"].every(placement.runsProcessManager)).toBe(true);
+  expect(
+    ["startNext", "plugin.watch"].every(placement.runsProcessManager),
+  ).toBe(true);
   expect(placement.runsProcessManager("listen")).toBe(false);
 });
 
@@ -48,16 +66,18 @@ test("a process without the API runs only its groups", () => {
   expect(placement.runsHandler(build)).toBe(true);
   expect([note, plugin].some(placement.runsHandler)).toBe(false);
   expect(placement.runsProcessManager("listen")).toBe(true);
-  expect(["startNext", "plugin.watch"].some(placement.runsProcessManager)).toBe(false);
+  expect(["startNext", "plugin.watch"].some(placement.runsProcessManager)).toBe(
+    false,
+  );
 });
 
 test("a group the config does not name fails and lists the ones it does", () => {
   expect(() => placeProcess(grouped, { groups: ["linux"] })).toThrow(
     'Group "linux" is not in `groups`. The groups are: local, macOs.',
   );
-  expect(() => placeProcess({ api, groups: {} }, { groups: ["linux"] })).toThrow(
-    /names no group, so `stelis start` takes no group/,
-  );
+  expect(() =>
+    placeProcess({ api, groups: {} }, { groups: ["linux"] }),
+  ).toThrow(/names no group, so `stelis start` takes no group/);
 });
 
 test("a config without groups runs everything with the API", () => {
@@ -70,7 +90,10 @@ test("a config without groups runs everything with the API", () => {
 });
 
 test("with a central API a process runs only the groups it is given", () => {
-  const remote = { ...grouped, api: central({ url: "https://api.example.com", app: "tiles" }) };
+  const remote = {
+    ...grouped,
+    api: central({ url: "https://api.example.com", app: "tiles" }),
+  };
 
   expect(placeProcess(remote, { groups: ["macOs"] })).toMatchObject({
     api: false,

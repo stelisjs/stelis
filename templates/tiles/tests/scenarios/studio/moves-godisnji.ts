@@ -15,12 +15,19 @@ export default {
       do: "2026-11-04",
     }),
   ],
-  when: [PomakniGodisnji.create({ godisnjiId, od: "2026-10-10", do: "2026-12-12" })],
+  when: [
+    PomakniGodisnji.create({ godisnjiId, od: "2026-10-10", do: "2026-12-12" }),
+  ],
   expectProjection: [
     employees,
     {
       godisnji: {
-        [godisnjiId]: { godisnjiId, zaposlenik: "Lorena", od: "2026-10-10", do: "2026-12-12" },
+        [godisnjiId]: {
+          godisnjiId,
+          zaposlenik: "Lorena",
+          od: "2026-10-10",
+          do: "2026-12-12",
+        },
       },
     },
   ],

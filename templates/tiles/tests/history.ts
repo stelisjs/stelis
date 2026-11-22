@@ -15,11 +15,21 @@ import {
   ZalihaPotrosena,
   ZalihaRezervirana,
 } from "../events/events.ts";
-import { arabesqueId, arabesqueVrstaId, clayId, glossGlazeId } from "../seedData.ts";
+import {
+  arabesqueId,
+  arabesqueVrstaId,
+  clayId,
+  glossGlazeId,
+} from "../seedData.ts";
 
 export const at = "2026-10-01T09:00:00.000Z";
 export const anna = { ime: "Anna Keller", email: "anna@example.com" };
-export const terms = { komada: 253, ukupno: 642, rokIzradeDana: 40, poruka: "Dear Anna" };
+export const terms = {
+  komada: 253,
+  ukupno: 642,
+  rokIzradeDana: 40,
+  poruka: "Dear Anna",
+};
 
 export interface Order {
   klijentId: string;
@@ -35,7 +45,10 @@ export const newOrder = (): Order => ({
   narudzbaId: crypto.randomUUID(),
 });
 
-export const enquiry = ({ klijentId, upitId }: Pick<Order, "klijentId" | "upitId">) => [
+export const enquiry = ({
+  klijentId,
+  upitId,
+}: Pick<Order, "klijentId" | "upitId">) => [
   KlijentRegistriran.create({ klijentId, ...anna }),
   UpitZaprimljen.create({
     upitId,
@@ -51,7 +64,11 @@ export const enquiry = ({ klijentId, upitId }: Pick<Order, "klijentId" | "upitId
 
 export const draftedQuote = (order: Order) => [
   ...enquiry(order),
-  PonudaSastavljena.create({ ponudaId: order.ponudaId, upitId: order.upitId, ...terms }),
+  PonudaSastavljena.create({
+    ponudaId: order.ponudaId,
+    upitId: order.upitId,
+    ...terms,
+  }),
 ];
 
 export const sentQuote = (order: Order) => [
@@ -77,20 +94,47 @@ export const placedOrder = (order: Order): PendingEvent[] => [
 const clayFor = (komada: number) => round(komada * 0.6);
 const glazeFor = (komada: number) => round(komada * 0.05);
 
-export const shapeRun = (serijaId: string, komada: number, narudzbaId?: string) => [
-  IzradaZapoceta.create({ serijaId, vrstaId: arabesqueVrstaId, komada, narudzbaId, timestamp: at }),
-  ZalihaRezervirana.create({ materijalId: clayId, kolicina: clayFor(komada), serijaId }),
+export const shapeRun = (
+  serijaId: string,
+  komada: number,
+  narudzbaId?: string,
+) => [
+  IzradaZapoceta.create({
+    serijaId,
+    vrstaId: arabesqueVrstaId,
+    komada,
+    narudzbaId,
+    timestamp: at,
+  }),
+  ZalihaRezervirana.create({
+    materijalId: clayId,
+    kolicina: clayFor(komada),
+    serijaId,
+  }),
 ];
 
-export const cutRun = (serijaId: string, komada: number, narudzbaId?: string) => [
+export const cutRun = (
+  serijaId: string,
+  komada: number,
+  narudzbaId?: string,
+) => [
   ...shapeRun(serijaId, komada, narudzbaId),
   PlociceIzrezane.create({ serijaId, timestamp: at }),
 ];
 
 export const bisque = (serijaId: string, komada: number, ispravnih: number) => [
   ...cutRun(serijaId, komada),
-  BiskvitIspecen.create({ serijaId, ispravnih, skartiranih: komada - ispravnih, timestamp: at }),
-  ZalihaPotrosena.create({ materijalId: clayId, kolicina: clayFor(komada), serijaId }),
+  BiskvitIspecen.create({
+    serijaId,
+    ispravnih,
+    skartiranih: komada - ispravnih,
+    timestamp: at,
+  }),
+  ZalihaPotrosena.create({
+    materijalId: clayId,
+    kolicina: clayFor(komada),
+    serijaId,
+  }),
 ];
 
 export const glazeRun = (
@@ -107,10 +151,27 @@ export const glazeRun = (
     tehnika,
     timestamp: at,
   }),
-  ZalihaRezervirana.create({ materijalId: glossGlazeId, kolicina: glazeFor(komada), serijaId }),
+  ZalihaRezervirana.create({
+    materijalId: glossGlazeId,
+    kolicina: glazeFor(komada),
+    serijaId,
+  }),
 ];
 
-export const glazeFired = (serijaId: string, komada: number, ispravnih: number) => [
-  GlazuraIspecena.create({ serijaId, ispravnih, skartiranih: komada - ispravnih, timestamp: at }),
-  ZalihaPotrosena.create({ materijalId: glossGlazeId, kolicina: glazeFor(komada), serijaId }),
+export const glazeFired = (
+  serijaId: string,
+  komada: number,
+  ispravnih: number,
+) => [
+  GlazuraIspecena.create({
+    serijaId,
+    ispravnih,
+    skartiranih: komada - ispravnih,
+    timestamp: at,
+  }),
+  ZalihaPotrosena.create({
+    materijalId: glossGlazeId,
+    kolicina: glazeFor(komada),
+    serijaId,
+  }),
 ];

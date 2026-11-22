@@ -1,19 +1,34 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
-import { createStelisServer, type StelisServerDeps, type StelisServer } from "../../http/app.js";
+import {
+  createStelisServer,
+  type StelisServerDeps,
+  type StelisServer,
+} from "../../http/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
-import { RunStarted, stelisEvents } from "../../../core/system/events/stelis-events.js";
+import {
+  RunStarted,
+  stelisEvents,
+} from "../../../core/system/events/stelis-events.js";
 import { STEP_RUN_TYPE } from "../../../core/system/definitions/stelis-runs.js";
 import { RunBoard } from "../../../core/runs/services/run-board.js";
 import { RunService } from "../../../core/runs/services/run-service.js";
-import { STELIS_MCP_PROTOCOL_VERSION, STELIS_MCP_TOOL_NAMES } from "../tools.js";
+import {
+  STELIS_MCP_PROTOCOL_VERSION,
+  STELIS_MCP_TOOL_NAMES,
+} from "../tools.js";
 import { testLog, type TestLog } from "../../../../test/helpers/cli.js";
 
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
-  return createStelisServer(deps, [mcpMount({ ...deps, router: deps.reactions })]);
+  return createStelisServer(deps, [
+    mcpMount({ ...deps, router: deps.reactions }),
+  ]);
 }
 
 const eventRegistry = buildEventRegistry(stelisEvents);
@@ -65,14 +80,19 @@ async function restartServer(): Promise<void> {
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
 
-async function connectClient(onRequest?: (request: Request) => void): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      onRequest?.(request.clone());
-      return fetch(request);
+async function connectClient(
+  onRequest?: (request: Request) => void,
+): Promise<Client> {
+  const transport = new StreamableHTTPClientTransport(
+    new URL(`${baseUrl}/mcp`),
+    {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        onRequest?.(request.clone());
+        return fetch(request);
+      },
     },
-  });
+  );
   const client = new Client(
     { name: "stelis-integration-fixture", version: "1.0.0" },
     { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
@@ -82,7 +102,10 @@ async function connectClient(onRequest?: (request: Request) => void): Promise<Cl
   return client;
 }
 
-async function startStep(owner = "acme", commandId = "cmd-running"): Promise<string> {
+async function startStep(
+  owner = "acme",
+  commandId = "cmd-running",
+): Promise<string> {
   const runId = `step-${owner}-${counter++}`;
   await log.append(
     RunStarted.create({
@@ -96,7 +119,10 @@ async function startStep(owner = "acme", commandId = "cmd-running"): Promise<str
   return runId;
 }
 
-async function until(predicate: () => boolean, description: string): Promise<void> {
+async function until(
+  predicate: () => boolean,
+  description: string,
+): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (predicate()) {
       return;
@@ -116,9 +142,15 @@ describe("the MCP client contract", () => {
     const client = await connectClient((request) => requests.push(request));
 
     expect(client.getProtocolEra()).toBe("modern");
-    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(STELIS_MCP_TOOL_NAMES);
-    expect(requests.map((request) => request.headers.get("mcp-session-id"))).toEqual([null, null]);
-    expect(requests[1]!.headers.get("mcp-protocol-version")).toBe(STELIS_MCP_PROTOCOL_VERSION);
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(
+      STELIS_MCP_TOOL_NAMES,
+    );
+    expect(
+      requests.map((request) => request.headers.get("mcp-session-id")),
+    ).toEqual([null, null]);
+    expect(requests[1]!.headers.get("mcp-protocol-version")).toBe(
+      STELIS_MCP_PROTOCOL_VERSION,
+    );
     expect(requests[1]!.headers.get("mcp-method")).toBe("tools/list");
   });
 
@@ -138,7 +170,12 @@ describe("the MCP client contract", () => {
         success: { outcome: "success", schema: { type: "object" } },
         failure: {
           outcome: "failure",
-          schema: { properties: { exitCode: { type: "number" }, reason: { type: "string" } } },
+          schema: {
+            properties: {
+              exitCode: { type: "number" },
+              reason: { type: "string" },
+            },
+          },
         },
       },
     });
@@ -155,7 +192,11 @@ describe("the MCP client contract", () => {
       arguments: { runId, data: { sha: "abc123" } },
     });
     expect(completed.isError).not.toBe(true);
-    expect(structured(completed)).toEqual({ runId, status: "succeeded", orphaned: false });
+    expect(structured(completed)).toEqual({
+      runId,
+      status: "succeeded",
+      orphaned: false,
+    });
   });
 
   test("keeps interleaved Runs independent on one connection", async () => {
@@ -164,10 +205,19 @@ describe("the MCP client contract", () => {
     const client = await connectClient();
 
     const [first, second] = await Promise.all([
-      client.callTool({ name: "stelis_get_run", arguments: { runId: firstId } }),
-      client.callTool({ name: "stelis_get_run", arguments: { runId: secondId } }),
+      client.callTool({
+        name: "stelis_get_run",
+        arguments: { runId: firstId },
+      }),
+      client.callTool({
+        name: "stelis_get_run",
+        arguments: { runId: secondId },
+      }),
     ]);
-    expect(structured(first)).toMatchObject({ runId: firstId, tags: { command: "work first" } });
+    expect(structured(first)).toMatchObject({
+      runId: firstId,
+      tags: { command: "work first" },
+    });
     expect(structured(second)).toMatchObject({
       runId: secondId,
       tags: { command: "work second" },
@@ -178,7 +228,12 @@ describe("the MCP client contract", () => {
       arguments: { runId: firstId, data: { sha: "abc123" } },
     });
     expect(
-      structured(await client.callTool({ name: "stelis_get_run", arguments: { runId: secondId } })),
+      structured(
+        await client.callTool({
+          name: "stelis_get_run",
+          arguments: { runId: secondId },
+        }),
+      ),
     ).toMatchObject({ runId: secondId, status: "running" });
   });
 
@@ -189,7 +244,12 @@ describe("the MCP client contract", () => {
 
     const resumed = await connectClient();
     expect(
-      structured(await resumed.callTool({ name: "stelis_get_run", arguments: { runId } })),
+      structured(
+        await resumed.callTool({
+          name: "stelis_get_run",
+          arguments: { runId },
+        }),
+      ),
     ).toMatchObject({
       status: "succeeded",
       data: { sha: "abc123" },
@@ -226,10 +286,16 @@ describe("the MCP client contract", () => {
       arguments: { runId, data: { reason: "conflict" } },
     });
     expect(failed.isError).not.toBe(true);
-    expect(structured(failed)).toEqual({ runId, status: "failed", orphaned: false });
+    expect(structured(failed)).toEqual({
+      runId,
+      status: "failed",
+      orphaned: false,
+    });
     await until(() => board.get(runId)?.status === "failed", "failure to fold");
     expect(
-      structured(await client.callTool({ name: "stelis_get_run", arguments: { runId } })),
+      structured(
+        await client.callTool({ name: "stelis_get_run", arguments: { runId } }),
+      ),
     ).toMatchObject({ runId, status: "failed", data: { reason: "conflict" } });
   });
 
@@ -263,13 +329,17 @@ describe("the MCP client contract", () => {
       }),
     ]);
 
-    expect([mcp.isError === true, rest.status === 409].filter(Boolean)).toHaveLength(1);
+    expect(
+      [mcp.isError === true, rest.status === 409].filter(Boolean),
+    ).toHaveLength(1);
     await until(
       () => ["succeeded", "failed"].includes(board.get(runId)?.status ?? ""),
       "terminal fold",
     );
     const lifecycle = [];
-    for await (const event of log.read({ types: ["stelis.RunSucceeded", "stelis.RunFailed"] })) {
+    for await (const event of log.read({
+      types: ["stelis.RunSucceeded", "stelis.RunFailed"],
+    })) {
       lifecycle.push(event);
     }
     expect(lifecycle).toHaveLength(1);
@@ -280,12 +350,17 @@ describe("the MCP protocol boundary", () => {
   test("rejects a supplied foreign Origin before protocol execution", async () => {
     const response = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
-      headers: { origin: "https://attacker.example", "content-type": "application/json" },
+      headers: {
+        origin: "https://attacker.example",
+        "content-type": "application/json",
+      },
       body: "{}",
     });
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ error: { code: "foreign_origin" } });
+    expect(await response.json()).toMatchObject({
+      error: { code: "foreign_origin" },
+    });
   });
 
   test("rejects malformed JSON with a JSON-RPC parse error", async () => {
@@ -331,7 +406,9 @@ describe("the MCP protocol boundary", () => {
       body: JSON.stringify(toolCall),
     });
     expect(nameMismatch.status).toBe(400);
-    expect(await nameMismatch.json()).toMatchObject({ error: { code: -32020 } });
+    expect(await nameMismatch.json()).toMatchObject({
+      error: { code: -32020 },
+    });
   });
 
   test("rejects unsupported protocol versions and unknown methods", async () => {
@@ -342,7 +419,9 @@ describe("the MCP protocol boundary", () => {
       body: JSON.stringify(unsupported),
     });
     expect(unsupportedResponse.status).toBe(400);
-    expect(await unsupportedResponse.json()).toMatchObject({ error: { code: -32022 } });
+    expect(await unsupportedResponse.json()).toMatchObject({
+      error: { code: -32022 },
+    });
 
     const unknownResponse = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
@@ -350,10 +429,14 @@ describe("the MCP protocol boundary", () => {
       body: JSON.stringify(modernRequest("stelis/nope", {})),
     });
     expect(unknownResponse.status).toBe(404);
-    expect(await unknownResponse.json()).toMatchObject({ error: { code: -32601 } });
+    expect(await unknownResponse.json()).toMatchObject({
+      error: { code: -32601 },
+    });
 
     const client = await connectClient();
-    await expect(client.callTool({ name: "stelis_nope", arguments: {} })).rejects.toMatchObject({
+    await expect(
+      client.callTool({ name: "stelis_nope", arguments: {} }),
+    ).rejects.toMatchObject({
       code: -32602,
       message: expect.stringMatching(/not found/i),
     });
@@ -367,7 +450,9 @@ describe("the MCP protocol boundary", () => {
     });
 
     expect(invalid.isError).toBe(true);
-    expect((invalid.content[0] as { text: string }).text).toMatch(/expected record|invalid input/i);
+    expect((invalid.content[0] as { text: string }).text).toMatch(
+      /expected record|invalid input/i,
+    );
   });
 });
 
@@ -384,14 +469,21 @@ function modernRequest(
       ...params,
       _meta: {
         "io.modelcontextprotocol/protocolVersion": version,
-        "io.modelcontextprotocol/clientInfo": { name: "raw-fixture", version: "1.0.0" },
+        "io.modelcontextprotocol/clientInfo": {
+          name: "raw-fixture",
+          version: "1.0.0",
+        },
         "io.modelcontextprotocol/clientCapabilities": {},
       },
     },
   };
 }
 
-function modernHeaders(method: string, name?: string, version = STELIS_MCP_PROTOCOL_VERSION) {
+function modernHeaders(
+  method: string,
+  name?: string,
+  version = STELIS_MCP_PROTOCOL_VERSION,
+) {
   return {
     "content-type": "application/json",
     accept: "application/json, text/event-stream",

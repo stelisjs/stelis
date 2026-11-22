@@ -7,7 +7,10 @@ import {
   assertOneHandlerPerCommand,
   resolveConfig,
 } from "../services/config.js";
-import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
+import {
+  buildCommandRegistry,
+  command,
+} from "../../eventsourcing/definitions/command.js";
 import { event } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
 import {
@@ -25,7 +28,10 @@ import {
   ReadUserRole,
   stelisCommands,
 } from "../../system/commands/stelis-commands.js";
-import { chatHandlers, openChatHandler } from "../../bots/handlers/chat-handlers.js";
+import {
+  chatHandlers,
+  openChatHandler,
+} from "../../bots/handlers/chat-handlers.js";
 import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
 import { reopenRunHandler } from "../../runs/handlers/reopen-run.js";
 import {
@@ -34,7 +40,10 @@ import {
 } from "../../sessions/handlers/session-handlers.js";
 import { central, local } from "../definitions/api.js";
 
-const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
+const fixtures = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../test/fixtures",
+);
 const fixture = (name: string) => resolve(fixtures, name);
 
 describe("loadConfig", () => {
@@ -45,7 +54,10 @@ describe("loadConfig", () => {
       kind: "local",
       db: "postgres://stelis:stelis@localhost:5432/stelis",
     });
-    expect([...loaded.events.keys()].sort()).toEqual(["OrderPlaced", "OrderShipped"]);
+    expect([...loaded.events.keys()].sort()).toEqual([
+      "OrderPlaced",
+      "OrderShipped",
+    ]);
   });
 
   test("loads a plain config.js", async () => {
@@ -76,7 +88,8 @@ describe("loadConfig", () => {
 
   test("loads bots with their registered command tools", async () => {
     const loaded = await loadConfig(fixture("bot-valid"));
-    const fixtureModule = await import("../../../../test/fixtures/bot-valid/config.ts");
+    const fixtureModule =
+      await import("../../../../test/fixtures/bot-valid/config.ts");
 
     expect(loaded.config.bots).toEqual([fixtureModule.helper]);
     expect(loaded.config.bots[0]!.mcpTools).toEqual([fixtureModule.Rebase]);
@@ -84,10 +97,9 @@ describe("loadConfig", () => {
 
   test("loads dynamic bot helpers and inline templates with empty tool defaults", async () => {
     const { config } = await loadConfig(fixture("dynamic-bot-valid"));
-    expect(config.dynamicBotTemplates.map((template) => template.name)).toEqual([
-      "claude",
-      "codex",
-    ]);
+    expect(config.dynamicBotTemplates.map((template) => template.name)).toEqual(
+      ["claude", "codex"],
+    );
     expect(config.dynamicBotTemplates[1]!.mcpTools).toEqual([]);
     expect(config.bots).toEqual([]);
   });
@@ -102,13 +114,18 @@ describe("loadConfig", () => {
 
   test("loads a bot with a registered command tool", async () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
-    expect(loaded.config.bots[0]!.mcpTools[0]).toBe(loaded.commands.get("Read"));
+    expect(loaded.config.bots[0]!.mcpTools[0]).toBe(
+      loaded.commands.get("Read"),
+    );
     expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
   });
 
   test("loads a bot tool listed with options", async () => {
     const loaded = await loadConfig(fixture("bot-receipt-tool-valid"));
-    expect(loaded.config.bots[0]!.mcpTools[0]).toMatchObject({ name: "Read", await: false });
+    expect(loaded.config.bots[0]!.mcpTools[0]).toMatchObject({
+      name: "Read",
+      await: false,
+    });
   });
 
   test.each([
@@ -126,9 +143,9 @@ describe("loadConfig", () => {
   });
 
   test("rejects two tools sharing a name", async () => {
-    await expect(loadConfig(fixture("bot-tool-name-collision"))).rejects.toThrow(
-      /tool name "Read" twice/,
-    );
+    await expect(
+      loadConfig(fixture("bot-tool-name-collision")),
+    ).rejects.toThrow(/tool name "Read" twice/);
   });
 
   test("rejects two bots sharing an ID", async () => {
@@ -162,15 +179,15 @@ describe("loadConfig", () => {
   });
 
   test("rejects a config still declaring the removed `sessionConfig` key", async () => {
-    await expect(loadConfig(fixture("removed-session-config-key"))).rejects.toThrow(
-      /declares "sessionConfig".*`stelis.RunAgentSession`/s,
-    );
+    await expect(
+      loadConfig(fixture("removed-session-config-key")),
+    ).rejects.toThrow(/declares "sessionConfig".*`stelis.RunAgentSession`/s);
   });
 
   test("rejects a config still declaring the removed `emitFromUi` key", async () => {
-    await expect(loadConfig(fixture("removed-emit-from-ui-key"))).rejects.toThrow(
-      /declares "emitFromUi".*`POST \/api\/commands`/s,
-    );
+    await expect(
+      loadConfig(fixture("removed-emit-from-ui-key")),
+    ).rejects.toThrow(/declares "emitFromUi".*`POST \/api\/commands`/s);
   });
 
   test("rejects the removed `workflows` key, naming handlers and process managers", async () => {
@@ -190,10 +207,12 @@ describe("loadConfig", () => {
   test("loads process managers with cron triggers", async () => {
     const loaded = await loadConfig(fixture("cron-project"));
     expect(
-      Object.entries(loaded.config.processManagers).map(([name, { trigger }]) => [
-        name,
-        (trigger as ProcessManagerTrigger).kind,
-      ]),
+      Object.entries(loaded.config.processManagers).map(
+        ([name, { trigger }]) => [
+          name,
+          (trigger as ProcessManagerTrigger).kind,
+        ],
+      ),
     ).toEqual([
       ["refreshFeed", "cron"],
       ["nightlyReport", "cron"],
@@ -201,8 +220,12 @@ describe("loadConfig", () => {
   });
 
   test("rejects invalid and impossible cron triggers", async () => {
-    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(/five fields/);
-    await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(/never matches a date/);
+    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(
+      /five fields/,
+    );
+    await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(
+      /never matches a date/,
+    );
   });
 
   test("rejects the removed crons config with migration guidance", async () => {
@@ -212,7 +235,9 @@ describe("loadConfig", () => {
   });
 
   test("keeps a declared port", async () => {
-    expect((await loadConfig(fixture("valid"))).config.api).toMatchObject({ port: 4321 });
+    expect((await loadConfig(fixture("valid"))).config.api).toMatchObject({
+      port: 4321,
+    });
   });
 
   test("rejects a port outside the valid range", async () => {
@@ -222,7 +247,9 @@ describe("loadConfig", () => {
   });
 
   test("rejects a missing default export", async () => {
-    await expect(loadConfig(fixture("no-default"))).rejects.toThrow(/default export/);
+    await expect(loadConfig(fixture("no-default"))).rejects.toThrow(
+      /default export/,
+    );
   });
 
   test("rejects duplicate event names", async () => {
@@ -240,19 +267,26 @@ describe("loadConfig", () => {
   test("loads commands as a registry of their own", async () => {
     const loaded = await loadConfig(fixture("step-project"));
 
-    expect([...loaded.commands.keys()]).toEqual(["SlowRequested", "AssignIssue"]);
+    expect([...loaded.commands.keys()]).toEqual([
+      "SlowRequested",
+      "AssignIssue",
+    ]);
     expect(loaded.events.has("SlowRequested")).toBe(false);
   });
 
   test("rejects a command with two handlers", async () => {
-    await expect(loadConfig(fixture("duplicate-command-handler"))).rejects.toThrow(
+    await expect(
+      loadConfig(fixture("duplicate-command-handler")),
+    ).rejects.toThrow(
       /Command "Summarize" has two handlers\. A command is handled by exactly one handler\./,
     );
   });
 
   test("a handler is a command's one handler", async () => {
     const loaded = await loadConfig(fixture("handler-project"));
-    expect(loaded.config.handlers.map((def) => def.trigger.name)).toEqual(["Hide"]);
+    expect(loaded.config.handlers.map((def) => def.trigger.name)).toEqual([
+      "Hide",
+    ]);
   });
 
   test("rejects a handler triggered by an event, naming defineProcessManager", async () => {
@@ -264,15 +298,15 @@ describe("loadConfig", () => {
   });
 
   test("rejects a command nothing handles", async () => {
-    await expect(loadConfig(fixture("command-without-handler"))).rejects.toThrow(
-      /Command "Summarize" has no handler/,
-    );
+    await expect(
+      loadConfig(fixture("command-without-handler")),
+    ).rejects.toThrow(/Command "Summarize" has no handler/);
   });
 
   test("rejects a command sharing its name with an event", async () => {
-    await expect(loadConfig(fixture("command-named-like-event"))).rejects.toThrow(
-      /Command "Summarize" .* shares its name with an event/,
-    );
+    await expect(
+      loadConfig(fixture("command-named-like-event")),
+    ).rejects.toThrow(/Command "Summarize" .* shares its name with an event/);
   });
 
   test("reports a missing config file distinctly from a Node-version problem", async () => {
@@ -282,28 +316,44 @@ describe("loadConfig", () => {
   });
 
   test("surfaces the user's own error when config.ts throws while loading", async () => {
-    await expect(loadConfig(fixture("throws-on-load"))).rejects.toThrow(/boom from config\.ts/);
+    await expect(loadConfig(fixture("throws-on-load"))).rejects.toThrow(
+      /boom from config\.ts/,
+    );
   });
 
   test("rejects a config missing the required events field", async () => {
-    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(/"events"/);
+    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(
+      ConfigError,
+    );
+    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(
+      /"events"/,
+    );
   });
 
   test("rejects a config missing the required api field", async () => {
-    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(/"api" is required/);
+    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(
+      ConfigError,
+    );
+    await expect(loadConfig(fixture("missing-api"))).rejects.toThrow(
+      /"api" is required/,
+    );
   });
 });
 
 describe("api", () => {
   test("a top-level db or port fails and points to api", () => {
-    expect(() => resolveConfig({ db: "postgres://localhost/stelis", events: {} }, "c.ts")).toThrow(
+    expect(() =>
+      resolveConfig({ db: "postgres://localhost/stelis", events: {} }, "c.ts"),
+    ).toThrow(
       'Config at "c.ts" declares "db": Set the database in `api`: `api: local({ db, port })`, with `local` from "stelisjs".',
     );
     expect(() =>
       resolveConfig(
-        { api: local({ db: "postgres://localhost/stelis" }), port: 1, events: {} },
+        {
+          api: local({ db: "postgres://localhost/stelis" }),
+          port: 1,
+          events: {},
+        },
         "c.ts",
       ),
     ).toThrow(/declares "port": Set the port in `api`/);
@@ -318,20 +368,28 @@ describe("api", () => {
       app: "tiles",
     });
     expect(() =>
-      resolveConfig({ api: central({ url: "not a url", app: "tiles" }), events: {} }, "c.ts"),
+      resolveConfig(
+        { api: central({ url: "not a url", app: "tiles" }), events: {} },
+        "c.ts",
+      ),
     ).toThrow(/api\.url: "api\.url" is the URL of the central API/);
   });
 
   test("a local API keeps the origins that may call it", () => {
     const origins = ["https://tiles.example.com"];
 
-    expect(resolveConfig({ api: local({ origins }), events: {} }, "c.ts").config.api).toEqual({
+    expect(
+      resolveConfig({ api: local({ origins }), events: {} }, "c.ts").config.api,
+    ).toEqual({
       kind: "local",
       port: DEFAULT_PORT,
       origins,
     });
     expect(() =>
-      resolveConfig({ api: local({ origins: ["tiles.example.com"] }), events: {} }, "c.ts"),
+      resolveConfig(
+        { api: local({ origins: ["tiles.example.com"] }), events: {} },
+        "c.ts",
+      ),
     ).toThrow(/each entry in "api\.origins" is a URL/);
   });
 });
@@ -343,7 +401,10 @@ test("command ownership checks every handler against the commands", () => {
   const handleSecond = defineHandler({ trigger: Second, async handler() {} });
   const commands = buildCommandRegistry({ First, Second });
   expect(() =>
-    assertOneHandlerPerCommand({ handlers: [handleFirst, handleSecond] }, commands),
+    assertOneHandlerPerCommand(
+      { handlers: [handleFirst, handleSecond] },
+      commands,
+    ),
   ).not.toThrow();
   expect(() =>
     assertOneHandlerPerCommand(
@@ -357,9 +418,9 @@ test("command ownership checks every handler against the commands", () => {
       commands,
     ),
   ).toThrow(/Second.*two handlers/);
-  expect(() => assertOneHandlerPerCommand({ handlers: [handleFirst] }, commands)).toThrow(
-    /Command "Second" has no handler/,
-  );
+  expect(() =>
+    assertOneHandlerPerCommand({ handlers: [handleFirst] }, commands),
+  ).toThrow(/Command "Second" has no handler/);
   expect(() =>
     assertOneHandlerPerCommand(
       { handlers: [handleFirst, handleSecond] },
@@ -375,9 +436,14 @@ test("a UI entry keeps its status bar style, with the version opacity between 0 
     entrypoint: "./ui",
     statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
   };
-  expect(resolveConfig({ ...config, ui: [ui] }, "config.ts").config.ui).toEqual([ui]);
+  expect(resolveConfig({ ...config, ui: [ui] }, "config.ts").config.ui).toEqual(
+    [ui],
+  );
   expect(() =>
-    resolveConfig({ ...config, ui: [{ ...ui, statusBar: { versionOpacity: 2 } }] }, "config.ts"),
+    resolveConfig(
+      { ...config, ui: [{ ...ui, statusBar: { versionOpacity: 2 } }] },
+      "config.ts",
+    ),
   ).toThrow(/versionOpacity/);
 });
 
@@ -391,30 +457,47 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
   };
   const fix = defineSessionType({ id: "fix", prompt: "", tools: [Read] });
   expect(
-    resolveConfig({ ...config, mcp: { tools: [Read] }, sessionTypes: [fix] }, "config.ts").config
-      .sessionTypes,
+    resolveConfig(
+      { ...config, mcp: { tools: [Read] }, sessionTypes: [fix] },
+      "config.ts",
+    ).config.sessionTypes,
   ).toEqual([fix]);
   expect(() =>
-    resolveConfig({ ...config, mcp: { tools: [Read] }, sessionTypes: [fix, fix] }, "config.ts"),
+    resolveConfig(
+      { ...config, mcp: { tools: [Read] }, sessionTypes: [fix, fix] },
+      "config.ts",
+    ),
   ).toThrow(/Session type "fix" .* is defined twice/);
-  expect(() => resolveConfig({ ...config, sessionTypes: [fix] }, "config.ts")).toThrow(
-    /Session type "fix" tool "Read" must be listed in mcp.tools/,
-  );
   expect(() =>
-    resolveConfig({ ...config, sessionTypes: [{ id: "fix" } as never] }, "config.ts"),
+    resolveConfig({ ...config, sessionTypes: [fix] }, "config.ts"),
+  ).toThrow(/Session type "fix" tool "Read" must be listed in mcp.tools/);
+  expect(() =>
+    resolveConfig(
+      { ...config, sessionTypes: [{ id: "fix" } as never] },
+      "config.ts",
+    ),
   ).toThrow(/must come from defineSessionType/);
-  expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(/letters, digits/);
+  expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(
+    /letters, digits/,
+  );
 });
 
 test("cacheProjections takes only projections", () => {
   const config = { api: local({ db: "unused" }), events: {} };
   const Added = event("Added", z.object({}));
-  const count = projection([Added], { initial: () => 0, reduce: (total) => total + 1 });
+  const count = projection([Added], {
+    initial: () => 0,
+    reduce: (total) => total + 1,
+  });
   expect(
-    resolveConfig({ ...config, cacheProjections: [count] }, "config.ts").config.cacheProjections,
+    resolveConfig({ ...config, cacheProjections: [count] }, "config.ts").config
+      .cacheProjections,
   ).toEqual([count]);
   expect(() =>
-    resolveConfig({ ...config, cacheProjections: [{ initial: () => 0 }] }, "config.ts"),
+    resolveConfig(
+      { ...config, cacheProjections: [{ initial: () => 0 }] },
+      "config.ts",
+    ),
   ).toThrow(/must be a projection/);
 });
 
@@ -422,7 +505,10 @@ describe("roles", () => {
   const Added = event("Added", z.object({}));
   const Add = command("Add", z.object({}));
   const add = defineHandler({ trigger: Add, handler: async () => {} });
-  const readUserRole = defineHandler({ trigger: ReadUserRole, handler: async () => ({}) });
+  const readUserRole = defineHandler({
+    trigger: ReadUserRole,
+    handler: async () => ({}),
+  });
   const config = {
     api: local({ db: "unused" }),
     events: { Added },
@@ -433,19 +519,27 @@ describe("roles", () => {
   test("list only registered definitions", () => {
     expect(
       resolveConfig(
-        { ...config, roles: { user: [Add, Added, CommandHandled, ReadRegistry] } },
+        {
+          ...config,
+          roles: { user: [Add, Added, CommandHandled, ReadRegistry] },
+        },
         "config.ts",
       ).config.roles,
     ).toEqual({ user: [Add, Added, CommandHandled, ReadRegistry] });
     const Stray = command("Add", z.object({}));
-    expect(() => resolveConfig({ ...config, roles: { user: [Stray] } }, "config.ts")).toThrow(
+    expect(() =>
+      resolveConfig({ ...config, roles: { user: [Stray] } }, "config.ts"),
+    ).toThrow(
       /Role "user" .* lists "Add", which is not in `events` or `commands`/,
     );
   });
 
   test("need a ReadUserRole handler, and the handler needs roles", () => {
     expect(() =>
-      resolveConfig({ ...config, handlers: [add], roles: { user: [Add] } }, "config.ts"),
+      resolveConfig(
+        { ...config, handlers: [add], roles: { user: [Add] } },
+        "config.ts",
+      ),
     ).toThrow(/sets `roles` but no handler answers `stelis.ReadUserRole`/);
     expect(() => resolveConfig(config, "config.ts")).toThrow(
       /answers `stelis.ReadUserRole` but sets no `roles`/,
@@ -454,13 +548,21 @@ describe("roles", () => {
 
   test("never list ReadUserRole", () => {
     expect(() =>
-      resolveConfig({ ...config, roles: { user: [ReadUserRole] } }, "config.ts"),
-    ).toThrow(/Role "user" .* lists "stelis.ReadUserRole", which only full access may ask/);
+      resolveConfig(
+        { ...config, roles: { user: [ReadUserRole] } },
+        "config.ts",
+      ),
+    ).toThrow(
+      /Role "user" .* lists "stelis.ReadUserRole", which only full access may ask/,
+    );
   });
 
   test("a config still setting roleOf points to the handler", () => {
     expect(() =>
-      resolveConfig({ ...config, roles: { user: [Add] }, roleOf: () => "user" }, "config.ts"),
+      resolveConfig(
+        { ...config, roles: { user: [Add] }, roleOf: () => "user" },
+        "config.ts",
+      ),
     ).toThrow(/declares "roleOf": Answer the `stelis.ReadUserRole` query/);
   });
 });
@@ -471,9 +573,19 @@ describe("groups", () => {
   const Ended = event("Ended", z.object({}));
   const build = defineHandler({ trigger: Build, handler: async () => {} });
   const note = defineHandler({ trigger: Note, handler: async () => {} });
-  const startNext = defineProcessManager({ trigger: Ended, handler: async () => {} });
-  const listen = defineProcessManager({ trigger: Ended, handler: async () => {} });
-  const base = { api: local({ db: "unused" }), events: { Ended }, commands: { Build, Note } };
+  const startNext = defineProcessManager({
+    trigger: Ended,
+    handler: async () => {},
+  });
+  const listen = defineProcessManager({
+    trigger: Ended,
+    handler: async () => {},
+  });
+  const base = {
+    api: local({ db: "unused" }),
+    events: { Ended },
+    commands: { Build, Note },
+  };
 
   test("each group keeps its handlers and process managers, and the config holds every one", () => {
     const { config } = resolveConfig(
@@ -481,7 +593,10 @@ describe("groups", () => {
         ...base,
         groups: {
           local: { handlers: [note], processManagers: { startNext } },
-          macOs: { handlers: [build, executeCliCommandHandler], processManagers: { listen } },
+          macOs: {
+            handlers: [build, executeCliCommandHandler],
+            processManagers: { listen },
+          },
         },
       },
       "config.ts",
@@ -489,7 +604,10 @@ describe("groups", () => {
 
     expect(config.groups).toEqual({
       local: { handlers: [note], processManagers: { startNext } },
-      macOs: { handlers: [build, executeCliCommandHandler], processManagers: { listen } },
+      macOs: {
+        handlers: [build, executeCliCommandHandler],
+        processManagers: { listen },
+      },
     });
     expect(config.handlers).toEqual([note, build, executeCliCommandHandler]);
     expect(config.processManagers).toEqual({ startNext, listen });
@@ -499,7 +617,10 @@ describe("groups", () => {
     const { config } = resolveConfig(
       {
         ...base,
-        groups: { local: { handlers: [note, build] }, discord: { processManagers: { listen } } },
+        groups: {
+          local: { handlers: [note, build] },
+          discord: { processManagers: { listen } },
+        },
       },
       "config.ts",
     );
@@ -523,31 +644,47 @@ describe("groups", () => {
 
   test("handlers keyed by group name point to groups", () => {
     expect(() =>
-      resolveConfig({ ...base, handlers: { local: [note], macOs: [build] } }, "config.ts"),
-    ).toThrow(/"handlers" must be a list. To place handlers in a group, list them under `groups`/);
+      resolveConfig(
+        { ...base, handlers: { local: [note], macOs: [build] } },
+        "config.ts",
+      ),
+    ).toThrow(
+      /"handlers" must be a list. To place handlers in a group, list them under `groups`/,
+    );
   });
 
   test("a config with groups lists no top-level handlers or process managers", () => {
     const groups = { local: { handlers: [note, build] } };
-    expect(() => resolveConfig({ ...base, groups, handlers: [] }, "config.ts")).toThrow(
+    expect(() =>
+      resolveConfig({ ...base, groups, handlers: [] }, "config.ts"),
+    ).toThrow(
       /sets `groups` and `handlers`. With `groups`, every handler and process manager belongs in a group/,
     );
     expect(() =>
-      resolveConfig({ ...base, groups, processManagers: { startNext } }, "config.ts"),
+      resolveConfig(
+        { ...base, groups, processManagers: { startNext } },
+        "config.ts",
+      ),
     ).toThrow(/sets `groups` and `processManagers`/);
   });
 
   test("a handler is in exactly one group, and a command has one handler across groups", () => {
     expect(() =>
       resolveConfig(
-        { ...base, groups: { a: { handlers: [note, build] }, b: { handlers: [build] } } },
+        {
+          ...base,
+          groups: { a: { handlers: [note, build] }, b: { handlers: [build] } },
+        },
         "config.ts",
       ),
     ).toThrow(/Handler for "Build" is in groups "a" and "b"/);
     const again = defineHandler({ trigger: Build, handler: async () => {} });
     expect(() =>
       resolveConfig(
-        { ...base, groups: { a: { handlers: [note, build] }, b: { handlers: [again] } } },
+        {
+          ...base,
+          groups: { a: { handlers: [note, build] }, b: { handlers: [again] } },
+        },
         "config.ts",
       ),
     ).toThrow(/Command "Build" has two handlers/);
@@ -559,7 +696,10 @@ describe("groups", () => {
         {
           ...base,
           groups: {
-            a: { handlers: [note, build], processManagers: { watch: startNext } },
+            a: {
+              handlers: [note, build],
+              processManagers: { watch: startNext },
+            },
             b: { processManagers: { watch: listen } },
           },
         },
@@ -570,7 +710,10 @@ describe("groups", () => {
 
   test("a group name is a word the command line can pass", () => {
     expect(() =>
-      resolveConfig({ ...base, groups: { "mac os": { handlers: [note, build] } } }, "config.ts"),
+      resolveConfig(
+        { ...base, groups: { "mac os": { handlers: [note, build] } } },
+        "config.ts",
+      ),
     ).toThrow(/Group name "mac os" must start with a letter/);
   });
 
@@ -589,7 +732,10 @@ describe("groups", () => {
       resolveConfig(
         {
           ...base,
-          groups: { local: { handlers: [note, build] }, myMac: { handlers: chatHandlers } },
+          groups: {
+            local: { handlers: [note, build] },
+            myMac: { handlers: chatHandlers },
+          },
         },
         "config.ts",
       ).config.groups["myMac"]!.handlers,
@@ -605,7 +751,9 @@ describe("groups", () => {
         },
         "config.ts",
       ),
-    ).toThrow(/The chat handlers are in groups "local" and "myMac". List them in one group/);
+    ).toThrow(
+      /The chat handlers are in groups "local" and "myMac". List them in one group/,
+    );
   });
 });
 
@@ -631,9 +779,15 @@ test("every stelis command whose handler is an import names the import when it h
   ];
 
   expect(() =>
-    assertEveryCommandHandled(commands, [...others, ...imported, readSessionTitleHandler]),
+    assertEveryCommandHandled(commands, [
+      ...others,
+      ...imported,
+      readSessionTitleHandler,
+    ]),
   ).not.toThrow();
-  expect(() => assertEveryCommandHandled(commands, [...others, ...imported])).toThrow(
+  expect(() =>
+    assertEveryCommandHandled(commands, [...others, ...imported]),
+  ).toThrow(
     `Command "${ReadSessionTitle.name}" has no handler. Import \`readSessionTitleHandler\` from "stelisjs" and list it in \`handlers\`.`,
   );
   expect(() =>

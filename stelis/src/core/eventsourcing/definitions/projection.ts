@@ -2,7 +2,10 @@ import { isCommandDef, type EntryDef } from "./command.js";
 import type { EventUnion } from "./event-union.js";
 import { type Envelope, type EventKind, isEventDef } from "./event.js";
 
-export type Reducer<State, Event = Envelope> = (state: State, event: Event) => State;
+export type Reducer<State, Event = Envelope> = (
+  state: State,
+  event: Event,
+) => State;
 
 export interface ProjectionSpec<State, Event = Envelope> {
   initial: () => State;
@@ -15,13 +18,18 @@ export interface UnionProjectionSpec<State, Event> {
 }
 
 /** Getters declared next to `initial` and `reduce`, each turning the state into a function. */
-export type GetterSpec<State> = Record<string, (state: State, ...rest: never[]) => unknown>;
+export type GetterSpec<State> = Record<
+  string,
+  (state: State, ...rest: never[]) => unknown
+>;
 
 type SpecKey = "initial" | "reduce";
 
 /** What `getState` adds to the state: each getter's result, bound to the state it was read from. */
 export type Bound<Getters> = {
-  [Name in keyof Getters]: Getters[Name] extends (state: never) => infer Result ? Result : never;
+  [Name in keyof Getters]: Getters[Name] extends (state: never) => infer Result
+    ? Result
+    : never;
 };
 
 export interface Projection<State, Getters = {}> extends ProjectionSpec<State> {
@@ -76,18 +84,30 @@ export function projection(
 ): Projection<unknown, GetterSpec<unknown>> {
   const { initial, reduce, ...getters } = spec;
   if (isEventUnion(source)) {
-    const reduceEvent = reduce as UnionProjectionSpec<unknown, unknown>["reduce"];
+    const reduceEvent = reduce as UnionProjectionSpec<
+      unknown,
+      unknown
+    >["reduce"];
     return {
-      types: source.events.filter((def) => isEventDef(def) || isCommandDef(def)),
+      types: source.events.filter(
+        (def) => isEventDef(def) || isCommandDef(def),
+      ),
       initial,
       reduce: (state, event) => reduceEvent(state, source.parse(event), event),
       getters,
     };
   }
-  return { types: source, initial, reduce: reduce as Reducer<unknown>, getters };
+  return {
+    types: source,
+    initial,
+    reduce: reduce as Reducer<unknown>,
+    getters,
+  };
 }
 
-export function isProjection(value: unknown): value is Projection<unknown, unknown> {
+export function isProjection(
+  value: unknown,
+): value is Projection<unknown, unknown> {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -97,7 +117,9 @@ export function isProjection(value: unknown): value is Projection<unknown, unkno
   );
 }
 
-function isEventUnion(source: EventUnion | readonly (EntryDef | string)[]): source is EventUnion {
+function isEventUnion(
+  source: EventUnion | readonly (EntryDef | string)[],
+): source is EventUnion {
   return !Array.isArray(source);
 }
 
@@ -125,7 +147,10 @@ export type StateRead = <State>(
 ) => Promise<State>;
 
 export function getStateFrom(read: StateRead): GetState {
-  return async <State, Getters>(source: Projection<State, Getters>, options?: GetStateOptions) => {
+  return async <State, Getters>(
+    source: Projection<State, Getters>,
+    options?: GetStateOptions,
+  ) => {
     const state = await read(source.reduce, source.initial(), {
       types: source.types,
       kinds: kindsOf(source.types),
@@ -139,11 +164,16 @@ export function bindGetters<State, Getters>(
   source: Projection<State, Getters>,
   state: State,
 ): State & Bound<Getters> {
-  const getters = Object.entries(source.getters ?? {}) as [string, (state: State) => unknown][];
+  const getters = Object.entries(source.getters ?? {}) as [
+    string,
+    (state: State) => unknown,
+  ][];
   if (getters.length === 0) {
     return state as State & Bound<Getters>;
   }
-  const bound = Object.fromEntries(getters.map(([name, getter]) => [name, getter(state)]));
+  const bound = Object.fromEntries(
+    getters.map(([name, getter]) => [name, getter(state)]),
+  );
   return { ...state, ...bound } as State & Bound<Getters>;
 }
 

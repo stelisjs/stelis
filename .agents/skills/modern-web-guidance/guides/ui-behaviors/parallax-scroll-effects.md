@@ -111,7 +111,8 @@ Here’s how to create a basic parallax effect:
 
       ```css
       .layer {
-        animation-range: entry 25% exit calc(100% / sibling-count() * sibling-index());
+        animation-range: entry 25% exit
+          calc(100% / sibling-count() * sibling-index());
       }
       ```
 
@@ -228,9 +229,13 @@ if (
     const wrapperHeight = wrapperRect.height;
     const windowHeight = window.innerHeight;
 
-    if (scrollY >= wrapperTop - windowHeight && scrollY <= wrapperTop + wrapperHeight) {
+    if (
+      scrollY >= wrapperTop - windowHeight &&
+      scrollY <= wrapperTop + wrapperHeight
+    ) {
       const scrollPercent =
-        (scrollY - (wrapperTop - windowHeight)) / (wrapperHeight + windowHeight);
+        (scrollY - (wrapperTop - windowHeight)) /
+        (wrapperHeight + windowHeight);
 
       layers.forEach((layer, index) => {
         // This matches the effect as defined in the CSS example above.

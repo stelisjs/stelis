@@ -10,6 +10,11 @@ export default {
   commands: { Read },
   handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
   bots: [
-    defineBot({ id: "reader", name: "reader", newSession: "true", mcpTools: [Read, ReadAgain] }),
+    defineBot({
+      id: "reader",
+      name: "reader",
+      newSession: "true",
+      mcpTools: [Read, ReadAgain],
+    }),
   ],
 };

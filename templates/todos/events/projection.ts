@@ -1,6 +1,12 @@
 import { eventUnion, projection } from "stelisjs/events";
 import type { z } from "zod";
-import { TodoAdded, TodoArchived, TodoCompleted, TodoEdited, TodoReopened } from "./events.ts";
+import {
+  TodoAdded,
+  TodoArchived,
+  TodoCompleted,
+  TodoEdited,
+  TodoReopened,
+} from "./events.ts";
 
 export const TodoEvent = eventUnion(
   TodoAdded,
@@ -26,23 +32,34 @@ export function todos(state: Todo[], event: TodoEvent): Todo[] {
     }
     case "TodoEdited": {
       const { todoId, text } = event.payload;
-      return state.map((todo) => (todo.todoId === todoId ? { ...todo, text } : todo));
+      return state.map((todo) =>
+        todo.todoId === todoId ? { ...todo, text } : todo,
+      );
     }
     case "TodoCompleted": {
       const { todoId } = event.payload;
-      return state.map((todo) => (todo.todoId === todoId ? { ...todo, completed: true } : todo));
+      return state.map((todo) =>
+        todo.todoId === todoId ? { ...todo, completed: true } : todo,
+      );
     }
     case "TodoReopened": {
       const { todoId } = event.payload;
-      return state.map((todo) => (todo.todoId === todoId ? { ...todo, completed: false } : todo));
+      return state.map((todo) =>
+        todo.todoId === todoId ? { ...todo, completed: false } : todo,
+      );
     }
     case "TodoArchived": {
       const { todoId } = event.payload;
-      return state.map((todo) => (todo.todoId === todoId ? { ...todo, archived: true } : todo));
+      return state.map((todo) =>
+        todo.todoId === todoId ? { ...todo, archived: true } : todo,
+      );
     }
     default:
       return state;
   }
 }
 
-export const todoList = projection(TodoEvent, { initial: (): Todo[] => [], reduce: todos });
+export const todoList = projection(TodoEvent, {
+  initial: (): Todo[] => [],
+  reduce: todos,
+});

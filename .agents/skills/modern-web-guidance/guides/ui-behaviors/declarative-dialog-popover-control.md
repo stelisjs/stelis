@@ -25,13 +25,17 @@ If you need to control opening and closing with separate buttons, you can use th
 
 ```html
 <!-- MANDATORY: Use 'show-popover' to explicitly open the popover. It will not close the popover if clicked again. -->
-<button commandfor="my-explicit-popover" command="show-popover">Show Popover</button>
+<button commandfor="my-explicit-popover" command="show-popover">
+  Show Popover
+</button>
 
 <div id="my-explicit-popover" popover="manual">
   <p>This popover is explicitly opened and closed by separate buttons.</p>
 
   <!-- MANDATORY: Use 'hide-popover' to explicitly close the targeted popover. -->
-  <button commandfor="my-explicit-popover" command="hide-popover">Hide Popover</button>
+  <button commandfor="my-explicit-popover" command="hide-popover">
+    Hide Popover
+  </button>
 </div>
 ```
 
@@ -44,14 +48,18 @@ Unlike popovers, modal dialogs typically use separate buttons for opening and cl
 ```html
 <!-- MANDATORY: Use command="show-modal" to trigger the dialog as a modal, trapping focus and preventing interaction with the rest of the page. -->
 <!-- MANDATORY: The commandfor attribute connects this button to the dialog ID. -->
-<button commandfor="confirm-dialog" command="show-modal">Open Confirmation</button>
+<button commandfor="confirm-dialog" command="show-modal">
+  Open Confirmation
+</button>
 
 <dialog id="confirm-dialog">
   <p>Are you sure you want to proceed?</p>
 
   <!-- MANDATORY: Use command="close" to dismiss the dialog safely. -->
   <!-- type="button" keeps this working if the dialog content is later wrapped in a <form>. -->
-  <button type="button" commandfor="confirm-dialog" command="close">Cancel</button>
+  <button type="button" commandfor="confirm-dialog" command="close">
+    Cancel
+  </button>
 </dialog>
 ```
 
@@ -98,18 +106,20 @@ MANDATORY: This polyfill does not handle the ARIA states (e.g., `aria-expanded`)
 
 ```javascript
 // 2. Manually manage ARIA states in your listener
-document.getElementById("action-target").addEventListener("command", (event) => {
-  const command = event.command;
-  const target = event.target;
-  const source = event.source; // The button that triggered the command
+document
+  .getElementById("action-target")
+  .addEventListener("command", (event) => {
+    const command = event.command;
+    const target = event.target;
+    const source = event.source; // The button that triggered the command
 
-  if (command === "--spin") {
-    const isSpun = target.classList.toggle("is-spun");
+    if (command === "--spin") {
+      const isSpun = target.classList.toggle("is-spun");
 
-    // Polyfill tip: Manually update ARIA to match the new state
-    source?.setAttribute("aria-pressed", isSpun);
-  }
-});
+      // Polyfill tip: Manually update ARIA to match the new state
+      source?.setAttribute("aria-pressed", isSpun);
+    }
+  });
 ```
 
 ### Fallbacks & browser support for Popover

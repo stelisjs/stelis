@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
-import { QueryRefused, QueryRejected } from "../../core/eventsourcing/errors/event-errors.js";
+import {
+  QueryRefused,
+  QueryRejected,
+} from "../../core/eventsourcing/errors/event-errors.js";
 import type { FunctionGroup } from "../../core/runs/services/function-group.js";
 import { refuseSignature } from "../../shared/request-signature.js";
 
@@ -69,30 +72,48 @@ export function functionRoutes({
       case "/command": {
         const { command } = parse(commandBody, text);
         if (command.kind !== "command") {
-          throw new Refused(400, `"${command.type}" is an ${command.kind}, not a command.`);
+          throw new Refused(
+            400,
+            `"${command.type}" is an ${command.kind}, not a command.`,
+          );
         }
         if (!functions.handles(command.type)) {
-          throw new Refused(404, `Command "${command.type}" is not handled in this group.`);
+          throw new Refused(
+            404,
+            `Command "${command.type}" is not handled in this group.`,
+          );
         }
         return functions.command(command as Envelope, signal);
       }
       case "/process-manager": {
         const { name, trigger } = parse(processManagerBody, text);
         if (!functions.runsProcessManager(name)) {
-          throw new Refused(404, `Process manager "${name}" is not in this group.`);
+          throw new Refused(
+            404,
+            `Process manager "${name}" is not in this group.`,
+          );
         }
         if (!functions.triggers(name, trigger as Envelope)) {
-          throw new Refused(400, `"${trigger.type}" does not trigger process manager "${name}".`);
+          throw new Refused(
+            400,
+            `"${trigger.type}" does not trigger process manager "${name}".`,
+          );
         }
         return functions.processManager(name, trigger as Envelope, signal);
       }
       default: {
         const { type, payload } = parse(queryBody, text);
         if (!functions.answers(type)) {
-          throw new Refused(404, `Query "${type}" is not answered in this group.`);
+          throw new Refused(
+            404,
+            `Query "${type}" is not answered in this group.`,
+          );
         }
         try {
-          return await functions.query({ kind: "query", type, payload }, signal);
+          return await functions.query(
+            { kind: "query", type, payload },
+            signal,
+          );
         } catch (err) {
           if (err instanceof QueryRefused) {
             throw new Refused(400, err.message, err.details);
@@ -112,7 +133,10 @@ export function functionRoutes({
     } catch (err) {
       if (err instanceof Refused) {
         return Response.json(
-          { error: err.message, ...(err.details === undefined ? {} : { details: err.details }) },
+          {
+            error: err.message,
+            ...(err.details === undefined ? {} : { details: err.details }),
+          },
           { status: err.status },
         );
       }
@@ -130,7 +154,10 @@ function parse<T extends z.ZodType>(schema: T, text: string): z.infer<T> {
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    throw new Refused(400, `The body is invalid: ${z.prettifyError(parsed.error)}`);
+    throw new Refused(
+      400,
+      `The body is invalid: ${z.prettifyError(parsed.error)}`,
+    );
   }
   return parsed.data;
 }

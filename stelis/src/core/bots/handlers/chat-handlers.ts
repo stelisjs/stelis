@@ -65,7 +65,8 @@ export const openChatHandler = defineHandler({
 
 export const stopChatHandler = defineHandler({
   trigger: StopChat,
-  handler: async ({ payload: { chatId } }, ctx) => chatService(ctx).stopChat(chatId),
+  handler: async ({ payload: { chatId } }, ctx) =>
+    chatService(ctx).stopChat(chatId),
 });
 
 export const createDynamicBotHandler = defineHandler({

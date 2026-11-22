@@ -12,7 +12,12 @@ import {
 } from "react";
 import { Button } from "./components/ui/button.tsx";
 import { ButtonGroup } from "./components/ui/button-group.tsx";
-import { Card, CardAction, CardHeader, CardTitle } from "./components/ui/card.tsx";
+import {
+  Card,
+  CardAction,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card.tsx";
 import { Slider } from "./components/ui/slider.tsx";
 import {
   Tooltip,
@@ -76,21 +81,31 @@ const PASSIVE_STATIONS = ["kiln", SHIPPING];
 
 const DayWidth = createContext(DEFAULT_DAY);
 const useDay = () => useContext(DayWidth);
-const PlanContext = createContext<Plan>(planFor(ORDERS, [], DEFAULT_PLAN_SETTINGS, []));
+const PlanContext = createContext<Plan>(
+  planFor(ORDERS, [], DEFAULT_PLAN_SETTINGS, []),
+);
 const usePlan = () => useContext(PlanContext);
 
 const month = (day: number) =>
-  dateOf(day).toLocaleDateString("hr-HR", { month: "long", year: "numeric", timeZone: "UTC" });
+  dateOf(day).toLocaleDateString("hr-HR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 const weekday = (day: number) =>
-  dateOf(day).toLocaleDateString("hr-HR", { weekday: "narrow", timeZone: "UTC" }).toUpperCase();
+  dateOf(day)
+    .toLocaleDateString("hr-HR", { weekday: "narrow", timeZone: "UTC" })
+    .toUpperCase();
 const span = (bar: Bar) => spanOf(bar.start, endOf(bar));
 const duration = (days: number) => `${days} d`;
-const gridLine = (day: number, width: number) => width >= WEEKLY_BELOW || day % 7 === 1;
+const gridLine = (day: number, width: number) =>
+  width >= WEEKLY_BELOW || day % 7 === 1;
 const fits = (label: string, bar: Bar, day: number, avatar: boolean) =>
   bar.days * day - 4 - (avatar ? AVATAR + 4 : 0) >= label.length * 7 + 12;
 const nameOf = (stationId: string) =>
   STATIONS.find((station) => station.stationId === stationId)!.name;
-const overlaps = (bar: Bar, from: number, to: number) => bar.start <= to && endOf(bar) >= from;
+const overlaps = (bar: Bar, from: number, to: number) =>
+  bar.start <= to && endOf(bar) >= from;
 const tint = (share: number) =>
   share > 0
     ? `color-mix(in oklch, var(--primary) ${Math.round(share * 100)}%, transparent)`
@@ -144,7 +159,9 @@ function layoutOf(view: View, plan: Plan, leaves: Leave[]): Layout {
       top,
       height,
     };
-    lanes.forEach((lane, index) => lane.forEach((bar) => place.set(bar, { row, lane: index })));
+    lanes.forEach((lane, index) =>
+      lane.forEach((bar) => place.set(bar, { row, lane: index })),
+    );
     rows.push(row);
     top += height;
   };
@@ -183,7 +200,10 @@ export function PlanChart() {
   const settings = useStore((state) => state.planSettings);
   const godisnji = useStore((state) => state.zaposlenici.godisnji);
   const leaves = useMemo(() => leavesOf(godisnji), [godisnji]);
-  const plan = useMemo(() => planFor(ORDERS, skills, settings, leaves), [skills, settings, leaves]);
+  const plan = useMemo(
+    () => planFor(ORDERS, skills, settings, leaves),
+    [skills, settings, leaves],
+  );
   const scroller = useRef<HTMLDivElement>(null);
   const layout = layoutOf(view, plan, leaves);
   const weekly = day < WEEKLY_BELOW;
@@ -199,7 +219,10 @@ export function PlanChart() {
   useEffect(() => {
     const el = scroller.current;
     if (el) {
-      el.scrollLeft = Math.max(0, (today - 1) * day - (el.clientWidth - LEFT) / 3);
+      el.scrollLeft = Math.max(
+        0,
+        (today - 1) * day - (el.clientWidth - LEFT) / 3,
+      );
     }
   }, [day, today]);
 
@@ -242,7 +265,9 @@ export function PlanChart() {
               min={MIN_DAY}
               max={MAX_DAY}
               value={[day]}
-              onValueChange={(value) => setDay(Array.isArray(value) ? value[0]! : value)}
+              onValueChange={(value) =>
+                setDay(Array.isArray(value) ? value[0]! : value)
+              }
             />
             <ZoomIn className="size-4 shrink-0 text-muted-foreground" />
           </div>
@@ -252,8 +277,14 @@ export function PlanChart() {
         <DayWidth.Provider value={day}>
           <TooltipProvider>
             <div ref={scroller} className="overflow-x-auto">
-              <div className="relative w-max min-w-full" onMouseLeave={() => setHighlight(null)}>
-                <Header today={today} label={view === "stations" ? "Postaja" : "Osoba"} />
+              <div
+                className="relative w-max min-w-full"
+                onMouseLeave={() => setHighlight(null)}
+              >
+                <Header
+                  today={today}
+                  label={view === "stations" ? "Postaja" : "Osoba"}
+                />
                 {layout.rows.map((row) => (
                   <ChartRowView
                     key={row.key}
@@ -275,7 +306,9 @@ export function PlanChart() {
                     />
                   </>
                 )}
-                {!weekly && highlight && <Path layout={layout} orderId={highlight} />}
+                {!weekly && highlight && (
+                  <Path layout={layout} orderId={highlight} />
+                )}
               </div>
             </div>
           </TooltipProvider>
@@ -314,8 +347,16 @@ function Header({ today, label }: { today: number; label: string }) {
         right={
           <div className="flex h-full items-end">
             {WEEKS.map((day) => (
-              <div key={day} className="truncate border-l px-2 pb-1" style={{ width: week }}>
-                {week >= 110 ? `Tjedan od ${short(day)}` : week >= 44 ? short(day) : ""}
+              <div
+                key={day}
+                className="truncate border-l px-2 pb-1"
+                style={{ width: week }}
+              >
+                {week >= 110
+                  ? `Tjedan od ${short(day)}`
+                  : week >= 44
+                    ? short(day)
+                    : ""}
               </div>
             ))}
           </div>
@@ -323,7 +364,11 @@ function Header({ today, label }: { today: number; label: string }) {
       />
       <Row
         height={HEADER.days}
-        left={<div className="flex h-full items-center px-4 font-medium">{label}</div>}
+        left={
+          <div className="flex h-full items-center px-4 font-medium">
+            {label}
+          </div>
+        }
         right={
           <div className="flex h-full">
             {DAYS.map((day) => (
@@ -337,9 +382,15 @@ function Header({ today, label }: { today: number; label: string }) {
                 )}
                 style={{ width }}
               >
-                {width >= 20 && <span className="text-center text-[10px]">{weekday(day)}</span>}
+                {width >= 20 && (
+                  <span className="text-center text-[10px]">
+                    {weekday(day)}
+                  </span>
+                )}
                 {width >= WEEKLY_BELOW && (
-                  <span className="text-center tabular-nums">{dateOf(day).getUTCDate()}</span>
+                  <span className="text-center tabular-nums">
+                    {dateOf(day).getUTCDate()}
+                  </span>
                 )}
               </div>
             ))}
@@ -367,7 +418,10 @@ function Row({
   return (
     <div className={cn("flex", border && "border-b")} style={{ height }}>
       <div
-        className={cn("sticky left-0 z-10 shrink-0 border-r", passive ? "bg-muted" : "bg-card")}
+        className={cn(
+          "sticky left-0 z-10 shrink-0 border-r",
+          passive ? "bg-muted" : "bg-card",
+        )}
         style={{ width: LEFT }}
       >
         {left}
@@ -393,13 +447,19 @@ function ChartRowView({
   highlight,
   onHighlight,
 }: { row: ChartRow; weekly: boolean } & Highlighting) {
-  const label = <div className="flex h-full items-center px-4 text-sm font-medium">{row.name}</div>;
+  const label = (
+    <div className="flex h-full items-center px-4 text-sm font-medium">
+      {row.name}
+    </div>
+  );
   const right = weekly ? (
     <WeekCells row={row} />
   ) : (
     <Lanes row={row} highlight={highlight} onHighlight={onHighlight} />
   );
-  return <Row height={row.height} passive={row.passive} left={label} right={right} />;
+  return (
+    <Row height={row.height} passive={row.passive} left={label} right={right} />
+  );
 }
 
 function DayCells({ children }: { children?: ReactNode }) {
@@ -409,7 +469,10 @@ function DayCells({ children }: { children?: ReactNode }) {
       {DAYS.map((day) => (
         <div
           key={day}
-          className={cn(gridLine(day, width) && "border-l", isWeekend(day) && "bg-muted/60")}
+          className={cn(
+            gridLine(day, width) && "border-l",
+            isWeekend(day) && "bg-muted/60",
+          )}
           style={{ width }}
         />
       ))}
@@ -420,7 +483,9 @@ function DayCells({ children }: { children?: ReactNode }) {
 
 function WeekCells({ row }: { row: ChartRow }) {
   const width = useDay();
-  const weeks = WEEKS.map((start) => row.bars.filter((bar) => overlaps(bar, start, start + 6)));
+  const weeks = WEEKS.map((start) =>
+    row.bars.filter((bar) => overlaps(bar, start, start + 6)),
+  );
   const max = Math.max(1, ...weeks.map((bars) => bars.length));
   return (
     <div className="flex h-full">
@@ -433,7 +498,10 @@ function WeekCells({ row }: { row: ChartRow }) {
               "grid place-content-center border-l text-xs tabular-nums",
               bars.length / max >= 0.5 && "text-primary-foreground",
             )}
-            style={{ width: 7 * width, backgroundColor: tint(bars.length / max) }}
+            style={{
+              width: 7 * width,
+              backgroundColor: tint(bars.length / max),
+            }}
           >
             {bars.length > 0 && bars.length}
           </div>
@@ -453,7 +521,8 @@ function WeekCells({ row }: { row: ChartRow }) {
                 return (
                   <span key={`${bar.orderId}-${bar.stationId}-${bar.start}`}>
                     {order.customer} · {order.tile}
-                    {row.key.startsWith("person-") && `, ${stationOf(bar).name.toLowerCase()}`}
+                    {row.key.startsWith("person-") &&
+                      `, ${stationOf(bar).name.toLowerCase()}`}
                     {bar.firing && `, ${bar.firing}`}
                     {bar.person !== undefined &&
                       !row.key.startsWith("person-") &&
@@ -470,7 +539,11 @@ function WeekCells({ row }: { row: ChartRow }) {
   );
 }
 
-function Lanes({ row, highlight, onHighlight }: { row: ChartRow } & Highlighting) {
+function Lanes({
+  row,
+  highlight,
+  onHighlight,
+}: { row: ChartRow } & Highlighting) {
   return (
     <DayCells>
       {row.away.map((leave) => (
@@ -489,7 +562,9 @@ function Lanes({ row, highlight, onHighlight }: { row: ChartRow } & Highlighting
         )),
       )}
       {row.key === SHIPPING &&
-        ORDERS.map((order) => <Deadline key={order.orderId} order={order} row={row} />)}
+        ORDERS.map((order) => (
+          <Deadline key={order.orderId} order={order} row={row} />
+        ))}
     </DayCells>
   );
 }
@@ -508,9 +583,12 @@ function Block({
   const combinable = plan.combinableWith(bar);
   const late = bar.stationId === SHIPPING ? plan.lateBy(order) : 0;
   const dimmed = highlight !== null && highlight !== bar.orderId;
-  const avatar = bar.person !== undefined && row.barHeight >= BAR && bar.days * day >= 24;
+  const avatar =
+    bar.person !== undefined && row.barHeight >= BAR && bar.days * day >= 24;
   const label =
-    row.barHeight >= BAR && fits(order.customer, bar, day, avatar) ? order.customer : null;
+    row.barHeight >= BAR && fits(order.customer, bar, day, avatar)
+      ? order.customer
+      : null;
   const style: CSSProperties = {
     left: (bar.start - 1) * day + 2,
     width: bar.days * day - 4,
@@ -553,14 +631,19 @@ function Block({
           {span(bar)} ({duration(bar.days)})
           {bar.person !== undefined && `, ${PEOPLE_NAMES[bar.person]}`}
         </span>
-        {previous && <span className="opacity-80">Čeka: {stationOf(previous).name}</span>}
+        {previous && (
+          <span className="opacity-80">Čeka: {stationOf(previous).name}</span>
+        )}
         {combinable.length > 0 && (
           <span className="opacity-80">
-            Može u isto punjenje s: {combinable.map((other) => orderOf(other).customer).join(", ")}
+            Može u isto punjenje s:{" "}
+            {combinable.map((other) => orderOf(other).customer).join(", ")}
           </span>
         )}
         {late > 0 && (
-          <span className="text-destructive">Kasni {duration(late)} za rok iz ponude</span>
+          <span className="text-destructive">
+            Kasni {duration(late)} za rok iz ponude
+          </span>
         )}
       </TooltipContent>
     </Tooltip>
@@ -575,7 +658,10 @@ function OnLeave({ leave, name }: { leave: Leave; name: string }) {
         render={
           <div
             className="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,var(--border)_0_4px,transparent_4px_8px)]"
-            style={{ left: (leave.from - 1) * day, width: (leave.to - leave.from + 1) * day }}
+            style={{
+              left: (leave.from - 1) * day,
+              width: (leave.to - leave.from + 1) * day,
+            }}
           />
         }
       />
@@ -591,7 +677,9 @@ function Deadline({ order, row }: { order: PlanOrder; row: ChartRow }) {
   const plan = usePlan();
   const late = plan.lateBy(order);
   const shipping = plan.shippingOf(order);
-  const lane = shipping ? row.lanes.findIndex((lane) => lane.includes(shipping)) : -1;
+  const lane = shipping
+    ? row.lanes.findIndex((lane) => lane.includes(shipping))
+    : -1;
   const from = order.promisedDay * day;
   const to = shipping ? (shipping.start - 1) * day + 2 : from;
   const label = `kasni ${duration(late)}`;
@@ -601,8 +689,14 @@ function Deadline({ order, row }: { order: PlanOrder; row: ChartRow }) {
         <TooltipTrigger
           render={
             <div
-              className={cn("absolute inset-y-0 w-0.5", late > 0 && "bg-destructive")}
-              style={{ left: from - 1, backgroundColor: late > 0 ? undefined : order.colour }}
+              className={cn(
+                "absolute inset-y-0 w-0.5",
+                late > 0 && "bg-destructive",
+              )}
+              style={{
+                left: from - 1,
+                backgroundColor: late > 0 ? undefined : order.colour,
+              }}
             />
           }
         />
@@ -622,7 +716,9 @@ function Deadline({ order, row }: { order: PlanOrder; row: ChartRow }) {
             height: 12,
           }}
         >
-          {to - from >= label.length * 6 + 8 && <span className="pl-1">{label}</span>}
+          {to - from >= label.length * 6 + 8 && (
+            <span className="pl-1">{label}</span>
+          )}
         </div>
       )}
     </>
@@ -638,7 +734,13 @@ function Path({ layout, orderId }: { layout: Layout; orderId: string }) {
     const { row, lane } = layout.place.get(bar)!;
     return row.top + lane * row.laneHeight + row.laneHeight / 2;
   };
-  const segments: { key: string; left: number; top: number; width: number; height: number }[] = [];
+  const segments: {
+    key: string;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }[] = [];
   for (let i = 0; i < bars.length - 1; i++) {
     const from = bars[i]!;
     const to = bars.slice(i + 1).find((bar) => bar.start > from.start);
@@ -651,7 +753,13 @@ function Path({ layout, orderId }: { layout: Layout; orderId: string }) {
     const y2 = centre(to);
     const key = `${from.stationId}-${from.start}`;
     if (x2 > x1) {
-      segments.push({ key: `${key}-h`, left: x1, top: y1, width: x2 - x1, height: 0 });
+      segments.push({
+        key: `${key}-h`,
+        left: x1,
+        top: y1,
+        width: x2 - x1,
+        height: 0,
+      });
     }
     segments.push({
       key: `${key}-v`,

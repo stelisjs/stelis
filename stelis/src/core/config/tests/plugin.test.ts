@@ -26,11 +26,21 @@ function plugin(name = "demo") {
       await emit(Happened.create(payload));
     },
   });
-  return definePlugin({ name, events: { Happened }, commands: { Act }, handlers: [handler] });
+  return definePlugin({
+    name,
+    events: { Happened },
+    commands: { Act },
+    handlers: [handler],
+  });
 }
 const resolve = (plugins: StelisPlugin[], extra: object = {}) =>
   resolveConfig(
-    { api: local({ db: "postgres://localhost/test" }), events: {}, plugins, ...extra },
+    {
+      api: local({ db: "postgres://localhost/test" }),
+      events: {},
+      plugins,
+      ...extra,
+    },
     "test/config.ts",
   );
 
@@ -40,7 +50,11 @@ describe("plugins", () => {
     const second = plugin("second");
     const own = event("Happened", shape);
     const loaded = resolve([first, second], { events: { Happened: own } });
-    expect([...loaded.events.keys()]).toEqual(["Happened", "first.Happened", "second.Happened"]);
+    expect([...loaded.events.keys()]).toEqual([
+      "Happened",
+      "first.Happened",
+      "second.Happened",
+    ]);
     expect(loaded.commands.get("first.Act")).toBe(first.commands.Act);
     expect(loaded.config.handlers[0]).toBe(first.handlers[0]);
     const log = testLog();
@@ -62,7 +76,9 @@ describe("plugins", () => {
         signal: new AbortController().signal,
       },
     );
-    expect(emitted).toEqual([{ type: "first.Happened", payload: { value: "hello" } }]);
+    expect(emitted).toEqual([
+      { type: "first.Happened", payload: { value: "hello" } },
+    ]);
     expect(first.events.Happened.is(log(emitted[0]))).toBe(true);
     expect(Object.keys(first.events)).toEqual(["Happened"]);
     expect(resolve([first]).config.handlers).toHaveLength(1);
@@ -137,36 +153,48 @@ describe("plugins", () => {
   });
 
   test("loads nested plugins before their parent", () => {
-    const loaded = resolve([{ ...plugin("parent"), plugins: [plugin("child")] }]);
-    expect([...loaded.events.keys()]).toEqual(["child.Happened", "parent.Happened"]);
+    const loaded = resolve([
+      { ...plugin("parent"), plugins: [plugin("child")] },
+    ]);
+    expect([...loaded.events.keys()]).toEqual([
+      "child.Happened",
+      "parent.Happened",
+    ]);
   });
 
   test("detects cycles and repeated plugin names", () => {
     const cyclic: StelisPlugin = { name: "cycle", events: {}, plugins: [] };
     cyclic.plugins!.push(cyclic);
     expect(() => resolve([cyclic])).toThrow(/Circular plugin/);
-    expect(() => resolve([plugin(), plugin()])).toThrow(/Plugin "demo" is declared twice/);
-    expect(() => resolve([{ ...plugin("parent"), plugins: [plugin()] }, plugin()])).toThrow(
-      /declared twice/,
+    expect(() => resolve([plugin(), plugin()])).toThrow(
+      /Plugin "demo" is declared twice/,
     );
+    expect(() =>
+      resolve([{ ...plugin("parent"), plugins: [plugin()] }, plugin()]),
+    ).toThrow(/declared twice/);
   });
 
-  test.each(["", "stelis", "a.b", "bad name", "../escape"])("rejects plugin name %j", (name) => {
-    expect(() => resolve([{ name, events: {} }])).toThrow(/Plugin name/);
-  });
+  test.each(["", "stelis", "a.b", "bad name", "../escape"])(
+    "rejects plugin name %j",
+    (name) => {
+      expect(() => resolve([{ name, events: {} }])).toThrow(/Plugin name/);
+    },
+  );
 
   test.each(["Event", "other.Event", "demo."])(
     "rejects unqualified or foreign event name %s",
     (name) => {
-      expect(() => resolve([{ name: "demo", events: { Event: event(name, shape) } }])).toThrow(
-        /must use the "demo\." namespace/,
-      );
+      expect(() =>
+        resolve([{ name: "demo", events: { Event: event(name, shape) } }]),
+      ).toThrow(/must use the "demo\." namespace/);
     },
   );
 
   test("validates command namespaces even without definePlugin", () => {
     expect(() =>
-      resolve([{ name: "demo", events: {}, commands: { Act: command("Act", shape) } }]),
+      resolve([
+        { name: "demo", events: {}, commands: { Act: command("Act", shape) } },
+      ]),
     ).toThrow(/must use the "demo\." namespace/);
   });
 
@@ -183,35 +211,44 @@ describe("plugins", () => {
 
   test("rejects duplicate names instead of overwriting host definitions", () => {
     const spec = plugin();
-    expect(() => resolve([spec], { events: { alias: event("demo.Happened", shape) } })).toThrow(
-      /Duplicate event name/,
-    );
-    expect(() => resolve([spec], { commands: { alias: command("demo.Act", shape) } })).toThrow(
-      /Duplicate command name/,
-    );
-    expect(() => resolve([spec], { events: { alias: event("demo.Act", shape) } })).toThrow(
-      /shares its name with an event/,
-    );
-    expect(() => resolve([spec], { events: { "demo.Happened": event("Own", shape) } })).toThrow(
-      /duplicates events entry/,
-    );
+    expect(() =>
+      resolve([spec], { events: { alias: event("demo.Happened", shape) } }),
+    ).toThrow(/Duplicate event name/);
+    expect(() =>
+      resolve([spec], { commands: { alias: command("demo.Act", shape) } }),
+    ).toThrow(/Duplicate command name/);
+    expect(() =>
+      resolve([spec], { events: { alias: event("demo.Act", shape) } }),
+    ).toThrow(/shares its name with an event/);
+    expect(() =>
+      resolve([spec], { events: { "demo.Happened": event("Own", shape) } }),
+    ).toThrow(/duplicates events entry/);
   });
 
   test("validates missing and duplicate handlers after composition", () => {
     const spec = plugin();
-    expect(() => resolve([{ ...spec, handlers: [] }])).toThrow(/has no handler/);
-    expect(() => resolve([spec], { handlers: spec.handlers })).toThrow(/has two handlers/);
-    expect(resolve([{ ...spec, handlers: [] }], { handlers: spec.handlers }).commands.size).toBe(1);
+    expect(() => resolve([{ ...spec, handlers: [] }])).toThrow(
+      /has no handler/,
+    );
+    expect(() => resolve([spec], { handlers: spec.handlers })).toThrow(
+      /has two handlers/,
+    );
+    expect(
+      resolve([{ ...spec, handlers: [] }], { handlers: spec.handlers }).commands
+        .size,
+    ).toBe(1);
   });
 
   test("rejects a plugin still declaring the removed `tasks` key", () => {
-    expect(() => definePlugin({ ...plugin(), tasks: {} } as StelisPlugin)).toThrow(
-      /Plugin "demo" declares "tasks".*`stelis.ExecuteCliCommand`/s,
-    );
+    expect(() =>
+      definePlugin({ ...plugin(), tasks: {} } as StelisPlugin),
+    ).toThrow(/Plugin "demo" declares "tasks".*`stelis.ExecuteCliCommand`/s);
   });
 
   test("rejects a plugin declaring `triggerTemplates`", () => {
-    expect(() => definePlugin({ ...plugin(), triggerTemplates: [] } as StelisPlugin)).toThrow(
+    expect(() =>
+      definePlugin({ ...plugin(), triggerTemplates: [] } as StelisPlugin),
+    ).toThrow(
       /Plugin "demo" declares "triggerTemplates".*`defineProcessManager`/s,
     );
   });

@@ -17,7 +17,8 @@ const en = {
   empty: "No recipes yet. Send your first recipe in chat.",
   colophon: "From your kitchen",
   how: "A book you cook from.",
-  about: "Keep the recipes you return to, with ingredients on one page and the method beside them.",
+  about:
+    "Keep the recipes you return to, with ingredients on one page and the method beside them.",
   recipeHelp:
     "Paste a recipe, share a link, or describe an edit. Your assistant will write it into the book.",
   ingredientHelp:
@@ -85,7 +86,8 @@ const hr: typeof en = {
   empty: "Još nema recepata. Pošaljite prvi recept u razgovoru.",
   colophon: "Iz vaše kuhinje",
   how: "Knjiga iz koje kuhate.",
-  about: "Sačuvajte recepte kojima se vraćate, sa sastojcima i pripremom na susjednim stranicama.",
+  about:
+    "Sačuvajte recepte kojima se vraćate, sa sastojcima i pripremom na susjednim stranicama.",
   recipeHelp:
     "Zalijepite recept, podijelite poveznicu ili opišite izmjenu. Pomoćnik upisat će ga u knjigu.",
   ingredientHelp:
@@ -138,4 +140,5 @@ const hr: typeof en = {
 };
 export const dictionaries = { en, hr };
 export type Copy = typeof en;
-export const text = (value: Text, language: Language) => value[language] ?? value.en;
+export const text = (value: Text, language: Language) =>
+  value[language] ?? value.en;

@@ -32,7 +32,11 @@ export default defineRule({
       }
       const imported = target.slice(uiRoot.length).split("/")[0];
       if (imported !== ui && target.includes("/", uiRoot.length)) {
-        context.report({ node: source, messageId: "crossUi", data: { importer: ui, imported } });
+        context.report({
+          node: source,
+          messageId: "crossUi",
+          data: { importer: ui, imported },
+        });
       }
     }
 

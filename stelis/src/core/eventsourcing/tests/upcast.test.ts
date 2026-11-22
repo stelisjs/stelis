@@ -27,10 +27,17 @@ const TwoSteps = event("VisualisationRequested", Requested, {
 });
 
 function logWith(def: typeof OneStep, store = new MemoryStore()) {
-  return { store, log: new EventLog({ store, registry: buildEventRegistry({ def }) }) };
+  return {
+    store,
+    log: new EventLog({ store, registry: buildEventRegistry({ def }) }),
+  };
 }
 
-function storeRow(store: MemoryStore, payload: unknown, schemaVersion?: number | null): void {
+function storeRow(
+  store: MemoryStore,
+  payload: unknown,
+  schemaVersion?: number | null,
+): void {
   void store.append({
     events: [
       {
@@ -79,7 +86,8 @@ describe("reading through upcasters", () => {
     storeRow(store, { orderId: "317a", size: 4 }, 1);
     const ids = projection([OneStep], {
       initial: () => [] as string[],
-      reduce: (list, e) => (OneStep.is(e) ? [...list, e.payload.enquiryId] : list),
+      reduce: (list, e) =>
+        OneStep.is(e) ? [...list, e.payload.enquiryId] : list,
     });
     expect(await createLogGetState(log, [])(ids)).toEqual(["317a"]);
   });
@@ -105,14 +113,19 @@ describe("reading through upcasters", () => {
 describe("appending", () => {
   test("records the event's schema version with the row", async () => {
     const { store, log } = logWith(TwoSteps);
-    await log.append(TwoSteps.create({ enquiryId: "317a", size: 4 }), { origin: "test" });
+    await log.append(TwoSteps.create({ enquiryId: "317a", size: 4 }), {
+      origin: "test",
+    });
     expect(store.committed[0]).toMatchObject({ schemaVersion: 3 });
   });
 
   test("an event defined without a version records v1", async () => {
     const Plain = event("Plain", z.object({}));
     const store = new MemoryStore();
-    const log = new EventLog({ store, registry: buildEventRegistry({ Plain }) });
+    const log = new EventLog({
+      store,
+      registry: buildEventRegistry({ Plain }),
+    });
     await log.append(Plain.create({}), { origin: "test" });
     expect(store.committed[0]).toMatchObject({ schemaVersion: 1 });
   });
@@ -134,7 +147,9 @@ describe("create", () => {
       enquiryId: "317a",
       size: 4,
     });
-    expect(() => Watched.create({ orderId: "317a", size: 4 } as never)).toThrow();
+    expect(() =>
+      Watched.create({ orderId: "317a", size: 4 } as never),
+    ).toThrow();
     expect(ran).toBe(false);
   });
 });
@@ -142,12 +157,17 @@ describe("create", () => {
 describe("definitions", () => {
   test("refuse an upcaster from a version that is not older than the current one", () => {
     expect(() =>
-      event("Bad", Requested, { version: 2, upcast: { 2: (payload) => payload } }),
+      event("Bad", Requested, {
+        version: 2,
+        upcast: { 2: (payload) => payload },
+      }),
     ).toThrow('Event "Bad" has an upcaster from v2');
   });
 
   test("refuse a version below 1", () => {
-    expect(() => event("Bad", Requested, { version: 0 })).toThrow("has version 0");
+    expect(() => event("Bad", Requested, { version: 0 })).toThrow(
+      "has version 0",
+    );
   });
 });
 
@@ -168,7 +188,9 @@ describe("the startup check", () => {
   });
 
   test("names a missing upcaster and a version above the current one", () => {
-    const NoUpcaster = event("VisualisationRendered", z.object({}), { version: 2 });
+    const NoUpcaster = event("VisualisationRendered", z.object({}), {
+      version: 2,
+    });
     const unreadable = unreadableVersions(
       [
         { type: "VisualisationRendered", schemaVersion: 1, count: 2 },
@@ -194,7 +216,10 @@ describe("planMigration", () => {
     storeRow(store, { orderId: "a", size: 1 }, 1);
     storeRow(store, { orderId: "b", size: 2 }, null);
     storeRow(store, { enquiryId: "c", size: 3 }, 2);
-    const plan = await planMigration(store.read(), buildEventRegistry({ OneStep }));
+    const plan = await planMigration(
+      store.read(),
+      buildEventRegistry({ OneStep }),
+    );
     expect(plan).toEqual({
       steps: [{ type: "VisualisationRequested", from: 1, to: 2, count: 2 }],
       current: 1,
@@ -206,7 +231,10 @@ describe("planMigration", () => {
     const { store } = logWith(OneStep);
     storeRow(store, { orderId: "a", size: 1 }, 1);
     storeRow(store, { orderId: 2, size: 2 }, 1);
-    const plan = await planMigration(store.read(), buildEventRegistry({ OneStep }));
+    const plan = await planMigration(
+      store.read(),
+      buildEventRegistry({ OneStep }),
+    );
     expect(plan.failures.map((failure) => failure.position)).toEqual([2]);
   });
 });

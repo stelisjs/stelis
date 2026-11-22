@@ -19,10 +19,15 @@ export function createReplySender() {
         return;
       }
       const outcome = await context.sendCommand(
-        SendMessage.create({ channelId: replyChannelId, content: payload.content }),
+        SendMessage.create({
+          channelId: replyChannelId,
+          content: payload.content,
+        }),
       );
       if (outcome.status !== "done") {
-        context.log(`Discord reply ${outcome.status}: ${outcome.reason ?? "no reason given"}`);
+        context.log(
+          `Discord reply ${outcome.status}: ${outcome.reason ?? "no reason given"}`,
+        );
       }
     },
   });

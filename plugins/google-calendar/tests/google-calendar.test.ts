@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
 import { appended, dispatch, expectRejected, setupApp } from "stelisjs/testing";
 import {
   Connect,
@@ -11,12 +18,16 @@ import { local } from "stelisjs";
 
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOKE = "https://oauth2.googleapis.com/revoke";
-const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const EVENTS =
+  "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const PAGE = "http://localhost:1237/";
 const NOVEMBER = { from: "2026-11-01", to: "2026-12-01" };
 
 const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 const pages = [
   {
@@ -34,7 +45,13 @@ const pages = [
   },
   {
     summary: "ana@example.com",
-    items: [{ id: "fair", start: { date: "2026-11-14" }, end: { date: "2026-11-16" } }],
+    items: [
+      {
+        id: "fair",
+        start: { date: "2026-11-14" },
+        end: { date: "2026-11-16" },
+      },
+    ],
   },
 ];
 
@@ -66,7 +83,9 @@ beforeEach(() => {
       return reply({});
     }
     if (url.href === TOKEN) {
-      const grant = new URLSearchParams(init?.body as URLSearchParams).get("grant_type");
+      const grant = new URLSearchParams(init?.body as URLSearchParams).get(
+        "grant_type",
+      );
       return reply(
         grant === "authorization_code"
           ? { access_token: "first", refresh_token: "offline-grant" }
@@ -85,10 +104,15 @@ afterEach(() => {
 
 describe("connecting a Google calendar", () => {
   test("sends the user to Google's consent page for an offline, read-only grant", async () => {
-    const { url } = await dispatch(ReadConsentUrl, { redirectUri: PAGE, state: "s" });
+    const { url } = await dispatch(ReadConsentUrl, {
+      redirectUri: PAGE,
+      state: "s",
+    });
 
     const consent = new URL(url);
-    expect(consent.origin + consent.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(consent.origin + consent.pathname).toBe(
+      "https://accounts.google.com/o/oauth2/v2/auth",
+    );
     expect(Object.fromEntries(consent.searchParams)).toEqual({
       client_id: "env.apps.googleusercontent.com",
       redirect_uri: PAGE,
@@ -113,7 +137,11 @@ describe("connecting a Google calendar", () => {
   test("refuses the consent page without a key for the refresh token", async () => {
     vi.stubEnv("GOOGLE_TOKEN_KEY", "");
 
-    await expectRejected(ReadConsentUrl, { redirectUri: PAGE, state: "s" }, /GOOGLE_TOKEN_KEY/);
+    await expectRejected(
+      ReadConsentUrl,
+      { redirectUri: PAGE, state: "s" },
+      /GOOGLE_TOKEN_KEY/,
+    );
   });
 
   test("trades the code for a refresh token that the log holds only encrypted", async () => {
@@ -126,8 +154,12 @@ describe("connecting a Google calendar", () => {
       code: "code",
       redirect_uri: PAGE,
     });
-    const [connected] = appended().filter(({ type }) => type === "google-calendar.Connected");
-    expect(connected?.payload).toEqual({ refreshToken: expect.stringMatching(/^v1\./) });
+    const [connected] = appended().filter(
+      ({ type }) => type === "google-calendar.Connected",
+    );
+    expect(connected?.payload).toEqual({
+      refreshToken: expect.stringMatching(/^v1\./),
+    });
     expect(JSON.stringify(appended())).not.toContain("offline-grant");
   });
 
@@ -173,7 +205,13 @@ describe("the connected calendar", () => {
           allDay: false,
           url: "https://calendar.google.com/event?eid=supplier",
         },
-        { id: "fair", title: "", start: "2026-11-14", end: "2026-11-16", allDay: true },
+        {
+          id: "fair",
+          title: "",
+          start: "2026-11-14",
+          end: "2026-11-16",
+          allDay: true,
+        },
       ],
     });
     expect(form(calls(TOKEN)[0]!)).toMatchObject({
@@ -186,7 +224,9 @@ describe("the connected calendar", () => {
       timeMin: "2026-11-01T00:00:00Z",
       timeMax: "2026-12-01T00:00:00Z",
     });
-    expect(new Headers(list![1]?.headers).get("authorization")).toBe("Bearer fresh");
+    expect(new Headers(list![1]?.headers).get("authorization")).toBe(
+      "Bearer fresh",
+    );
   });
 
   test("reads no calendar once the token key changes", async () => {

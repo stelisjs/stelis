@@ -11,13 +11,17 @@ export interface OAuthClient {
   client_secret: string;
 }
 
-export function oauthClient(options: GoogleCalendarOptions): OAuthClient | undefined {
+export function oauthClient(
+  options: GoogleCalendarOptions,
+): OAuthClient | undefined {
   const id = options.clientId ?? process.env.GOOGLE_CLIENT_ID;
   const secret = options.clientSecret ?? process.env.GOOGLE_CLIENT_SECRET;
   return id && secret ? { client_id: id, client_secret: secret } : undefined;
 }
 
-export function requireOAuthClient(options: GoogleCalendarOptions): OAuthClient {
+export function requireOAuthClient(
+  options: GoogleCalendarOptions,
+): OAuthClient {
   const client = oauthClient(options);
   if (!client) {
     throw new PluginNotConfigured(

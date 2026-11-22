@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../definitions/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+} from "../definitions/event.js";
 import {
   buildCommandRegistry,
   command,
@@ -10,7 +14,10 @@ import {
   type CommandDef,
 } from "../definitions/command.js";
 
-const SummarizeNotes = command("SummarizeNotes", z.object({ scope: z.string() }));
+const SummarizeNotes = command(
+  "SummarizeNotes",
+  z.object({ scope: z.string() }),
+);
 const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
 
 const envelope = (type: string, kind: "event" | "command"): Envelope => ({
@@ -33,7 +40,9 @@ describe("command()", () => {
       type: "SummarizeNotes",
       payload: { scope: "all" },
     });
-    expect(() => SummarizeNotes.create({ scope: 1 as unknown as string })).toThrow();
+    expect(() =>
+      SummarizeNotes.create({ scope: 1 as unknown as string }),
+    ).toThrow();
   });
 
   test("narrows an envelope by type", () => {
@@ -54,7 +63,9 @@ describe("buildCommandRegistry", () => {
 
   test("refuses a value that is not a command definition", () => {
     expect(() =>
-      buildCommandRegistry({ Tick: event("Tick", z.object({})) as unknown as CommandDef }),
+      buildCommandRegistry({
+        Tick: event("Tick", z.object({})) as unknown as CommandDef,
+      }),
     ).toThrow(/not a command definition/);
   });
 
@@ -67,7 +78,9 @@ describe("buildCommandRegistry", () => {
 
   test("buildEventRegistry names a command handed to it as such", () => {
     expect(() =>
-      buildEventRegistry({ SummarizeNotes: SummarizeNotes as unknown as ReturnType<typeof event> }),
+      buildEventRegistry({
+        SummarizeNotes: SummarizeNotes as unknown as ReturnType<typeof event>,
+      }),
     ).toThrow(/is a command definition/);
   });
 
@@ -95,7 +108,11 @@ test("imports only zod, the event module and the send scope at runtime, so it bu
     "utf8",
   );
   const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-  expect(specifiers).toEqual(["zod", "./event.js", "../services/send-scope.js"]);
+  expect(specifiers).toEqual([
+    "zod",
+    "./event.js",
+    "../services/send-scope.js",
+  ]);
   expect(source).toMatch(/import type \{ z \} from "zod"/);
   const scope = await readFile(
     fileURLToPath(new URL("../services/send-scope.ts", import.meta.url)),

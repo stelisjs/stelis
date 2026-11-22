@@ -1,6 +1,11 @@
 import type { Scenario } from "stelisjs/testing";
 import { WriteIssueTitle } from "../../commands/commands.ts";
-import { IssueCreated, IssueMerged, IssueWritten, MergeStarted } from "../../events/events.ts";
+import {
+  IssueCreated,
+  IssueMerged,
+  IssueWritten,
+  MergeStarted,
+} from "../../events/events.ts";
 import { issueList } from "../../projections/issueListProjection.ts";
 
 const issueNum = 1;

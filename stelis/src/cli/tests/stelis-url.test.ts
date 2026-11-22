@@ -4,7 +4,10 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { DEFAULT_PORT } from "../../core/config/services/config.js";
 import { resolveStelisUrl } from "../stelis-url.js";
 
-const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
+const fixtures = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../test/fixtures",
+);
 const fixture = (name: string) => resolve(fixtures, name);
 
 afterEach(() => {
@@ -21,7 +24,9 @@ describe("resolveStelisUrl", () => {
   test("falls back to the port the project's config serves on", async () => {
     vi.stubEnv("STELIS_URL", "");
 
-    expect(await resolveStelisUrl(fixture("valid"))).toBe("http://localhost:4321");
+    expect(await resolveStelisUrl(fixture("valid"))).toBe(
+      "http://localhost:4321",
+    );
   });
 
   test("falls back to the default port outside a project", async () => {

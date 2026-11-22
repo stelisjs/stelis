@@ -18,4 +18,7 @@ export const STAGE_NAMES: Record<Faza, string> = {
   otkazano: "otkazano",
 };
 
-export const FINISH_NAMES: Record<Povrsina, string> = { mat: "mat", sjaj: "sjajno" };
+export const FINISH_NAMES: Record<Povrsina, string> = {
+  mat: "mat",
+  sjaj: "sjajno",
+};

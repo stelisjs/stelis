@@ -25,7 +25,9 @@ export class MockWebSocket extends EventTarget {
   }
 
   static get watching(): MockWebSocket {
-    const instance = MockWebSocket.instances.findLast((socket) => socket.watchesTerminals);
+    const instance = MockWebSocket.instances.findLast(
+      (socket) => socket.watchesTerminals,
+    );
     if (instance === undefined) {
       throw new Error("No WebSocket asked for the terminals list.");
     }
@@ -97,11 +99,17 @@ export class MockWebSocket extends EventTarget {
 
   #message(message: LiveMessage): void {
     this.open();
-    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
+    this.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify(message) }),
+    );
   }
 }
 
-export function envelope(position: number, type: string, payload: unknown = {}): Partial<Envelope> {
+export function envelope(
+  position: number,
+  type: string,
+  payload: unknown = {},
+): Partial<Envelope> {
   return {
     id: `e-${position}`,
     kind: "event",

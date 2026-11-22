@@ -57,7 +57,12 @@ Use a single `<textarea>` element for the street address if possible.
 
 ```html
 <!-- textarea handles multi-line international address formats that split inputs can't accommodate -->
-<textarea id="address" name="address" autocomplete="street-address" required></textarea>
+<textarea
+  id="address"
+  name="address"
+  autocomplete="street-address"
+  required
+></textarea>
 ```
 
 This is the most flexible option for a variety of local and international address formats.
@@ -66,8 +71,19 @@ If your data model needs separate address lines, use one `<input>` per line with
 
 ```html
 <!-- Alternative: one input per line, each with its own autocomplete token -->
-<input type="text" id="address-line1" name="address-line1" autocomplete="address-line1" required />
-<input type="text" id="address-line2" name="address-line2" autocomplete="address-line2" />
+<input
+  type="text"
+  id="address-line1"
+  name="address-line1"
+  autocomplete="address-line1"
+  required
+/>
+<input
+  type="text"
+  id="address-line2"
+  name="address-line2"
+  autocomplete="address-line2"
+/>
 ```
 
 ### Help save users from accidentally missing data fields
@@ -75,7 +91,13 @@ If your data model needs separate address lines, use one `<input>` per line with
 Add the `required` attribute to mandatory fields.
 
 ```html
-<input type="text" id="city" name="city" autocomplete="address-level2" required />
+<input
+  type="text"
+  id="city"
+  name="city"
+  autocomplete="address-level2"
+  required
+/>
 ```
 
 ### Fallback strategies

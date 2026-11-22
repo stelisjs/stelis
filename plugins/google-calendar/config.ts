@@ -14,7 +14,9 @@ export * from "./commands.js";
 export * from "./schemas.js";
 export type { GoogleCalendarOptions } from "./options.js";
 
-export function createGoogleCalendarPlugin(options: GoogleCalendarOptions = {}) {
+export function createGoogleCalendarPlugin(
+  options: GoogleCalendarOptions = {},
+) {
   return definePlugin({
     name: "google-calendar",
     description: "Read the events of a connected Google Calendar",

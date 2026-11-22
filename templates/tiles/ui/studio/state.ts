@@ -2,10 +2,26 @@ import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import { DomainEvent } from "../../events/domainEvent.ts";
 import type { Calendar } from "stelisjs/plugins/google-calendar/schemas";
-import { noCatalogue, reduceCatalogue, type Katalog } from "../../projections/catalogue.ts";
-import { noClients, reduceClients, type Klijenti } from "../../projections/clients.ts";
-import { noEmployees, reduceEmployees, type Zaposlenici } from "../../projections/employees.ts";
-import { noProduction, reduceProduction, type Proizvodnja } from "../../projections/production.ts";
+import {
+  noCatalogue,
+  reduceCatalogue,
+  type Katalog,
+} from "../../projections/catalogue.ts";
+import {
+  noClients,
+  reduceClients,
+  type Klijenti,
+} from "../../projections/clients.ts";
+import {
+  noEmployees,
+  reduceEmployees,
+  type Zaposlenici,
+} from "../../projections/employees.ts";
+import {
+  noProduction,
+  reduceProduction,
+  type Proizvodnja,
+} from "../../projections/production.ts";
 import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
 import { nothingHidden, type HiddenTasks } from "./calendarTasks.ts";
 import { ChatEvent, noChat, reduceChat, type Chat } from "./chat.ts";
@@ -64,7 +80,11 @@ export const initial: State = {
   google: null,
 };
 
-export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
+export function reduce(
+  state: State,
+  event: StoreEvent,
+  envelope?: Envelope,
+): State {
   switch (event.type) {
     case "Navigated":
       return { ...state, location: event.payload.location, error: undefined };

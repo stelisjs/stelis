@@ -14,13 +14,21 @@ import {
   VjestinaDodijeljena,
   VjestinaOduzeta,
 } from "../events/events.ts";
-import { employees, knows, type Zaposlenici } from "../projections/employees.ts";
+import {
+  employees,
+  knows,
+  type Zaposlenici,
+} from "../projections/employees.ts";
 
 export const dodijeliVjestinu = defineHandler({
   trigger: DodijeliVjestinu,
   handler: async ({ payload }, { getState, emit }) => {
-    if (knows(await getState(employees), payload.zaposlenik, payload.vjestina)) {
-      throw new Error(`${payload.zaposlenik} already knows ${payload.vjestina}.`);
+    if (
+      knows(await getState(employees), payload.zaposlenik, payload.vjestina)
+    ) {
+      throw new Error(
+        `${payload.zaposlenik} already knows ${payload.vjestina}.`,
+      );
     }
     await emit(VjestinaDodijeljena.create(payload));
   },
@@ -29,8 +37,12 @@ export const dodijeliVjestinu = defineHandler({
 export const oduzmiVjestinu = defineHandler({
   trigger: OduzmiVjestinu,
   handler: async ({ payload }, { getState, emit }) => {
-    if (!knows(await getState(employees), payload.zaposlenik, payload.vjestina)) {
-      throw new Error(`${payload.zaposlenik} does not know ${payload.vjestina}.`);
+    if (
+      !knows(await getState(employees), payload.zaposlenik, payload.vjestina)
+    ) {
+      throw new Error(
+        `${payload.zaposlenik} does not know ${payload.vjestina}.`,
+      );
     }
     await emit(VjestinaOduzeta.create(payload));
   },
@@ -74,7 +86,11 @@ export const pomakniGodisnji = defineHandler({
     if (!leave) {
       throw new Error("Godisnji not found.");
     }
-    checkSpan(state, { ...payload, zaposlenik: leave.zaposlenik }, leave.godisnjiId);
+    checkSpan(
+      state,
+      { ...payload, zaposlenik: leave.zaposlenik },
+      leave.godisnjiId,
+    );
     await emit(GodisnjiPomaknut.create(payload));
   },
 });

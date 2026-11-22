@@ -14,7 +14,9 @@ export const perSqm = (amount: number) => `${whole.format(amount)} / m²`;
 
 export function priceFrom(tile: Pick<Plocica, "cijene" | "kolekcija">): string {
   const from = perSqm(tierFor(tile, leastColours(tile)).cijenaPoM2);
-  return tile.cijene.length > 1 || tile.kolekcija === "reljefne" ? `od ${from}` : from;
+  return tile.cijene.length > 1 || tile.kolekcija === "reljefne"
+    ? `od ${from}`
+    : from;
 }
 
 export function tierLabel(colours: number, upTo: number): string {
@@ -34,4 +36,7 @@ export function colourRange(least: number, most: number): string {
   return `od ${least} do ${most} ${boja(most)}`;
 }
 export const moment = (at: string) =>
-  new Date(at).toLocaleString("hr-HR", { dateStyle: "short", timeStyle: "short" });
+  new Date(at).toLocaleString("hr-HR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });

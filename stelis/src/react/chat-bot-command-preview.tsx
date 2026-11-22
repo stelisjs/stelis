@@ -6,7 +6,10 @@ import type { ChatLabels } from "./chat.js";
 import type { DynamicBotPreview } from "../core/bots/services/dynamic-bot-preview.js";
 import { PreviewDynamicBot } from "../core/system/commands/stelis-commands.js";
 
-export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
+export function useBotCommandPreview(
+  input: Record<string, unknown> | null,
+  labels: ChatLabels,
+) {
   const client = useStelisClient();
   const body = input === null ? null : JSON.stringify(input);
   const [snapshot, setSnapshot] = useState<{
@@ -35,7 +38,10 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
           if (current) {
             setSnapshot({
               body,
-              error: error instanceof Error ? error.message : labels.commandPreviewFailed,
+              error:
+                error instanceof Error
+                  ? error.message
+                  : labels.commandPreviewFailed,
             });
           }
         });
@@ -49,11 +55,20 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
   const status = body === null ? labels.checkBotSettings : "";
   const result = snapshot?.result;
   const configKeys =
-    input?.config && typeof input.config === "object" ? Object.keys(input.config) : [];
-  const stateNames = [...new Set([...configKeys, ...(result?.stateVariables ?? [])])].filter(
-    (name) => result?.stateVariables.includes(name),
-  );
-  return { pending, status, result, stateNames, error: snapshot?.error, invalid: body === null };
+    input?.config && typeof input.config === "object"
+      ? Object.keys(input.config)
+      : [];
+  const stateNames = [
+    ...new Set([...configKeys, ...(result?.stateVariables ?? [])]),
+  ].filter((name) => result?.stateVariables.includes(name));
+  return {
+    pending,
+    status,
+    result,
+    stateNames,
+    error: snapshot?.error,
+    invalid: body === null,
+  };
 }
 
 export function ChatBotCommandPreview({
@@ -76,7 +91,10 @@ export function ChatBotCommandPreview({
         </div>
       ) : result === undefined ? null : (
         <>
-          <Command caption={labels.newSessionCommand} text={result.newSession} />
+          <Command
+            caption={labels.newSessionCommand}
+            text={result.newSession}
+          />
           {result.cwd && (
             <p>
               {labels.commandDirectory}: <code>{result.cwd}</code>

@@ -16,7 +16,12 @@ export const TOOLS = [GenerateImage];
 
 const settings = {
   model: z
-    .enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"])
+    .enum([
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-1",
+    ])
     .default("claude-sonnet-5-5")
     .meta({ title: "Model" }),
   effort: z
@@ -38,7 +43,10 @@ const allowedTools = [
 function messages(session: BotSessionContext) {
   const pending = session.getPendingMessages();
   const recent = session.getMessages({ withinMs: 30 * 60_000 });
-  return { earlier: recent.slice(0, recent.length - pending.length), messages: pending };
+  return {
+    earlier: recent.slice(0, recent.length - pending.length),
+    messages: pending,
+  };
 }
 
 type State = ReturnType<typeof messages>;
@@ -56,12 +64,16 @@ const samples = (content: string) =>
       ].join("\n"),
     );
 
-const block = (heading: string, { content, attachments = [] }: BotChatMessage) =>
+const block = (
+  heading: string,
+  { content, attachments = [] }: BotChatMessage,
+) =>
   [
     heading,
     content,
     ...attachments.map(
-      (file) => `Photo \`${file.attachmentId}\` (${file.mediaType}), at ${file.path}`,
+      (file) =>
+        `Photo \`${file.attachmentId}\` (${file.mediaType}), at ${file.path}`,
     ),
     ...samples(content),
   ].join("\n\n");
@@ -104,7 +116,8 @@ export const visualiser = defineBot<State, typeof settings>({
   name: "Vizualizator",
   configurable: settings,
   state: messages,
-  newSessionPrompt: (state) => [instructions, ...messageBlocks(state)].join("\n\n"),
+  newSessionPrompt: (state) =>
+    [instructions, ...messageBlocks(state)].join("\n\n"),
   newSession: (session, _state, config) => claude(session, config),
   reopenTerminal: (session, _state, { model }) =>
     `claude --model ${model} --resume ${session.runId}`,

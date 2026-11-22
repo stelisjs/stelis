@@ -31,10 +31,16 @@ export interface Zaposlenici {
 
 export const noEmployees: Zaposlenici = { vjestine: {}, godisnji: {} };
 
-export const knows = ({ vjestine }: Zaposlenici, zaposlenik: string, vjestina: Vjestina) =>
-  (vjestine[zaposlenik] ?? []).includes(vjestina);
+export const knows = (
+  { vjestine }: Zaposlenici,
+  zaposlenik: string,
+  vjestina: Vjestina,
+) => (vjestine[zaposlenik] ?? []).includes(vjestina);
 
-export function reduceEmployees(state: Zaposlenici, event: DomainEvent): Zaposlenici {
+export function reduceEmployees(
+  state: Zaposlenici,
+  event: DomainEvent,
+): Zaposlenici {
   switch (event.type) {
     case "VjestinaDodijeljena": {
       const { zaposlenik, vjestina } = event.payload;
@@ -52,14 +58,19 @@ export function reduceEmployees(state: Zaposlenici, event: DomainEvent): Zaposle
         ...state,
         vjestine: {
           ...state.vjestine,
-          [zaposlenik]: (state.vjestine[zaposlenik] ?? []).filter((known) => known !== vjestina),
+          [zaposlenik]: (state.vjestine[zaposlenik] ?? []).filter(
+            (known) => known !== vjestina,
+          ),
         },
       };
     }
     case "GodisnjiOdobren":
       return {
         ...state,
-        godisnji: { ...state.godisnji, [event.payload.godisnjiId]: event.payload },
+        godisnji: {
+          ...state.godisnji,
+          [event.payload.godisnjiId]: event.payload,
+        },
       };
     case "GodisnjiPomaknut": {
       const { godisnjiId, od, do: do_ } = event.payload;
@@ -67,7 +78,13 @@ export function reduceEmployees(state: Zaposlenici, event: DomainEvent): Zaposle
       if (!leave) {
         return state;
       }
-      return { ...state, godisnji: { ...state.godisnji, [godisnjiId]: { ...leave, od, do: do_ } } };
+      return {
+        ...state,
+        godisnji: {
+          ...state.godisnji,
+          [godisnjiId]: { ...leave, od, do: do_ },
+        },
+      };
     }
     case "GodisnjiOtkazan": {
       const { [event.payload.godisnjiId]: _, ...godisnji } = state.godisnji;

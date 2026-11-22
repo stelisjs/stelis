@@ -36,7 +36,14 @@ export function parseCron(expression: string): CronSchedule {
   const [minute, hour, dayOfMonth, month, dayOfWeek] = FIELDS.map((spec, i) =>
     parseField(parts[i]!, spec, expression),
   );
-  return new CronSchedule(expression, minute!, hour!, dayOfMonth!, month!, dayOfWeek!);
+  return new CronSchedule(
+    expression,
+    minute!,
+    hour!,
+    dayOfMonth!,
+    month!,
+    dayOfWeek!,
+  );
 }
 
 export class CronSchedule {
@@ -70,7 +77,9 @@ export class CronSchedule {
 
     let day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
     for (let scanned = 0; scanned < SCAN_LIMIT_DAYS; scanned++) {
-      const match = this.#dayMatches(day) ? this.#firstTimeOn(day, start) : undefined;
+      const match = this.#dayMatches(day)
+        ? this.#firstTimeOn(day, start)
+        : undefined;
       if (match) {
         return match;
       }
@@ -84,11 +93,18 @@ export class CronSchedule {
   #firstTimeOn(day: Date, start: Date): Date | undefined {
     for (const hour of this.#hours) {
       for (const minute of this.#minutes) {
-        const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+        const candidate = new Date(
+          day.getFullYear(),
+          day.getMonth(),
+          day.getDate(),
+          hour,
+          minute,
+        );
         if (candidate < start) {
           continue;
         }
-        const shiftedByDstGap = candidate.getHours() !== hour || candidate.getMinutes() !== minute;
+        const shiftedByDstGap =
+          candidate.getHours() !== hour || candidate.getMinutes() !== minute;
         if (shiftedByDstGap) {
           continue;
         }
@@ -112,7 +128,9 @@ export class CronSchedule {
 
 function parseField(text: string, spec: FieldSpec, expression: string): Field {
   const fail = (why: string): never => {
-    throw new CronParseError(`bad ${spec.name} "${text}" in "${expression}": ${why}.`);
+    throw new CronParseError(
+      `bad ${spec.name} "${text}" in "${expression}": ${why}.`,
+    );
   };
 
   const values = new Set<number>();
@@ -130,7 +148,12 @@ function parseField(text: string, spec: FieldSpec, expression: string): Field {
       fail("a step must be 1 or more");
     }
 
-    const [low, high] = parseRange(rangeText!, stepText !== undefined, spec, fail);
+    const [low, high] = parseRange(
+      rangeText!,
+      stepText !== undefined,
+      spec,
+      fail,
+    );
     for (let value = low; value <= high; value += step) {
       values.add(spec.name === "day-of-week" && value === 7 ? SUNDAY : value);
     }
@@ -164,7 +187,11 @@ function parseRange(
   return [low, high];
 }
 
-function parseNumber(text: string, spec: FieldSpec, fail: (why: string) => never): number {
+function parseNumber(
+  text: string,
+  spec: FieldSpec,
+  fail: (why: string) => never,
+): number {
   if (!/^\d+$/.test(text)) {
     fail(`"${text}" is not a number`);
   }

@@ -6,20 +6,30 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
 import { EventLog } from "../../src/core/eventsourcing/services/event-log.js";
-import type { SqlValue, SqliteDriver } from "../../src/adapters/sqlite/driver.js";
+import type {
+  SqlValue,
+  SqliteDriver,
+} from "../../src/adapters/sqlite/driver.js";
 import { SqliteEventStore } from "../../src/adapters/sqlite/event-store.js";
 import { openLogFile } from "../../src/adapters/sqlite/log-file.js";
 import { SqliteRunLogStore } from "../../src/adapters/sqlite/run-log-store.js";
 import type { EventLogStore } from "../../src/core/eventsourcing/ports/event-log-store.js";
 import { buildEventRegistry } from "../../src/core/eventsourcing/definitions/event.js";
 import { ListRuns } from "../../src/core/system/commands/stelis-commands.js";
-import { RunStarted, stelisEvents } from "../../src/core/system/events/stelis-events.js";
+import {
+  RunStarted,
+  stelisEvents,
+} from "../../src/core/system/events/stelis-events.js";
 
 export const adminUrl =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
 
-export const cliPath = fileURLToPath(new URL("../../dist/cli/index.js", import.meta.url));
-export const projectDir = fileURLToPath(new URL("../fixtures/cli-project", import.meta.url));
+export const cliPath = fileURLToPath(
+  new URL("../../dist/cli/index.js", import.meta.url),
+);
+export const projectDir = fileURLToPath(
+  new URL("../fixtures/cli-project", import.meta.url),
+);
 
 const BOOT_TIMEOUT_MS = 20_000;
 const EXIT_TIMEOUT_MS = 10_000;
@@ -92,7 +102,10 @@ export interface SpawnOptions {
 
 const running: ChildProcessWithoutNullStreams[] = [];
 
-export function spawnCli(args: string[], options: SpawnOptions = {}): SpawnedCli {
+export function spawnCli(
+  args: string[],
+  options: SpawnOptions = {},
+): SpawnedCli {
   return spawnProcess(process.execPath, [cliPath, ...args], {
     cwd: options.cwd ?? projectDir,
     env: options.env,
@@ -134,11 +147,17 @@ export async function startServer(
   cwd = projectDir,
 ): Promise<StartedCli> {
   const cli = spawnCli(["start"], { cwd, env });
-  const match = await waitForOutput(cli, /stelis server\s+http:\/\/localhost:(\d+)/);
+  const match = await waitForOutput(
+    cli,
+    /stelis server\s+http:\/\/localhost:(\d+)/,
+  );
   return { ...cli, port: Number(match[1]) };
 }
 
-export async function waitForOutput(cli: SpawnedCli, pattern: RegExp): Promise<RegExpMatchArray> {
+export async function waitForOutput(
+  cli: SpawnedCli,
+  pattern: RegExp,
+): Promise<RegExpMatchArray> {
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   let exitCode: number | null | undefined;
   void cli.exited.then((code) => (exitCode = code));
@@ -155,7 +174,9 @@ export async function waitForOutput(cli: SpawnedCli, pattern: RegExp): Promise<R
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`Timed out waiting for ${pattern}. Output so far:\n${cli.output()}`);
+  throw new Error(
+    `Timed out waiting for ${pattern}. Output so far:\n${cli.output()}`,
+  );
 }
 
 export async function stopCli(
@@ -167,7 +188,8 @@ export async function stopCli(
     cli.exited,
     new Promise<never>((_, reject) =>
       setTimeout(
-        () => reject(new Error(`stelis did not exit within ${EXIT_TIMEOUT_MS}ms`)),
+        () =>
+          reject(new Error(`stelis did not exit within ${EXIT_TIMEOUT_MS}ms`)),
         EXIT_TIMEOUT_MS,
       ),
     ),
@@ -179,7 +201,10 @@ export interface CliRun {
   output: string;
 }
 
-export async function runCli(args: string[], options: SpawnOptions = {}): Promise<CliRun> {
+export async function runCli(
+  args: string[],
+  options: SpawnOptions = {},
+): Promise<CliRun> {
   const cli = spawnCli(args, options);
   return { code: await cli.exited, output: cli.output() };
 }
@@ -198,9 +223,15 @@ export async function seedRun(
   runType: string,
   tags: Record<string, unknown>,
 ): Promise<string> {
-  const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
+  const log = new EventLog({
+    store,
+    registry: buildEventRegistry(stelisEvents),
+  });
   const runId = uuidv7();
-  await log.append(RunStarted.create({ runId, runType, tags }), { origin: "test", runId });
+  await log.append(RunStarted.create({ runId, runType, tags }), {
+    origin: "test",
+    runId,
+  });
   return runId;
 }
 
@@ -209,7 +240,10 @@ export async function startRebase(port: number): Promise<string> {
   const sent = await fetch(`${base}/api/commands`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "Rebase", payload: { repo: "web", branch: "feature-x" } }),
+    body: JSON.stringify({
+      type: "Rebase",
+      payload: { repo: "web", branch: "feature-x" },
+    }),
   });
   if (!sent.ok) {
     throw new Error(`Rebase was refused: ${await sent.text()}`);
@@ -217,7 +251,9 @@ export async function startRebase(port: number): Promise<string> {
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const response = await fetch(`${base}/api/queries/${ListRuns.name}`);
-    const { runs } = (await response.json()) as { runs: { runId: string; status: string }[] };
+    const { runs } = (await response.json()) as {
+      runs: { runId: string; status: string }[];
+    };
     const running = runs.find((run) => run.status === "running");
     if (running !== undefined) {
       return running.runId;

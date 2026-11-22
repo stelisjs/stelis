@@ -39,7 +39,9 @@ dialog::backdrop {
   </form>
 </dialog>
 
-<button onclick="document.getElementById('myDialog').showModal()">Open Dialog</button>
+<button onclick="document.getElementById('myDialog').showModal()">
+  Open Dialog
+</button>
 ```
 
 ## Constraints & Accessibility

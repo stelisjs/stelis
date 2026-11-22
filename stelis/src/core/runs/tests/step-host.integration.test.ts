@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import type { RunState } from "../projections/run-fold.js";
-import type { RunOutcome, WaitOptions, WaitResult } from "../services/run-service.js";
+import type {
+  RunOutcome,
+  WaitOptions,
+  WaitResult,
+} from "../services/run-service.js";
 import type { ProcessHost } from "../ports/processes.js";
 import { StepCancelled } from "../errors/run-errors.js";
 import type { Lineage, StepRun } from "../definitions/reaction.js";
@@ -23,7 +27,10 @@ class FakeStepLog implements StepLog {
   readonly #waiters = new Map<string, Set<(outcome: RunOutcome) => void>>();
   failStarts = false;
 
-  started(step: { runId: string; tags: Record<string, unknown> }): Promise<void> {
+  started(step: {
+    runId: string;
+    tags: Record<string, unknown>;
+  }): Promise<void> {
     if (this.failStarts) {
       return Promise.reject(new Error("log is down"));
     }
@@ -95,7 +102,11 @@ class FakeStepLog implements StepLog {
   }
 }
 
-function stranded(runId: string, status: RunState["status"], runType = STEP_RUN_TYPE): RunState {
+function stranded(
+  runId: string,
+  status: RunState["status"],
+  runType = STEP_RUN_TYPE,
+): RunState {
   return {
     runId,
     runType,
@@ -128,14 +139,18 @@ describe("StepHost", () => {
     host = new StepHost({
       processes:
         options.processes ??
-        new PtyProcessHost({ projectRoot: process.cwd(), configKey: "handlers" }),
+        new PtyProcessHost({
+          projectRoot: process.cwd(),
+          configKey: "handlers",
+        }),
       runBoard: {
         get: (runId) => boardRuns.find((run) => run.runId === runId),
         all: () => boardRuns,
       },
       stepLog,
       waitForOutcome: (runId, waitOptions) => stepLog.wait(runId, waitOptions),
-      recordOutput: (runId, chunk) => output.set(runId, (output.get(runId) ?? "") + chunk),
+      recordOutput: (runId, chunk) =>
+        output.set(runId, (output.get(runId) ?? "") + chunk),
       reportGraceMs: options.reportGraceMs ?? 300,
       completionGraceMs: options.completionGraceMs ?? 300,
       killTimeoutMs: 1_000,
@@ -166,7 +181,10 @@ describe("StepHost", () => {
 
     expect(outcome).toEqual({ status: "succeeded", data: { exitCode: 0 } });
     expect(stepLog.starts).toEqual([
-      { runId, tags: { commandId: "c-1", handler: "ImplementIssue", command: "true" } },
+      {
+        runId,
+        tags: { commandId: "c-1", handler: "ImplementIssue", command: "true" },
+      },
     ]);
     expect(stepLog.starts[0]).not.toHaveProperty("tags.cwd");
     expect(stepLog.starts[0]).not.toHaveProperty("tags.reopen");
@@ -178,7 +196,11 @@ describe("StepHost", () => {
     const { runId } = await running.run(
       step({
         command: "true",
-        tags: ({ runId }) => ({ issueNum: 7, sessionId: runId, command: "not this" }),
+        tags: ({ runId }) => ({
+          issueNum: 7,
+          sessionId: runId,
+          command: "not this",
+        }),
       }),
     );
 
@@ -225,7 +247,9 @@ describe("StepHost", () => {
   test("an exit-code step resolves with what its process wrote, as plain text", async () => {
     const running = await startHost();
     const { output } = await running.run(
-      step({ command: "printf '\\033[31mred\\033[0m line\\n'; echo second; exit 2" }),
+      step({
+        command: "printf '\\033[31mred\\033[0m line\\n'; echo second; exit 2",
+      }),
     );
     expect(output).toBe("red line\nsecond\n");
   });
@@ -238,7 +262,9 @@ describe("StepHost", () => {
           "i=0; while [ $i -lt 6000 ]; do echo \"line $i $(printf '%080d' 0)\"; i=$((i+1)); done",
       }),
     );
-    expect(new TextEncoder().encode(output).byteLength).toBeLessThanOrEqual(256 * 1024);
+    expect(new TextEncoder().encode(output).byteLength).toBeLessThanOrEqual(
+      256 * 1024,
+    );
     expect(output).toContain("line 5999 ");
     expect(output).not.toContain("line 0 ");
   });
@@ -251,9 +277,14 @@ describe("StepHost", () => {
         },
       },
     });
-    const { runId, outcome, output } = await running.run(step({ command: "true" }));
+    const { runId, outcome, output } = await running.run(
+      step({ command: "true" }),
+    );
     expect(output).toBe("The step could not start: no shell");
-    expect(outcome).toEqual({ status: "failed", data: { exitCode: 1, reason: output } });
+    expect(outcome).toEqual({
+      status: "failed",
+      data: { exitCode: 1, reason: output },
+    });
     expect(stepLog.outcomes.get(runId)).toEqual(outcome);
   });
 
@@ -261,7 +292,8 @@ describe("StepHost", () => {
     const running = await startHost();
     const { runId } = await running.run(
       step({
-        command: 'echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
+        command:
+          'echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
       }),
     );
 
@@ -339,7 +371,8 @@ describe("StepHost", () => {
       running.run(
         step({
           command: () => "true",
-          reopen: async () => await Promise.reject(new Error("cannot prepare reopen")),
+          reopen: async () =>
+            await Promise.reject(new Error("cannot prepare reopen")),
         }),
       ),
     ).rejects.toThrow("cannot prepare reopen");
@@ -466,10 +499,16 @@ describe("StepHost", () => {
       onStarted: (id) => (started = id),
     });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    await stepLog.settle(started!, { status: "succeeded", data: { event: "TurnEnded" } });
+    await stepLog.settle(started!, {
+      status: "succeeded",
+      data: { event: "TurnEnded" },
+    });
 
     const { outcome } = await run;
-    expect(outcome).toEqual({ status: "succeeded", data: { event: "TurnEnded" } });
+    expect(outcome).toEqual({
+      status: "succeeded",
+      data: { event: "TurnEnded" },
+    });
     await expect
       .poll(() => output.get(started!) ?? "", { timeout: 5_000 })
       .toContain("[exited: 143]");
@@ -477,7 +516,9 @@ describe("StepHost", () => {
 
   test("an endOn step that exits without reporting fails after the grace", async () => {
     const running = await startHost({ reportGraceMs: 200 });
-    const { runId, outcome } = await running.run(step({ command: "exit 0", endOn: () => false }));
+    const { runId, outcome } = await running.run(
+      step({ command: "exit 0", endOn: () => false }),
+    );
 
     expect(outcome.status).toBe("failed");
     expect(outcome.data).toEqual({
@@ -494,9 +535,14 @@ describe("StepHost", () => {
       onStarted: (id) => (started = id),
     });
     await expect
-      .poll(() => (output.get(started!) ?? "").includes("[exited: 0]"), { timeout: 10_000 })
+      .poll(() => (output.get(started!) ?? "").includes("[exited: 0]"), {
+        timeout: 10_000,
+      })
       .toBe(true);
-    await stepLog.settle(started!, { status: "succeeded", data: { plan: "late" } });
+    await stepLog.settle(started!, {
+      status: "succeeded",
+      data: { plan: "late" },
+    });
 
     const { outcome } = await run;
     expect(outcome).toEqual({ status: "succeeded", data: { plan: "late" } });
@@ -505,7 +551,9 @@ describe("StepHost", () => {
   test("a start that cannot be recorded refuses to spawn and rejects", async () => {
     const running = await startHost();
     stepLog.failStarts = true;
-    await expect(running.run(step({ command: "true" }))).rejects.toThrow(/log is down/);
+    await expect(running.run(step({ command: "true" }))).rejects.toThrow(
+      /log is down/,
+    );
     expect(stepLog.outcomes.size).toBe(0);
     expect(running.snapshot()).toEqual([]);
   });
@@ -513,32 +561,37 @@ describe("StepHost", () => {
   test.each([
     ["an exit-code", {}],
     ["an endOn", { endOn: () => false }],
-  ])("aborting the run's signal kills %s step, fails it and rejects", async (_kind, overrides) => {
-    const running = await startHost();
-    const controller = new AbortController();
-    let started: string | undefined;
-    const run = running.run(step({ command: "sleep 60", ...overrides }), {
-      signal: controller.signal,
-      onStarted: (id) => (started = id),
-    });
-    const rejected = run.catch((error: unknown) => error);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    controller.abort();
+  ])(
+    "aborting the run's signal kills %s step, fails it and rejects",
+    async (_kind, overrides) => {
+      const running = await startHost();
+      const controller = new AbortController();
+      let started: string | undefined;
+      const run = running.run(step({ command: "sleep 60", ...overrides }), {
+        signal: controller.signal,
+        onStarted: (id) => (started = id),
+      });
+      const rejected = run.catch((error: unknown) => error);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      controller.abort();
 
-    const error = await rejected;
-    const reason = "The handler stopped before the step finished.";
-    expect(error).toBeInstanceOf(StepCancelled);
-    expect((error as StepCancelled).data).toEqual({ reason });
-    expect(stepLog.outcomes.get(started!)).toEqual({
-      status: "failed",
-      data: { exitCode: 143, reason },
-    });
-  });
+      const error = await rejected;
+      const reason = "The handler stopped before the step finished.";
+      expect(error).toBeInstanceOf(StepCancelled);
+      expect((error as StepCancelled).data).toEqual({ reason });
+      expect(stepLog.outcomes.get(started!)).toEqual({
+        status: "failed",
+        data: { exitCode: 143, reason },
+      });
+    },
+  );
 
   test("stop() terminates a running step, records its outcome and rejects", async () => {
     const running = await startHost();
     let started: string | undefined;
-    const run = running.run(step({ command: "sleep 60" }), { onStarted: (id) => (started = id) });
+    const run = running.run(step({ command: "sleep 60" }), {
+      onStarted: (id) => (started = id),
+    });
     const rejected = run.catch((error: unknown) => error);
     await new Promise((resolve) => setTimeout(resolve, 200));
     await running.stop();
@@ -563,7 +616,10 @@ describe("StepHost", () => {
       ],
     });
 
-    expect([...stepLog.outcomes.keys()].sort()).toEqual(["also-running", "left-running"]);
+    expect([...stepLog.outcomes.keys()].sort()).toEqual([
+      "also-running",
+      "left-running",
+    ]);
     expect(stepLog.outcomes.get("left-running")).toEqual({
       status: "failed",
       data: { reason: "The step did not survive the last `stelis start`." },
@@ -574,7 +630,10 @@ describe("StepHost", () => {
     stepLog = new FakeStepLog();
     const runs = [stranded("left-running", "running")];
     const unstarted = new StepHost({
-      processes: new PtyProcessHost({ projectRoot: process.cwd(), configKey: "handlers" }),
+      processes: new PtyProcessHost({
+        projectRoot: process.cwd(),
+        configKey: "handlers",
+      }),
       runBoard: {
         get: (runId) => runs.find((run) => run.runId === runId),
         all: () => runs,
@@ -640,7 +699,9 @@ describe("StepHost", () => {
 
   test("reopen refuses what it cannot open", async () => {
     const running = await startHost();
-    const { runId } = await running.run(step({ command: "true", reopen: "sleep 60" }));
+    const { runId } = await running.run(
+      step({ command: "true", reopen: "sleep 60" }),
+    );
     const plain = (await running.run(step({ command: "true" }))).runId;
 
     expect(running.reopen("t-404")).toBe("unknown-run");
@@ -679,17 +740,23 @@ describe("StepHost", () => {
 
   test("the snapshot flags the runs holding a reopen command", async () => {
     const running = await startHost();
-    const { runId } = await running.run(step({ command: "true", reopen: "echo again" }));
+    const { runId } = await running.run(
+      step({ command: "true", reopen: "echo again" }),
+    );
     const plain = (await running.run(step({ command: "true" }))).runId;
 
-    const byId = new Map(running.snapshot().map((health) => [health.runId, health]));
+    const byId = new Map(
+      running.snapshot().map((health) => [health.runId, health]),
+    );
     expect(byId.get(runId)?.reopenable).toBe(true);
     expect(byId.get(plain)?.reopenable).toBeUndefined();
   });
 
   test("the terminal surface serves the step's scrollback", async () => {
     const running = await startHost();
-    const { runId } = await running.run(step({ command: "echo hello-terminal" }));
+    const { runId } = await running.run(
+      step({ command: "echo hello-terminal" }),
+    );
     expect(running.has(runId)).toBe(true);
     expect(running.scrollback(runId).join("")).toContain("hello-terminal");
     const health = running.snapshot().find((s) => s.runId === runId)!;

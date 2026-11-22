@@ -7,11 +7,14 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "st:bg-primary st:text-primary-foreground st:hover:bg-primary/90",
+        default:
+          "st:bg-primary st:text-primary-foreground st:hover:bg-primary/90",
         outline:
           "st:border st:bg-background st:shadow-xs st:hover:bg-accent st:hover:text-accent-foreground st:dark:border-input st:dark:bg-input/30 st:dark:hover:bg-input/50",
-        secondary: "st:bg-secondary st:text-secondary-foreground st:hover:bg-secondary/80",
-        ghost: "st:hover:bg-accent st:hover:text-accent-foreground st:dark:hover:bg-accent/50",
+        secondary:
+          "st:bg-secondary st:text-secondary-foreground st:hover:bg-secondary/80",
+        ghost:
+          "st:hover:bg-accent st:hover:text-accent-foreground st:dark:hover:bg-accent/50",
       },
       size: {
         default: "st:h-9 st:px-4 st:py-2 st:has-[>svg]:px-3",

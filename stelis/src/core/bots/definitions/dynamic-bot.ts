@@ -28,23 +28,32 @@ export function dynamicBotPromptDefaults(
   };
 }
 
-function interpolatePrompt(prompt: string, state: Record<string, unknown>): string {
-  return prompt.replace(/\{\{\s*([\w]+)\s*\}\}/g, (placeholder, key: string) => {
-    if (!Object.hasOwn(state, key)) {
-      return placeholder;
-    }
-    const value = state[key];
-    if (value === undefined || value === null) {
-      return "";
-    }
-    if (typeof value !== "object") {
-      return String(value);
-    }
-    if (Object.hasOwn(value, "toString") && typeof value.toString === "function") {
-      return value.toString();
-    }
-    return JSON.stringify(value);
-  });
+function interpolatePrompt(
+  prompt: string,
+  state: Record<string, unknown>,
+): string {
+  return prompt.replace(
+    /\{\{\s*([\w]+)\s*\}\}/g,
+    (placeholder, key: string) => {
+      if (!Object.hasOwn(state, key)) {
+        return placeholder;
+      }
+      const value = state[key];
+      if (value === undefined || value === null) {
+        return "";
+      }
+      if (typeof value !== "object") {
+        return String(value);
+      }
+      if (
+        Object.hasOwn(value, "toString") &&
+        typeof value.toString === "function"
+      ) {
+        return value.toString();
+      }
+      return JSON.stringify(value);
+    },
+  );
 }
 
 export interface DynamicBotTemplateSpec<
@@ -64,12 +73,15 @@ export interface DynamicBotTemplateDef<
 export function defineDynamicBotTemplate<
   Shape extends z.ZodRawShape,
   State extends Record<string, unknown> = Record<string, never>,
->(spec: DynamicBotTemplateSpec<Shape, State>): DynamicBotTemplateDef<Shape, State> {
+>(
+  spec: DynamicBotTemplateSpec<Shape, State>,
+): DynamicBotTemplateDef<Shape, State> {
   validateBotSpec(spec);
   validateConfigurable(spec.name, spec.configurable);
   return {
     ...spec,
-    newSessionPrompt: spec.newSessionPrompt ?? DEFAULT_DYNAMIC_BOT_PROMPTS.newSessionPrompt,
+    newSessionPrompt:
+      spec.newSessionPrompt ?? DEFAULT_DYNAMIC_BOT_PROMPTS.newSessionPrompt,
     mcpTools: spec.mcpTools ?? [],
   };
 }
@@ -84,7 +96,9 @@ export function instantiateDynamicBot<
   input: z.input<z.ZodObject<Shape>>,
   options: DynamicBotPrompts = {},
 ): BotDef<State> {
-  const config = z.strictObject(template.configurable).parse(input) as BotConfig<Shape>;
+  const config = z
+    .strictObject(template.configurable)
+    .parse(input) as BotConfig<Shape>;
   const interpolate = (prompt: BotSpec<State, Shape>["newSessionPrompt"]) =>
     typeof prompt === "string"
       ? (state: ResolvedBotState<State>) => interpolatePrompt(prompt, state)
@@ -95,7 +109,9 @@ export function instantiateDynamicBot<
       name,
       cwd: template.cwd,
       state: template.state,
-      newSessionPrompt: interpolate(options.newSessionPrompt ?? template.newSessionPrompt),
+      newSessionPrompt: interpolate(
+        options.newSessionPrompt ?? template.newSessionPrompt,
+      ),
       newSession: template.newSession,
       reopenTerminal: template.reopenTerminal,
       mcpTools: template.mcpTools,

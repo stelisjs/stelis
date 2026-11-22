@@ -53,7 +53,8 @@ type Plugin = ReturnType<typeof createDiscordPlugin>;
 
 function handlerFor(plugin: Plugin, trigger: CommandDef): HandlerDef {
   return plugin.handlers.find(
-    (def): def is HandlerDef => def.trigger.kind === "command" && def.trigger.name === trigger.name,
+    (def): def is HandlerDef =>
+      def.trigger.kind === "command" && def.trigger.name === trigger.name,
   )!;
 }
 
@@ -72,13 +73,15 @@ function setup() {
       events.push(event);
       return event;
     },
-    sendCommand: (async (pending: PendingCommand, options?: { await?: boolean }) => {
+    sendCommand: (async (
+      pending: PendingCommand,
+      options?: { await?: boolean },
+    ) => {
       const command = log(pending);
       const before = events.length;
-      const result = await handlerFor(plugin, { name: pending.type } as CommandDef).handler(
-        command,
-        context,
-      );
+      const result = await handlerFor(plugin, {
+        name: pending.type,
+      } as CommandDef).handler(command, context);
       return options?.await === false
         ? command
         : { command, status: "done", caused: events.slice(before), result };
@@ -104,7 +107,11 @@ describe("Discord plugin", () => {
       registry: buildEventRegistry(plugin.events),
     });
     const { schema } = await new PluginSettings([plugin], log).get("discord");
-    const channels = { plugin: "discord", source: "channels", label: "Channel" };
+    const channels = {
+      plugin: "discord",
+      source: "channels",
+      label: "Channel",
+    };
     expect(schema?.properties).toMatchObject({
       channelId: {
         title: "Channel",
@@ -138,8 +145,12 @@ describe("Discord plugin", () => {
     }
     const router = new ReactionRouter({
       log,
-      processManagers: { forwardMessages: plugin.processManagers.forwardMessages! },
-      handlers: [defineHandler({ trigger: SendChatMessage, async handler() {} })],
+      processManagers: {
+        forwardMessages: plugin.processManagers.forwardMessages!,
+      },
+      handlers: [
+        defineHandler({ trigger: SendChatMessage, async handler() {} }),
+      ],
       executor: { run: vi.fn(), kill: vi.fn() },
     });
     await router.start();
@@ -152,18 +163,29 @@ describe("Discord plugin", () => {
       },
       sent: async () =>
         (
-          await Array.fromAsync(log.read({ kinds: ["command"], types: [SendChatMessage.name] }))
+          await Array.fromAsync(
+            log.read({ kinds: ["command"], types: [SendChatMessage.name] }),
+          )
         ).map((entry) => entry.payload),
       finished: async () =>
-        (await Array.fromAsync(log.read({ types: [ProcessManagerSucceeded.name] }))).length,
+        (
+          await Array.fromAsync(
+            log.read({ types: [ProcessManagerSucceeded.name] }),
+          )
+        ).length,
     };
   }
 
-  const posted = (id: string, overrides: Partial<z.input<typeof MessageReceived.schema>> = {}) =>
-    MessageReceived.create({ ...toPayload(message(id)), ...overrides });
+  const posted = (
+    id: string,
+    overrides: Partial<z.input<typeof MessageReceived.schema>> = {},
+  ) => MessageReceived.create({ ...toPayload(message(id)), ...overrides });
 
   test("forwards a message posted in the saved channel to the saved bot with its attachments", async () => {
-    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    const { router, append, sent } = await forwarding({
+      channelId: "42",
+      bot: "reader",
+    });
     const attachments = [
       {
         attachmentId: "0b6f3c1e-3a49-4f6b-9a51-6c2b7a7f8d10",
@@ -174,14 +196,19 @@ describe("Discord plugin", () => {
     ];
     try {
       await append(posted("100", { attachments }));
-      await expect.poll(sent).toEqual([{ bot: "reader", content: "hello", attachments }]);
+      await expect
+        .poll(sent)
+        .toEqual([{ bot: "reader", content: "hello", attachments }]);
     } finally {
       await router.stop();
     }
   });
 
   test("does not forward messages from another channel or from a bot", async () => {
-    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    const { router, append, sent } = await forwarding({
+      channelId: "42",
+      bot: "reader",
+    });
     try {
       await append(
         posted("100", { channelId: "41", content: "elsewhere" }),
@@ -209,7 +236,10 @@ describe("Discord plugin", () => {
   );
 
   test("forwards a batch of missed messages from the saved channel", async () => {
-    const { router, append, sent } = await forwarding({ channelId: "42", bot: "reader" });
+    const { router, append, sent } = await forwarding({
+      channelId: "42",
+      bot: "reader",
+    });
     try {
       await append(
         MissedMessagesReceived.create({
@@ -218,7 +248,9 @@ describe("Discord plugin", () => {
           content: "hello\nhello",
         }),
       );
-      await expect.poll(sent).toEqual([{ bot: "reader", content: "hello\nhello" }]);
+      await expect
+        .poll(sent)
+        .toEqual([{ bot: "reader", content: "hello\nhello" }]);
     } finally {
       await router.stop();
     }
@@ -246,8 +278,11 @@ describe("Discord plugin", () => {
   }
 
   const received = (id: string, channelId = "42") =>
-    MessageReceived.create(toPayload({ ...message(id), channel_id: channelId }));
-  const catchUp = (plugin: Plugin) => plugin.processManagers.fetchMissedMessages!;
+    MessageReceived.create(
+      toPayload({ ...message(id), channel_id: channelId }),
+    );
+  const catchUp = (plugin: Plugin) =>
+    plugin.processManagers.fetchMissedMessages!;
 
   test("records messages people posted in each channel since the last one received before the latest start as one batch", async () => {
     const { fetch, plugin, log, events, context } = setup();
@@ -259,7 +294,9 @@ describe("Discord plugin", () => {
     fetch
       .mockResolvedValueOnce(Response.json(page(101, 100)))
       .mockResolvedValueOnce(Response.json(page(201, 1)))
-      .mockResolvedValueOnce(Response.json([{ ...message("501"), channel_id: "43" }]));
+      .mockResolvedValueOnce(
+        Response.json([{ ...message("501"), channel_id: "43" }]),
+      );
     const started = startedAfter(log, events, [
       received("90"),
       received("100"),
@@ -275,7 +312,10 @@ describe("Discord plugin", () => {
       "https://discord.com/api/v10/channels/43/messages?after=500&limit=100",
     ]);
     const batches = events.filter(MissedMessagesReceived.is);
-    expect(batches.map((batch) => batch.payload.channelId)).toEqual(["42", "43"]);
+    expect(batches.map((batch) => batch.payload.channelId)).toEqual([
+      "42",
+      "43",
+    ]);
     const ids = batches[0]!.payload.messages.map((entry) => entry.messageId);
     expect(ids).toHaveLength(99);
     expect(ids.slice(0, 3)).toEqual(["101", "103", "104"]);
@@ -290,7 +330,10 @@ describe("Discord plugin", () => {
   test("starts after messages recorded in an earlier batch and records nothing when nothing is new", async () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(Response.json([message("160", true)]));
-    const started = startedAfter(log, events, [received("100"), caughtUp("150")]);
+    const started = startedAfter(log, events, [
+      received("100"),
+      caughtUp("150"),
+    ]);
 
     await catchUp(plugin).handler(started, context);
 
@@ -305,18 +348,30 @@ describe("Discord plugin", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     fetch
       .mockResolvedValueOnce(
-        Response.json({ message: "Missing Access", code: 50001 }, { status: 403 }),
+        Response.json(
+          { message: "Missing Access", code: 50001 },
+          { status: 403 },
+        ),
       )
-      .mockResolvedValueOnce(Response.json([{ ...message("101"), channel_id: "43" }]));
-    const started = startedAfter(log, events, [received("100", "41"), received("100", "43")]);
+      .mockResolvedValueOnce(
+        Response.json([{ ...message("101"), channel_id: "43" }]),
+      );
+    const started = startedAfter(log, events, [
+      received("100", "41"),
+      received("100", "43"),
+    ]);
     events.push(log(received("300")));
 
     await catchUp(plugin).handler(started, context);
 
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(events.filter(MissedMessagesReceived.is).map((batch) => batch.payload.messages)).toEqual(
-      [[expect.objectContaining({ channelId: "43", messageId: "101" })]],
-    );
+    expect(
+      events
+        .filter(MissedMessagesReceived.is)
+        .map((batch) => batch.payload.messages),
+    ).toEqual([
+      [expect.objectContaining({ channelId: "43", messageId: "101" })],
+    ]);
     expect(warn).toHaveBeenCalledWith(
       "Discord missed messages in channel 41 were not fetched: Missing Access",
     );
@@ -351,7 +406,9 @@ describe("Discord plugin", () => {
   });
 
   test("routes merged commands and host reactions through the live log without duplicate imports", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([message()]));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json([message()]),
+    );
     vi.stubGlobal("fetch", fetch);
     const plugin = createDiscordPlugin({ token: "test-token" });
     const Noted = event("Noted", z.object({ messageId: z.string() }));
@@ -383,7 +440,10 @@ describe("Discord plugin", () => {
     );
     const log = new EventLog({
       store: new MemoryStore(),
-      registry: buildEventRegistry({ ...loaded.config.events, ...stelisEvents }),
+      registry: buildEventRegistry({
+        ...loaded.config.events,
+        ...stelisEvents,
+      }),
       commands: loaded.commands,
     });
     const router = new ReactionRouter({
@@ -395,17 +455,29 @@ describe("Discord plugin", () => {
     await router.start();
     try {
       const inputs = await log.append(
-        [FetchMessages.create({ channelId: "42" }), FetchMessages.create({ channelId: "42" })],
+        [
+          FetchMessages.create({ channelId: "42" }),
+          FetchMessages.create({ channelId: "42" }),
+        ],
         { origin: "test" },
       );
       const outcomes = await Promise.all(
-        inputs.map((input) => router.awaitCommand(input, AbortSignal.timeout(2000))),
+        inputs.map((input) =>
+          router.awaitCommand(input, AbortSignal.timeout(2000)),
+        ),
       );
-      expect(outcomes.map((outcome) => outcome.status)).toEqual(["done", "done"]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual([
+        "done",
+        "done",
+      ]);
       await vi.waitFor(async () => {
-        expect(await Array.fromAsync(log.read({ types: ["Noted"] }))).toHaveLength(1);
+        expect(
+          await Array.fromAsync(log.read({ types: ["Noted"] })),
+        ).toHaveLength(1);
       });
-      const received = await Array.fromAsync(log.read({ types: [MessageReceived.name] }));
+      const received = await Array.fromAsync(
+        log.read({ types: [MessageReceived.name] }),
+      );
       expect(received).toHaveLength(1);
       const imports = await Array.fromAsync(
         log.read({ kinds: ["command"], types: [ImportMessage.name] }),
@@ -422,7 +494,13 @@ describe("Discord plugin", () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(Response.json(message("100", true)));
     await handlerFor(plugin, SendMessage).handler(
-      log(SendMessage.create({ channelId: "42", content: "hello", replyTo: "99" })),
+      log(
+        SendMessage.create({
+          channelId: "42",
+          content: "hello",
+          replyTo: "99",
+        }),
+      ),
       context,
     );
     const [url, request] = fetch.mock.calls[0];
@@ -446,19 +524,20 @@ describe("Discord plugin", () => {
     const { fetch, plugin, log, events, context } = setup();
     events.push(log(MessageSent.create(toPayload(message("100", true)))));
     fetch.mockImplementation(async () =>
-      Response.json([message("102", true), message("101"), message("100", true)]),
+      Response.json([
+        message("102", true),
+        message("101"),
+        message("100", true),
+      ]),
     );
     const input = log(FetchMessages.create({ channelId: "42", after: "99" }));
     await handlerFor(plugin, FetchMessages).handler(input, context);
     expect(fetch.mock.calls[0][0]).toBe(
       "https://discord.com/api/v10/channels/42/messages?limit=100&after=99",
     );
-    expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual([
-      "100",
-      "100",
-      "101",
-      "102",
-    ]);
+    expect(
+      events.map((event) => (event.payload as { messageId: string }).messageId),
+    ).toEqual(["100", "100", "101", "102"]);
     const restarted = createDiscordPlugin({ token: "test-token" });
     await handlerFor(restarted, FetchMessages).handler(input, context);
     expect(events).toHaveLength(4);
@@ -468,16 +547,18 @@ describe("Discord plugin", () => {
   test("keeps large snowflake IDs ordered without floating point rounding", async () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(
-      Response.json([message("999999999999999999"), message("999999999999999998")]),
+      Response.json([
+        message("999999999999999999"),
+        message("999999999999999998"),
+      ]),
     );
     await handlerFor(plugin, FetchMessages).handler(
       log(FetchMessages.create({ channelId: "42" })),
       context,
     );
-    expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual([
-      "999999999999999998",
-      "999999999999999999",
-    ]);
+    expect(
+      events.map((event) => (event.payload as { messageId: string }).messageId),
+    ).toEqual(["999999999999999998", "999999999999999999"]);
   });
 
   test("records a receipt even when the send was saved while history was pending", async () => {
@@ -504,10 +585,9 @@ describe("Discord plugin", () => {
     response.resolve(Response.json([message("100", true), message("99")]));
 
     await fetching;
-    expect(events.filter(MessageReceived.is).map((event) => event.payload.messageId)).toEqual([
-      "99",
-      "100",
-    ]);
+    expect(
+      events.filter(MessageReceived.is).map((event) => event.payload.messageId),
+    ).toEqual(["99", "100"]);
     expect(events.filter(MessageSent.is)).toHaveLength(1);
   });
 
@@ -526,7 +606,11 @@ describe("Discord plugin", () => {
         return emit(pending);
       };
       fetch.mockImplementation(async (_, options) =>
-        Response.json(options?.method === "POST" ? message("100", true) : [message("100", true)]),
+        Response.json(
+          options?.method === "POST"
+            ? message("100", true)
+            : [message("100", true)],
+        ),
       );
       const send = () =>
         handlerFor(plugin, SendMessage).handler(
@@ -557,10 +641,11 @@ describe("Discord plugin", () => {
         sentFirst ? MessageReceived.name : MessageSent.name,
         blocked.name,
       ]);
-      expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual([
-        "100",
-        "100",
-      ]);
+      expect(
+        events.map(
+          (event) => (event.payload as { messageId: string }).messageId,
+        ),
+      ).toEqual(["100", "100"]);
     },
   );
 
@@ -585,7 +670,9 @@ describe("Discord plugin", () => {
     "HTTP %s fails without emitting a success or retrying a send",
     async (status) => {
       const { fetch, plugin, log, events, context } = setup();
-      fetch.mockResolvedValue(Response.json({ message: "denied", code: 50013 }, { status }));
+      fetch.mockResolvedValue(
+        Response.json({ message: "denied", code: 50013 }, { status }),
+      );
       await expect(
         handlerFor(plugin, SendMessage).handler(
           log(SendMessage.create({ channelId: "42", content: "hi" })),
@@ -623,14 +710,16 @@ describe("Discord plugin", () => {
     const { fetch, log, context } = setup();
     const plugin = createDiscordPlugin();
     const input = log(SendMessage.create({ channelId: "42", content: "hi" }));
-    await expect(handlerFor(plugin, SendMessage).handler(input, context)).rejects.toThrow(
-      /DISCORD_BOT_TOKEN/,
-    );
+    await expect(
+      handlerFor(plugin, SendMessage).handler(input, context),
+    ).rejects.toThrow(/DISCORD_BOT_TOKEN/);
     expect(fetch).not.toHaveBeenCalled();
     vi.stubEnv("DISCORD_BOT_TOKEN", "late-token");
     fetch.mockResolvedValue(Response.json(message()));
     await handlerFor(plugin, SendMessage).handler(input, context);
-    expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ Authorization: "Bot late-token" });
+    expect(fetch.mock.calls[0][1]?.headers).toMatchObject({
+      Authorization: "Bot late-token",
+    });
   });
 
   test("rejects malformed API responses before appending a partial batch", async () => {
@@ -662,8 +751,14 @@ describe("Discord plugin", () => {
   });
 
   test("validates channel IDs, message length, and page size", () => {
-    expect(() => SendMessage.create({ channelId: "../users", content: "hi" })).toThrow();
-    expect(() => SendMessage.create({ channelId: "42", content: "x".repeat(2001) })).toThrow();
-    expect(() => FetchMessages.create({ channelId: "42", limit: 101 })).toThrow();
+    expect(() =>
+      SendMessage.create({ channelId: "../users", content: "hi" }),
+    ).toThrow();
+    expect(() =>
+      SendMessage.create({ channelId: "42", content: "x".repeat(2001) }),
+    ).toThrow();
+    expect(() =>
+      FetchMessages.create({ channelId: "42", limit: 101 }),
+    ).toThrow();
   });
 });

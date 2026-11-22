@@ -15,10 +15,14 @@ Object.assign(process.env, {
 });
 
 function targetRepository(): string {
-  const target = join(mkdtempSync(join(realpathSync(tmpdir()), "workshop-")), "app");
+  const target = join(
+    mkdtempSync(join(realpathSync(tmpdir()), "workshop-")),
+    "app",
+  );
   mkdirSync(target, { recursive: true });
   writeFileSync(join(target, "README.md"), "# app\n");
-  const git = (...args: string[]) => execFileSync("git", ["-C", target, ...args]);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", target, ...args]);
   git("init", "--quiet", "--initial-branch=main");
   git("add", "-A");
   git("commit", "--quiet", "-m", "Start");
@@ -31,13 +35,15 @@ export async function testProject(): Promise<{ workshop: Workshop }> {
   const target = targetRepository();
   const root = resolve(fileURLToPath(import.meta.url), "../..");
   const agent = (sessionType: string, claude?: ClaudeOptions): StageConfig => ({
-    command: ({ issueNum }) => RunIssueSession.create({ issueNum, sessionType, claude }),
+    command: ({ issueNum }) =>
+      RunIssueSession.create({ issueNum, sessionType, claude }),
   });
   const approval = (type?: ApprovalType): StageConfig => ({
     command: ({ issueNum }) => RequestApproval.create({ issueNum, type }),
   });
   const commit: StageConfig = {
-    command: ({ issueNum }) => CommitIssue.create({ issueNum, sessionType: "commit" }),
+    command: ({ issueNum }) =>
+      CommitIssue.create({ issueNum, sessionType: "commit" }),
   };
   const merge: StageConfig = {
     command: ({ issueNum, branch = "", worktree = "" }) =>

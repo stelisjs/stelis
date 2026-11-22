@@ -1,5 +1,8 @@
 import type { Scenario } from "stelisjs/testing";
-import { DodijeliVjestinu, OduzmiVjestinu } from "../../../commands/commands.ts";
+import {
+  DodijeliVjestinu,
+  OduzmiVjestinu,
+} from "../../../commands/commands.ts";
 import { employees } from "../../../projections/employees.ts";
 
 export default {

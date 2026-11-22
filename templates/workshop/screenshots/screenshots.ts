@@ -13,20 +13,25 @@ async function entries(directory: string) {
   }
 }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name);
 
-export async function screenshotsIn(worktree: string): Promise<ScenarioScreenshots[]> {
+export async function screenshotsIn(
+  worktree: string,
+): Promise<ScenarioScreenshots[]> {
   const scenarios: ScenarioScreenshots[] = [];
   for (const recordings of workshop.recordings) {
-    const recorded = (await entries(join(worktree, recordings))).filter((entry) =>
-      entry.isDirectory(),
+    const recorded = (await entries(join(worktree, recordings))).filter(
+      (entry) => entry.isDirectory(),
     );
     for (const { name } of recorded.sort(byName)) {
       const directory = join(recordings, name);
       const files = (await entries(join(worktree, directory))).sort(byName);
       const screenshots = files.flatMap((file) => {
         const command = SCREENSHOT.exec(file.name)?.[1];
-        return command === undefined ? [] : [{ command, file: join(directory, file.name) }];
+        return command === undefined
+          ? []
+          : [{ command, file: join(directory, file.name) }];
       });
       if (screenshots.length > 0) {
         scenarios.push({ directory, name, screenshots });
@@ -36,8 +41,13 @@ export async function screenshotsIn(worktree: string): Promise<ScenarioScreensho
   return scenarios;
 }
 
-export async function screenshotUrl(worktree: string, file: string): Promise<string> {
-  const saved = (await screenshotsIn(worktree)).flatMap(({ screenshots }) => screenshots);
+export async function screenshotUrl(
+  worktree: string,
+  file: string,
+): Promise<string> {
+  const saved = (await screenshotsIn(worktree)).flatMap(
+    ({ screenshots }) => screenshots,
+  );
   if (!saved.some((screenshot) => screenshot.file === file)) {
     throw new Error(`There is no screenshot ${file}.`);
   }

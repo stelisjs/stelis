@@ -19,7 +19,10 @@ Use **`'ML-DSA-65'`** by default for general-purpose signing. Choose `'ML-DSA-44
 - Pass `['sign', 'verify']` when generating a key pair with `generateKey()`:
 
 ```javascript
-const signerKeyPair = await crypto.subtle.generateKey("ML-DSA-65", false, ["sign", "verify"]);
+const signerKeyPair = await crypto.subtle.generateKey("ML-DSA-65", false, [
+  "sign",
+  "verify",
+]);
 ```
 
 ## 2. Export and import keys
@@ -34,7 +37,10 @@ Always export the verification public key with `'raw-public'` so the public key 
 
 ```javascript
 // Export the public key bytes on the signer
-const publicKeyBytes = await crypto.subtle.exportKey("raw-public", signerKeyPair.publicKey);
+const publicKeyBytes = await crypto.subtle.exportKey(
+  "raw-public",
+  signerKeyPair.publicKey,
+);
 
 // Import the public key bytes on the verifier (usage must be ['verify'] only)
 const verifierPublicKey = await crypto.subtle.importKey(
@@ -49,7 +55,9 @@ const verifierPublicKey = await crypto.subtle.importKey(
 If you only hold a private signing `CryptoKey` (even with `extractable: false`) and need its corresponding public `CryptoKey`, call `crypto.subtle.getPublicKey()` with `['verify']`:
 
 ```javascript
-const publicKey = await crypto.subtle.getPublicKey(signerKeyPair.privateKey, ["verify"]);
+const publicKey = await crypto.subtle.getPublicKey(signerKeyPair.privateKey, [
+  "verify",
+]);
 ```
 
 ## 3. Sign and verify payloads
@@ -137,7 +145,10 @@ export function supportsPostQuantumSignatures() {
 
 export async function generateSigningKeyPair() {
   if (supportsPostQuantumSignatures()) {
-    const keyPair = await crypto.subtle.generateKey("ML-DSA-65", false, ["sign", "verify"]);
+    const keyPair = await crypto.subtle.generateKey("ML-DSA-65", false, [
+      "sign",
+      "verify",
+    ]);
     const publicKeyBytes = new Uint8Array(
       await crypto.subtle.exportKey("raw-public", keyPair.publicKey),
     );
@@ -150,8 +161,13 @@ export async function generateSigningKeyPair() {
   }
 
   // Classical fallback: Ed25519
-  const keyPair = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
-  const publicKeyBytes = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const keyPair = await crypto.subtle.generateKey("Ed25519", false, [
+    "sign",
+    "verify",
+  ]);
+  const publicKeyBytes = new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey),
+  );
   return {
     suite: "Ed25519",
     keyFormat: "raw",
@@ -162,16 +178,25 @@ export async function generateSigningKeyPair() {
 
 function frameFallbackInput(payloadBytes, contextBytes) {
   if (contextBytes.byteLength > 255) {
-    throw new DOMException("Context must not exceed 255 bytes", "OperationError");
+    throw new DOMException(
+      "Context must not exceed 255 bytes",
+      "OperationError",
+    );
   }
-  const framed = new Uint8Array(1 + contextBytes.byteLength + payloadBytes.byteLength);
+  const framed = new Uint8Array(
+    1 + contextBytes.byteLength + payloadBytes.byteLength,
+  );
   framed[0] = contextBytes.byteLength;
   framed.set(contextBytes, 1);
   framed.set(payloadBytes, 1 + contextBytes.byteLength);
   return framed;
 }
 
-export async function signPayload(privateKey, payloadBytes, contextBytes = new Uint8Array(0)) {
+export async function signPayload(
+  privateKey,
+  payloadBytes,
+  contextBytes = new Uint8Array(0),
+) {
   if (privateKey.algorithm.name.startsWith("ML-DSA")) {
     const sig = await crypto.subtle.sign(
       { name: privateKey.algorithm.name, context: contextBytes },
@@ -202,8 +227,12 @@ export async function verifyPayload(
               : new Uint8Array(publicKeyOrBytes);
           const mlDsaName = ML_DSA_PUBLIC_KEY_ALGORITHMS[bytes.byteLength];
           return mlDsaName
-            ? crypto.subtle.importKey("raw-public", bytes, mlDsaName, true, ["verify"])
-            : crypto.subtle.importKey("raw", bytes, "Ed25519", true, ["verify"]);
+            ? crypto.subtle.importKey("raw-public", bytes, mlDsaName, true, [
+                "verify",
+              ])
+            : crypto.subtle.importKey("raw", bytes, "Ed25519", true, [
+                "verify",
+              ]);
         })();
 
   if (publicKey.algorithm.name.startsWith("ML-DSA")) {

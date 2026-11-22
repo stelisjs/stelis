@@ -50,7 +50,10 @@ export class Queries {
     const def = this.#queries.get(name);
     const handler = this.#handlers.get(name);
     if (def === undefined || handler === undefined) {
-      throw new QueryRefused("unknown_query_type", `Query "${name}" is not in the registry.`);
+      throw new QueryRefused(
+        "unknown_query_type",
+        `Query "${name}" is not in the registry.`,
+      );
     }
     const parsed = def.schema.safeParse(payload);
     if (!parsed.success) {
@@ -60,7 +63,11 @@ export class Queries {
         parsed.error.issues,
       );
     }
-    const asked: PendingQuery = { kind: "query", type: name, payload: parsed.data };
+    const asked: PendingQuery = {
+      kind: "query",
+      type: name,
+      payload: parsed.data,
+    };
     let returned: unknown;
     try {
       returned = await abortable(
@@ -72,7 +79,9 @@ export class Queries {
       this.#warn(`Handler for query "${name}" failed: ${why}`);
       throw new QueryRejected(name, why);
     }
-    const result = (def.result ?? z.record(z.string(), z.unknown())).safeParse(returned);
+    const result = (def.result ?? z.record(z.string(), z.unknown())).safeParse(
+      returned,
+    );
     if (!result.success) {
       const why = `Handler for query "${name}" returned no valid result: ${z.prettifyError(result.error)}`;
       this.#warn(why);
@@ -89,6 +98,8 @@ function abortable<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason as Error);
     signal.addEventListener("abort", onAbort, { once: true });
-    answer.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    answer
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
   });
 }

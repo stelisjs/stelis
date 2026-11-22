@@ -4,7 +4,11 @@ import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "./components/ui/tooltip.tsx";
 import {
   GROUPS,
   grouped,
@@ -30,7 +34,10 @@ function useSections() {
   const sections: { group?: Group; issues: IssueCard[] }[] = sidebar.grouped
     ? grouped(shown).filter((section) => section.issues.length > 0)
     : [{ issues: listed(shown) }];
-  return sections.map(({ group, issues: section }) => ({ group, rows: tree(section, issues) }));
+  return sections.map(({ group, issues: section }) => ({
+    group,
+    rows: tree(section, issues),
+  }));
 }
 
 export function Sidebar({ selected }: { selected?: number }) {
@@ -41,7 +48,11 @@ export function Sidebar({ selected }: { selected?: number }) {
   return (
     <section aria-label="Issues">
       {sections.map(({ group, rows }, index) => (
-        <div key={group ?? "all"} role={group && "group"} aria-label={group && GROUPS[group]}>
+        <div
+          key={group ?? "all"}
+          role={group && "group"}
+          aria-label={group && GROUPS[group]}
+        >
           {group && (
             <h2
               className={cn(
@@ -106,17 +117,25 @@ function Dots({
                 "pointer-events-auto absolute size-1.5 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 DOT[shadeOf(issue)],
               )}
-              style={{ left: DOTS_WIDTH / 2 + depth * INDENT, top: centers[at] ?? 0 }}
+              style={{
+                left: DOTS_WIDTH / 2 + depth * INDENT,
+                top: centers[at] ?? 0,
+              }}
               onClick={() => onSelect(issue)}
               onPointerEnter={() => onHover(issue.issueNum)}
               onPointerLeave={() => onHover(undefined)}
             />
             <TooltipContent side="right" className="flex-wrap">
               <span>{label}</span>
-              <Badge variant="outline" className="border-background/30 text-background">
+              <Badge
+                variant="outline"
+                className="border-background/30 text-background"
+              >
                 {statusLabel(issue)}
               </Badge>
-              {issue.branch && <code className="font-mono">{issue.branch}</code>}
+              {issue.branch && (
+                <code className="font-mono">{issue.branch}</code>
+              )}
             </TooltipContent>
           </Tooltip>
         );
@@ -162,7 +181,9 @@ function Rows({
             >
               {isOpen(issue) ? (
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{issue.title || "New issue"}</div>
+                  <div className="truncate font-medium">
+                    {issue.title || "New issue"}
+                  </div>
                   <div className="truncate text-xs text-muted-foreground">
                     #{issue.issueNum} · {statusLabel(issue)}
                   </div>
@@ -217,7 +238,11 @@ function DeleteButton({ issueNum }: { issueNum: number }) {
         DiscardIssue({ issueNum, runIds: issue ? runsOf(issue) : [] });
       }}
     >
-      {DiscardIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <Trash2Icon />}
+      {DiscardIssue.isInFlight ? (
+        <LoaderIcon className="animate-spin" />
+      ) : (
+        <Trash2Icon />
+      )}
     </Button>
   );
 }

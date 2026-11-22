@@ -3,7 +3,11 @@ import { inspect } from "node:util";
 /** `T` with every property optional, all the way down, as an expectation names only what it checks. */
 export type DeepPartial<T> = T extends readonly (infer Item)[]
   ? DeepPartial<Item>[]
-  : T extends Date | Set<unknown> | Map<unknown, unknown> | ((...args: never[]) => unknown)
+  : T extends
+        | Date
+        | Set<unknown>
+        | Map<unknown, unknown>
+        | ((...args: never[]) => unknown)
     ? T
     : T extends object
       ? { [Key in keyof T]?: DeepPartial<T[Key]> }
@@ -16,8 +20,11 @@ export class MatchError extends Error {
   readonly showDiff = true;
 
   constructor(what: string, actual: unknown, expected: unknown) {
-    const show = (value: unknown) => inspect(value, { depth: null, sorted: true });
-    super(`${what} does not match.\n\nExpected:\n${show(expected)}\n\nReceived:\n${show(actual)}`);
+    const show = (value: unknown) =>
+      inspect(value, { depth: null, sorted: true });
+    super(
+      `${what} does not match.\n\nExpected:\n${show(expected)}\n\nReceived:\n${show(actual)}`,
+    );
     this.name = "MatchError";
     this.actual = actual;
     this.expected = expected;
@@ -47,13 +54,19 @@ export function matches(actual: unknown, expected: unknown): boolean {
     if (!isPlainObject(actual)) {
       return false;
     }
-    return Object.entries(expected).every(([key, value]) => matches(actual[key], value));
+    return Object.entries(expected).every(([key, value]) =>
+      matches(actual[key], value),
+    );
   }
   return Object.is(actual, expected);
 }
 
 /** Throws a {@link MatchError} showing only the parts of `actual` that `expected` names. */
-export function assertMatches(what: string, actual: unknown, expected: unknown): void {
+export function assertMatches(
+  what: string,
+  actual: unknown,
+  expected: unknown,
+): void {
   if (!matches(actual, expected)) {
     throw new MatchError(what, prune(actual, expected), expected);
   }
@@ -65,19 +78,29 @@ function prune(actual: unknown, expected: unknown): unknown {
       index < expected.length ? prune(item, expected[index]) : item,
     );
   }
-  if (isPlainObject(expected) && isPlainObject(actual) && !isAsymmetric(expected)) {
+  if (
+    isPlainObject(expected) &&
+    isPlainObject(actual) &&
+    !isAsymmetric(expected)
+  ) {
     return Object.fromEntries(
-      Object.keys(expected).map((key) => [key, prune(actual[key], expected[key])]),
+      Object.keys(expected).map((key) => [
+        key,
+        prune(actual[key], expected[key]),
+      ]),
     );
   }
   return actual;
 }
 
-function isAsymmetric(value: unknown): value is { asymmetricMatch(actual: unknown): boolean } {
+function isAsymmetric(
+  value: unknown,
+): value is { asymmetricMatch(actual: unknown): boolean } {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { asymmetricMatch?: unknown }).asymmetricMatch === "function"
+    typeof (value as { asymmetricMatch?: unknown }).asymmetricMatch ===
+      "function"
   );
 }
 

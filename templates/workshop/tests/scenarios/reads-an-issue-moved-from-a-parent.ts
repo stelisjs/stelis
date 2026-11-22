@@ -4,7 +4,8 @@ import { IssueCreated, IssueParentSet } from "../../events/events.ts";
 import { issue } from "../../projections/issueProjection.ts";
 
 export default {
-  description: "reads an issue on its own after it moves from a parent to another issue",
+  description:
+    "reads an issue on its own after it moves from a parent to another issue",
   given: [
     IssueCreated.create({ issueNum: 1 }),
     IssueCreated.create({ issueNum: 2 }),

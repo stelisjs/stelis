@@ -99,13 +99,14 @@
 <figure>
   <blockquote cite="https://html.spec.whatwg.org/">
     <p>
-      The figure element represents some flow content, optionally with a caption, that is
-      self-contained and is typically referenced as a single unit from the main flow of the
-      document.
+      The figure element represents some flow content, optionally with a
+      caption, that is self-contained and is typically referenced as a single
+      unit from the main flow of the document.
     </p>
   </blockquote>
   <figcaption>
-    Definition of the &lt;figure&gt; element from the <cite>HTML Living Standard</cite>
+    Definition of the &lt;figure&gt; element from the
+    <cite>HTML Living Standard</cite>
   </figcaption>
 </figure>
 
@@ -124,7 +125,11 @@
 <!-- Code block with accessibility and language hint -->
 <figure>
   <figcaption id="code-block-caption">Example configuration:</figcaption>
-  <pre role="region" aria-labelledby="code-block-caption" tabindex="0"><code class="language-json">
+  <pre
+    role="region"
+    aria-labelledby="code-block-caption"
+    tabindex="0"
+  ><code class="language-json">
 {
   "name": "gemini-cli",
   "version": "1.0.0",

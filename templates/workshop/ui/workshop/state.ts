@@ -12,7 +12,12 @@ import {
   ScreenshotRead,
   ScreenshotsRead,
 } from "../../events/events.ts";
-import type { DiffStat, Page, Repository, ScenarioScreenshots } from "../../events/schema.ts";
+import type {
+  DiffStat,
+  Page,
+  Repository,
+  ScenarioScreenshots,
+} from "../../events/schema.ts";
 import {
   DONE,
   IssueEvent,
@@ -80,11 +85,20 @@ export const initial: State = {
   noticed: 0,
 };
 
-const CLOSED = { selected: undefined, page: undefined, stage: undefined, stepId: undefined };
+const CLOSED = {
+  selected: undefined,
+  page: undefined,
+  stage: undefined,
+  stepId: undefined,
+};
 
 function notify(state: State, type: Notice["type"], message: string): State {
   const noticed = state.noticed + 1;
-  return { ...state, noticed, notices: [...state.notices, { id: `${noticed}`, type, message }] };
+  return {
+    ...state,
+    noticed,
+    notices: [...state.notices, { id: `${noticed}`, type, message }],
+  };
 }
 
 const PAGE_TYPES = new Set(PageEvent.events.map((def) => def.name));
@@ -100,32 +114,53 @@ function follow(state: State, event: IssueEvent, envelope: Envelope): State {
     issueNum,
     issue.state === undefined
       ? { pending: [...issue.pending, { event, envelope }] }
-      : { state: reduceIssue(Number(issueNum), issue.state, event, envelope), pending: [] },
+      : {
+          state: reduceIssue(Number(issueNum), issue.state, event, envelope),
+          pending: [],
+        },
   ]);
   return { ...state, loaded: Object.fromEntries(loaded) };
 }
 
-function caughtUp(issueNum: number, loading: LoadedIssue, state: IssueState): LoadedIssue {
+function caughtUp(
+  issueNum: number,
+  loading: LoadedIssue,
+  state: IssueState,
+): LoadedIssue {
   const caught = loading.pending
     .filter(({ envelope }) => envelope.position > state.position)
-    .reduce((folded, { event, envelope }) => reduceIssue(issueNum, folded, event, envelope), state);
+    .reduce(
+      (folded, { event, envelope }) =>
+        reduceIssue(issueNum, folded, event, envelope),
+      state,
+    );
   return { state: caught, pending: [] };
 }
 
-export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
+export function reduce(
+  state: State,
+  event: StoreEvent,
+  envelope?: Envelope,
+): State {
   const paged =
     envelope && PAGE_TYPES.has(event.type)
       ? reducePage(state, event as PageEvent, envelope)
       : state;
   const next =
-    envelope && ISSUE_TYPES.has(event.type) ? follow(paged, event as IssueEvent, envelope) : paged;
+    envelope && ISSUE_TYPES.has(event.type)
+      ? follow(paged, event as IssueEvent, envelope)
+      : paged;
   switch (event.type) {
     case "IssueDeleted": {
       const { issueNum } = event.payload;
       const { [issueNum]: _, ...loaded } = next.loaded;
       const kept = { ...next, loaded };
       return issueNum === state.selected
-        ? notify({ ...kept, ...CLOSED }, "info", `Issue #${issueNum} was deleted.`)
+        ? notify(
+            { ...kept, ...CLOSED },
+            "info",
+            `Issue #${issueNum} was deleted.`,
+          )
         : kept;
     }
     case "RepositoryRead":
@@ -136,7 +171,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     }
     case "ScreenshotsRead": {
       const { issueNum, scenarios } = event.payload;
-      const screenshots = { ...state.screenshots, [issueNum]: { scenarios, images: {} } };
+      const screenshots = {
+        ...state.screenshots,
+        [issueNum]: { scenarios, images: {} },
+      };
       return { ...state, screenshots };
     }
     case "ScreenshotRead": {
@@ -146,7 +184,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
         return state;
       }
       const images = { ...read.images, [file]: url };
-      return { ...state, screenshots: { ...state.screenshots, [issueNum]: { ...read, images } } };
+      return {
+        ...state,
+        screenshots: { ...state.screenshots, [issueNum]: { ...read, images } },
+      };
     }
     case "IssueSelected": {
       const { issueNum, page, stage, stepId } = event.payload;
@@ -158,7 +199,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       const { issueNum } = event.payload;
       return state.loaded[issueNum]
         ? state
-        : { ...state, loaded: { ...state.loaded, [issueNum]: { pending: [] } } };
+        : {
+            ...state,
+            loaded: { ...state.loaded, [issueNum]: { pending: [] } },
+          };
     }
     case "IssueLoaded": {
       const { issueNum } = event.payload;
@@ -171,10 +215,17 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     }
     case "CommandFailed": {
       const { reason } = event.payload;
-      return notify(state, reason === MERGED || reason === DONE ? "info" : "error", reason);
+      return notify(
+        state,
+        reason === MERGED || reason === DONE ? "info" : "error",
+        reason,
+      );
     }
     case "NoticeDismissed":
-      return { ...state, notices: state.notices.filter(({ id }) => id !== event.payload.id) };
+      return {
+        ...state,
+        notices: state.notices.filter(({ id }) => id !== event.payload.id),
+      };
     default:
       return next;
   }

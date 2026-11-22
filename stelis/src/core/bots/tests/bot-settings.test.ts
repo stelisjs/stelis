@@ -16,7 +16,10 @@ import type { AppendToStream } from "../../eventsourcing/ports/event-log-store.j
 import { Queries } from "../../eventsourcing/services/queries.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import { ReactionRouter } from "../../runs/services/reaction-router.js";
-import { BotSettingsUpdated, stelisEvents } from "../../system/events/stelis-events.js";
+import {
+  BotSettingsUpdated,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
 import {
   ListBots,
   OpenChat,
@@ -49,7 +52,8 @@ const reviewer = defineBot({
   name: "Reviewer",
   configurable: settings,
   state: (_session, config) => ({ model: config.model }),
-  newSessionPrompt: (state, config) => `Review with ${state.model} at ${config.effort}.`,
+  newSessionPrompt: (state, config) =>
+    `Review with ${state.model} at ${config.effort}.`,
   newSession: (session, _state, config) => {
     expectTypeOf(config.model).toEqualTypeOf<"opus" | "sonnet">();
     return `new ${config.model} ${config.effort} ${session.prompt}`;
@@ -60,9 +64,16 @@ const plain = defineBot({ id: "plain", name: "Plain", newSession: "true" });
 
 class VersionedStore extends MemoryStore {
   override append(batch: AppendToStream) {
-    const version = this.committed.filter((row) => row.streamId === batch.streamId).length;
-    if (typeof batch.expectedVersion === "number" && batch.expectedVersion !== version) {
-      return Promise.reject(new ConcurrencyError(batch.streamId!, batch.expectedVersion, version));
+    const version = this.committed.filter(
+      (row) => row.streamId === batch.streamId,
+    ).length;
+    if (
+      typeof batch.expectedVersion === "number" &&
+      batch.expectedVersion !== version
+    ) {
+      return Promise.reject(
+        new ConcurrencyError(batch.streamId!, batch.expectedVersion, version),
+      );
     }
     return super.append(batch);
   }
@@ -78,7 +89,10 @@ const makeLog = () =>
 const emitTo =
   (log: EventLog): Emit =>
   async (pending, options) => {
-    const [envelope] = await log.append(pending, { origin: "test", ...options });
+    const [envelope] = await log.append(pending, {
+      origin: "test",
+      ...options,
+    });
     return envelope!;
   };
 
@@ -93,7 +107,9 @@ const context = {
 test("passes a defined bot's default settings to its state and prompt", async () => {
   expect(reviewer.config).toEqual({ model: "opus", effort: "low" });
   const state = await resolveBotState(reviewer, context);
-  expect(renderBotPrompt(reviewer, "chat", "run", state)).toContain("Review with opus at low.");
+  expect(renderBotPrompt(reviewer, "chat", "run", state)).toContain(
+    "Review with opus at low.",
+  );
 });
 
 test("rejects configurable fields without defaults", () => {
@@ -114,8 +130,13 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
   try {
     expect(bots.settings("plain")).toBeUndefined();
     const initial = bots.settings("reviewer")!;
-    expect(initial).toMatchObject({ config: { model: "opus", effort: "low" }, version: 0 });
-    expect(initial.configurable.properties!.model).toMatchObject({ enum: ["opus", "sonnet"] });
+    expect(initial).toMatchObject({
+      config: { model: "opus", effort: "low" },
+      version: 0,
+    });
+    expect(initial.configurable.properties!.model).toMatchObject({
+      enum: ["opus", "sonnet"],
+    });
 
     expect(
       await bots.updateSettings(
@@ -124,13 +145,23 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
         emitTo(log),
       ),
     ).toMatchObject({ config: { model: "sonnet", effort: "low" }, version: 1 });
-    expect(bots.get("reviewer")).toMatchObject({ config: { model: "sonnet", effort: "low" } });
+    expect(bots.get("reviewer")).toMatchObject({
+      config: { model: "sonnet", effort: "low" },
+    });
 
     await expect(
-      bots.updateSettings("reviewer", { config: { effort: "high" }, version: 0 }, emitTo(log)),
+      bots.updateSettings(
+        "reviewer",
+        { config: { effort: "high" }, version: 0 },
+        emitTo(log),
+      ),
     ).rejects.toMatchObject({ code: "bot_update_conflict" });
     await expect(
-      bots.updateSettings("reviewer", { config: { model: "haiku" }, version: 1 }, emitTo(log)),
+      bots.updateSettings(
+        "reviewer",
+        { config: { model: "haiku" }, version: 1 },
+        emitTo(log),
+      ),
     ).rejects.toMatchObject({
       code: "invalid_bot_config",
       details: [expect.objectContaining({ path: ["config", "model"] })],
@@ -151,7 +182,10 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
       config: { model: "sonnet", effort: "low" },
       version: 1,
     });
-    expect(restored.get("reviewer")!.config).toEqual({ model: "sonnet", effort: "low" });
+    expect(restored.get("reviewer")!.config).toEqual({
+      model: "sonnet",
+      effort: "low",
+    });
   } finally {
     restored.stop();
   }
@@ -159,17 +193,25 @@ test("saves settings over a defined bot's defaults, rejects stale or invalid sav
 
 test("runs a defined bot with its defaults when saved settings no longer validate", async () => {
   const log = makeLog();
-  await log.append(BotSettingsUpdated.create({ id: "reviewer", config: { model: "retired" } }), {
-    origin: "api",
-    streamId: "bot-settings:reviewer",
-  });
+  await log.append(
+    BotSettingsUpdated.create({ id: "reviewer", config: { model: "retired" } }),
+    {
+      origin: "api",
+      streamId: "bot-settings:reviewer",
+    },
+  );
   const warn = vi.fn();
   const bots = registry(log, warn);
   await bots.start();
   try {
-    expect(bots.get("reviewer")!.config).toEqual({ model: "opus", effort: "low" });
+    expect(bots.get("reviewer")!.config).toEqual({
+      model: "opus",
+      effort: "low",
+    });
     expect(bots.settings("reviewer")).toMatchObject({ version: 1 });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("runs with its defaults"));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("runs with its defaults"),
+    );
   } finally {
     bots.stop();
   }
@@ -249,17 +291,29 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
           version: 0,
         }),
       ),
-    ).toMatchObject({ status: "done", result: { config: { model: "sonnet" }, version: 1 } });
+    ).toMatchObject({
+      status: "done",
+      result: { config: { model: "sonnet" }, version: 1 },
+    });
     expect(
-      await send(UpdateBotSettings.create({ bot: "plain", config: {}, version: 0 })),
-    ).toMatchObject({ status: "rejected", reason: 'Bot "plain" has no settings.' });
+      await send(
+        UpdateBotSettings.create({ bot: "plain", config: {}, version: 0 }),
+      ),
+    ).toMatchObject({
+      status: "rejected",
+      reason: 'Bot "plain" has no settings.',
+    });
 
     const opened = await send(OpenChat.create({ bot: "reviewer" }));
     const { chatId } = opened.result as { chatId: string };
-    await send(SendChatMessage.create({ bot: "reviewer", chatId, content: "hello" }));
+    await send(
+      SendChatMessage.create({ bot: "reviewer", chatId, content: "hello" }),
+    );
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
     expect(processes.specs[0]!.command).toContain("new sonnet high");
-    expect(processes.specs[0]!.command).toContain("Review with sonnet at high.");
+    expect(processes.specs[0]!.command).toContain(
+      "Review with sonnet at high.",
+    );
   } finally {
     chats.stop();
     await router.stop();

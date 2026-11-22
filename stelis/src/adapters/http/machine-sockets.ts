@@ -26,7 +26,11 @@ const machineMessage = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("subscribe"), channel: z.string() }),
   z.object({ type: z.literal("unsubscribe"), channel: z.string() }),
-  z.object({ type: z.literal("publish"), channel: z.string(), message: z.unknown() }),
+  z.object({
+    type: z.literal("publish"),
+    channel: z.string(),
+    message: z.unknown(),
+  }),
 ]);
 
 export interface MachineSocketsOptions {
@@ -115,7 +119,9 @@ export function machineSockets(options: MachineSocketsOptions): MachineSockets {
           signals
             .publish(message.channel, message.message)
             .catch((err: unknown) =>
-              warn(`Publishing on "${message.channel}" for a machine failed: ${reason(err)}`),
+              warn(
+                `Publishing on "${message.channel}" for a machine failed: ${reason(err)}`,
+              ),
             );
           return;
         case "hello":
@@ -159,7 +165,9 @@ export function machineSockets(options: MachineSocketsOptions): MachineSockets {
   };
 }
 
-function parseMessage(text: string): z.infer<typeof machineMessage> | undefined {
+function parseMessage(
+  text: string,
+): z.infer<typeof machineMessage> | undefined {
   let body: unknown;
   try {
     body = JSON.parse(text);

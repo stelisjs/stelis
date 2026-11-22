@@ -6,7 +6,10 @@ const PROMPTS = join(import.meta.dirname, "prompts");
 
 export const promptFile = (name: string) => join(PROMPTS, `${name}.md`);
 
-export function readPrompt(name: string, values: Record<string, string>): string {
+export function readPrompt(
+  name: string,
+  values: Record<string, string>,
+): string {
   const file = promptFile(name);
   if (!existsSync(file)) {
     throw new Error(`There is no prompt ${file}.`);

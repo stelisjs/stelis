@@ -26,7 +26,9 @@ export const pluginSettingsLabels = {
   pluginSaving: "Saving…",
 };
 
-export type PluginSettingsLabels = { [Key in keyof typeof pluginSettingsLabels]: string };
+export type PluginSettingsLabels = {
+  [Key in keyof typeof pluginSettingsLabels]: string;
+};
 type Labels = PluginSettingsLabels &
   FieldOptionsLabels & {
     loading: string;
@@ -63,7 +65,11 @@ export function usePluginList(open: boolean): PluginList {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [request, setRequest] = useState({ client, open, revision });
-  if (request.client !== client || request.open !== open || request.revision !== revision) {
+  if (
+    request.client !== client ||
+    request.open !== open ||
+    request.revision !== revision
+  ) {
     setRequest({ client, open, revision });
     if (open) {
       setError("");
@@ -116,7 +122,12 @@ export function ChatPluginSettings({
   return (
     <div className="stelis-chat-plugin-settings">
       {plugin ? (
-        <PluginForm key={plugin.name} plugin={plugin} labels={labels} onSaved={list.saved} />
+        <PluginForm
+          key={plugin.name}
+          plugin={plugin}
+          labels={labels}
+          onSaved={list.saved}
+        />
       ) : (
         <div className="stelis-chat-plugin-scroll">
           {error ? (
@@ -141,13 +152,21 @@ export function ChatPluginSettings({
                       type="button"
                       className="stelis-chat-plugin-row stelis-chat-plugin-card"
                       aria-label={
-                        attention ? `${entry.name}, ${labels.pluginNeedsSettings}` : entry.name
+                        attention
+                          ? `${entry.name}, ${labels.pluginNeedsSettings}`
+                          : entry.name
                       }
                       onClick={() => onSelect(entry.name)}
                     >
-                      <PluginIcon name={entry.name} icon={entry.icon} attention={attention} />
+                      <PluginIcon
+                        name={entry.name}
+                        icon={entry.icon}
+                        attention={attention}
+                      />
                       <span className="stelis-chat-plugin-copy">
-                        <span className="stelis-chat-plugin-name">{entry.name}</span>
+                        <span className="stelis-chat-plugin-name">
+                          {entry.name}
+                        </span>
                         {(entry.description || !entry.schema) && (
                           <span className="stelis-chat-plugin-description">
                             {entry.description ?? labels.noPluginSettings}
@@ -252,7 +271,12 @@ function PluginForm({
         if (saving) {
           return;
         }
-        const parsed = parseConfigFields(properties, required, values, labels.invalidConfigJson);
+        const parsed = parseConfigFields(
+          properties,
+          required,
+          values,
+          labels.invalidConfigJson,
+        );
         setIssues(parsed.issues);
         setError("");
         setSaved(false);
@@ -282,10 +306,12 @@ function PluginForm({
           if (error instanceof StelisError && Array.isArray(error.details)) {
             setIssues(
               Object.fromEntries(
-                error.details.map((issue: { path: string[]; message: string }) => [
-                  issue.path[0],
-                  issue.message,
-                ]),
+                error.details.map(
+                  (issue: { path: string[]; message: string }) => [
+                    issue.path[0],
+                    issue.message,
+                  ],
+                ),
               ),
             );
           }

@@ -21,7 +21,11 @@ import {
 import { MemoryStore, testLog } from "stelisjs/testing";
 import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
 import { createLogGetState } from "../../../stelis/src/core/eventsourcing/services/get-state.js";
-import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
+import {
+  createDiscordPlugin,
+  FetchMessages,
+  MessageReceived,
+} from "../config.js";
 import { remote } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -52,7 +56,9 @@ async function messageServer(closeCode?: number, sendReady = true) {
   const packets: { op: number; d: any }[] = [];
   let sequence = 0;
   const dispatch = (type: string, data: unknown) =>
-    sockets.at(-1)!.send(JSON.stringify({ op: 0, t: type, s: ++sequence, d: data }));
+    sockets
+      .at(-1)!
+      .send(JSON.stringify({ op: 0, t: type, s: ++sequence, d: data }));
   server.on("connection", (socket) => {
     sockets.push(socket);
     socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 1000 } }));
@@ -68,7 +74,11 @@ async function messageServer(closeCode?: number, sendReady = true) {
           return;
         }
         if (sendReady) {
-          dispatch("READY", { user: { id: "7" }, session_id: "session", resume_gateway_url: url });
+          dispatch("READY", {
+            user: { id: "7" },
+            session_id: "session",
+            resume_gateway_url: url,
+          });
         }
       }
       if (packet.op === 6) {
@@ -77,7 +87,11 @@ async function messageServer(closeCode?: number, sendReady = true) {
     });
   });
   const get = REST.prototype.get;
-  vi.spyOn(REST.prototype, "get").mockImplementation(function (this: unknown, route, options) {
+  vi.spyOn(REST.prototype, "get").mockImplementation(function (
+    this: unknown,
+    route,
+    options,
+  ) {
     if (route === Routes.gatewayBot()) {
       return Promise.resolve({
         url,
@@ -102,7 +116,10 @@ async function messageServer(closeCode?: number, sendReady = true) {
     sockets,
     packets,
     dispatch,
-    ready: () => vi.waitFor(() => expect(packets.some((packet) => packet.op === 2)).toBe(true)),
+    ready: () =>
+      vi.waitFor(() =>
+        expect(packets.some((packet) => packet.op === 2)).toBe(true),
+      ),
   };
 }
 
@@ -128,24 +145,41 @@ async function system(
   cleanups.push(() => router.stop());
   await router.start();
   await log.append(Started.create({}), { origin: "stelis" });
-  const received = () => Array.fromAsync(log.read({ types: [MessageReceived.name] }));
+  const received = () =>
+    Array.fromAsync(log.read({ types: [MessageReceived.name] }));
   const context: HandlerContext = {
     getState: createLogGetState(log),
     log: () => {},
-    emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
-    sendCommand: (async (pending: PendingCommand, options?: { await?: boolean }) => {
+    emit: async (pending) =>
+      (await log.append(pending, { origin: "test" }))[0]!,
+    sendCommand: (async (
+      pending: PendingCommand,
+      options?: { await?: boolean },
+    ) => {
       const [command] = await log.append(pending, { origin: "test" });
-      return options?.await === false ? command! : router.awaitCommand(command!, context.signal);
+      return options?.await === false
+        ? command!
+        : router.awaitCommand(command!, context.signal);
     }) as HandlerContext["sendCommand"],
     runs: { succeed: vi.fn(), fail: vi.fn() },
     kill: vi.fn(),
     signal: new AbortController().signal,
   };
-  const listener = () => router.snapshot().find((i) => i.name === "listenForMessages");
+  const listener = () =>
+    router.snapshot().find((i) => i.name === "listenForMessages");
   const fetchMessages = plugin.handlers.find(
     (def): def is HandlerDef => def.trigger.name === FetchMessages.name,
   )!;
-  return { plugin, log, warn, router, received, context, listener, fetchMessages };
+  return {
+    plugin,
+    log,
+    warn,
+    router,
+    received,
+    context,
+    listener,
+    fetchMessages,
+  };
 }
 
 test("starts the message listener with DISCORD_BOT_TOKEN", async () => {
@@ -153,19 +187,26 @@ test("starts the message listener with DISCORD_BOT_TOKEN", async () => {
   const connection = await messageServer();
   await system(createDiscordPlugin());
   await connection.ready();
-  expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("environment-token");
+  expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe(
+    "environment-token",
+  );
 });
 
 test("receives DMs and guild messages automatically, including other bots and itself", async () => {
   const connection = await messageServer();
   const { received } = await system();
   await connection.ready();
-  expect(connection.packets.find((packet) => packet.op === 2)?.d).toMatchObject({
-    token: "test-token",
-    intents: (1 << 9) | (1 << 12) | (1 << 15),
-  });
+  expect(connection.packets.find((packet) => packet.op === 2)?.d).toMatchObject(
+    {
+      token: "test-token",
+      intents: (1 << 9) | (1 << 12) | (1 << 15),
+    },
+  );
   connection.dispatch("MESSAGE_CREATE", message("100"));
-  connection.dispatch("MESSAGE_CREATE", { ...message("101", "9", true), guild_id: "88" });
+  connection.dispatch("MESSAGE_CREATE", {
+    ...message("101", "9", true),
+    guild_id: "88",
+  });
   connection.dispatch("MESSAGE_CREATE", message("102", "7", true));
   await vi.waitFor(async () => expect(await received()).toHaveLength(3));
   expect((await received()).map((event) => event.payload)).toMatchObject([
@@ -174,9 +215,13 @@ test("receives DMs and guild messages automatically, including other bots and it
     { messageId: "102", content: "hello", authorIsBot: true },
   ]);
   expect((await received())[0].origin).toBe("handler:discord.ImportMessage");
-  await vi.waitFor(() => expect(connection.packets.some((packet) => packet.op === 1)).toBe(true), {
-    timeout: 2000,
-  });
+  await vi.waitFor(
+    () =>
+      expect(connection.packets.some((packet) => packet.op === 1)).toBe(true),
+    {
+      timeout: 2000,
+    },
+  );
 });
 
 test("resumes after disconnects and deduplicates replayed messages against the log", async () => {
@@ -186,18 +231,21 @@ test("resumes after disconnects and deduplicates replayed messages against the l
   connection.dispatch("MESSAGE_CREATE", message());
   await vi.waitFor(async () => expect(await received()).toHaveLength(1));
   connection.sockets[0].terminate();
-  await vi.waitFor(() => expect(connection.packets.some((packet) => packet.op === 6)).toBe(true), {
-    timeout: 4000,
-  });
+  await vi.waitFor(
+    () =>
+      expect(connection.packets.some((packet) => packet.op === 6)).toBe(true),
+    {
+      timeout: 4000,
+    },
+  );
   const resume = connection.packets.find((packet) => packet.op === 6)!;
   expect(resume.d).toMatchObject({ session_id: "session", seq: 2 });
   connection.dispatch("MESSAGE_CREATE", message());
   connection.dispatch("MESSAGE_CREATE", message("101"));
   await vi.waitFor(async () => expect(await received()).toHaveLength(2));
-  expect((await received()).map((event) => (event.payload as any).messageId)).toEqual([
-    "100",
-    "101",
-  ]);
+  expect(
+    (await received()).map((event) => (event.payload as any).messageId),
+  ).toEqual(["100", "101"]);
 });
 
 test("shutdown during reconnect does not leave a new connection behind", async () => {
@@ -210,7 +258,9 @@ test("shutdown during reconnect does not leave a new connection behind", async (
   );
   await router.stop();
   await new Promise((resolve) => setTimeout(resolve, 600));
-  expect(connection.sockets.every((socket) => socket.readyState === 3)).toBe(true);
+  expect(connection.sockets.every((socket) => socket.readyState === 3)).toBe(
+    true,
+  );
 });
 
 test("concurrent live delivery and history import record a message only once", async () => {
@@ -222,11 +272,16 @@ test("concurrent live delivery and history import record a message only once", a
     vi.fn(async () => Response.json([message()])),
   );
   connection.dispatch("MESSAGE_CREATE", message());
-  await fetchMessages.handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  await fetchMessages.handler(
+    testLog()(FetchMessages.create({ channelId: "42" })),
+    context,
+  );
   connection.dispatch("MESSAGE_CREATE", message("101"));
   await vi.waitFor(async () => expect(await received()).toHaveLength(2));
   expect(
-    (await received()).filter((event) => (event.payload as any).messageId === "100"),
+    (await received()).filter(
+      (event) => (event.payload as any).messageId === "100",
+    ),
   ).toHaveLength(1);
 });
 
@@ -234,15 +289,20 @@ test("retries a failed log append before processing later messages", async () =>
   const connection = await messageServer();
   const { received, log, warn } = await system();
   await connection.ready();
-  vi.spyOn(log, "append").mockRejectedValueOnce(new Error("database unavailable"));
+  vi.spyOn(log, "append").mockRejectedValueOnce(
+    new Error("database unavailable"),
+  );
   connection.dispatch("MESSAGE_CREATE", message("100"));
   connection.dispatch("MESSAGE_CREATE", message("101"));
-  await vi.waitFor(async () => expect(await received()).toHaveLength(2), { timeout: 2500 });
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("retrying: database unavailable"));
-  expect((await received()).map((event) => (event.payload as any).messageId)).toEqual([
-    "100",
-    "101",
-  ]);
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2), {
+    timeout: 2500,
+  });
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("retrying: database unavailable"),
+  );
+  expect(
+    (await received()).map((event) => (event.payload as any).messageId),
+  ).toEqual(["100", "101"]);
 });
 
 test("a rejected import command is retried without losing later messages", async () => {
@@ -252,7 +312,11 @@ test("a rejected import command is retried without losing later messages", async
   const append = log.append.bind(log);
   let failed = false;
   vi.spyOn(log, "append").mockImplementation(async (pending, metadata) => {
-    if (!Array.isArray(pending) && pending.type === MessageReceived.name && !failed) {
+    if (
+      !Array.isArray(pending) &&
+      pending.type === MessageReceived.name &&
+      !failed
+    ) {
       failed = true;
       throw new Error("receipt append unavailable");
     }
@@ -260,18 +324,20 @@ test("a rejected import command is retried without losing later messages", async
   });
   connection.dispatch("MESSAGE_CREATE", message("100"));
   connection.dispatch("MESSAGE_CREATE", message("101"));
-  await vi.waitFor(async () => expect(await received()).toHaveLength(2), { timeout: 2500 });
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2), {
+    timeout: 2500,
+  });
   expect(warn).toHaveBeenCalledWith(
     expect.stringContaining("retrying: receipt append unavailable"),
   );
   const commands = await Array.fromAsync(
     log.read({ kinds: ["command"], types: ["discord.ImportMessage"] }),
   );
-  expect(commands.map((command) => (command.payload as { messageId: string }).messageId)).toEqual([
-    "100",
-    "100",
-    "101",
-  ]);
+  expect(
+    commands.map(
+      (command) => (command.payload as { messageId: string }).messageId,
+    ),
+  ).toEqual(["100", "100", "101"]);
   expect((await received()).map((event) => event.causationId)).toEqual([
     commands[1].id,
     commands[2].id,
@@ -315,9 +381,13 @@ test("shutdown cancels a pending import retry", async () => {
   const connection = await messageServer();
   const { router, log, warn } = await system();
   await connection.ready();
-  const append = vi.spyOn(log, "append").mockRejectedValue(new Error("database unavailable"));
+  const append = vi
+    .spyOn(log, "append")
+    .mockRejectedValue(new Error("database unavailable"));
   connection.dispatch("MESSAGE_CREATE", message());
-  await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("retrying")));
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("retrying")),
+  );
   await router.stop();
   expect(append).toHaveBeenCalledTimes(1);
 });
@@ -329,7 +399,9 @@ test("malformed message payloads are reported without stopping delivery", async 
   connection.dispatch("MESSAGE_CREATE", { id: "invalid" });
   connection.dispatch("MESSAGE_CREATE", message());
   await vi.waitFor(async () => expect(await received()).toHaveLength(1));
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid MESSAGE_CREATE"));
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("invalid MESSAGE_CREATE"),
+  );
 });
 
 test("invalid intents fail the listener and clean up the connection", async () => {
@@ -348,9 +420,13 @@ test("invalid intents fail the listener and clean up the connection", async () =
 test("missing credentials warns without connecting and leaves commands available", async () => {
   vi.stubEnv("DISCORD_BOT_TOKEN", "");
   const request = vi.spyOn(REST.prototype, "get");
-  const { listener, router, warn, plugin } = await system(createDiscordPlugin());
+  const { listener, router, warn, plugin } = await system(
+    createDiscordPlugin(),
+  );
   await vi.waitFor(() => expect(listener()?.status).toBe("done"));
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("DISCORD_BOT_TOKEN"));
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("DISCORD_BOT_TOKEN"),
+  );
   await router.stop();
   expect(plugin.commands.SendMessage).toBeDefined();
   expect(request).not.toHaveBeenCalled();
@@ -361,7 +437,9 @@ test("live and fetched attachment messages share one download and failed imports
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
   const attachments = new FileAttachmentStore(dir, { dir: "uploads" });
   const connection = await messageServer();
-  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response("bytes"));
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response("bytes"));
   vi.stubGlobal("fetch", fetchMock);
   const { fetchMessages, context, received, warn } = await system(
     undefined,
@@ -376,12 +454,17 @@ test("live and fetched attachment messages share one download and failed imports
   fetchMock.mockResolvedValueOnce(
     Response.json([withFiles, { ...message("101"), attachments: [file] }]),
   );
-  await fetchMessages.handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  await fetchMessages.handler(
+    testLog()(FetchMessages.create({ channelId: "42" })),
+    context,
+  );
   expect(await received()).toHaveLength(2);
   expect(fetchMock).toHaveBeenCalledTimes(3);
   for (const event of await received()) {
     const attachment = (event.payload as any).attachments[0];
-    expect(await readFile(attachments.path(attachment.attachmentId), "utf8")).toBe("bytes");
+    expect(
+      await readFile(attachments.path(attachment.attachmentId), "utf8"),
+    ).toBe("bytes");
   }
   connection.dispatch("MESSAGE_CREATE", {
     ...message("102"),
@@ -389,6 +472,8 @@ test("live and fetched attachment messages share one download and failed imports
   });
   connection.dispatch("MESSAGE_CREATE", message("103"));
   await vi.waitFor(async () => expect(await received()).toHaveLength(3));
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("attachment import failed"));
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("attachment import failed"),
+  );
   expect(await readdir(attachments.dir)).toHaveLength(2);
 });

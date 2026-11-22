@@ -24,18 +24,21 @@ export function About() {
       <div>
         <h2>O nama</h2>
         <p>
-          Mi smo Lorena i Mihael, duo iza studija Pločica. Kroz spoj kreativnog i tehničkog pristupa
-          razvijamo keramičke pločice.
+          Mi smo Lorena i Mihael, duo iza studija Pločica. Kroz spoj kreativnog
+          i tehničkog pristupa razvijamo keramičke pločice.
         </p>
         <p>
-          Lorena dolazi iz umjetničkog svijeta i fokus stavlja na formu, boju, kompoziciju i
-          detalje, dok Mihael razvija proizvodni proces i tehničku izvedbu koja omogućuje da svaka
-          ideja zaživi u prostoru.
+          Lorena dolazi iz umjetničkog svijeta i fokus stavlja na formu, boju,
+          kompoziciju i detalje, dok Mihael razvija proizvodni proces i tehničku
+          izvedbu koja omogućuje da svaka ideja zaživi u prostoru.
         </p>
         <p>
-          <strong>Vjerujemo da kreativnost nije rezervirana samo za umjetnike i dizajnere.</strong>{" "}
-          Kroz handmade proces i mogućnost kombiniranja boja i formata stvaramo pločice koje ljudima
-          daju slobodu da oblikuju prostor na osoban način.
+          <strong>
+            Vjerujemo da kreativnost nije rezervirana samo za umjetnike i
+            dizajnere.
+          </strong>{" "}
+          Kroz handmade proces i mogućnost kombiniranja boja i formata stvaramo
+          pločice koje ljudima daju slobodu da oblikuju prostor na osoban način.
         </p>
       </div>
       <img src={founders} alt="Lorena i Mihael u radioni" loading="lazy" />
@@ -46,12 +49,17 @@ export function About() {
 export function Contact() {
   return (
     <section className="contact">
-      <img src={workshop} alt="Uzorci pločica na polici u radioni" loading="lazy" />
+      <img
+        src={workshop}
+        alt="Uzorci pločica na polici u radioni"
+        loading="lazy"
+      />
       <div>
         <h2>Stvorimo nešto zajedno</h2>
         <p>
-          Ako imate pitanje, želite savjet oko odabira pločica ili planirate custom projekt, javite
-          nam se. Kartu boja možete pogledati i uživo: dogovorimo termin posjeta radioni.
+          Ako imate pitanje, želite savjet oko odabira pločica ili planirate
+          custom projekt, javite nam se. Kartu boja možete pogledati i uživo:
+          dogovorimo termin posjeta radioni.
         </p>
         <p className="links">
           <a href={`mailto:${EMAIL}`}>{EMAIL}</a>

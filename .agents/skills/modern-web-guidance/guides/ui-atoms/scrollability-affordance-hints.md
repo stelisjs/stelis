@@ -59,13 +59,21 @@ DO NOT add indicator elements to the markup. The scroller's own `::before` and `
 .scroller::before {
   inset-block-start: 0;
   margin-block-end: -0.75rem;
-  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.15), transparent);
+  background: radial-gradient(
+    farthest-side at 50% 0,
+    rgb(0 0 0 / 0.15),
+    transparent
+  );
 }
 
 .scroller::after {
   inset-block-end: 0;
   margin-block-start: -0.75rem;
-  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.15), transparent);
+  background: radial-gradient(
+    farthest-side at 50% 100%,
+    rgb(0 0 0 / 0.15),
+    transparent
+  );
 }
 ```
 
@@ -116,10 +124,10 @@ Fade the content with a mask on the scroller itself: an opaque layer minus a gra
   --fade-end-pos: 100%;
   mask:
     linear-gradient(black, black) no-clip subtract,
-    linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 /
-      var(--fade-start) 100% no-repeat no-clip,
-    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end)
-      100% no-repeat no-clip;
+    linear-gradient(to var(--fade-dir), black, transparent)
+      var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos)
+      0 / var(--fade-end) 100% no-repeat no-clip;
   animation:
     reveal-fade-start linear both,
     hide-fade-end linear both;
@@ -213,17 +221,21 @@ Each shadow has a cover: a `local` background in the scroller's own color, which
 At either end of the content its cover sits on top of its shadow and hides it; once the user scrolls away from that end, the cover moves away and the shadow shows.
 
 ```css
-@supports not ((container-type: scroll-state) or (animation-timeline: scroll())) {
+@supports not (
+  (container-type: scroll-state) or (animation-timeline: scroll())
+) {
   .scroller {
     background:
       /* Covers: scroll with the content. Must use the scroller's own background color. */
-      linear-gradient(var(--surface) 30%, transparent) top / 100% 2.5rem no-repeat local,
-      linear-gradient(transparent, var(--surface) 70%) bottom / 100% 2.5rem no-repeat local,
+      linear-gradient(var(--surface) 30%, transparent) top / 100% 2.5rem
+        no-repeat local,
+      linear-gradient(transparent, var(--surface) 70%) bottom / 100% 2.5rem
+        no-repeat local,
       /* Shadows: stay at the edges of the scrollport */
-      radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.15), transparent) top / 100% 0.75rem
-        no-repeat,
-      radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.15), transparent) bottom / 100%
-        0.75rem no-repeat,
+      radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.15), transparent)
+        top / 100% 0.75rem no-repeat,
+      radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.15), transparent)
+        bottom / 100% 0.75rem no-repeat,
       var(--surface);
   }
 }
@@ -238,7 +250,10 @@ Use an `IntersectionObserver` to mark which edges have more content, and show th
 ```js
 if (!CSS.supports("animation-timeline", "scroll()")) {
   for (const scroller of document.querySelectorAll(".scroller")) {
-    const [first, last] = [scroller.firstElementChild, scroller.lastElementChild];
+    const [first, last] = [
+      scroller.firstElementChild,
+      scroller.lastElementChild,
+    ];
     // rootMargin: without it, sub-pixel widths can leave an edge child a fraction of a pixel short of fully visible
     const observer = new IntersectionObserver(
       (entries) => {
@@ -285,7 +300,10 @@ If a single child can be larger than the scroller (e.g. one long article), it is
 
 ```js
 // Must be valid children of the scroller (e.g. <li aria-hidden="true"> in a list)
-const [start, end] = [document.createElement("div"), document.createElement("div")];
+const [start, end] = [
+  document.createElement("div"),
+  document.createElement("div"),
+];
 for (const sentinel of [start, end]) {
   // A zero-size sentinel at the very edge never counts as intersecting
   sentinel.style.cssText = "min-inline-size: 1px; min-block-size: 1px";

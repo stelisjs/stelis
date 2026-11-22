@@ -15,9 +15,15 @@ export function transcriptTitle(transcript: string): string | undefined {
       continue;
     }
     const entry = parsed(line);
-    if (entry?.["type"] === "custom-title" && typeof entry["customTitle"] === "string") {
+    if (
+      entry?.["type"] === "custom-title" &&
+      typeof entry["customTitle"] === "string"
+    ) {
       custom = entry["customTitle"].trim() || custom;
-    } else if (entry?.["type"] === "ai-title" && typeof entry["aiTitle"] === "string") {
+    } else if (
+      entry?.["type"] === "ai-title" &&
+      typeof entry["aiTitle"] === "string"
+    ) {
       generated = entry["aiTitle"].trim() || generated;
     }
   }

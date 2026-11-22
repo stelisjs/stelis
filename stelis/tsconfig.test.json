@@ -14,7 +14,9 @@
       "stelisjs/platforms/cloudflare": ["./src/platforms/cloudflare/index.ts"],
       "stelisjs/react": ["./src/react/index.ts"],
       "stelisjs/plugins/discord": ["../plugins/discord/config.ts"],
-      "stelisjs/plugins/google-calendar": ["../plugins/google-calendar/config.ts"],
+      "stelisjs/plugins/google-calendar": [
+        "../plugins/google-calendar/config.ts"
+      ],
       "stelisjs/plugins/openrouter": ["../plugins/openrouter/config.ts"]
     }
   },

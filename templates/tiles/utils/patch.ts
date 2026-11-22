@@ -4,5 +4,7 @@ export function patch<Item>(
   change: Partial<Item>,
 ): Record<string, Item> {
   const item = items[id];
-  return item === undefined ? items : { ...items, [id]: { ...item, ...change } };
+  return item === undefined
+    ? items
+    : { ...items, [id]: { ...item, ...change } };
 }

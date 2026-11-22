@@ -31,7 +31,11 @@ function Progress({ stage }: { stage: Faza }) {
                 ? "current"
                 : "ahead";
         return (
-          <li key={step.number} className={state} aria-current={state === "current" || undefined}>
+          <li
+            key={step.number}
+            className={state}
+            aria-current={state === "current" || undefined}
+          >
             <span className="number">{step.number}</span>
             <span>{step.title}</span>
           </li>
@@ -53,7 +57,9 @@ function enquiryStatus(sales: Prodaja, production: Proizvodnja, enquiry: Upit) {
   if (quote.status === "odbijena") {
     return <span>Odbili ste ponudu. {link}</span>;
   }
-  const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
+  const order = quote.narudzbaId
+    ? production.narudzbe[quote.narudzbaId]
+    : undefined;
   return (
     <span>
       {order?.otkazana
@@ -82,8 +88,12 @@ export function CustomerPage({
     return <p className="empty">Još vas nemamo u evidenciji.</p>;
   }
 
-  const samples = Object.values(clients.uzorci).filter((s) => s.klijentId === customerId);
-  const enquiries = Object.values(sales.upiti).filter((e) => e.klijentId === customerId);
+  const samples = Object.values(clients.uzorci).filter(
+    (s) => s.klijentId === customerId,
+  );
+  const enquiries = Object.values(sales.upiti).filter(
+    (e) => e.klijentId === customerId,
+  );
 
   return (
     <section className="customer">
@@ -92,8 +102,8 @@ export function CustomerPage({
       </a>
       <h1>{customer.ime}</h1>
       <p className="lede">
-        Dobar dan! Sačuvajte adresu ove stranice: ovdje pratite svoje uzorke i ponude dok ih
-        pripremamo, a ovdje ćete ponudu i prihvatiti.
+        Dobar dan! Sačuvajte adresu ove stranice: ovdje pratite svoje uzorke i
+        ponude dok ih pripremamo, a ovdje ćete ponudu i prihvatiti.
       </p>
 
       <h2>Uzorci</h2>
@@ -108,18 +118,23 @@ export function CustomerPage({
       </ul>
 
       <h2>Upiti i ponude</h2>
-      {enquiries.length === 0 && <p className="empty">Niste zatražili ponudu.</p>}
+      {enquiries.length === 0 && (
+        <p className="empty">Niste zatražili ponudu.</p>
+      )}
       <ul className="enquiries">
         {enquiries.map((enquiry) => (
           <li key={enquiry.upitId}>
             <div className="summary">
               <strong>
-                {catalogue.plocice[enquiry.plocicaId]?.naziv}, {enquiry.povrsinaM2} m²
+                {catalogue.plocice[enquiry.plocicaId]?.naziv},{" "}
+                {enquiry.povrsinaM2} m²
               </strong>
               <span>
-                <ColourDots codes={enquiry.boje} />, {FINISH_NAMES[enquiry.povrsina]}
+                <ColourDots codes={enquiry.boje} />,{" "}
+                {FINISH_NAMES[enquiry.povrsina]}
                 {enquiry.slaganje && `, ${enquiry.slaganje}`}
-                {enquiry.posebnaBoja && `, custom nijansa: ${enquiry.posebnaBoja}`}
+                {enquiry.posebnaBoja &&
+                  `, custom nijansa: ${enquiry.posebnaBoja}`}
               </span>
               {enquiryStatus(sales, production, enquiry)}
             </div>

@@ -29,7 +29,10 @@ export function createGenerateImageHandler(options: OpenRouterOptions) {
       const response = await fetch(IMAGES, {
         method: "POST",
         signal,
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${key}`,
+        },
         body: JSON.stringify({
           model: payload.model,
           prompt: payload.prompt,
@@ -41,7 +44,9 @@ export function createGenerateImageHandler(options: OpenRouterOptions) {
       if (!response.ok) {
         log(`${payload.model} answered HTTP ${response.status}:\n${text}`);
         const why = body.error?.message ?? response.statusText;
-        throw new Error(`OpenRouter answered HTTP ${response.status}${why ? `: ${why}` : ""}`);
+        throw new Error(
+          `OpenRouter answered HTTP ${response.status}${why ? `: ${why}` : ""}`,
+        );
       }
       const image = body.data?.find((item) => item.b64_json);
       if (!image?.b64_json) {

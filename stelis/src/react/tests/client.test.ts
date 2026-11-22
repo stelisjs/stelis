@@ -1,15 +1,30 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vite-plus/test";
+import {
+  envelope,
+  MockWebSocket,
+} from "../../../test/helpers/mock-web-socket.js";
 import { tokenProtocol } from "../../shared/live-stream.js";
 import { StelisClient, StelisError, type StelisSnapshot } from "../client.js";
 
 const realFetch = globalThis.fetch;
 
 function stubFetch(responder: (path: string, body: unknown) => Response): void {
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input)).pathname;
-    return responder(path, init?.body === undefined ? undefined : JSON.parse(String(init.body)));
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      return responder(
+        path,
+        init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      );
+    },
+  ) as typeof fetch;
 }
 
 function json(status: number, body: unknown): Response {
@@ -19,7 +34,8 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 let client: StelisClient;
 let snapshots: StelisSnapshot[];
@@ -41,13 +57,19 @@ describe("the terminals list", () => {
   test("is asked for on the stream's connection, hands late subscribers the last list, and is dropped with the last", async () => {
     const first: unknown[] = [];
     const second: unknown[] = [];
-    const stopFirst = client.subscribeTerminals((terminals) => first.push(terminals));
+    const stopFirst = client.subscribeTerminals((terminals) =>
+      first.push(terminals),
+    );
     await flush();
     MockWebSocket.watching.terminals([live]);
-    const stopSecond = client.subscribeTerminals((terminals) => second.push(terminals));
+    const stopSecond = client.subscribeTerminals((terminals) =>
+      second.push(terminals),
+    );
 
     expect(MockWebSocket.instances).toHaveLength(1);
-    expect(MockWebSocket.last.requests).toEqual([{ type: "terminals", watch: true }]);
+    expect(MockWebSocket.last.requests).toEqual([
+      { type: "terminals", watch: true },
+    ]);
     expect(first).toEqual([[], [live]]);
     expect(second).toEqual([[live]]);
 
@@ -76,7 +98,9 @@ describe("the terminals list", () => {
 
       await vi.advanceTimersByTimeAsync(500);
       expect(MockWebSocket.instances).toHaveLength(2);
-      expect(MockWebSocket.last.requests).toEqual([{ type: "terminals", watch: true }]);
+      expect(MockWebSocket.last.requests).toEqual([
+        { type: "terminals", watch: true },
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -100,28 +124,44 @@ describe("the shared stream", () => {
   });
 
   test("asks for commands on the wire only when told to", () => {
-    const both = new StelisClient({ url: "http://stelis.test", kinds: ["event", "command"] });
+    const both = new StelisClient({
+      url: "http://stelis.test",
+      kinds: ["event", "command"],
+    });
     both.subscribe(() => {});
-    expect(MockWebSocket.last.url).toBe("ws://stelis.test/api/stream?kinds=event&kinds=command");
+    expect(MockWebSocket.last.url).toBe(
+      "ws://stelis.test/api/stream?kinds=event&kinds=command",
+    );
     both.close();
   });
 
   test("asks for the UI's snapshot and hands its states to every listener with the entries after it", async () => {
-    const ui = new StelisClient({ url: "http://stelis.test", snapshot: "./ui/app" });
+    const ui = new StelisClient({
+      url: "http://stelis.test",
+      snapshot: "./ui/app",
+    });
     ui.subscribe((snapshot) => snapshots.push(snapshot));
-    expect(MockWebSocket.last.url).toBe("ws://stelis.test/api/stream?snapshot=.%2Fui%2Fapp");
+    expect(MockWebSocket.last.url).toBe(
+      "ws://stelis.test/api/stream?snapshot=.%2Fui%2Fapp",
+    );
 
     MockWebSocket.last.snapshot(5, { page: { count: 2 } });
     MockWebSocket.last.deliver(envelope(5, "Old"), envelope(6, "New"));
     await flush();
 
-    expect(snapshots.at(-1)!.start).toEqual({ position: 5, states: { page: { count: 2 } } });
+    expect(snapshots.at(-1)!.start).toEqual({
+      position: 5,
+      states: { page: { count: 2 } },
+    });
     expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["New"]);
     ui.close();
   });
 
   test("reopens after what it already holds, without asking for the snapshot again", async () => {
-    const ui = new StelisClient({ url: "http://stelis.test", snapshot: "./ui/app" });
+    const ui = new StelisClient({
+      url: "http://stelis.test",
+      snapshot: "./ui/app",
+    });
     ui.subscribe(() => {});
     MockWebSocket.last.snapshot(5, { page: {} });
     MockWebSocket.last.deliver(envelope(6, "New"));
@@ -144,7 +184,9 @@ describe("the shared stream", () => {
 
   test("notifies once for a burst of history events", async () => {
     client.subscribe((snapshot) => snapshots.push(snapshot));
-    MockWebSocket.last.deliver(...Array.from({ length: 50 }, (_, i) => envelope(i + 1, "A")));
+    MockWebSocket.last.deliver(
+      ...Array.from({ length: 50 }, (_, i) => envelope(i + 1, "A")),
+    );
     await flush();
 
     expect(snapshots).toHaveLength(2);
@@ -153,10 +195,18 @@ describe("the shared stream", () => {
 
   test("keeps the log in arrival order", async () => {
     client.subscribe((snapshot) => snapshots.push(snapshot));
-    MockWebSocket.last.deliver(envelope(1, "A"), envelope(2, "B"), envelope(3, "C"));
+    MockWebSocket.last.deliver(
+      envelope(1, "A"),
+      envelope(2, "B"),
+      envelope(3, "C"),
+    );
     await flush();
 
-    expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["A", "B", "C"]);
+    expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
   });
 
   test("revives the envelope timestamp as a Date", async () => {
@@ -183,14 +233,24 @@ describe("the shared stream", () => {
     MockWebSocket.last.deliver(envelope(1, "A"), envelope(2, "B"));
     await flush();
 
-    MockWebSocket.last.deliver(envelope(1, "A"), envelope(2, "B"), envelope(3, "C"));
+    MockWebSocket.last.deliver(
+      envelope(1, "A"),
+      envelope(2, "B"),
+      envelope(3, "C"),
+    );
     await flush();
 
-    expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["A", "B", "C"]);
+    expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
   });
 
   test("an unsubscribed projection stops hearing about events", async () => {
-    const unsubscribe = client.subscribe((snapshot) => snapshots.push(snapshot));
+    const unsubscribe = client.subscribe((snapshot) =>
+      snapshots.push(snapshot),
+    );
     unsubscribe();
     MockWebSocket.last.deliver(envelope(1, "A"));
     await flush();
@@ -228,7 +288,11 @@ describe("the shared stream", () => {
 
       MockWebSocket.last.deliver(envelope(2, "B"), envelope(3, "C"));
       await vi.advanceTimersByTimeAsync(0);
-      expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["A", "B", "C"]);
+      expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual([
+        "A",
+        "B",
+        "C",
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -285,9 +349,15 @@ describe("the shared stream", () => {
 
 describe("the token", () => {
   test("travels as a subprotocol beside the stream's own", () => {
-    const signed = new StelisClient({ url: "http://stelis.test", token: "secret" });
+    const signed = new StelisClient({
+      url: "http://stelis.test",
+      token: "secret",
+    });
     signed.subscribe(() => {});
-    expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("secret")]);
+    expect(MockWebSocket.last.protocols).toEqual([
+      "stelis",
+      tokenProtocol("secret"),
+    ]);
     signed.close();
   });
 
@@ -302,11 +372,17 @@ describe("the token", () => {
       signed.subscribe(() => {});
       expect(MockWebSocket.instances).toHaveLength(0);
       await vi.advanceTimersByTimeAsync(0);
-      expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("token-1")]);
+      expect(MockWebSocket.last.protocols).toEqual([
+        "stelis",
+        tokenProtocol("token-1"),
+      ]);
 
       MockWebSocket.last.drop();
       await vi.advanceTimersByTimeAsync(500);
-      expect(MockWebSocket.last.protocols).toEqual(["stelis", tokenProtocol("token-2")]);
+      expect(MockWebSocket.last.protocols).toEqual([
+        "stelis",
+        tokenProtocol("token-2"),
+      ]);
     } finally {
       signed.close();
       vi.useRealTimers();
@@ -328,11 +404,19 @@ describe("the token", () => {
 
   test("is sent as a bearer token with commands and queries", async () => {
     const seen: (string | null)[] = [];
-    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      seen.push(new Headers(init?.headers).get("authorization"));
-      return json(200, { command: { ...envelope(3, "Summarize"), kind: "command" }, caused: [] });
-    }) as typeof fetch;
-    const signed = new StelisClient({ url: "http://stelis.test", token: () => "secret" });
+    globalThis.fetch = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(new Headers(init?.headers).get("authorization"));
+        return json(200, {
+          command: { ...envelope(3, "Summarize"), kind: "command" },
+          caused: [],
+        });
+      },
+    ) as typeof fetch;
+    const signed = new StelisClient({
+      url: "http://stelis.test",
+      token: () => "secret",
+    });
 
     await signed.send({ kind: "command", type: "Summarize", payload: {} });
     await signed.query({ kind: "query", type: "Read", payload: {} });
@@ -358,7 +442,10 @@ describe("send", () => {
     );
 
     expect(seen).toEqual([
-      { path: "/api/commands", body: { type: "Summarize", payload: {}, origin: "ui:issues" } },
+      {
+        path: "/api/commands",
+        body: { type: "Summarize", payload: {}, origin: "ui:issues" },
+      },
     ]);
     expect(command.kind).toBe("command");
     expect(command.timestamp).toBeInstanceOf(Date);
@@ -377,10 +464,17 @@ describe("send", () => {
       });
     }) as typeof fetch;
 
-    const outcome = await client.send({ kind: "command", type: "Summarize", payload: {} });
+    const outcome = await client.send({
+      kind: "command",
+      type: "Summarize",
+      payload: {},
+    });
 
     expect(seen).toBe("http://stelis.test/api/commands?await=1");
-    expect(outcome).toMatchObject({ status: "rejected", reason: "still being extracted" });
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason: "still being extracted",
+    });
     expect(outcome.command.timestamp).toBeInstanceOf(Date);
   });
 
@@ -421,7 +515,9 @@ describe("send", () => {
   });
 
   test("rejects a 400 with the server's zod issues", async () => {
-    const issues = [{ code: "invalid_type", path: ["n"], message: "Expected number" }];
+    const issues = [
+      { code: "invalid_type", path: ["n"], message: "Expected number" },
+    ];
     stubFetch(() =>
       json(400, {
         error: {
@@ -432,10 +528,12 @@ describe("send", () => {
       }),
     );
 
-    const rejection = await client.send({ kind: "command", type: "Summarize", payload: {} }).then(
-      () => undefined,
-      (err: unknown) => err,
-    );
+    const rejection = await client
+      .send({ kind: "command", type: "Summarize", payload: {} })
+      .then(
+        () => undefined,
+        (err: unknown) => err,
+      );
 
     expect(rejection).toBeInstanceOf(StelisError);
     const err = rejection as StelisError;

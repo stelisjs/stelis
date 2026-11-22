@@ -11,7 +11,10 @@ export default {
     IssueCreated.create({ issueNum: 2 }),
     IssueWritten.create({ issueNum: 2, title: "Add a login page" }),
   ],
-  when: [SelectIssue.create({ issueNum: 2 }), DiscardIssue.create({ issueNum: 2, runIds: [] })],
+  when: [
+    SelectIssue.create({ issueNum: 2 }),
+    DiscardIssue.create({ issueNum: 2, runIds: [] }),
+  ],
   expectUiState: {
     selected: undefined,
     issues: { 1: { title: "Add a log" }, 2: undefined },

@@ -46,10 +46,12 @@ Default vs. named slots work as documented; these are the behaviors that bite:
 - **`slotchange` is the upgrade-timing signal.** It fires when assigned nodes change (including initial assignment) and is the reliable way to know Light DOM children have arrived after an upgrade, when they may not have existed during `connectedCallback`.
 
 ```javascript
-this.shadowRoot.querySelector('slot[name="header"]').addEventListener("slotchange", (e) => {
-  const nodes = e.target.assignedElements();
-  this.toggleAttribute("has-header", nodes.length > 0);
-});
+this.shadowRoot
+  .querySelector('slot[name="header"]')
+  .addEventListener("slotchange", (e) => {
+    const nodes = e.target.assignedElements();
+    this.toggleAttribute("has-header", nodes.length > 0);
+  });
 ```
 
 ## Loading stylesheets into a shadow root

@@ -14,12 +14,21 @@ import type { TerminalRun } from "./client.js";
 
 const none: ReadonlyMap<string, TerminalRun> = new Map();
 
-export function describeSession(session: ChatSession, labels: ChatLabels): string {
+export function describeSession(
+  session: ChatSession,
+  labels: ChatLabels,
+): string {
   return `${session.handler ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
 }
 
 export function TerminalIcon() {
-  return <SquareTerminalIcon className="st:size-4" aria-hidden="true" focusable="false" />;
+  return (
+    <SquareTerminalIcon
+      className="st:size-4"
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
 }
 
 export function useRuns(enabled: boolean): ReadonlyMap<string, TerminalRun> {
@@ -71,8 +80,15 @@ export function SessionMenu({
       >
         <EllipsisIcon className="st:size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" aria-label={labels.sessionOptions}>
-        <DropdownMenuItem disabled={!live} onClick={() => onAttach(trigger.current!)}>
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        aria-label={labels.sessionOptions}
+      >
+        <DropdownMenuItem
+          disabled={!live}
+          onClick={() => onAttach(trigger.current!)}
+        >
           {labels.attachSession}
         </DropdownMenuItem>
         {!live && reopenable && (

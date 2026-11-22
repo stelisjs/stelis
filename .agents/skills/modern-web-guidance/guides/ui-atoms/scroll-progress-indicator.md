@@ -132,7 +132,8 @@ For this use-case specifically, the following script applies the fallback for br
     const progress = document.querySelector("#progress");
 
     window.addEventListener("scroll", () => {
-      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const scrollable =
+        document.documentElement.scrollHeight - window.innerHeight;
       const scrolled = window.scrollY;
       const progressPercentage = scrolled / scrollable;
 

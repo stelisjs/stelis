@@ -17,7 +17,11 @@ describe("inspectInputSchema", () => {
       schema: {
         type: "object",
         properties: {
-          email: { type: "string", format: "email", description: "Where to send the report" },
+          email: {
+            type: "string",
+            format: "email",
+            description: "Where to send the report",
+          },
           format: { type: "string", enum: ["text", "json"], default: "text" },
         },
         required: ["email"],
@@ -54,17 +58,25 @@ describe("inspectInputSchema", () => {
   });
 
   test("marks catch values and preprocessing as input conversion limitations", () => {
-    const caught = inspectInputSchema(z.object({ value: z.string().catch("fallback") }));
+    const caught = inspectInputSchema(
+      z.object({ value: z.string().catch("fallback") }),
+    );
     const preprocessed = inspectInputSchema(
       z.object({ value: z.preprocess((value) => String(value), z.string()) }),
     );
 
-    expect(caught.schema).toMatchObject({ properties: { value: { type: "string" } } });
+    expect(caught.schema).toMatchObject({
+      properties: { value: { type: "string" } },
+    });
     expect(caught.exact).toBe(false);
     expect(caught.limitations.join("\n")).toContain("catch fallback");
 
-    expect(preprocessed.schema).toMatchObject({ properties: { value: { type: "string" } } });
+    expect(preprocessed.schema).toMatchObject({
+      properties: { value: { type: "string" } },
+    });
     expect(preprocessed.exact).toBe(false);
-    expect(preprocessed.limitations.join("\n")).toContain("preprocessing transform");
+    expect(preprocessed.limitations.join("\n")).toContain(
+      "preprocessing transform",
+    );
   });
 });

@@ -41,7 +41,9 @@ export async function deploy(
 
 function workerUrl(url: string | undefined): string {
   if (url === undefined) {
-    throw new CliError("`stelis deploy` needs --url, the URL the group's Worker answers on.");
+    throw new CliError(
+      "`stelis deploy` needs --url, the URL the group's Worker answers on.",
+    );
   }
   return httpUrl(url);
 }

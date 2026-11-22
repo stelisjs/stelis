@@ -116,10 +116,17 @@ If the visual transformation is absolutely critical to the design (e.g., the stu
 
 ```javascript
 function getScrollParent(node) {
-  if (node == null || node === document.body || node === document.documentElement) {
+  if (
+    node == null ||
+    node === document.body ||
+    node === document.documentElement
+  ) {
     return null; // default to viewport
   }
-  if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) {
+  if (
+    node.scrollHeight > node.clientHeight ||
+    node.scrollWidth > node.clientWidth
+  ) {
     const overflow = getComputedStyle(node).overflow;
     if (overflow !== "visible" && overflow !== "clip") {
       return node;

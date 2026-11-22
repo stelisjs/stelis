@@ -9,7 +9,9 @@ export interface CreateOptions {
 
 export const DEFAULT_TEMPLATE = "cookbook";
 
-const TEMPLATES_DIR = fileURLToPath(new URL("../../../templates", import.meta.url));
+const TEMPLATES_DIR = fileURLToPath(
+  new URL("../../../templates", import.meta.url),
+);
 
 const PACKED: Record<string, string> = {
   _gitignore: ".gitignore",
@@ -24,7 +26,9 @@ export async function create(
   const template = options.template ?? DEFAULT_TEMPLATE;
   const available = await templates();
   if (!available.includes(template)) {
-    throw new CliError(`There is no "${template}" template. Available: ${available.join(", ")}.`);
+    throw new CliError(
+      `There is no "${template}" template. Available: ${available.join(", ")}.`,
+    );
   }
   const source = join(TEMPLATES_DIR, template);
 
@@ -75,5 +79,7 @@ export async function create(
 
 export async function templates(): Promise<string[]> {
   const entries = await readdir(TEMPLATES_DIR, { withFileTypes: true });
-  return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
 }

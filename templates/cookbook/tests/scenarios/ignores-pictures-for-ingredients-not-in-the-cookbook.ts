@@ -6,5 +6,8 @@ import { egg } from "../recipe.ts";
 export default {
   description: "ignores pictures for ingredients the cookbook does not have",
   when: [PictureIngredients.create({ images: [egg] })],
-  expectProjection: [cookbookProjection, { ingredientImages: { egg: undefined } }],
+  expectProjection: [
+    cookbookProjection,
+    { ingredientImages: { egg: undefined } },
+  ],
 } satisfies Scenario;

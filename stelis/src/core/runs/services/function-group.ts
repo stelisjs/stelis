@@ -12,8 +12,14 @@ import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import { createLogGetState } from "../../eventsourcing/services/get-state.js";
 import { Queries } from "../../eventsourcing/services/queries.js";
 import { withSender } from "../../eventsourcing/services/send-scope.js";
-import { CommandClaimed, CronTriggered } from "../../system/events/stelis-events.js";
-import { commandEnd, isHandlerEnd } from "../../system/projections/command-end.js";
+import {
+  CommandClaimed,
+  CronTriggered,
+} from "../../system/events/stelis-events.js";
+import {
+  commandEnd,
+  isHandlerEnd,
+} from "../../system/projections/command-end.js";
 import type { ResolvedGroup } from "../../config/services/config.js";
 import type { RunLogSink } from "../ports/run-log.js";
 import {
@@ -83,7 +89,9 @@ export class FunctionGroup {
       }
     }
     this.#processManagers = new Map(Object.entries(processManagers));
-    this.#answers = new Set(handlers.filter(isQueryHandler).map((def) => def.trigger.name));
+    this.#answers = new Set(
+      handlers.filter(isQueryHandler).map((def) => def.trigger.name),
+    );
     this.#queries = new Queries({
       queries: options.queries,
       handlers,
@@ -118,10 +126,15 @@ export class FunctionGroup {
     );
   }
 
-  async command(command: Envelope, signal: AbortSignal): Promise<CommandAnswer> {
+  async command(
+    command: Envelope,
+    signal: AbortSignal,
+  ): Promise<CommandAnswer> {
     const def = this.#handlers.get(command.type);
     if (def === undefined) {
-      throw new Error(`Command "${command.type}" is not handled in this group.`);
+      throw new Error(
+        `Command "${command.type}" is not handled in this group.`,
+      );
     }
     const name = def.trigger.name;
     const lineage = lineageOf(handlerOrigin(name), command);
@@ -129,24 +142,36 @@ export class FunctionGroup {
     const ctx: HandlerContext = {
       getState: this.#getState,
       emit: async (pending, options) => {
-        const [envelope] = await this.#log.append(pending, { ...lineage, ...options });
+        const [envelope] = await this.#log.append(pending, {
+          ...lineage,
+          ...options,
+        });
         call.appended = true;
         return envelope!;
       },
       log: logger(call, `handler for ${name} (${command.id})`),
       runs: {
         succeed: () =>
-          Promise.reject(new Error("A handler in a function group completes no runs.")),
-        fail: () => Promise.reject(new Error("A handler in a function group completes no runs.")),
+          Promise.reject(
+            new Error("A handler in a function group completes no runs."),
+          ),
+        fail: () =>
+          Promise.reject(
+            new Error("A handler in a function group completes no runs."),
+          ),
       },
       sendCommand: this.#sender(lineage, call, signal),
       signal,
-      kill: () => Promise.reject(new Error("A function group runs no steps to kill.")),
+      kill: () =>
+        Promise.reject(new Error("A function group runs no steps to kill.")),
     };
     try {
-      const value = await withSender(ctx.sendCommand, () => def.handler(command, ctx));
+      const value = await withSender(ctx.sendCommand, () =>
+        def.handler(command, ctx),
+      );
       const result = isJsonObject(value) ? value : undefined;
-      const parsed = value === undefined ? undefined : def.trigger.result?.safeParse(result);
+      const parsed =
+        value === undefined ? undefined : def.trigger.result?.safeParse(result);
       if (parsed !== undefined && !parsed.success) {
         return {
           status: call.appended ? "failed" : "rejected",
@@ -173,13 +198,19 @@ export class FunctionGroup {
       throw new Error(`Process manager "${name}" is not in this group.`);
     }
     if (!this.triggers(name, trigger)) {
-      throw new Error(`"${trigger.type}" does not trigger process manager "${name}".`);
+      throw new Error(
+        `"${trigger.type}" does not trigger process manager "${name}".`,
+      );
     }
     if (!this.#accepts(name, def, trigger)) {
       return { status: "declined" };
     }
     const processManagerId = uuidv7();
-    const lineage = lineageOf(processManagerOrigin(name), trigger, processManagerId);
+    const lineage = lineageOf(
+      processManagerOrigin(name),
+      trigger,
+      processManagerId,
+    );
     const call: Call = { appended: false, lines: [] };
     const ctx: ProcessManagerContext = {
       getState: this.#getState,
@@ -193,7 +224,9 @@ export class FunctionGroup {
       return { status: "succeeded", processManagerId };
     } catch (err) {
       const why = reason(err);
-      this.#warn(`Process manager "${name}" instance ${processManagerId} failed: ${why}`);
+      this.#warn(
+        `Process manager "${name}" instance ${processManagerId} failed: ${why}`,
+      );
       return { status: "failed", processManagerId, reason: why };
     } finally {
       await this.#flush(processManagerId, call);
@@ -233,7 +266,10 @@ export class FunctionGroup {
     }) as SendCommand;
   }
 
-  async #outcome(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
+  async #outcome(
+    command: Envelope,
+    signal: AbortSignal,
+  ): Promise<CommandOutcome> {
     let from = command.position;
     while (true) {
       for await (const entry of this.#log.read({
@@ -245,11 +281,14 @@ export class FunctionGroup {
         if (ended?.commandId !== command.id) {
           continue;
         }
-        const { cancelled: _, ...end } = ended.end as typeof ended.end & { cancelled?: true };
+        const { cancelled: _, ...end } = ended.end as typeof ended.end & {
+          cancelled?: true;
+        };
         return {
           command,
           ...end,
-          caused: end.status === "rejected" ? [] : await this.#causedBy(command),
+          caused:
+            end.status === "rejected" ? [] : await this.#causedBy(command),
         };
       }
       await pause(this.#pollMs, signal, command);
@@ -258,8 +297,14 @@ export class FunctionGroup {
 
   async #causedBy(command: Envelope): Promise<Envelope[]> {
     const caused: Envelope[] = [];
-    for await (const entry of this.#log.read({ fromPosition: command.position })) {
-      if (entry.causationId === command.id && !isHandlerEnd(entry) && !CommandClaimed.is(entry)) {
+    for await (const entry of this.#log.read({
+      fromPosition: command.position,
+    })) {
+      if (
+        entry.causationId === command.id &&
+        !isHandlerEnd(entry) &&
+        !CommandClaimed.is(entry)
+      ) {
         caused.push(entry);
       }
     }
@@ -278,7 +323,11 @@ export class FunctionGroup {
   }
 }
 
-function lineageOf(origin: string, trigger: Envelope, processManagerId?: string): Lineage {
+function lineageOf(
+  origin: string,
+  trigger: Envelope,
+  processManagerId?: string,
+): Lineage {
   return {
     origin,
     ...(processManagerId === undefined ? {} : { processManagerId }),
@@ -300,7 +349,11 @@ function isJsonObject(value: unknown): value is HandlerResult {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function pause(ms: number, signal: AbortSignal, command: Envelope): Promise<void> {
+function pause(
+  ms: number,
+  signal: AbortSignal,
+  command: Envelope,
+): Promise<void> {
   const timedOut = () =>
     new Error(
       `"${command.type}" (${command.id}) had not ended when the request's time limit came.`,

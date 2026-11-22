@@ -80,7 +80,10 @@ function checkOrigin(origin: string | undefined): void {
     );
   }
   if (origin.startsWith(HANDLER_ORIGIN_PREFIX)) {
-    throw new AppendRefused("reserved_origin", `Origin "${origin}" is reserved for handlers.`);
+    throw new AppendRefused(
+      "reserved_origin",
+      `Origin "${origin}" is reserved for handlers.`,
+    );
   }
 }
 

@@ -1,6 +1,9 @@
 import type { BotTool as McpTool } from "../../bots/definitions/bot.js";
 import { toolName } from "../../bots/definitions/bot.js";
-import { isCommandDef, isQueryDef } from "../../eventsourcing/definitions/command.js";
+import {
+  isCommandDef,
+  isQueryDef,
+} from "../../eventsourcing/definitions/command.js";
 import { inspectInputSchema } from "../../runs/services/schema-inspection.js";
 
 export type { McpTool };

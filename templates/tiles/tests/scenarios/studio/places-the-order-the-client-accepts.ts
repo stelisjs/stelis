@@ -15,7 +15,11 @@ export default {
     {
       upiti: { [order.upitId]: { ponudaId: order.ponudaId } },
       ponude: {
-        [order.ponudaId]: { status: "prihvacena", narudzbaId: expect.any(String), ...terms },
+        [order.ponudaId]: {
+          status: "prihvacena",
+          narudzbaId: expect.any(String),
+          ...terms,
+        },
       },
     },
   ],

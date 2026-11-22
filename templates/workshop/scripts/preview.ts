@@ -10,7 +10,12 @@ const uiPort = "4336";
 const command =
   "pnpm install && pnpm build && cd templates/workshop && node ../../stelis/dist/cli/index.js start";
 
-const pidFile = join(dirname(fileURLToPath(import.meta.url)), "..", ".stelis", "preview.pid");
+const pidFile = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  ".stelis",
+  "preview.pid",
+);
 
 function stopPrevious(): void {
   let pid: number;

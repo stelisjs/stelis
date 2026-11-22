@@ -47,7 +47,10 @@ import addSlide from "./handlers/sketch/addSlide.ts";
 import deleteSlide from "./handlers/sketch/deleteSlide.ts";
 import updateSlide from "./handlers/sketch/updateSlide.ts";
 import { startFirstStage, startNextStage } from "./process-managers/steps.ts";
-import { titleEditedIssue, titleStartedIssue } from "./process-managers/titles.ts";
+import {
+  titleEditedIssue,
+  titleStartedIssue,
+} from "./process-managers/titles.ts";
 import { recordChangesAtTurnEnd } from "./process-managers/turns.ts";
 import { issueList } from "./projections/issueListProjection.ts";
 import { page } from "./projections/pageProjection.ts";

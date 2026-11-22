@@ -10,7 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import type { CommandRecord } from "../core/eventsourcing/definitions/command.js";
-import type { OpenStore, StoreClient } from "../core/eventsourcing/ports/store-client.js";
+import type {
+  OpenStore,
+  StoreClient,
+} from "../core/eventsourcing/ports/store-client.js";
 import {
   uiStore,
   type CommandStatus,
@@ -77,7 +80,9 @@ function storeOf<State, Event, Defs extends CommandDefs>(
   system: boolean,
 ): StoreApi<State, Defs> {
   const { openStore, open } = uiStore(spec, system);
-  const StoreContext = createContext<OpenedStore<State, Defs> | undefined>(undefined);
+  const StoreContext = createContext<OpenedStore<State, Defs> | undefined>(
+    undefined,
+  );
 
   function StoreProvider({ children }: { children?: ReactNode }) {
     const client = useStelisClient();
@@ -108,7 +113,8 @@ function storeOf<State, Event, Defs extends CommandDefs>(
   }
 
   function useStore<Selected>(
-    select: (state: State) => Selected = (state) => state as unknown as Selected,
+    select: (state: State) => Selected = (state) =>
+      state as unknown as Selected,
   ): Selected {
     const opened = useOpened("useStore");
     return useSyncExternalStore(
@@ -120,7 +126,10 @@ function storeOf<State, Event, Defs extends CommandDefs>(
 
   function useCommands(): StoreCommands<Defs> {
     const opened = useOpened("useCommands");
-    const [bound, rebind] = useState(() => ({ opened, commands: opened.bind() }));
+    const [bound, rebind] = useState(() => ({
+      opened,
+      commands: opened.bind(),
+    }));
     if (bound.opened !== opened) {
       rebind({ opened, commands: opened.bind() });
     }

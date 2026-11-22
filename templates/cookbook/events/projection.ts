@@ -1,5 +1,10 @@
 import { eventUnion, projection, type Envelope } from "stelisjs/events";
-import { IngredientImagesUpdated, LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
+import {
+  IngredientImagesUpdated,
+  LanguageChanged,
+  PantryUpdated,
+  RecipeSaved,
+} from "./events.ts";
 import type { Language, PantryItem, Recipe, Text } from "./schema.ts";
 
 export const CookbookEvent = eventUnion(
@@ -33,7 +38,9 @@ export function cookbook(state: State, event: Envelope): State {
     return { ...state, language: event.payload.language };
   }
   if (RecipeSaved.is(event)) {
-    const previous = state.recipes.find((item) => item.recipeId === event.payload.recipeId);
+    const previous = state.recipes.find(
+      (item) => item.recipeId === event.payload.recipeId,
+    );
     const saved = {
       ...event.payload,
       addedAt: previous?.addedAt ?? event.timestamp.toISOString(),
@@ -41,7 +48,9 @@ export function cookbook(state: State, event: Envelope): State {
     return {
       ...state,
       recipes: previous
-        ? state.recipes.map((item) => (item.recipeId === saved.recipeId ? saved : item))
+        ? state.recipes.map((item) =>
+            item.recipeId === saved.recipeId ? saved : item,
+          )
         : [...state.recipes, saved],
     };
   }
@@ -83,7 +92,9 @@ export function scanRecipe(state: State, recipe: Recipe) {
 }
 
 export function ingredientCatalog(state: State) {
-  const catalog = new Map(state.pantry.map(({ id, name }) => [id, { id, name }]));
+  const catalog = new Map(
+    state.pantry.map(({ id, name }) => [id, { id, name }]),
+  );
   for (const { recipe } of state.recipes) {
     for (const { id, name } of recipe.ingredients) {
       catalog.set(id, { id, name });

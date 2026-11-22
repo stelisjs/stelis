@@ -15,7 +15,16 @@ import {
   type Skills,
 } from "./productionMock.ts";
 
-export const Kind = z.enum(["form", "cut", "dry", "kiln", "glaze", "paint", "ship", "deadline"]);
+export const Kind = z.enum([
+  "form",
+  "cut",
+  "dry",
+  "kiln",
+  "glaze",
+  "paint",
+  "ship",
+  "deadline",
+]);
 export type Kind = z.infer<typeof Kind>;
 
 export const KINDS: { kind: Kind; name: string }[] = [
@@ -30,7 +39,10 @@ export const KINDS: { kind: Kind; name: string }[] = [
 ];
 
 const GENERAL = "general";
-export const WHO = [GENERAL, ...PEOPLE_NAMES.map((_, person) => `person-${person}`)];
+export const WHO = [
+  GENERAL,
+  ...PEOPLE_NAMES.map((_, person) => `person-${person}`),
+];
 export const WHO_NAMES = ["Opće", ...PEOPLE_NAMES];
 
 export const HiddenTasks = z.object({
@@ -40,7 +52,11 @@ export const HiddenTasks = z.object({
 });
 export type HiddenTasks = z.infer<typeof HiddenTasks>;
 
-export const nothingHidden: HiddenTasks = { who: [], orders: [], calendars: [] };
+export const nothingHidden: HiddenTasks = {
+  who: [],
+  orders: [],
+  calendars: [],
+};
 export const anyHidden = (hidden: HiddenTasks) =>
   Object.values(hidden).some((values) => values.length > 0);
 
@@ -55,7 +71,11 @@ export interface Task {
   late: number;
 }
 
-export function tasksOf(skills: Skills, settings: PlanSettings, leaves: Leave[]): Task[] {
+export function tasksOf(
+  skills: Skills,
+  settings: PlanSettings,
+  leaves: Leave[],
+): Task[] {
   const plan = planFor(ORDERS, skills, settings, leaves);
   const work = plan.bars.map((bar): Task => {
     const order = orderOf(bar);
@@ -88,13 +108,17 @@ export function tasksOf(skills: Skills, settings: PlanSettings, leaves: Leave[])
   return [...work, ...deadlines];
 }
 
-const whoOf = (task: Task) => (task.person === undefined ? GENERAL : `person-${task.person}`);
+const whoOf = (task: Task) =>
+  task.person === undefined ? GENERAL : `person-${task.person}`;
 
 export const isShown = (task: Task, hidden: HiddenTasks) =>
-  !hidden.who.includes(whoOf(task)) && !hidden.orders.includes(task.order.orderId);
+  !hidden.who.includes(whoOf(task)) &&
+  !hidden.orders.includes(task.order.orderId);
 
 const worksOn = (task: Task, day: number) =>
-  task.start <= day && day <= task.end && (task.person === undefined || !isWeekend(day));
+  task.start <= day &&
+  day <= task.end &&
+  (task.person === undefined || !isWeekend(day));
 
 export const stretchesOf = (task: Task) => {
   const stretches: { start: number; end: number }[] = [];
@@ -113,4 +137,5 @@ export const stretchesOf = (task: Task) => {
 };
 
 export const isoOf = (day: number) => dateOf(day).toISOString().slice(0, 10);
-export const clampToPlan = (day: number) => Math.min(PLAN_DAYS, Math.max(1, day));
+export const clampToPlan = (day: number) =>
+  Math.min(PLAN_DAYS, Math.max(1, day));

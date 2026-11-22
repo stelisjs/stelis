@@ -1,5 +1,13 @@
 import { uuidv7 } from "uuidv7";
-import { mkdtemp, mkdir, symlink, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  symlink,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -7,7 +15,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../../fs/attachment-store.js";
 import { AttachmentUrls } from "../../../core/bots/services/attachment-urls.js";
 import { ChatBoard } from "../../../core/bots/services/chat-board.js";
-import { ChatService, type ChatSessions } from "../../../core/bots/services/chat-service.js";
+import {
+  ChatService,
+  type ChatSessions,
+} from "../../../core/bots/services/chat-service.js";
 import type { Attachment } from "../../../core/bots/definitions/attachment.js";
 import { defineBot } from "../../../core/bots/definitions/bot.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
@@ -32,7 +43,11 @@ const received = vi.fn();
 async function boot(maxFileSize = 8, uploadDir = "uploads") {
   board = new ChatBoard({ log });
   await board.start();
-  attachments = new FileAttachmentStore(dir, { dir: uploadDir, maxFileSize, maxFiles: 2 });
+  attachments = new FileAttachmentStore(dir, {
+    dir: uploadDir,
+    maxFileSize,
+    maxFiles: 2,
+  });
   attachmentUrls = new AttachmentUrls(attachments);
   await attachments.sweep(board.all());
   chats = new ChatService({
@@ -82,7 +97,11 @@ function form(names = ["note.txt"], bytes = "hello") {
   return body;
 }
 const upload = (body: BodyInit, headers?: HeadersInit) =>
-  fetch(`${base}/api/chats/${chatId}/messages`, { method: "POST", body, headers });
+  fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: "POST",
+    body,
+    headers,
+  });
 const download = (id: string, chat = chatId) =>
   fetch(`${base}/api/chats/${chat}/attachments/${id}`);
 
@@ -103,24 +122,35 @@ test("a JSON body is refused and attachment-only messages survive replay with id
     "content-type": "application/json",
   });
   expect(json.status).toBe(400);
-  expect(((await json.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+  expect(((await json.json()) as { error: { code: string } }).error.code).toBe(
+    "invalid_body",
+  );
   expect(chats.messages(chatId)).toEqual([]);
   const response = await upload(form());
   expect(response.status).toBe(202);
   const message = chats.messages(chatId).at(-1)!;
   expect(message.content).toBe("");
   const file = message.attachments![0];
-  expect(file).toMatchObject({ filename: "note.txt", size: 5, mediaType: "text/plain" });
+  expect(file).toMatchObject({
+    filename: "note.txt",
+    size: 5,
+    mediaType: "text/plain",
+  });
   expect(received.mock.calls.at(-1)?.[0]).toEqual(message);
   expect(JSON.stringify(store.committed)).not.toContain(dir);
-  expect(await readFile(attachmentUrls.forBot(message).attachments![0].path, "utf8")).toBe("hello");
+  expect(
+    await readFile(attachmentUrls.forBot(message).attachments![0].path, "utf8"),
+  ).toBe("hello");
   const orphanId = uuidv7();
   const directoryId = uuidv7();
   const symlinkId = uuidv7();
   await writeFile(join(attachments.dir, orphanId), "orphan");
   await writeFile(join(attachments.dir, "unrelated.txt"), "keep");
   await mkdir(join(attachments.dir, directoryId));
-  await symlink(join(attachments.dir, "unrelated.txt"), join(attachments.dir, symlinkId));
+  await symlink(
+    join(attachments.dir, "unrelated.txt"),
+    join(attachments.dir, symlinkId),
+  );
   await server.close();
   chats.stop();
   board.stop();
@@ -137,7 +167,9 @@ test.each([
   ["too many", () => form(["one", "two", "three"])],
 ])("refuses %s and cleans every file", async (_label, body) => {
   expect((await upload(body())).status).toBe(413);
-  await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
+  await vi.waitFor(async () =>
+    expect(await readdir(attachments.dir)).toEqual([]),
+  );
   expect(await readdir(attachments.dir)).toEqual([]);
   expect(chats.messages(chatId)).toEqual([]);
 });
@@ -147,7 +179,9 @@ test("accepts exactly the file and byte limits", async () => {
 });
 
 test("refuses foreign-origin multipart POSTs before writing", async () => {
-  expect((await upload(form(), { origin: "https://foreign.example" })).status).toBe(403);
+  expect(
+    (await upload(form(), { origin: "https://foreign.example" })).status,
+  ).toBe(403);
   expect(await readdir(attachments.dir)).toEqual([]);
 });
 
@@ -170,15 +204,23 @@ test.each(["text/html", "image/svg+xml"])(
   async (mediaType) => {
     const name = "č$(x);'&.html";
     const body = new FormData();
-    body.append("files", new Blob(["<svg/>"], { type: mediaType }), `../../${name}`);
+    body.append(
+      "files",
+      new Blob(["<svg/>"], { type: mediaType }),
+      `../../${name}`,
+    );
     expect((await upload(body)).status).toBe(202);
     const file = chats.messages(chatId)[0].attachments![0];
     expect(file.filename).toBe(name);
     expect(await readdir(attachments.dir)).toEqual([file.attachmentId]);
     const response = await download(file.attachmentId);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("content-disposition")).toContain("attachment;");
-    expect(response.headers.get("content-disposition")).toContain("filename*=UTF-8''%C4%8D");
+    expect(response.headers.get("content-disposition")).toContain(
+      "attachment;",
+    );
+    expect(response.headers.get("content-disposition")).toContain(
+      "filename*=UTF-8''%C4%8D",
+    );
     expect(response.headers.get("content-type")).toContain(mediaType);
   },
 );
@@ -192,27 +234,39 @@ test("an interrupted streaming request removes partially written files", async (
   req.write(
     '--test\r\nContent-Disposition: form-data; name="files"; filename="partial"\r\nContent-Type: text/plain\r\n\r\nabc',
   );
-  await vi.waitFor(async () => expect((await readdir(attachments.dir)).length).toBe(1));
+  await vi.waitFor(async () =>
+    expect((await readdir(attachments.dir)).length).toBe(1),
+  );
   req.destroy();
-  await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
+  await vi.waitFor(async () =>
+    expect(await readdir(attachments.dir)).toEqual([]),
+  );
   expect(chats.messages(chatId)).toEqual([]);
 });
 
 test("malformed multipart is refused and cleaned", async () => {
   const body =
     '--bad\r\nContent-Disposition: form-data; name="files"; filename="partial"\r\n\r\nabc';
-  expect((await upload(body, { "content-type": "multipart/form-data; boundary=bad" })).status).toBe(
-    400,
-  );
+  expect(
+    (
+      await upload(body, {
+        "content-type": "multipart/form-data; boundary=bad",
+      })
+    ).status,
+  ).toBe(400);
   expect(await readdir(attachments.dir)).toEqual([]);
 });
 
 test("sanitizes invalid media types and Windows paths from raw part headers", async () => {
   const body =
     '--raw\r\nContent-Disposition: form-data; name="files"; filename="C:\\tmp\\safe.txt"\r\nContent-Type: invalid@@type\r\n\r\nabc\r\n--raw--\r\n';
-  expect((await upload(body, { "content-type": "multipart/form-data; boundary=raw" })).status).toBe(
-    202,
-  );
+  expect(
+    (
+      await upload(body, {
+        "content-type": "multipart/form-data; boundary=raw",
+      })
+    ).status,
+  ).toBe(202);
   expect(chats.messages(chatId)[0].attachments![0]).toMatchObject({
     filename: "safe.txt",
     mediaType: "application/octet-stream",
@@ -243,9 +297,13 @@ test("caps long names and accepts empty files", async () => {
 test("binary file parts without filenames receive a safe default name", async () => {
   const body =
     '--raw\r\nContent-Disposition: form-data; name="files"\r\nContent-Type: application/octet-stream\r\n\r\nabc\r\n--raw--\r\n';
-  expect((await upload(body, { "content-type": "multipart/form-data; boundary=raw" })).status).toBe(
-    202,
-  );
+  expect(
+    (
+      await upload(body, {
+        "content-type": "multipart/form-data; boundary=raw",
+      })
+    ).status,
+  ).toBe(202);
   expect(chats.messages(chatId)[0].attachments![0].filename).toBe("attachment");
 });
 
@@ -264,30 +322,37 @@ test.each([
       .join(""),
   ],
   ["part count", "--cap\r\nContent-Disposition: inline\r\n\r\nx\r\n".repeat(6)],
-])("stops an unfinished upload as soon as it exceeds the %s limit", async (_limit, body) => {
-  let result: number | string | undefined;
-  const req = request(`${base}/api/chats/${chatId}/messages`, {
-    method: "POST",
-    headers: { "content-type": "multipart/form-data; boundary=cap" },
-  });
-  req.on("response", (res) => {
-    result = res.statusCode;
-    res.resume();
-  });
-  req.on("error", (error: NodeJS.ErrnoException) => {
-    result = error.code;
-  });
-  try {
-    req.write(body);
-    await vi.waitFor(() => expect(result).toBe(413));
-    expect(req.writableEnded).toBe(false);
-    await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
-    expect(chats.messages(chatId)).toEqual([]);
-  } finally {
-    req.destroy();
-    await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
-  }
-});
+])(
+  "stops an unfinished upload as soon as it exceeds the %s limit",
+  async (_limit, body) => {
+    let result: number | string | undefined;
+    const req = request(`${base}/api/chats/${chatId}/messages`, {
+      method: "POST",
+      headers: { "content-type": "multipart/form-data; boundary=cap" },
+    });
+    req.on("response", (res) => {
+      result = res.statusCode;
+      res.resume();
+    });
+    req.on("error", (error: NodeJS.ErrnoException) => {
+      result = error.code;
+    });
+    try {
+      req.write(body);
+      await vi.waitFor(() => expect(result).toBe(413));
+      expect(req.writableEnded).toBe(false);
+      await vi.waitFor(async () =>
+        expect(await readdir(attachments.dir)).toEqual([]),
+      );
+      expect(chats.messages(chatId)).toEqual([]);
+    } finally {
+      req.destroy();
+      await vi.waitFor(async () =>
+        expect(await readdir(attachments.dir)).toEqual([]),
+      );
+    }
+  },
+);
 
 test("HTTP waits add paths and URLs only for bot sessions", async () => {
   await upload(form());
@@ -300,13 +365,18 @@ test("HTTP waits add paths and URLs only for bot sessions", async () => {
   expect(ordinary.message.attachments[0]).not.toHaveProperty("path");
   expect(ordinary.message.attachments[0]).not.toHaveProperty("url");
   const localPath = session.message.attachments[0].path;
-  expect(localPath).toBe(attachments.path(message.attachments![0].attachmentId));
+  expect(localPath).toBe(
+    attachments.path(message.attachments![0].attachmentId),
+  );
   expect(await readFile(localPath, "utf8")).toBe("hello");
-  expect(await (await fetch(session.message.attachments[0].url)).text()).toBe("hello");
+  expect(await (await fetch(session.message.attachments[0].url)).text()).toBe(
+    "hello",
+  );
   expect(chats.messages(chatId)[0]).toEqual(ordinary.message);
 });
 
-const uploadAlone = (body: BodyInit) => fetch(`${base}/api/attachments`, { method: "POST", body });
+const uploadAlone = (body: BodyInit) =>
+  fetch(`${base}/api/attachments`, { method: "POST", body });
 
 test("stores files for a later message without a message of their own", async () => {
   const response = await uploadAlone(form());
@@ -314,7 +384,11 @@ test("stores files for a later message without a message of their own", async ()
   const {
     attachments: [file],
   } = (await response.json()) as { attachments: Attachment[] };
-  expect(file).toMatchObject({ filename: "note.txt", size: 5, mediaType: "text/plain" });
+  expect(file).toMatchObject({
+    filename: "note.txt",
+    size: 5,
+    mediaType: "text/plain",
+  });
   expect(chats.messages(chatId)).toEqual([]);
   expect(received).not.toHaveBeenCalled();
 
@@ -343,7 +417,11 @@ test("a process that hosts no bots refuses a message with files and says where t
     bots: [defineBot({ id: "reader", name: "Reader", newSession: "true" })],
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
-  const api = createStelisServer({ log, chats: elsewhere, runService: {} as RunService });
+  const api = createStelisServer({
+    log,
+    chats: elsewhere,
+    runService: {} as RunService,
+  });
   try {
     const response = await fetch(
       `http://127.0.0.1:${await api.listen(0)}/api/chats/${chatId}/messages`,

@@ -9,7 +9,9 @@ An interest relationship is created by setting the `interestfor` attribute on a 
 ```html
 <!-- MANDATORY: interest relationships must be established with the `interestfor` attribute on a button or a link -->
 <button interestfor="interestingElement" data-effect="A">Some effect</button>
-<button interestfor="interestingElement" data-effect="B">Some other effect</button>
+<button interestfor="interestingElement" data-effect="B">
+  Some other effect
+</button>
 <div id="interestingElement">Something interesting</div>
 ```
 
@@ -101,7 +103,8 @@ When using the polyfill, the CSS API changes slightly to account for the lack of
 Set the initial delay to `0s` if an interest-triggered popover is already open and users are likely to move through multiple triggers in quick succession.
 
 ```css
-.container:has([interestfor]:is(:interest-source, .interest-source)) [interestfor] {
+.container:has([interestfor]:is(:interest-source, .interest-source))
+  [interestfor] {
   --interest-delay-start: 0s;
 }
 ```

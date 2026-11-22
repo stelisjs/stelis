@@ -14,8 +14,14 @@ import {
 import { stelisRuns } from "../../system/definitions/stelis-runs.js";
 import { isTerminal, type RunState } from "../projections/run-fold.js";
 import type { RunBoard } from "./run-board.js";
-import { inspectInputSchema, type SchemaInspection } from "./schema-inspection.js";
-import { reportCompletion, type ReportedCompletion } from "./completion-report.js";
+import {
+  inspectInputSchema,
+  type SchemaInspection,
+} from "./schema-inspection.js";
+import {
+  reportCompletion,
+  type ReportedCompletion,
+} from "./completion-report.js";
 
 export interface RunServiceOptions {
   log: EventLog;
@@ -89,7 +95,9 @@ export class RunService {
 
   list(runType?: string): RunState[] {
     const all = this.#board.all();
-    return runType === undefined ? all : all.filter((run) => run.runType === runType);
+    return runType === undefined
+      ? all
+      : all.filter((run) => run.runType === runType);
   }
 
   /**
@@ -141,7 +149,10 @@ export class RunService {
    * terminal, or once this service completes it, or with `timeout` once
    * `timeoutMs` elapses, so a long-poll caller can re-enter.
    */
-  async waitForOutcome(runId: string, options: WaitOptions = {}): Promise<WaitResult> {
+  async waitForOutcome(
+    runId: string,
+    options: WaitOptions = {},
+  ): Promise<WaitResult> {
     const { signal, timeoutMs } = options;
     this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
@@ -188,11 +199,17 @@ export class RunService {
     });
   }
 
-  async succeed(runId: string, data: Record<string, unknown>): Promise<CompletionResult> {
+  async succeed(
+    runId: string,
+    data: Record<string, unknown>,
+  ): Promise<CompletionResult> {
     return this.#complete(runId, data, "success");
   }
 
-  async fail(runId: string, data: Record<string, unknown>): Promise<CompletionResult> {
+  async fail(
+    runId: string,
+    data: Record<string, unknown>,
+  ): Promise<CompletionResult> {
     return this.#complete(runId, data, "fail");
   }
 
@@ -234,18 +251,23 @@ export class RunService {
 
     const parsed = this.#dataSchema(run, kind).safeParse(data);
     if (!parsed.success) {
-      await this.#log.append(RunCompletionRejected.create({ runId, issues: parsed.error.issues }), {
-        origin: SERVICE_ORIGIN,
-        runId,
-        correlationId: run.correlationId,
-      });
+      await this.#log.append(
+        RunCompletionRejected.create({ runId, issues: parsed.error.issues }),
+        {
+          origin: SERVICE_ORIGIN,
+          runId,
+          correlationId: run.correlationId,
+        },
+      );
       throw new CompletionValidationError(runId, parsed.error.issues);
     }
 
     const status = kind === "success" ? "succeeded" : "failed";
     this.#completedAheadOfFold.set(runId, { status, data });
     const lifecycle =
-      kind === "success" ? RunSucceeded.create({ runId, data }) : RunFailed.create({ runId, data });
+      kind === "success"
+        ? RunSucceeded.create({ runId, data })
+        : RunFailed.create({ runId, data });
     try {
       await this.#log.append(lifecycle, {
         origin: SERVICE_ORIGIN,
@@ -258,7 +280,9 @@ export class RunService {
     }
 
     this.#wakeWaiters(runId, { status, data });
-    return typeof run.tags.commandId === "string" ? { commandId: run.tags.commandId } : {};
+    return typeof run.tags.commandId === "string"
+      ? { commandId: run.tags.commandId }
+      : {};
   }
 
   #outcomeOf(run: RunState): RunOutcome | undefined {
@@ -280,7 +304,10 @@ export class RunService {
     return kind === "success" ? def.success : def.failure;
   }
 
-  #inspectCompletion(run: RunState, kind: "success" | "fail"): CompletionContract {
+  #inspectCompletion(
+    run: RunState,
+    kind: "success" | "fail",
+  ): CompletionContract {
     return {
       outcome: kind === "success" ? "success" : "failure",
       ...inspectInputSchema(this.#dataSchema(run, kind)),

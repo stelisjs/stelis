@@ -13,7 +13,10 @@ export {
   sessionTagOf,
 } from "./core/sessions/definitions/session-type.js";
 export type { Attachment } from "./core/bots/definitions/attachment.js";
-export { defineUiHandler, uiHandlers } from "./core/eventsourcing/definitions/ui-handler.js";
+export {
+  defineUiHandler,
+  uiHandlers,
+} from "./core/eventsourcing/definitions/ui-handler.js";
 export type {
   PendingUiEvent,
   UiEmit,

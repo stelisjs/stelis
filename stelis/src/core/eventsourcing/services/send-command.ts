@@ -7,7 +7,12 @@ import {
 import type { Envelope } from "../definitions/event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
 import type { Queries } from "./queries.js";
-import { awaitsTool, parseToolInput, toolName, type BotTool } from "../../bots/definitions/bot.js";
+import {
+  awaitsTool,
+  parseToolInput,
+  toolName,
+  type BotTool,
+} from "../../bots/definitions/bot.js";
 import { ToolInputError } from "../../bots/errors/bot-errors.js";
 
 export interface CommandRouter {
@@ -62,12 +67,22 @@ export async function sendTool(
     };
   }
   if (router === undefined) {
-    throw new Error(`This server has no command router, so not "${toolName(tool)}".`);
+    throw new Error(
+      `This server has no command router, so not "${toolName(tool)}".`,
+    );
   }
-  const command: PendingCommand = { kind: "command", type: tool.name, payload: input };
+  const command: PendingCommand = {
+    kind: "command",
+    type: tool.name,
+    payload: input,
+  };
   if (!awaitsTool(tool)) {
     const [envelope] = await log.append(command, metadata);
-    return commandReply(envelope!.id, { command: envelope!, status: "pending", caused: [] });
+    return commandReply(envelope!.id, {
+      command: envelope!,
+      status: "pending",
+      caused: [],
+    });
   }
   const outcome = await sendAndAwait(log, router, command, metadata, signal);
   return commandReply(outcome.command.id, outcome);

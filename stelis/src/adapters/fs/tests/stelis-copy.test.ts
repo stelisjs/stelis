@@ -6,7 +6,10 @@ import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { ConfigError } from "../../../core/config/errors/config-errors.js";
 import { assertSingleStelisCopy } from "../load-config.js";
 
-const runningStelisRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const runningStelisRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../..",
+);
 
 let project: string;
 
@@ -16,7 +19,10 @@ beforeEach(async () => {
 
 async function installCopy(target: string): Promise<void> {
   await mkdir(target, { recursive: true });
-  await writeFile(join(target, "package.json"), JSON.stringify({ name: "stelisjs" }));
+  await writeFile(
+    join(target, "package.json"),
+    JSON.stringify({ name: "stelisjs" }),
+  );
 }
 
 describe("assertSingleStelisCopy", () => {

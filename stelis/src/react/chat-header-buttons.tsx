@@ -25,9 +25,21 @@ export function ChatBackButton({
   );
 }
 
-export function ChatCloseButton({ label, onClick }: { label: string; onClick(): void }) {
+export function ChatCloseButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick(): void;
+}) {
   return (
-    <Button variant="ghost" type="button" title={label} aria-label={label} onClick={onClick}>
+    <Button
+      variant="ghost"
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
       ×
     </Button>
   );

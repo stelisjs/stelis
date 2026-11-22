@@ -21,7 +21,12 @@ Structure your table with standard semantic headers. Use a `.table-wrapper` to h
 Give the wrapper a `role="region"` attribute to communicate its purpose. Provide it with an accessible name using `aria-labelledby` (referencing the `id` attribute of an existing element that captions/names the table) or an `aria-label` attribute.
 
 ```html
-<div tabindex="0" role="region" aria-labelledby="employee-table-caption" class="table-wrapper">
+<div
+  tabindex="0"
+  role="region"
+  aria-labelledby="employee-table-caption"
+  class="table-wrapper"
+>
   <table>
     <caption id="employee-table-caption">
       Current employee directory

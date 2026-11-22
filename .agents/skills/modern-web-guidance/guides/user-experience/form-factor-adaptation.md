@@ -31,7 +31,11 @@ Make every control at least 24×24 CSS pixels (WCAG 2.5.8), and at least 44×44 
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);
 }
-:where([role="button"], nav a, label:has(input[type="checkbox"], input[type="radio"])) {
+:where(
+  [role="button"],
+  nav a,
+  label:has(input[type="checkbox"], input[type="radio"])
+) {
   display: inline-flex;
   align-items: center;
 }
@@ -122,7 +126,9 @@ body {
   overflow-wrap: anywhere;
 }
 /* Flex and grid items don't shrink below their content by default. Let non-control items shrink so controls keep their minimum size. */
-:where(.toolbar > :not(button, input, select, textarea, a, [role="button"], label)) {
+:where(
+  .toolbar > :not(button, input, select, textarea, a, [role="button"], label)
+) {
   min-inline-size: 0;
 }
 .toolbar {

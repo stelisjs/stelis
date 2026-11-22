@@ -15,6 +15,10 @@ export const Connect = command(
 
 export const Disconnect = command("google-calendar.Disconnect", z.object({}));
 
-export const ReadEvents = query("google-calendar.ReadEvents", z.object({ from: Day, to: Day }), {
-  result: z.object({ calendar: Calendar.nullable() }),
-});
+export const ReadEvents = query(
+  "google-calendar.ReadEvents",
+  z.object({ from: Day, to: Day }),
+  {
+    result: z.object({ calendar: Calendar.nullable() }),
+  },
+);

@@ -1,7 +1,14 @@
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vite-plus/test";
 import {
   killSpawned,
   runCli,
@@ -21,7 +28,10 @@ function serverEnv(): Record<string, string> {
 }
 
 async function stelis(args: string[], env: Record<string, string> = {}) {
-  return await runCli(args, { cwd: neutralDir, env: { ...serverEnv(), ...env } });
+  return await runCli(args, {
+    cwd: neutralDir,
+    env: { ...serverEnv(), ...env },
+  });
 }
 
 async function startWithServer(): Promise<StartedCli> {
@@ -69,11 +79,23 @@ describe("integration: stelis success / stelis fail", () => {
     await startWithServer();
     const runId = await rebaseStep();
 
-    const rejected = await stelis(["fail", "--run", runId, "--data", `{"exitCode": "two"}`]);
+    const rejected = await stelis([
+      "fail",
+      "--run",
+      runId,
+      "--data",
+      `{"exitCode": "two"}`,
+    ]);
     expect(rejected.code).not.toBe(0);
     expect(rejected.output).toContain("exitCode");
 
-    const succeeded = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
+    const succeeded = await stelis([
+      "success",
+      "--run",
+      runId,
+      "--data",
+      `{"sha": "abc123"}`,
+    ]);
     expect(succeeded.code).toBe(0);
     expect(succeeded.output).toContain(`${runId} succeeded`);
 
@@ -89,7 +111,13 @@ describe("integration: stelis success / stelis fail", () => {
     const runId = await rebaseStep();
     const before = eventTypes().length;
 
-    const mangled = await stelis(["success", "--run", runId, "--data", "{sha: abc123}"]);
+    const mangled = await stelis([
+      "success",
+      "--run",
+      runId,
+      "--data",
+      "{sha: abc123}",
+    ]);
 
     expect(mangled.code).not.toBe(0);
     expect(mangled.output).toContain("not valid JSON");
@@ -109,7 +137,10 @@ describe("integration: stelis success / stelis fail", () => {
     ]);
 
     expect(failed.code).toBe(0);
-    expect(runEventTypes(runId)).toEqual(["stelis.RunStarted", "stelis.RunFailed"]);
+    expect(runEventTypes(runId)).toEqual([
+      "stelis.RunStarted",
+      "stelis.RunFailed",
+    ]);
 
     const doubleCompletion = await stelis([
       "success",

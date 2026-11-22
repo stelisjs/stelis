@@ -13,12 +13,16 @@ describe("recordSummary", () => {
       prompt: `Rebase the branch onto main\nand\tresolve conflicts.`,
     });
 
-    expect(summary).toBe(`{ prompt: "Rebase the branch onto main and resolve …" }`);
+    expect(summary).toBe(
+      `{ prompt: "Rebase the branch onto main and resolve …" }`,
+    );
   });
 
   test("leaves out what a line cannot carry", () => {
     expect(recordSummary({})).toBe("{}");
-    expect(recordSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } })).toBe("{}");
+    expect(
+      recordSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } }),
+    ).toBe("{}");
   });
 });
 

@@ -2,7 +2,10 @@ import { z } from "zod";
 import { local, command, defineBot, defineHandler, tool } from "stelisjs";
 
 const Read = command("Read", z.object({}));
-const handler = defineHandler({ trigger: Read, handler: async () => ({ count: 1 }) });
+const handler = defineHandler({
+  trigger: Read,
+  handler: async () => ({ count: 1 }),
+});
 
 export default {
   mcp: { tools: [tool(Read, { await: false })] },

@@ -39,7 +39,9 @@ const observer = new ResizeObserver(([entry]) => {
 const supportsDevicePixelContentBox =
   typeof ResizeObserverEntry !== "undefined" &&
   "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
-const options = supportsDevicePixelContentBox ? { box: "device-pixel-content-box" } : {};
+const options = supportsDevicePixelContentBox
+  ? { box: "device-pixel-content-box" }
+  : {};
 observer.observe(canvas, options);
 ```
 
@@ -171,7 +173,11 @@ function computeCanvasTransform(canvas, element, mvp) {
     // Move center (0,0) to center of canvas
     .translate(canvas.clientWidth / 2, canvas.clientHeight / 2)
     // Scale normalized clip (-1..1) to viewport size, and flip Y back
-    .scale(canvas.clientWidth / 2, -canvas.clientHeight / 2, canvas.clientHeight / 2);
+    .scale(
+      canvas.clientWidth / 2,
+      -canvas.clientHeight / 2,
+      canvas.clientHeight / 2,
+    );
 
   // 4. Multiply: (Clip -> Pixels) * (MVP) * (pixels -> unit square)
   return clipToCanvasViewport.multiply(mvpDOM).multiply(toGLModel);
@@ -182,7 +188,11 @@ Then pass the transform to `canvas.updateElementGeometry()` as `canvasTransform`
 
 ```js
 canvas.updateElementGeometry(targetHTMLElement, {
-  canvasTransform: computeCanvasTransform(canvas, targetHTMLElement, htmlElementMVP),
+  canvasTransform: computeCanvasTransform(
+    canvas,
+    targetHTMLElement,
+    htmlElementMVP,
+  ),
 });
 ```
 
@@ -228,7 +238,11 @@ Use these options to control hit testing:
 
     // 2. Sync DOM position, hit testing, and accessibility bounds with 3D scene
     canvas.updateElementGeometry(uiElement, {
-      canvasTransform: computeCanvasTransform(canvas, uiElement, htmlElementMVP),
+      canvasTransform: computeCanvasTransform(
+        canvas,
+        uiElement,
+        htmlElementMVP,
+      ),
     });
   };
 </script>

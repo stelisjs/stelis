@@ -32,7 +32,8 @@ export async function previewDynamicBot(
     },
   ]);
   const stateVariables = new Set<string>();
-  const stateValues: Record<string, DynamicBotStatePreview> = Object.create(null);
+  const stateValues: Record<string, DynamicBotStatePreview> =
+    Object.create(null);
   const sources = new WeakMap<object, DynamicBotStatePreview>();
   const sample = (source: DynamicBotStatePreview) => {
     const result = botMessages(messages);
@@ -47,17 +48,22 @@ export async function previewDynamicBot(
     message: messages[0]!,
     history: async () => sample({ source: "history" }),
     getPendingMessages: () => sample({ source: "pendingMessages" }),
-    getMessages: ({ withinMs }) => sample({ source: "recentMessages", withinMs }),
+    getMessages: ({ withinMs }) =>
+      sample({ source: "recentMessages", withinMs }),
   };
   const state = await resolveBotState(bot, context);
   for (const [key, value] of Object.entries(state)) {
     stateVariables.add(key);
-    const source = value !== null && typeof value === "object" ? sources.get(value) : undefined;
+    const source =
+      value !== null && typeof value === "object"
+        ? sources.get(value)
+        : undefined;
     stateValues[key] = source ?? { value: previewText(value) };
   }
   const session = { ...context, prompt: "{{newSessionPrompt}}" };
   const cli = bot.newSession;
-  const newSession = typeof cli === "function" ? cli(session, state, bot.config) : cli;
+  const newSession =
+    typeof cli === "function" ? cli(session, state, bot.config) : cli;
   if (typeof newSession !== "string") {
     throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
   }
@@ -71,7 +77,9 @@ export async function previewDynamicBot(
 
 function previewText(value: unknown): string {
   try {
-    return typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+    return typeof value === "string"
+      ? value
+      : (JSON.stringify(value) ?? String(value));
   } catch {
     return String(value);
   }

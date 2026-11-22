@@ -1,4 +1,7 @@
-import type { CentralApi, ResolvedApi } from "../core/config/definitions/api.js";
+import type {
+  CentralApi,
+  ResolvedApi,
+} from "../core/config/definitions/api.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import { ApiEventStore } from "../adapters/api-client/event-store.js";
 import { ApiClient } from "../adapters/api-client/client.js";
@@ -22,7 +25,10 @@ export function openCentral(
   return openApiClient(centralAppUrl({ url, app }), token, hello, warn);
 }
 
-export function centralAppUrl({ url, app }: Pick<CentralApi, "url" | "app">): string {
+export function centralAppUrl({
+  url,
+  app,
+}: Pick<CentralApi, "url" | "app">): string {
   return `${trimSlash(url)}/apps/${encodeURIComponent(app)}`;
 }
 

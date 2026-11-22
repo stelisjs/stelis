@@ -12,9 +12,13 @@ export class ApiRunLogs implements RunLogSink, RunLogReads {
     if (chunks.length === 0) {
       return;
     }
-    await this.#client.request("POST", `/run-logs/${encodeURIComponent(runId)}`, {
-      body: { chunks },
-    });
+    await this.#client.request(
+      "POST",
+      `/run-logs/${encodeURIComponent(runId)}`,
+      {
+        body: { chunks },
+      },
+    );
   }
 
   async read(runId: string): Promise<readonly string[]> {

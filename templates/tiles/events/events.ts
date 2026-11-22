@@ -20,12 +20,21 @@ import {
 } from "./schema.ts";
 
 export const VrstaPlociceDodana = event("VrstaPlociceDodana", VrstaPlocice);
-export const VrstaPlociceIzmijenjena = event("VrstaPlociceIzmijenjena", VrstaPlocice);
-export const VrstaPlocicePovucena = event("VrstaPlocicePovucena", z.object({ vrstaId: Id }));
+export const VrstaPlociceIzmijenjena = event(
+  "VrstaPlociceIzmijenjena",
+  VrstaPlocice,
+);
+export const VrstaPlocicePovucena = event(
+  "VrstaPlocicePovucena",
+  z.object({ vrstaId: Id }),
+);
 
 export const PlocicaDodana = event("PlocicaDodana", Plocica);
 export const PlocicaIzmijenjena = event("PlocicaIzmijenjena", Plocica);
-export const PlocicaPovucena = event("PlocicaPovucena", z.object({ plocicaId: Id }));
+export const PlocicaPovucena = event(
+  "PlocicaPovucena",
+  z.object({ plocicaId: Id }),
+);
 
 export const MaterijalDodan = event("MaterijalDodan", Materijal);
 export const MaterijalIzmijenjen = event("MaterijalIzmijenjen", Materijal);
@@ -56,7 +65,12 @@ export const KlijentIzmijenjen = event(
 );
 export const BiljeskaDodana = event(
   "BiljeskaDodana",
-  z.object({ biljeskaId: Id, klijentId: Id, tekst: Text, timestamp: Timestamp }),
+  z.object({
+    biljeskaId: Id,
+    klijentId: Id,
+    tekst: Text,
+    timestamp: Timestamp,
+  }),
 );
 
 export const VjestinaDodijeljena = event(
@@ -75,13 +89,24 @@ export const GodisnjiPomaknut = event(
   "GodisnjiPomaknut",
   z.object({ godisnjiId: Id, od: Day, do: Day }),
 );
-export const GodisnjiOtkazan = event("GodisnjiOtkazan", z.object({ godisnjiId: Id }));
+export const GodisnjiOtkazan = event(
+  "GodisnjiOtkazan",
+  z.object({ godisnjiId: Id }),
+);
 
 export const UzorakZatrazen = event(
   "UzorakZatrazen",
-  z.object({ uzorakId: Id, klijentId: Id, plocicaId: Id, timestamp: Timestamp }),
+  z.object({
+    uzorakId: Id,
+    klijentId: Id,
+    plocicaId: Id,
+    timestamp: Timestamp,
+  }),
 );
-export const UzorakPoslan = event("UzorakPoslan", z.object({ uzorakId: Id, timestamp: Timestamp }));
+export const UzorakPoslan = event(
+  "UzorakPoslan",
+  z.object({ uzorakId: Id, timestamp: Timestamp }),
+);
 
 export const UpitSpremljen = event(
   "UpitSpremljen",
@@ -151,7 +176,12 @@ export const PlociceIzrezane = event(
 );
 export const BiskvitIspecen = event(
   "BiskvitIspecen",
-  z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count, timestamp: Timestamp }),
+  z.object({
+    serijaId: Id,
+    ispravnih: Count,
+    skartiranih: Count,
+    timestamp: Timestamp,
+  }),
 );
 export const GlaziranjeZapoceto = event(
   "GlaziranjeZapoceto",
@@ -166,7 +196,12 @@ export const GlaziranjeZapoceto = event(
 );
 export const GlazuraIspecena = event(
   "GlazuraIspecena",
-  z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count, timestamp: Timestamp }),
+  z.object({
+    serijaId: Id,
+    ispravnih: Count,
+    skartiranih: Count,
+    timestamp: Timestamp,
+  }),
 );
 export const NarudzbaOtkazana = event(
   "NarudzbaOtkazana",

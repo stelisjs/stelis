@@ -20,7 +20,9 @@ export interface PendingCommand<
   readonly "~result"?: Result;
 }
 
-export type Pending<Payload = unknown> = PendingEvent<Payload> | PendingCommand<Payload>;
+export type Pending<Payload = unknown> =
+  | PendingEvent<Payload>
+  | PendingCommand<Payload>;
 
 /**
  * Sends the command from the handler or process manager it is called in,
@@ -41,13 +43,17 @@ export interface CommandDef<
   readonly schema: Schema;
   /** What the command's handler returns; a return that does not parse fails the command. */
   readonly result?: Result;
-  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name, Answer<Result>>;
+  create(
+    payload: z.input<Schema>,
+  ): PendingCommand<z.infer<Schema>, Name, Answer<Result>>;
   send: SendFromDefinition<z.input<Schema>, z.infer<Schema>, Answer<Result>>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
 /** The result a handler for `Def` returns, or any JSON object when the command declares none. */
-export type CommandResult<Def extends CommandDef> = Def extends { result?: infer Result }
+export type CommandResult<Def extends CommandDef> = Def extends {
+  result?: infer Result;
+}
   ? Result extends z.ZodObject
     ? z.infer<Result>
     : Record<string, unknown>
@@ -63,7 +69,11 @@ function makeCommandDef<
   Name extends string,
   Schema extends z.ZodType,
   Result extends z.ZodObject | undefined,
->(name: Name, schema: Schema, options: CommandOptions<Result>): CommandDef<Name, Schema, Result> {
+>(
+  name: Name,
+  schema: Schema,
+  options: CommandOptions<Result>,
+): CommandDef<Name, Schema, Result> {
   const create = (
     payload: z.input<Schema>,
   ): PendingCommand<z.infer<Schema>, Name, Answer<Result>> => ({
@@ -127,7 +137,10 @@ export function systemCommand<
   return makeCommandDef(name, schema, options);
 }
 
-export interface UiCommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
+export interface UiCommandDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+> {
   readonly kind: "uiCommand";
   readonly name: Name;
   readonly schema: Schema;
@@ -181,13 +194,19 @@ export interface QueryDef<
   readonly schema: Schema;
   /** What the query's handler returns; a return that does not parse fails the query. */
   readonly result?: Result;
-  create(input: z.input<Schema>): PendingQuery<z.infer<Schema>, Answer<Result>, Name>;
+  create(
+    input: z.input<Schema>,
+  ): PendingQuery<z.infer<Schema>, Answer<Result>, Name>;
 }
 
-type Answer<Result> = Result extends z.ZodObject ? z.infer<Result> : Record<string, unknown>;
+type Answer<Result> = Result extends z.ZodObject
+  ? z.infer<Result>
+  : Record<string, unknown>;
 
 /** What a query answers with, or any JSON object when it declares no result. */
-export type QueryResult<Def extends QueryDef> = Def extends { result?: infer Result }
+export type QueryResult<Def extends QueryDef> = Def extends {
+  result?: infer Result;
+}
   ? Answer<Result>
   : Record<string, unknown>;
 
@@ -234,7 +253,11 @@ function makeQueryDef<
   Name extends string,
   Schema extends z.ZodType,
   Result extends z.ZodObject | undefined,
->(name: Name, schema: Schema, options: CommandOptions<Result>): QueryDef<Name, Schema, Result> {
+>(
+  name: Name,
+  schema: Schema,
+  options: CommandOptions<Result>,
+): QueryDef<Name, Schema, Result> {
   return {
     kind: "query",
     name,
@@ -259,7 +282,10 @@ export function isQueryDef(value: unknown): value is QueryDef {
 export type CommandRegistry = Map<string, CommandDef>;
 export type QueryRegistry = Map<string, QueryDef>;
 
-export type CommandRecord = Record<string, CommandDef | UiCommandDef | QueryDef>;
+export type CommandRecord = Record<
+  string,
+  CommandDef | UiCommandDef | QueryDef
+>;
 
 export function isCommandDef(value: unknown): value is CommandDef {
   const def = value as CommandDef | undefined;
@@ -327,7 +353,10 @@ export function commandReply(
   commandId: string,
   outcome: CommandOutcome,
 ): { commandId: string } & Omit<CommandOutcome, "command"> {
-  const reply: { commandId: string; command?: Envelope } & Omit<CommandOutcome, "command"> = {
+  const reply: { commandId: string; command?: Envelope } & Omit<
+    CommandOutcome,
+    "command"
+  > = {
     commandId,
     ...outcome,
   };

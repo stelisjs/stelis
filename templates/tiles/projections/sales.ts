@@ -10,7 +10,12 @@ import {
   PonudaPoslana,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Izbor, NacrtUpita, StatusPonude, UvjetiPonude } from "../events/schema.ts";
+import type {
+  Izbor,
+  NacrtUpita,
+  StatusPonude,
+  UvjetiPonude,
+} from "../events/schema.ts";
 import { patch } from "../utils/patch.ts";
 
 export const SalesEvent = eventUnion(
@@ -65,7 +70,10 @@ export function reduceSales(state: Prodaja, event: DomainEvent): Prodaja {
       }
       return {
         ...state,
-        nacrti: { ...state.nacrti, [draft.upitId]: { ...draft, spremljen: at } },
+        nacrti: {
+          ...state.nacrti,
+          [draft.upitId]: { ...draft, spremljen: at },
+        },
       };
     }
     case "UpitZaprimljen": {

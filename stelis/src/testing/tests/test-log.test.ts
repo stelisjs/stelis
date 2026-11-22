@@ -1,6 +1,9 @@
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
-import { DEFAULT_STREAM, event } from "../../core/eventsourcing/definitions/event.js";
+import {
+  DEFAULT_STREAM,
+  event,
+} from "../../core/eventsourcing/definitions/event.js";
 import { testLog } from "../index.js";
 
 const Tick = event("Tick", z.object({ n: z.number() }));
@@ -24,11 +27,16 @@ describe("testLog", () => {
 
   test("counts positions, ids and timestamps up from the first event", () => {
     const log = testLog();
-    const events = [Tick.create({ n: 1 }), Tick.create({ n: 2 })].map((pending) => log(pending));
+    const events = [Tick.create({ n: 1 }), Tick.create({ n: 2 })].map(
+      (pending) => log(pending),
+    );
 
     expect(events.map((e) => e.position)).toEqual([1, 2]);
     expect(events.map((e) => e.id)).toEqual(["e-1", "e-2"]);
-    expect(events.map((e) => e.timestamp)).toEqual([new Date(1000), new Date(2000)]);
+    expect(events.map((e) => e.timestamp)).toEqual([
+      new Date(1000),
+      new Date(2000),
+    ]);
   });
 
   test("opens a story per event, the way an uncorrelated append does", () => {
@@ -42,7 +50,9 @@ describe("testLog", () => {
   test("an override joins an event to a story already open", () => {
     const log = testLog();
     const first = log(Tick.create({ n: 1 }));
-    const second = log(Tick.create({ n: 2 }), { correlationId: first.correlationId });
+    const second = log(Tick.create({ n: 2 }), {
+      correlationId: first.correlationId,
+    });
 
     expect(second.correlationId).toBe(first.id);
   });
@@ -57,7 +67,9 @@ describe("testLog", () => {
   test("overrides win", () => {
     const log = testLog();
 
-    expect(log(Tick.create({ n: 1 }), { correlationId: "c-9", runId: "t-1" })).toMatchObject({
+    expect(
+      log(Tick.create({ n: 1 }), { correlationId: "c-9", runId: "t-1" }),
+    ).toMatchObject({
       correlationId: "c-9",
       runId: "t-1",
       position: 1,
@@ -67,6 +79,8 @@ describe("testLog", () => {
   test("types the payload from the event definition", () => {
     const log = testLog();
 
-    expectTypeOf(log(Tick.create({ n: 1 })).payload).toEqualTypeOf<{ n: number }>();
+    expectTypeOf(log(Tick.create({ n: 1 })).payload).toEqualTypeOf<{
+      n: number;
+    }>();
   });
 });

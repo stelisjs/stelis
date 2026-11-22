@@ -41,8 +41,8 @@ MANDATORY: Rely on standard HTML5 attributes for email fields. The error message
       data-error="email-error"
     />
     <div id="email-error" class="error-msg">
-      <span role="img" aria-label="Error">❌</span> Enter an email address in the format
-      you@example.com.
+      <span role="img" aria-label="Error">❌</span> Enter an email address in
+      the format you@example.com.
     </div>
   </div>
 </form>
@@ -116,8 +116,8 @@ MANDATORY: Define the complexity rule using a Regex Lookahead pattern in the `pa
     <!-- MANDATORY: Give the password its own error text. Turning the rules list red
          doesn't say what is wrong, and screen readers don't convey the color change. -->
     <div id="password-error" class="error-msg">
-      <span role="img" aria-label="Error">❌</span> Password doesn't meet all the requirements
-      listed above.
+      <span role="img" aria-label="Error">❌</span> Password doesn't meet all
+      the requirements listed above.
     </div>
   </div>
 </form>
@@ -243,14 +243,20 @@ const UserInvalidFallback = (() => {
     }
 
     if (event.type === "input" || event.type === "change") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasInteracted = true;
       dirtyState.set(input, state);
       if (state.hasBlurred) {
         updateState(input);
       }
     } else if (event.type === "blur") {
-      const state = dirtyState.get(input) || { hasInteracted: false, hasBlurred: false };
+      const state = dirtyState.get(input) || {
+        hasInteracted: false,
+        hasBlurred: false,
+      };
       state.hasBlurred = true;
       dirtyState.set(input, state);
       if (state.hasInteracted) {
@@ -264,7 +270,8 @@ const UserInvalidFallback = (() => {
 
     // Firefox and Safari expose an empty required field as invalid from page load.
     root.querySelectorAll("input, select, textarea").forEach((el) => {
-      if (!el.hasAttribute("aria-invalid")) el.setAttribute("aria-invalid", "false");
+      if (!el.hasAttribute("aria-invalid"))
+        el.setAttribute("aria-invalid", "false");
     });
 
     root.addEventListener("blur", handleEvent, true); // Capture phase
@@ -373,7 +380,9 @@ const syncAria = (el, announce = false) => {
 };
 
 // Start every field at aria-invalid="false".
-document.querySelectorAll("input, select, textarea").forEach((el) => syncAria(el));
+document
+  .querySelectorAll("input, select, textarea")
+  .forEach((el) => syncAria(el));
 
 // Update on blur (to show and announce an error) and input (to clear it)
 document.addEventListener("blur", (e) => syncAria(e.target, true), true);

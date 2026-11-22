@@ -7,7 +7,13 @@ import { MemorySignals } from "../core/runs/services/memory-signals.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
 import { LogInUse } from "./log-in-use.js";
 import { seedProject } from "./seed.js";
-import type { CopyableLog, CopySide, LogLocation, MigratableLog, Stores } from "./stores.js";
+import type {
+  CopyableLog,
+  CopySide,
+  LogLocation,
+  MigratableLog,
+  Stores,
+} from "./stores.js";
 
 type SqliteLocation = Extract<LogLocation, { kind: "sqlite" }>;
 
@@ -38,8 +44,14 @@ export function openSqlite(
   };
 }
 
-export function openSqliteToMigrate({ file, shown }: SqliteLocation): MigratableLog {
-  const unlock = lock(file, `\`stelis start\` has ${shown} open. Stop it, then migrate.`);
+export function openSqliteToMigrate({
+  file,
+  shown,
+}: SqliteLocation): MigratableLog {
+  const unlock = lock(
+    file,
+    `\`stelis start\` has ${shown} open. Stop it, then migrate.`,
+  );
   try {
     const driver = openLogFile(file);
     const store = new SqliteEventStore(driver);
@@ -58,11 +70,17 @@ export function openSqliteToMigrate({ file, shown }: SqliteLocation): Migratable
   }
 }
 
-export function openSqliteToCopy({ file, shown }: SqliteLocation, side: CopySide): CopyableLog {
+export function openSqliteToCopy(
+  { file, shown }: SqliteLocation,
+  side: CopySide,
+): CopyableLog {
   if (side === "source" && !existsSync(file)) {
     throw new LogCopyFailed(`There is no log at ${shown}.`);
   }
-  const unlock = lock(file, `\`stelis start\` has ${shown} open. Stop it, then copy the log.`);
+  const unlock = lock(
+    file,
+    `\`stelis start\` has ${shown} open. Stop it, then copy the log.`,
+  );
   try {
     const driver = openLogFile(file);
     const store = new SqliteEventStore(driver);
@@ -70,7 +88,10 @@ export function openSqliteToCopy({ file, shown }: SqliteLocation, side: CopySide
     if (side === "target") {
       store.ensureSchema();
       runLogs.ensureSchema();
-    } else if (driver.query("select 1 from sqlite_master where name = 'events'").length === 0) {
+    } else if (
+      driver.query("select 1 from sqlite_master where name = 'events'")
+        .length === 0
+    ) {
       driver.close();
       throw new LogCopyFailed(`${shown} holds no event log.`);
     }
@@ -80,7 +101,8 @@ export function openSqliteToCopy({ file, shown }: SqliteLocation, side: CopySide
       writeEvents: async (rows) => store.writeRows(rows),
       writeRunLogs: async (entries) => runLogs.writeRows(entries),
       isEmpty: async () =>
-        (await store.head()) === 0 && (await runLogs.entries()).entries.length === 0,
+        (await store.head()) === 0 &&
+        (await runLogs.entries()).entries.length === 0,
       count: () => store.count(),
       head: () => store.head(),
       close: async () => {

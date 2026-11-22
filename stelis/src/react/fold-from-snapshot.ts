@@ -1,4 +1,7 @@
-import { readsEntry, type Projection } from "../core/eventsourcing/definitions/projection.js";
+import {
+  readsEntry,
+  type Projection,
+} from "../core/eventsourcing/definitions/projection.js";
 import type { StelisSnapshot, StreamStart } from "./client.js";
 
 export function foldFromSnapshot<State>(

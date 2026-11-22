@@ -16,7 +16,11 @@ export default {
   expectUiState: {
     catalogue: {
       materijali: {
-        [clayId]: { naStanju: 180, uUpotrebi: 0, rezervirano: { [serijaId]: undefined } },
+        [clayId]: {
+          naStanju: 180,
+          uUpotrebi: 0,
+          rezervirano: { [serijaId]: undefined },
+        },
       },
     },
     production: {

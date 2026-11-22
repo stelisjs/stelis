@@ -17,7 +17,9 @@ By setting `container-type: anchored` on your positioned element, you turn it in
 Use the Popover API to create a tooltip. Invoking the popover via `popovertarget` automatically establishes an **implicit anchor connection** with the trigger button, so no explicit `anchor-name` or `position-anchor` is required.
 
 ```html
-<button popovertarget="tooltip" id="anchor" aria-describedby="tooltip">anchor</button>
+<button popovertarget="tooltip" id="anchor" aria-describedby="tooltip">
+  anchor
+</button>
 <div id="tooltip" popover role="tooltip"></div>
 ```
 
@@ -99,7 +101,9 @@ If you need to change properties on the container itself (like `margin` or `back
 If the tooltip text is particularly long, use an inner container in the tooltip to ensure that, when visible, the tooltip will always fit between the trigger control and a side of the viewport. As an example, the following code will adhere to this when flipping the tooltip content on the block axis with `position-try: flip-block`.
 
 ```html
-<button popovertarget="tooltip" id="anchor" aria-describedby="tooltip">anchor</button>
+<button popovertarget="tooltip" id="anchor" aria-describedby="tooltip">
+  anchor
+</button>
 <div id="tooltip" popover role="tooltip">
   <div class="tooltip-content-inner"></div>
 </div>

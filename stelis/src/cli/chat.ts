@@ -29,7 +29,10 @@ type WaitResult =
   | { status: "idle" | "running"; running?: string }
   | { pending: true };
 
-export async function chat(bot: string | undefined, options: ChatOptions = {}): Promise<void> {
+export async function chat(
+  bot: string | undefined,
+  options: ChatOptions = {},
+): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);
 
   if (options.stop) {
@@ -45,7 +48,9 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   for (const message of messages) {
     console.log(formatMessage(message));
   }
-  console.log(`[${summary.status}${summary.queued > 0 ? `, ${summary.queued} queued` : ""}]`);
+  console.log(
+    `[${summary.status}${summary.queued > 0 ? `, ${summary.queued} queued` : ""}]`,
+  );
   const lastPrinted = messages.at(-1)?.messageId ?? summary.lastMessageId;
 
   const controller = new AbortController();
@@ -66,7 +71,10 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
     if (line.trim() === "") {
       continue;
     }
-    await send(baseUrl, SendChatMessage.create({ bot: summary.bot, chatId, content: line }));
+    await send(
+      baseUrl,
+      SendChatMessage.create({ bot: summary.bot, chatId, content: line }),
+    );
   }
   controller.abort();
   await follow;
@@ -75,11 +83,16 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
 async function stopChat(baseUrl: string, chatId: string): Promise<void> {
   const { stopped } = await send(baseUrl, StopChat.create({ chatId }));
   console.log(
-    stopped ? `stopped the running session of ${chatId}` : `${chatId} has no running session`,
+    stopped
+      ? `stopped the running session of ${chatId}`
+      : `${chatId} has no running session`,
   );
 }
 
-async function openChat(baseUrl: string, bot: string | undefined): Promise<string> {
+async function openChat(
+  baseUrl: string,
+  bot: string | undefined,
+): Promise<string> {
   const name = bot?.trim();
   if (name === undefined || name === "") {
     throw new CliError(`Usage: ${USAGE}`);
@@ -109,7 +122,9 @@ async function followChat(
       console.log(formatMessage(result.message));
     } else {
       status = result.status;
-      console.log(`[session ${status === "running" ? `started: ${result.running}` : "ended"}]`);
+      console.log(
+        `[session ${status === "running" ? `started: ${result.running}` : "ended"}]`,
+      );
     }
   }
 }

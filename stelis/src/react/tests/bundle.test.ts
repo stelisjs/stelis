@@ -31,9 +31,12 @@ const ALLOWED_PACKAGES = new Set([
   "@xterm/addon-webgl",
 ]);
 
-const SPECIFIER = /(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|(?:^|[\s;}])import\s*)["']([^"']+)["']/gm;
+const SPECIFIER =
+  /(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|(?:^|[\s;}])import\s*)["']([^"']+)["']/gm;
 
-async function importGraph(entry: string): Promise<{ files: string[]; packages: Set<string> }> {
+async function importGraph(
+  entry: string,
+): Promise<{ files: string[]; packages: Set<string> }> {
   const files: string[] = [];
   const packages = new Set<string>();
   const queue = [entry];
@@ -60,7 +63,9 @@ test("the react entrypoint pulls in no server-only module", async () => {
   const { files, packages } = await importGraph(`${dist}/react/index.js`);
 
   expect(files.length).toBeGreaterThan(1);
-  expect([...packages].filter((name) => !ALLOWED_PACKAGES.has(name))).toEqual([]);
+  expect([...packages].filter((name) => !ALLOWED_PACKAGES.has(name))).toEqual(
+    [],
+  );
   for (const name of packages) {
     expect(name.startsWith("node:")).toBe(false);
   }

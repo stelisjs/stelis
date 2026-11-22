@@ -16,7 +16,10 @@ const Note = command("Note", z.object({ text: z.string() }));
 const Noted = event("Noted", z.object({ text: z.string() }));
 
 export default {
-  api: central({ url: process.env.CENTRAL_URL ?? "http://127.0.0.1:1", app: "tiles" }),
+  api: central({
+    url: process.env.CENTRAL_URL ?? "http://127.0.0.1:1",
+    app: "tiles",
+  }),
   events: { Noted },
   commands: { Note },
   groups: {

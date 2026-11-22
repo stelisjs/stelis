@@ -19,7 +19,11 @@ export type ChatMap = ReadonlyMap<string, ChatState>;
 
 const noop: WarningHook = () => {};
 
-export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = noop): ChatMap {
+export function foldChat(
+  state: ChatMap,
+  event: Envelope,
+  warn: WarningHook = noop,
+): ChatMap {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
     if (state.has(chatId)) {

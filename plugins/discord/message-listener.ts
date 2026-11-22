@@ -43,7 +43,10 @@ export async function listenForMessages(
   const warn = (message: string) => console.warn(message);
   let pending = Promise.resolve();
   const describe = (error: unknown) =>
-    String(error instanceof Error ? error.message : error).replaceAll(token, "[redacted]");
+    String(error instanceof Error ? error.message : error).replaceAll(
+      token,
+      "[redacted]",
+    );
   const onAbort = () => finish();
 
   const onClosed = (code: number) => {
@@ -66,7 +69,9 @@ export async function listenForMessages(
         ),
       );
     } else {
-      warn(`Discord message listener disconnected with code ${code}; reconnecting.`);
+      warn(
+        `Discord message listener disconnected with code ${code}; reconnecting.`,
+      );
     }
   };
   const onMessage = (event: GatewayDispatchPayload) => {
@@ -75,7 +80,9 @@ export async function listenForMessages(
     }
     const parsed = discordMessage.safeParse(event.d);
     if (!parsed.success) {
-      warn("Discord message listener received an invalid MESSAGE_CREATE payload.");
+      warn(
+        "Discord message listener received an invalid MESSAGE_CREATE payload.",
+      );
       return;
     }
     const message = toPayload(parsed.data);
@@ -111,8 +118,12 @@ export async function listenForMessages(
     const settings = await managerToFetchingStrategyOptions(connection);
     const ids = await connection.getShardIds();
     signal.throwIfAborted();
-    if (settings.gatewayInformation.session_start_limit.remaining < ids.length) {
-      throw new Error("Discord session start limit reached; retry after the session limit resets.");
+    if (
+      settings.gatewayInformation.session_start_limit.remaining < ids.length
+    ) {
+      throw new Error(
+        "Discord session start limit reached; retry after the session limit resets.",
+      );
     }
     for (const id of ids) {
       const shard = new SingleShutdownShard(
@@ -129,11 +140,16 @@ export async function listenForMessages(
       );
       shards.push(shard);
     }
-    await Promise.race([Promise.all(shards.map((shard) => shard.connect())), finished]);
+    await Promise.race([
+      Promise.all(shards.map((shard) => shard.connect())),
+      finished,
+    ]);
     await finished;
   } catch (error) {
     if (!signal.aborted) {
-      throw new Error(`Discord message listener failed: ${describe(error)}`, { cause: error });
+      throw new Error(`Discord message listener failed: ${describe(error)}`, {
+        cause: error,
+      });
     }
   } finally {
     stopped.abort();

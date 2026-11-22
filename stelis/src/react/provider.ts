@@ -28,17 +28,28 @@ export interface StelisProviderProps {
 export function StelisProvider(props: StelisProviderProps) {
   const { url = defaultUrl(), app, token } = props;
   const key = JSON.stringify([url, app]);
-  const [connection, setConnection] = useState(() => ({ key, client: connect(url, app, token) }));
+  const [connection, setConnection] = useState(() => ({
+    key,
+    client: connect(url, app, token),
+  }));
   if (connection.key !== key) {
     setConnection({ key, client: connect(url, app, token) });
   }
   const { client } = connection;
   useEffect(() => client.setToken(token), [client, token]);
   useEffect(() => () => client.close(), [client]);
-  return createElement(StelisContext.Provider, { value: client }, props.children);
+  return createElement(
+    StelisContext.Provider,
+    { value: client },
+    props.children,
+  );
 }
 
-function connect(url: string, app: string | undefined, token: StelisToken | undefined) {
+function connect(
+  url: string,
+  app: string | undefined,
+  token: StelisToken | undefined,
+) {
   return new StelisClient({
     url,
     app,

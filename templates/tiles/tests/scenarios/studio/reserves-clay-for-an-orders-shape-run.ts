@@ -12,7 +12,13 @@ export default {
   given: placedOrder(order),
   when: [
     Navigate.create({ location: { view: "plan" } }),
-    ZapocniIzradu.create({ vrstaId: arabesqueVrstaId, komada: 120, narudzbaId: order.narudzbaId }),
+    ZapocniIzradu.create({
+      vrstaId: arabesqueVrstaId,
+      komada: 120,
+      narudzbaId: order.narudzbaId,
+    }),
   ],
-  expectUiState: { catalogue: { materijali: { [clayId]: { naStanju: 240, uUpotrebi: 72 } } } },
+  expectUiState: {
+    catalogue: { materijali: { [clayId]: { naStanju: 240, uUpotrebi: 72 } } },
+  },
 } satisfies Scenario<State>;

@@ -1,4 +1,8 @@
-import type { ProcessHandle, ProcessHost, ProcessSpec } from "../core/runs/ports/processes.js";
+import type {
+  ProcessHandle,
+  ProcessHost,
+  ProcessSpec,
+} from "../core/runs/ports/processes.js";
 
 /**
  * How a fake process behaves once spawned: the exit code it exits with on its own,
@@ -7,7 +11,11 @@ import type { ProcessHandle, ProcessHost, ProcessSpec } from "../core/runs/ports
  */
 export type FakeProcessScript = (spec: ProcessSpec) => number | undefined;
 
-const SIGNAL_NUMBERS: Record<string, number> = { SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
+const SIGNAL_NUMBERS: Record<string, number> = {
+  SIGINT: 2,
+  SIGKILL: 9,
+  SIGTERM: 15,
+};
 
 /** One spawn or respawn on a {@link FakeProcessHost}. */
 export class FakeProcess {

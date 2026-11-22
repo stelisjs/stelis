@@ -5,11 +5,15 @@ import { describeGap, UpcastError } from "../errors/event-errors.js";
 
 export const FIRST_SCHEMA_VERSION = 1;
 
-export function storedVersion(schemaVersion: number | null | undefined): number {
+export function storedVersion(
+  schemaVersion: number | null | undefined,
+): number {
   return schemaVersion ?? FIRST_SCHEMA_VERSION;
 }
 
-export type Gap = { newer: true; current: number } | { newer: false; missing: number };
+export type Gap =
+  | { newer: true; current: number }
+  | { newer: false; missing: number };
 
 export function gap(def: EventDef, from: number): Gap | undefined {
   if (from > def.version) {
@@ -62,7 +66,8 @@ export function unreadableVersions(
 ): UnreadableVersion[] {
   return counts.flatMap((count) => {
     const def = registry.get(count.type);
-    const unread = def === undefined ? undefined : gap(def, count.schemaVersion);
+    const unread =
+      def === undefined ? undefined : gap(def, count.schemaVersion);
     return unread === undefined ? [] : [{ ...count, gap: unread }];
   });
 }

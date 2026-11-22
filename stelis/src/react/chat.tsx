@@ -1,4 +1,7 @@
-import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-options.js";
+import {
+  fieldOptionsLabels,
+  type FieldOptionsLabels,
+} from "./chat-field-options.js";
 import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
@@ -10,7 +13,13 @@ import {
   SquareTerminalIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   DropdownMenu,
@@ -21,8 +30,18 @@ import {
 import { ChatAttachment } from "./chat-attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { stelisVersion } from "./generated/stelis-version.js";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.js";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog.js";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./ui/tooltip.js";
 import { Button } from "./ui/button.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Textarea } from "./ui/textarea.js";
@@ -41,7 +60,12 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
-import { ChatRuns, runLabels, useRunList, type RunLabels } from "./chat-runs.js";
+import {
+  ChatRuns,
+  runLabels,
+  useRunList,
+  type RunLabels,
+} from "./chat-runs.js";
 import {
   ChatSessionTypeList,
   ChatSessionTypeSettings,
@@ -49,7 +73,11 @@ import {
   useSessionTypes,
   type SessionTypeLabels,
 } from "./chat-session-types.js";
-import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
+import {
+  ChatMonitoring,
+  monitoringLabels,
+  type MonitoringLabels,
+} from "./chat-monitoring.js";
 import {
   ChatPluginSettings,
   pluginNeedsSettings,
@@ -58,7 +86,10 @@ import {
   type PluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
-import type { ChatEntry, ChatToolCall } from "../core/bots/projections/chat-projection.js";
+import type {
+  ChatEntry,
+  ChatToolCall,
+} from "../core/bots/projections/chat-projection.js";
 import {
   OpenChat,
   ReopenRun,
@@ -69,10 +100,18 @@ import { reason } from "../shared/reason.js";
 import { servedUi } from "../shared/served-ui.js";
 import { sendForResult } from "./system-requests.js";
 
-export type { ChatEntry, ChatToolCall } from "../core/bots/projections/chat-projection.js";
+export type {
+  ChatEntry,
+  ChatToolCall,
+} from "../core/bots/projections/chat-projection.js";
 
 export interface ChatLabels
-  extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels, RunLabels, SessionTypeLabels {
+  extends
+    PluginSettingsLabels,
+    FieldOptionsLabels,
+    MonitoringLabels,
+    RunLabels,
+    SessionTypeLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -184,7 +223,8 @@ const defaultLabels: ChatLabels = {
   editBotFailed: "Could not save the bot. Try again.",
   newSessionPrompt: "New session prompt",
 
-  botPromptHelp: "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
+  botPromptHelp:
+    "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
   stateVariables: "Variables",
   stateVariablesHelp:
     "Use {{variableName}} in the prompt to insert one of the variables below. Values are resolved when a session starts.",
@@ -337,7 +377,9 @@ function ChatWidget(props: ChatProps) {
   const runProjection = useRunList(open);
   const bots = [
     ...configuredBots,
-    ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
+    ...dynamic.bots.filter(
+      (bot) => !configuredBots.some((entry) => entry.bot === bot.bot),
+    ),
   ];
   const screens: [ChatScreen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
@@ -356,7 +398,8 @@ function ChatWidget(props: ChatProps) {
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
   const { bot: selected, newBot: creating } = view.chat;
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
-  const liveEdit = view.chat.settings && selected ? dynamic.editable[selected] : undefined;
+  const liveEdit =
+    view.chat.settings && selected ? dynamic.editable[selected] : undefined;
   const [edited, setEdited] = useState(liveEdit);
   if (liveEdit?.id !== edited?.id) {
     setEdited(liveEdit);
@@ -379,7 +422,10 @@ function ChatWidget(props: ChatProps) {
       previous[bot] === unread ? previous : { ...previous, [bot]: unread },
     );
   };
-  const unread = bots.reduce((total, bot) => total + (unreadByBot[bot.bot] ?? 0), 0);
+  const unread = bots.reduce(
+    (total, bot) => total + (unreadByBot[bot.bot] ?? 0),
+    0,
+  );
   const showBot = (bot?: string) => ShowChat({ screen: "chat", bot });
   const latest = useRef(view);
   useEffect(() => {
@@ -466,7 +512,9 @@ function ChatWidget(props: ChatProps) {
         aria-hidden="true"
         focusable="false"
       />
-      {open ? null : <UnreadBadge className="stelis-chat-badge" unread={unread} />}
+      {open ? null : (
+        <UnreadBadge className="stelis-chat-badge" unread={unread} />
+      )}
     </DialogTrigger>
   );
 
@@ -479,7 +527,9 @@ function ChatWidget(props: ChatProps) {
           className="stelis-chat-panel"
           aria-label={title}
         >
-          <DialogTitle render={<span className="st:sr-only" />}>{title}</DialogTitle>
+          <DialogTitle render={<span className="st:sr-only" />}>
+            {title}
+          </DialogTitle>
           <ChatNavigation
             screens={screens}
             screen={screen}
@@ -498,7 +548,9 @@ function ChatWidget(props: ChatProps) {
           <div className="stelis-chat-screen" hidden={screen !== "chat"}>
             <ChatBotsSidebar
               labels={labels}
-              canCreate={props.dynamicBots === true && dynamic.templates.length > 0}
+              canCreate={
+                props.dynamicBots === true && dynamic.templates.length > 0
+              }
               failed={props.dynamicBots === true && dynamic.error}
               loading={props.dynamicBots === true && dynamic.loading}
               empty={bots.length === 0}
@@ -535,13 +587,20 @@ function ChatWidget(props: ChatProps) {
                 />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-                  <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
+                  <ChatCloseButton
+                    label={labels.close}
+                    onClick={() => setOpen(false)}
+                  />
                 </header>
               ) : null}
             </div>
           </div>
           {screen === "runs" ? (
-            <ChatRuns feed={runProjection} labels={labels} onClose={() => setOpen(false)} />
+            <ChatRuns
+              feed={runProjection}
+              labels={labels}
+              onClose={() => setOpen(false)}
+            />
           ) : null}
           {screen === "monitoring" ? (
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
@@ -555,12 +614,22 @@ function ChatWidget(props: ChatProps) {
               sessionType={sessionType}
               sessionTypes={sessionTypes}
               labels={labels}
-              onSection={(key) => ShowChat({ screen: "settings", section: key })}
+              onSection={(key) =>
+                ShowChat({ screen: "settings", section: key })
+              }
               onPlugin={(name) =>
-                ShowChat({ screen: "settings", section: "plugins", plugin: name })
+                ShowChat({
+                  screen: "settings",
+                  section: "plugins",
+                  plugin: name,
+                })
               }
               onSessionType={(type) =>
-                ShowChat({ screen: "settings", section: "sessionTypes", sessionType: type })
+                ShowChat({
+                  screen: "settings",
+                  section: "sessionTypes",
+                  sessionType: type,
+                })
               }
               onClose={() => setOpen(false)}
             />
@@ -569,9 +638,15 @@ function ChatWidget(props: ChatProps) {
         {bar ? (
           <div
             className="stelis-chat-bar"
-            style={{ background: barStyle?.background, borderTop: barStyle?.border }}
+            style={{
+              background: barStyle?.background,
+              borderTop: barStyle?.border,
+            }}
           >
-            <span className="stelis-chat-version" style={{ opacity: barStyle?.versionOpacity }}>
+            <span
+              className="stelis-chat-version"
+              style={{ opacity: barStyle?.versionOpacity }}
+            >
               stelis v{stelisVersion}
             </span>
             {trigger}
@@ -594,7 +669,8 @@ function ChatWidget(props: ChatProps) {
             onSelect={() => showBot(bot.bot)}
             onEdit={
               dynamic.editable[bot.bot] || botSettings.settings[bot.bot]
-                ? () => ShowChat({ screen: "chat", bot: bot.bot, settings: true })
+                ? () =>
+                    ShowChat({ screen: "chat", bot: bot.bot, settings: true })
                 : undefined
             }
             onClose={() => setOpen(false)}
@@ -636,7 +712,9 @@ function launcherLabel(labels: ChatLabels, open: boolean, unread: number) {
   if (open) {
     return labels.close;
   }
-  return unread > 0 ? `${labels.open}, ${unread} ${labels.unread}` : labels.open;
+  return unread > 0
+    ? `${labels.open}, ${unread} ${labels.unread}`
+    : labels.open;
 }
 
 function UnreadBadge({
@@ -683,7 +761,9 @@ function ChatNavigation({
                   variant="ghost"
                   type="button"
                   aria-label={
-                    badge > 0 ? `${label}, ${badge} ${labels.pluginsNeedingSettings}` : label
+                    badge > 0
+                      ? `${label}, ${badge} ${labels.pluginsNeedingSettings}`
+                      : label
                   }
                   aria-current={screen === key ? "page" : undefined}
                   onClick={() => onSelect(key)}
@@ -821,7 +901,10 @@ function ChatSettings({
           <>
             <header className="stelis-chat-header stelis-chat-toolbar">
               {plugin ? (
-                <ChatBackButton label={labels.back} onClick={() => onPlugin(undefined)} />
+                <ChatBackButton
+                  label={labels.back}
+                  onClick={() => onPlugin(undefined)}
+                />
               ) : null}
               <div className="stelis-chat-title">
                 <strong>
@@ -832,7 +915,10 @@ function ChatSettings({
               <ChatCloseButton label={labels.close} onClick={onClose} />
             </header>
             {section === "sessionTypes" ? (
-              <ChatSessionTypeList types={sessionTypes.types} onSelect={onSessionType} />
+              <ChatSessionTypeList
+                types={sessionTypes.types}
+                onSelect={onSessionType}
+              />
             ) : (
               <ChatPluginSettings
                 list={pluginList}
@@ -876,7 +962,11 @@ function useOpenedChat(projectedChatId: string | undefined) {
   return [opened ?? projectedChatId, setOpened] as const;
 }
 
-function useReadCount(key: string | undefined, visible: boolean, arrived: number): number {
+function useReadCount(
+  key: string | undefined,
+  visible: boolean,
+  arrived: number,
+): number {
   const read = useSyncExternalStore(subscribeToReads, () =>
     key === undefined ? 0 : Number(localStorage.getItem(key) ?? 0),
   );
@@ -921,7 +1011,9 @@ function BotChat({
 }: BotChatProps) {
   const entries = projectedEntries.filter(
     (entry) =>
-      entry.from !== "bot" || entry.text.trim().length > 0 || (entry.attachments?.length ?? 0) > 0,
+      entry.from !== "bot" ||
+      entry.text.trim().length > 0 ||
+      (entry.attachments?.length ?? 0) > 0,
   );
   const bubbleClass = (entry: ChatEntry) =>
     `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
@@ -943,19 +1035,31 @@ function BotChat({
   const messages = useRef<HTMLDivElement>(null);
   const [chatId, setOpened] = useOpenedChat(projectedChatId);
 
-  const { thinking, activity, awaitingReply, waitingRunIds, queued, runningRunId } = useChatStatus(
-    chatId,
-    running,
-  );
+  const {
+    thinking,
+    activity,
+    awaitingReply,
+    waitingRunIds,
+    queued,
+    runningRunId,
+  } = useChatStatus(chatId, running);
   const workingRunId = terminalRunId ?? runningRunId;
   const sessions = useChatSessions(chatId);
   const workingCommand =
-    workingRunId === undefined ? undefined : sessionCommand(sessions.get(workingRunId));
-  const [watching, setWatching] = useState<{ runId: string; trigger: HTMLElement }>();
-  const watch = (runId: string, trigger: HTMLElement) => setWatching({ runId, trigger });
+    workingRunId === undefined
+      ? undefined
+      : sessionCommand(sessions.get(workingRunId));
+  const [watching, setWatching] = useState<{
+    runId: string;
+    trigger: HTMLElement;
+  }>();
+  const watch = (runId: string, trigger: HTMLElement) =>
+    setWatching({ runId, trigger });
   const runs = useRuns(
     visible &&
-      (thinking || watching !== undefined || entries.some((entry) => entry.runId !== undefined)),
+      (thinking ||
+        watching !== undefined ||
+        entries.some((entry) => entry.runId !== undefined)),
   );
   const live = (runId: string) => runs.get(runId)?.status === "running";
   const attachmentCards = (entry: ChatEntry) =>
@@ -969,8 +1073,12 @@ function BotChat({
       />
     ));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
-  const arrived = entries.filter((entry) => entry.from !== "user" && entry.from !== "tool").length;
-  const runningTool = entries.findLast((entry) => entry.tool?.status === "running");
+  const arrived = entries.filter(
+    (entry) => entry.from !== "user" && entry.from !== "tool",
+  ).length;
+  const runningTool = entries.findLast(
+    (entry) => entry.tool?.status === "running",
+  );
   const lastMessage = entries.findLast((entry) => entry.from !== "tool");
 
   const read = useReadCount(
@@ -990,7 +1098,10 @@ function BotChat({
   }, [visible, workspace, entries.length, thinking]);
 
   const upload = async (path: string, form: FormData): Promise<void> => {
-    const response = await fetch(`${client.url}${path}`, { method: "POST", body: form });
+    const response = await fetch(`${client.url}${path}`, {
+      method: "POST",
+      body: form,
+    });
     if (!response.ok) {
       const json = (await response.json()) as { error?: { message: string } };
       throw new Error(json.error?.message ?? `${response.status}`);
@@ -1017,9 +1128,15 @@ function BotChat({
     try {
       const id = chatId ?? (await openChat());
       if (files.length > 0) {
-        await upload(`/api/chats/${encodeURIComponent(id)}/messages`, messageForm(content, files));
+        await upload(
+          `/api/chats/${encodeURIComponent(id)}/messages`,
+          messageForm(content, files),
+        );
       } else {
-        await sendForResult(client, SendChatMessage.create({ bot, chatId: id, content }));
+        await sendForResult(
+          client,
+          SendChatMessage.create({ bot, chatId: id, content }),
+        );
       }
       setDraft("");
       setFiles([]);
@@ -1055,7 +1172,11 @@ function BotChat({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
       void send();
     }
@@ -1081,7 +1202,11 @@ function BotChat({
         <ChatAvatar avatar={avatar} title={title} />
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
-          <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
+          <span
+            className={
+              thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"
+            }
+          >
             {status ?? (entryText(lastMessage) || emptyMessage)}
           </span>
         </span>
@@ -1140,11 +1265,23 @@ function BotChat({
                 ))}
               </div>
             ) : null}
-            <div className="stelis-chat-messages" role="log" aria-label={title} ref={messages}>
-              {entries.length === 0 ? <p className="stelis-chat-empty">{emptyMessage}</p> : null}
+            <div
+              className="stelis-chat-messages"
+              role="log"
+              aria-label={title}
+              ref={messages}
+            >
+              {entries.length === 0 ? (
+                <p className="stelis-chat-empty">{emptyMessage}</p>
+              ) : null}
               {entries.map((entry) =>
                 entry.tool !== undefined ? (
-                  <ChatToolEntry key={entry.id} entry={entry} tool={entry.tool} labels={labels} />
+                  <ChatToolEntry
+                    key={entry.id}
+                    entry={entry}
+                    tool={entry.tool}
+                    labels={labels}
+                  />
                 ) : queued.has(entry.id) ? (
                   <div key={entry.id} className="stelis-chat-queued">
                     <div className={`stelis-chat-bubble ${entry.from} queued`}>
@@ -1154,7 +1291,11 @@ function BotChat({
                     <small>
                       {labels.queued}
                       {entry.id === firstQueued ? (
-                        <Button variant="ghost" type="button" onClick={() => void interrupt()}>
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          onClick={() => void interrupt()}
+                        >
                           {labels.interrupt}
                         </Button>
                       ) : null}
@@ -1210,7 +1351,10 @@ function BotChat({
               onDrop={(event) => {
                 event.preventDefault();
                 if (!lock.current) {
-                  setFiles((previous) => [...previous, ...Array.from(event.dataTransfer.files)]);
+                  setFiles((previous) => [
+                    ...previous,
+                    ...Array.from(event.dataTransfer.files),
+                  ]);
                 }
               }}
               onSubmit={(event) => {
@@ -1222,7 +1366,9 @@ function BotChat({
                 files={files}
                 disabled={sending}
                 labels={labels}
-                onRemove={(index) => setFiles((previous) => previous.filter((_, i) => i !== index))}
+                onRemove={(index) =>
+                  setFiles((previous) => previous.filter((_, i) => i !== index))
+                }
               />
               <input
                 type="file"
@@ -1253,7 +1399,11 @@ function BotChat({
                 >
                   <PlusIcon className="st:size-5" aria-hidden="true" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" aria-label={labels.addToMessage}>
+                <DropdownMenuContent
+                  side="top"
+                  align="start"
+                  aria-label={labels.addToMessage}
+                >
                   <DropdownMenuItem onClick={() => fileInput.current?.click()}>
                     <PaperclipIcon aria-hidden="true" />
                     {labels.attachFiles}
@@ -1271,7 +1421,11 @@ function BotChat({
               />
               <Button
                 type="submit"
-                disabled={sending || catchingUp || (draft.trim() === "" && files.length === 0)}
+                disabled={
+                  sending ||
+                  catchingUp ||
+                  (draft.trim() === "" && files.length === 0)
+                }
               >
                 {labels.send}
               </Button>
@@ -1279,9 +1433,13 @@ function BotChat({
           </div>
           {watching !== undefined && (
             <ChatTerminalModal
-              session={sessions.get(watching.runId) ?? { runId: watching.runId }}
+              session={
+                sessions.get(watching.runId) ?? { runId: watching.runId }
+              }
               running={live(watching.runId)}
-              waiting={live(watching.runId) && waitingRunIds.has(watching.runId)}
+              waiting={
+                live(watching.runId) && waitingRunIds.has(watching.runId)
+              }
               labels={labels}
               returnFocus={watching.trigger}
               onClose={() => setWatching(undefined)}
@@ -1320,7 +1478,11 @@ function sessionCommand(session?: { command?: string }): string | undefined {
 function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
   return (
     <span className="stelis-chat-avatar" aria-hidden="true">
-      {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
+      {avatar ? (
+        <img src={avatar} alt="" />
+      ) : (
+        title.trim().slice(0, 2).toLocaleUpperCase()
+      )}
     </span>
   );
 }
@@ -1341,13 +1503,19 @@ function ChatToolEntry({
         ? labels.toolFailed
         : labels.toolDone;
   const sections = [
-    tool.input === undefined ? undefined : [labels.toolInput, JSON.stringify(tool.input, null, 2)],
+    tool.input === undefined
+      ? undefined
+      : [labels.toolInput, JSON.stringify(tool.input, null, 2)],
     tool.output === undefined ? undefined : [labels.toolOutput, tool.output],
   ].filter((section) => section !== undefined);
   return (
     <details className={`stelis-chat-tool ${tool.status}`}>
       <summary title={entry.text}>
-        <span className="stelis-chat-tool-mark" role="img" aria-label={status} />
+        <span
+          className="stelis-chat-tool-mark"
+          role="img"
+          aria-label={status}
+        />
         <span className="stelis-chat-tool-text">{entry.text}</span>
       </summary>
       {sections.map(([title, body]) => (

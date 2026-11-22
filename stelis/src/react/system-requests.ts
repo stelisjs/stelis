@@ -1,4 +1,7 @@
-import type { PendingCommand, PendingQuery } from "../core/eventsourcing/definitions/command.js";
+import type {
+  PendingCommand,
+  PendingQuery,
+} from "../core/eventsourcing/definitions/command.js";
 import type { StelisClient } from "./client.js";
 
 export async function sendForResult<Result>(
@@ -12,6 +15,9 @@ export async function sendForResult<Result>(
   return (outcome.result ?? {}) as Result;
 }
 
-export async function ask<Answer>(client: StelisClient, pending: PendingQuery): Promise<Answer> {
+export async function ask<Answer>(
+  client: StelisClient,
+  pending: PendingQuery,
+): Promise<Answer> {
   return (await client.query(pending)) as Answer;
 }

@@ -17,7 +17,10 @@ import {
 } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
-const SaveBranch = command("SaveBranch", z.object({ branch: z.string().trim().min(1) }));
+const SaveBranch = command(
+  "SaveBranch",
+  z.object({ branch: z.string().trim().min(1) }),
+);
 const saveBranch = defineHandler({
   trigger: SaveBranch,
   async handler({ payload }, { emit }) {
@@ -36,8 +39,14 @@ const directRunner = defineBot({
   mcpTools: [SaveBranch],
 });
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
-const LanguageChanged = event("LanguageChanged", z.object({ language: z.string() }));
-const ChangeLanguage = command("ChangeLanguage", z.object({ language: z.string() }));
+const LanguageChanged = event(
+  "LanguageChanged",
+  z.object({ language: z.string() }),
+);
+const ChangeLanguage = command(
+  "ChangeLanguage",
+  z.object({ language: z.string() }),
+);
 const changeLanguage = defineHandler({
   trigger: ChangeLanguage,
   async handler({ payload }, { emit }) {
@@ -50,10 +59,12 @@ const localized = defineBot({
   name: "localized",
   state: ({ stelisUrl }) => ({
     language: async () =>
-      (await readLastEvent(LanguageChanged, { url: stelisUrl }))?.payload.language ?? "en",
+      (await readLastEvent(LanguageChanged, { url: stelisUrl }))?.payload
+        .language ?? "en",
   }),
   newSessionPrompt: ({ language }) => language,
-  newSession: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
+  newSession: ({ chatId }, { language }) =>
+    `stelis say --chat ${chatId} ${shellQuote(language)}`,
 });
 
 const rebase = defineHandler({
@@ -124,7 +135,8 @@ export const attachmentReader = defineBot({
     history: session.history(),
   }),
   newSessionPrompt: (state) => state.pending,
-  newSession: (session, state) => attachmentCommand(session.prompt, state.history),
+  newSession: (session, state) =>
+    attachmentCommand(session.prompt, state.history),
 });
 function attachmentCommand(prompt: string, history: unknown) {
   return `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)} ${shellQuote(JSON.stringify(history))}`;
@@ -158,7 +170,11 @@ export default {
     sleeper,
     localized,
     finisher,
-    defineBot({ id: "silent", name: "Silent", newSession: "stelis end-session && sleep 600" }),
+    defineBot({
+      id: "silent",
+      name: "Silent",
+      newSession: "stelis end-session && sleep 600",
+    }),
     stubborn,
   ],
 } satisfies StelisConfig;

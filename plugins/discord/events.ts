@@ -9,7 +9,10 @@ import {
   snowflakeId,
 } from "./schemas.js";
 
-export const MessageReceived = event("discord.MessageReceived", receivedPayload);
+export const MessageReceived = event(
+  "discord.MessageReceived",
+  receivedPayload,
+);
 export const MissedMessagesReceived = event(
   "discord.MissedMessagesReceived",
   z.object({

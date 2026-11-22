@@ -12,7 +12,9 @@ export class UnknownBot extends Error {
 
 export class ChatNotReady extends Error {
   constructor() {
-    super("Bot sessions are still starting; send the message again in a moment.");
+    super(
+      "Bot sessions are still starting; send the message again in a moment.",
+    );
     this.name = "ChatNotReady";
   }
 }

@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { StelisError } from "../client/http.js";
 import type { BotSettings } from "../core/bots/services/dynamic-bot-registry.js";
-import { ListBots, UpdateBotSettings } from "../core/system/commands/stelis-commands.js";
+import {
+  ListBots,
+  UpdateBotSettings,
+} from "../core/system/commands/stelis-commands.js";
 import type { StelisClient } from "./client.js";
 import { ask, sendForResult } from "./system-requests.js";
 import { Button } from "./ui/button.js";
@@ -25,7 +28,11 @@ export interface SavedSettings {
   version: number;
 }
 
-async function updateBotSettings(client: StelisClient, bot: string, saved: SavedSettings) {
+async function updateBotSettings(
+  client: StelisClient,
+  bot: string,
+  saved: SavedSettings,
+) {
   const updated = await sendForResult(client, {
     kind: "command",
     type: UpdateBotSettings.name,
@@ -36,20 +43,27 @@ async function updateBotSettings(client: StelisClient, bot: string, saved: Saved
 
 export function useBotSettings(open: boolean) {
   const client = useStelisClient();
-  const [settings, setSettings] = useState<Record<string, ChatBotSettingsView>>({});
+  const [settings, setSettings] = useState<Record<string, ChatBotSettingsView>>(
+    {},
+  );
   useEffect(() => {
     if (!open) {
       return;
     }
     let current = true;
-    ask<{ bots: { id: string; settings?: ChatBotSettingsView }[] }>(client, ListBots.create({}))
+    ask<{ bots: { id: string; settings?: ChatBotSettingsView }[] }>(
+      client,
+      ListBots.create({}),
+    )
       .then(({ bots }) => {
         if (!current) {
           return;
         }
         setSettings(
           Object.fromEntries(
-            bots.flatMap((bot) => (bot.settings ? [[bot.id, bot.settings] as const] : [])),
+            bots.flatMap((bot) =>
+              bot.settings ? [[bot.id, bot.settings] as const] : [],
+            ),
           ),
         );
       })
@@ -93,7 +107,12 @@ export function ChatBotSettings({
   const [values, setValues] = useState(() =>
     configFormValues(properties, required, settings.config),
   );
-  const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
+  const parsedConfig = parseConfigFields(
+    properties,
+    required,
+    values,
+    labels.invalidConfigJson,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [issues, setIssues] = useState<Record<string, string>>({});
@@ -118,12 +137,16 @@ export function ChatBotSettings({
     setSaving(true);
     try {
       const saved = { config: parsedConfig.config, version: settings.version };
-      onSaved(await (save ? save(saved) : updateBotSettings(client, bot, saved)));
+      onSaved(
+        await (save ? save(saved) : updateBotSettings(client, bot, saved)),
+      );
     } catch (failure) {
       if (!mounted.current) {
         return;
       }
-      setError(failure instanceof Error ? failure.message : labels.editBotFailed);
+      setError(
+        failure instanceof Error ? failure.message : labels.editBotFailed,
+      );
       if (failure instanceof StelisError && Array.isArray(failure.details)) {
         setIssues(detailIssues(failure.details));
       }
@@ -137,7 +160,11 @@ export function ChatBotSettings({
     <>
       <header className="stelis-chat-header stelis-chat-toolbar">
         {onCancel ? (
-          <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
+          <ChatBackButton
+            label={labels.back}
+            disabled={saving}
+            onClick={onCancel}
+          />
         ) : null}
         {avatar}
         <div className="stelis-chat-title">
@@ -168,7 +195,9 @@ export function ChatBotSettings({
                     schema={schema}
                     required={required.includes(key)}
                     value={values[key]}
-                    onChange={(value) => setValues((previous) => ({ ...previous, [key]: value }))}
+                    onChange={(value) =>
+                      setValues((previous) => ({ ...previous, [key]: value }))
+                    }
                     error={issues[key]}
                     optionalLabel={labels.optionalBotSetting}
                     jsonLabel={labels.botSettingJson}
@@ -186,7 +215,12 @@ export function ChatBotSettings({
             </p>
           )}
           {onCancel ? (
-            <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={saving}
+              onClick={onCancel}
+            >
               {labels.cancelCreateBot}
             </Button>
           ) : null}

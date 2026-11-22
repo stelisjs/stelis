@@ -3,8 +3,16 @@ import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { MockWebSocket, envelope } from "../../../test/helpers/mock-web-socket.js";
-import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
+import {
+  MockWebSocket,
+  envelope,
+} from "../../../test/helpers/mock-web-socket.js";
+import {
+  click,
+  mount,
+  settle,
+  type Mounted,
+} from "../../../test/helpers/react.js";
 import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
@@ -14,7 +22,9 @@ import { Chat, StelisProvider } from "../index.js";
 import { json, systemRequest } from "./system-fetch.js";
 
 vi.mock("../terminal.js", () => ({
-  SessionTerminal: ({ runId }: { runId: string }) => <div data-terminal={runId} />,
+  SessionTerminal: ({ runId }: { runId: string }) => (
+    <div data-terminal={runId} />
+  ),
 }));
 
 let mounted: Mounted | undefined;
@@ -31,8 +41,10 @@ afterEach(async () => {
 const logged = (entries: ReturnType<typeof envelope>[]) =>
   entries.map((entry) => reviveEnvelope({ ...entry } as Envelope));
 
-const folded = <State,>(source: Projection<State, unknown>, entries: Envelope[]) =>
-  entries.reduce(source.reduce, source.initial());
+const folded = <State,>(
+  source: Projection<State, unknown>,
+  entries: Envelope[],
+) => entries.reduce(source.reduce, source.initial());
 
 function server(commands: Envelope[] = []) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -115,13 +127,18 @@ test("a snapshot without the chat's states reports how to add them", async () =>
   await settle();
 
   expect(reported).toHaveBeenCalledWith(
-    expect.objectContaining({ message: expect.stringContaining("chatSnapshots") }),
+    expect.objectContaining({
+      message: expect.stringContaining("chatSnapshots"),
+    }),
   );
 });
 
 test("a run whose command came before the snapshot reads the command from the log", async () => {
   const payload = { sessionType: "review", values: { issueNum: "7" } };
-  const command = { ...envelope(1, "stelis.RunAgentSession", payload), kind: "command" as const };
+  const command = {
+    ...envelope(1, "stelis.RunAgentSession", payload),
+    kind: "command" as const,
+  };
   const started = {
     ...envelope(2, "stelis.RunStarted", {
       runId: "r1",
@@ -138,7 +155,12 @@ test("a run whose command came before the snapshot reads the command from the lo
   const fetch = server(logged([command]));
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat open bots={[{ bot: "notes", title: "Notes", entries: [], catchingUp: false }]} />
+      <Chat
+        open
+        bots={[
+          { bot: "notes", title: "Notes", entries: [], catchingUp: false },
+        ]}
+      />
     </StelisProvider>,
   );
   await act(async () => {
@@ -149,7 +171,9 @@ test("a run whose command came before the snapshot reads the command from the lo
     MockWebSocket.last.caughtUp();
   });
   await settle();
-  await click(chatRoot().querySelector('.stelis-chat-navigation [aria-label="Runs"]'));
+  await click(
+    chatRoot().querySelector('.stelis-chat-navigation [aria-label="Runs"]'),
+  );
   await click(chatRoot().querySelector(".stelis-chat-run-row"));
   await settle();
 
@@ -161,7 +185,7 @@ test("a run whose command came before the snapshot reads the command from the lo
     kinds: "command",
     types: "stelis.RunAgentSession",
   });
-  expect(chatRoot().querySelector(".stelis-chat-run-payload button")?.textContent).toBe(
-    "RunAgentSession",
-  );
+  expect(
+    chatRoot().querySelector(".stelis-chat-run-payload button")?.textContent,
+  ).toBe("RunAgentSession");
 });

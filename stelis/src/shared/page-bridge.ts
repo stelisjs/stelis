@@ -5,7 +5,9 @@ export interface PageOutcome {
   reason?: string;
 }
 
-export type PageDispatch = { commandId: string; handled: boolean } | { outcome: PageOutcome };
+export type PageDispatch =
+  | { commandId: string; handled: boolean }
+  | { outcome: PageOutcome };
 
 export interface PageStore {
   readonly commands: readonly string[];

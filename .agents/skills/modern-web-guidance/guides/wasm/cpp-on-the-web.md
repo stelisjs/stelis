@@ -95,7 +95,11 @@ const ptr = wasm._malloc(byteLength);
 
 try {
   wasm._render_frame(ptr, width, height, samples);
-  const pixels = new Uint8ClampedArray(wasm.HEAPU8.buffer, ptr, byteLength).slice();
+  const pixels = new Uint8ClampedArray(
+    wasm.HEAPU8.buffer,
+    ptr,
+    byteLength,
+  ).slice();
   self.postMessage({ pixels, width, height }, [pixels.buffer]);
 } finally {
   wasm._free(ptr);

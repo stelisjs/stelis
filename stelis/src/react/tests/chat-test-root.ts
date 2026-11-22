@@ -19,8 +19,9 @@ const popup = (): Element =>
 export async function pick(trigger: Element, option: string): Promise<void> {
   await click(trigger);
   await click(
-    [...popup().querySelectorAll('[role="option"]')].find((node) => node.textContent === option) ??
-      null,
+    [...popup().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === option,
+    ) ?? null,
   );
 }
 
@@ -28,7 +29,9 @@ export async function dispatchChat(
   type: "stelis.ShowChat" | "stelis.CloseChat",
   payload: ChatView | Record<string, never> = {},
 ): Promise<void> {
-  const store = pageBridge().stores.find((candidate) => candidate.commands.includes(type));
+  const store = pageBridge().stores.find((candidate) =>
+    candidate.commands.includes(type),
+  );
   if (!store) {
     throw new Error("No chat store is on the page.");
   }

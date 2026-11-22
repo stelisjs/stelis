@@ -12,6 +12,10 @@ export default {
   when: [IzmijeniKlijenta.create({ klijentId, email: "Anna@Keller.Studio" })],
   expectProjection: [
     clients,
-    { klijenti: { [klijentId]: { ime: "Anna Keller", email: "anna@keller.studio" } } },
+    {
+      klijenti: {
+        [klijentId]: { ime: "Anna Keller", email: "anna@keller.studio" },
+      },
+    },
   ],
 } satisfies Scenario;

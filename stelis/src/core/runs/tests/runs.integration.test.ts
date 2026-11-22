@@ -2,13 +2,22 @@ import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
-import { buildCommandRegistry, command } from "../../eventsourcing/definitions/command.js";
+import {
+  buildCommandRegistry,
+  command,
+} from "../../eventsourcing/definitions/command.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ReactionRouter } from "../services/reaction-router.js";
 import { defineHandler } from "../definitions/reaction.js";
-import { createStelisServer, type StelisServer } from "../../../adapters/http/app.js";
+import {
+  createStelisServer,
+  type StelisServer,
+} from "../../../adapters/http/app.js";
 import { RunStarted, stelisEvents } from "../../system/events/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE, STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import {
+  BOT_SESSION_RUN_TYPE,
+  STEP_RUN_TYPE,
+} from "../../system/definitions/stelis-runs.js";
 import { RunBoard } from "../services/run-board.js";
 import type { RunState } from "../projections/run-fold.js";
 import { RunService } from "../services/run-service.js";
@@ -82,7 +91,8 @@ interface ErrorBody {
   error: { code: string; message: string; details?: { path: string[] }[] };
 }
 
-const errorOf = async (res: Response) => ((await res.json()) as ErrorBody).error;
+const errorOf = async (res: Response) =>
+  ((await res.json()) as ErrorBody).error;
 
 async function until(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -95,7 +105,11 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
 }
 
 async function started(
-  options: { commandId?: string; runType?: string; tags?: Record<string, unknown> } = {},
+  options: {
+    commandId?: string;
+    runType?: string;
+    tags?: Record<string, unknown>;
+  } = {},
 ): Promise<string> {
   const runId = uuidv7();
   const runType = options.runType ?? STEP_RUN_TYPE;
@@ -121,7 +135,10 @@ async function polling(
 ): Promise<{ response: Promise<Response> }> {
   const before = runService.waiterCount;
   const response = fetch(`${base}/api/runs/${runId}/wait${query}`);
-  await until(() => runService.waiterCount > before, "the long poll to register");
+  await until(
+    () => runService.waiterCount > before,
+    "the long poll to register",
+  );
   return { response };
 }
 
@@ -133,7 +150,9 @@ async function runningCommandId(): Promise<string> {
 
 test("the removed Ask endpoint returns 404", async () => {
   const runId = await started();
-  const response = await post(`/api/runs/${runId}/ask`, { questions: { base: "Which base?" } });
+  const response = await post(`/api/runs/${runId}/ask`, {
+    questions: { base: "Which base?" },
+  });
   expect(response.status).toBe(404);
 });
 
@@ -149,7 +168,10 @@ describe("GET /api/runs/:id/wait", () => {
 
     const waited = await waiting;
     expect(waited.status).toBe(200);
-    expect(await waited.json()).toEqual({ status: "succeeded", data: { sha: "abc123" } });
+    expect(await waited.json()).toEqual({
+      status: "succeeded",
+      data: { sha: "abc123" },
+    });
   });
 
   test("returns the outcome of an already-completed run without waiting", async () => {
@@ -158,7 +180,10 @@ describe("GET /api/runs/:id/wait", () => {
 
     const res = await fetch(`${base}/api/runs/${runId}/wait?timeoutMs=10000`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "failed", data: { reason: "no upstream" } });
+    expect(await res.json()).toEqual({
+      status: "failed",
+      data: { reason: "no upstream" },
+    });
   });
 
   test("releases the waiter when the client disconnects", async () => {
@@ -168,10 +193,16 @@ describe("GET /api/runs/:id/wait", () => {
     void fetch(`${base}/api/runs/${runId}/wait?timeoutMs=10000`, {
       signal: controller.signal,
     }).catch(() => {});
-    await until(() => runService.waiterCount === 1, "the long poll to register");
+    await until(
+      () => runService.waiterCount === 1,
+      "the long poll to register",
+    );
 
     controller.abort();
-    await until(() => runService.waiterCount === 0, "the waiter to be released");
+    await until(
+      () => runService.waiterCount === 0,
+      "the waiter to be released",
+    );
   });
 
   test("is a 404 for an unknown run", async () => {
@@ -192,17 +223,23 @@ describe("completion endpoints", () => {
   test("rejects data that fails the outcome schema, then accepts the retry", async () => {
     const runId = await started();
 
-    const invalid = await post(`/api/runs/${runId}/fail`, { data: { exitCode: "two" } });
+    const invalid = await post(`/api/runs/${runId}/fail`, {
+      data: { exitCode: "two" },
+    });
     expect(invalid.status).toBe(400);
     const error = await errorOf(invalid);
     expect(error.code).toBe("invalid_completion_data");
     expect(error.details![0]!.path).toEqual(["exitCode"]);
     expect(runBoard.get(runId)!.status).toBe("running");
 
-    const retried = await post(`/api/runs/${runId}/fail`, { data: { exitCode: 2 } });
+    const retried = await post(`/api/runs/${runId}/fail`, {
+      data: { exitCode: 2 },
+    });
     expect(retried.status).toBe(200);
 
-    const again = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });
+    const again = await post(`/api/runs/${runId}/success`, {
+      data: { sha: "abc123" },
+    });
     expect(again.status).toBe(409);
     expect((await errorOf(again)).code).toBe("run_already_terminal");
   });
@@ -214,9 +251,13 @@ describe("completion endpoints", () => {
   });
 
   test("reports orphaned when the command that ran the step is no longer running", async () => {
-    const runId = await started({ commandId: "01900000-0000-7000-8000-000000000000" });
+    const runId = await started({
+      commandId: "01900000-0000-7000-8000-000000000000",
+    });
 
-    const res = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });
+    const res = await post(`/api/runs/${runId}/success`, {
+      data: { sha: "abc123" },
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ orphaned: true });
   });
@@ -224,7 +265,9 @@ describe("completion endpoints", () => {
   test("reports not orphaned when the command is still running", async () => {
     const runId = await started({ commandId: await runningCommandId() });
 
-    const res = await post(`/api/runs/${runId}/fail`, { data: { reason: "no upstream" } });
+    const res = await post(`/api/runs/${runId}/fail`, {
+      data: { reason: "no upstream" },
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ orphaned: false });
   });
@@ -238,10 +281,15 @@ describe("GET /api/runs", () => {
   };
 
   test("returns folded snapshots in start order", async () => {
-    const first = await started({ tags: { handler: "Rebase", command: "true" } });
+    const first = await started({
+      tags: { handler: "Rebase", command: "true" },
+    });
     const second = await started();
     await post(`/api/runs/${first}/success`, { data: { sha: "abc123" } });
-    await until(() => runBoard.get(first)!.status === "succeeded", "the completion to fold");
+    await until(
+      () => runBoard.get(first)!.status === "succeeded",
+      "the completion to fold",
+    );
 
     const runs = await list();
     expect(runs.map((t) => t.runId)).toEqual([first, second]);
@@ -252,8 +300,13 @@ describe("GET /api/runs", () => {
 
   test("filters by run type", async () => {
     const step = await started();
-    await started({ runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
+    await started({
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: { bot: "b", chatId: "c" },
+    });
 
-    expect((await list(`?type=${STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([step]);
+    expect((await list(`?type=${STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([
+      step,
+    ]);
   });
 });

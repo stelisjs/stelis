@@ -6,7 +6,12 @@ export class StelisError extends Error {
   readonly code: string;
   readonly details: unknown;
 
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "StelisError";
     this.status = status;
@@ -39,8 +44,11 @@ export async function requestJson<T>(
   const parsed: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const { code, message, details } =
-      (parsed as { error?: { code?: string; message?: string; details?: unknown } } | undefined)
-        ?.error ?? {};
+      (
+        parsed as
+          | { error?: { code?: string; message?: string; details?: unknown } }
+          | undefined
+      )?.error ?? {};
     throw new StelisError(
       response.status,
       code ?? "unknown",
@@ -51,7 +59,9 @@ export async function requestJson<T>(
   return parsed as T;
 }
 
-export function reviveEnvelope<Payload>(event: Envelope<Payload>): Envelope<Payload> {
+export function reviveEnvelope<Payload>(
+  event: Envelope<Payload>,
+): Envelope<Payload> {
   event.timestamp = new Date(event.timestamp);
   return event;
 }

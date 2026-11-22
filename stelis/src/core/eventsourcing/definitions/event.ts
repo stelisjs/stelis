@@ -37,7 +37,10 @@ export interface EventOptions {
   upcast?: Readonly<Record<number, Upcaster>>;
 }
 
-export interface EventDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
+export interface EventDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+> {
   readonly kind: "event";
   readonly name: Name;
   readonly schema: Schema;
@@ -70,9 +73,15 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
   };
 }
 
-function checkVersions(name: string, version: number, upcast: Record<number, Upcaster>): void {
+function checkVersions(
+  name: string,
+  version: number,
+  upcast: Record<number, Upcaster>,
+): void {
   if (!Number.isInteger(version) || version < 1) {
-    throw new Error(`Event "${name}" has version ${version}; a version is an integer from 1.`);
+    throw new Error(
+      `Event "${name}" has version ${version}; a version is an integer from 1.`,
+    );
   }
   for (const key of Object.keys(upcast)) {
     const from = Number(key);
@@ -111,7 +120,10 @@ export function systemEvent<Name extends string, Schema extends z.ZodType>(
   return makeEventDef(name, schema, options);
 }
 
-export interface UiEventDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
+export interface UiEventDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+> {
   readonly kind: "uiEvent";
   readonly name: Name;
   readonly schema: Schema;
@@ -156,7 +168,9 @@ export function isEventDef(value: unknown): value is EventDef {
   );
 }
 
-export function buildEventRegistry(events: Record<string, EventDef | UiEventDef>): EventRegistry {
+export function buildEventRegistry(
+  events: Record<string, EventDef | UiEventDef>,
+): EventRegistry {
   const registry: EventRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(events)) {

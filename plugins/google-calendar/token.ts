@@ -19,7 +19,9 @@ export function tokenKey(options: GoogleCalendarOptions): Buffer | undefined {
 export function requireTokenKey(options: GoogleCalendarOptions): Buffer {
   const key = tokenKey(options);
   if (!key) {
-    throw new PluginNotConfigured("Set GOOGLE_TOKEN_KEY before connecting a Google calendar.");
+    throw new PluginNotConfigured(
+      "Set GOOGLE_TOKEN_KEY before connecting a Google calendar.",
+    );
   }
   return key;
 }
@@ -28,17 +30,26 @@ export function seal(key: Buffer, token: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const data = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
-  const parts = [iv, cipher.getAuthTag(), data].map((part) => part.toString("base64url"));
+  const parts = [iv, cipher.getAuthTag(), data].map((part) =>
+    part.toString("base64url"),
+  );
   return ["v1", ...parts].join(".");
 }
 
-export function open(key: Buffer | undefined, sealed: string | null): string | undefined {
+export function open(
+  key: Buffer | undefined,
+  sealed: string | null,
+): string | undefined {
   const [version, iv, tag, data] = (sealed ?? "").split(".");
   if (!key || version !== "v1" || !iv || !tag || !data) {
     return undefined;
   }
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      key,
+      Buffer.from(iv, "base64url"),
+    );
     decipher.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([
       decipher.update(Buffer.from(data, "base64url")),

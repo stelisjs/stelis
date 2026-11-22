@@ -51,7 +51,13 @@ import {
   TurnChangesRecorded,
   WorktreeSnapshotTaken,
 } from "../events/events.ts";
-import { findIssue, findTurn, runsOf, sessionsOf, stagesOf } from "./issuesSelectors.ts";
+import {
+  findIssue,
+  findTurn,
+  runsOf,
+  sessionsOf,
+  stagesOf,
+} from "./issuesSelectors.ts";
 
 export const IssueEvent = eventUnion(
   IssueCreated,
@@ -198,7 +204,10 @@ export interface Issue {
   merge?: Merge;
 }
 
-export type IssueCard = Omit<Issue, "prompt" | "plans" | "documents" | "slides" | "updates">;
+export type IssueCard = Omit<
+  Issue,
+  "prompt" | "plans" | "documents" | "slides" | "updates"
+>;
 
 interface StepCommand {
   issueNum: number;
@@ -222,11 +231,22 @@ export interface Issues {
   owners: Record<string, RunOwner>;
 }
 
-export const initial = (): Issues => ({ issues: {}, last: 0, commands: {}, owners: {} });
+export const initial = (): Issues => ({
+  issues: {},
+  last: 0,
+  commands: {},
+  owners: {},
+});
 
-function update(state: Issues, issueNum: number, change: (issue: Issue) => Issue): Issues {
+function update(
+  state: Issues,
+  issueNum: number,
+  change: (issue: Issue) => Issue,
+): Issues {
   const issue = state.issues[issueNum];
-  return issue ? { ...state, issues: { ...state.issues, [issueNum]: change(issue) } } : state;
+  return issue
+    ? { ...state, issues: { ...state.issues, [issueNum]: change(issue) } }
+    : state;
 }
 
 function updateStep(
@@ -236,14 +256,25 @@ function updateStep(
 ): Issues {
   return update(state, ref.issueNum, (issue) => ({
     ...issue,
-    steps: issue.steps.map((step) => (step.stepId === ref.stepId ? change(step) : step)),
+    steps: issue.steps.map((step) =>
+      step.stepId === ref.stepId ? change(step) : step,
+    ),
   }));
 }
 
-function noted(issue: Issue, status: IssueUpdate["status"], envelope: Envelope): Issue {
+function noted(
+  issue: Issue,
+  status: IssueUpdate["status"],
+  envelope: Envelope,
+): Issue {
   const earlier =
-    issue.updates.at(-1)?.status === status ? issue.updates.slice(0, -1) : issue.updates;
-  return { ...issue, updates: [...earlier, { time: envelope.timestamp.toISOString(), status }] };
+    issue.updates.at(-1)?.status === status
+      ? issue.updates.slice(0, -1)
+      : issue.updates;
+  return {
+    ...issue,
+    updates: [...earlier, { time: envelope.timestamp.toISOString(), status }],
+  };
 }
 
 function resetAfter(issue: Issue, index: number): Issue {
@@ -267,14 +298,21 @@ function moved(issue: Issue, stepId: string, stage: string | undefined): Issue {
   const stages = stagesOf(issue);
   const index = stages.findIndex(({ name }) => name === stage);
   if (index >= 0) {
-    return { ...resetAfter(issue, index), at: stepId, next: stages[index]?.onSuccess };
+    return {
+      ...resetAfter(issue, index),
+      at: stepId,
+      next: stages[index]?.onSuccess,
+    };
   }
   if (stage !== undefined) {
     return { ...issue, at: stepId };
   }
   const agents = stages.findLastIndex(isAgentStage);
   const waiting = stages.findIndex(({ name }) => name === issue.next);
-  const next = waiting >= 0 && waiting <= agents + 1 ? issue.next : stages[agents + 1]?.name;
+  const next =
+    waiting >= 0 && waiting <= agents + 1
+      ? issue.next
+      : stages[agents + 1]?.name;
   return { ...resetAfter(issue, agents), at: stepId, next };
 }
 
@@ -287,8 +325,12 @@ function exited(issue: Issue, runId: string, exit: Exit): Issue {
   }
   return {
     ...issue,
-    steps: issue.steps.map((step) => (step.runId === runId ? { ...step, exit } : step)),
-    turns: issue.turns.map((turn) => (turn.runId === runId ? { ...turn, exit } : turn)),
+    steps: issue.steps.map((step) =>
+      step.runId === runId ? { ...step, exit } : step,
+    ),
+    turns: issue.turns.map((turn) =>
+      turn.runId === runId ? { ...turn, exit } : turn,
+    ),
   };
 }
 
@@ -296,7 +338,12 @@ function acts(state: Issues, commandId: string, command: StepCommand): Issues {
   return { ...state, commands: { ...state.commands, [commandId]: command } };
 }
 
-function ended(state: Issues, envelope: Envelope, commandId: string, reason?: string): Issues {
+function ended(
+  state: Issues,
+  envelope: Envelope,
+  commandId: string,
+  reason?: string,
+): Issues {
   const command = state.commands[commandId];
   const { [commandId]: _, ...commands } = state.commands;
   const next = { ...forgotten(state, commandId), commands };
@@ -311,11 +358,18 @@ function ended(state: Issues, envelope: Envelope, commandId: string, reason?: st
   }));
 }
 
-function owns(state: Issues, commandId: string | undefined, owner: RunOwner): Issues {
+function owns(
+  state: Issues,
+  commandId: string | undefined,
+  owner: RunOwner,
+): Issues {
   if (commandId === undefined) {
     return state;
   }
-  const owners = { ...state.owners, [commandId]: { ...state.owners[commandId], ...owner } };
+  const owners = {
+    ...state.owners,
+    [commandId]: { ...state.owners[commandId], ...owner },
+  };
   return { ...state, owners };
 }
 
@@ -337,7 +391,11 @@ function launched(state: Issues, envelope: Envelope): Issues {
   return owner ? owns(forgotten(state, cause), envelope.id, owner) : state;
 }
 
-function started(state: Issues, runId: string, tags: Record<string, unknown>): Issues {
+function started(
+  state: Issues,
+  runId: string,
+  tags: Record<string, unknown>,
+): Issues {
   const commandId = String(tags["commandId"]);
   const owner = state.owners[commandId];
   if (owner === undefined) {
@@ -381,7 +439,10 @@ function started(state: Issues, runId: string, tags: Record<string, unknown>): I
     sessionsOf(issue).some((session) => session.stepId === stepId)
       ? {
           ...issue,
-          turns: [...issue.turns, { runId, session: stepId, forStep, prompt, snapshot }],
+          turns: [
+            ...issue.turns,
+            { runId, session: stepId, forStep, prompt, snapshot },
+          ],
         }
       : issue,
   );
@@ -401,12 +462,22 @@ function touched(before: Issues, after: Issues, envelope: Envelope): Issues {
   return issues === after.issues ? after : { ...after, issues };
 }
 
-export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
+export function reduceIssues(
+  state: Issues,
+  event: IssueEvent,
+  envelope: Envelope,
+): Issues {
   const reduced = reduceEntry(state, event, envelope);
-  return reduced.issues === state.issues ? reduced : touched(state, reduced, envelope);
+  return reduced.issues === state.issues
+    ? reduced
+    : touched(state, reduced, envelope);
 }
 
-function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
+function reduceEntry(
+  state: Issues,
+  event: IssueEvent,
+  envelope: Envelope,
+): Issues {
   switch (event.type) {
     case "IssueCreated": {
       const createdAt = envelope.timestamp.toISOString();
@@ -438,16 +509,26 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "IssueDependencyAdded": {
       const { issueNum, dependsOn } = event.payload;
-      return update(state, dependsOn, (issue) => ({ ...issue, parent: issueNum }));
+      return update(state, dependsOn, (issue) => ({
+        ...issue,
+        parent: issueNum,
+      }));
     }
     case "IssueDependencyRemoved": {
-      return update(state, event.payload.dependsOn, (issue) => ({ ...issue, parent: undefined }));
+      return update(state, event.payload.dependsOn, (issue) => ({
+        ...issue,
+        parent: undefined,
+      }));
     }
     case "IssueWritten": {
       const { issueNum, prompt, title } = event.payload;
       return update(state, issueNum, (issue) =>
         noted(
-          { ...issue, prompt: prompt ?? issue.prompt, title: title ?? issue.title },
+          {
+            ...issue,
+            prompt: prompt ?? issue.prompt,
+            title: title ?? issue.title,
+          },
           "issue updated",
           envelope,
         ),
@@ -458,7 +539,11 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { issueNum, ...started } = event.payload;
       const next = started.workflow.stages[0]?.name;
       return update(state, issueNum, (issue) =>
-        noted({ ...issue, ...started, status: "open", next }, "issue started", envelope),
+        noted(
+          { ...issue, ...started, status: "open", next },
+          "issue started",
+          envelope,
+        ),
       );
     }
     case "StepStarted": {
@@ -470,8 +555,12 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const commandId = envelope.causationId;
       const serving = forStep !== undefined;
       const known =
-        commandId === undefined ? state : acts(state, commandId, { issueNum, stepId, serving });
-      const owned = serving ? owns(known, commandId, { issueNum, forStep }) : known;
+        commandId === undefined
+          ? state
+          : acts(state, commandId, { issueNum, stepId, serving });
+      const owned = serving
+        ? owns(known, commandId, { issueNum, forStep })
+        : known;
       const running = issue.steps.some((step) => step.stepId === stepId)
         ? updateStep(owned, { issueNum, stepId }, (step) => ({
             ...step,
@@ -501,7 +590,9 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "StepEnded": {
       const { issueNum, stepId, outcome, output, sha, message } = event.payload;
       const command =
-        envelope.causationId === undefined ? undefined : state.commands[envelope.causationId];
+        envelope.causationId === undefined
+          ? undefined
+          : state.commands[envelope.causationId];
       return updateStep(state, { issueNum, stepId }, (step) => ({
         ...step,
         status: outcome,
@@ -537,8 +628,13 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const time = envelope.timestamp.toISOString();
       return update(state, issueNum, (issue) =>
         noted(
-          { ...issue, documents: [...issue.documents, { time, markdown, sketches }] },
-          issue.documents.length === 0 ? "document created" : "document updated",
+          {
+            ...issue,
+            documents: [...issue.documents, { time, markdown, sketches }],
+          },
+          issue.documents.length === 0
+            ? "document created"
+            : "document updated",
           envelope,
         ),
       );
@@ -578,13 +674,25 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     }
     case "PreviewStarted": {
       const { issueNum } = event.payload;
-      const owned = owns(state, envelope.causationId, { issueNum, purpose: "preview" });
-      return update(owned, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
+      const owned = owns(state, envelope.causationId, {
+        issueNum,
+        purpose: "preview",
+      });
+      return update(owned, issueNum, (issue) => ({
+        ...issue,
+        preview: { running: true },
+      }));
     }
     case "MergeStarted": {
       const { issueNum, into } = event.payload;
-      const owned = owns(state, envelope.causationId, { issueNum, purpose: "merge" });
-      return update(owned, issueNum, (issue) => ({ ...issue, merge: { into, running: true } }));
+      const owned = owns(state, envelope.causationId, {
+        issueNum,
+        purpose: "merge",
+      });
+      return update(owned, issueNum, (issue) => ({
+        ...issue,
+        merge: { into, running: true },
+      }));
     }
     case "WorktreeSnapshotTaken": {
       const { issueNum, snapshot } = event.payload;
@@ -594,18 +702,27 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       const { issueNum, head, sha } = event.payload;
       return update(state, issueNum, (issue) =>
         issue.merge
-          ? { ...issue, status: "merged", merge: { ...issue.merge, running: false, head, sha } }
+          ? {
+              ...issue,
+              status: "merged",
+              merge: { ...issue.merge, running: false, head, sha },
+            }
           : issue,
       );
     }
     case "MergeFailed": {
       const { issueNum, reason } = event.payload;
       return update(state, issueNum, (issue) =>
-        issue.merge ? { ...issue, merge: { ...issue.merge, running: false, reason } } : issue,
+        issue.merge
+          ? { ...issue, merge: { ...issue.merge, running: false, reason } }
+          : issue,
       );
     }
     case "IssueMarkedDone":
-      return update(state, event.payload.issueNum, (issue) => ({ ...issue, status: "done" }));
+      return update(state, event.payload.issueNum, (issue) => ({
+        ...issue,
+        status: "done",
+      }));
     case "IssueDeleted": {
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };
@@ -613,7 +730,10 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "stelis.TerminalKeyPressed": {
       const found = findTurn(state)(event.payload.runId);
       return found
-        ? update(state, found.issue.issueNum, (issue) => ({ ...issue, interacted: true }))
+        ? update(state, found.issue.issueNum, (issue) => ({
+            ...issue,
+            interacted: true,
+          }))
         : state;
     }
     case "TurnChangesRecorded": {
@@ -624,7 +744,9 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
       }
       return update(state, found.issue.issueNum, (issue) => ({
         ...issue,
-        turns: issue.turns.map((turn) => (turn.runId === runId ? { ...turn, changes } : turn)),
+        turns: issue.turns.map((turn) =>
+          turn.runId === runId ? { ...turn, changes } : turn,
+        ),
       }));
     }
     case "stelis.ExecuteCliCommand":
@@ -649,15 +771,23 @@ function reduceEntry(state: Issues, event: IssueEvent, envelope: Envelope): Issu
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;
-      const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
+      const exitCode =
+        typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
       const exit: Exit = {
-        finished: exitCode === undefined ? event.type === "stelis.RunSucceeded" : exitCode === 0,
+        finished:
+          exitCode === undefined
+            ? event.type === "stelis.RunSucceeded"
+            : exitCode === 0,
         exitCode,
         reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
         ...(data["stopped"] === true ? { stopped: true } : {}),
       };
-      const owner = Object.values(state.issues).find((issue) => runsOf(issue).includes(runId));
-      return owner ? update(state, owner.issueNum, (issue) => exited(issue, runId, exit)) : state;
+      const owner = Object.values(state.issues).find((issue) =>
+        runsOf(issue).includes(runId),
+      );
+      return owner
+        ? update(state, owner.issueNum, (issue) => exited(issue, runId, exit))
+        : state;
     }
   }
 }
@@ -677,7 +807,9 @@ export function reduceIssue(
   event: IssueEvent,
   envelope: Envelope,
 ): IssueState {
-  const next = concerns(issueNum, event) ? reduceIssues(state, event, envelope) : state;
+  const next = concerns(issueNum, event)
+    ? reduceIssues(state, event, envelope)
+    : state;
   return { ...next, position: envelope.position };
 }
 
@@ -688,7 +820,10 @@ export const issue = (issueNum: number) =>
       reduceIssue(issueNum, state, event, envelope),
   });
 
-export async function readIssue(getState: GetState, issueNum: number): Promise<Issue> {
+export async function readIssue(
+  getState: GetState,
+  issueNum: number,
+): Promise<Issue> {
   const state = await getState(issue(issueNum));
   return findIssue(state)(issueNum);
 }

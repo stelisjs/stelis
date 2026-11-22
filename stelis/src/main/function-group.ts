@@ -1,7 +1,10 @@
 import { ApiClient } from "../adapters/api-client/client.js";
 import { ApiEventStore } from "../adapters/api-client/event-store.js";
 import { ApiRunLogs } from "../adapters/api-client/run-log-store.js";
-import { functionRoutes, type ServeRequest } from "../adapters/http/function-routes.js";
+import {
+  functionRoutes,
+  type ServeRequest,
+} from "../adapters/http/function-routes.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import { resolveConfig } from "../core/config/services/config.js";
 import { assertFunctionGroup } from "../core/config/services/manifest.js";
@@ -34,14 +37,22 @@ export function serveGroup(
   return (token) => {
     const client = new ApiClient({ url: centralAppUrl(api), token });
     const functions = new FunctionGroup({
-      log: new EventLog({ store: new ApiEventStore(client), registry: events, commands }),
+      log: new EventLog({
+        store: new ApiEventStore(client),
+        registry: events,
+        commands,
+      }),
       group: members,
       queries,
       runLogs: new ApiRunLogs(client),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       warn,
     });
-    return functionRoutes({ functions, token, timeLimitMs: options.timeLimitMs });
+    return functionRoutes({
+      functions,
+      token,
+      timeLimitMs: options.timeLimitMs,
+    });
   };
 }
 

@@ -10,7 +10,10 @@ import {
 import { central } from "stelisjs/central";
 
 const RequestSample = command("RequestSample", z.object({ tile: z.string() }));
-const SampleRequested = event("SampleRequested", z.object({ tile: z.string() }));
+const SampleRequested = event(
+  "SampleRequested",
+  z.object({ tile: z.string() }),
+);
 
 export default {
   api: central({

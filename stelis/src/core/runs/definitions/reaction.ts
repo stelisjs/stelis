@@ -2,7 +2,11 @@ import type { AttachmentWriter } from "../../bots/ports/attachments.js";
 import type { ChatService } from "../../bots/services/chat-service.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
-import type { Envelope, EventDef, PendingEvent } from "../../eventsourcing/definitions/event.js";
+import type {
+  Envelope,
+  EventDef,
+  PendingEvent,
+} from "../../eventsourcing/definitions/event.js";
 import type { AppendOptions } from "../../eventsourcing/services/event-log.js";
 import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import type {
@@ -27,15 +31,23 @@ export interface Concurrency<Trigger extends Envelope = Envelope> {
   key?: (trigger: Trigger) => string | number;
 }
 
-export type ResolvedConcurrency = Required<Omit<Concurrency, "key">> & Pick<Concurrency, "key">;
+export type ResolvedConcurrency = Required<Omit<Concurrency, "key">> &
+  Pick<Concurrency, "key">;
 
-function validateConcurrency(concurrency: Concurrency<never> | undefined, label: string): void {
+function validateConcurrency(
+  concurrency: Concurrency<never> | undefined,
+  label: string,
+): void {
   const { limit = 1, onOverlap = "queue", key } = concurrency ?? {};
   if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1)) {
-    throw new TypeError(`${label} concurrency.limit must be a positive integer or Infinity.`);
+    throw new TypeError(
+      `${label} concurrency.limit must be a positive integer or Infinity.`,
+    );
   }
   if (!["queue", "restart", "ignore"].includes(onOverlap)) {
-    throw new TypeError(`${label} concurrency.onOverlap must be queue, restart, or ignore.`);
+    throw new TypeError(
+      `${label} concurrency.onOverlap must be queue, restart, or ignore.`,
+    );
   }
   if (onOverlap === "restart" && limit !== 1) {
     throw new TypeError(`${label} restart requires concurrency.limit: 1.`);
@@ -45,45 +57,61 @@ function validateConcurrency(concurrency: Concurrency<never> | undefined, label:
   }
 }
 
-function resolveConcurrency(concurrency: Concurrency<never> | undefined): ResolvedConcurrency {
+function resolveConcurrency(
+  concurrency: Concurrency<never> | undefined,
+): ResolvedConcurrency {
   return {
     limit: concurrency?.limit ?? 1,
     onOverlap: concurrency?.onOverlap ?? "queue",
-    ...(concurrency?.key ? { key: concurrency.key as NonNullable<Concurrency["key"]> } : {}),
+    ...(concurrency?.key
+      ? { key: concurrency.key as NonNullable<Concurrency["key"]> }
+      : {}),
   };
 }
 
 export type ProcessManagerTrigger = EventDef | CronTrigger;
-export type ProcessManagerTriggers = ProcessManagerTrigger | readonly ProcessManagerTrigger[];
+export type ProcessManagerTriggers =
+  | ProcessManagerTrigger
+  | readonly ProcessManagerTrigger[];
 
-type TriggerPayload<T extends ProcessManagerTriggers> = T extends readonly ProcessManagerTrigger[]
-  ? z.infer<T[number]["schema"]>
-  : T extends ProcessManagerTrigger
-    ? z.infer<T["schema"]>
-    : never;
+type TriggerPayload<T extends ProcessManagerTriggers> =
+  T extends readonly ProcessManagerTrigger[]
+    ? z.infer<T[number]["schema"]>
+    : T extends ProcessManagerTrigger
+      ? z.infer<T["schema"]>
+      : never;
 
 export function processManagerTriggers(def: {
   trigger: ProcessManagerTriggers;
 }): readonly ProcessManagerTrigger[] {
-  return Array.isArray(def.trigger) ? def.trigger : [def.trigger as ProcessManagerTrigger];
+  return Array.isArray(def.trigger)
+    ? def.trigger
+    : [def.trigger as ProcessManagerTrigger];
 }
 
 export function validateProcessManager(
-  def: Pick<ProcessManagerDef, "trigger" | "debounce"> & { concurrency?: Concurrency<never> },
+  def: Pick<ProcessManagerDef, "trigger" | "debounce"> & {
+    concurrency?: Concurrency<never>;
+  },
   name?: string,
 ): void {
-  const label = name === undefined ? "Process manager" : `Process manager "${name}"`;
+  const label =
+    name === undefined ? "Process manager" : `Process manager "${name}"`;
   const triggers = processManagerTriggers(def);
   if (triggers.length === 0) {
     throw new TypeError(`${label} needs at least one trigger.`);
   }
-  const missing = triggers.findIndex((trigger) => typeof trigger?.kind !== "string");
+  const missing = triggers.findIndex(
+    (trigger) => typeof trigger?.kind !== "string",
+  );
   if (missing !== -1) {
-    throw new TypeError(`${label} trigger ${missing} is not an event or cron trigger.`);
+    throw new TypeError(
+      `${label} trigger ${missing} is not an event or cron trigger.`,
+    );
   }
-  const entry = triggers.find((trigger) => trigger.kind !== "event" && trigger.kind !== "cron") as
-    | { kind: string; name: string }
-    | undefined;
+  const entry = triggers.find(
+    (trigger) => trigger.kind !== "event" && trigger.kind !== "cron",
+  ) as { kind: string; name: string } | undefined;
   if (entry !== undefined) {
     throw new TypeError(
       `${label} triggers on ${entry.kind} "${entry.name}". A process manager reacts to events and crons; ` +
@@ -91,7 +119,9 @@ export function validateProcessManager(
     );
   }
   const keys = triggers.map((trigger) =>
-    trigger.kind === "cron" ? `cron:${trigger.expression}` : `event:${trigger.name}`,
+    trigger.kind === "cron"
+      ? `cron:${trigger.expression}`
+      : `event:${trigger.name}`,
   );
   if (new Set(keys).size !== keys.length) {
     throw new TypeError(`${label} has duplicate triggers.`);
@@ -99,7 +129,9 @@ export function validateProcessManager(
   validateConcurrency(def.concurrency, label);
   const { debounce } = def;
   if (debounce !== undefined && !(Number.isFinite(debounce) && debounce >= 0)) {
-    throw new TypeError(`${label} debounce must be a number of milliseconds, 0 or more.`);
+    throw new TypeError(
+      `${label} debounce must be a number of milliseconds, 0 or more.`,
+    );
   }
 }
 
@@ -116,7 +148,9 @@ export function processManagerOrigin(name: string): string {
   return `${PROCESS_MANAGER_ORIGIN_PREFIX}${name}`;
 }
 
-export function processManagerNameFromOrigin(origin: string): string | undefined {
+export function processManagerNameFromOrigin(
+  origin: string,
+): string | undefined {
   return origin.startsWith(PROCESS_MANAGER_ORIGIN_PREFIX)
     ? origin.slice(PROCESS_MANAGER_ORIGIN_PREFIX.length)
     : undefined;
@@ -128,11 +162,15 @@ export function handlerOrigin(trigger: string): string {
   return `${HANDLER_ORIGIN_PREFIX}${trigger}`;
 }
 
-export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
+export type StepCommand =
+  | string
+  | ((step: { runId: string }) => string | Promise<string>);
 
 export type StepTags =
   | Record<string, unknown>
-  | ((step: { runId: string }) => Record<string, unknown> | Promise<Record<string, unknown>>);
+  | ((step: {
+      runId: string;
+    }) => Record<string, unknown> | Promise<Record<string, unknown>>);
 
 export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
 
@@ -160,7 +198,10 @@ export interface Execute {
  */
 export type Emit = (
   pending: PendingEvent,
-  options?: Pick<AppendOptions, "streamId" | "expectedVersion" | "correlationId">,
+  options?: Pick<
+    AppendOptions,
+    "streamId" | "expectedVersion" | "correlationId"
+  >,
 ) => Promise<Envelope>;
 
 /**
@@ -208,7 +249,10 @@ export interface ProcessManagerSpec<Trigger extends ProcessManagerTriggers> {
    * trigger.
    */
   debounce?: number;
-  handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: ProcessManagerContext) => Promise<void>;
+  handler: (
+    event: Envelope<TriggerPayload<Trigger>>,
+    ctx: ProcessManagerContext,
+  ) => Promise<void>;
 }
 
 export interface ProcessManagerDef {
@@ -216,7 +260,10 @@ export interface ProcessManagerDef {
   readonly where?: (event: Envelope) => boolean;
   readonly concurrency: ResolvedConcurrency;
   readonly debounce?: number;
-  readonly handler: (event: Envelope, ctx: ProcessManagerContext) => Promise<unknown>;
+  readonly handler: (
+    event: Envelope,
+    ctx: ProcessManagerContext,
+  ) => Promise<unknown>;
 }
 
 /**
@@ -245,7 +292,10 @@ export type ProcessManagerRecord = Readonly<Record<string, ProcessManagerDef>>;
 export function registerProcessManagers(
   processManagers: ProcessManagerRecord,
 ): RegisteredProcessManager[] {
-  return Object.entries(processManagers).map(([name, def]) => ({ ...def, name }));
+  return Object.entries(processManagers).map(([name, def]) => ({
+    ...def,
+    name,
+  }));
 }
 
 export interface HandlerContext {
@@ -273,7 +323,9 @@ export const STELIS_HOST: unique symbol = Symbol("stelis.host");
 export function stelisHost(ctx: HandlerContext): StelisHost {
   const host = ctx[STELIS_HOST];
   if (host === undefined) {
-    throw new Error("This process lends no sessions or steps to stelis handlers.");
+    throw new Error(
+      "This process lends no sessions or steps to stelis handlers.",
+    );
   }
   return host;
 }
@@ -305,7 +357,10 @@ export interface HandlerDef {
   readonly trigger: CommandDef;
   readonly concurrency: ResolvedConcurrency;
   readonly machine?: PickMachine;
-  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
+  readonly handler: (
+    command: Envelope,
+    ctx: HandlerContext,
+  ) => Promise<void | HandlerResult>;
   readonly [STARTS_RUNS]?: true;
 }
 
@@ -352,10 +407,15 @@ type QueryReturn<Def extends QueryDef> = Def extends { result?: infer Result }
 
 export interface QueryHandlerDef {
   readonly trigger: QueryDef;
-  readonly handler: (query: PendingQuery, ctx: QueryContext) => Promise<unknown>;
+  readonly handler: (
+    query: PendingQuery,
+    ctx: QueryContext,
+  ) => Promise<unknown>;
 }
 
-export function isQueryHandler(def: HandlerDef | QueryHandlerDef): def is QueryHandlerDef {
+export function isQueryHandler(
+  def: HandlerDef | QueryHandlerDef,
+): def is QueryHandlerDef {
   return def.trigger.kind === "query";
 }
 
@@ -376,11 +436,15 @@ export function validateHandler(def: {
   }
   const label = `Handler for "${String(name)}"`;
   if (kind === "query" && def.concurrency !== undefined) {
-    throw new TypeError(`${label} answers a query, which takes no concurrency.`);
+    throw new TypeError(
+      `${label} answers a query, which takes no concurrency.`,
+    );
   }
   if (def.machine !== undefined) {
     if (kind === "query") {
-      throw new TypeError(`${label} answers a query, which runs where it is asked.`);
+      throw new TypeError(
+        `${label} answers a query, which runs where it is asked.`,
+      );
     }
     if (typeof def.machine !== "function") {
       throw new TypeError(`${label} machine must be a function.`);
@@ -400,7 +464,9 @@ export function validateHandler(def: {
 export function defineHandler<Trigger extends QueryDef>(
   spec: QueryHandlerSpec<Trigger>,
 ): QueryHandlerDef;
-export function defineHandler<Trigger extends CommandDef>(spec: HandlerSpec<Trigger>): HandlerDef;
+export function defineHandler<Trigger extends CommandDef>(
+  spec: HandlerSpec<Trigger>,
+): HandlerDef;
 export function defineHandler(
   spec: HandlerSpec<CommandDef> | QueryHandlerSpec<QueryDef>,
 ): HandlerDef | QueryHandlerDef {

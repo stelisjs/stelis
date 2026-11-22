@@ -24,7 +24,11 @@ import {
 import type { Materijal } from "../events/schema.ts";
 import { round, shortfall } from "../domain/stock.ts";
 import { catalogue, type Katalog } from "../projections/catalogue.ts";
-import { production, type Narudzba, type Proizvodnja } from "../projections/production.ts";
+import {
+  production,
+  type Narudzba,
+  type Proizvodnja,
+} from "../projections/production.ts";
 
 function openOrder(state: Proizvodnja, orderId: string): Narudzba {
   const order = state.narudzbe[orderId];
@@ -67,9 +71,13 @@ function reservations(
     }
     const missing = shortfall(material, vrstaId, komada);
     if (missing > 0) {
-      throw new Error(`${material.naziv}: ${missing} ${material.jedinica} short.`);
+      throw new Error(
+        `${material.naziv}: ${missing} ${material.jedinica} short.`,
+      );
     }
-    return [{ materijalId: material.materijalId, kolicina: round(komada * perPiece) }];
+    return [
+      { materijalId: material.materijalId, kolicina: round(komada * perPiece) },
+    ];
   });
 }
 
@@ -82,9 +90,14 @@ function usedBy(state: Katalog, serijaId: string) {
   });
 }
 
-function checkFiring(komada: number, fired: { ispravnih: number; skartiranih: number }) {
+function checkFiring(
+  komada: number,
+  fired: { ispravnih: number; skartiranih: number },
+) {
   if (fired.ispravnih + fired.skartiranih !== komada) {
-    throw new Error(`Serija has ${komada} pieces; ispravnih and skartiranih must add up to that.`);
+    throw new Error(
+      `Serija has ${komada} pieces; ispravnih and skartiranih must add up to that.`,
+    );
   }
 }
 
@@ -105,10 +118,19 @@ export const zapocniIzradu = defineHandler({
         throw new Error("Narudzba is for a different vrsta.");
       }
     }
-    const reserved = reservations(state, "izrada", vrsta.vrstaId, payload.komada);
+    const reserved = reservations(
+      state,
+      "izrada",
+      vrsta.vrstaId,
+      payload.komada,
+    );
     const serijaId = randomUUID();
     await emit(
-      IzradaZapoceta.create({ serijaId, ...payload, timestamp: new Date().toISOString() }),
+      IzradaZapoceta.create({
+        serijaId,
+        ...payload,
+        timestamp: new Date().toISOString(),
+      }),
     );
     for (const stock of reserved) {
       await emit(ZalihaRezervirana.create({ ...stock, serijaId }));
@@ -130,7 +152,12 @@ export const izreziPlocice = defineHandler({
     if (izrada.izrezana) {
       throw new Error("Serija has already been cut.");
     }
-    await emit(PlociceIzrezane.create({ ...payload, timestamp: new Date().toISOString() }));
+    await emit(
+      PlociceIzrezane.create({
+        ...payload,
+        timestamp: new Date().toISOString(),
+      }),
+    );
   },
 });
 
@@ -151,7 +178,12 @@ export const ispeciBiskvit = defineHandler({
       throw new Error("Serija has already been fired.");
     }
     checkFiring(izrada.komada, payload);
-    await emit(BiskvitIspecen.create({ ...payload, timestamp: new Date().toISOString() }));
+    await emit(
+      BiskvitIspecen.create({
+        ...payload,
+        timestamp: new Date().toISOString(),
+      }),
+    );
     for (const stock of usedBy(await getState(catalogue), izrada.serijaId)) {
       await emit(ZalihaPotrosena.create(stock));
     }
@@ -169,7 +201,12 @@ export const zapocniGlaziranje = defineHandler({
     if (payload.komada > onShelf) {
       throw new Error(`Only ${onShelf} pieces of biskvit are on the shelf.`);
     }
-    const reserved = reservations(materials, "glaziranje", vrstaId, payload.komada);
+    const reserved = reservations(
+      materials,
+      "glaziranje",
+      vrstaId,
+      payload.komada,
+    );
     const serijaId = randomUUID();
     await emit(
       GlaziranjeZapoceto.create({
@@ -189,7 +226,9 @@ export const zapocniGlaziranje = defineHandler({
 export const ispeciGlazuru = defineHandler({
   trigger: IspeciGlazuru,
   handler: async ({ payload }, { getState, emit }) => {
-    const glaziranje = (await getState(production)).glaziranja[payload.serijaId];
+    const glaziranje = (await getState(production)).glaziranja[
+      payload.serijaId
+    ];
     if (!glaziranje) {
       throw new Error("Serija not found.");
     }
@@ -200,8 +239,16 @@ export const ispeciGlazuru = defineHandler({
       throw new Error("Serija has already been fired.");
     }
     checkFiring(glaziranje.komada, payload);
-    await emit(GlazuraIspecena.create({ ...payload, timestamp: new Date().toISOString() }));
-    for (const stock of usedBy(await getState(catalogue), glaziranje.serijaId)) {
+    await emit(
+      GlazuraIspecena.create({
+        ...payload,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    for (const stock of usedBy(
+      await getState(catalogue),
+      glaziranje.serijaId,
+    )) {
       await emit(ZalihaPotrosena.create(stock));
     }
   },
@@ -212,7 +259,10 @@ export const otkaziNarudzbu = defineHandler({
   handler: async ({ payload }, { getState, emit }) => {
     const state = await getState(production);
     const order = openOrder(state, payload.narudzbaId);
-    const stopped = [...Object.values(state.izrade), ...Object.values(state.glaziranja)].filter(
+    const stopped = [
+      ...Object.values(state.izrade),
+      ...Object.values(state.glaziranja),
+    ].filter(
       (serija) => serija.narudzbaId === order.narudzbaId && !serija.pecenje,
     );
     await emit(

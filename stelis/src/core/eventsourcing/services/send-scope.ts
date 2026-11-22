@@ -3,7 +3,10 @@ import type { Envelope } from "../definitions/event.js";
 
 export interface ScopedSend {
   (command: PendingCommand, options: { await: false }): Promise<Envelope>;
-  (command: PendingCommand, options?: { await?: true }): Promise<CommandOutcome>;
+  (
+    command: PendingCommand,
+    options?: { await?: true },
+  ): Promise<CommandOutcome>;
 }
 
 export interface AsyncContext<T> {
@@ -13,7 +16,9 @@ export interface AsyncContext<T> {
 
 let context: AsyncContext<ScopedSend> | undefined;
 
-export function provideAsyncContext(next: AsyncContext<ScopedSend> | undefined): void {
+export function provideAsyncContext(
+  next: AsyncContext<ScopedSend> | undefined,
+): void {
   context = next;
 }
 

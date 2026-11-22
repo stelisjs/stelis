@@ -28,7 +28,13 @@ export default defineHandler({
     const worktree = worktreeOf(issue);
     const step = stage ?? "screenshots";
     await ctx.emit(
-      StepStarted.create({ issueNum, stepId, step, kind: "screenshots", stage: step }),
+      StepStarted.create({
+        issueNum,
+        stepId,
+        step,
+        kind: "screenshots",
+        stage: step,
+      }),
     );
     await clearScreenshots(worktree);
 
@@ -41,9 +47,15 @@ export default defineHandler({
       values: { mainBranch: workshop.mainBranch },
     });
     const result: StepResult = !turn
-      ? { outcome: "failed", output: "Claude was stopped before recording the screenshots." }
+      ? {
+          outcome: "failed",
+          output: "Claude was stopped before recording the screenshots.",
+        }
       : turn.outcome === "failed"
-        ? { outcome: "failed", output: "Claude exited before recording the screenshots." }
+        ? {
+            outcome: "failed",
+            output: "Claude exited before recording the screenshots.",
+          }
         : { outcome: "done", message: turn.message };
     return endStage(ctx, { issueNum, stepId, stage }, result);
   },

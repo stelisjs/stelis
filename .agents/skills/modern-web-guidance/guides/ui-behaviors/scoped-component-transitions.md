@@ -87,7 +87,9 @@ function runScopedTransition(scopeEl, updateDOM) {
 // 2. Reorder items by moving existing DOM nodes (required for `match-element`)
 // Scope to `listEl` since only the list order changes, keeping controls outside `listEl` interactive
 function reorderItems(listEl, orderedIds) {
-  const existing = new Map(Array.from(listEl.children, (li) => [li.dataset.id, li]));
+  const existing = new Map(
+    Array.from(listEl.children, (li) => [li.dataset.id, li]),
+  );
 
   runScopedTransition(listEl, () => {
     for (const id of orderedIds) {

@@ -21,7 +21,9 @@ export const sessionTypeLabels: SessionTypeLabels = {
     "Choose how sessions of this type start. A saved change applies to the sessions started after it.",
 };
 
-export type ChatSessionType = Omit<SessionTypeView, "settings"> & { settings: ChatBotSettingsView };
+export type ChatSessionType = Omit<SessionTypeView, "settings"> & {
+  settings: ChatBotSettingsView;
+};
 
 export function useSessionTypes(open: boolean) {
   const client = useStelisClient();
@@ -31,7 +33,10 @@ export function useSessionTypes(open: boolean) {
       return;
     }
     let current = true;
-    requestJson<{ sessionTypes?: ChatSessionType[] }>(client.url, "/api/session-types")
+    requestJson<{ sessionTypes?: ChatSessionType[] }>(
+      client.url,
+      "/api/session-types",
+    )
       .then(({ sessionTypes = [] }) => {
         if (current) {
           setTypes(sessionTypes);

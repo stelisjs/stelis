@@ -10,13 +10,18 @@ import {
 import { fileURLToPath } from "node:url";
 
 const sqlite = testLog();
-const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));
+const projectDir = fileURLToPath(
+  new URL("../../../../test/fixtures/ui-project", import.meta.url),
+);
 
 let cli!: StartedCli;
 let ports!: { items: number; package: number; broken: number };
 
 beforeAll(async () => {
-  cli = await startServer({ STELIS_DB: sqlite.file, STELIS_PORT: "0" }, projectDir);
+  cli = await startServer(
+    { STELIS_DB: sqlite.file, STELIS_PORT: "0" },
+    projectDir,
+  );
   ports = {
     items: await uiPort("items"),
     package: await uiPort("demo-ui"),
@@ -30,11 +35,17 @@ afterAll(async () => {
 });
 
 async function uiPort(appName: string): Promise<number> {
-  const match = await waitForOutput(cli, new RegExp(`${appName}\\s+http://localhost:(\\d+)`));
+  const match = await waitForOutput(
+    cli,
+    new RegExp(`${appName}\\s+http://localhost:(\\d+)`),
+  );
   return Number(match[1]);
 }
 
-async function get(port: number, path: string): Promise<{ status: number; body: string }> {
+async function get(
+  port: number,
+  path: string,
+): Promise<{ status: number; body: string }> {
   const res = await fetch(`http://localhost:${port}${path}`);
   return { status: res.status, body: await res.text() };
 }
@@ -51,7 +62,9 @@ test("serves the relative-path UI and its whole module graph", async () => {
 
   const appModule = await get(ports.items, app!);
   expect(appModule.status).toBe(200);
-  const client = appModule.body.match(/["'](\/@fs\/[^"']+src\/react\/index\.ts[^"']*)["']/)?.[1];
+  const client = appModule.body.match(
+    /["'](\/@fs\/[^"']+src\/react\/index\.ts[^"']*)["']/,
+  )?.[1];
   expect(client, appModule.body).toBeDefined();
   expect((await get(ports.items, client!)).status).toBe(200);
 });
@@ -72,11 +85,15 @@ test("resolves a package-shipped UI's imports through the package tree", async (
   expect(entry.status).toBe(200);
   expect(entry.body).toContain('"demo-ui"');
 
-  const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];
+  const client = entry.body.match(
+    /["']([^"']*dist\/react\/index\.js[^"']*)["']/,
+  )?.[1];
   expect(client, entry.body).toBeDefined();
   expect((await get(ports.package, client!)).status).toBe(200);
 
-  const stylesheet = entry.body.match(/["']([^"']*dist\/react\/chat\.css[^"']*)["']/)?.[1];
+  const stylesheet = entry.body.match(
+    /["']([^"']*dist\/react\/chat\.css[^"']*)["']/,
+  )?.[1];
   expect(stylesheet, entry.body).toBeDefined();
   const css = await get(ports.package, stylesheet!);
   expect(css.status).toBe(200);
@@ -90,7 +107,11 @@ test("resolves a package-shipped UI's imports through the package tree", async (
 test("every UI has an HMR socket of its own", async () => {
   const upgrade = (port: number) =>
     fetch(`http://localhost:${port}/`, {
-      headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
+      headers: {
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+      },
     });
 
   expect(cli.output()).not.toContain("WebSocket server error");

@@ -10,7 +10,11 @@ export default {
   description: "rejects an edit made against an older revision",
   given: [
     RecipeSaved.create({ recipeId, revision: 1, recipe }),
-    RecipeSaved.create({ recipeId, revision: 2, recipe: { ...recipe, servings: "4" } }),
+    RecipeSaved.create({
+      recipeId,
+      revision: 2,
+      recipe: { ...recipe, servings: "4" },
+    }),
   ],
   when: [
     EditRecipe.create({
@@ -19,9 +23,14 @@ export default {
       recipe: { ...recipe, cookTime: "10 min" },
     }),
   ],
-  rejected: "The recipe changed. Read the cookbook again and apply the edit to the latest recipe.",
+  rejected:
+    "The recipe changed. Read the cookbook again and apply the edit to the latest recipe.",
   expectProjection: [
     cookbookProjection,
-    { recipes: [{ revision: 2, recipe: { servings: "4", cookTime: undefined } }] },
+    {
+      recipes: [
+        { revision: 2, recipe: { servings: "4", cookTime: undefined } },
+      ],
+    },
   ],
 } satisfies Scenario;

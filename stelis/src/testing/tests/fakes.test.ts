@@ -17,7 +17,10 @@ describe("FakeProcessHost", () => {
     handle.kill("SIGTERM");
     expect(await handle.exited).toBe(143);
     expect(await handle.respawn(spec("fail"))).toBe(1);
-    expect(processes.specs.map((process) => process.command)).toEqual(["serve", "fail"]);
+    expect(processes.specs.map((process) => process.command)).toEqual([
+      "serve",
+      "fail",
+    ]);
   });
 
   test("a script that throws refuses the spawn synchronously", () => {
@@ -36,10 +39,14 @@ describe("MemoryAttachmentStore", () => {
 
   test("keeps every file or none, under the configured limits", async () => {
     const store = new MemoryAttachmentStore({ maxFiles: 2, maxFileSize: 4 });
-    await expect(store.write([source("ok"), source("12345")])).rejects.toMatchObject({
+    await expect(
+      store.write([source("ok"), source("12345")]),
+    ).rejects.toMatchObject({
       tooLarge: true,
     });
-    await expect(store.write([source("a"), source("b"), source("c")])).rejects.toMatchObject({
+    await expect(
+      store.write([source("a"), source("b"), source("c")]),
+    ).rejects.toMatchObject({
       tooLarge: true,
     });
     expect(store.files.size).toBe(0);

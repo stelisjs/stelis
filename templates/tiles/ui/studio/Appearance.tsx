@@ -17,11 +17,16 @@ export function Appearance() {
       <CardHeader>
         <CardTitle>Boja</CardTitle>
         <CardDescription>
-          Boja gumba i odabranog dana. Narudžbe u planu i kalendaru dobivaju boje izvedene iz nje.
+          Boja gumba i odabranog dana. Narudžbe u planu i kalendaru dobivaju
+          boje izvedene iz nje.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div role="radiogroup" aria-label="Boja" className="flex flex-wrap gap-3">
+        <div
+          role="radiogroup"
+          aria-label="Boja"
+          className="flex flex-wrap gap-3"
+        >
           {COLOURS.map((candidate) => (
             <button
               key={candidate}

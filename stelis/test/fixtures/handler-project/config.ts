@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { local, command, defineHandler, event, type StelisConfig } from "stelisjs";
+import {
+  local,
+  command,
+  defineHandler,
+  event,
+  type StelisConfig,
+} from "stelisjs";
 
 const Hide = command("Hide", z.object({ id: z.string() }));
 const Hidden = event("Hidden", z.object({ id: z.string() }));

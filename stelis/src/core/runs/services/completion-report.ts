@@ -15,6 +15,7 @@ export function reportCompletion(
   return {
     runId,
     status,
-    orphaned: result.commandId !== undefined && !isCommandRunning(result.commandId),
+    orphaned:
+      result.commandId !== undefined && !isCommandRunning(result.commandId),
   };
 }

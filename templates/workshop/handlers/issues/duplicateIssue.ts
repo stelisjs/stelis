@@ -1,5 +1,9 @@
 import { defineHandler } from "stelisjs";
-import { CreateIssue, DuplicateIssue, SetupWorktree } from "../../commands/commands.ts";
+import {
+  CreateIssue,
+  DuplicateIssue,
+  SetupWorktree,
+} from "../../commands/commands.ts";
 import {
   IssueDeleted,
   IssueDependencyAdded,
@@ -44,11 +48,19 @@ export default defineHandler({
 
     if (payload.replace) {
       for (const dependency of dependencies) {
-        await ctx.emit(IssueDependencyAdded.create({ issueNum, dependsOn: dependency.issueNum }));
+        await ctx.emit(
+          IssueDependencyAdded.create({
+            issueNum,
+            dependsOn: dependency.issueNum,
+          }),
+        );
       }
       if (source.parent !== undefined) {
         await ctx.emit(
-          IssueDependencyRemoved.create({ issueNum: source.parent, dependsOn: source.issueNum }),
+          IssueDependencyRemoved.create({
+            issueNum: source.parent,
+            dependsOn: source.issueNum,
+          }),
         );
       }
     }

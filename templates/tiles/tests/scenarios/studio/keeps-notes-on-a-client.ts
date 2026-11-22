@@ -17,9 +17,14 @@ export default {
   ],
   when: [
     Navigate.create({ location: { view: "clients", customerId } }),
-    DodajBiljesku.create({ klijentId: customerId, tekst: "Prefers matte glazes." }),
+    DodajBiljesku.create({
+      klijentId: customerId,
+      tekst: "Prefers matte glazes.",
+    }),
   ],
   expectUiState: {
-    clients: { biljeske: [{ klijentId: customerId, tekst: "Prefers matte glazes." }] },
+    clients: {
+      biljeske: [{ klijentId: customerId, tekst: "Prefers matte glazes." }],
+    },
   },
 } satisfies Scenario<State>;

@@ -1,5 +1,9 @@
 import type { Scenario } from "stelisjs/testing";
-import { ChoosePantryTab, ClosePanel, OpenPantry } from "../../commands/commands.ts";
+import {
+  ChoosePantryTab,
+  ClosePanel,
+  OpenPantry,
+} from "../../commands/commands.ts";
 import { PantryUpdated } from "../../events/events.ts";
 import type { State } from "../../ui/cookbook/state.ts";
 
@@ -15,7 +19,13 @@ export default {
           stock: "plenty",
           location: "pantry",
         },
-        { id: "milk", name: { en: "Milk" }, quantity: "1 l", stock: "low", location: "fridge" },
+        {
+          id: "milk",
+          name: { en: "Milk" },
+          quantity: "1 l",
+          stock: "low",
+          location: "fridge",
+        },
       ],
     }),
   ],

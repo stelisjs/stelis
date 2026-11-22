@@ -26,15 +26,17 @@ test.each([
 ])(
   "ending a session sends the bot's chat message to the reply channel: %o",
   async ({ reply, posted }) => {
-    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () =>
-      Response.json({
-        id: "100",
-        channel_id: "42",
-        author: { id: "7", bot: true },
-        content: posted,
-        timestamp: "2026-10-04T10:00:00Z",
-      }),
-    );
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () =>
+        Response.json({
+          id: "100",
+          channel_id: "42",
+          author: { id: "7", bot: true },
+          content: posted,
+          timestamp: "2026-10-04T10:00:00Z",
+        }),
+      );
     vi.stubGlobal("fetch", fetch);
     const plugin = createDiscordPlugin({ token: "test-token" });
     const log = new EventLog({
@@ -62,7 +64,12 @@ test.each([
       },
       status: () => ({ running, queued: 0 }),
       activity: () => false,
-      session: () => ({ runId: "session", chatId, bot: "helper", lastMessageId: "" }),
+      session: () => ({
+        runId: "session",
+        chatId,
+        bot: "helper",
+        lastMessageId: "",
+      }),
       onChange: () => () => {},
     };
     const router = new ReactionRouter({
@@ -86,7 +93,11 @@ test.each([
       board,
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       sessions,
-      runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
+      runBoard: {
+        get: () => undefined,
+        all: () => [],
+        onChange: () => () => {},
+      },
       router,
       attachments: new MemoryAttachmentStore(),
       sessionFinishedDelayMs: 0,
@@ -105,7 +116,10 @@ test.each([
       if (posted === undefined) {
         await expect
           .poll(
-            async () => await Array.fromAsync(log.read({ types: [ProcessManagerSucceeded.name] })),
+            async () =>
+              await Array.fromAsync(
+                log.read({ types: [ProcessManagerSucceeded.name] }),
+              ),
           )
           .toHaveLength(1);
         expect(fetch).not.toHaveBeenCalled();
@@ -113,8 +127,12 @@ test.each([
         await expect.poll(() => fetch.mock.calls.length).toBe(1);
         const [url, request] = fetch.mock.calls[0]!;
         expect(url).toBe("https://discord.com/api/v10/channels/42/messages");
-        expect(request?.headers).toMatchObject({ Authorization: "Bot test-token" });
-        expect(JSON.parse(request!.body as string)).toMatchObject({ content: posted });
+        expect(request?.headers).toMatchObject({
+          Authorization: "Bot test-token",
+        });
+        expect(JSON.parse(request!.body as string)).toMatchObject({
+          content: posted,
+        });
       }
       expect(service.messages(chatId)).toHaveLength(1);
       expect(sessions.received).not.toHaveBeenCalled();

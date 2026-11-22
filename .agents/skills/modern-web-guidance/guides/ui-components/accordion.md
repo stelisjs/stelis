@@ -85,7 +85,9 @@ document.addEventListener(
   "toggle",
   (event) => {
     if (!event.target.matches(".accordion.always-open details")) return;
-    event.target.querySelector(":scope > summary").setAttribute("aria-disabled", event.target.open);
+    event.target
+      .querySelector(":scope > summary")
+      .setAttribute("aria-disabled", event.target.open);
   },
   { capture: true },
 );
@@ -113,7 +115,12 @@ Mark it expanded only once every item is open; in a mixed state it reads "Expand
 ```html
 <section class="accordion" id="support-accordion" aria-labelledby="support">
   <h2 id="support">Support</h2>
-  <button type="button" commandfor="support-accordion" command="--toggle-all" aria-expanded="false">
+  <button
+    type="button"
+    commandfor="support-accordion"
+    command="--toggle-all"
+    aria-expanded="false"
+  >
     <span class="expand">Expand all</span>
     <span class="collapse">Collapse all</span>
   </button>
@@ -282,7 +289,12 @@ Hide the content with `hidden="until-found"` so it stays findable, or with plain
 <section class="accordion" aria-labelledby="faq-heading">
   <h2 id="faq-heading">Frequently Asked Questions</h2>
   <h3>
-    <button type="button" commandfor="answer-1" command="--toggle" aria-expanded="false">
+    <button
+      type="button"
+      commandfor="answer-1"
+      command="--toggle"
+      aria-expanded="false"
+    >
       How do I reset my password?
     </button>
   </h3>
@@ -339,7 +351,9 @@ if (!Object.hasOwn(HTMLDetailsElement.prototype, "name")) {
         return;
 
       const name = CSS.escape(details.getAttribute("name"));
-      for (const other of document.querySelectorAll(`details[name="${name}"]`)) {
+      for (const other of document.querySelectorAll(
+        `details[name="${name}"]`,
+      )) {
         if (other !== details) other.open = false;
       }
     },

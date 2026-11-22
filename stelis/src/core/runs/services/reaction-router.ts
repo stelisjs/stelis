@@ -1,9 +1,18 @@
 import { createLogGetState } from "../../eventsourcing/services/get-state.js";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import type { Envelope, PendingEvent } from "../../eventsourcing/definitions/event.js";
-import type { CommandOutcome, PendingCommand } from "../../eventsourcing/definitions/command.js";
-import type { AppendOptions, EventLog } from "../../eventsourcing/services/event-log.js";
+import type {
+  Envelope,
+  PendingEvent,
+} from "../../eventsourcing/definitions/event.js";
+import type {
+  CommandOutcome,
+  PendingCommand,
+} from "../../eventsourcing/definitions/command.js";
+import type {
+  AppendOptions,
+  EventLog,
+} from "../../eventsourcing/services/event-log.js";
 import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
 import { withSender } from "../../eventsourcing/services/send-scope.js";
 import {
@@ -17,9 +26,16 @@ import {
   ProcessManagerFailed,
   ProcessManagerSucceeded,
 } from "../../system/events/stelis-events.js";
-import { commandEnd, isHandlerEnd } from "../../system/projections/command-end.js";
+import {
+  commandEnd,
+  isHandlerEnd,
+} from "../../system/projections/command-end.js";
 import { commandStream, type CommandClaims } from "./command-claims.js";
-import { StepCancelled, UnknownProcessManager, UnknownRun } from "../errors/run-errors.js";
+import {
+  StepCancelled,
+  UnknownProcessManager,
+  UnknownRun,
+} from "../errors/run-errors.js";
 import type { WarningHook } from "../projections/run-fold.js";
 import {
   handlerOrigin,
@@ -57,7 +73,11 @@ import type { StepExit } from "../../system/commands/stelis-commands.js";
 import { CronScheduler } from "./cron-scheduler.js";
 import { MemoryRouterState } from "./memory-router-state.js";
 import { MemoryTimers } from "./memory-timers.js";
-import type { RouterState, StoredInstance, StoredRouterState } from "../ports/router-state.js";
+import type {
+  RouterState,
+  StoredInstance,
+  StoredRouterState,
+} from "../ports/router-state.js";
 import type { Timers } from "../ports/timers.js";
 import { note } from "./run-log-recorder.js";
 
@@ -224,7 +244,10 @@ export class ReactionRouter {
   readonly #running = new Set<Promise<void>>();
   readonly #watchers = new Map<string, StepWatcher>();
   readonly #settled = new Map<string, Settled>();
-  readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
+  readonly #waiters = new Map<
+    string,
+    Set<(settled: Settled | undefined) => void>
+  >();
   readonly #outcomeWaiters = new Map<
     string,
     Set<(outcome: ProcessManagerOutcome | undefined) => void>
@@ -251,19 +274,30 @@ export class ReactionRouter {
     this.#host = options.host;
     const runs = options.runs;
     this.#machineContext = {
-      runs: { find: (runId) => runs?.find?.(runId), list: () => runs?.list?.() ?? [] },
+      runs: {
+        find: (runId) => runs?.find?.(runId),
+        list: () => runs?.list?.() ?? [],
+      },
     };
     this.#claims = options.claims;
-    this.#claimDeadlineMs = options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
+    this.#claimDeadlineMs =
+      options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
     this.#timers = options.timers ?? new MemoryTimers();
     this.#timers.onFire((key) => this.#fired(key));
     this.#state = options.state ?? new MemoryRouterState();
 
-    this.#processManagers = registerProcessManagers(options.processManagers ?? {});
+    this.#processManagers = registerProcessManagers(
+      options.processManagers ?? {},
+    );
     const here = this.#processManagers.filter(
       (def) => options.localProcessManagers?.has(def.name) ?? true,
     );
-    this.#scheduler = new CronScheduler(this.#log, here, this.#timers, this.#warn);
+    this.#scheduler = new CronScheduler(
+      this.#log,
+      here,
+      this.#timers,
+      this.#warn,
+    );
     for (const def of here) {
       for (const trigger of processManagerTriggers(def)) {
         if (trigger.kind === "cron") {
@@ -313,7 +347,9 @@ export class ReactionRouter {
       if (signal.aborted) {
         controller.abort();
       } else {
-        signal.addEventListener("abort", () => controller.abort(), { once: true });
+        signal.addEventListener("abort", () => controller.abort(), {
+          once: true,
+        });
       }
     }
 
@@ -354,13 +390,21 @@ export class ReactionRouter {
     for (const instance of stored?.instances ?? []) {
       this.#unended.set(instance.processManagerId, { ...instance });
       if (!this.#instances.has(instance.processManagerId)) {
-        this.#instances.set(instance.processManagerId, { ...instance, status: "abandoned" });
+        this.#instances.set(instance.processManagerId, {
+          ...instance,
+          status: "abandoned",
+        });
       }
     }
     for (const { command, claimedBy, runIds } of stored?.commands ?? []) {
       const def = this.#handlers.get(command.type);
       if (def !== undefined) {
-        this.#open.set(command.id, { def, command, runIds, ...(claimedBy ? { claimedBy } : {}) });
+        this.#open.set(command.id, {
+          def,
+          command,
+          runIds,
+          ...(claimedBy ? { claimedBy } : {}),
+        });
       }
     }
   }
@@ -376,7 +420,9 @@ export class ReactionRouter {
       }
       return (await this.#matchesLog(stored)) ? stored : undefined;
     } catch (err) {
-      this.#warn(`ReactionRouter could not load its state and reads the whole log: ${reason(err)}`);
+      this.#warn(
+        `ReactionRouter could not load its state and reads the whole log: ${reason(err)}`,
+      );
       return undefined;
     }
   }
@@ -414,12 +460,16 @@ export class ReactionRouter {
       position: this.#position,
       ...(this.#positionId === undefined ? {} : { entryId: this.#positionId }),
       waitsForClaim: this.#claimable,
-      commands: [...this.#open.values()].map(({ command, claimedBy, runIds }) => ({
-        command,
-        runIds: [...runIds],
-        ...(claimedBy === undefined ? {} : { claimedBy }),
+      commands: [...this.#open.values()].map(
+        ({ command, claimedBy, runIds }) => ({
+          command,
+          runIds: [...runIds],
+          ...(claimedBy === undefined ? {} : { claimedBy }),
+        }),
+      ),
+      instances: [...this.#unended.values()].map((instance) => ({
+        ...instance,
       })),
-      instances: [...this.#unended.values()].map((instance) => ({ ...instance })),
       cronTicks: this.#scheduler.ticks(),
     };
   }
@@ -435,12 +485,15 @@ export class ReactionRouter {
       }
       this.#scheduler.fire(key);
     } catch (err) {
-      this.#warn(`ReactionRouter failed to handle the timer "${key}": ${reason(err)}`);
+      this.#warn(
+        `ReactionRouter failed to handle the timer "${key}": ${reason(err)}`,
+      );
     }
   }
 
   #foldOpen(event: Envelope): void {
-    const def = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
+    const def =
+      event.kind === "command" ? this.#handlers.get(event.type) : undefined;
     if (def !== undefined && this.#waitsForClaim(def)) {
       this.#open.set(event.id, { def, command: event, runIds: [] });
       return;
@@ -448,7 +501,10 @@ export class ReactionRouter {
     if (CommandClaimed.is(event)) {
       const entry = this.#open.get(event.payload.commandId);
       if (entry !== undefined) {
-        entry.claimedBy = { machineId: event.payload.machineId, machine: event.payload.machine };
+        entry.claimedBy = {
+          machineId: event.payload.machineId,
+          machine: event.payload.machine,
+        };
       }
       return;
     }
@@ -586,17 +642,27 @@ export class ReactionRouter {
    * first, `waiting` while no machine has claimed it. The command must already
    * be in the log.
    */
-  async awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
+  async awaitCommand(
+    command: Envelope,
+    signal: AbortSignal,
+  ): Promise<CommandOutcome> {
     const settled =
-      this.#settled.get(command.id) ?? (await awaitKeyed(this.#waiters, command.id, signal));
+      this.#settled.get(command.id) ??
+      (await awaitKeyed(this.#waiters, command.id, signal));
     if (settled === undefined) {
       const waiting = this.#commands.get(command.id)?.status === "waiting";
-      return { command, status: "pending", caused: [], ...(waiting ? { waiting } : {}) };
+      return {
+        command,
+        status: "pending",
+        caused: [],
+        ...(waiting ? { waiting } : {}),
+      };
     }
     return {
       command,
       ...settled,
-      caused: settled.status === "rejected" ? [] : await this.#causedBy(command),
+      caused:
+        settled.status === "rejected" ? [] : await this.#causedBy(command),
     };
   }
 
@@ -613,7 +679,9 @@ export class ReactionRouter {
           : { kind: trigger.kind, name: trigger.name },
       ),
       concurrency: {
-        limit: Number.isFinite(def.concurrency.limit) ? def.concurrency.limit : null,
+        limit: Number.isFinite(def.concurrency.limit)
+          ? def.concurrency.limit
+          : null,
         onOverlap: def.concurrency.onOverlap,
       },
     }));
@@ -633,8 +701,14 @@ export class ReactionRouter {
 
   async #causedBy(command: Envelope): Promise<Envelope[]> {
     const caused: Envelope[] = [];
-    for await (const event of this.#log.read({ fromPosition: command.position })) {
-      if (event.causationId === command.id && !isHandlerEnd(event) && !CommandClaimed.is(event)) {
+    for await (const event of this.#log.read({
+      fromPosition: command.position,
+    })) {
+      if (
+        event.causationId === command.id &&
+        !isHandlerEnd(event) &&
+        !CommandClaimed.is(event)
+      ) {
         caused.push(event);
       }
     }
@@ -703,9 +777,14 @@ export class ReactionRouter {
         processManagerId,
         name: name ?? UNKNOWN_PROCESS_MANAGER_NAME,
         startedAtPosition: event.position,
-        ...(event.causationId === undefined ? {} : { triggerEventId: event.causationId }),
+        ...(event.causationId === undefined
+          ? {}
+          : { triggerEventId: event.causationId }),
       });
-    } else if (known.name === UNKNOWN_PROCESS_MANAGER_NAME && name !== undefined) {
+    } else if (
+      known.name === UNKNOWN_PROCESS_MANAGER_NAME &&
+      name !== undefined
+    ) {
       known.name = name;
     }
   }
@@ -723,7 +802,9 @@ export class ReactionRouter {
     if (known === undefined) {
       known = {
         processManagerId,
-        name: processManagerNameFromOrigin(event.origin) ?? UNKNOWN_PROCESS_MANAGER_NAME,
+        name:
+          processManagerNameFromOrigin(event.origin) ??
+          UNKNOWN_PROCESS_MANAGER_NAME,
         status,
         startedAtPosition: event.position,
         triggerEventId: event.causationId,
@@ -740,7 +821,10 @@ export class ReactionRouter {
     if (ProcessManagerSucceeded.is(event)) {
       known.status = "done";
       known.endedAtPosition = event.position;
-    } else if (ProcessManagerFailed.is(event) || ProcessManagerCancelled.is(event)) {
+    } else if (
+      ProcessManagerFailed.is(event) ||
+      ProcessManagerCancelled.is(event)
+    ) {
       known.status = ProcessManagerCancelled.is(event) ? "cancelled" : "failed";
       known.endedAtPosition = event.position;
       known.error = event.payload.reason;
@@ -764,13 +848,15 @@ export class ReactionRouter {
       if (this.#split) {
         this.#foldOpen(event);
       }
-      const handler = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
+      const handler =
+        event.kind === "command" ? this.#handlers.get(event.type) : undefined;
       if (handler !== undefined) {
         this.#receive(handler, event);
       }
       this.#observe(event);
       this.#observeElsewhere(event);
-      const triggered = event.kind === "event" ? (this.#byTrigger.get(event.type) ?? []) : [];
+      const triggered =
+        event.kind === "event" ? (this.#byTrigger.get(event.type) ?? []) : [];
       for (const def of triggered) {
         if (this.#accepts(def, event)) {
           this.#trigger(def, event);
@@ -782,7 +868,9 @@ export class ReactionRouter {
           def &&
           !triggered.includes(def) &&
           processManagerTriggers(def).some(
-            (trigger) => trigger.kind === "cron" && trigger.expression === event.payload.expression,
+            (trigger) =>
+              trigger.kind === "cron" &&
+              trigger.expression === event.payload.expression,
           ) &&
           this.#accepts(def, event)
         ) {
@@ -791,7 +879,9 @@ export class ReactionRouter {
       }
       this.#watch(event);
     } catch (err) {
-      this.#warn(`ReactionRouter failed to route "${event.type}": ${reason(err)}`);
+      this.#warn(
+        `ReactionRouter failed to route "${event.type}": ${reason(err)}`,
+      );
     }
     this.#persist();
   }
@@ -817,7 +907,9 @@ export class ReactionRouter {
       try {
         won = await claims.claim(command);
       } catch (err) {
-        this.#warn(`Claiming "${command.type}" (${command.id}) failed: ${reason(err)}`);
+        this.#warn(
+          `Claiming "${command.type}" (${command.id}) failed: ${reason(err)}`,
+        );
       }
       if (!won || this.#controller === undefined) {
         return;
@@ -828,7 +920,11 @@ export class ReactionRouter {
     });
   }
 
-  #pinnedHere(def: HandlerDef, command: Envelope, claims: CommandClaims): boolean {
+  #pinnedHere(
+    def: HandlerDef,
+    command: Envelope,
+    claims: CommandClaims,
+  ): boolean {
     if (def.machine === undefined) {
       return true;
     }
@@ -836,7 +932,9 @@ export class ReactionRouter {
     try {
       pinned = def.machine(command, this.#machineContext);
     } catch (err) {
-      this.#warn(`Handler for "${command.type}" could not name its machine: ${reason(err)}`);
+      this.#warn(
+        `Handler for "${command.type}" could not name its machine: ${reason(err)}`,
+      );
     }
     return pinned === undefined || pinned === claims.owner.machine;
   }
@@ -901,7 +999,9 @@ export class ReactionRouter {
           () => {},
           (err: unknown) => {
             if (!(err instanceof ConcurrencyError)) {
-              this.#warn(`Rejecting unclaimed "${command.type}" failed: ${reason(err)}`);
+              this.#warn(
+                `Rejecting unclaimed "${command.type}" failed: ${reason(err)}`,
+              );
             }
           },
         ),
@@ -911,7 +1011,9 @@ export class ReactionRouter {
   #observe(event: Envelope): void {
     if (CommandClaimed.is(event)) {
       const { commandId, machineId, machine } = event.payload;
-      const instance = this.#remote.has(commandId) ? this.#commands.get(commandId) : undefined;
+      const instance = this.#remote.has(commandId)
+        ? this.#commands.get(commandId)
+        : undefined;
       if (instance !== undefined) {
         Object.assign(instance, { status: "running", machineId, machine });
         this.#clearDeadline(commandId);
@@ -924,7 +1026,10 @@ export class ReactionRouter {
         typeof commandId === "string" && this.#remote.has(commandId)
           ? this.#commands.get(commandId)
           : undefined;
-      if (instance !== undefined && !instance.runIds.includes(event.payload.runId)) {
+      if (
+        instance !== undefined &&
+        !instance.runIds.includes(event.payload.runId)
+      ) {
         instance.runIds.push(event.payload.runId);
       }
       return;
@@ -937,7 +1042,9 @@ export class ReactionRouter {
       this.#unwait(ended.commandId);
     }
     if (!this.#settled.has(ended.commandId)) {
-      const { cancelled: _, ...settled } = ended.end as Settled & { cancelled?: true };
+      const { cancelled: _, ...settled } = ended.end as Settled & {
+        cancelled?: true;
+      };
       this.#settle(ended.commandId, settled);
     }
   }
@@ -971,7 +1078,9 @@ export class ReactionRouter {
       try {
         accepted = watcher.endOn(event, { runId });
       } catch (err) {
-        this.#warn(`Step ${runId} could not judge "${event.type}" as its end: ${reason(err)}`);
+        this.#warn(
+          `Step ${runId} could not judge "${event.type}" as its end: ${reason(err)}`,
+        );
       }
       if (!accepted) {
         continue;
@@ -987,16 +1096,23 @@ export class ReactionRouter {
       return;
     }
     watcher.settling = true;
-    void this.#runs.succeed(runId, { event: matched.type, eventId: matched.id }).catch((err) => {
-      watcher.settling = false;
-      if (err instanceof UnknownRun) {
-        return;
-      }
-      this.#warn(`Step ${runId} matched "${matched.type}" but was not completed: ${reason(err)}`);
-    });
+    void this.#runs
+      .succeed(runId, { event: matched.type, eventId: matched.id })
+      .catch((err) => {
+        watcher.settling = false;
+        if (err instanceof UnknownRun) {
+          return;
+        }
+        this.#warn(
+          `Step ${runId} matched "${matched.type}" but was not completed: ${reason(err)}`,
+        );
+      });
   }
 
-  #admit(slot: string, concurrency: ResolvedConcurrency): "start" | "queue" | "ignore" {
+  #admit(
+    slot: string,
+    concurrency: ResolvedConcurrency,
+  ): "start" | "queue" | "ignore" {
     if ((this.#liveBySlot.get(slot)?.size ?? 0) < concurrency.limit) {
       return "start";
     }
@@ -1081,7 +1197,8 @@ export class ReactionRouter {
       ...(this.#claimedHere.has(command.id) ? this.#claims?.owner : {}),
     };
     this.#commands.set(command.id, instance);
-    const start = () => this.#startHandler(def, command, slot, concurrency, instance, lineage);
+    const start = () =>
+      this.#startHandler(def, command, slot, concurrency, instance, lineage);
     if (decision === "start") {
       start();
       return;
@@ -1090,7 +1207,11 @@ export class ReactionRouter {
       start,
       supersede: (why) => {
         this.#commands.delete(command.id);
-        void this.#end(command, lineage, { status: "failed", reason: why, cancelled: true });
+        void this.#end(command, lineage, {
+          status: "failed",
+          reason: why,
+          cancelled: true,
+        });
       },
     });
   }
@@ -1107,7 +1228,11 @@ export class ReactionRouter {
     const live = this.#occupy(slot);
     const { signal } = live.controller;
     const cancelled = (why: string) =>
-      this.#end(command, lineage, { status: "failed", reason: why, cancelled: true });
+      this.#end(command, lineage, {
+        status: "failed",
+        reason: why,
+        cancelled: true,
+      });
     const threw = async (err: unknown) => {
       if (signal.aborted) {
         return cancelled(live.cancellationReason ?? STOPPED);
@@ -1135,7 +1260,10 @@ export class ReactionRouter {
           return cancelled(live.cancellationReason ?? STOPPED);
         }
         const result = isJsonObject(value) ? value : undefined;
-        const parsed = value === undefined ? undefined : def.trigger.result?.safeParse(result);
+        const parsed =
+          value === undefined
+            ? undefined
+            : def.trigger.result?.safeParse(result);
         if (parsed !== undefined && !parsed.success) {
           return threw(
             new Error(
@@ -1143,7 +1271,10 @@ export class ReactionRouter {
             ),
           );
         }
-        await this.#end(command, lineage, { status: "done", ...(result ? { result } : {}) });
+        await this.#end(command, lineage, {
+          status: "done",
+          ...(result ? { result } : {}),
+        });
       },
       threw,
       cleanup: () => {
@@ -1163,7 +1294,10 @@ export class ReactionRouter {
     const ids = { commandId: command.id, command: command.type };
     const pending =
       end.status === "done"
-        ? CommandHandled.create({ ...ids, ...(end.result ? { result: end.result } : {}) })
+        ? CommandHandled.create({
+            ...ids,
+            ...(end.result ? { result: end.result } : {}),
+          })
         : end.status === "rejected"
           ? CommandRejected.create({ ...ids, reason: end.reason })
           : CommandFailed.create({
@@ -1174,12 +1308,20 @@ export class ReactionRouter {
     const claimed = this.#claimedHere.delete(command.id);
     const recorded = this.#recordEnd(
       pending,
-      claimed ? { ...lineage, streamId: commandStream(command.id), expectedVersion: 1 } : lineage,
+      claimed
+        ? {
+            ...lineage,
+            streamId: commandStream(command.id),
+            expectedVersion: 1,
+          }
+        : lineage,
     ).then((written) => {
       if (!written) {
         return;
       }
-      const { cancelled: _, ...settled } = end as typeof end & { cancelled?: true };
+      const { cancelled: _, ...settled } = end as typeof end & {
+        cancelled?: true;
+      };
       this.#settle(command.id, settled);
     });
     this.#track(recorded);
@@ -1189,7 +1331,11 @@ export class ReactionRouter {
   #trigger(def: RegisteredProcessManager, trigger: Envelope): void {
     let slot: string;
     try {
-      slot = slotOf(`process-manager\u0000${def.name}`, def.concurrency, trigger);
+      slot = slotOf(
+        `process-manager\u0000${def.name}`,
+        def.concurrency,
+        trigger,
+      );
     } catch (err) {
       this.#warn(
         `Process manager "${def.name}" could not compute the concurrency key for "${trigger.type}": ${reason(err)}`,
@@ -1217,7 +1363,11 @@ export class ReactionRouter {
     this.#debounced.set(slot, { timer: setTimeout(fire, def.debounce), fire });
   }
 
-  #admitTrigger(def: RegisteredProcessManager, trigger: Envelope, slot: string): void {
+  #admitTrigger(
+    def: RegisteredProcessManager,
+    trigger: Envelope,
+    slot: string,
+  ): void {
     const decision = this.#admit(slot, def.concurrency);
     if (decision === "ignore") {
       return;
@@ -1249,7 +1399,11 @@ export class ReactionRouter {
     record.status = "running";
     const live = this.#occupy(slot);
     const { signal } = live.controller;
-    const lineage = this.#lineage(processManagerOrigin(def.name), trigger, record.processManagerId);
+    const lineage = this.#lineage(
+      processManagerOrigin(def.name),
+      trigger,
+      record.processManagerId,
+    );
     const ids = { processManagerId: record.processManagerId, name: def.name };
 
     this.#run({
@@ -1290,14 +1444,21 @@ export class ReactionRouter {
         this.#warn(
           `Process manager "${record.name}" instance ${record.processManagerId} failed: ${why}`,
         );
-        await this.#recordEnd(ProcessManagerFailed.create({ ...ids, reason: why }), lineage);
+        await this.#recordEnd(
+          ProcessManagerFailed.create({ ...ids, reason: why }),
+          lineage,
+        );
         this.#ended(record);
       },
       cleanup: () => this.#release(slot, live, def.concurrency),
     });
   }
 
-  async #stopped(record: ProcessManagerInstance, lineage: Lineage, live: Live): Promise<void> {
+  async #stopped(
+    record: ProcessManagerInstance,
+    lineage: Lineage,
+    live: Live,
+  ): Promise<void> {
     const why = live.cancellationReason;
     if (why === undefined) {
       record.status = "abandoned";
@@ -1318,7 +1479,10 @@ export class ReactionRouter {
     this.#ended(record);
   }
 
-  #newRecord(def: RegisteredProcessManager, trigger: Envelope): ProcessManagerInstance {
+  #newRecord(
+    def: RegisteredProcessManager,
+    trigger: Envelope,
+  ): ProcessManagerInstance {
     const record: ProcessManagerInstance = {
       processManagerId: uuidv7(),
       name: def.name,
@@ -1387,7 +1551,11 @@ export class ReactionRouter {
     };
   }
 
-  #lineage(origin: string, trigger: Envelope, processManagerId?: string): Lineage {
+  #lineage(
+    origin: string,
+    trigger: Envelope,
+    processManagerId?: string,
+  ): Lineage {
     return {
       origin,
       processManagerId,
@@ -1398,7 +1566,10 @@ export class ReactionRouter {
 
   #emitter(lineage: Lineage, live: Live): Emit {
     return async (pending, options) => {
-      const [envelope] = await this.#log.append(pending, { ...lineage, ...options });
+      const [envelope] = await this.#log.append(pending, {
+        ...lineage,
+        ...options,
+      });
       live.appended = true;
       return envelope!;
     };
@@ -1426,7 +1597,9 @@ export class ReactionRouter {
           : async ({ runId }) => {
               watched = runId;
               this.#watchers.set(runId, { endOn });
-              return typeof spec.command === "function" ? spec.command({ runId }) : spec.command;
+              return typeof spec.command === "function"
+                ? spec.command({ runId })
+                : spec.command;
             };
       try {
         const execution = await this.#executor.run(
@@ -1452,7 +1625,10 @@ export class ReactionRouter {
         }
         return {
           status,
-          entry: watched === undefined ? undefined : this.#watchers.get(watched)?.matched,
+          entry:
+            watched === undefined
+              ? undefined
+              : this.#watchers.get(watched)?.matched,
         };
       } finally {
         if (watched !== undefined) {
@@ -1485,7 +1661,9 @@ export class ReactionRouter {
       if (err instanceof ConcurrencyError) {
         return false;
       }
-      this.#warn(`"${options.origin}" could not record its end: ${reason(err)}`);
+      this.#warn(
+        `"${options.origin}" could not record its end: ${reason(err)}`,
+      );
     }
     return true;
   }
@@ -1495,13 +1673,17 @@ export class ReactionRouter {
     if (outcome === undefined) {
       return;
     }
-    for (const waiter of this.#outcomeWaiters.get(record.processManagerId) ?? []) {
+    for (const waiter of this.#outcomeWaiters.get(record.processManagerId) ??
+      []) {
       waiter(outcome);
     }
   }
 }
 
-const DEFAULT_CONCURRENCY: ResolvedConcurrency = { limit: 1, onOverlap: "queue" };
+const DEFAULT_CONCURRENCY: ResolvedConcurrency = {
+  limit: 1,
+  onOverlap: "queue",
+};
 
 interface OpenCommand {
   def: HandlerDef;
@@ -1515,7 +1697,8 @@ function claimKey(commandId: string): string {
 }
 
 function duration(ms: number): string {
-  const unit = (count: number, name: string) => `${count} ${name}${count === 1 ? "" : "s"}`;
+  const unit = (count: number, name: string) =>
+    `${count} ${name}${count === 1 ? "" : "s"}`;
   if (ms % 60_000 === 0) {
     return unit(ms / 60_000, "minute");
   }
@@ -1525,7 +1708,11 @@ function duration(ms: number): string {
   return `${ms} ms`;
 }
 
-function slotOf(base: string, concurrency: Concurrency, trigger: Envelope): string {
+function slotOf(
+  base: string,
+  concurrency: Concurrency,
+  trigger: Envelope,
+): string {
   const { key } = concurrency;
   return key === undefined ? base : `${base}\u0000${String(key(trigger))}`;
 }
@@ -1543,7 +1730,9 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function outcomeOf(record: ProcessManagerInstance): ProcessManagerOutcome | undefined {
+function outcomeOf(
+  record: ProcessManagerInstance,
+): ProcessManagerOutcome | undefined {
   const base = { processManagerId: record.processManagerId, name: record.name };
   switch (record.status) {
     case "done":
@@ -1557,7 +1746,11 @@ function outcomeOf(record: ProcessManagerInstance): ProcessManagerOutcome | unde
     case "cancelled":
       return { ...base, status: "cancelled", reason: record.error };
     case "abandoned":
-      return { ...base, status: "abandoned", reason: "The instance did not survive a restart." };
+      return {
+        ...base,
+        status: "abandoned",
+        reason: "The instance did not survive a restart.",
+      };
     default:
       return undefined;
   }
@@ -1603,10 +1796,15 @@ export function logText(value: unknown): string {
   }
 }
 
-function completion(runs: ReactionRouterOptions["runs"]): HandlerContext["runs"] {
+function completion(
+  runs: ReactionRouterOptions["runs"],
+): HandlerContext["runs"] {
   const report =
     (kind: "succeed" | "fail") =>
-    async (runId: string, data: Record<string, unknown> = {}): Promise<void> => {
+    async (
+      runId: string,
+      data: Record<string, unknown> = {},
+    ): Promise<void> => {
       if (runs === undefined) {
         throw new Error("This app cannot complete runs from a handler.");
       }

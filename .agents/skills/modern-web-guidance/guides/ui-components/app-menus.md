@@ -74,14 +74,17 @@ The menu guide's keyboard model applies inside every menu. The bar adds, on top 
 
 ```js
 // Direct children only: submenu triggers live inside the bar's nested popovers.
-const rootTriggers = [...document.querySelectorAll('[role="menubar"] > [commandfor]')];
+const rootTriggers = [
+  ...document.querySelectorAll('[role="menubar"] > [commandfor]'),
+];
 
 // Left/Right always land on the adjacent trigger as a preview, never inside its menu, as in
 // native menubars. ArrowDown then enters.
 function moveToRootTrigger(from, direction) {
   const next =
     rootTriggers[
-      (rootTriggers.indexOf(from) + direction + rootTriggers.length) % rootTriggers.length
+      (rootTriggers.indexOf(from) + direction + rootTriggers.length) %
+        rootTriggers.length
     ];
   rootTriggers.forEach((trigger) => {
     trigger.tabIndex = trigger === next ? 0 : -1;
@@ -142,11 +145,15 @@ if (!("focusGroup" in HTMLElement.prototype)) {
     group.addEventListener(
       "keydown",
       (event) => {
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+          return;
         // Own items only: a nested submenu has its own focusgroup, a role="group" wrapper does not.
         const items = [...group.querySelectorAll("button")]
           .filter((item) => item.closest("[focusgroup]") === group)
-          .filter((item) => !item.disabled && item.getAttribute("aria-disabled") !== "true");
+          .filter(
+            (item) =>
+              !item.disabled && item.getAttribute("aria-disabled") !== "true",
+          );
         const current = items.indexOf(document.activeElement);
         if (current < 0) return;
         const next =
@@ -154,7 +161,8 @@ if (!("focusGroup" in HTMLElement.prototype)) {
             ? 0
             : event.key === "End"
               ? items.length - 1
-              : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+              : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) %
+                items.length;
         event.preventDefault();
         event.stopImmediatePropagation();
         items[next].focus({ preventScroll: true });
@@ -248,7 +256,11 @@ If your Baseline target lacks `sign()`, skip `--bridge-side` and pick the edge a
     --bridge-edge: clamp(100vw, 50% + var(--pointer-x) * 1e6, 100% - 100vw);
     --bridge-apex: calc(
       100vw + var(--pointer-x) +
-        clamp(-1 * var(--bridge-slack), var(--pointer-x) * 1e6, var(--bridge-slack))
+        clamp(
+          -1 * var(--bridge-slack),
+          var(--pointer-x) * 1e6,
+          var(--bridge-slack)
+        )
     );
   }
 }

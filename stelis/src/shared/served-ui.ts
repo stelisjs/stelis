@@ -16,5 +16,7 @@ export interface ServedUiSettings {
 }
 
 export function servedUi(): ServedUiSettings | undefined {
-  return (globalThis as unknown as Record<string, ServedUiSettings | undefined>)[SERVED_UI];
+  return (
+    globalThis as unknown as Record<string, ServedUiSettings | undefined>
+  )[SERVED_UI];
 }

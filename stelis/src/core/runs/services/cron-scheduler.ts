@@ -2,7 +2,10 @@ import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
 import { CronTriggered } from "../../system/events/stelis-events.js";
-import { processManagerTriggers, type RegisteredProcessManager } from "../definitions/reaction.js";
+import {
+  processManagerTriggers,
+  type RegisteredProcessManager,
+} from "../definitions/reaction.js";
 import type { Timers } from "../ports/timers.js";
 import { reason } from "../../../shared/reason.js";
 
@@ -57,7 +60,10 @@ export class CronScheduler {
     }
     const { processManager, expression, scheduledAt } = event.payload;
     const entry = this.#entries.get(cronKey(processManager, expression));
-    if (entry !== undefined && (entry.lastTick === undefined || scheduledAt > entry.lastTick)) {
+    if (
+      entry !== undefined &&
+      (entry.lastTick === undefined || scheduledAt > entry.lastTick)
+    ) {
       entry.lastTick = scheduledAt;
     }
   }
@@ -94,7 +100,8 @@ export class CronScheduler {
       { once: true },
     );
     for (const entry of this.#entries.values()) {
-      const after = entry.lastTick === undefined ? new Date() : new Date(entry.lastTick);
+      const after =
+        entry.lastTick === undefined ? new Date() : new Date(entry.lastTick);
       this.#arm(entry, entry.schedule.next(after).getTime());
     }
   }

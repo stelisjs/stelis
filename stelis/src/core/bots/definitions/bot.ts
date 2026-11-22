@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
-import type { CommandDef, QueryDef } from "../../eventsourcing/definitions/command.js";
+import type {
+  CommandDef,
+  QueryDef,
+} from "../../eventsourcing/definitions/command.js";
 
 export interface ChatMessage {
   messageId: string;
@@ -13,7 +16,9 @@ export interface ChatMessage {
   attachments?: Attachment[];
 }
 
-export type BotChatMessage = Omit<ChatMessage, "attachments"> & { attachments?: BotAttachment[] };
+export type BotChatMessage = Omit<ChatMessage, "attachments"> & {
+  attachments?: BotAttachment[];
+};
 
 export interface BotSessionContext {
   chatId: string;
@@ -33,7 +38,9 @@ export interface BotSession extends BotSessionContext {
 type MaybePromise<T> = T | PromiseLike<T>;
 
 export type ResolvedBotState<State> = {
-  [Key in keyof State]: Awaited<State[Key] extends () => infer Value ? Value : State[Key]>;
+  [Key in keyof State]: Awaited<
+    State[Key] extends () => infer Value ? Value : State[Key]
+  >;
 };
 
 export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
@@ -60,7 +67,10 @@ const TOOL_DEF = Symbol.for("stelis.toolDef");
  * mcpTools: [CreateIssue, tool(StartSession, { await: false })]
  * ```
  */
-export function tool<Def extends CommandDef>(def: Def, options: ToolOptions): Def & ToolOptions {
+export function tool<Def extends CommandDef>(
+  def: Def,
+  options: ToolOptions,
+): Def & ToolOptions {
   return { ...def, ...options, [TOOL_DEF]: def };
 }
 
@@ -68,7 +78,8 @@ export function toolDef(listed: BotTool): CommandDef | QueryDef {
   return (listed as { [TOOL_DEF]?: CommandDef })[TOOL_DEF] ?? listed;
 }
 
-export const awaitsTool = (listed: BotTool): boolean => (listed as ToolOptions).await !== false;
+export const awaitsTool = (listed: BotTool): boolean =>
+  (listed as ToolOptions).await !== false;
 
 export interface BotSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
@@ -78,7 +89,10 @@ export interface BotSpec<
   name: string;
   /** Settings the chat lets users override; every field needs a default. */
   configurable?: Shape;
-  state?: (session: BotSessionContext, config: BotConfig<Shape>) => MaybePromise<State>;
+  state?: (
+    session: BotSessionContext,
+    config: BotConfig<Shape>,
+  ) => MaybePromise<State>;
   newSessionPrompt?:
     | string
     | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
@@ -109,7 +123,9 @@ export function defineBot<
   validateConfigurable(spec.name, configurable);
   const config = z.strictObject(configurable).safeParse({});
   if (!config.success) {
-    const fields = [...new Set(config.error.issues.map((issue) => issue.path.join(".")))];
+    const fields = [
+      ...new Set(config.error.issues.map((issue) => issue.path.join("."))),
+    ];
     throw new TypeError(
       `Bot "${spec.name}" configurable fields need defaults: ${fields.join(", ")}.`,
     );
@@ -128,19 +144,30 @@ export function defineBot<
   };
 }
 
-export function validateConfigurable(name: string, configurable: unknown): void {
+export function validateConfigurable(
+  name: string,
+  configurable: unknown,
+): void {
   if (
     configurable === null ||
     typeof configurable !== "object" ||
     Array.isArray(configurable) ||
     Object.values(configurable).some((schema) => !(schema instanceof z.ZodType))
   ) {
-    throw new TypeError(`Bot "${name}" configurable must be a map of Zod schemas.`);
+    throw new TypeError(
+      `Bot "${name}" configurable must be a map of Zod schemas.`,
+    );
   }
 }
 
-export function configureBot(bot: BotDef, settings: { config: Record<string, unknown> }): BotDef {
-  return { ...bot, config: z.strictObject(bot.configurable).parse(settings.config) };
+export function configureBot(
+  bot: BotDef,
+  settings: { config: Record<string, unknown> },
+): BotDef {
+  return {
+    ...bot,
+    config: z.strictObject(bot.configurable).parse(settings.config),
+  };
 }
 
 export function validateBotSpec<State extends Record<string, unknown>>(
@@ -149,12 +176,18 @@ export function validateBotSpec<State extends Record<string, unknown>>(
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of ["newSession", "newSessionPrompt", "reopenTerminal"] as const) {
+  for (const key of [
+    "newSession",
+    "newSessionPrompt",
+    "reopenTerminal",
+  ] as const) {
     if (key !== "newSession" && spec[key] === undefined) {
       continue;
     }
     if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
-      throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
+      throw new TypeError(
+        `Bot "${spec.name}" needs a \`${key}\`: a string or a function.`,
+      );
     }
   }
   if (spec.state !== undefined && typeof spec.state !== "function") {
@@ -176,7 +209,9 @@ export async function resolveBotState<State extends Record<string, unknown>>(
   return Object.fromEntries(entries) as ResolvedBotState<State>;
 }
 
-export function botMessages<T extends ChatMessage>(messages: readonly T[]): T[] {
+export function botMessages<T extends ChatMessage>(
+  messages: readonly T[],
+): T[] {
   return Object.defineProperty([...messages], "toString", {
     value(this: ChatMessage[]) {
       return JSON.stringify(
@@ -198,13 +233,19 @@ export function recentBotMessages(
   sessionStartMs: number,
 ): ChatMessage[] {
   if (!Number.isFinite(withinMs) || withinMs < 0) {
-    throw new TypeError("Chat history withinMs must be a finite, non-negative number.");
+    throw new TypeError(
+      "Chat history withinMs must be a finite, non-negative number.",
+    );
   }
-  const first = history.findIndex((message) => message.messageId === messages[0]?.messageId);
-  const earlier = (first < 0 ? history : history.slice(0, first)).filter((message) => {
-    const at = Date.parse(message.at);
-    return at >= sessionStartMs - withinMs && at <= sessionStartMs;
-  });
+  const first = history.findIndex(
+    (message) => message.messageId === messages[0]?.messageId,
+  );
+  const earlier = (first < 0 ? history : history.slice(0, first)).filter(
+    (message) => {
+      const at = Date.parse(message.at);
+      return at >= sessionStartMs - withinMs && at <= sessionStartMs;
+    },
+  );
   return [...earlier, ...messages];
 }
 
@@ -220,7 +261,8 @@ export function isBotDef(value: unknown): value is BotDef {
     typeof def?.id === "string" &&
     def.id.trim().length > 0 &&
     typeof def.name === "string" &&
-    (typeof def.newSession === "string" || typeof def.newSession === "function") &&
+    (typeof def.newSession === "string" ||
+      typeof def.newSession === "function") &&
     Array.isArray(def.mcpTools)
   );
 }
@@ -238,7 +280,8 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
 ): string {
   const parts: string[] = [];
   const source = bot.newSessionPrompt;
-  const prompt = typeof source === "function" ? source(state, bot.config) : source;
+  const prompt =
+    typeof source === "function" ? source(state, bot.config) : source;
   if (prompt !== undefined && prompt.trim() !== "") {
     parts.push(prompt.trim());
   }
@@ -258,7 +301,9 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
 export function parseToolInput(
   tool: BotTool,
   input: unknown,
-): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
+):
+  | { success: true; data: unknown }
+  | { success: false; issues: z.core.$ZodIssue[] } {
   const parsed = tool.schema.safeParse(input);
   return parsed.success
     ? { success: true, data: parsed.data }

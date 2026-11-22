@@ -40,24 +40,28 @@ For custom, application-specific actions, you can define your own command names.
     "--reset": (target) => {
       target.classList.remove("is-spun", "is-grown");
       // Reset all associated buttons' ARIA states
-      document.querySelectorAll(`button[commandfor="${target.id}"]`).forEach((btn) => {
-        btn.setAttribute("aria-pressed", "false");
-      });
+      document
+        .querySelectorAll(`button[commandfor="${target.id}"]`)
+        .forEach((btn) => {
+          btn.setAttribute("aria-pressed", "false");
+        });
     },
   };
 
   // 2. **Mandatory:** Listen for the 'command' event directly on the target element
   // (This is necessary because the native 'command' event does not bubble)
-  document.getElementById("action-target").addEventListener("command", (event) => {
-    const command = event.command;
-    const target = event.target;
-    const source = event.source; // event.source refers to the triggering button
-    const action = commandRegistry[command];
+  document
+    .getElementById("action-target")
+    .addEventListener("command", (event) => {
+      const command = event.command;
+      const target = event.target;
+      const source = event.source; // event.source refers to the triggering button
+      const action = commandRegistry[command];
 
-    if (action) {
-      action(target, source);
-    }
-  });
+      if (action) {
+        action(target, source);
+      }
+    });
 </script>
 ```
 
@@ -113,18 +117,20 @@ if (!hasNativeSupport) {
 
 ```javascript
 // 2. Manually manage ARIA states in your listener
-document.getElementById("action-target").addEventListener("command", (event) => {
-  const command = event.command;
-  const target = event.target;
-  const source = event.source; // The button that triggered the command
+document
+  .getElementById("action-target")
+  .addEventListener("command", (event) => {
+    const command = event.command;
+    const target = event.target;
+    const source = event.source; // The button that triggered the command
 
-  if (command === "--spin") {
-    const isSpun = target.classList.toggle("is-spun");
+    if (command === "--spin") {
+      const isSpun = target.classList.toggle("is-spun");
 
-    // Polyfill tip: Manually update ARIA to match the new state
-    source?.setAttribute("aria-pressed", isSpun);
-  }
-});
+      // Polyfill tip: Manually update ARIA to match the new state
+      source?.setAttribute("aria-pressed", isSpun);
+    }
+  });
 ```
 
 ### Manual fallback (Traditional pattern)
@@ -151,7 +157,9 @@ if (!globalThis.CommandEvent) {
 
   // 3. The fallback: Dispatch events manually if native support is missing
   document.addEventListener("click", (event) => {
-    const button = event.composedPath().find((el) => el.matches?.("button[commandfor]"));
+    const button = event
+      .composedPath()
+      .find((el) => el.matches?.("button[commandfor]"));
     if (!button) return;
 
     const target = document.getElementById(button.getAttribute("commandfor"));
@@ -169,13 +177,15 @@ if (!globalThis.CommandEvent) {
 }
 
 // 4. **Mandatory:** Register the unified listener directly on the target element
-document.getElementById("action-target").addEventListener("command", (event) => {
-  const command = event.command;
-  const target = event.target;
-  const action = commandRegistry[command];
+document
+  .getElementById("action-target")
+  .addEventListener("command", (event) => {
+    const command = event.command;
+    const target = event.target;
+    const action = commandRegistry[command];
 
-  if (action) {
-    action(target);
-  }
-});
+    if (action) {
+      action(target);
+    }
+  });
 ```

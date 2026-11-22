@@ -20,10 +20,13 @@ function freshLog(): EventLog {
 describe("foldChat", () => {
   test("opens a chat and appends messages from both sides in log order", async () => {
     const log = freshLog();
-    const [opened] = await log.append(ChatOpened.create({ chatId: "c1", bot: "helper" }), {
-      origin: "bot:helper",
-      correlationId: "c1",
-    });
+    const [opened] = await log.append(
+      ChatOpened.create({ chatId: "c1", bot: "helper" }),
+      {
+        origin: "bot:helper",
+        correlationId: "c1",
+      },
+    );
     const [received] = await log.append(
       ChatMessageReceived.create({
         chatId: "c1",
@@ -34,7 +37,12 @@ describe("foldChat", () => {
       { origin: "bot:helper" },
     );
     const [sent] = await log.append(
-      ChatMessageSent.create({ chatId: "c1", bot: "helper", messageId: "m2", content: "hello" }),
+      ChatMessageSent.create({
+        chatId: "c1",
+        bot: "helper",
+        messageId: "m2",
+        content: "hello",
+      }),
       { origin: "bot:helper" },
     );
 
@@ -67,13 +75,20 @@ describe("foldChat", () => {
   test("ignores a message for an unknown chat with a warning, and passes other events through", async () => {
     const log = freshLog();
     const [stray] = await log.append(
-      ChatMessageSent.create({ chatId: "nope", bot: "helper", messageId: "m1", content: "x" }),
+      ChatMessageSent.create({
+        chatId: "nope",
+        bot: "helper",
+        messageId: "m1",
+        content: "x",
+      }),
       { origin: "bot:helper" },
     );
     const warnings: string[] = [];
     const state: ChatMap = new Map();
     expect(foldChat(state, stray!, (m) => warnings.push(m))).toBe(state);
-    expect(warnings).toEqual(['Ignoring stelis.ChatMessageSent for unknown chat "nope".']);
+    expect(warnings).toEqual([
+      'Ignoring stelis.ChatMessageSent for unknown chat "nope".',
+    ]);
   });
 });
 
@@ -88,7 +103,12 @@ describe("ChatBoard", () => {
       { origin: "bot:helper" },
     );
     await log.append(
-      ChatMessageReceived.create({ chatId: "c1", bot: "helper", messageId: "m1", content: "old" }),
+      ChatMessageReceived.create({
+        chatId: "c1",
+        bot: "helper",
+        messageId: "m1",
+        content: "old",
+      }),
       { origin: "bot:helper" },
     );
 
@@ -99,17 +119,29 @@ describe("ChatBoard", () => {
     expect(seen).toEqual([]);
 
     const [live] = await log.append(
-      ChatMessageSent.create({ chatId: "c1", bot: "helper", messageId: "m2", content: "new" }),
+      ChatMessageSent.create({
+        chatId: "c1",
+        bot: "helper",
+        messageId: "m2",
+        content: "new",
+      }),
       { origin: "bot:helper" },
     );
     await tick();
     await tick();
     expect(seen).toEqual(["stelis.ChatMessageSent"]);
     expect(board.eventIdOf("m2")).toBe(live!.id);
-    expect(board.messagesAfter("c1").map((m) => m.messageId)).toEqual(["m1", "m2"]);
-    expect(board.messagesAfter("c1", "m1").map((m) => m.messageId)).toEqual(["m2"]);
+    expect(board.messagesAfter("c1").map((m) => m.messageId)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    expect(board.messagesAfter("c1", "m1").map((m) => m.messageId)).toEqual([
+      "m2",
+    ]);
     expect(board.messagesAfter("c1", "m1", "user")).toEqual([]);
-    expect(board.messagesAfter("c1", "stale-cursor").map((m) => m.messageId)).toEqual(["m1", "m2"]);
+    expect(
+      board.messagesAfter("c1", "stale-cursor").map((m) => m.messageId),
+    ).toEqual(["m1", "m2"]);
     expect(board.forBot("helper").map((c) => c.chatId)).toEqual(["c1"]);
     expect(board.forBot("other")).toEqual([]);
     board.stop();
