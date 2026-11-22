@@ -26,7 +26,10 @@ export const IssueCreated = event(
     issueNum: IssueNum,
     dependencyOf: IssueNum.optional(),
   }),
-  { version: 2, upcast: { 1: ({ parent, ...rest }) => ({ ...rest, dependencyOf: parent }) } },
+  {
+    version: 2,
+    upcast: { 1: ({ parent, ...rest }) => ({ ...rest, dependencyOf: parent }) },
+  },
 );
 
 export const IssueParentSet = event(
@@ -118,6 +121,7 @@ export const StageEnded = event(
 export const PlanUpserted = event(
   "PlanUpserted",
   z.object({ issueNum: IssueNum, plan: z.string(), sketches: Sketches }),
+  { version: 2, upcast: { 1: (plan) => ({ ...plan, sketches: {} }) } },
 );
 
 export const MarkdownUpserted = event(
@@ -193,7 +197,11 @@ export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptio
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const DiffRead = uiEvent(
   "DiffRead",
-  z.object({ added: z.number().int(), removed: z.number().int(), issueNum: IssueNum }),
+  z.object({
+    added: z.number().int(),
+    removed: z.number().int(),
+    issueNum: IssueNum,
+  }),
 );
 export const ScreenshotsRead = uiEvent(
   "ScreenshotsRead",
