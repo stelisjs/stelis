@@ -1,22 +1,7 @@
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { SqliteBusy, type SqlValue, type SqliteDriver } from "./driver.js";
 
 const SQLITE_BUSY = 5;
-
-let sqlite: typeof import("node:sqlite") | undefined;
-
-function loadSqliteWithoutExperimentalWarning(): typeof import("node:sqlite") {
-  if (sqlite === undefined) {
-    const emitWarning = Object.getOwnPropertyDescriptor(process, "emitWarning")!;
-    process.emitWarning = () => {};
-    try {
-      sqlite = process.getBuiltinModule("node:sqlite");
-    } finally {
-      Object.defineProperty(process, "emitWarning", emitWarning);
-    }
-  }
-  return sqlite;
-}
 
 export interface NodeSqliteOptions {
   busyTimeoutMs?: number;
@@ -27,7 +12,6 @@ export class NodeSqlite implements SqliteDriver {
   #savepoints = 0;
 
   constructor(file: string, options: NodeSqliteOptions = {}) {
-    const { DatabaseSync } = loadSqliteWithoutExperimentalWarning();
     this.#db = new DatabaseSync(file, { timeout: options.busyTimeoutMs ?? 5_000 });
   }
 
