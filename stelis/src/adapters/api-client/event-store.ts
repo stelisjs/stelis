@@ -9,6 +9,7 @@ import type {
   StoredEventRow,
 } from "../../core/eventsourcing/ports/event-log-store.js";
 import { ApiClientError, type ApiClient } from "./client.js";
+import type { MachineSocket } from "./machine-socket.js";
 
 const DEFAULT_BATCH_SIZE = 500;
 
@@ -26,15 +27,18 @@ function storedRow(row: WireEventRow): StoredEventRow {
 
 export interface ApiEventStoreOptions {
   batchSize?: number;
+  socket?: Pick<MachineSocket, "watch">;
 }
 
 export class ApiEventStore implements EventLogStore {
   readonly #client: ApiClient;
   readonly #batchSize: number;
+  readonly #socket: Pick<MachineSocket, "watch"> | undefined;
 
   constructor(client: ApiClient, options: ApiEventStoreOptions = {}) {
     this.#client = client;
     this.#batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
+    this.#socket = options.socket;
   }
 
   async append(batch: AppendToStream): Promise<AppendResult[]> {
@@ -96,7 +100,10 @@ export class ApiEventStore implements EventLogStore {
   }
 
   watch(wake: () => void): () => void {
-    return this.#client.follow("/store/watch", { opened: wake, message: wake });
+    if (this.#socket === undefined) {
+      throw new TypeError("Watching the API's log needs the machine's socket.");
+    }
+    return this.#socket.watch(wake);
   }
 
   countSchemaVersions(): Promise<SchemaVersionCount[]> {

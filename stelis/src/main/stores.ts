@@ -18,6 +18,7 @@ import type {
   RunLogSink,
 } from "../core/runs/ports/run-log.js";
 import type { Signals } from "../core/runs/ports/signals.js";
+import type { AnnouncedMachine, MachineLink } from "../core/runs/ports/machine-link.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
 
@@ -25,6 +26,7 @@ export interface Stores {
   store: EventLogStore & { countSchemaVersions(): Promise<SchemaVersionCount[]> };
   runLogs: RunLogSink & RunLogReads;
   openSignals(warn: (message: string) => void): Signals & { close(): Promise<void> };
+  link?: MachineLink & { close(): Promise<void> };
   seed(events: EventRegistry, seedData: SeedData): Promise<void>;
 }
 
@@ -88,6 +90,7 @@ export function dbLocation(db: string, cwd: string): OwnLog {
 
 export async function openStores(
   location: LogLocation,
+  hello: AnnouncedMachine,
   defer: (undo: () => void | Promise<void>) => void,
   warn: (message: string) => void,
 ): Promise<Stores> {
@@ -97,7 +100,7 @@ export async function openStores(
     case "postgres":
       return (await importPostgres()).openPostgres(location.url, defer);
     case "central":
-      return openCentral(location.api, warn);
+      return openCentral(location.api, hello, warn);
   }
 }
 

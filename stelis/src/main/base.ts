@@ -8,6 +8,8 @@ import type { GetState } from "../core/eventsourcing/definitions/projection.js";
 import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
 import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
 import type { Signals } from "../core/runs/ports/signals.js";
+import type { MachineLink } from "../core/runs/ports/machine-link.js";
+import type { MachineIdentity } from "../core/runs/services/command-claims.js";
 import { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
 import { unreadableVersions } from "../core/eventsourcing/services/upcast.js";
 import { RunBoard } from "../core/runs/services/run-board.js";
@@ -39,6 +41,7 @@ export interface Base {
   runService: RunService;
   sessionTypes: SessionTypeRegistry;
   signals: Signals;
+  link?: MachineLink;
   reactions?: ReactionRouter;
   defer: (undo: () => void | Promise<void>) => void;
   unwind: () => Promise<void>;
@@ -48,6 +51,7 @@ export interface Base {
 export async function openBase(
   cwd: string,
   place: (config: ResolvedStelisConfig) => Placement,
+  self: MachineIdentity,
 ): Promise<Base> {
   assertSingleStelisCopy(cwd);
   const loaded = await loadConfig(cwd);
@@ -71,11 +75,15 @@ export async function openBase(
   };
 
   try {
+    const hello = { ...self, groups: [...placement.groups] };
     const stores: Stores =
       config.api.kind === "local" && !placement.api
-        ? openLocalApi(config.api, warn)
-        : await openStores(location, defer, warn);
-    const { store, runLogs } = stores;
+        ? openLocalApi(config.api, hello, warn)
+        : await openStores(location, hello, defer, warn);
+    const { store, runLogs, link } = stores;
+    if (link !== undefined) {
+      defer(() => link.close());
+    }
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     defer(async () => await runLogRecorder.close());
 
@@ -120,6 +128,7 @@ export async function openBase(
       }),
       sessionTypes: new SessionTypeRegistry({ log, types: config.sessionTypes, warn }),
       signals,
+      ...(link === undefined ? {} : { link }),
       defer,
       unwind,
       warn,

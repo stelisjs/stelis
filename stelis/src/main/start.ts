@@ -90,7 +90,8 @@ export async function start(
   signal?: AbortSignal,
   options: StartOptions = {},
 ): Promise<RunningStelis> {
-  const base = await openBase(cwd, (config) => placeProcess(config, options));
+  const self: MachineIdentity = { machineId: uuidv7(), machine: options.name ?? hostname() };
+  const base = await openBase(cwd, (config) => placeProcess(config, options), self);
   const { config, log, getState, runBoard, runService, runLogs, runLogRecorder, warn } = base;
   const { api, groups, split, runsHandler, runsProcessManager } = base.placement;
 
@@ -99,9 +100,7 @@ export async function start(
       (def) => !isQueryHandler(def) && def[STARTS_RUNS] === true && runsHandler(def),
     );
     const identity: MachineIdentity | undefined =
-      split && (!api || stepsHere || groups.length > 0)
-        ? { machineId: uuidv7(), machine: options.name ?? hostname() }
-        : undefined;
+      split && (!api || stepsHere || groups.length > 0) ? self : undefined;
     const stepHost = stepsHere ? createStepHost(base, identity) : undefined;
     const hostsBots = config.handlers.some(
       (def) => !isQueryHandler(def) && isChatCommand(def.trigger.name) && runsHandler(def),
@@ -137,6 +136,7 @@ export async function start(
             all: () => runService.list(),
             fail: (runId, data) => runService.fail(runId, data),
           },
+          ...(base.link === undefined ? {} : { link: base.link }),
           warn,
         })
       : undefined;
@@ -251,7 +251,8 @@ export async function start(
       await machines.start();
       base.defer(() => machines.stop());
       if (identity !== undefined) {
-        assertGroupsFree(config, machines, identity, groups);
+        const others = base.link === undefined ? machines.list() : await base.link.join();
+        assertGroupsFree(config, others, identity, groups);
       }
     }
     const local = combineTerminals(
@@ -292,6 +293,7 @@ export async function start(
                 runLogs,
                 signals: base.signals,
                 checkToken: tokenCheck(token),
+                ...(machines === undefined ? {} : { presence: machines }),
                 warn,
               }),
             }

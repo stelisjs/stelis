@@ -15,12 +15,18 @@ import { ApiEventStore } from "../event-store.js";
 import { ApiClientError, ApiClient } from "../client.js";
 import { ApiRunLogs } from "../run-log-store.js";
 import { ApiSignals } from "../signals.js";
+import { MachineSocket, type MachineSocketOptions } from "../machine-socket.js";
+import { Machines } from "../../../core/runs/services/machines.js";
+import type { RunState } from "../../../core/runs/projections/run-fold.js";
+import { stelisEvents } from "../../../core/system/events/stelis-events.js";
 
 let server: CentralServer;
+let machines = 0;
 const stops: (() => void | Promise<void>)[] = [];
 
 beforeEach(async () => {
   server = await startCentralServer({ app: "tiles", token: "secret" });
+  machines = 0;
 });
 
 afterEach(async () => {
@@ -34,9 +40,20 @@ function client(token = server.token): ApiClient {
   return new ApiClient({ url: `${server.url}/apps/${server.app}`, token });
 }
 
+function socket(token = server.token, options: MachineSocketOptions = {}): MachineSocket {
+  machines += 1;
+  const opened = new MachineSocket(
+    { url: `${server.url}/apps/${server.app}`, token },
+    { machineId: `m${machines}`, machine: `machine-${machines}`, groups: ["myMac"] },
+    options,
+  );
+  stops.push(() => opened.close());
+  return opened;
+}
+
 describe("the event log store contract", () => {
   eventLogStoreContract((options) => new ApiEventStore(client(), options));
-  watchContract(() => new ApiEventStore(client()));
+  watchContract(() => new ApiEventStore(client(), { socket: socket() }));
 });
 
 test("a request with the wrong app token is refused", async () => {
@@ -49,10 +66,28 @@ test("a request with the wrong app token is refused", async () => {
   expect(server.store.committed).toEqual([]);
 });
 
-test("a dropped watch reconnects and the log reads from its last position", async () => {
+test("a socket with the wrong token is refused", async () => {
+  await expect(socket("wrong").join()).rejects.toMatchObject({ status: 401 });
+  expect(server.machines.list()).toEqual([]);
+});
+
+test("a machine joins with its hello and hears which other machines are live", async () => {
+  const laptop = socket();
+  expect(await laptop.join()).toEqual([]);
+
+  expect(await socket().join()).toEqual([
+    { machineId: "m1", machine: "machine-1", groups: ["myMac"] },
+  ]);
+  await laptop.close();
+  await vi.waitFor(() =>
+    expect(server.machines.list().map((machine) => machine.machineId)).toEqual(["m2"]),
+  );
+});
+
+test("a dropped socket reconnects and the log reads from its last position", async () => {
   const Noted = event("Noted", z.object({ n: z.number() }));
   const log = new EventLog({
-    store: new ApiEventStore(client()),
+    store: new ApiEventStore(client(), { socket: socket() }),
     registry: buildEventRegistry({ Noted }),
   });
   const seen: number[] = [];
@@ -67,7 +102,7 @@ test("a dropped watch reconnects and the log reads from its last position", asyn
 
   await writer.append(Noted.create({ n: 1 }), { origin: "test" });
   await vi.waitFor(() => expect(seen).toEqual([1]));
-  server.dropStreams();
+  server.dropSockets();
   await writer.append(Noted.create({ n: 2 }), { origin: "test" });
   await writer.append(Noted.create({ n: 3 }), { origin: "test" });
 
@@ -86,9 +121,9 @@ test("run logs are appended and read back in order", async () => {
   expect(server.runLogs.get("run/1")).toEqual(["a", "b", "c"]);
 });
 
-test("signals reach a subscriber on another connection, also after the stream drops", async () => {
-  const listening = new ApiSignals(client());
-  const publishing = new ApiSignals(client());
+test("signals reach a subscriber on another machine's socket, also after the sockets drop", async () => {
+  const listening = new ApiSignals(client(), socket());
+  const publishing = new ApiSignals(client(), socket());
   stops.push(
     () => listening.close(),
     () => publishing.close(),
@@ -101,7 +136,7 @@ test("signals reach a subscriber on another connection, also after the stream dr
     await publishing.publish("machines", { n: 1 });
     expect(received).toContainEqual({ n: 1 });
   });
-  server.dropStreams();
+  server.dropSockets();
   await vi.waitFor(
     async () => {
       await publishing.publish("machines", { n: 2 });
@@ -109,4 +144,50 @@ test("signals reach a subscriber on another connection, also after the stream dr
     },
     { timeout: 3_000 },
   );
+});
+
+test("an idle machine sends the API nothing but pings", async () => {
+  const link = socket(server.token, { pingMs: 20 });
+  const log = new EventLog({
+    store: new ApiEventStore(client(), { socket: link }),
+    registry: buildEventRegistry(stelisEvents),
+  });
+  const heard: string[] = [];
+  log.subscribe((envelope) => {
+    heard.push(envelope.type);
+  });
+  stops.push(await log.follow());
+  const signals = new ApiSignals(client(), link);
+  stops.push(signals.subscribe("stelis_terminal_in", () => {}));
+  const machine = new Machines({
+    log,
+    signals,
+    commands: () => [],
+    runs: { all: (): RunState[] => [], fail: async () => {} },
+    link,
+  });
+  stops.push(() => machine.stop());
+  await link.join();
+  const connections: boolean[] = [];
+  link.onConnection((open) => connections.push(open));
+  const self = { machineId: "m1", machine: "machine-1" };
+  await machine.announce(
+    self,
+    ["myMac"],
+    { snapshot: () => [], onChange: () => () => {} },
+    () => {},
+  );
+  await vi.waitFor(() => expect(heard).toContain("stelis.MachineStarted"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const published = vi.spyOn(server.signals, "publish");
+  const subscribed = vi.spyOn(server.signals, "subscribe");
+  server.requests.length = 0;
+
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  expect(server.requests).toEqual([]);
+  expect(published).not.toHaveBeenCalled();
+  expect(subscribed).not.toHaveBeenCalled();
+  expect(connections).toEqual([]);
+  expect(server.machines.list().map((live) => live.machineId)).toEqual(["m1"]);
 });

@@ -19,22 +19,13 @@ export class ApiClientError extends Error {
   }
 }
 
-const RECONNECT_MS = 1_000;
-
-export interface Follow {
-  opened?(): void;
-  message(data: string): void;
-}
-
 export class ApiClient {
   readonly #base: string;
   readonly #token: string;
-  readonly #warn: (message: string) => void;
 
-  constructor(connection: ApiConnection, warn: (message: string) => void = () => {}) {
+  constructor(connection: ApiConnection) {
     this.#base = connection.url.replace(/\/+$/, "");
     this.#token = connection.token;
-    this.#warn = warn;
   }
 
   async request<T>(
@@ -63,47 +54,6 @@ export class ApiClient {
     return body as T;
   }
 
-  follow(path: string, handlers: Follow): () => void {
-    let stopped = false;
-    let failing = false;
-    let controller: AbortController | undefined;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const connect = async (): Promise<void> => {
-      controller = new AbortController();
-      try {
-        const response = await this.#fetch(path, undefined, {
-          headers: { ...this.#auth(), accept: "text/event-stream" },
-          signal: controller.signal,
-        });
-        if (!response.ok || response.body === null) {
-          await response.body?.cancel();
-          throw new ApiClientError(`GET ${this.#base}${path} answered ${response.status}.`, {
-            status: response.status,
-          });
-        }
-        failing = false;
-        handlers.opened?.();
-        for await (const data of serverSentEvents(response.body)) {
-          handlers.message(data);
-        }
-      } catch (err) {
-        if (!stopped && !failing) {
-          failing = true;
-          this.#warn(`Following ${this.#base}${path} failed, retrying: ${reason(err)}`);
-        }
-      }
-      if (!stopped) {
-        retry = setTimeout(() => void connect(), RECONNECT_MS);
-      }
-    };
-    void connect();
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      controller?.abort();
-    };
-  }
-
   #auth(): Record<string, string> {
     return { authorization: `Bearer ${this.#token}` };
   }
@@ -118,9 +68,6 @@ export class ApiClient {
     try {
       return await fetch(url, init);
     } catch (cause) {
-      if (init.signal?.aborted) {
-        throw cause;
-      }
       throw new ApiClientError(`Cannot reach the API at ${this.#base}: ${reason(cause)}`, {
         cause,
       });
@@ -133,30 +80,5 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     return text;
-  }
-}
-
-async function* serverSentEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      return;
-    }
-    buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
-    let end: number;
-    while ((end = buffer.indexOf("\n\n")) !== -1) {
-      const frame = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      const data = frame
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(line.startsWith("data: ") ? 6 : 5));
-      if (data.length > 0) {
-        yield data.join("\n");
-      }
-    }
   }
 }

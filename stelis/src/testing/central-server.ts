@@ -1,9 +1,10 @@
-import { createServer, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { bearerOf, tokenCheck } from "../adapters/http/access.js";
 import { storeRoutes } from "../adapters/http/store-routes.js";
 import { MemorySignals } from "../core/runs/services/memory-signals.js";
+import { LiveMachines } from "../core/runs/services/live-machines.js";
 import { MemoryStore } from "./memory-store.js";
 
 export interface CentralServerOptions {
@@ -19,8 +20,10 @@ export interface CentralServer {
   store: MemoryStore;
   runLogs: Map<string, string[]>;
   signals: MemorySignals;
+  machines: LiveMachines;
   manifests: unknown[];
-  dropStreams(): void;
+  requests: string[];
+  dropSockets(): void;
   close(): Promise<void>;
 }
 
@@ -32,15 +35,14 @@ export async function startCentralServer(
   const store = options.store ?? new MemoryStore();
   const runLogs = new Map<string, string[]>();
   const signals = new MemorySignals();
+  const machines = new LiveMachines();
   const manifests: unknown[] = [];
-  const streams = new Set<ServerResponse>();
+  const requests: string[] = [];
+  const prefix = `/apps/${encodeURIComponent(app)}`;
 
   const routes = express();
-  routes.use((req, res, next) => {
-    if (req.headers.accept === "text/event-stream") {
-      streams.add(res);
-      res.on("close", () => streams.delete(res));
-    }
+  routes.use((req, _res, next) => {
+    requests.push(`${req.method} ${req.url}`);
     next();
   });
   const checkToken = tokenCheck(token);
@@ -53,25 +55,31 @@ export async function startCentralServer(
     manifests.push(req.body);
     res.json({});
   });
-  routes.use(
-    `/apps/${encodeURIComponent(app)}`,
-    storeRoutes({
-      store,
-      runLogs: {
-        append: async (runId, chunks) => {
-          runLogs.set(runId, [...(runLogs.get(runId) ?? []), ...chunks]);
-        },
-        read: async (runId) => runLogs.get(runId) ?? [],
+  const served = storeRoutes({
+    store,
+    runLogs: {
+      append: async (runId, chunks) => {
+        runLogs.set(runId, [...(runLogs.get(runId) ?? []), ...chunks]);
       },
-      signals,
-      checkToken,
-    }),
-  );
+      read: async (runId) => runLogs.get(runId) ?? [],
+    },
+    signals,
+    checkToken,
+    presence: machines,
+  });
+  routes.use(prefix, served.router);
   routes.use((req, res) => {
     res.status(404).json({ error: { code: "not_found", message: `No route for ${req.url}.` } });
   });
 
   const server = createServer(routes);
+  server.on("upgrade", (req, socket, head) => {
+    if (req.url === `${prefix}/machine`) {
+      void served.upgrade(req, socket, head);
+    } else {
+      socket.destroy();
+    }
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
 
@@ -82,13 +90,15 @@ export async function startCentralServer(
     store,
     runLogs,
     signals,
+    machines,
     manifests,
-    dropStreams() {
-      for (const res of streams) {
-        res.destroy();
-      }
+    requests,
+    dropSockets() {
+      served.close();
     },
     close() {
+      served.close();
+      machines.close();
       const closed = new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve())),
       );

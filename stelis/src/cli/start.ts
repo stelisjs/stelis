@@ -38,9 +38,7 @@ export async function start(
       ...(options.name === undefined ? {} : { name: options.name }),
       ...(port === undefined ? {} : { port }),
       onLost: () => {
-        console.error(
-          "The API process recorded this machine as lost, and failed its commands and runs. Exiting.",
-        );
+        console.error("The API lost this machine, so its commands and runs fail. Exiting.");
         void (running?.stop() ?? Promise.resolve()).finally(() => process.exit(1));
       },
     });

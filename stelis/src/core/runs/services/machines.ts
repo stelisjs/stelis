@@ -9,21 +9,19 @@ import {
 } from "../../system/events/stelis-events.js";
 import { commandStream, type MachineIdentity } from "./command-claims.js";
 import type { Signals } from "../ports/signals.js";
+import type { AnnouncedMachine, MachineLink, MachinePresence } from "../ports/machine-link.js";
 import type { CommandInstance } from "./reaction-router.js";
 import { isTerminal, type RunState } from "../projections/run-fold.js";
 import type { SessionHealth, SessionTerminals } from "./terminals.js";
 import { reason } from "../../../shared/reason.js";
+import { DEFAULT_LOST_AFTER_MS, LiveMachines } from "./live-machines.js";
 
-export const MACHINES_CHANNEL = "stelis_machines";
+export const TERMINALS_CHANNEL = "stelis_terminals";
 
 export const machineStream = (machineId: string): string => `stelis.machine-${machineId}`;
 
-const DEFAULT_HEARTBEAT_MS = 5_000;
-const DEFAULT_LOST_AFTER_MS = 30_000;
-
-const Heartbeat = z.object({
+const MachineTerminals = z.object({
   machineId: z.string(),
-  machine: z.string(),
   terminals: z.array(
     z.looseObject({
       runId: z.string(),
@@ -38,7 +36,6 @@ export interface MachineView {
   machine: string;
   groups: string[];
   startedAt: string;
-  lastSeenAt?: string;
   terminals: SessionHealth[];
 }
 
@@ -50,37 +47,37 @@ export interface MachinesOptions {
     all(): RunState[];
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
   };
+  link?: MachineLink;
   warn?: (message: string) => void;
-  heartbeatMs?: number;
   lostAfterMs?: number;
 }
 
-interface Seen {
-  at: number;
-  terminals: SessionHealth[];
-}
-
-export class Machines {
+export class Machines implements MachinePresence {
   readonly #options: MachinesOptions;
   readonly #warn: (message: string) => void;
   readonly #started = new Map<string, { machine: string; groups: string[]; startedAt: Date }>();
-  readonly #seen = new Map<string, Seen>();
+  readonly #terminals = new Map<string, SessionHealth[]>();
+  readonly #presence: LiveMachines;
   readonly #losing = new Set<string>();
   readonly #listeners = new Set<() => void>();
   readonly #stops: (() => void)[] = [];
   readonly #controller = new AbortController();
-  #self: MachineIdentity | undefined;
+  #self: AnnouncedMachine | undefined;
   #onLost: (() => void) | undefined;
   #lost = false;
-  #watchingSince = 0;
+  #watching = false;
 
   constructor(options: MachinesOptions) {
     this.#options = options;
     this.#warn = options.warn ?? (() => {});
+    this.#presence = new LiveMachines({
+      lostAfterMs: this.#lostAfterMs,
+      lost: (machineId) => void this.lose(machineId),
+    });
   }
 
-  get #heartbeatMs(): number {
-    return this.#options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+  get #lostAfterMs(): number {
+    return this.#options.lostAfterMs ?? DEFAULT_LOST_AFTER_MS;
   }
 
   async start(): Promise<void> {
@@ -108,9 +105,9 @@ export class Machines {
     terminals: Pick<SessionTerminals, "snapshot" | "onChange">,
     onLost: () => void,
   ): Promise<void> {
-    this.#self = self;
+    this.#self = { ...self, groups: [...groups] };
     this.#onLost = onLost;
-    await this.#options.log.append(MachineStarted.create({ ...self, groups: [...groups] }), {
+    await this.#options.log.append(MachineStarted.create(this.#self), {
       origin: "stelis",
       streamId: machineStream(self.machineId),
       expectedVersion: 0,
@@ -120,45 +117,68 @@ export class Machines {
         await this.lose(machineId);
       }
     }
-    const beat = () => {
+    const publish = () => {
       this.#options.signals
-        .publish(MACHINES_CHANNEL, { ...self, terminals: terminals.snapshot() })
-        .catch((err: unknown) => this.#warn(`Sending a heartbeat failed: ${reason(err)}`));
+        .publish(TERMINALS_CHANNEL, { machineId: self.machineId, terminals: terminals.snapshot() })
+        .catch((err: unknown) =>
+          this.#warn(`Sending this machine's terminals failed: ${reason(err)}`),
+        );
     };
-    beat();
-    const timer = setInterval(beat, this.#heartbeatMs);
-    const unsubscribe = terminals.onChange(beat);
+    publish();
+    const unsubscribe = terminals.onChange(publish);
+    let unreachable: ReturnType<typeof setTimeout> | undefined;
+    const unlink =
+      this.#options.link?.onConnection((open) => {
+        clearTimeout(unreachable);
+        if (open) {
+          publish();
+        } else {
+          unreachable = setTimeout(() => this.#loseSelf(), this.#lostAfterMs);
+        }
+      }) ?? (() => {});
     this.#stops.push(() => {
-      clearInterval(timer);
+      clearTimeout(unreachable);
+      unlink();
       unsubscribe();
     });
   }
 
   watch(): void {
-    this.#watchingSince = Date.now();
-    const unsubscribe = this.#options.signals.subscribe(MACHINES_CHANNEL, (message) => {
-      const parsed = Heartbeat.safeParse(message);
+    this.#watching = true;
+    if (this.#self !== undefined) {
+      this.#presence.opened(this.#self);
+    }
+    for (const machineId of this.#started.keys()) {
+      this.#expect(machineId);
+    }
+    const unsubscribe = this.#options.signals.subscribe(TERMINALS_CHANNEL, (message) => {
+      const parsed = MachineTerminals.safeParse(message);
       if (!parsed.success) {
         return;
       }
       const { machineId, terminals } = parsed.data;
-      const before = this.#seen.get(machineId);
-      this.#seen.set(machineId, { at: Date.now(), terminals });
-      if (JSON.stringify(before?.terminals) !== JSON.stringify(terminals)) {
+      const before = this.#terminals.get(machineId);
+      this.#terminals.set(machineId, terminals);
+      if (JSON.stringify(before) !== JSON.stringify(terminals)) {
         this.#notify();
       }
     });
-    const timer = setInterval(() => this.#check(), this.#heartbeatMs);
-    this.#stops.push(() => {
-      clearInterval(timer);
-      unsubscribe();
-    });
+    this.#stops.push(unsubscribe);
+  }
+
+  opened(machine: AnnouncedMachine): AnnouncedMachine[] {
+    return this.#presence.opened(machine);
+  }
+
+  closed(machineId: string, clean: boolean): void {
+    this.#presence.closed(machineId, clean && !this.#started.has(machineId));
   }
 
   async stop(): Promise<void> {
     for (const stop of this.#stops.splice(0)) {
       stop();
     }
+    this.#presence.close();
     this.#controller.abort();
     const self = this.#self;
     if (self === undefined || this.#lost) {
@@ -178,23 +198,17 @@ export class Machines {
   }
 
   list(): MachineView[] {
-    return [...this.#started].map(([machineId, { machine, groups, startedAt }]) => {
-      const seen = this.#seen.get(machineId);
-      return {
-        machineId,
-        machine,
-        groups,
-        startedAt: startedAt.toISOString(),
-        ...(seen === undefined ? {} : { lastSeenAt: new Date(seen.at).toISOString() }),
-        terminals: seen?.terminals ?? [],
-      };
-    });
+    return [...this.#started].map(([machineId, { machine, groups, startedAt }]) => ({
+      machineId,
+      machine,
+      groups,
+      startedAt: startedAt.toISOString(),
+      terminals: this.#terminals.get(machineId) ?? [],
+    }));
   }
 
   terminals(): SessionHealth[] {
-    return [...this.#started.keys()].flatMap(
-      (machineId) => this.#seen.get(machineId)?.terminals ?? [],
-    );
+    return [...this.#started.keys()].flatMap((machineId) => this.#terminals.get(machineId) ?? []);
   }
 
   onChange(listener: () => void): () => void {
@@ -263,29 +277,35 @@ export class Machines {
     }
   }
 
-  #check(): void {
-    const lostAfter = this.#options.lostAfterMs ?? DEFAULT_LOST_AFTER_MS;
-    const now = Date.now();
-    for (const [machineId, { startedAt }] of this.#started) {
-      const last =
-        this.#seen.get(machineId)?.at ?? Math.max(this.#watchingSince, startedAt.getTime());
-      if (now - last > lostAfter) {
-        void this.lose(machineId);
-      }
+  #expect(machineId: string): void {
+    const started = this.#started.get(machineId);
+    if (started !== undefined && machineId !== this.#self?.machineId) {
+      this.#presence.expect({ machineId, machine: started.machine, groups: started.groups });
     }
+  }
+
+  #loseSelf(): void {
+    if (this.#lost) {
+      return;
+    }
+    this.#lost = true;
+    this.#onLost?.();
   }
 
   #fold(event: Envelope): void {
     if (MachineStarted.is(event)) {
       const { machineId, machine, groups } = event.payload;
       this.#started.set(machineId, { machine, groups, startedAt: event.timestamp });
+      if (this.#watching) {
+        this.#expect(machineId);
+      }
     } else if (MachineStopped.is(event)) {
       const { machineId } = event.payload;
       this.#started.delete(machineId);
-      this.#seen.delete(machineId);
+      this.#terminals.delete(machineId);
+      this.#presence.forget(machineId);
       if (event.payload.reason === "lost" && machineId === this.#self?.machineId) {
-        this.#lost = true;
-        this.#onLost?.();
+        this.#loseSelf();
       }
     } else {
       return;

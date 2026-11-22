@@ -10,6 +10,7 @@ import {
   CommandClaimed,
   CommandFailed,
   CommandRejected,
+  MachineStarted,
   MachineStopped,
   RunFailed,
   RunStarted,
@@ -20,7 +21,6 @@ import { commandEnd } from "../../system/projections/command-end.js";
 import { STEP_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { logClaims, type MachineIdentity } from "../services/command-claims.js";
 import { Machines } from "../services/machines.js";
-import type { Signals } from "../ports/signals.js";
 import {
   defineHandler,
   type HandlerDef,
@@ -35,6 +35,7 @@ import { reopenRunHandler } from "../handlers/reopen-run.js";
 import { RunService } from "../services/run-service.js";
 import { replayThenFollow, type TerminalHost } from "../services/terminals.js";
 import { MemorySignals } from "../services/memory-signals.js";
+import type { AnnouncedMachine, MachineLink } from "../ports/machine-link.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 provideAsyncContext(new AsyncLocalStorage());
@@ -352,33 +353,37 @@ describe("claiming a machine command", () => {
   });
 });
 
-class MutableSignals implements Signals {
-  readonly #inner: Signals;
-  muted = false;
+class FakeLink implements MachineLink {
+  readonly #listeners = new Set<(open: boolean) => void>();
 
-  constructor(inner: Signals) {
-    this.#inner = inner;
+  async join(): Promise<AnnouncedMachine[]> {
+    return [];
   }
 
-  async publish(channel: string, message: unknown): Promise<void> {
-    if (!this.muted) {
-      await this.#inner.publish(channel, message);
+  onConnection(listener: (open: boolean) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  set(open: boolean): void {
+    for (const listener of this.#listeners) {
+      listener(open);
     }
-  }
-
-  subscribe(channel: string, listener: (message: unknown) => void): () => void {
-    return this.#inner.subscribe(channel, listener);
   }
 }
 
+const noTerminals = { snapshot: () => [], onChange: () => () => {} };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 describe("losing a machine", () => {
-  test("a silent machine's commands and runs fail, and nothing runs them again", async () => {
+  test("a machine whose socket stays closed has its commands and runs fail, and nothing runs them again", async () => {
     const store = new MemoryStore();
     const signals = new MemorySignals();
     const apiProc = await spawn(store, { runs: ["api"] });
     const a = await spawn(store, { runs: ["machine"], name: "a" });
-    const mutable = new MutableSignals(signals);
-    const timing = { heartbeatMs: 10, lostAfterMs: 60 };
+    const link = new FakeLink();
+    const timing = { lostAfterMs: 60 };
     const runsOf = (proc: Proc) => ({
       all: () => proc.runBoard.all(),
       fail: async (runId: string, data: Record<string, unknown>) => {
@@ -395,19 +400,16 @@ describe("losing a machine", () => {
     await watching.start();
     const announcing = new Machines({
       log: a.log,
-      signals: mutable,
+      signals,
       commands: () => a.router.inFlight(),
       runs: runsOf(a),
-      ...timing,
+      link,
+      lostAfterMs: 60_000,
     });
     await announcing.start();
     let lost = false;
-    await announcing.announce(
-      a.identity!,
-      [],
-      { snapshot: () => [], onChange: () => () => {} },
-      () => (lost = true),
-    );
+    watching.opened({ ...a.identity!, groups: [] });
+    await announcing.announce(a.identity!, [], noTerminals, () => (lost = true));
     watching.watch();
 
     const sent = await send(apiProc, Hang.create({}));
@@ -423,7 +425,8 @@ describe("losing a machine", () => {
     );
     await until(() => apiProc.runBoard.get("run-1") !== undefined, "the run on the API board");
     const awaiting = apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000));
-    mutable.muted = true;
+    watching.closed(a.identity!.machineId, false);
+    link.set(false);
 
     expect(await awaiting).toMatchObject({
       status: "failed",
@@ -459,24 +462,14 @@ describe("losing a machine", () => {
       });
     const firstMachines = machinesOf(first);
     await firstMachines.start();
-    await firstMachines.announce(
-      first.identity!,
-      [],
-      { snapshot: () => [], onChange: () => () => {} },
-      () => {},
-    );
+    await firstMachines.announce(first.identity!, [], noTerminals, () => {});
     const sent = await send(apiProc, Hang.create({}));
     await until(() => first.ran.length === 1, "the first machine to run it");
 
     const second = await spawn(store, { runs: ["machine"], name: "a" });
     const secondMachines = machinesOf(second);
     await secondMachines.start();
-    await secondMachines.announce(
-      second.identity!,
-      [],
-      { snapshot: () => [], onChange: () => () => {} },
-      () => {},
-    );
+    await secondMachines.announce(second.identity!, [], noTerminals, () => {});
 
     expect(await apiProc.router.awaitCommand(sent, AbortSignal.timeout(5_000))).toMatchObject({
       status: "failed",
@@ -487,6 +480,98 @@ describe("losing a machine", () => {
     ]);
     await firstMachines.stop();
     await secondMachines.stop();
+  });
+
+  test("a machine whose socket reopens within lostAfterMs carries on", async () => {
+    const store = new MemoryStore();
+    const signals = new MemorySignals();
+    const apiProc = await spawn(store, { runs: ["api"] });
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const watching = new Machines({
+      log: apiProc.log,
+      signals,
+      commands: () => apiProc.router.inFlight(),
+      runs: { all: () => apiProc.runBoard.all(), fail: async () => {} },
+      lostAfterMs: 60,
+    });
+    await watching.start();
+    const announcing = new Machines({
+      log: a.log,
+      signals,
+      commands: () => a.router.inFlight(),
+      runs: { all: () => [], fail: async () => {} },
+    });
+    await announcing.start();
+    watching.opened({ ...a.identity!, groups: [] });
+    await announcing.announce(a.identity!, [], noTerminals, () => {});
+    watching.watch();
+    const sent = await send(apiProc, Hang.create({}));
+    await until(() => apiProc.router.inFlight()[0]?.status === "running", "the claim");
+
+    watching.closed(a.identity!.machineId, false);
+    await sleep(20);
+    watching.opened({ ...a.identity!, groups: [] });
+    await sleep(120);
+
+    expect(entries(store, MachineStopped.name)).toEqual([]);
+    expect(apiProc.router.inFlight()).toMatchObject([{ commandId: sent.id, status: "running" }]);
+    await watching.stop();
+    await announcing.stop();
+    await a.stop();
+  });
+
+  test("a machine announced in the log whose socket never opens is lost", async () => {
+    const store = new MemoryStore();
+    const apiProc = await spawn(store, { runs: ["api"] });
+    await apiProc.log.append(
+      MachineStarted.create({ machineId: "gone", machine: "laptop", groups: [] }),
+      { origin: "test", streamId: "stelis.machine-gone", expectedVersion: 0 },
+    );
+    const watching = new Machines({
+      log: apiProc.log,
+      signals: new MemorySignals(),
+      commands: () => [],
+      runs: { all: () => [], fail: async () => {} },
+      lostAfterMs: 30,
+    });
+    await watching.start();
+
+    watching.watch();
+
+    await until(() => entries(store, MachineStopped.name).length === 1, "the machine to be lost");
+    expect(entries(store, MachineStopped.name).map((row) => row.payload)).toEqual([
+      { machineId: "gone", machine: "laptop", reason: "lost" },
+    ]);
+    await watching.stop();
+  });
+
+  test("a machine that cannot reach the API for lostAfterMs hears it is lost, and one that reconnects sooner does not", async () => {
+    const store = new MemoryStore();
+    const a = await spawn(store, { runs: ["machine"], name: "a" });
+    const link = new FakeLink();
+    const announcing = new Machines({
+      log: a.log,
+      signals: new MemorySignals(),
+      commands: () => [],
+      runs: { all: () => [], fail: async () => {} },
+      link,
+      lostAfterMs: 60,
+    });
+    await announcing.start();
+    let lost = 0;
+    await announcing.announce(a.identity!, [], noTerminals, () => (lost += 1));
+
+    link.set(false);
+    await sleep(20);
+    link.set(true);
+    await sleep(100);
+    expect(lost).toBe(0);
+
+    link.set(false);
+    await until(() => lost === 1, "the machine to hear it is lost");
+    await announcing.stop();
+    expect(entries(store, MachineStopped.name)).toEqual([]);
+    await a.stop();
   });
 });
 

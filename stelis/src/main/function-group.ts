@@ -32,7 +32,7 @@ export function serveGroup(
   const members = assertFunctionGroup(groups, group);
   const { events, commands, queries } = withStelisEntries(loaded);
   return (token) => {
-    const client = new ApiClient({ url: centralAppUrl(api), token }, warn);
+    const client = new ApiClient({ url: centralAppUrl(api), token });
     const functions = new FunctionGroup({
       log: new EventLog({ store: new ApiEventStore(client), registry: events, commands }),
       group: members,

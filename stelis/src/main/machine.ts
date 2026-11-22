@@ -1,6 +1,7 @@
 import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
 import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
 import type { MachineIdentity } from "../core/runs/services/command-claims.js";
+import type { AnnouncedMachine } from "../core/runs/ports/machine-link.js";
 import type { Machines } from "../core/runs/services/machines.js";
 import { publishTerminals } from "../core/runs/services/remote-terminals.js";
 import { StepHost } from "../core/runs/services/step-host.js";
@@ -65,7 +66,7 @@ export async function announceMachine(
 
 export function assertGroupsFree(
   config: Pick<ResolvedStelisConfig, "groups">,
-  machines: Machines,
+  others: readonly AnnouncedMachine[],
   identity: MachineIdentity,
   groups: readonly string[],
 ): void {
@@ -80,9 +81,9 @@ export function assertGroupsFree(
     if (holds === undefined) {
       continue;
     }
-    const other = machines
-      .list()
-      .find((view) => view.machine !== identity.machine && view.groups.includes(group));
+    const other = others.find(
+      (view) => view.machine !== identity.machine && view.groups.includes(group),
+    );
     if (other !== undefined) {
       throw new GroupInUse(
         `Group "${group}" ${holds} and already runs in "${other.machine}". ` +

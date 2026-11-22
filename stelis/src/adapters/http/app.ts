@@ -33,13 +33,16 @@ import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
 import { processManagerRoutes } from "./routes/process-managers.js";
 import { sessionRoutes } from "./routes/sessions.js";
+import type { StoreRoutes } from "./store-routes.js";
 import { liveStreamSockets } from "./live-stream-ws.js";
 import { terminalSockets } from "./terminal-ws.js";
-import { serveSockets } from "./upgrade.js";
+import { serveSockets, type SocketRoute } from "./upgrade.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
 const DEFAULT_HEARTBEAT_MS = 15_000;
+
+const MACHINE_PATH = "/api/machine";
 
 export interface StelisServerDeps {
   pluginSettings?: PluginSettings;
@@ -55,7 +58,7 @@ export interface StelisServerDeps {
   sessionTypes?: SessionTypeRegistry;
   launcher?: SessionLauncher;
   uploads?: MultipartLimits;
-  store?: Router;
+  store?: StoreRoutes;
   heartbeatMs?: number;
   warn?: WarningHook;
 }
@@ -107,7 +110,7 @@ export function createStelisServer(
     res.json({ ok: true, version });
   });
   if (deps.store !== undefined) {
-    app.use("/api", deps.store);
+    app.use("/api", deps.store.router);
   }
 
   app.use(async (req, res, next) => {
@@ -161,6 +164,7 @@ export function createStelisServer(
       heartbeatMs: deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
     }),
     terminalSockets(deps.sessions, accessOf),
+    ...(deps.store === undefined ? [] : [machineRoute(deps.store)]),
   ]);
 
   return {
@@ -211,4 +215,12 @@ export function packageVersion(): string {
   } catch {
     return "unknown";
   }
+}
+
+function machineRoute(store: StoreRoutes): SocketRoute {
+  return {
+    matches: (path) => path === MACHINE_PATH,
+    upgrade: (req, socket, head) => store.upgrade(req, socket, head),
+    close: () => store.close(),
+  };
 }
