@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin, ViteDevServer } from "vite";
+import type { InlineConfig, Plugin, ViteDevServer } from "vite";
 import { importAtRuntime } from "../../shared/import-at-runtime.js";
 import { reason } from "../../shared/reason.js";
 import { SERVED_UI, type ServedUiSettings } from "../../shared/served-ui.js";
@@ -131,10 +131,8 @@ export class UiHost {
     const { createServer } = await importAtRuntime<typeof import("vite")>("vite");
     const stelisUrl = process.env.VITE_STELIS_URL ?? this.#options.stelisUrl;
     return await createServer({
-      root,
-      configFile: false,
+      ...uiViteConfig(root, appName, servedSettings(entry, stelisUrl)),
       appType: "spa",
-      plugins: [servedUiScript(servedSettings(entry, stelisUrl))],
       cacheDir: join(
         this.#options.projectRoot,
         "node_modules",
@@ -146,21 +144,6 @@ export class UiHost {
         hmr: { server },
         fs: { allow: [root, this.#options.projectRoot, STELIS_ROOT] },
       },
-      resolve: {
-        alias: [
-          { find: /^stelisjs\/react$/, replacement: fileURLToPath(REACT_CLIENT) },
-          {
-            find: /^stelisjs\/react\/chat\.css$/,
-            replacement: fileURLToPath(new URL("./chat.css", REACT_CLIENT)),
-          },
-        ],
-        dedupe: ["react", "react-dom"],
-      },
-      define: {
-        "import.meta.env.VITE_STELIS_APP": JSON.stringify(appName),
-        "import.meta.env.VITE_STELIS_URL": JSON.stringify(stelisUrl),
-      },
-      logLevel: "warn",
     });
   }
 }
@@ -169,11 +152,39 @@ interface RunningUi extends ServedUi {
   close(): Promise<void>;
 }
 
-export function servedSettings(entry: UiEntry, url: string): ServedUiSettings {
+export function servedSettings(entry: UiEntry, url?: string): ServedUiSettings {
   return {
-    url,
+    ...(url !== undefined && { url }),
     ...(entry.statusBar && { statusBar: entry.statusBar }),
     ...(entry.snapshots && { snapshot: entry.entrypoint }),
+  };
+}
+
+export function uiViteConfig(
+  root: string,
+  appName: string,
+  settings: ServedUiSettings,
+): InlineConfig {
+  return {
+    root,
+    configFile: false,
+    plugins: [servedUiScript(settings)],
+    resolve: {
+      alias: [
+        { find: /^stelisjs\/react$/, replacement: fileURLToPath(REACT_CLIENT) },
+        {
+          find: /^stelisjs\/react\/chat\.css$/,
+          replacement: fileURLToPath(new URL("./chat.css", REACT_CLIENT)),
+        },
+      ],
+      dedupe: ["react", "react-dom"],
+    },
+    define: {
+      "import.meta.env.VITE_STELIS_APP": JSON.stringify(appName),
+      "import.meta.env.VITE_STELIS_URL":
+        settings.url === undefined ? "undefined" : JSON.stringify(settings.url),
+    },
+    logLevel: "warn",
   };
 }
 

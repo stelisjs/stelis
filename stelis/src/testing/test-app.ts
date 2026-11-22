@@ -468,6 +468,7 @@ export async function testApp(
         snapshots: await buildSnapshots(log, resolved.ui),
         roleSnapshots: await buildRoleSnapshots(log, resolved.ui, resolved.roles),
         access: { roles: resolved.roles },
+        ...(resolved.api.kind === "local" && { origins: resolved.api.origins }),
         queries,
         reactions: router,
         runService,

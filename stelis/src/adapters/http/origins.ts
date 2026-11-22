@@ -1,24 +1,45 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { HttpError, sendError } from "./errors.js";
 
 const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const UNPREFLIGHTED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-export function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): void {
+export type AllowedOrigin = (origin: string, host: string | undefined) => boolean;
+
+export function allowedOrigins(listed: readonly string[] = []): AllowedOrigin {
+  const origins = new Set(listed.map((origin) => new URL(origin).origin));
+  return (origin, host) =>
+    isLoopbackOrigin(origin) || origins.has(origin) || isSameHost(origin, host);
+}
+
+export function allowOrigins(allowed: AllowedOrigin): RequestHandler {
+  return (req, res, next) => answerOrigin(allowed, req, res, next);
+}
+
+function answerOrigin(
+  allowed: AllowedOrigin,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   const origin = req.headers.origin;
   if (origin === undefined) {
     next();
     return;
   }
-  if (!isLoopbackOrigin(origin)) {
+  if (!allowed(origin, req.headers.host)) {
     if (UNPREFLIGHTED_METHODS.has(req.method)) {
       next();
       return;
     }
     sendError(
       res,
-      new HttpError(403, "foreign_origin", `Origin "${origin}" is not a loopback origin.`),
+      new HttpError(
+        403,
+        "foreign_origin",
+        `Origin "${origin}" may not call this API. List it in \`local({ origins })\`.`,
+      ),
     );
     return;
   }
@@ -47,7 +68,15 @@ export function allowLoopbackOrigins(req: Request, res: Response, next: NextFunc
   next();
 }
 
-export function isLoopbackOrigin(origin: string): boolean {
+function isSameHost(origin: string, host: string | undefined): boolean {
+  try {
+    return host !== undefined && new URL(origin).host === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function isLoopbackOrigin(origin: string): boolean {
   try {
     return ALLOWED_ORIGIN_HOSTS.has(new URL(origin).hostname);
   } catch {

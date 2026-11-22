@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { build, type BuildOptions } from "./build.js";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { copyLog, type CopyLogOptions } from "./copy-log.js";
@@ -59,6 +60,13 @@ program
   .argument("<group>", "the group the Worker runs")
   .option("--url <url>", "the URL the Worker answers on")
   .action(async (group: string, options: DeployOptions) => await deploy(group, options));
+
+program
+  .command("build")
+  .description("build every UI in `config.ui` into dist/ui/<name> for a static host")
+  .usage("[--url <api url>]")
+  .option("--url <url>", "the API the pages call (default: the origin that serves them)")
+  .action(async (options: BuildOptions) => await build(options));
 
 program
   .command("migrate")

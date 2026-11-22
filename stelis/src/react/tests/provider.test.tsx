@@ -6,6 +6,7 @@ import { envelope, MockWebSocket } from "../../../test/helpers/mock-web-socket.j
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { tokenProtocol } from "../../shared/live-stream.js";
+import { SERVED_UI } from "../../shared/served-ui.js";
 import { StelisProvider, useStelisClient } from "../provider.js";
 
 const realFetch = globalThis.fetch;
@@ -131,4 +132,22 @@ test("a hook outside the provider says so", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(mount(<Listener />)).rejects.toThrow(/inside an <StelisProvider>/);
   errors.mockRestore();
+});
+
+test("a served page without an API URL calls its own origin", async () => {
+  const host = globalThis as unknown as Record<string, unknown>;
+  host[SERVED_UI] = { snapshot: "./ui/app" };
+  try {
+    mounted = await mount(
+      <StelisProvider>
+        <Listener />
+      </StelisProvider>,
+    );
+    expect(location.origin).toMatch(/^http/);
+    expect(MockWebSocket.last.url).toBe(
+      `${location.origin.replace(/^http/, "ws")}/api/stream?kinds=event&kinds=command&snapshot=.%2Fui%2Fapp`,
+    );
+  } finally {
+    delete host[SERVED_UI];
+  }
 });

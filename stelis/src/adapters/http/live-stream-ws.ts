@@ -14,7 +14,7 @@ import {
 } from "../../shared/live-stream.js";
 import type { AccessOf } from "./access.js";
 import { HttpError } from "./errors.js";
-import { isLoopbackOrigin } from "./loopback.js";
+import type { AllowedOrigin } from "./origins.js";
 import { fromQuery, kindsOf, single } from "./parse.js";
 import { refuseUpgrade, type SocketRoute } from "./upgrade.js";
 
@@ -26,6 +26,7 @@ export interface LiveStreamDeps {
   roleSnapshots?: ReadonlyMap<string, Snapshots>;
   sessions?: SessionTerminals;
   accessOf: AccessOf;
+  allowedOrigin: AllowedOrigin;
   checksTokens: boolean;
   heartbeatMs: number;
 }
@@ -64,7 +65,7 @@ export function liveStreamSockets(deps: LiveStreamDeps): SocketRoute {
         return;
       }
       const origin = req.headers.origin;
-      const foreign = origin !== undefined && !isLoopbackOrigin(origin);
+      const foreign = origin !== undefined && !deps.allowedOrigin(origin, req.headers.host);
       if (foreign && (token === undefined || !deps.checksTokens)) {
         refuseUpgrade(socket, 403);
         return;

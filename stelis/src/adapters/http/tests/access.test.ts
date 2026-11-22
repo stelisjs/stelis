@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { request, type IncomingMessage } from "node:http";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import type { HandlerList, StelisConfig } from "../../../core/config/services/config.js";
@@ -137,6 +139,18 @@ async function ask(url: string, role: string | undefined, name: string): Promise
   return await fetch(`${url}/api/queries/${name}`, { headers: as(role) });
 }
 
+async function postStatus(url: string, headers: Record<string, string>): Promise<number> {
+  const body = JSON.stringify({ type: "AddRecipe", payload: { title: "Soup" } });
+  const req = request(`${url}/api/commands`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+  });
+  req.end(body);
+  const [res] = (await once(req, "response")) as [IncomingMessage];
+  res.resume();
+  return res.statusCode ?? 0;
+}
+
 async function readStream(
   url: string,
   role: string | undefined,
@@ -153,6 +167,27 @@ async function readStream(
 }
 
 describe("without roles", () => {
+  test("a page on the API's own host needs no listed origin", async () => {
+    const { url } = await serve(config);
+    const host = "tiles.example.workers.dev";
+    const origin = `https://${host}`;
+
+    expect(await postStatus(url, { host, origin })).toBe(200);
+    expect(await postStatus(url, { host: "other.example", origin })).toBe(403);
+    await openLiveStream(url, { origin, headers: { host } });
+  });
+
+  test("a page on a listed origin opens the stream without a token", async () => {
+    const origin = "https://tiles.example.com";
+    const { url } = await serve({
+      ...config,
+      api: local({ db: "postgres://unused", origins: [origin] }),
+    });
+
+    await openLiveStream(url, { origin });
+    expect(await refusedStatus(url, { origin: "https://other.example.com" })).toBe(403);
+  });
+
   test("every request has full access", async () => {
     const { url } = await serve(config);
 
@@ -303,6 +338,35 @@ describe("with roles", () => {
 
     await openLiveStream(url, { origin, token: "user-token" });
     expect(await refusedStatus(url, { origin, headers: { cookie: "session=admin" } })).toBe(403);
+  });
+
+  test("a page on a listed origin sends commands and queries with its token", async () => {
+    const origin = "https://tiles.example.com";
+    const { url } = await serve({
+      ...withTokens,
+      api: local({ db: "postgres://unused", origins: [origin] }),
+    });
+    const headers = { origin, authorization: "Bearer user-token" };
+
+    const sent = await fetch(`${url}/api/commands`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ type: "AddRecipe", payload: { title: "Soup" } }),
+    });
+    expect(sent.status).toBe(200);
+    expect(sent.headers.get("access-control-allow-origin")).toBe(origin);
+    expect((await fetch(`${url}/api/queries/ReadCosts`, { headers })).status).toBe(403);
+    expect((await fetch(`${url}/api/queries/ReadCookbook`, { headers })).status).toBe(200);
+
+    const unlisted = await fetch(`${url}/api/commands`, {
+      method: "POST",
+      headers: { ...headers, origin: "https://other.example.com" },
+      body: "",
+    });
+    expect(unlisted.status).toBe(403);
+    expect(((await unlisted.json()) as { error: { code: string } }).error.code).toBe(
+      "foreign_origin",
+    );
   });
 
   test("a handshake with a bad token, or none, is refused", async () => {

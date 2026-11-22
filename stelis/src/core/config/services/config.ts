@@ -200,6 +200,11 @@ const group = z.strictObject({
 
 const GROUP_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
+const origins = z
+  .array(z.url({ error: 'each entry in "api.origins" is a URL.' }))
+  .readonly()
+  .optional();
+
 const configSchema = z.object({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
   seedData,
@@ -220,15 +225,13 @@ const configSchema = z.object({
           .min(1, { error: '"api.db" is a SQLite file path or a Postgres connection URL.' })
           .optional(),
         port: portNumber.default(DEFAULT_PORT),
+        origins,
       }),
       z.strictObject({
         kind: z.literal("central"),
         url: z.url({ error: '"api.url" is the URL of the central API.' }),
         app: z.string().min(1, { error: '"api.app" names the app on the central API.' }),
-        origins: z
-          .array(z.url({ error: 'each entry in "api.origins" is a URL.' }))
-          .readonly()
-          .optional(),
+        origins,
       }),
     ],
     {

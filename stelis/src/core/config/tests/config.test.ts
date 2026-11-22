@@ -321,6 +321,19 @@ describe("api", () => {
       resolveConfig({ api: central({ url: "not a url", app: "tiles" }), events: {} }, "c.ts"),
     ).toThrow(/api\.url: "api\.url" is the URL of the central API/);
   });
+
+  test("a local API keeps the origins that may call it", () => {
+    const origins = ["https://tiles.example.com"];
+
+    expect(resolveConfig({ api: local({ origins }), events: {} }, "c.ts").config.api).toEqual({
+      kind: "local",
+      port: DEFAULT_PORT,
+      origins,
+    });
+    expect(() =>
+      resolveConfig({ api: local({ origins: ["tiles.example.com"] }), events: {} }, "c.ts"),
+    ).toThrow(/each entry in "api\.origins" is a URL/);
+  });
 });
 
 test("command ownership checks every handler against the commands", () => {

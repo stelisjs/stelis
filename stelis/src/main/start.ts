@@ -272,6 +272,7 @@ export async function start(
         snapshots,
         roleSnapshots,
         access: { roles: config.roles, token },
+        ...(config.api.kind === "local" && { origins: config.api.origins }),
         queries,
         reactions,
         runService,

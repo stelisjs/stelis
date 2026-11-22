@@ -25,6 +25,19 @@ export class CliError extends Error {
   }
 }
 
+export function httpUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new CliError(`--url is a URL, not "${url}".`);
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new CliError(`--url is an http or https URL, not "${url}".`);
+  }
+  return trimTrailingSlash(url);
+}
+
 export async function resolveBaseUrl(
   flag: string | undefined,
   cwd = process.cwd(),

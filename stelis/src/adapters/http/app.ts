@@ -23,8 +23,8 @@ import type { SessionTypeRegistry } from "../../core/sessions/services/session-t
 import { reason } from "../../shared/reason.js";
 import { accessFor, requestAccess, type AccessOptions } from "./access.js";
 import { asHttpError, HttpError, MAX_BODY_SIZE, sendError } from "./errors.js";
-import { allowLoopbackOrigins } from "./loopback.js";
 import type { MultipartLimits } from "./multipart.js";
+import { allowedOrigins, allowOrigins } from "./origins.js";
 import { chatRoutes } from "./routes/chats.js";
 import { commandRoutes } from "./routes/commands.js";
 import { eventRoutes } from "./routes/events.js";
@@ -50,6 +50,7 @@ export interface StelisServerDeps {
   snapshots?: Snapshots;
   roleSnapshots?: ReadonlyMap<string, Snapshots>;
   access?: AccessOptions;
+  origins?: readonly string[];
   queries?: Queries;
   reactions?: ReactionRouter;
   runService: RunService;
@@ -98,9 +99,10 @@ export function createStelisServer(
   const routeDeps: RouteDeps = { ...deps, uploads: deps.uploads ?? DEFAULT_UPLOADS };
   const version = packageVersion();
   const accessOf = requestAccess(deps.access, deps.queries);
+  const allowedOrigin = allowedOrigins(deps.origins);
 
   const app = express();
-  app.use(allowLoopbackOrigins);
+  app.use(allowOrigins(allowedOrigin));
   app.use("/api", (_req, res, next) => {
     res.setHeader("cache-control", "no-store");
     next();
@@ -160,10 +162,11 @@ export function createStelisServer(
       roleSnapshots: deps.roleSnapshots,
       sessions: deps.sessions,
       accessOf,
+      allowedOrigin,
       checksTokens: deps.access?.roles !== undefined,
       heartbeatMs: deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
     }),
-    terminalSockets(deps.sessions, accessOf),
+    terminalSockets(deps.sessions, accessOf, allowedOrigin),
     ...(deps.store === undefined ? [] : [machineRoute(deps.store)]),
   ]);
 

@@ -1,6 +1,6 @@
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import { ApiClientError, deploy as deployManifest } from "../main/deploy.js";
-import { CliError } from "./shared.js";
+import { CliError, httpUrl } from "./shared.js";
 
 export interface DeployOptions {
   url?: string;
@@ -43,14 +43,5 @@ function workerUrl(url: string | undefined): string {
   if (url === undefined) {
     throw new CliError("`stelis deploy` needs --url, the URL the group's Worker answers on.");
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new CliError(`--url is a URL, not "${url}".`);
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new CliError(`--url is an http or https URL, not "${url}".`);
-  }
-  return url.replace(/\/+$/, "");
+  return httpUrl(url);
 }

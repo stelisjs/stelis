@@ -57,6 +57,10 @@ export function useStelisClient(): StelisClient {
 }
 
 function defaultUrl(): string {
+  const served = servedUi();
+  if (served !== undefined) {
+    return served.url ?? location.origin;
+  }
   const env = (import.meta as { env?: Record<string, string | undefined> }).env;
-  return servedUi()?.url ?? env?.VITE_STELIS_URL ?? DEFAULT_STELIS_URL;
+  return env?.VITE_STELIS_URL ?? DEFAULT_STELIS_URL;
 }

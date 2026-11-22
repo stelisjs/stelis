@@ -3,7 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { SessionTerminals, TerminalHost } from "../../core/runs/services/terminals.js";
 import type { AccessOf } from "./access.js";
-import { isLoopbackOrigin } from "./loopback.js";
+import type { AllowedOrigin } from "./origins.js";
 import { refuseUpgrade, type SocketRoute } from "./upgrade.js";
 
 const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
@@ -16,13 +16,14 @@ const terminalMessage = z.union([
 export function terminalSockets(
   sessions: SessionTerminals | undefined,
   accessOf: AccessOf,
+  allowedOrigin: AllowedOrigin,
 ): SocketRoute {
   const terminals = new WebSocketServer({ noServer: true });
   return {
     matches: (path) => TERMINAL_PATH.test(path),
     async upgrade(req, socket, head) {
       const origin = req.headers.origin;
-      if (origin === undefined || !isLoopbackOrigin(origin)) {
+      if (origin === undefined || !allowedOrigin(origin, req.headers.host)) {
         refuseUpgrade(socket, 403);
         return;
       }

@@ -147,7 +147,7 @@ test("signals reach a subscriber on another machine's socket, also after the soc
 });
 
 test("an idle machine sends the API nothing but pings", async () => {
-  const link = socket(server.token, { pingMs: 20 });
+  const link = socket(server.token, { pingMs: 100 });
   const log = new EventLog({
     store: new ApiEventStore(client(), { socket: link }),
     registry: buildEventRegistry(stelisEvents),

@@ -59,4 +59,8 @@ describe("servedSettings", () => {
   test("leaves the snapshot out for a UI without snapshots", () => {
     expect(servedSettings({ port: 0, entrypoint: "./ui/app" }, url)).toEqual({ url });
   });
+
+  test("leaves the URL out for a page that calls its own origin", () => {
+    expect(servedSettings({ port: 0, entrypoint: "./ui/app" })).toEqual({});
+  });
 });
