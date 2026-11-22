@@ -23,6 +23,7 @@ export const messagePayload = z.object({
   authorIsBot: z.boolean(),
   content: z.string(),
   timestamp: z.string(),
+  replyTo: snowflakeId.optional(),
 });
 
 export const remoteAttachment = z.object({
@@ -40,6 +41,7 @@ export const importPayload = z.object({
   authorIsBot: z.boolean(),
   content: z.string(),
   timestamp: z.string(),
+  replyTo: snowflakeId.optional(),
   remoteAttachments: remoteAttachment.array().optional(),
 });
 export const receivedPayload = z.object({
@@ -49,7 +51,26 @@ export const receivedPayload = z.object({
   authorIsBot: z.boolean(),
   content: z.string(),
   timestamp: z.string(),
+  replyTo: snowflakeId.optional(),
   attachments: attachmentSchema.array().optional(),
+});
+
+export const chatMessageRef = z.object({
+  bot: z.string(),
+  chatId: z.string(),
+  messageId: z.string(),
+  threadId: z.string().optional(),
+});
+
+export const sentPayload = z.object({
+  messageId: snowflakeId,
+  channelId,
+  authorId: snowflakeId,
+  authorIsBot: z.boolean(),
+  content: z.string(),
+  timestamp: z.string(),
+  replyTo: snowflakeId.optional(),
+  chatMessage: chatMessageRef.optional(),
 });
 
 export const discordMessage = z.object({
@@ -59,6 +80,7 @@ export const discordMessage = z.object({
   author: z.object({ id: snowflakeId, bot: z.boolean().optional() }),
   content: z.string(),
   timestamp: z.string(),
+  message_reference: z.object({ message_id: snowflakeId.optional() }).nullish(),
 });
 
 export function toTextPayload(
@@ -71,6 +93,9 @@ export function toTextPayload(
     authorIsBot: message.author.bot ?? false,
     content: message.content,
     timestamp: message.timestamp,
+    ...(message.message_reference?.message_id
+      ? { replyTo: message.message_reference.message_id }
+      : {}),
   };
 }
 

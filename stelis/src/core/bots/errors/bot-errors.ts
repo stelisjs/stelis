@@ -111,8 +111,11 @@ export class DynamicBotError extends Error {
 }
 
 export class UnknownChatMessage extends Error {
-  constructor(messageId: string) {
-    super(`Message "${messageId}" does not exist in this chat.`);
+  constructor(
+    messageId: string,
+    message = `Message "${messageId}" does not exist in this chat.`,
+  ) {
+    super(message);
     this.name = "UnknownChatMessage";
   }
 }

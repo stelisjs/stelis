@@ -212,12 +212,18 @@ const chatCommand = program
 chatCommand
   .command("history")
   .description("print a chat, oldest first")
-  .usage("<chat-id>")
+  .usage("<chat-id> [--thread <message-id>]")
   .argument("[chat-id]", "the chat to print")
+  .option(
+    "--thread <message-id>",
+    "print the thread under this message instead",
+  )
   .option("--server <url>", SERVER_FLAG)
   .action(
-    async (chatId: string | undefined, options: { server?: string }) =>
-      await chatHistory(chatId, options),
+    async (
+      chatId: string | undefined,
+      options: { server?: string; thread?: string },
+    ) => await chatHistory(chatId, options),
   );
 
 program

@@ -65,9 +65,15 @@ export const claudeTemplate = defineDynamicBotTemplate({
       ...sessionTools.map((tool) => `mcp__stelis__${tool}`),
     ],
   }),
-  newSession: (session, state, config) =>
-    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.runId} ${shellQuote(session.prompt)}`,
+  newSession: (session, state, config) => {
+    const resume = session.thread?.resume;
+    const conversation =
+      resume === undefined
+        ? `--session-id ${session.runId}`
+        : `--resume ${resume}`;
+    return `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json ${conversation} ${shellQuote(session.prompt)}`;
+  },
   reopenTerminal: (session, _state, config) =>
-    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.runId}`,
+    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.thread?.resume ?? session.runId}`,
   mcpTools,
 });

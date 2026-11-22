@@ -40,13 +40,14 @@ export function foldChat(
   }
 
   if (ChatMessageReceived.is(event)) {
-    const { chatId, messageId, content, attachments } = event.payload;
+    const { chatId, messageId, threadId, content, attachments } = event.payload;
     return appendMessage(
       state,
       event,
       {
         messageId,
         chatId,
+        ...(threadId ? { threadId } : {}),
         from: "user",
         content,
         ...(attachments ? { attachments } : {}),
@@ -57,13 +58,14 @@ export function foldChat(
   }
 
   if (ChatMessageSent.is(event)) {
-    const { chatId, messageId, content, attachments } = event.payload;
+    const { chatId, messageId, threadId, content, attachments } = event.payload;
     return appendMessage(
       state,
       event,
       {
         messageId,
         chatId,
+        ...(threadId ? { threadId } : {}),
         from: "bot",
         content,
         ...(event.payload.notice ? { notice: event.payload.notice } : {}),
@@ -76,6 +78,17 @@ export function foldChat(
   }
 
   return state;
+}
+
+export function conversation<T extends ChatMessage>(
+  messages: readonly T[],
+  threadId?: string,
+): T[] {
+  return messages.filter((message) =>
+    threadId === undefined
+      ? message.threadId === undefined
+      : message.messageId === threadId || message.threadId === threadId,
+  );
 }
 
 function appendMessage(

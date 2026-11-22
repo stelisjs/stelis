@@ -27,6 +27,7 @@ import {
   UnknownBot,
   UnknownAttachment,
   UnknownChat,
+  UnknownChatMessage,
   UnknownTool,
   UploadRefused,
 } from "../errors/bot-errors.js";
@@ -48,7 +49,7 @@ import {
   type ChatMessage,
 } from "../definitions/bot.js";
 import type { ChatBoard } from "./chat-board.js";
-import type { ChatState } from "../projections/chat-fold.js";
+import { conversation, type ChatState } from "../projections/chat-fold.js";
 import {
   readChatHistory,
   type ChatHistoryOptions,
@@ -77,9 +78,12 @@ export interface ChatSessions {
     runId: string,
     options?: NextMessageOptions,
   ): Promise<ChatMessage | undefined>;
-  stopSession(chatId: string): boolean;
-  done(chatId: string): boolean;
-  status(chatId: string): {
+  stopSession(chatId: string, threadId?: string): boolean;
+  done(chatId: string, threadId?: string): boolean;
+  status(
+    chatId: string,
+    threadId?: string,
+  ): {
     running?: string;
     queued: number;
     queuedMessageIds?: string[];
@@ -130,6 +134,12 @@ export interface ChatSummary {
   queuedMessageIds: string[];
   messages: number;
   lastMessageId?: string;
+}
+
+export interface ChatReceiveOptions {
+  attachments?: Attachment[];
+  emit?: Emit;
+  threadId?: string;
 }
 
 export interface ChatWaitOptions {
@@ -279,9 +289,9 @@ export class ChatService {
     return this.#sessions;
   }
 
-  #status(chatId: string): SessionStatus {
+  #status(chatId: string, threadId?: string): SessionStatus {
     if (this.#sessions !== undefined) {
-      return this.#sessions.status(chatId);
+      return this.#sessions.status(chatId, threadId);
     }
     const running = this.#runBoard
       .all()
@@ -289,6 +299,7 @@ export class ChatService {
         (run) =>
           run.runType === BOT_SESSION_RUN_TYPE &&
           run.tags["chatId"] === chatId &&
+          run.tags["threadId"] === threadId &&
           !isTerminal(run.status),
       );
     return {
@@ -354,13 +365,27 @@ export class ChatService {
     }
     const chat =
       this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, emit));
-    const { messageId } = await this.receive(
-      chat.chatId,
-      content,
+    const { messageId } = await this.receive(chat.chatId, content, {
       attachments,
       emit,
-    );
+    });
     return { chatId: chat.chatId, messageId };
+  }
+
+  /** The bot's chat that holds message `messageId`. */
+  chatOf(bot: string, messageId: string): string {
+    const chat = this.#board
+      .forBot(bot)
+      .find((candidate) =>
+        candidate.messages.some((message) => message.messageId === messageId),
+      );
+    if (chat === undefined) {
+      throw new UnknownChatMessage(
+        messageId,
+        `Bot "${bot}" has no message "${messageId}".`,
+      );
+    }
+    return chat.chatId;
   }
 
   list(bot?: string): ChatSummary[] {
@@ -369,17 +394,18 @@ export class ChatService {
     return chats.map((chat) => this.#summary(chat));
   }
 
-  get(chatId: string): ChatSummary {
-    return this.#summary(this.#chat(chatId));
+  get(chatId: string, threadId?: string): ChatSummary {
+    return this.#summary(this.#chat(chatId), threadId);
   }
 
   messages(
     chatId: string,
     after?: string,
     from?: ChatMessage["from"],
+    threadId?: string,
   ): ChatMessage[] {
     this.#chat(chatId);
-    return this.#board.messagesAfter(chatId, after, from);
+    return this.#board.messagesAfter(chatId, { after, from, threadId });
   }
 
   /** A file attached to one of the chat's messages, and where its bytes are kept. */
@@ -417,15 +443,19 @@ export class ChatService {
   async receiveUpload(
     chatId: string,
     upload: ChatUpload,
+    threadId?: string,
   ): Promise<{ messageId: string }> {
     this.#hosted();
-    this.get(chatId);
+    this.#threadRoot(this.#chat(chatId), threadId);
     const attachments = await this.#attachments.write(upload.files);
     try {
       if (attachments.length === 0) {
         throw new UploadRefused("Attach at least one file.");
       }
-      return await this.receive(chatId, upload.content, attachments);
+      return await this.receive(chatId, upload.content, {
+        attachments,
+        threadId,
+      });
     } catch (error) {
       await this.#attachments.remove(attachments);
       throw error;
@@ -435,8 +465,7 @@ export class ChatService {
   async receive(
     chatId: string,
     content: string,
-    attachments?: Attachment[],
-    emit?: Emit,
+    { attachments, emit, threadId }: ChatReceiveOptions = {},
   ): Promise<{ messageId: string }> {
     this.#hosted();
     if (this.#unsubscribe === undefined) {
@@ -446,12 +475,14 @@ export class ChatService {
     if (this.#bot(chat.bot) === undefined) {
       throw new UnknownBot(chat.bot);
     }
+    this.#threadRoot(chat, threadId);
     const messageId = uuidv7();
     await (emit ?? this.#asBot(chat.bot))(
       ChatMessageReceived.create({
         chatId,
         bot: chat.bot,
         messageId,
+        ...(threadId === undefined ? {} : { threadId }),
         content,
         ...(attachments?.length ? { attachments } : {}),
       }),
@@ -459,6 +490,24 @@ export class ChatService {
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { messageId };
+  }
+
+  #threadRoot(chat: ChatState, threadId: string | undefined): void {
+    if (threadId === undefined) {
+      return;
+    }
+    const root = chat.messages.find(
+      (message) => message.messageId === threadId,
+    );
+    if (root === undefined) {
+      throw new UnknownChatMessage(threadId);
+    }
+    if (root.threadId !== undefined) {
+      throw new UnknownChatMessage(
+        threadId,
+        `Message "${threadId}" is a reply in thread "${root.threadId}"; reply in that thread instead.`,
+      );
+    }
   }
 
   async say(chatId: string, runId: string, content: string): Promise<void> {
@@ -474,12 +523,14 @@ export class ChatService {
   ): Promise<{ chatId: string; messageId: string }> {
     const { chatId, runId, content, notice, attachments } = command.payload;
     const chat = this.#chat(chatId);
+    const { threadId } = this.sessionForChat(chatId, runId);
     const messageId = uuidv7();
     await this.#log.append(
       ChatMessageSent.create({
         chatId,
         bot: chat.bot,
         messageId,
+        ...(threadId === undefined ? {} : { threadId }),
         content,
         ...(notice ? { notice } : {}),
         ...(attachments?.length ? { attachments } : {}),
@@ -507,7 +558,8 @@ export class ChatService {
     const sessions = this.#hosted();
     const chat = this.#chat(chatId);
     const lineage = this.#sessionLineage(chat, runId);
-    const running = () => sessions.status(chatId).running === runId;
+    const { threadId } = this.sessionForChat(chatId, runId);
+    const running = () => sessions.status(chatId, threadId).running === runId;
     if (!running()) {
       return { done: false };
     }
@@ -515,12 +567,12 @@ export class ChatService {
     if (deferDone) {
       deferDone(() => {
         if (running()) {
-          sessions.done(chatId);
+          sessions.done(chatId, threadId);
         }
       });
       return { done: true };
     }
-    return { done: sessions.done(chatId) };
+    return { done: sessions.done(chatId, threadId) };
   }
 
   #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
@@ -570,7 +622,8 @@ export class ChatService {
 
     if (options.runId !== undefined) {
       const sessions = this.#hosted();
-      const running = sessions.status(chatId).running;
+      const threadId = sessions.session(options.runId)?.threadId;
+      const running = sessions.status(chatId, threadId).running;
       if (running !== options.runId) {
         throw new NotAChatSession(chatId, options.runId);
       }
@@ -582,11 +635,10 @@ export class ChatService {
     }
 
     const check = (): ChatWaitResult | undefined => {
-      const [message] = this.#board.messagesAfter(
-        chat.chatId,
-        options.after,
-        options.from,
-      );
+      const [message] = this.#board.messagesAfter(chat.chatId, {
+        after: options.after,
+        from: options.from,
+      });
       if (message !== undefined) {
         return { message };
       }
@@ -635,9 +687,9 @@ export class ChatService {
     });
   }
 
-  stopChat(chatId: string): { stopped: boolean } {
+  stopChat(chatId: string, threadId?: string): { stopped: boolean } {
     this.#chat(chatId);
-    return { stopped: this.#hosted().stopSession(chatId) };
+    return { stopped: this.#hosted().stopSession(chatId, threadId) };
   }
 
   toolsForChat(chatId: string): readonly BotTool[] {
@@ -673,6 +725,7 @@ export class ChatService {
       throw new UnknownTool(bot.name, toolName);
     }
     const lineage = this.#sessionLineage(chat, runId);
+    const { threadId } = this.sessionForChat(chatId, runId);
     const router = this.#router;
     if (router === undefined) {
       throw new Error("This server has no command router for bot tools.");
@@ -684,6 +737,7 @@ export class ChatService {
       ChatToolStarted.create({
         chatId: chat.chatId,
         bot: chat.bot,
+        ...(threadId === undefined ? {} : { threadId }),
         callId,
         tool: toolName,
         summary: toolName,
@@ -726,7 +780,10 @@ export class ChatService {
     return chat;
   }
 
-  sessionForChat(chatId: string, runId: string): { lastMessageId?: string } {
+  sessionForChat(
+    chatId: string,
+    runId: string,
+  ): { lastMessageId?: string; threadId?: string } {
     const chat = this.#chat(chatId);
     const running = this.#sessions?.session(runId);
     if (running !== undefined && running.chatId === chat.chatId) {
@@ -737,12 +794,17 @@ export class ChatService {
       run?.runType === BOT_SESSION_RUN_TYPE &&
       run.tags["chatId"] === chat.chatId
     ) {
-      const lastUser = chat.messages.findLast(
+      const recorded = run.tags["threadId"];
+      const threadId = typeof recorded === "string" ? recorded : undefined;
+      const lastUser = conversation(chat.messages, threadId).findLast(
         (message) => message.from === "user",
       );
-      return lastUser === undefined
-        ? {}
-        : { lastMessageId: lastUser.messageId };
+      return {
+        ...(threadId === undefined ? {} : { threadId }),
+        ...(lastUser === undefined
+          ? {}
+          : { lastMessageId: lastUser.messageId }),
+      };
     }
     throw new NotAChatSession(chat.chatId, runId);
   }
@@ -760,14 +822,15 @@ export class ChatService {
     };
   }
 
-  #summary(chat: ChatState): ChatSummary {
+  #summary(chat: ChatState, threadId?: string): ChatSummary {
     const {
       running,
       queued,
       queuedMessageIds = [],
       waitingForMessage = false,
       activity,
-    } = this.#status(chat.chatId);
+    } = this.#status(chat.chatId, threadId);
+    const messages = conversation(chat.messages, threadId);
     return {
       chatId: chat.chatId,
       bot: chat.bot,
@@ -778,12 +841,10 @@ export class ChatService {
       ...(activity === undefined ? {} : { activity }),
       queued,
       queuedMessageIds,
-      messages: chat.messages.length,
-      ...(chat.messages.length === 0
+      messages: messages.length,
+      ...(messages.length === 0
         ? {}
-        : {
-            lastMessageId: chat.messages[chat.messages.length - 1]!.messageId,
-          }),
+        : { lastMessageId: messages[messages.length - 1]!.messageId }),
     };
   }
 

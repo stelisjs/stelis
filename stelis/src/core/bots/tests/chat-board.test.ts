@@ -135,12 +135,16 @@ describe("ChatBoard", () => {
       "m1",
       "m2",
     ]);
-    expect(board.messagesAfter("c1", "m1").map((m) => m.messageId)).toEqual([
-      "m2",
-    ]);
-    expect(board.messagesAfter("c1", "m1", "user")).toEqual([]);
     expect(
-      board.messagesAfter("c1", "stale-cursor").map((m) => m.messageId),
+      board.messagesAfter("c1", { after: "m1" }).map((m) => m.messageId),
+    ).toEqual(["m2"]);
+    expect(board.messagesAfter("c1", { after: "m1", from: "user" })).toEqual(
+      [],
+    );
+    expect(
+      board
+        .messagesAfter("c1", { after: "stale-cursor" })
+        .map((m) => m.messageId),
     ).toEqual(["m1", "m2"]);
     expect(board.forBot("helper").map((c) => c.chatId)).toEqual(["c1"]);
     expect(board.forBot("other")).toEqual([]);

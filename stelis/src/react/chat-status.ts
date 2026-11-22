@@ -12,16 +12,21 @@ interface Snapshot {
   activity?: string;
 }
 
-export function useChatStatus(chatId: string | undefined, running: boolean) {
+export function useChatStatus(
+  chatId: string | undefined,
+  running: boolean,
+  threadId?: string,
+) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
-  const [source, setSource] = useState({ client, chatId, running });
+  const [source, setSource] = useState({ client, chatId, running, threadId });
   if (
     source.client !== client ||
     source.chatId !== chatId ||
-    source.running !== running
+    source.running !== running ||
+    source.threadId !== threadId
   ) {
-    setSource({ client, chatId, running });
+    setSource({ client, chatId, running, threadId });
     setWaiting(undefined);
   }
   useEffect(() => {
@@ -35,7 +40,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       try {
         const { chat: snapshot } = await ask<{ chat: ChatSummary }>(
           client,
-          ReadChat.create({ chatId, after }),
+          ReadChat.create({ chatId, after, ...(threadId ? { threadId } : {}) }),
         );
         after = snapshot.lastMessageId;
         if (!controller.signal.aborted) {
@@ -60,7 +65,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, chatId, running]);
+  }, [client, chatId, running, threadId]);
   const awaitingReply =
     running && waiting?.chatId === chatId && waiting?.value === true;
   const waitingRunIds = new Set<string>(

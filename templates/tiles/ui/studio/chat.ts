@@ -36,20 +36,23 @@ export interface Chat {
   chatId?: string;
   entries: ChatEntry[];
   running: string[];
+  threadRuns: Record<string, string>;
 }
 
-export const noChat: Chat = { entries: [], running: [] };
+export const noChat: Chat = { entries: [], running: [], threadRuns: {} };
 
 function finishTools(
   chat: Chat,
   result: Partial<ChatToolCall>,
-  callId?: string,
+  match: { callId: string } | { threadId: string | undefined },
 ): Chat {
   return {
     ...chat,
     entries: chat.entries.map((entry) =>
       entry.tool?.status === "running" &&
-      (callId === undefined || entry.id === callId)
+      ("callId" in match
+        ? entry.id === match.callId
+        : entry.threadId === match.threadId)
         ? { ...entry, tool: { ...entry.tool, ...result } }
         : entry,
     ),
@@ -63,7 +66,12 @@ export function reduceChat(
 ): Chat {
   if ("chatId" in event.payload && event.payload.chatId !== chat.chatId) {
     return event.type === "stelis.ChatOpened" && event.payload.bot === ASSISTANT
-      ? { chatId: event.payload.chatId, entries: [], running: chat.running }
+      ? {
+          chatId: event.payload.chatId,
+          entries: [],
+          running: chat.running,
+          threadRuns: chat.threadRuns,
+        }
       : chat;
   }
   const append = (entry: ChatEntry) => ({
@@ -72,31 +80,34 @@ export function reduceChat(
   });
   switch (event.type) {
     case "stelis.ChatMessageReceived": {
-      const { messageId, content, attachments } = event.payload;
+      const { messageId, threadId, content, attachments } = event.payload;
       return append({
         id: messageId,
         from: "user",
         text: content,
         attachments,
+        threadId,
       });
     }
     case "stelis.ChatMessageSent": {
-      const { messageId, content, notice } = event.payload;
+      const { messageId, threadId, content, notice } = event.payload;
       return append({
         id: messageId,
         from: "bot",
         text: content,
         notice,
         runId: envelope?.runId,
+        threadId,
       });
     }
     case "stelis.ChatToolStarted": {
-      const { callId, tool, summary, input } = event.payload;
+      const { callId, threadId, tool, summary, input } = event.payload;
       return append({
         id: callId,
         from: "tool",
         text: summary,
         tool: { name: tool, status: "running", input },
+        threadId,
       });
     }
     case "stelis.ChatToolFinished": {
@@ -106,14 +117,23 @@ export function reduceChat(
         error === undefined
           ? { status: "done", output }
           : { status: "failed", output: error },
-        callId,
+        { callId },
       );
     }
     case "stelis.RunStarted": {
       const { runType, runId, tags } = event.payload;
-      return runType === BOT_SESSION_RUN_TYPE && tags["chatId"] === chat.chatId
-        ? { ...chat, running: [...chat.running, runId] }
-        : chat;
+      if (runType !== BOT_SESSION_RUN_TYPE || tags["chatId"] !== chat.chatId) {
+        return chat;
+      }
+      const threadId = tags["threadId"];
+      return {
+        ...chat,
+        running: [...chat.running, runId],
+        threadRuns:
+          typeof threadId === "string"
+            ? { ...chat.threadRuns, [runId]: threadId }
+            : chat.threadRuns,
+      };
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
@@ -121,9 +141,15 @@ export function reduceChat(
       if (!chat.running.includes(runId)) {
         return chat;
       }
+      const { [runId]: threadId, ...threadRuns } = chat.threadRuns;
       const ended = finishTools(
-        { ...chat, running: chat.running.filter((id) => id !== runId) },
+        {
+          ...chat,
+          running: chat.running.filter((id) => id !== runId),
+          threadRuns,
+        },
         { status: "done" },
+        { threadId },
       );
       return event.type === "stelis.RunFailed"
         ? {
@@ -135,6 +161,7 @@ export function reduceChat(
                 from: "system",
                 text: "",
                 status: "failed",
+                threadId,
               },
             ],
           }
@@ -146,13 +173,22 @@ export function reduceChat(
 }
 
 export function assistantBot(chat: Chat): Omit<ChatBot, "catchingUp"> {
+  const main = chat.running.filter(
+    (runId) => chat.threadRuns[runId] === undefined,
+  );
   return {
     bot: ASSISTANT,
     title: "Asistent",
     chatId: chat.chatId,
     entries: chat.entries,
-    thinking: chat.running.length > 0,
-    terminalRunId: chat.running.at(-1),
+    thinking: main.length > 0,
+    terminalRunId: main.at(-1),
+    threadRuns: Object.fromEntries(
+      Object.entries(chat.threadRuns).map(([runId, threadId]) => [
+        threadId,
+        runId,
+      ]),
+    ),
   };
 }
 
@@ -187,4 +223,10 @@ export const CHAT_LABELS: Partial<ChatLabels> = {
   viewImage: "Prikaži sliku",
   closeImage: "Zatvori sliku",
   back: "Natrag",
+  thread: "Nit",
+  closeThread: "zatvori nit",
+  replyInThread: "Odgovori u niti",
+  reply: "odgovor",
+  replies: "odgovora",
+  threadMessage: "Odgovor…",
 };

@@ -133,6 +133,22 @@
 .stelis-chat-toolbar-empty {
   justify-content: flex-end;
 }
+.stelis-chat-workspace:has(> .stelis-chat-thread) {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 40%, 480px);
+}
+.stelis-chat-workspace:has(> .stelis-chat-thread)
+  > :is(.stelis-chat-toolbar, .stelis-chat-conversation) {
+  grid-column: 1;
+}
+.stelis-chat-thread {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: var(--stelis-chat-toolbar-height) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--stelis-chat-border);
+}
 .stelis-chat-conversation {
   display: flex;
   flex-direction: column;
@@ -606,6 +622,50 @@
   max-width: none;
   min-width: 0;
 }
+.stelis-chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 82%;
+  min-width: 0;
+}
+.stelis-chat-message.user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.stelis-chat-message.bot {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+.stelis-chat-message-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.stelis-chat-message.user > .stelis-chat-message-line {
+  flex-direction: row-reverse;
+}
+.stelis-chat-message-line > :is(.stelis-chat-bubble, .stelis-chat-bot-message) {
+  max-width: none;
+  min-width: 0;
+}
+.stelis-chat-reply-in-thread {
+  flex-shrink: 0;
+  opacity: 0;
+}
+.stelis-chat-message:hover .stelis-chat-reply-in-thread,
+.stelis-chat-reply-in-thread:focus-visible {
+  opacity: 1;
+}
+.stelis-chat-replies {
+  height: auto;
+  padding: 2px 4px;
+  color: var(--stelis-chat-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
 .stelis-chat-session-button.with-command {
   flex-shrink: 1;
   gap: 4px;
@@ -797,6 +857,17 @@
   }
 }
 @media (max-width: 800px) {
+  .stelis-chat-workspace:has(> .stelis-chat-thread) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stelis-chat-workspace:has(> .stelis-chat-thread)
+    > :is(.stelis-chat-toolbar, .stelis-chat-conversation) {
+    display: none;
+  }
+  .stelis-chat-thread {
+    grid-column: 1;
+    border-left: 0;
+  }
   .stelis-chat-screen {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

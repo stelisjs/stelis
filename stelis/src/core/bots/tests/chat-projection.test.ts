@@ -1,0 +1,156 @@
+import { expect, test } from "vite-plus/test";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import {
+  ChatMessageReceived,
+  ChatMessageSent,
+  ChatOpened,
+  ChatToolStarted,
+  RunFailed,
+  RunStarted,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
+import { MemoryStore } from "../../../testing/memory-store.js";
+import { chatProjection } from "../projections/chat-projection.js";
+
+const registry = buildEventRegistry(stelisEvents);
+
+async function folded(events: { type: string; payload: unknown }[]) {
+  const log = new EventLog({ store: new MemoryStore(), registry });
+  let state = chatProjection.initial();
+  for (const event of events) {
+    const [appended] = await log.append(event, {
+      origin: "bot:helper",
+      correlationId: "c1",
+    });
+    state = chatProjection.reduce(state, appended!);
+  }
+  return state;
+}
+
+const opened = ChatOpened.create({ chatId: "c1", bot: "helper" });
+const root = ChatMessageReceived.create({
+  chatId: "c1",
+  bot: "helper",
+  messageId: "root",
+  content: "Plan the trip",
+});
+
+test("thread replies and their tool calls carry the thread's root message id", async () => {
+  const state = await folded([
+    opened,
+    root,
+    ChatMessageReceived.create({
+      chatId: "c1",
+      bot: "helper",
+      messageId: "ask",
+      threadId: "root",
+      content: "Which dates?",
+    }),
+    ChatToolStarted.create({
+      chatId: "c1",
+      bot: "helper",
+      threadId: "root",
+      callId: "call",
+      tool: "Read",
+      summary: "Read: calendar",
+    }),
+    ChatMessageSent.create({
+      chatId: "c1",
+      bot: "helper",
+      messageId: "answer",
+      threadId: "root",
+      content: "Next week",
+    }),
+  ]);
+
+  expect(state.chats.c1!.map(({ id, threadId }) => ({ id, threadId }))).toEqual(
+    [
+      { id: "root", threadId: undefined },
+      { id: "ask", threadId: "root" },
+      { id: "call", threadId: "root" },
+      { id: "answer", threadId: "root" },
+    ],
+  );
+});
+
+test("a failed thread run adds its failure to the thread and finishes only that thread's tools", async () => {
+  const started = [
+    opened,
+    root,
+    RunStarted.create({
+      runId: "main",
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: { chatId: "c1" },
+    }),
+    RunStarted.create({
+      runId: "thread",
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: { chatId: "c1", threadId: "root" },
+    }),
+    ChatToolStarted.create({
+      chatId: "c1",
+      bot: "helper",
+      callId: "main-call",
+      tool: "Bash",
+      summary: "Bash: npm test",
+    }),
+    ChatToolStarted.create({
+      chatId: "c1",
+      bot: "helper",
+      threadId: "root",
+      callId: "thread-call",
+      tool: "Read",
+      summary: "Read: calendar",
+    }),
+  ];
+  const running = await folded(started);
+  expect(running.threadRuns).toEqual({ thread: "root" });
+
+  const after = await folded([
+    ...started,
+    RunFailed.create({ runId: "thread", data: {} }),
+  ]);
+
+  expect(after.threadRuns).toEqual({});
+  expect(after.running).toEqual({ main: "c1" });
+  expect(
+    after.chats.c1!.map(({ id, from, tool, status, threadId }) => ({
+      id,
+      from,
+      tool: tool?.status,
+      status,
+      threadId,
+    })),
+  ).toEqual([
+    {
+      id: "root",
+      from: "user",
+      tool: undefined,
+      status: undefined,
+      threadId: undefined,
+    },
+    {
+      id: "main-call",
+      from: "tool",
+      tool: "running",
+      status: undefined,
+      threadId: undefined,
+    },
+    {
+      id: "thread-call",
+      from: "tool",
+      tool: "done",
+      status: undefined,
+      threadId: "root",
+    },
+    {
+      id: expect.any(String),
+      from: "system",
+      tool: undefined,
+      status: "failed",
+      threadId: "root",
+    },
+  ]);
+});

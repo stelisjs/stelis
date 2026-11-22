@@ -16,13 +16,23 @@ export function createSendMessageHandler(api: API, options: DiscordOptions) {
           content: payload.content,
           allowed_mentions: { parse: [], replied_user: false },
           ...(payload.replyTo
-            ? { message_reference: { message_id: payload.replyTo } }
+            ? {
+                message_reference: {
+                  message_id: payload.replyTo,
+                  fail_if_not_exists: false,
+                },
+              }
             : {}),
         },
         { signal },
       );
       const message = toTextPayload(discordMessage.parse(response));
-      await emit(MessageSent.create(message));
+      await emit(
+        MessageSent.create({
+          ...message,
+          ...(payload.chatMessage ? { chatMessage: payload.chatMessage } : {}),
+        }),
+      );
       return message;
     },
   });

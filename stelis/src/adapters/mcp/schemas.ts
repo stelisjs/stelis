@@ -68,6 +68,7 @@ export function sayInput(ids: SessionIds) {
 const chatMessage = z.strictObject({
   messageId: z.string(),
   chatId: z.string(),
+  threadId: z.string().optional(),
   from: z.enum(["user", "bot"]),
   content: z.string(),
   notice: z.literal("session-finished").optional(),
@@ -84,6 +85,7 @@ export const sayOutput = z.strictObject({
 export function chatHistoryInput(ids: SessionIds) {
   return z.strictObject({
     chatId: ids.chatId,
+    thread: z.string().trim().min(1).optional(),
     before: z.string().trim().min(1).optional(),
     after: z.string().trim().min(1).optional(),
     limit: z

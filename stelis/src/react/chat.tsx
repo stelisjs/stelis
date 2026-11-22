@@ -6,6 +6,7 @@ import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
   BotMessageSquareIcon,
+  MessageSquareReplyIcon,
   PaperclipIcon,
   PlusIcon,
   RotateCcwClockIcon,
@@ -19,6 +20,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -54,6 +56,8 @@ import { createSystemStore } from "./store.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { SessionMenu, TerminalIcon, useRuns } from "./chat-session.js";
+import type { TerminalRun } from "./client.js";
+import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useChatSessions } from "./chat-sessions.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
@@ -201,6 +205,12 @@ export interface ChatLabels
   noMatches: string;
   resizeBots: string;
   back: string;
+  thread: string;
+  closeThread: string;
+  replyInThread: string;
+  reply: string;
+  replies: string;
+  threadMessage: string;
 }
 
 const defaultLabels: ChatLabels = {
@@ -301,6 +311,12 @@ const defaultLabels: ChatLabels = {
   noMatches: "No bots found.",
   resizeBots: "Resize bots panel",
   back: "Back",
+  thread: "Thread",
+  closeThread: "close thread",
+  replyInThread: "Reply in thread",
+  reply: "reply",
+  replies: "replies",
+  threadMessage: "Reply…",
 };
 
 export interface ChatBot {
@@ -319,6 +335,8 @@ export interface ChatBot {
   onWatch?(): void;
   /** The run doing this bot's work. Offered beside the thinking dots once it is available. */
   terminalRunId?: string;
+  /** The running run of each thread, keyed by the thread's root message id. */
+  threadRuns?: Readonly<Record<string, string>>;
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -995,6 +1013,7 @@ function BotChat({
   openChat: createChat,
   onWatch,
   terminalRunId,
+  threadRuns,
   draft: controlledDraft,
   onDraftChange,
   suggestions = [],
@@ -1015,40 +1034,25 @@ function BotChat({
       entry.text.trim().length > 0 ||
       (entry.attachments?.length ?? 0) > 0,
   );
-  const bubbleClass = (entry: ChatEntry) =>
-    `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
+  const topLevel = entries.filter((entry) => entry.threadId === undefined);
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
-  const entryText = (entry?: ChatEntry) =>
-    entry?.status === "failed" ? labels.failed : entry?.text;
-  const [localDraft, setLocalDraft] = useState("");
-  const draft = controlledDraft ?? localDraft;
-  const setDraft = (value: string) => {
-    setLocalDraft(value);
-    onDraftChange?.(value);
-  };
-  const lock = useRef(false);
-  const [sending, setSending] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string>();
-  const messages = useRef<HTMLDivElement>(null);
   const [chatId, setOpened] = useOpenedChat(projectedChatId);
+  const [openThread, setOpenThread] = useState<string>();
+  const [localDraft, setLocalDraft] = useState("");
+  const [threadDrafts, setThreadDrafts] = useState<
+    Readonly<Record<string, string>>
+  >({});
+  const root = topLevel.find((entry) => entry.id === openThread);
+  const threadRunId = root === undefined ? undefined : threadRuns?.[root.id];
 
-  const {
-    thinking,
-    activity,
-    awaitingReply,
-    waitingRunIds,
-    queued,
-    runningRunId,
-  } = useChatStatus(chatId, running);
-  const workingRunId = terminalRunId ?? runningRunId;
+  const status = useChatStatus(chatId, running);
+  const threadStatus = useChatStatus(
+    chatId,
+    threadRunId !== undefined,
+    root?.id,
+  );
   const sessions = useChatSessions(chatId);
-  const workingCommand =
-    workingRunId === undefined
-      ? undefined
-      : sessionCommand(sessions.get(workingRunId));
   const [watching, setWatching] = useState<{
     runId: string;
     trigger: HTMLElement;
@@ -1057,29 +1061,25 @@ function BotChat({
     setWatching({ runId, trigger });
   const runs = useRuns(
     visible &&
-      (thinking ||
+      (status.thinking ||
+        threadStatus.thinking ||
         watching !== undefined ||
         entries.some((entry) => entry.runId !== undefined)),
   );
   const live = (runId: string) => runs.get(runId)?.status === "running";
-  const attachmentCards = (entry: ChatEntry) =>
-    entry.attachments?.map((file) => (
-      <ChatAttachment
-        key={file.attachmentId}
-        file={file}
-        url={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
-        size={fileSize(file.size)}
-        labels={labels}
-      />
-    ));
-  const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   const arrived = entries.filter(
     (entry) => entry.from !== "user" && entry.from !== "tool",
   ).length;
-  const runningTool = entries.findLast(
+  const runningTool = topLevel.findLast(
     (entry) => entry.tool?.status === "running",
   );
-  const lastMessage = entries.findLast((entry) => entry.from !== "tool");
+  const lastMessage = topLevel.findLast((entry) => entry.from !== "tool");
+  const replies = new Map<string, number>();
+  for (const { threadId, from } of entries) {
+    if (threadId !== undefined && (from === "user" || from === "bot")) {
+      replies.set(threadId, (replies.get(threadId) ?? 0) + 1);
+    }
+  }
 
   const read = useReadCount(
     chatId === undefined ? undefined : `${readStoragePrefix}:${chatId}`,
@@ -1091,11 +1091,245 @@ function BotChat({
     onUnreadChange(bot, unread);
   }, [bot, unread, onUnreadChange]);
 
+  const openChat = async () => {
+    const id = createChat
+      ? await createChat()
+      : (await sendForResult(client, OpenChat.create({ bot }))).chatId;
+    setOpened(id);
+    return id;
+  };
+
+  const statusText = chatStatusText(
+    labels,
+    catchingUp,
+    status.awaitingReply,
+    status.thinking,
+    status.activity ?? runningTool?.text,
+  );
+
+  const row =
+    sidebar &&
+    createPortal(
+      <Button
+        variant="ghost"
+        className="stelis-chat-bot-row"
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+      >
+        <ChatAvatar avatar={avatar} title={title} />
+        <span className="stelis-chat-bot-summary">
+          <strong>{title}</strong>
+          <span
+            className={
+              status.thinking
+                ? "stelis-chat-preview thinking"
+                : "stelis-chat-preview"
+            }
+          >
+            {statusText ?? (entryText(labels, lastMessage) || emptyMessage)}
+          </span>
+        </span>
+        <UnreadBadge
+          className="stelis-chat-row-unread"
+          unread={unread}
+          label={`${unread} ${labels.unread}`}
+        />
+      </Button>,
+      sidebar,
+    );
+  if (!visible || workspace === null) {
+    return row;
+  }
+
+  const pane = { bot, catchingUp, labels, sendError, sessions, runs, watch };
+  return (
+    <>
+      {row}
+      {createPortal(
+        <>
+          <header className="stelis-chat-header stelis-chat-toolbar">
+            <ChatAvatar avatar={avatar} title={title} />
+            <div className="stelis-chat-title">
+              <strong>{title}</strong>
+              <small role="status">
+                <span
+                  className={`stelis-chat-dot${status.thinking ? " thinking" : ""}`}
+                  aria-hidden="true"
+                />
+                {statusText ?? labels.idle}
+              </small>
+            </div>
+            {onEdit && (
+              <Button variant="ghost" type="button" onClick={onEdit}>
+                {labels.editBot}
+              </Button>
+            )}
+            {onWatch !== undefined ? (
+              <Button variant="ghost" title={labels.terminal} onClick={onWatch}>
+                {labels.terminal}
+              </Button>
+            ) : null}
+            <ChatCloseButton label={labels.close} onClick={onClose} />
+          </header>
+          <ChatPane
+            {...pane}
+            chatId={chatId}
+            entries={topLevel}
+            status={status}
+            workingRunId={terminalRunId ?? status.runningRunId}
+            title={title}
+            emptyMessage={emptyMessage}
+            placeholder={labels.message}
+            draft={controlledDraft ?? localDraft}
+            onDraftChange={(value) => {
+              setLocalDraft(value);
+              onDraftChange?.(value);
+            }}
+            suggestions={suggestions}
+            openChat={openChat}
+            replies={replies}
+            onOpenThread={setOpenThread}
+          />
+          {root !== undefined && chatId !== undefined ? (
+            <aside className="stelis-chat-thread" aria-label={labels.thread}>
+              <header className="stelis-chat-header stelis-chat-toolbar">
+                <div className="stelis-chat-title">
+                  <strong>{labels.thread}</strong>
+                </div>
+                <ChatCloseButton
+                  label={labels.closeThread}
+                  onClick={() => setOpenThread(undefined)}
+                />
+              </header>
+              <ChatPane
+                {...pane}
+                key={root.id}
+                chatId={chatId}
+                threadId={root.id}
+                entries={[
+                  root,
+                  ...entries.filter((entry) => entry.threadId === root.id),
+                ]}
+                status={threadStatus}
+                workingRunId={threadRunId ?? threadStatus.runningRunId}
+                title={labels.thread}
+                placeholder={labels.threadMessage}
+                draft={threadDrafts[root.id] ?? ""}
+                onDraftChange={(value) =>
+                  setThreadDrafts((previous) => ({
+                    ...previous,
+                    [root.id]: value,
+                  }))
+                }
+              />
+            </aside>
+          ) : null}
+          {watching !== undefined && (
+            <ChatTerminalModal
+              session={
+                sessions.get(watching.runId) ?? { runId: watching.runId }
+              }
+              running={live(watching.runId)}
+              waiting={
+                live(watching.runId) &&
+                (status.waitingRunIds.has(watching.runId) ||
+                  threadStatus.waitingRunIds.has(watching.runId))
+              }
+              labels={labels}
+              returnFocus={watching.trigger}
+              onClose={() => setWatching(undefined)}
+            />
+          )}
+        </>,
+        workspace,
+      )}
+    </>
+  );
+}
+
+interface ChatPaneProps {
+  bot: string;
+  chatId?: string;
+  threadId?: string;
+  entries: readonly ChatEntry[];
+  status: ReturnType<typeof useChatStatus>;
+  workingRunId?: string;
+  catchingUp: boolean;
+  title: string;
+  emptyMessage?: string;
+  placeholder: string;
+  labels: ChatLabels;
+  sendError?: string;
+  draft: string;
+  onDraftChange(draft: string): void;
+  suggestions?: ChatBot["suggestions"];
+  sessions: ReadonlyMap<string, ChatSession>;
+  runs: ReadonlyMap<string, TerminalRun>;
+  watch(runId: string, trigger: HTMLElement): void;
+  openChat?(): Promise<string>;
+  replies?: ReadonlyMap<string, number>;
+  onOpenThread?(threadId: string): void;
+}
+
+function ChatPane({
+  bot,
+  chatId,
+  threadId,
+  entries,
+  status: { thinking, activity, queued },
+  workingRunId,
+  catchingUp,
+  title,
+  emptyMessage,
+  placeholder,
+  labels,
+  sendError,
+  draft,
+  onDraftChange: setDraft,
+  suggestions = [],
+  sessions,
+  runs,
+  watch,
+  openChat,
+  replies,
+  onOpenThread,
+}: ChatPaneProps) {
+  const client = useStelisClient();
+  const lock = useRef(false);
+  const [sending, setSending] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string>();
+  const messages = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const live = (runId: string) => runs.get(runId)?.status === "running";
+  const workingCommand =
+    workingRunId === undefined
+      ? undefined
+      : sessionCommand(sessions.get(workingRunId));
+  const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
+  const thread = threadId === undefined ? {} : { threadId };
+
   useEffect(() => {
-    if (visible) {
-      messages.current?.scrollTo({ top: messages.current.scrollHeight });
+    messages.current?.scrollTo({ top: messages.current.scrollHeight });
+  }, [entries.length, thinking]);
+
+  useEffect(() => {
+    if (threadId !== undefined) {
+      textarea.current?.focus();
     }
-  }, [visible, workspace, entries.length, thinking]);
+  }, [threadId]);
+
+  const attachmentCards = (entry: ChatEntry) =>
+    entry.attachments?.map((file) => (
+      <ChatAttachment
+        key={file.attachmentId}
+        file={file}
+        url={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
+        size={fileSize(file.size)}
+        labels={labels}
+      />
+    ));
 
   const upload = async (path: string, form: FormData): Promise<void> => {
     const response = await fetch(`${client.url}${path}`, {
@@ -1110,14 +1344,6 @@ function BotChat({
 
   const failed = (err: unknown) => setError(reason(err));
 
-  const openChat = async () => {
-    const id = createChat
-      ? await createChat()
-      : (await sendForResult(client, OpenChat.create({ bot }))).chatId;
-    setOpened(id);
-    return id;
-  };
-
   const send = async () => {
     const content = draft.trim();
     if ((content === "" && files.length === 0) || lock.current || catchingUp) {
@@ -1126,16 +1352,20 @@ function BotChat({
     lock.current = true;
     setSending(true);
     try {
-      const id = chatId ?? (await openChat());
+      const id = chatId ?? (await openChat!());
       if (files.length > 0) {
+        const query =
+          threadId === undefined
+            ? ""
+            : `?threadId=${encodeURIComponent(threadId)}`;
         await upload(
-          `/api/chats/${encodeURIComponent(id)}/messages`,
+          `/api/chats/${encodeURIComponent(id)}/messages${query}`,
           messageForm(content, files),
         );
       } else {
         await sendForResult(
           client,
-          SendChatMessage.create({ bot, chatId: id, content }),
+          SendChatMessage.create({ bot, chatId: id, content, ...thread }),
         );
       }
       setDraft("");
@@ -1154,7 +1384,7 @@ function BotChat({
       return;
     }
     try {
-      await sendForResult(client, StopChat.create({ chatId }));
+      await sendForResult(client, StopChat.create({ chatId, ...thread }));
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -1182,274 +1412,256 @@ function BotChat({
     }
   };
 
-  const status = chatStatusText(
-    labels,
-    catchingUp,
-    awaitingReply,
-    thinking,
-    activity ?? runningTool?.text,
-  );
-
-  const row =
-    sidebar &&
-    createPortal(
-      <Button
-        variant="ghost"
-        className="stelis-chat-bot-row"
-        aria-current={selected ? "true" : undefined}
-        onClick={onSelect}
-      >
-        <ChatAvatar avatar={avatar} title={title} />
-        <span className="stelis-chat-bot-summary">
-          <strong>{title}</strong>
-          <span
-            className={
-              thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"
-            }
-          >
-            {status ?? (entryText(lastMessage) || emptyMessage)}
-          </span>
-        </span>
-        <UnreadBadge
-          className="stelis-chat-row-unread"
-          unread={unread}
-          label={`${unread} ${labels.unread}`}
+  const message = (entry: ChatEntry) =>
+    entry.tool !== undefined ? (
+      <ChatToolEntry
+        key={entry.id}
+        entry={entry}
+        tool={entry.tool}
+        labels={labels}
+      />
+    ) : queued.has(entry.id) ? (
+      <div key={entry.id} className="stelis-chat-queued">
+        <div className={`stelis-chat-bubble ${entry.from} queued`}>
+          {entryText(labels, entry)}
+          {attachmentCards(entry)}
+        </div>
+        <small>
+          {labels.queued}
+          {entry.id === firstQueued ? (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => void interrupt()}
+            >
+              {labels.interrupt}
+            </Button>
+          ) : null}
+        </small>
+      </div>
+    ) : entry.from === "bot" && entry.runId !== undefined ? (
+      <div key={entry.id} className="stelis-chat-bot-message">
+        <div className={bubbleClass(entry)}>
+          {entryText(labels, entry)}
+          {attachmentCards(entry)}
+        </div>
+        <SessionMenu
+          live={live(entry.runId)}
+          reopenable={
+            sessions.get(entry.runId)?.reopenable === true ||
+            runs.get(entry.runId)?.reopenable === true
+          }
+          labels={labels}
+          onAttach={(trigger) => watch(entry.runId!, trigger)}
+          onReopen={(trigger) => void reopen(entry.runId!, trigger)}
         />
-      </Button>,
-      sidebar,
+      </div>
+    ) : (
+      <div key={entry.id} className={bubbleClass(entry)}>
+        {entryText(labels, entry)}
+        {attachmentCards(entry)}
+      </div>
     );
-  if (!visible || workspace === null) {
-    return row;
-  }
 
   return (
-    <>
-      {row}
-      {createPortal(
-        <>
-          <header className="stelis-chat-header stelis-chat-toolbar">
-            <ChatAvatar avatar={avatar} title={title} />
-            <div className="stelis-chat-title">
-              <strong>{title}</strong>
-              <small role="status">
-                <span
-                  className={`stelis-chat-dot${thinking ? " thinking" : ""}`}
-                  aria-hidden="true"
-                />
-                {status ?? labels.idle}
-              </small>
-            </div>
-            {onEdit && (
-              <Button variant="ghost" type="button" onClick={onEdit}>
-                {labels.editBot}
-              </Button>
-            )}
-            {onWatch !== undefined ? (
-              <Button variant="ghost" title={labels.terminal} onClick={onWatch}>
-                {labels.terminal}
-              </Button>
-            ) : null}
-            <ChatCloseButton label={labels.close} onClick={onClose} />
-          </header>
-          <div className="stelis-chat-conversation">
-            {suggestions.length > 0 ? (
-              <div className="stelis-chat-actions">
-                {suggestions.map((suggestion) => (
-                  <Button
-                    variant="ghost"
-                    key={suggestion.label}
-                    onClick={() => setDraft(suggestion.content)}
-                  >
-                    {suggestion.label}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            <div
-              className="stelis-chat-messages"
-              role="log"
-              aria-label={title}
-              ref={messages}
+    <div className="stelis-chat-conversation">
+      {suggestions.length > 0 ? (
+        <div className="stelis-chat-actions">
+          {suggestions.map((suggestion) => (
+            <Button
+              variant="ghost"
+              key={suggestion.label}
+              onClick={() => setDraft(suggestion.content)}
             >
-              {entries.length === 0 ? (
-                <p className="stelis-chat-empty">{emptyMessage}</p>
-              ) : null}
-              {entries.map((entry) =>
-                entry.tool !== undefined ? (
-                  <ChatToolEntry
-                    key={entry.id}
-                    entry={entry}
-                    tool={entry.tool}
-                    labels={labels}
-                  />
-                ) : queued.has(entry.id) ? (
-                  <div key={entry.id} className="stelis-chat-queued">
-                    <div className={`stelis-chat-bubble ${entry.from} queued`}>
-                      {entryText(entry)}
-                      {attachmentCards(entry)}
-                    </div>
-                    <small>
-                      {labels.queued}
-                      {entry.id === firstQueued ? (
-                        <Button
-                          variant="ghost"
-                          type="button"
-                          onClick={() => void interrupt()}
-                        >
-                          {labels.interrupt}
-                        </Button>
-                      ) : null}
-                    </small>
-                  </div>
-                ) : entry.from === "bot" && entry.runId !== undefined ? (
-                  <div key={entry.id} className="stelis-chat-bot-message">
-                    <div className={bubbleClass(entry)}>
-                      {entryText(entry)}
-                      {attachmentCards(entry)}
-                    </div>
-                    <SessionMenu
-                      live={live(entry.runId)}
-                      reopenable={
-                        sessions.get(entry.runId)?.reopenable === true ||
-                        runs.get(entry.runId)?.reopenable === true
-                      }
-                      labels={labels}
-                      onAttach={(trigger) => watch(entry.runId!, trigger)}
-                      onReopen={(trigger) => void reopen(entry.runId!, trigger)}
-                    />
-                  </div>
-                ) : (
-                  <div key={entry.id} className={bubbleClass(entry)}>
-                    {entryText(entry)}
-                    {attachmentCards(entry)}
-                  </div>
-                ),
-              )}
-              {thinking ? (
-                <ChatTyping
-                  labels={labels}
-                  activity={activity}
-                  runId={workingRunId}
-                  command={workingCommand}
-                  live={workingRunId !== undefined && live(workingRunId)}
-                  onWatch={watch}
-                />
-              ) : null}
-            </div>
-
-            {error !== undefined ? (
-              <p className="stelis-chat-error" role="alert">
-                {sendError ?? error}
-              </p>
-            ) : null}
-
-            <form
-              className="stelis-chat-compose"
-              onDragOver={(event) => {
-                event.preventDefault();
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (!lock.current) {
-                  setFiles((previous) => [
-                    ...previous,
-                    ...Array.from(event.dataTransfer.files),
-                  ]);
-                }
-              }}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void send();
-              }}
-            >
-              <PendingFiles
-                files={files}
-                disabled={sending}
-                labels={labels}
-                onRemove={(index) =>
-                  setFiles((previous) => previous.filter((_, i) => i !== index))
-                }
-              />
-              <input
-                type="file"
-                multiple
-                hidden
-                ref={fileInput}
-                aria-label={labels.attachFiles}
-                disabled={sending}
-                onChange={(event) => {
-                  const selected = Array.from(event.target.files ?? []);
-                  setFiles((previous) => [...previous, ...selected]);
-                  event.target.value = "";
-                }}
-              />
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  disabled={sending}
-                  render={
-                    <Button
-                      className="stelis-chat-add"
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      aria-label={labels.addToMessage}
-                      title={labels.addToMessage}
-                    />
-                  }
-                >
-                  <PlusIcon className="st:size-5" aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  side="top"
-                  align="start"
-                  aria-label={labels.addToMessage}
-                >
-                  <DropdownMenuItem onClick={() => fileInput.current?.click()}>
-                    <PaperclipIcon aria-hidden="true" />
-                    {labels.attachFiles}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Textarea
-                rows={1}
-                aria-label={labels.message}
-                placeholder={labels.message}
-                disabled={sending}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={onKeyDown}
-              />
-              <Button
-                type="submit"
-                disabled={
-                  sending ||
-                  catchingUp ||
-                  (draft.trim() === "" && files.length === 0)
-                }
-              >
-                {labels.send}
-              </Button>
-            </form>
-          </div>
-          {watching !== undefined && (
-            <ChatTerminalModal
-              session={
-                sessions.get(watching.runId) ?? { runId: watching.runId }
-              }
-              running={live(watching.runId)}
-              waiting={
-                live(watching.runId) && waitingRunIds.has(watching.runId)
-              }
+              {suggestion.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <div
+        className="stelis-chat-messages"
+        role="log"
+        aria-label={title}
+        ref={messages}
+      >
+        {entries.length === 0 ? (
+          <p className="stelis-chat-empty">{emptyMessage}</p>
+        ) : null}
+        {entries.map((entry) =>
+          onOpenThread !== undefined &&
+          (entry.from === "user" || entry.from === "bot") &&
+          entry.tool === undefined &&
+          !queued.has(entry.id) ? (
+            <ChatThreadedMessage
+              key={entry.id}
+              from={entry.from}
+              replies={replies?.get(entry.id) ?? 0}
               labels={labels}
-              returnFocus={watching.trigger}
-              onClose={() => setWatching(undefined)}
-            />
-          )}
-        </>,
-        workspace,
-      )}
-    </>
+              onOpen={() => onOpenThread(entry.id)}
+            >
+              {message(entry)}
+            </ChatThreadedMessage>
+          ) : (
+            message(entry)
+          ),
+        )}
+        {thinking ? (
+          <ChatTyping
+            labels={labels}
+            activity={activity}
+            runId={workingRunId}
+            command={workingCommand}
+            live={workingRunId !== undefined && live(workingRunId)}
+            onWatch={watch}
+          />
+        ) : null}
+      </div>
+
+      {error !== undefined ? (
+        <p className="stelis-chat-error" role="alert">
+          {sendError ?? error}
+        </p>
+      ) : null}
+
+      <form
+        className="stelis-chat-compose"
+        onDragOver={(event) => {
+          event.preventDefault();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (!lock.current) {
+            setFiles((previous) => [
+              ...previous,
+              ...Array.from(event.dataTransfer.files),
+            ]);
+          }
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <PendingFiles
+          files={files}
+          disabled={sending}
+          labels={labels}
+          onRemove={(index) =>
+            setFiles((previous) => previous.filter((_, i) => i !== index))
+          }
+        />
+        <input
+          type="file"
+          multiple
+          hidden
+          ref={fileInput}
+          aria-label={labels.attachFiles}
+          disabled={sending}
+          onChange={(event) => {
+            const selected = Array.from(event.target.files ?? []);
+            setFiles((previous) => [...previous, ...selected]);
+            event.target.value = "";
+          }}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={sending}
+            render={
+              <Button
+                className="stelis-chat-add"
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={labels.addToMessage}
+                title={labels.addToMessage}
+              />
+            }
+          >
+            <PlusIcon className="st:size-5" aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            aria-label={labels.addToMessage}
+          >
+            <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+              <PaperclipIcon aria-hidden="true" />
+              {labels.attachFiles}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Textarea
+          ref={textarea}
+          rows={1}
+          aria-label={placeholder}
+          placeholder={placeholder}
+          disabled={sending}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <Button
+          type="submit"
+          disabled={
+            sending || catchingUp || (draft.trim() === "" && files.length === 0)
+          }
+        >
+          {labels.send}
+        </Button>
+      </form>
+    </div>
   );
+}
+
+function ChatThreadedMessage({
+  from,
+  replies,
+  labels,
+  onOpen,
+  children,
+}: {
+  from: "user" | "bot";
+  replies: number;
+  labels: ChatLabels;
+  onOpen(): void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`stelis-chat-message ${from}`}>
+      <div className="stelis-chat-message-line">
+        {children}
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          className="stelis-chat-reply-in-thread"
+          aria-label={labels.replyInThread}
+          title={labels.replyInThread}
+          onClick={onOpen}
+        >
+          <MessageSquareReplyIcon className="st:size-4" aria-hidden="true" />
+        </Button>
+      </div>
+      {replies > 0 ? (
+        <Button
+          variant="ghost"
+          type="button"
+          className="stelis-chat-replies"
+          onClick={onOpen}
+        >
+          {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function entryText(labels: ChatLabels, entry?: ChatEntry) {
+  return entry?.status === "failed" ? labels.failed : entry?.text;
+}
+
+function bubbleClass(entry: ChatEntry) {
+  return `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
 }
 
 function chatStatusText(

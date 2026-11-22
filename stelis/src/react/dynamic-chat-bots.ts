@@ -46,14 +46,21 @@ export interface ChatBotTemplate {
 }
 
 function projectBots(
-  { bots, chats, latest, running }: Chats,
+  { bots, chats, latest, running, threadRuns }: Chats,
   catchingUp: boolean,
 ) {
   return bots.map((id): ChatBot => {
     const chatId = latest[id];
-    const active = Object.entries(running)
-      .filter(([, runChat]) => runChat === chatId)
-      .map(([runId]) => runId);
+    const inChat = Object.keys(running).filter(
+      (runId) => running[runId] === chatId,
+    );
+    const active = inChat.filter((runId) => threadRuns[runId] === undefined);
+    const threads = Object.fromEntries(
+      inChat.flatMap((runId) => {
+        const threadId = threadRuns[runId];
+        return threadId === undefined ? [] : [[threadId, runId]];
+      }),
+    );
     return {
       bot: id,
       chatId,
@@ -61,6 +68,7 @@ function projectBots(
       catchingUp,
       thinking: active.length > 0,
       terminalRunId: active.at(-1),
+      threadRuns: threads,
     };
   });
 }

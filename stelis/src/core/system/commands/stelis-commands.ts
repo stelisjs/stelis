@@ -21,6 +21,11 @@ export const SendChatMessage = systemCommand(
       .min(1)
       .optional()
       .describe("Defaults to the bot's latest chat."),
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The message whose thread this replies in."),
     attachments: z.unknown().optional(),
   }),
 );
@@ -121,10 +126,11 @@ export const OpenChat = systemCommand(
 
 export const StopChat = systemCommand(
   "stelis.StopChat",
-  z.object({ chatId: z.string().min(1) }),
-  {
-    result: z.object({ stopped: z.boolean() }),
-  },
+  z.object({
+    chatId: z.string().min(1),
+    threadId: z.string().min(1).optional(),
+  }),
+  { result: z.object({ stopped: z.boolean() }) },
 );
 
 export const ReopenRun = systemCommand(
@@ -199,6 +205,11 @@ export const ReadChat = systemQuery(
   "stelis.ReadChat",
   z.object({
     chatId: z.string().min(1),
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Read this thread instead of the top-level messages."),
     after: z
       .string()
       .min(1)

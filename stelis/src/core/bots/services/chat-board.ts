@@ -8,6 +8,7 @@ import {
 } from "../../system/events/stelis-events.js";
 import type { ChatMessage } from "../definitions/bot.js";
 import {
+  conversation,
   foldChat,
   type ChatMap,
   type ChatState,
@@ -137,18 +138,22 @@ export class ChatBoard {
 
   messagesAfter(
     chatId: string,
-    after?: string,
-    from?: ChatMessage["from"],
+    {
+      after,
+      from,
+      threadId,
+    }: { after?: string; from?: ChatMessage["from"]; threadId?: string } = {},
   ): ChatMessage[] {
     const chat = this.#chats.get(chatId);
     if (chat === undefined) {
       return [];
     }
+    const messages = conversation(chat.messages, threadId);
     const index =
       after === undefined
         ? -1
-        : chat.messages.findIndex((m) => m.messageId === after);
-    const later = chat.messages.slice(index + 1);
+        : messages.findIndex((m) => m.messageId === after);
+    const later = messages.slice(index + 1);
     return from === undefined
       ? later
       : later.filter((message) => message.from === from);

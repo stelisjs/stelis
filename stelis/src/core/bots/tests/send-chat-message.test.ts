@@ -25,6 +25,7 @@ import {
 import {
   SendChatMessage,
   SendBotReply,
+  StopChat,
   stelisCommands,
 } from "../../system/commands/stelis-commands.js";
 import type { RunService } from "../../runs/services/run-service.js";
@@ -37,6 +38,7 @@ import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
 import {
   sendChatMessageHandler,
   sendBotReplyHandler,
+  stopChatHandler,
 } from "../handlers/chat-handlers.js";
 
 const template = defineDynamicBotTemplate({
@@ -48,7 +50,7 @@ const template = defineDynamicBotTemplate({
 const sessions: ChatSessions = {
   received: vi.fn(),
   nextMessage: async () => undefined,
-  stopSession: () => false,
+  stopSession: vi.fn(() => true),
   done: () => false,
   status: () => ({ queued: 0 }),
   activity: () => false,
@@ -68,6 +70,7 @@ let logged: string[];
 beforeEach(async () => {
   vi.mocked(sessions.received).mockReset();
   vi.mocked(sessions.session).mockReset();
+  vi.mocked(sessions.stopSession).mockClear();
   warn = vi.fn<(message: string) => void>();
   log = new EventLog({
     store: new MemoryStore(),
@@ -103,7 +106,7 @@ beforeEach(async () => {
   });
   router = new ReactionRouter({
     log,
-    handlers: [sendChatMessageHandler, sendBotReplyHandler],
+    handlers: [sendChatMessageHandler, sendBotReplyHandler, stopChatHandler],
     host: {
       get chats() {
         return service;
@@ -191,6 +194,57 @@ test("explicit user-to-bot messages can target an older chat", async () => {
     expect.objectContaining({ from: "user", content: "here" }),
   ]);
   expect(service.messages(newer.chatId)).toEqual([]);
+});
+
+test("a reply finds its thread's chat, and refuses a root that is missing or a reply", async () => {
+  const bot = await registry.create(
+    { name: "cook", template: "plain" },
+    emitted,
+  );
+  const { chatId } = await service.open(bot.id);
+  const { messageId: root } = await service.receive(chatId, "question");
+  await service.open(bot.id);
+  const outcome = await send({ bot: bot.id, threadId: root, content: "more" });
+  expect(outcome).toMatchObject({ status: "done", result: { chatId } });
+  const { messageId: reply } = outcome.result as { messageId: string };
+  expect(
+    appended.findLast((entry) => ChatMessageReceived.is(entry))!.payload,
+  ).toMatchObject({
+    chatId,
+    messageId: reply,
+    threadId: root,
+  });
+
+  for (const payload of [
+    { threadId: "missing" },
+    { threadId: reply },
+    { chatId, threadId: "missing" },
+    { chatId, threadId: reply },
+  ]) {
+    expect(
+      await send({ bot: bot.id, content: "lost", ...payload }),
+    ).toMatchObject({
+      status: "rejected",
+    });
+  }
+  expect(
+    appended.filter((entry) => ChatMessageReceived.is(entry)),
+  ).toHaveLength(2);
+});
+
+test("stopping a thread stops that thread's session", async () => {
+  const bot = await registry.create(
+    { name: "cook", template: "plain" },
+    emitted,
+  );
+  const { chatId } = await service.open(bot.id);
+  expect(await send({ chatId, threadId: "root" }, StopChat.name)).toMatchObject(
+    {
+      status: "done",
+      result: { stopped: true },
+    },
+  );
+  expect(sessions.stopSession).toHaveBeenCalledExactlyOnceWith(chatId, "root");
 });
 
 test("bot-to-user commands reply in the named chat without feeding the session", async () => {

@@ -12,6 +12,7 @@ import { buildCommandRegistry } from "../../../stelis/src/core/eventsourcing/def
 import { buildEventRegistry } from "../../../stelis/src/core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../stelis/src/core/eventsourcing/services/event-log.js";
 import {
+  ChatMessageSent,
   ProcessManagerSucceeded,
   stelisEvents,
 } from "../../../stelis/src/core/system/events/stelis-events.js";
@@ -140,6 +141,75 @@ test.each([
       service.stop();
       await router.stop();
       board.stop();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test.each([
+  {
+    root: "bot-message",
+    reference: { message_id: "100", fail_if_not_exists: false },
+  },
+  { root: "user-message", reference: undefined },
+])(
+  "a thread reply under a $root is posted to the reply channel",
+  async ({ root, reference }) => {
+    let nextId = 100;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async (_, request) =>
+        Response.json({
+          id: String(nextId++),
+          channel_id: "42",
+          author: { id: "7", bot: true },
+          content: JSON.parse(request!.body as string).content,
+          timestamp: "2026-10-04T10:00:00Z",
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const plugin = createDiscordPlugin({ token: "test-token" });
+    const log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
+      commands: buildCommandRegistry({ ...stelisCommands, ...plugin.commands }),
+    });
+    await log.append(
+      {
+        type: SettingsChanged.name,
+        payload: { bot: "helper", replyChannelId: "42" },
+      },
+      { origin: "seedData" },
+    );
+    const router = new ReactionRouter({
+      log,
+      processManagers: { sendReplies: plugin.processManagers.sendReplies! },
+      handlers: plugin.handlers,
+      executor: { run: vi.fn(), kill: vi.fn() },
+    });
+    const sent = (messageId: string, content: string, threadId?: string) =>
+      ChatMessageSent.create({
+        chatId: "chat",
+        bot: "helper",
+        messageId,
+        content,
+        ...(threadId ? { threadId } : {}),
+      });
+    try {
+      await router.start();
+      await log.append(sent("bot-message", "Here is the answer"), {
+        origin: "test",
+      });
+      await expect.poll(() => fetch.mock.calls.length).toBe(1);
+      await log.append(sent("reply", "And one more thing", root), {
+        origin: "test",
+      });
+      await expect.poll(() => fetch.mock.calls.length).toBe(2);
+      const body = JSON.parse(fetch.mock.calls[1]![1]!.body as string);
+      expect(body.content).toBe("And one more thing");
+      expect(body.message_reference).toEqual(reference);
+    } finally {
+      await router.stop();
       vi.unstubAllGlobals();
     }
   },

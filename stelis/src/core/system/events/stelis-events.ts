@@ -129,6 +129,7 @@ export const ChatMessageReceived = systemEvent(
     chatId: z.string(),
     bot: z.string(),
     messageId: z.string(),
+    threadId: z.string().optional(),
     content: z.string(),
     attachments: z.array(attachmentSchema).optional(),
   }),
@@ -140,6 +141,7 @@ export const ChatMessageSent = systemEvent(
     chatId: z.string(),
     bot: z.string(),
     messageId: z.string(),
+    threadId: z.string().optional(),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
     attachments: z.array(attachmentSchema).optional(),
@@ -162,6 +164,7 @@ export const ChatToolStarted = systemEvent(
   z.object({
     chatId: z.string(),
     bot: z.string(),
+    threadId: z.string().optional(),
     callId: z.string().min(1),
     tool: z.string().min(1),
     summary: z.string(),

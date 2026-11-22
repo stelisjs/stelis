@@ -1,11 +1,13 @@
 import { z } from "zod";
 import type { ChatMessage } from "../definitions/bot.js";
 import { UnknownChatMessage } from "../errors/bot-errors.js";
+import { conversation } from "./chat-fold.js";
 
 export const DEFAULT_CHAT_HISTORY_LIMIT = 10;
 export const MAX_CHAT_HISTORY_LIMIT = 100;
 
 export const chatHistoryOptions = z.strictObject({
+  thread: z.string().trim().min(1).optional(),
   before: z.string().trim().min(1).optional(),
   after: z.string().trim().min(1).optional(),
   limit: z
@@ -25,10 +27,18 @@ export interface ChatHistoryPage {
 }
 
 export function readChatHistory(
-  messages: readonly ChatMessage[],
+  all: readonly ChatMessage[],
   options: ChatHistoryOptions = {},
 ): ChatHistoryPage {
-  const { before, after, limit, order } = chatHistoryOptions.parse(options);
+  const { thread, before, after, limit, order } =
+    chatHistoryOptions.parse(options);
+  if (
+    thread !== undefined &&
+    !all.some((message) => message.messageId === thread)
+  ) {
+    throw new UnknownChatMessage(thread);
+  }
+  const messages = conversation(all, thread);
   const position = (id: string): number => {
     const index = messages.findIndex((message) => message.messageId === id);
     if (index < 0) {

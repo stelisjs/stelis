@@ -93,6 +93,43 @@ describe("chat history pages", () => {
     },
   );
 
+  test("reads the top-level messages, or one thread's root and its replies", () => {
+    const replies = ["r1", "r2", "r3"].map((messageId, index) => ({
+      ...messages[0]!,
+      messageId,
+      threadId: index === 1 ? "m3" : "m24",
+    }));
+    const threaded = [
+      ...messages.slice(0, 24),
+      replies[0]!,
+      replies[1]!,
+      messages[24]!,
+      replies[2]!,
+    ];
+    expect(ids(readChatHistory(threaded, { limit: 3 }))).toEqual([
+      "m25",
+      "m24",
+      "m23",
+    ]);
+    expect(ids(readChatHistory(threaded, { thread: "m24" }))).toEqual([
+      "r3",
+      "r1",
+      "m24",
+    ]);
+    expect(
+      ids(
+        readChatHistory(threaded, {
+          thread: "m24",
+          after: "m24",
+          order: "asc",
+        }),
+      ),
+    ).toEqual(["r1", "r3"]);
+    expect(() => readChatHistory(threaded, { thread: "missing" })).toThrow(
+      UnknownChatMessage,
+    );
+  });
+
   test.each([0, -1, 101, 1.5, Infinity, NaN])(
     "rejects invalid limit %s",
     (limit) => {

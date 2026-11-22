@@ -41,6 +41,7 @@ import {
   ToolInputError,
   UnknownBot,
   UnknownChat,
+  UnknownChatMessage,
   UnknownTool,
 } from "../errors/bot-errors.js";
 import { RunBoard } from "../../runs/services/run-board.js";
@@ -311,12 +312,16 @@ describe("ChatService", () => {
     expect(service.messages(chatId)).toHaveLength(1);
   });
 
-  async function startSession(chatId: string, runId: string): Promise<void> {
+  async function startSession(
+    chatId: string,
+    runId: string,
+    tags = {},
+  ): Promise<void> {
     await log.append(
       RunStarted.create({
         runId,
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "helper", chatId },
+        tags: { bot: "helper", chatId, ...tags },
       }),
       { origin: "test", runId },
     );
@@ -362,6 +367,48 @@ describe("ChatService", () => {
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(
       NotAChatSession,
     );
+  });
+
+  test("a reply goes under a top-level message of its own chat", async () => {
+    const { chatId } = await service.open("helper");
+    const other = await service.open("helper");
+    const { messageId: root } = await service.receive(chatId, "question");
+    const { messageId: foreign } = await service.receive(
+      other.chatId,
+      "elsewhere",
+    );
+    const { messageId: reply } = await service.receive(chatId, "more", {
+      threadId: root,
+    });
+    const thread = () => service.messages(chatId, undefined, undefined, root);
+    await until(() => thread().length === 2, "the reply to fold");
+
+    expect(thread()[1]).toMatchObject({ messageId: reply, threadId: root });
+    for (const threadId of ["missing", foreign, reply]) {
+      await expect(
+        service.receive(chatId, "lost", { threadId }),
+      ).rejects.toThrow(UnknownChatMessage);
+    }
+    expect(thread()).toHaveLength(2);
+  });
+
+  test("say from a thread's session, running or finished, replies in the thread", async () => {
+    const { chatId } = await service.open("helper");
+    const { messageId: root } = await service.receive(chatId, "question");
+    sessions.run({ runId: "s1", chatId, threadId: root, bot: "helper" });
+    await service.say(chatId, "s1", "answer");
+    await startSession(chatId, "old", { threadId: root });
+    await service.say(chatId, "old", "late");
+    await until(
+      () => service.messages(chatId, undefined, "bot", root).length === 2,
+      "reply delivery",
+    );
+
+    const sent = (await logged()).filter((e) => ChatMessageSent.is(e));
+    expect(sent.map((e) => [e.payload.content, e.payload.threadId])).toEqual([
+      ["answer", root],
+      ["late", root],
+    ]);
   });
 
   test("a tool's handler replies in the chat with a file it wrote", async () => {

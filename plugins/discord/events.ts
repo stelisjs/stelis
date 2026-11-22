@@ -4,8 +4,8 @@ import {
   botOptions,
   channelId,
   channelOptions,
-  messagePayload,
   receivedPayload,
+  sentPayload,
   snowflakeId,
 } from "./schemas.js";
 
@@ -41,7 +41,7 @@ export const MessageImportFailed = event(
     ]),
   }),
 );
-export const MessageSent = event("discord.MessageSent", messagePayload);
+export const MessageSent = event("discord.MessageSent", sentPayload);
 
 export const SettingsChanged = event(
   "discord.SettingsChanged",

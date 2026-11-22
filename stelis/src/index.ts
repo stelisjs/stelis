@@ -182,6 +182,7 @@ export type {
   BotSpec,
   BotSession,
   BotSessionContext,
+  BotThread,
   BotCli,
   BotConfig,
   ResolvedBotState,

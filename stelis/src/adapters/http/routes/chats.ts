@@ -44,12 +44,14 @@ export function chatRoutes(
         `Expected a multipart/form-data body; send a text message as ${SendChatMessage.name}.`,
       );
     }
+    const upload = readMultipart(req, uploads);
     res
       .status(202)
       .json(
         await chatService().receiveUpload(
           req.params.id,
-          readMultipart(req, uploads),
+          upload,
+          single(req.query.threadId),
         ),
       );
   });

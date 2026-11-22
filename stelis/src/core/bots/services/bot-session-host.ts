@@ -22,6 +22,7 @@ import {
   type ChatMessage,
   type ResolvedBotState,
 } from "../definitions/bot.js";
+import { conversation } from "../projections/chat-fold.js";
 import { reason } from "../../../shared/reason.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
@@ -32,6 +33,7 @@ export interface BotSessionLog {
       tags: {
         bot: string;
         chatId: string;
+        threadId?: string;
         command: string;
         cwd?: string;
         reopenTerminal?: string;
@@ -80,6 +82,7 @@ const BLANK_INHERITED_RUN_ENV = {
 export interface RunningSession {
   runId: string;
   chatId: string;
+  threadId?: string;
   bot: string;
   lastMessageId: string;
 }
@@ -92,6 +95,7 @@ export interface NextMessageOptions {
 interface Session {
   runId: string;
   chatId: string;
+  threadId?: string;
   bot: BotDef;
   messages: readonly ChatMessage[];
   terminal: RunTerminal;
@@ -109,6 +113,7 @@ interface Session {
 
 interface ChatRuntime {
   chatId: string;
+  threadId?: string;
   running?: Session;
   queue: ChatMessage[];
 }
@@ -210,7 +215,7 @@ export class BotSessionHost {
    * session with it at once.
    */
   received(message: ChatMessage): void {
-    const chat = this.#chat(message.chatId);
+    const chat = this.#chat(message.chatId, message.threadId);
     const running = chat.running;
     if (running === undefined) {
       this.#start(chat, [message]);
@@ -237,13 +242,9 @@ export class BotSessionHost {
     runId: string,
     options: NextMessageOptions = {},
   ): Promise<ChatMessage | undefined> {
-    const chat = this.#chats.get(chatId);
+    const chat = this.#runtimeOf(chatId, runId);
     const session = chat?.running;
-    if (
-      chat === undefined ||
-      session === undefined ||
-      session.runId !== runId
-    ) {
+    if (chat === undefined || session === undefined) {
       return Promise.resolve(undefined);
     }
     const queued = chat.queue.shift();
@@ -277,8 +278,8 @@ export class BotSessionHost {
     });
   }
 
-  stopSession(chatId: string): boolean {
-    const session = this.#chats.get(chatId)?.running;
+  stopSession(chatId: string, threadId?: string): boolean {
+    const session = this.#chats.get(threadId ?? chatId)?.running;
     if (session === undefined) {
       return false;
     }
@@ -287,8 +288,8 @@ export class BotSessionHost {
     return true;
   }
 
-  done(chatId: string): boolean {
-    const session = this.#chats.get(chatId)?.running;
+  done(chatId: string, threadId?: string): boolean {
+    const session = this.#chats.get(threadId ?? chatId)?.running;
     if (session === undefined) {
       return false;
     }
@@ -306,14 +307,17 @@ export class BotSessionHost {
     );
   }
 
-  status(chatId: string): {
+  status(
+    chatId: string,
+    threadId?: string,
+  ): {
     running?: string;
     queued: number;
     queuedMessageIds: string[];
     waitingForMessage: boolean;
     activity?: string;
   } {
-    const chat = this.#chats.get(chatId);
+    const chat = this.#chats.get(threadId ?? chatId);
     return {
       running: chat?.running?.runId,
       queued: chat?.queue.length ?? 0,
@@ -331,8 +335,8 @@ export class BotSessionHost {
    * chat's running session.
    */
   activity(chatId: string, runId: string, text: string | undefined): boolean {
-    const session = this.#chats.get(chatId)?.running;
-    if (session === undefined || session.runId !== runId) {
+    const session = this.#runtimeOf(chatId, runId)?.running;
+    if (session === undefined) {
       return false;
     }
     session.activity = text;
@@ -348,6 +352,7 @@ export class BotSessionHost {
     return {
       runId,
       chatId: run.chatId,
+      ...(run.threadId === undefined ? {} : { threadId: run.threadId }),
       bot: run.bot.id,
       lastMessageId: run.lastMessageId,
     };
@@ -419,9 +424,13 @@ export class BotSessionHost {
         return "unavailable";
       }
       const recordedCwd = state.tags["cwd"];
+      const recordedThread = state.tags["threadId"];
       run = {
         runId,
         chatId: String(state.tags["chatId"]),
+        ...(typeof recordedThread === "string"
+          ? { threadId: recordedThread }
+          : {}),
         bot,
         messages: [],
         terminal: new RunTerminal(runId, this.#warn),
@@ -508,13 +517,26 @@ export class BotSessionHost {
     return run;
   }
 
-  #chat(chatId: string): ChatRuntime {
-    let chat = this.#chats.get(chatId);
+  #chat(chatId: string, threadId?: string): ChatRuntime {
+    let chat = this.#chats.get(threadId ?? chatId);
     if (chat === undefined) {
-      chat = { chatId, queue: [] };
-      this.#chats.set(chatId, chat);
+      chat = {
+        chatId,
+        ...(threadId === undefined ? {} : { threadId }),
+        queue: [],
+      };
+      this.#chats.set(threadId ?? chatId, chat);
     }
     return chat;
+  }
+
+  #runtimeOf(chatId: string, runId: string): ChatRuntime | undefined {
+    const session = this.#runs.get(runId);
+    if (session === undefined || session.chatId !== chatId) {
+      return undefined;
+    }
+    const chat = this.#chats.get(session.threadId ?? chatId);
+    return chat?.running === session ? chat : undefined;
   }
 
   #start(chat: ChatRuntime, messages: ChatMessage[]): void {
@@ -542,6 +564,7 @@ export class BotSessionHost {
     const session: Session = {
       runId,
       chatId: chat.chatId,
+      ...(chat.threadId === undefined ? {} : { threadId: chat.threadId }),
       bot,
       terminal: new RunTerminal(runId, this.#warn),
       health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
@@ -590,17 +613,32 @@ export class BotSessionHost {
     const forBot = (message: ChatMessage) =>
       this.#attachmentUrls.forBot(message);
     const message = forBot(messages[messages.length - 1]!);
-    const { bot, runId, chatId } = session;
+    const { bot, runId, chatId, threadId } = session;
     const now = Date.now();
-    const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
+    const all = () => this.#options.chats.get(chatId)?.messages ?? [];
+    const history = conversation(all(), threadId);
+    const root =
+      threadId === undefined
+        ? undefined
+        : all().find((m) => m.messageId === threadId);
+    const resume = history.find(
+      (m) => m.threadId !== undefined && m.from === "bot" && m.runId,
+    )?.runId;
     const context: BotSessionContext = {
       chatId,
       runId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
-      history: async () =>
-        (this.#options.chats.get(chatId)?.messages ?? []).map(forBot),
+      ...(root === undefined
+        ? {}
+        : {
+            thread: {
+              root: forBot(root),
+              ...(resume === undefined ? {} : { resume }),
+            },
+          }),
+      history: async () => conversation(all(), threadId).map(forBot),
       getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
         botMessages(
@@ -617,7 +655,7 @@ export class BotSessionHost {
       }
       const botSession = {
         ...context,
-        prompt: renderBotPrompt(bot, chatId, runId, state),
+        prompt: renderBotPrompt(bot, chatId, runId, state, context.thread),
       };
       command = renderSessionCommand(bot, botSession, state);
       session.reopenTerminal = renderReopenTerminal(bot, botSession, state);
@@ -640,6 +678,7 @@ export class BotSessionHost {
         tags: {
           bot: bot.id,
           chatId,
+          ...(threadId === undefined ? {} : { threadId }),
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
           ...(session.reopenTerminal === undefined

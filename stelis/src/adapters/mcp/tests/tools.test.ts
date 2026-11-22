@@ -225,7 +225,7 @@ describe("the MCP HTTP endpoint", () => {
     }
   });
 
-  test("reads bounded chat pages through MCP and validates cursors and limits", async () => {
+  test("reads bounded chat and thread pages through MCP and validates cursors and limits", async () => {
     const events = buildEventRegistry(stelisEvents);
     const log = new EventLog({ store: new MemoryStore(), registry: events });
     const metadata = { origin: "test" };
@@ -243,6 +243,21 @@ describe("the MCP HTTP endpoint", () => {
           metadata,
         );
       }
+    }
+    for (const [messageId, event] of [
+      ["reply-1", ChatMessageReceived],
+      ["reply-2", ChatMessageSent],
+    ] as const) {
+      await log.append(
+        event.create({
+          chatId: "chat",
+          bot: "helper",
+          messageId,
+          threadId: "chat-11",
+          content: "In the thread",
+        }),
+        metadata,
+      );
     }
     const board = new ChatBoard({ log });
     await board.start();
@@ -310,6 +325,30 @@ describe("the MCP HTTP endpoint", () => {
       const foreignCursor = await read({ before: "other-5" });
       expect(foreignCursor.isError).toBe(true);
       expect(foreignCursor.content).toEqual([
+        {
+          type: "text",
+          text: expect.stringContaining('"code": "unknown_chat_message"'),
+        },
+      ]);
+      const thread = await read({ thread: "chat-11", order: "asc" });
+      expect(thread.structuredContent).toEqual({
+        messages: [
+          expect.objectContaining({ messageId: "chat-11" }),
+          expect.objectContaining({
+            messageId: "reply-1",
+            threadId: "chat-11",
+            from: "user",
+          }),
+          expect.objectContaining({
+            messageId: "reply-2",
+            threadId: "chat-11",
+            from: "bot",
+          }),
+        ],
+      });
+      const foreignThread = await read({ thread: "other-11" });
+      expect(foreignThread.isError).toBe(true);
+      expect(foreignThread.content).toEqual([
         {
           type: "text",
           text: expect.stringContaining('"code": "unknown_chat_message"'),

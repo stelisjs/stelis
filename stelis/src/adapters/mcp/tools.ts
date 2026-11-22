@@ -192,7 +192,7 @@ export function createStelisMcpServer(
     "stelis_chat_history",
     {
       description:
-        "Read a bounded page of user and bot messages in log order. Hosted bot sessions supply chatId through the connection; omit it. Defaults to limit 10 and order desc (newest first); limit must be 1-100. For context older than the recent messages in your prompt, pass their earliest messageId as before. If no recent messages are included, call with no arguments to start at the latest messages. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
+        "Read a bounded page of user and bot messages in log order. Hosted bot sessions supply chatId through the connection; omit it. Without thread, read the top-level messages; with thread, a message id, read that message and its replies. Defaults to limit 10 and order desc (newest first); limit must be 1-100. For context older than the recent messages in your prompt, pass their earliest messageId as before. If no recent messages are included, call with no arguments to start at the latest messages. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
       inputSchema: chatHistoryInput(ids),
       outputSchema: chatHistoryOutput,
       annotations: {

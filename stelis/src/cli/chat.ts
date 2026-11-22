@@ -156,14 +156,16 @@ async function waitForChat(
 
 export async function chatHistory(
   chatId: string | undefined,
-  options: { server?: string } = {},
+  options: { server?: string; thread?: string } = {},
 ): Promise<void> {
   const id = chatId?.trim();
   if (id === undefined || id === "") {
-    throw new CliError("Usage: stelis chat history <chat-id>");
+    throw new CliError(
+      "Usage: stelis chat history <chat-id> [--thread <message-id>]",
+    );
   }
   const baseUrl = await resolveBaseUrl(options.server);
-  const { messages } = await readChat(baseUrl, id);
+  const { messages } = await readChat(baseUrl, id, options.thread);
   if (messages.length === 0) {
     console.log("no messages yet.");
     return;
@@ -176,8 +178,12 @@ export async function chatHistory(
 async function readChat(
   baseUrl: string,
   chatId: string,
+  threadId?: string,
 ): Promise<{ chat: ChatSummary; messages: ChatMessage[] }> {
-  return await query(baseUrl, ReadChat.create({ chatId }));
+  return await query(
+    baseUrl,
+    ReadChat.create({ chatId, ...(threadId ? { threadId } : {}) }),
+  );
 }
 
 export async function chats(options: ChatsOptions = {}): Promise<void> {

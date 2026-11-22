@@ -21,6 +21,7 @@ import {
   UnknownAttachment,
   UnknownBot,
   UnknownChat,
+  UnknownChatMessage,
   UnknownTool,
   UploadRefused,
 } from "../../core/bots/errors/bot-errors.js";
@@ -64,6 +65,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownRun, 404, "unknown_run"],
   [UnknownBot, 404, "unknown_bot"],
   [UnknownChat, 404, "unknown_chat"],
+  [UnknownChatMessage, 404, "unknown_chat_message"],
   [ChatNotReady, 503, "chat_not_ready"],
   [BotsHostedElsewhere, 409, "bots_elsewhere"],
   [UnknownProcessManager, 404, "unknown_process_manager"],

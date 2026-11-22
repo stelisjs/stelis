@@ -235,6 +235,52 @@ describe("Discord plugin", () => {
     },
   );
 
+  const postedByBot = (
+    id: string,
+    chatMessage: z.input<typeof MessageSent.schema>["chatMessage"],
+  ) => MessageSent.create({ ...toPayload(message(id, true)), chatMessage });
+
+  test("forwards a reply to a bot post into that post's thread from any channel", async () => {
+    const { router, append, sent } = await forwarding({
+      channelId: "42",
+      bot: "reader",
+    });
+    try {
+      await append(
+        postedByBot("200", {
+          bot: "helper",
+          chatId: "chat-1",
+          messageId: "root",
+        }),
+        postedByBot("201", {
+          bot: "helper",
+          chatId: "chat-1",
+          messageId: "answer",
+          threadId: "root",
+        }),
+        posted("100", { replyTo: "200", content: "to the root" }),
+        posted("101", { replyTo: "201", content: "to the answer" }),
+        posted("102", {
+          replyTo: "200",
+          channelId: "41",
+          content: "elsewhere",
+        }),
+        posted("103", { replyTo: "99", content: "to someone" }),
+        posted("104", { content: "not a reply" }),
+      );
+      const thread = { bot: "helper", chatId: "chat-1", threadId: "root" };
+      await expect.poll(sent).toEqual([
+        { ...thread, content: "to the root" },
+        { ...thread, content: "to the answer" },
+        { ...thread, content: "elsewhere" },
+        { bot: "reader", content: "to someone" },
+        { bot: "reader", content: "not a reply" },
+      ]);
+    } finally {
+      await router.stop();
+    }
+  });
+
   test("forwards a batch of missed messages from the saved channel", async () => {
     const { router, append, sent } = await forwarding({
       channelId: "42",
@@ -499,6 +545,12 @@ describe("Discord plugin", () => {
           channelId: "42",
           content: "hello",
           replyTo: "99",
+          chatMessage: {
+            bot: "helper",
+            chatId: "chat-1",
+            messageId: "answer",
+            threadId: "root",
+          },
         }),
       ),
       context,
@@ -509,12 +561,22 @@ describe("Discord plugin", () => {
     expect(JSON.parse(request!.body as string)).toEqual({
       content: "hello",
       allowed_mentions: { parse: [], replied_user: false },
-      message_reference: { message_id: "99" },
+      message_reference: { message_id: "99", fail_if_not_exists: false },
     });
     expect(events).toMatchObject([
       {
         type: "discord.MessageSent",
-        payload: { messageId: "100", channelId: "42", authorIsBot: true },
+        payload: {
+          messageId: "100",
+          channelId: "42",
+          authorIsBot: true,
+          chatMessage: {
+            bot: "helper",
+            chatId: "chat-1",
+            messageId: "answer",
+            threadId: "root",
+          },
+        },
       },
     ]);
     expect(JSON.stringify(events)).not.toContain("test-token");
@@ -542,6 +604,23 @@ describe("Discord plugin", () => {
     await handlerFor(restarted, FetchMessages).handler(input, context);
     expect(events).toHaveLength(4);
     expect(handlerFor(plugin, FetchMessages).concurrency.limit).toBe(1);
+  });
+
+  test("records which message a Discord reply answers", async () => {
+    const { fetch, plugin, log, events, context } = setup();
+    fetch.mockResolvedValue(
+      Response.json([
+        { ...message("101"), message_reference: { message_id: "100" } },
+        { ...message("102"), message_reference: null },
+      ]),
+    );
+    await handlerFor(plugin, FetchMessages).handler(
+      log(FetchMessages.create({ channelId: "42" })),
+      context,
+    );
+    expect(
+      events.filter(MessageReceived.is).map((event) => event.payload.replyTo),
+    ).toEqual(["100", undefined]);
   });
 
   test("keeps large snowflake IDs ordered without floating point rounding", async () => {

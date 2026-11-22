@@ -392,7 +392,7 @@ test("stores files for a later message without a message of their own", async ()
   expect(chats.messages(chatId)).toEqual([]);
   expect(received).not.toHaveBeenCalled();
 
-  await chats.receive(chatId, "here it is", [file!]);
+  await chats.receive(chatId, "here it is", { attachments: [file!] });
   expect(await (await download(file!.attachmentId)).text()).toBe("hello");
 });
 

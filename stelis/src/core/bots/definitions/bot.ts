@@ -8,6 +8,7 @@ import type {
 export interface ChatMessage {
   messageId: string;
   chatId: string;
+  threadId?: string;
   from: "user" | "bot";
   content: string;
   notice?: "session-finished";
@@ -26,9 +27,17 @@ export interface BotSessionContext {
   botName: string;
   stelisUrl: string;
   message: BotChatMessage;
+  /** Set when the session answers a thread. */
+  thread?: BotThread;
   history(): Promise<BotChatMessage[]>;
   getPendingMessages(): BotChatMessage[];
   getMessages(options: { withinMs: number }): BotChatMessage[];
+}
+
+export interface BotThread {
+  root: BotChatMessage;
+  /** The run whose agent conversation the thread continues. Absent until a session has replied in it. */
+  resume?: string;
 }
 
 export interface BotSession extends BotSessionContext {
@@ -277,6 +286,7 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
   _chatId: string,
   _runId: string,
   state: ResolvedBotState<State>,
+  thread?: BotThread,
 ): string {
   const parts: string[] = [];
   const source = bot.newSessionPrompt;
@@ -294,6 +304,20 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
       "Attachments include a local `path` to read with your own file tools and a `url` that serves the file; use the `url` wherever the file needs a link.",
     ].join("\n"),
   );
+
+  if (thread !== undefined) {
+    parts.push(
+      [
+        "You are answering in a thread. `stelis_say` replies in it.",
+        `Pass \`thread: "${thread.root.messageId}"\` to \`stelis_chat_history\` to read the thread. Without it you read the chat above the thread.`,
+        ...(thread.resume === undefined
+          ? [
+              `The thread is under this message from the ${thread.root.from}:\n${thread.root.content}`,
+            ]
+          : []),
+      ].join("\n"),
+    );
+  }
 
   return parts.join("\n\n");
 }

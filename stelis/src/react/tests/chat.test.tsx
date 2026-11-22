@@ -1083,3 +1083,89 @@ test("completion metadata controls styling, previews and unread counts; blank bo
   const reloaded = await render(props);
   expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
 });
+
+const threaded = [
+  { id: "root", from: "user" as const, text: "Plan the trip" },
+  { id: "ask", from: "bot" as const, text: "Which dates?", threadId: "root" },
+  { id: "dates", from: "user" as const, text: "Next week", threadId: "root" },
+  { id: "plain", from: "bot" as const, text: "Anything else?" },
+];
+
+const thread = (container: ParentNode) =>
+  container.querySelector('aside[aria-label="Thread"]');
+const repliesButton = (container: ParentNode) =>
+  container.querySelector(".stelis-chat-replies");
+
+test("a thread opens beside the main chat, sends its replies into the thread, and closes", async () => {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    isCommand("stelis.SendChatMessage", url, init)
+      ? done()
+      : status({ waitingForMessage: false }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const container = await render({
+    chatId: "one",
+    open: true,
+    entries: threaded,
+  });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(container.querySelector('[role="log"]')?.textContent).not.toContain(
+    "Which dates?",
+  );
+  expect(container.querySelectorAll(".stelis-chat-replies")).toHaveLength(1);
+  expect(repliesButton(container)?.textContent).toBe("2 replies");
+
+  await click(repliesButton(container));
+  const pane = thread(container);
+  expect(pane?.querySelector(".stelis-chat-title strong")?.textContent).toBe(
+    "Thread",
+  );
+  expect(
+    pane?.parentElement?.querySelector(":scope > .stelis-chat-conversation"),
+  ).not.toBeNull();
+  expect(pane?.querySelector('[role="log"]')?.textContent).toBe(
+    "Plan the tripWhich dates?Next week",
+  );
+
+  const reply = pane!.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="Reply…"]',
+  );
+  expect(reply?.placeholder).toBe("Reply…");
+  await type(reply, "Friday to Sunday");
+  await submit(pane!.querySelector("form"));
+  expect(chatCalls(fetch).map(sent)).toContainEqual({
+    kind: "command",
+    type: "stelis.SendChatMessage",
+    payload: {
+      bot: "notes",
+      chatId: "one",
+      content: "Friday to Sunday",
+      threadId: "root",
+    },
+  });
+
+  await click(pane!.querySelector('[aria-label="close thread"]'));
+  expect(thread(container)).toBeNull();
+});
+
+test("a message without replies has no replies button, and Reply in thread opens its thread", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => status({ waitingForMessage: false })),
+  );
+  const container = await render({
+    chatId: "one",
+    open: true,
+    entries: [{ id: "plain", from: "bot", text: "Anything else?" }],
+  });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(repliesButton(container)).toBeNull();
+
+  await click(container.querySelector('[aria-label="Reply in thread"]'));
+  expect(thread(container)?.querySelector('[role="log"]')?.textContent).toBe(
+    "Anything else?",
+  );
+  expect(
+    thread(container)?.querySelector('[aria-label="Reply…"]'),
+  ).not.toBeNull();
+});

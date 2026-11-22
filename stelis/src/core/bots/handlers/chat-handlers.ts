@@ -29,8 +29,11 @@ function chatService(ctx: HandlerContext): ChatService {
 export const sendChatMessageHandler = defineHandler({
   trigger: SendChatMessage,
   handler: async (command, ctx) => {
-    const { bot, content, attachments, chatId } = command.payload;
+    const { bot, content, attachments, threadId } = command.payload;
     const chats = chatService(ctx);
+    const chatId =
+      command.payload.chatId ??
+      (threadId === undefined ? undefined : chats.chatOf(bot, threadId));
     if (chatId !== undefined && chats.get(chatId).bot !== bot) {
       throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
     }
@@ -46,7 +49,11 @@ export const sendChatMessageHandler = defineHandler({
       }
     }
     if (chatId !== undefined) {
-      const result = await chats.receive(chatId, content, files, ctx.emit);
+      const result = await chats.receive(chatId, content, {
+        attachments: files,
+        emit: ctx.emit,
+        threadId,
+      });
       return { chatId, ...result };
     }
     return await chats.receiveForBot(bot, content, files, ctx.emit);
@@ -65,8 +72,8 @@ export const openChatHandler = defineHandler({
 
 export const stopChatHandler = defineHandler({
   trigger: StopChat,
-  handler: async ({ payload: { chatId } }, ctx) =>
-    chatService(ctx).stopChat(chatId),
+  handler: async ({ payload: { chatId, threadId } }, ctx) =>
+    chatService(ctx).stopChat(chatId, threadId),
 });
 
 export const createDynamicBotHandler = defineHandler({

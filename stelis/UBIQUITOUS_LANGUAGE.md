@@ -51,18 +51,19 @@
 
 ## Runs and agents
 
-| Term             | Definition                                                                              | Aliases to avoid       |
-| ---------------- | --------------------------------------------------------------------------------------- | ---------------------- |
-| **Run**          | One process stelis hosts, a Step or a Bot session, which ends in success or failure     | Execution, task        |
-| **Step**         | A Run started by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession` for a Command   | Stage                  |
-| **Run log**      | Everything a Run wrote to its terminal, kept beside the Log for reading back            | Event log, audit trail |
-| **Session type** | A configured kind of Claude Code session: its prompt, model, effort and permission mode | Agent type, profile    |
-| **Session**      | One Claude Code conversation of a Session type, started or resumed as a Step            | Agent session          |
-| **Bot**          | A configured chat participant that runs an agent per batch of messages                  | Agent, assistant       |
-| **Bot session**  | The Run that answers one batch of a Chat's messages                                     | Session                |
-| **Chat**         | The conversation between a user and a Bot                                               | Thread                 |
-| **Attachment**   | A file uploaded onto a Chat message                                                     | Blob                   |
-| **Tool**         | A Command or Query an agent may call over MCP                                           | Function, skill        |
+| Term             | Definition                                                                                           | Aliases to avoid       |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ---------------------- |
+| **Run**          | One process stelis hosts, a Step or a Bot session, which ends in success or failure                  | Execution, task        |
+| **Step**         | A Run started by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession` for a Command                | Stage                  |
+| **Run log**      | Everything a Run wrote to its terminal, kept beside the Log for reading back                         | Event log, audit trail |
+| **Session type** | A configured kind of Claude Code session: its prompt, model, effort and permission mode              | Agent type, profile    |
+| **Session**      | One Claude Code conversation of a Session type, started or resumed as a Step                         | Agent session          |
+| **Bot**          | A configured chat participant that runs an agent per batch of messages                               | Agent, assistant       |
+| **Bot session**  | The Run that answers one batch of a Chat's messages                                                  | Session                |
+| **Chat**         | The conversation between a user and a Bot                                                            |                        |
+| **Thread**       | The replies under one Chat message, answered by one agent conversation that each Bot session resumes |                        |
+| **Attachment**   | A file uploaded onto a Chat message                                                                  | Blob                   |
+| **Tool**         | A Command or Query an agent may call over MCP                                                        | Function, skill        |
 
 ## Projects
 

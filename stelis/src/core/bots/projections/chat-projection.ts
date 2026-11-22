@@ -43,6 +43,8 @@ export interface ChatEntry {
   runId?: string;
   /** The call a "tool" entry records; `text` is its one-line summary. */
   tool?: ChatToolCall;
+  /** The message whose thread this entry is in. */
+  threadId?: string;
 }
 
 export interface Chats {
@@ -53,6 +55,8 @@ export interface Chats {
   latest: Record<string, string>;
   /** The chat of each bot session still running. */
   running: Record<string, string>;
+  /** The thread each running bot session answers, for those that answer one. */
+  threadRuns: Record<string, string>;
   instances: Record<string, DynamicBotInstance>;
   /** The sessions and step runs started under each correlation id, which a chat's id is. */
   sessions: Record<string, ChatSession[]>;
@@ -63,6 +67,7 @@ const emptyChats = (): Chats => ({
   bots: [],
   latest: {},
   running: {},
+  threadRuns: {},
   instances: {},
   sessions: {},
 });
@@ -71,7 +76,7 @@ function chatMessage(
   event: Envelope,
 ): { chatId: string; entry: ChatEntry } | undefined {
   if (ChatMessageReceived.is(event)) {
-    const { chatId, messageId, content, attachments } = event.payload;
+    const { chatId, messageId, threadId, content, attachments } = event.payload;
     return {
       chatId,
       entry: {
@@ -79,11 +84,13 @@ function chatMessage(
         from: "user",
         text: content,
         ...(attachments ? { attachments } : {}),
+        ...(threadId ? { threadId } : {}),
       },
     };
   }
   if (ChatMessageSent.is(event)) {
-    const { chatId, messageId, content, notice, attachments } = event.payload;
+    const { chatId, messageId, threadId, content, notice, attachments } =
+      event.payload;
     return {
       chatId,
       entry: {
@@ -93,6 +100,7 @@ function chatMessage(
         ...(notice ? { notice } : {}),
         ...(attachments ? { attachments } : {}),
         ...(event.runId !== undefined ? { runId: event.runId } : {}),
+        ...(threadId ? { threadId } : {}),
       },
     };
   }
@@ -117,6 +125,7 @@ function finishTools(
   chatId: string,
   callId: string | undefined,
   result: Partial<ChatToolCall>,
+  threadId?: string,
 ): Chats {
   const entries = state.chats[chatId];
   if (!entries) {
@@ -124,7 +133,7 @@ function finishTools(
   }
   const finished = entries.map((entry) =>
     entry.tool?.status === "running" &&
-    (callId === undefined || entry.id === callId)
+    (callId === undefined ? entry.threadId === threadId : entry.id === callId)
       ? { ...entry, tool: { ...entry.tool, ...result } }
       : entry,
   );
@@ -194,12 +203,13 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     return appendEntry(state, message.chatId, message.entry);
   }
   if (ChatToolStarted.is(event)) {
-    const { chatId, callId, tool, summary, input } = event.payload;
+    const { chatId, threadId, callId, tool, summary, input } = event.payload;
     return appendEntry(state, chatId, {
       id: callId,
       from: "tool",
       text: summary,
       tool: { name: tool, status: "running", ...(input ? { input } : {}) },
+      ...(threadId ? { threadId } : {}),
     });
   }
   if (ChatToolFinished.is(event)) {
@@ -209,9 +219,17 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   if (RunStarted.is(event)) {
     const { runId, runType, tags } = event.payload;
     const next = withSession(state, event);
-    return runType === BOT_SESSION_RUN_TYPE
-      ? { ...next, running: { ...next.running, [runId]: String(tags.chatId) } }
-      : next;
+    if (runType !== BOT_SESSION_RUN_TYPE) {
+      return next;
+    }
+    const threadId = tags.threadId;
+    return {
+      ...next,
+      running: { ...next.running, [runId]: String(tags.chatId) },
+      ...(typeof threadId === "string"
+        ? { threadRuns: { ...next.threadRuns, [runId]: threadId } }
+        : {}),
+    };
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
     const { runId } = event.payload;
@@ -219,16 +237,23 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     if (chatId === undefined) {
       return state;
     }
+    const threadId = state.threadRuns[runId];
     const { [runId]: _, ...running } = state.running;
-    const finished = finishTools({ ...state, running }, chatId, undefined, {
-      status: "done",
-    });
+    const { [runId]: __, ...threadRuns } = state.threadRuns;
+    const finished = finishTools(
+      { ...state, running, threadRuns },
+      chatId,
+      undefined,
+      { status: "done" },
+      threadId,
+    );
     return RunFailed.is(event)
       ? appendEntry(finished, chatId, {
           id: event.id,
           from: "system",
           text: "",
           status: "failed",
+          ...(threadId ? { threadId } : {}),
         })
       : finished;
   }

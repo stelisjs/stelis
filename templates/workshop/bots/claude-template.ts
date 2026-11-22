@@ -67,9 +67,17 @@ export const claudeTemplate = defineDynamicBotTemplate({
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
   }),
-  newSession: (session, _state, config) =>
-    claude(config, session, `--session-id ${session.runId}`),
+  newSession: (session, _state, config) => {
+    const resume = session.thread?.resume;
+    return claude(
+      config,
+      session,
+      resume === undefined
+        ? `--session-id ${session.runId}`
+        : `--resume ${resume}`,
+    );
+  },
   reopenTerminal: (session, _state, { model, effort }) =>
-    `claude --model ${model} --effort ${effort} --resume ${session.runId}`,
+    `claude --model ${model} --effort ${effort} --resume ${session.thread?.resume ?? session.runId}`,
   mcpTools: TOOLS,
 });

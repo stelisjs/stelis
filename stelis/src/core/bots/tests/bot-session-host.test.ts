@@ -319,6 +319,77 @@ describe("a session per message batch", () => {
   });
 });
 
+describe("thread sessions", () => {
+  const reply = (content: string, threadId: string): ChatMessage => ({
+    ...message(content),
+    threadId,
+  });
+
+  test("each thread runs its own session beside the chat's and stops alone", async () => {
+    const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
+    const { host, receive, sessionLog } = await start(bot, [
+      message("a"),
+      message("b"),
+    ]);
+    processes.script = () => undefined;
+    receive(message("top"));
+    receive(reply("in a", "a"));
+    receive(reply("in b", "b"));
+    await vi.waitFor(() => expect(processes.processes).toHaveLength(3));
+    const running = [
+      host.status("chat"),
+      host.status("chat", "a"),
+      host.status("chat", "b"),
+    ].map((status) => status.running);
+    expect(new Set(running).size).toBe(3);
+    expect(running.every((runId) => runId !== undefined)).toBe(true);
+    expect(
+      sessionLog.started.mock.calls.map(([run]) => run.tags.threadId),
+    ).toEqual([undefined, "a", "b"]);
+
+    expect(host.stopSession("chat", "a")).toBe(true);
+    await vi.waitFor(() =>
+      expect(host.status("chat", "a").running).toBeUndefined(),
+    );
+    expect(host.status("chat").running).toBe(running[0]);
+    expect(host.status("chat", "b").running).toBe(running[2]);
+  });
+
+  test("a thread's later session resumes the run of its first bot reply", async () => {
+    const sessions: BotSessionContext[] = [];
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      newSession: (session) => {
+        sessions.push(session);
+        return "true";
+      },
+    });
+    const history: ChatMessage[] = [
+      { ...message("root"), from: "bot", runId: "top-level-run" },
+    ];
+    const { host, receive } = await start(bot, history);
+    receive(reply("first", "root"));
+    await idle(host);
+    const firstRun = sessions[0]!.runId;
+    history.push(
+      { ...reply("answer", "root"), from: "bot", runId: firstRun },
+      { ...reply("later answer", "root"), from: "bot", runId: "later-run" },
+    );
+    receive(reply("second", "root"));
+    await idle(host);
+
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]!.thread).toEqual({
+      root: expect.objectContaining({ messageId: "root" }),
+    });
+    expect(sessions[1]!.thread).toEqual({
+      root: expect.objectContaining({ messageId: "root" }),
+      resume: firstRun,
+    });
+  });
+});
+
 describe("reopening a finished session's terminal", () => {
   const run = (
     runId: string,
