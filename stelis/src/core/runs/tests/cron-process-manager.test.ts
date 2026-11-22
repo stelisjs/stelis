@@ -167,18 +167,27 @@ test("scheduled instances queue behind concurrency.limit and stop aborts active 
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("restart ignores historical ticks and missed minutes", async () => {
+test("ticks missed while stopped fire once on the next start, and a restart within the minute fires none", async () => {
   const handler = vi.fn(async () => {});
   const processManagers = { tick: defineProcessManager({ trigger: cron("* * * * *"), handler }) };
   await start(processManagers);
   await vi.advanceTimersByTimeAsync(30_000);
   await router.stop();
-  vi.setSystemTime(new Date(2026, 0, 1, 13, 0, 30));
   await start(processManagers);
   await vi.advanceTimersByTimeAsync(0);
   expect(handler).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(30_000);
+  await router.stop();
+
+  vi.setSystemTime(new Date(2026, 0, 1, 13, 0, 30));
+  await start(processManagers);
+  await vi.advanceTimersByTimeAsync(0);
   expect(handler).toHaveBeenCalledTimes(2);
+  expect((await history()).filter(CronTriggered.is).map((e) => e.payload.scheduledAt)).toEqual([
+    new Date(2026, 0, 1, 12, 1).toISOString(),
+    new Date(2026, 0, 1, 12, 2).toISOString(),
+  ]);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(handler).toHaveBeenCalledTimes(3);
 });
 
 test("a failed trigger append warns and the next minute still runs", async () => {

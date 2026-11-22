@@ -8,10 +8,12 @@ import {
   newRow,
 } from "../../../core/eventsourcing/tests/event-log-store-contract.js";
 import { runLogStoreContract } from "../../../core/runs/tests/run-log-store-contract.js";
+import { routerStateContract } from "../../../core/runs/tests/router-state-contract.js";
 import type { SqliteDriver } from "../driver.js";
 import { SqliteEventStore } from "../event-store.js";
 import { lockLogFile, openLogFile } from "../log-file.js";
 import { SqliteRunLogStore } from "../run-log-store.js";
+import { SqliteRouterState } from "../router-state.js";
 
 let dir: string;
 let file: string;
@@ -52,6 +54,24 @@ describe("the run log store contract", () => {
     store.ensureSchema();
     return store;
   });
+});
+
+describe("the router state contract", () => {
+  routerStateContract(() => {
+    const state = new SqliteRouterState(open());
+    state.ensureSchema();
+    return state;
+  });
+});
+
+test("routers with different keys keep their states apart", async () => {
+  const a = new SqliteRouterState(open(), "a");
+  a.ensureSchema();
+  const b = new SqliteRouterState(open(), "b");
+  const state = { position: 0, waitsForClaim: [], commands: [], instances: [], cronTicks: {} };
+  await a.save(state);
+  expect(await a.load()).toEqual(state);
+  expect(await b.load()).toBeUndefined();
 });
 
 test("the file is in WAL mode and ensureSchema is idempotent", () => {

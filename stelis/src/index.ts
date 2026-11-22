@@ -264,6 +264,13 @@ export { storeRoutes } from "./adapters/http/store-routes.js";
 export type { ServedStore, StoreRoutesOptions } from "./adapters/http/store-routes.js";
 export { MemorySignals } from "./core/runs/services/memory-signals.js";
 export type { Signals } from "./core/runs/ports/signals.js";
+export type { Timers } from "./core/runs/ports/timers.js";
+export type {
+  RouterState,
+  StoredRouterState,
+  StoredCommand,
+  StoredInstance,
+} from "./core/runs/ports/router-state.js";
 export type { UiEntry } from "./core/config/services/config.js";
 export type { StatusBarStyle } from "./shared/served-ui.js";
 export { cron } from "./core/runs/definitions/cron.js";

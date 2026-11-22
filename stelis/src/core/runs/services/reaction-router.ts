@@ -55,6 +55,10 @@ import {
 import { reason } from "../../../shared/reason.js";
 import type { StepExit } from "../../system/commands/stelis-commands.js";
 import { CronScheduler } from "./cron-scheduler.js";
+import { MemoryRouterState } from "./memory-router-state.js";
+import { MemoryTimers } from "./memory-timers.js";
+import type { RouterState, StoredInstance, StoredRouterState } from "../ports/router-state.js";
+import type { Timers } from "../ports/timers.js";
 import { note } from "./run-log-recorder.js";
 
 export type ProcessManagerStatus =
@@ -103,6 +107,10 @@ const SETTLED_COMMANDS_KEPT = 100;
 const STOPPED = "stelis stopped before the command finished.";
 
 const DEFAULT_CLAIM_DEADLINE_MS = 20 * 60_000;
+
+const CLAIM_KEY = "claim:";
+
+const ROUTED_KINDS: Envelope["kind"][] = ["event", "command"];
 
 const noop: WarningHook = () => {};
 
@@ -164,6 +172,10 @@ export interface ReactionRouterOptions {
   claims?: CommandClaims;
   /** How long a command may wait for a claim before it is rejected; 20 minutes by default. */
   claimDeadlineMs?: number;
+  /** Claim deadlines and cron ticks; `setTimeout` by default. */
+  timers?: Timers;
+  /** Where the router keeps what a start works out from the log; memory by default. */
+  state?: RouterState;
 }
 
 /**
@@ -193,7 +205,12 @@ export class ReactionRouter {
   readonly #claimDeadlineMs: number;
   readonly #remote = new Set<string>();
   readonly #claimedHere = new Set<string>();
-  readonly #deadlines = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #deadlines = new Map<string, Envelope>();
+  readonly #timers: Timers;
+  readonly #state: RouterState;
+  readonly #claimable: string[];
+  readonly #open = new Map<string, OpenCommand>();
+  readonly #unended = new Map<string, StoredInstance>();
   #claiming: Promise<void> = Promise.resolve();
   readonly #byTrigger = new Map<string, RegisteredProcessManager[]>();
   readonly #handlers = new Map<string, HandlerDef>();
@@ -213,6 +230,10 @@ export class ReactionRouter {
     Set<(outcome: ProcessManagerOutcome | undefined) => void>
   >();
   #position = 0;
+  #positionId: string | undefined;
+  #current = false;
+  #dirty = false;
+  #saved: Promise<void> = Promise.resolve();
   #controller: AbortController | undefined;
   #following: Promise<void> | undefined;
   #stopping: Promise<void> | undefined;
@@ -234,12 +255,15 @@ export class ReactionRouter {
     };
     this.#claims = options.claims;
     this.#claimDeadlineMs = options.claimDeadlineMs ?? DEFAULT_CLAIM_DEADLINE_MS;
+    this.#timers = options.timers ?? new MemoryTimers();
+    this.#timers.onFire((key) => this.#fired(key));
+    this.#state = options.state ?? new MemoryRouterState();
 
     this.#processManagers = registerProcessManagers(options.processManagers ?? {});
     const here = this.#processManagers.filter(
       (def) => options.localProcessManagers?.has(def.name) ?? true,
     );
-    this.#scheduler = new CronScheduler(this.#log, here, this.#warn);
+    this.#scheduler = new CronScheduler(this.#log, here, this.#timers, this.#warn);
     for (const def of here) {
       for (const trigger of processManagerTriggers(def)) {
         if (trigger.kind === "cron") {
@@ -261,12 +285,19 @@ export class ReactionRouter {
     this.#split =
       this.#claims !== undefined ||
       [...this.#handlers.values()].some((def) => !this.#runsLocally(def));
+    this.#claimable = this.#split
+      ? [...this.#handlers.values()]
+          .filter((def) => this.#waitsForClaim(def))
+          .map((def) => def.trigger.name)
+          .sort()
+      : [];
   }
 
   /**
-   * Replays history, then follows the live tail. In-flight process managers
-   * are deliberately not recovered: a handler's continuation is not in the
-   * log, so every process manager id in history is recorded `abandoned`.
+   * Loads the stored state, reads the log after it, then follows the live
+   * tail. In-flight process managers are deliberately not recovered: a
+   * handler's continuation is not in the log, so every process manager
+   * instance that has not ended is recorded `abandoned`.
    */
   async start(signal?: AbortSignal): Promise<void> {
     if (this.#stopping) {
@@ -286,16 +317,18 @@ export class ReactionRouter {
       }
     }
 
-    const open = new Map<string, OpenCommand>();
-    for await (const event of this.#log.read({ kinds: ["event", "command"] })) {
-      this.#abandon(event);
-      if (this.#split) {
-        this.#replayOpen(open, event);
-      }
+    await this.#restore();
+    for await (const event of this.#log.read({
+      fromPosition: this.#position,
+      kinds: ROUTED_KINDS,
+    })) {
+      this.#replay(event);
     }
-    for (const entry of open.values()) {
+    for (const entry of this.#open.values()) {
       this.#reopen(entry);
     }
+    this.#current = true;
+    this.#persist();
 
     this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`ReactionRouter live tail stopped: ${reason(err)}`);
@@ -311,14 +344,109 @@ export class ReactionRouter {
     return this.#api ? !this.#runsLocally(def) : this.#runsLocally(def);
   }
 
-  #replayOpen(open: Map<string, OpenCommand>, event: Envelope): void {
+  async #restore(): Promise<void> {
+    const stored = await this.#load();
+    this.#open.clear();
+    this.#unended.clear();
+    this.#position = stored?.position ?? 0;
+    this.#positionId = stored?.entryId;
+    this.#scheduler.restore(stored?.cronTicks ?? {});
+    for (const instance of stored?.instances ?? []) {
+      this.#unended.set(instance.processManagerId, { ...instance });
+      if (!this.#instances.has(instance.processManagerId)) {
+        this.#instances.set(instance.processManagerId, { ...instance, status: "abandoned" });
+      }
+    }
+    for (const { command, claimedBy, runIds } of stored?.commands ?? []) {
+      const def = this.#handlers.get(command.type);
+      if (def !== undefined) {
+        this.#open.set(command.id, { def, command, runIds, ...(claimedBy ? { claimedBy } : {}) });
+      }
+    }
+  }
+
+  async #load(): Promise<StoredRouterState | undefined> {
+    try {
+      const stored = await this.#state.load();
+      if (
+        stored === undefined ||
+        stored.waitsForClaim.join("\u0000") !== this.#claimable.join("\u0000")
+      ) {
+        return undefined;
+      }
+      return (await this.#matchesLog(stored)) ? stored : undefined;
+    } catch (err) {
+      this.#warn(`ReactionRouter could not load its state and reads the whole log: ${reason(err)}`);
+      return undefined;
+    }
+  }
+
+  async #matchesLog(stored: StoredRouterState): Promise<boolean> {
+    if (stored.position === 0) {
+      return true;
+    }
+    for await (const entry of this.#log.read({
+      fromPosition: stored.position - 1,
+      kinds: ROUTED_KINDS,
+    })) {
+      return entry.position === stored.position && entry.id === stored.entryId;
+    }
+    return false;
+  }
+
+  #persist(): void {
+    if (!this.#current || this.#dirty) {
+      return;
+    }
+    this.#dirty = true;
+    this.#saved = this.#saved.then(async () => {
+      this.#dirty = false;
+      try {
+        await this.#state.save(this.#stored());
+      } catch (err) {
+        this.#warn(`ReactionRouter could not save its state: ${reason(err)}`);
+      }
+    });
+  }
+
+  #stored(): StoredRouterState {
+    return {
+      position: this.#position,
+      ...(this.#positionId === undefined ? {} : { entryId: this.#positionId }),
+      waitsForClaim: this.#claimable,
+      commands: [...this.#open.values()].map(({ command, claimedBy, runIds }) => ({
+        command,
+        runIds: [...runIds],
+        ...(claimedBy === undefined ? {} : { claimedBy }),
+      })),
+      instances: [...this.#unended.values()].map((instance) => ({ ...instance })),
+      cronTicks: this.#scheduler.ticks(),
+    };
+  }
+
+  #fired(key: string): void {
+    try {
+      if (key.startsWith(CLAIM_KEY)) {
+        const command = this.#deadlines.get(key.slice(CLAIM_KEY.length));
+        if (command !== undefined) {
+          this.#reject(command);
+        }
+        return;
+      }
+      this.#scheduler.fire(key);
+    } catch (err) {
+      this.#warn(`ReactionRouter failed to handle the timer "${key}": ${reason(err)}`);
+    }
+  }
+
+  #foldOpen(event: Envelope): void {
     const def = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
     if (def !== undefined && this.#waitsForClaim(def)) {
-      open.set(event.id, { def, command: event, runIds: [] });
+      this.#open.set(event.id, { def, command: event, runIds: [] });
       return;
     }
     if (CommandClaimed.is(event)) {
-      const entry = open.get(event.payload.commandId);
+      const entry = this.#open.get(event.payload.commandId);
       if (entry !== undefined) {
         entry.claimedBy = { machineId: event.payload.machineId, machine: event.payload.machine };
       }
@@ -327,13 +455,13 @@ export class ReactionRouter {
     if (RunStarted.is(event)) {
       const commandId = event.payload.tags["commandId"];
       if (typeof commandId === "string") {
-        open.get(commandId)?.runIds.push(event.payload.runId);
+        this.#open.get(commandId)?.runIds.push(event.payload.runId);
       }
       return;
     }
     const ended = commandEnd(event);
     if (ended !== undefined) {
-      open.delete(ended.commandId);
+      this.#open.delete(ended.commandId);
     }
   }
 
@@ -357,7 +485,7 @@ export class ReactionRouter {
     const events = this.#log.readThenLive({
       fromPosition: this.#position,
       signal,
-      kinds: ["event", "command"],
+      kinds: ROUTED_KINDS,
     });
     for await (const event of events) {
       if (signal.aborted) {
@@ -377,8 +505,8 @@ export class ReactionRouter {
       clearTimeout(timer);
     }
     this.#debounced.clear();
-    for (const timer of this.#deadlines.values()) {
-      clearTimeout(timer);
+    for (const commandId of this.#deadlines.keys()) {
+      this.#timers.clear(claimKey(commandId));
     }
     this.#deadlines.clear();
     const queued = [...this.#queued.values()].flat();
@@ -404,6 +532,9 @@ export class ReactionRouter {
       while (this.#running.size > 0) {
         await Promise.allSettled([...this.#running]);
       }
+      this.#persist();
+      await this.#saved;
+      this.#current = false;
     })();
     return this.#stopping;
   }
@@ -521,9 +652,15 @@ export class ReactionRouter {
     }
   }
 
-  #abandon(event: Envelope): void {
-    this.#position = Math.max(this.#position, event.position);
+  #replay(event: Envelope): void {
+    this.#position = event.position;
+    this.#positionId = event.id;
     this.#foldInstance(event, "abandoned");
+    this.#foldUnended(event);
+    this.#scheduler.observe(event);
+    if (this.#split) {
+      this.#foldOpen(event);
+    }
   }
 
   #observeElsewhere(event: Envelope): void {
@@ -543,6 +680,33 @@ export class ReactionRouter {
     const record = this.#foldInstance(event, "running");
     if (record !== undefined && outcomeOf(record) !== undefined) {
       this.#ended(record);
+    }
+  }
+
+  #foldUnended(event: Envelope): void {
+    const { processManagerId } = event;
+    if (processManagerId === undefined) {
+      return;
+    }
+    if (
+      ProcessManagerSucceeded.is(event) ||
+      ProcessManagerFailed.is(event) ||
+      ProcessManagerCancelled.is(event)
+    ) {
+      this.#unended.delete(processManagerId);
+      return;
+    }
+    const name = processManagerNameFromOrigin(event.origin);
+    const known = this.#unended.get(processManagerId);
+    if (known === undefined) {
+      this.#unended.set(processManagerId, {
+        processManagerId,
+        name: name ?? UNKNOWN_PROCESS_MANAGER_NAME,
+        startedAtPosition: event.position,
+        ...(event.causationId === undefined ? {} : { triggerEventId: event.causationId }),
+      });
+    } else if (known.name === UNKNOWN_PROCESS_MANAGER_NAME && name !== undefined) {
+      known.name = name;
     }
   }
 
@@ -592,8 +756,14 @@ export class ReactionRouter {
       return;
     }
     this.#position = event.position;
+    this.#positionId = event.id;
 
     try {
+      this.#foldUnended(event);
+      this.#scheduler.observe(event);
+      if (this.#split) {
+        this.#foldOpen(event);
+      }
       const handler = event.kind === "command" ? this.#handlers.get(event.type) : undefined;
       if (handler !== undefined) {
         this.#receive(handler, event);
@@ -623,6 +793,7 @@ export class ReactionRouter {
     } catch (err) {
       this.#warn(`ReactionRouter failed to route "${event.type}": ${reason(err)}`);
     }
+    this.#persist();
   }
 
   #receive(def: HandlerDef, command: Envelope): void {
@@ -687,10 +858,10 @@ export class ReactionRouter {
       runIds: [],
     });
     if (this.#api) {
-      const due = command.timestamp.getTime() + this.#claimDeadlineMs - Date.now();
-      this.#deadlines.set(
-        command.id,
-        setTimeout(() => this.#reject(command), Math.max(0, due)),
+      this.#deadlines.set(command.id, command);
+      this.#timers.set(
+        claimKey(command.id),
+        new Date(command.timestamp.getTime() + this.#claimDeadlineMs),
       );
     }
   }
@@ -698,8 +869,13 @@ export class ReactionRouter {
   #unwait(commandId: string): void {
     this.#remote.delete(commandId);
     this.#commands.delete(commandId);
-    clearTimeout(this.#deadlines.get(commandId));
-    this.#deadlines.delete(commandId);
+    this.#clearDeadline(commandId);
+  }
+
+  #clearDeadline(commandId: string): void {
+    if (this.#deadlines.delete(commandId)) {
+      this.#timers.clear(claimKey(commandId));
+    }
   }
 
   #reject(command: Envelope): void {
@@ -738,8 +914,7 @@ export class ReactionRouter {
       const instance = this.#remote.has(commandId) ? this.#commands.get(commandId) : undefined;
       if (instance !== undefined) {
         Object.assign(instance, { status: "running", machineId, machine });
-        clearTimeout(this.#deadlines.get(commandId));
-        this.#deadlines.delete(commandId);
+        this.#clearDeadline(commandId);
       }
       return;
     }
@@ -1333,6 +1508,10 @@ interface OpenCommand {
   command: Envelope;
   claimedBy?: { machineId: string; machine: string };
   runIds: string[];
+}
+
+function claimKey(commandId: string): string {
+  return `${CLAIM_KEY}${commandId}`;
 }
 
 function duration(ms: number): string {
