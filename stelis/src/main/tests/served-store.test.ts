@@ -5,12 +5,12 @@ import { z } from "zod";
 import { ApiClient } from "../../adapters/api-client/client.js";
 import { ApiEventStore } from "../../adapters/api-client/event-store.js";
 import { MachineSocket } from "../../adapters/api-client/machine-socket.js";
-import { tokenCheck } from "../../adapters/http/access.js";
+import { tokenCheck } from "../../adapters/http/web/access.js";
 import {
   createStelisServer,
   type StelisServer,
-} from "../../adapters/http/app.js";
-import { storeRoutes } from "../../adapters/http/store-routes.js";
+} from "../../adapters/http/express/app.js";
+import { storeRoutes } from "../../adapters/http/express/store-routes.js";
 import {
   buildEventRegistry,
   event,
@@ -27,7 +27,7 @@ import {
   stelisEvents,
 } from "../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../testing/memory-store.js";
-import { servedStore } from "../stores.js";
+import { servedStore } from "../served-store.js";
 
 const Noted = event("Noted", z.object({ n: z.number() }));
 const registry = buildEventRegistry({ Noted, ...stelisEvents });

@@ -1,3 +1,4 @@
+export const MACHINE_PATH = "/api/machine";
 export const MACHINE_PING = "ping";
 export const MACHINE_PONG = "pong";
 export const MACHINE_PING_MS = 15_000;

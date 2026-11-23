@@ -1,0 +1,19 @@
+{
+  // The suites that run in Cloudflare's runtime, with its globals and `cloudflare:*` modules.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
+    ],
+    "rootDir": "..",
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "src/**/tests/*.worker.test.ts",
+    "test/fixtures/cloudflare-*/*.ts"
+  ],
+  "exclude": []
+}

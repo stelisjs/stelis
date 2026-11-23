@@ -8,7 +8,7 @@ import { stelisEvents } from "../../core/system/events/stelis-events.js";
 import {
   createStelisServer,
   type StelisServer,
-} from "../../adapters/http/app.js";
+} from "../../adapters/http/express/app.js";
 import {
   replayThenFollow,
   type SessionTerminals,

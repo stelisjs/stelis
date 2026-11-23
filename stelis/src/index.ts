@@ -289,17 +289,17 @@ export type {
   ChatUpload,
 } from "./core/bots/services/chat-service.js";
 export type { BotToolResult } from "./core/eventsourcing/services/send-command.js";
-export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui-host.js";
+export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui/ui-host.js";
 export type {
   UiHostOptions,
   ServedUi,
   ResolvedUiEntrypoint,
-} from "./adapters/http/ui-host.js";
-export { storeRoutes } from "./adapters/http/store-routes.js";
+} from "./adapters/http/ui/ui-host.js";
+export { storeRoutes } from "./adapters/http/express/store-routes.js";
 export type {
   ServedStore,
   StoreRoutesOptions,
-} from "./adapters/http/store-routes.js";
+} from "./adapters/http/express/store-routes.js";
 export { MemorySignals } from "./core/runs/services/memory-signals.js";
 export type { Signals } from "./core/runs/ports/signals.js";
 export type { Timers } from "./core/runs/ports/timers.js";

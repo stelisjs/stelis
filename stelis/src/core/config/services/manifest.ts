@@ -128,17 +128,42 @@ export function assertFunctionGroup(
         : `Group "${group}" is not in \`groups\`. The groups are: ${known.join(", ")}.`,
     );
   }
+  const refused = refusedMember(members);
+  if (refused?.kind === "processManager") {
+    throw new ConfigError(
+      `${refused.member} in group "${group}" ${refused.why}, which needs state kept between triggers. ` +
+        `A function group runs each trigger on its own, so list this process manager in a group that \`stelis start\` runs.`,
+    );
+  }
+  if (refused !== undefined) {
+    throw new ConfigError(
+      `${refused.member} in group "${group}" ${refused.why}, which needs a \`stelis start\` process. ` +
+        `List it in another group.`,
+    );
+  }
+  return members;
+}
+
+export interface RefusedMember {
+  kind: "processManager" | "handler";
+  member: string;
+  why: string;
+}
+
+export function refusedMember(
+  members: ResolvedGroup,
+): RefusedMember | undefined {
   for (const [name, def] of Object.entries(members.processManagers)) {
     const keeps = [
       ...(def.debounce === undefined ? [] : ["`debounce`"]),
       ...(def.concurrency.key === undefined ? [] : ["a `concurrency.key`"]),
     ];
     if (keeps.length > 0) {
-      throw new ConfigError(
-        `Process manager "${name}" in group "${group}" sets ${keeps.join(" and ")}, ` +
-          `which needs state kept between triggers. A function group runs each trigger on its own, ` +
-          `so list this process manager in a group that \`stelis start\` runs.`,
-      );
+      return {
+        kind: "processManager",
+        member: `Process manager "${name}"`,
+        why: `sets ${keeps.join(" and ")}`,
+      };
     }
   }
   for (const def of members.handlers) {
@@ -152,11 +177,12 @@ export function assertFunctionGroup(
           ? "hosts the bots"
           : undefined;
     if (why !== undefined) {
-      throw new ConfigError(
-        `Handler for "${def.trigger.name}" in group "${group}" ${why}, which needs a \`stelis start\` process. ` +
-          `List it in another group.`,
-      );
+      return {
+        kind: "handler",
+        member: `Handler for "${def.trigger.name}"`,
+        why,
+      };
     }
   }
-  return members;
+  return undefined;
 }

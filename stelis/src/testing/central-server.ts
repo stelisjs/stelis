@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { bearerOf, tokenCheck } from "../adapters/http/access.js";
-import { storeRoutes } from "../adapters/http/store-routes.js";
+import { bearerOf, tokenCheck } from "../adapters/http/web/access.js";
+import { storeRoutes } from "../adapters/http/express/store-routes.js";
 import { MemorySignals } from "../core/runs/services/memory-signals.js";
 import { LiveMachines } from "../core/runs/services/live-machines.js";
 import { MemoryStore } from "./memory-store.js";
@@ -50,7 +50,7 @@ export async function startCentralServer(
     `/apps/${encodeURIComponent(app)}/manifest`,
     express.json(),
     (req, res) => {
-      const bearer = bearerOf(req);
+      const bearer = bearerOf(req.headers.authorization);
       if (bearer === undefined || !checkToken(bearer)) {
         res.status(401).json({
           error: { code: "unauthenticated", message: "Wrong app token." },

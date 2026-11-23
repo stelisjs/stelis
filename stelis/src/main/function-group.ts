@@ -4,16 +4,16 @@ import { ApiRunLogs } from "../adapters/api-client/run-log-store.js";
 import {
   functionRoutes,
   type ServeRequest,
-} from "../adapters/http/function-routes.js";
+} from "../adapters/http/web/function-routes.js";
+import { centralAppUrl } from "../core/config/definitions/api.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import { resolveConfig } from "../core/config/services/config.js";
 import { assertFunctionGroup } from "../core/config/services/manifest.js";
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { FunctionGroup } from "../core/runs/services/function-group.js";
-import { centralAppUrl } from "./api-client.js";
 import { withStelisEntries } from "./registries.js";
 
-export type { ServeRequest } from "../adapters/http/function-routes.js";
+export type { ServeRequest } from "../adapters/http/web/function-routes.js";
 
 export interface ServeGroupOptions {
   timeLimitMs: number;

@@ -17,9 +17,9 @@ import {
   createStelisServer,
   packageVersion,
   type Mount,
-} from "../adapters/http/app.js";
-import { tokenCheck } from "../adapters/http/access.js";
-import { storeRoutes } from "../adapters/http/store-routes.js";
+} from "../adapters/http/express/app.js";
+import { tokenCheck } from "../adapters/http/web/access.js";
+import { storeRoutes } from "../adapters/http/express/store-routes.js";
 import {
   createStelisMcpEndpoint,
   type StelisMcpEndpointOptions,
@@ -36,7 +36,7 @@ import {
   Started,
 } from "../core/system/events/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
-import type { ServedUi } from "../adapters/http/ui-host.js";
+import type { ServedUi } from "../adapters/http/ui/ui-host.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChatBoard } from "../core/bots/services/chat-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
@@ -71,8 +71,9 @@ import {
   createStepHost,
 } from "./machine.js";
 import { placeProcess, type PlacementOptions } from "./placement.js";
-import { servedStore } from "./stores.js";
-import { noSteps, startUis, webTerminals } from "./web.js";
+import { noSteps } from "./no-steps.js";
+import { servedStore } from "./served-store.js";
+import { startUis, webTerminals } from "./web.js";
 import type { LogLocation } from "./stores.js";
 
 export type { LogLocation } from "./stores.js";

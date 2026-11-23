@@ -20,3 +20,10 @@ export function servedUi(): ServedUiSettings | undefined {
     globalThis as unknown as Record<string, ServedUiSettings | undefined>
   )[SERVED_UI];
 }
+
+export function appNameOf(entrypoint: string): string {
+  const segments = entrypoint
+    .split(/[/\\]/)
+    .filter((segment) => segment !== "" && segment !== ".");
+  return segments[segments.length - 1] ?? "ui";
+}

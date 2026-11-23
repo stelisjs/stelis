@@ -1,7 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 import type { Browser, Page } from "playwright-core";
-import { resolveUiEntrypoint, UiHost } from "../adapters/http/ui-host.js";
+import { resolveUiEntrypoint, UiHost } from "../adapters/http/ui/ui-host.js";
 import type { StelisConfig } from "../core/config/services/config.js";
 import { PAGE_BRIDGE, type PageBridge } from "../shared/page-bridge.js";
 import {

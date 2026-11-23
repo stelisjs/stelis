@@ -10,7 +10,7 @@ stelis/src/
 ├── core/         domain + use cases + ports; no Node, no infrastructure
 ├── adapters/     one directory per piece of infrastructure
 ├── main/         builds the object graph and starts the server
-├── platforms/    one folder per serverless platform that runs a group, published as `stelisjs/platforms/<name>`
+├── platforms/    one folder per serverless platform that runs a group or the API, published as `stelisjs/platforms/<name>`
 ├── cli/          the `stelis` binary
 ├── client/       Node SDK over HTTP
 ├── react/        React components over HTTP
@@ -60,6 +60,7 @@ testing ──► core
 - `core/` imports only `zod`, `uuidv7`, `shared/` and itself.
 - `shared/` imports no packages and no other layer.
 - An adapter imports `core/` and `shared/`, never another adapter and never `main/`.
+- Inside `adapters/http/`, `web/` runs on every runtime: it imports no Express, `ws` or Vite, and neither `express/` nor `ui/`.
 - `client/` and `react/` reach the server over HTTP. They may import types from `core/` but not adapters or `main/`.
 - `cli/` may use `main/` to run `stelis start`, but not adapters directly.
 - `platforms/` joins `main/` to the adapter for its platform. Nothing else imports it, and `main/` imports no `platforms/`, `cli/` or `client/`.

@@ -12,7 +12,7 @@ import { defineHandler } from "../definitions/reaction.js";
 import {
   createStelisServer,
   type StelisServer,
-} from "../../../adapters/http/app.js";
+} from "../../../adapters/http/express/app.js";
 import { RunStarted, stelisEvents } from "../../system/events/stelis-events.js";
 import {
   BOT_SESSION_RUN_TYPE,

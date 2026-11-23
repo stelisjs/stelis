@@ -14,6 +14,7 @@ import type {
   MachineLink,
   MachinePresence,
 } from "../ports/machine-link.js";
+import type { Timers } from "../ports/timers.js";
 import type { CommandInstance } from "./reaction-router.js";
 import { isTerminal, type RunState } from "../projections/run-fold.js";
 import type { SessionHealth, SessionTerminals } from "./terminals.js";
@@ -55,6 +56,7 @@ export interface MachinesOptions {
   link?: MachineLink;
   warn?: (message: string) => void;
   lostAfterMs?: number;
+  timers?: Timers;
 }
 
 export class Machines implements MachinePresence {
@@ -81,6 +83,7 @@ export class Machines implements MachinePresence {
     this.#presence = new LiveMachines({
       lostAfterMs: this.#lostAfterMs,
       lost: (machineId) => void this.lose(machineId),
+      ...(options.timers === undefined ? {} : { timers: options.timers }),
     });
   }
 

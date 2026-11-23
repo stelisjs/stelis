@@ -286,6 +286,7 @@ describe("starting from a stored state", () => {
     const timers: Timers = {
       set: () => {},
       clear: () => {},
+      at: () => undefined,
       onFire: (fired) => {
         fire = fired;
       },

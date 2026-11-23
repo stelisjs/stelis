@@ -34,3 +34,10 @@ export function central(options: {
 }): CentralApi {
   return { kind: "central", ...options };
 }
+
+export function centralAppUrl({
+  url,
+  app,
+}: Pick<CentralApi, "url" | "app">): string {
+  return `${url.replace(/\/+$/, "")}/apps/${encodeURIComponent(app)}`;
+}

@@ -14,6 +14,7 @@ import { SqliteEventStore } from "../event-store.js";
 import { lockLogFile, openLogFile } from "../log-file.js";
 import { SqliteRunLogStore } from "../run-log-store.js";
 import { SqliteRouterState } from "../router-state.js";
+import { SqliteTimers } from "../timers.js";
 
 let dir: string;
 let file: string;
@@ -61,6 +62,43 @@ describe("the router state contract", () => {
     const state = new SqliteRouterState(open());
     state.ensureSchema();
     return state;
+  });
+});
+
+describe("SqliteTimers", () => {
+  function openTimers(alarms: (number | undefined)[]): SqliteTimers {
+    const timers = new SqliteTimers(open(), (at) => alarms.push(at));
+    timers.ensureSchema();
+    return timers;
+  }
+
+  test("sets the alarm to the earliest time and fires every key that is due", () => {
+    const alarms: (number | undefined)[] = [];
+    const timers = openTimers(alarms);
+    const fired: string[] = [];
+    timers.onFire((key) => fired.push(key));
+
+    timers.set("a", new Date(2_000));
+    timers.set("b", new Date(1_000));
+    timers.set("c", new Date(5_000));
+    expect(alarms.at(-1)).toBe(1_000);
+    expect(timers.at("a")).toEqual(new Date(2_000));
+
+    timers.fireDue(2_000);
+    expect(fired.sort()).toEqual(["a", "b"]);
+    expect(timers.at("a")).toBeUndefined();
+    expect(alarms.at(-1)).toBe(5_000);
+
+    timers.clear("c");
+    expect(alarms.at(-1)).toBeUndefined();
+  });
+
+  test("setting a key again replaces its time, and keys outlive the driver", () => {
+    const timers = openTimers([]);
+    timers.set("a", new Date(2_000));
+    timers.set("a", new Date(3_000));
+
+    expect(openTimers([]).at("a")).toEqual(new Date(3_000));
   });
 });
 

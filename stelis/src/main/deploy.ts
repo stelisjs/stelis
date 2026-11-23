@@ -1,11 +1,11 @@
 import { ApiClient } from "../adapters/api-client/client.js";
 import { loadConfig } from "../adapters/fs/load-config.js";
+import { centralAppUrl } from "../core/config/definitions/api.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import {
   buildManifest,
   type Manifest,
 } from "../core/config/services/manifest.js";
-import { centralAppUrl } from "./api-client.js";
 import { withStelisEntries } from "./registries.js";
 
 export { ApiClientError } from "../adapters/api-client/client.js";

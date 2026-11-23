@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { z } from "zod";
-import { createStelisServer } from "../adapters/http/app.js";
+import { createStelisServer } from "../adapters/http/express/app.js";
 import {
   buildRoleSnapshots,
   buildSnapshots,

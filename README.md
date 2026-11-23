@@ -33,6 +33,7 @@ pnpm build
 pnpm lint
 pnpm test
 pnpm test:integration
+pnpm test:cloudflare
 ```
 
 The starter projects live in `templates/`.

@@ -23,7 +23,10 @@ import {
 } from "../../../core/runs/definitions/reaction.js";
 import { ReactionRouter } from "../../../core/runs/services/reaction-router.js";
 import type { RunService } from "../../../core/runs/services/run-service.js";
-import { createStelisServer, type StelisServerDeps } from "../../http/app.js";
+import {
+  createStelisServer,
+  type StelisServerDeps,
+} from "../../http/express/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
 import { stelisEvents } from "../../../core/system/events/stelis-events.js";

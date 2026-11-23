@@ -2,27 +2,39 @@ import type {
   AnnouncedMachine,
   MachinePresence,
 } from "../ports/machine-link.js";
+import type { Timers } from "../ports/timers.js";
+import { MemoryTimers } from "./memory-timers.js";
 
 export const DEFAULT_LOST_AFTER_MS = 30_000;
+
+const MACHINE_KEY = "machine:";
 
 export interface LiveMachinesOptions {
   lostAfterMs?: number;
   lost?(machineId: string): void;
-}
-
-interface Away {
-  machine: AnnouncedMachine;
-  timer: ReturnType<typeof setTimeout>;
+  timers?: Timers;
 }
 
 export class LiveMachines implements MachinePresence {
   readonly #options: LiveMachinesOptions;
+  readonly #timers: Timers;
   readonly #open = new Map<string, AnnouncedMachine>();
-  readonly #away = new Map<string, Away>();
+  readonly #away = new Map<string, AnnouncedMachine>();
   #closed = false;
 
   constructor(options: LiveMachinesOptions = {}) {
     this.#options = options;
+    this.#timers = options.timers ?? new MemoryTimers();
+    this.#timers.onFire((key) => {
+      if (this.#closed || !key.startsWith(MACHINE_KEY)) {
+        return;
+      }
+      const machineId = key.slice(MACHINE_KEY.length);
+      this.#away.delete(machineId);
+      if (!this.#open.has(machineId)) {
+        this.#options.lost?.(machineId);
+      }
+    });
   }
 
   opened(machine: AnnouncedMachine): AnnouncedMachine[] {
@@ -57,16 +69,13 @@ export class LiveMachines implements MachinePresence {
   }
 
   list(): AnnouncedMachine[] {
-    return [
-      ...this.#open.values(),
-      ...[...this.#away.values()].map(({ machine }) => machine),
-    ];
+    return [...this.#open.values(), ...this.#away.values()];
   }
 
   close(): void {
     this.#closed = true;
-    for (const { timer } of this.#away.values()) {
-      clearTimeout(timer);
+    for (const machineId of this.#away.keys()) {
+      this.#timers.clear(machineKey(machineId));
     }
     this.#away.clear();
   }
@@ -75,18 +84,24 @@ export class LiveMachines implements MachinePresence {
     if (this.#closed) {
       return;
     }
-    const timer = setTimeout(() => {
-      this.#away.delete(machine.machineId);
-      this.#options.lost?.(machine.machineId);
-    }, this.#options.lostAfterMs ?? DEFAULT_LOST_AFTER_MS);
-    this.#away.set(machine.machineId, { machine, timer });
+    this.#away.set(machine.machineId, machine);
+    const key = machineKey(machine.machineId);
+    if (this.#timers.at(key) === undefined) {
+      this.#timers.set(
+        key,
+        new Date(
+          Date.now() + (this.#options.lostAfterMs ?? DEFAULT_LOST_AFTER_MS),
+        ),
+      );
+    }
   }
 
   #return(machineId: string): void {
-    const away = this.#away.get(machineId);
-    if (away !== undefined) {
-      clearTimeout(away.timer);
-      this.#away.delete(machineId);
-    }
+    this.#away.delete(machineId);
+    this.#timers.clear(machineKey(machineId));
   }
+}
+
+function machineKey(machineId: string): string {
+  return `${MACHINE_KEY}${machineId}`;
 }

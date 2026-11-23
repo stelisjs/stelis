@@ -3,12 +3,10 @@ import type {
   CentralApi,
   ResolvedApi,
 } from "../core/config/definitions/api.js";
-import type { ServedStore } from "../adapters/http/store-routes.js";
 import { openCentral } from "./api-client.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import type { StelisConfig } from "../core/config/services/config.js";
 import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
-import type { EventLog } from "../core/eventsourcing/services/event-log.js";
 import type {
   EventLogStore,
   SchemaVersionCount,
@@ -38,20 +36,6 @@ export interface Stores {
   ): Signals & { close(): Promise<void> };
   link?: MachineLink & { close(): Promise<void> };
   seed(events: EventRegistry, seedData: SeedData): Promise<void>;
-}
-
-export function servedStore(
-  log: EventLog,
-  store: Stores["store"],
-): ServedStore {
-  return {
-    append: (batch) => log.appendRows(batch),
-    read: (options) => store.read(options),
-    readLast: (type) => store.readLast(type),
-    head: () => store.head(),
-    countSchemaVersions: () => store.countSchemaVersions(),
-    watch: (wake) => log.subscribe(() => wake()),
-  };
 }
 
 export interface MigratableLog {

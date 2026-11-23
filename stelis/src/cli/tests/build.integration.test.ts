@@ -62,6 +62,15 @@ test("without --url, a built page calls the origin that serves it", async () => 
   });
 });
 
+test("a built page loads its assets relative to its own path", async () => {
+  const built = await runCli(["build"], options);
+
+  expect(built.code, built.output).toBe(0);
+  const html = readFileSync(join(out, "ui", "studio", "index.html"), "utf8");
+  expect(html).toMatch(/src="\.\/assets\//);
+  expect(html).not.toMatch(/(src|href)="\/assets\//);
+});
+
 test("stelis build names every UI it cannot build, and builds none", async () => {
   const uiProject = fixture("ui-project");
   const built = await runCli(["build"], { cwd: uiProject });

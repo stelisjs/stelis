@@ -100,9 +100,15 @@ export class CronScheduler {
       { once: true },
     );
     for (const entry of this.#entries.values()) {
-      const after =
-        entry.lastTick === undefined ? new Date() : new Date(entry.lastTick);
-      this.#arm(entry, entry.schedule.next(after).getTime());
+      if (entry.lastTick === undefined) {
+        const pending = this.#timers.at(entry.key)?.getTime();
+        this.#arm(entry, pending ?? entry.schedule.next(new Date()).getTime());
+      } else {
+        this.#arm(
+          entry,
+          entry.schedule.next(new Date(entry.lastTick)).getTime(),
+        );
+      }
     }
   }
 

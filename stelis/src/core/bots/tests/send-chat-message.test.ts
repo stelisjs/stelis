@@ -14,7 +14,7 @@ import {
   type Envelope,
 } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
-import { createStelisServer } from "../../../adapters/http/app.js";
+import { createStelisServer } from "../../../adapters/http/express/app.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,

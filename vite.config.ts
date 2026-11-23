@@ -102,17 +102,18 @@ export default defineConfig({
         ],
       }),
       ...adapters.map((adapter) =>
-        layer(`adapters/${adapter}`, {
-          patterns: [
-            outside("main", "client", "cli", "react", "testing"),
-            {
-              regex: `^(\\.\\./)+(${adapters.filter((other) => other !== adapter).join("|")})/`,
-              message:
-                "An adapter never imports another adapter; main/ wires them together.",
-            },
-          ],
-        }),
+        layer(`adapters/${adapter}`, { patterns: adapterRules(adapter) }),
       ),
+      layer("adapters/http/web", {
+        patterns: [
+          ...adapterRules("http"),
+          {
+            regex: "^(express|ws|vite)(/|$)|^(\\.\\./)+(express|ui)/",
+            message:
+              "adapters/http/web/ runs on every runtime: no Express, ws, Vite, express/ or ui/.",
+          },
+        ],
+      }),
       layer("main", {
         patterns: [outside("platforms", "client", "cli", "react", "testing")],
       }),
@@ -216,7 +217,10 @@ export default defineConfig({
             "plugins/**/tests/**/*.test.ts",
             "eslint-rules/tests/*.test.ts",
           ],
-          exclude: ["stelis/src/**/tests/**/*.integration.test.{ts,tsx}"],
+          exclude: [
+            "stelis/src/**/tests/**/*.integration.test.{ts,tsx}",
+            "stelis/src/**/tests/**/*.worker.test.ts",
+          ],
           testTimeout: 30_000,
         },
       },
@@ -229,9 +233,39 @@ export default defineConfig({
           hookTimeout: 45_000,
         },
       },
+      cloudflareProject("cloudflare", "cloudflare-api", "api"),
+      cloudflareProject(
+        "cloudflare-no-roles",
+        "cloudflare-api-no-roles",
+        "no-roles",
+      ),
     ],
   },
 });
+
+function cloudflareProject(name: string, fixture: string, test: string) {
+  return {
+    plugins: [
+      import("@cloudflare/vitest-plugin").then(({ cloudflareTest }) =>
+        cloudflareTest({
+          wrangler: {
+            configPath: join(
+              import.meta.dirname,
+              "stelis/test/fixtures",
+              fixture,
+              "wrangler.toml",
+            ),
+          },
+          miniflare: { bindings: { STELIS_TOKEN: "secret" } },
+        }),
+      ),
+    ],
+    test: {
+      name,
+      include: [`stelis/src/platforms/cloudflare/tests/${test}.worker.test.ts`],
+    },
+  };
+}
 
 function layer(dir: string, restrictions: object, files = "**/*.ts") {
   return {
@@ -240,6 +274,17 @@ function layer(dir: string, restrictions: object, files = "**/*.ts") {
       "no-restricted-imports": ["error", restrictions] as ["error", object],
     },
   };
+}
+
+function adapterRules(adapter: string) {
+  return [
+    outside("main", "client", "cli", "react", "testing"),
+    {
+      regex: `^(\\.\\./)+(${adapters.filter((other) => other !== adapter).join("|")})/`,
+      message:
+        "An adapter never imports another adapter; main/ wires them together.",
+    },
+  ];
 }
 
 function outside(...dirs: string[]) {

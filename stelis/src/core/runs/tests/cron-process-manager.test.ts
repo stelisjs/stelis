@@ -33,6 +33,8 @@ import {
   type ProcessManagerRecord,
 } from "../definitions/reaction.js";
 import { ReactionRouter } from "../services/reaction-router.js";
+import { cronKey } from "../services/cron-scheduler.js";
+import { MemoryTimers } from "../services/memory-timers.js";
 
 const Noted = event("Noted", z.object({ value: z.string() }));
 const Note = command("Note", z.object({ value: z.string() }));
@@ -228,6 +230,31 @@ test("ticks missed while stopped fire once on the next start, and a restart with
   ]);
   await vi.advanceTimersByTimeAsync(30_000);
   expect(handler).toHaveBeenCalledTimes(3);
+});
+
+test("a cron that never fired keeps the time its timer is already set for", async () => {
+  const handler = vi.fn(async () => {});
+  const timers = new MemoryTimers();
+  const pending = new Date(2026, 0, 1, 12, 0, 40);
+  timers.set(cronKey("tick", "* * * * *"), pending);
+  router = new ReactionRouter({
+    log,
+    processManagers: {
+      tick: defineProcessManager({ trigger: cron("* * * * *"), handler }),
+    },
+    executor,
+    timers,
+  });
+  await router.start();
+
+  expect(timers.at(cronKey("tick", "* * * * *"))).toEqual(pending);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(
+    (await history())
+      .filter(CronTriggered.is)
+      .map((e) => e.payload.scheduledAt),
+  ).toEqual([pending.toISOString()]);
+  expect(handler).toHaveBeenCalledTimes(1);
 });
 
 test("a failed trigger append warns and the next minute still runs", async () => {

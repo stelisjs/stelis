@@ -9,7 +9,7 @@ import {
   createStelisServer,
   type StelisServerDeps,
   type StelisServer,
-} from "../../http/app.js";
+} from "../../http/express/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../main/start.js";
 import {
