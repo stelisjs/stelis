@@ -440,28 +440,6 @@ export class ChatService {
     return attachments;
   }
 
-  async receiveUpload(
-    chatId: string,
-    upload: ChatUpload,
-    threadId?: string,
-  ): Promise<{ messageId: string }> {
-    this.#hosted();
-    this.#threadRoot(this.#chat(chatId), threadId);
-    const attachments = await this.#attachments.write(upload.files);
-    try {
-      if (attachments.length === 0) {
-        throw new UploadRefused("Attach at least one file.");
-      }
-      return await this.receive(chatId, upload.content, {
-        attachments,
-        threadId,
-      });
-    } catch (error) {
-      await this.#attachments.remove(attachments);
-      throw error;
-    }
-  }
-
   async receive(
     chatId: string,
     content: string,
@@ -476,6 +454,9 @@ export class ChatService {
       throw new UnknownBot(chat.bot);
     }
     this.#threadRoot(chat, threadId);
+    if (attachments?.length) {
+      await this.#attachments.fetch?.(attachments);
+    }
     const messageId = uuidv7();
     await (emit ?? this.#asBot(chat.bot))(
       ChatMessageReceived.create({

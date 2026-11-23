@@ -5,9 +5,11 @@ import {
 } from "../adapters/http/web/access.js";
 import { errorResponse, HttpError } from "../adapters/http/web/errors.js";
 import {
+  admitSocket,
   admitStream,
   openStream,
   type StreamAdmission,
+  type StreamStart,
 } from "../adapters/http/web/live-stream.js";
 import {
   machineSession,
@@ -16,6 +18,10 @@ import {
 import { allowedOrigins } from "../adapters/http/web/origins.js";
 import { commandRoutes } from "../adapters/http/web/routes/commands.js";
 import { eventRoutes } from "../adapters/http/web/routes/events.js";
+import {
+  attachmentRoutes,
+  uploadRoutes,
+} from "../adapters/http/web/routes/attachments.js";
 import { healthRoutes } from "../adapters/http/web/routes/health.js";
 import { queryRoutes } from "../adapters/http/web/routes/queries.js";
 import type {
@@ -23,17 +29,24 @@ import type {
   TextSocket,
 } from "../adapters/http/web/socket-session.js";
 import { storeApiRoutes } from "../adapters/http/web/store-api.js";
+import {
+  terminalRunId,
+  terminalSession,
+  type TerminalAdmission,
+} from "../adapters/http/web/terminal-session.js";
 import { prefixed, serveRoutes } from "../adapters/http/web/web-routes.js";
 import type { SqliteDriver } from "../adapters/sqlite/driver.js";
 import { SqliteEventStore } from "../adapters/sqlite/event-store.js";
+import { SqliteKeptTerminals } from "../adapters/sqlite/kept-terminals.js";
+import { SqliteProjectionStates } from "../adapters/sqlite/projection-states.js";
 import { SqliteRouterState } from "../adapters/sqlite/router-state.js";
-import { SqliteRunLogStore } from "../adapters/sqlite/run-log-store.js";
+import { BucketRunLogs } from "../adapters/sqlite/bucket-run-logs.js";
 import { SqliteTimers } from "../adapters/sqlite/timers.js";
 import { ConfigError } from "../core/config/errors/config-errors.js";
 import {
   assertEveryCommandHandled,
   resolveConfig,
-  type ResolvedGroup,
+  type HandlerList,
   type ResolvedStelisConfig,
 } from "../core/config/services/config.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
@@ -41,11 +54,15 @@ import {
   FULL_ACCESS,
   roleAccess,
   type Access,
+  type UserRoleEntry,
 } from "../core/eventsourcing/services/access.js";
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
-import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
+import { storedFolds } from "../core/eventsourcing/services/stored-folds.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
+import { UnknownChat } from "../core/bots/errors/bot-errors.js";
 import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
+import { chatBots } from "../core/bots/projections/chat-bots.js";
+import { BucketAttachments } from "../core/bots/services/bucket-attachments.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import {
   isQueryHandler,
@@ -55,15 +72,22 @@ import type {
   AnnouncedMachine,
   MachinePresence,
 } from "../core/runs/ports/machine-link.js";
+import type { Bucket } from "../core/runs/ports/bucket.js";
 import { Machines } from "../core/runs/services/machines.js";
 import { MemorySignals } from "../core/runs/services/memory-signals.js";
+import { remoteTerminals } from "../core/runs/services/remote-terminals.js";
+import { watchKeys } from "../core/runs/services/terminals.js";
+import { TerminalKeyPressed } from "../core/system/events/stelis-events.js";
 import { ReactionRouter } from "../core/runs/services/reaction-router.js";
 import { RunBoard } from "../core/runs/services/run-board.js";
 import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
 import { RunService } from "../core/runs/services/run-service.js";
 import { LIVE_STREAM_PATH } from "../shared/live-stream.js";
 import { MACHINE_PATH } from "../shared/machine-socket.js";
+import { hashText } from "../shared/hash.js";
+import { reason } from "../shared/reason.js";
 import { appNameOf } from "../shared/served-ui.js";
+import { migrateLog } from "./migrate-log.js";
 import { noSteps } from "./no-steps.js";
 import { placeProcess } from "./placement.js";
 import { withStelisEntries } from "./registries.js";
@@ -74,12 +98,14 @@ const WORKER_MACHINE = "the Cloudflare Worker";
 
 export interface ApiHost {
   driver: SqliteDriver;
+  bucket: Bucket;
   setAlarm(at: number | undefined): void;
   token: string;
 }
 
 export type Admitted =
   | { kind: "page"; stream: StreamAdmission }
+  | { kind: "terminal"; terminal: TerminalAdmission }
   | { kind: "machine"; state: MachineState };
 
 export interface OpenedApi {
@@ -117,16 +143,20 @@ export function checkApi(
 
   return {
     firstUi: firstUi === undefined ? undefined : appNameOf(firstUi.entrypoint),
-    async open({ driver, setAlarm, token }) {
+    async open({ driver, bucket, setAlarm, token }) {
       const { events, commands, queries: queryRegistry } = registries;
       const store = new SqliteEventStore(driver);
       store.ensureSchema();
-      const runLogs = new SqliteRunLogStore(driver);
+      const runLogs = new BucketRunLogs(driver, bucket, { warn });
       runLogs.ensureSchema();
       const state = new SqliteRouterState(driver);
       state.ensureSchema();
       const timers = new SqliteTimers(driver, setAlarm);
       timers.ensureSchema();
+      const projectionStates = new SqliteProjectionStates(driver);
+      projectionStates.ensureSchema();
+      const keptTerminals = new SqliteKeptTerminals(driver);
+      keptTerminals.ensureSchema();
       const head = await store.head();
       if (resolved.seedData.length > 0) {
         await seedProject({
@@ -144,7 +174,8 @@ export function checkApi(
 
       const log = new EventLog({ store, registry: events, commands });
       const signals = new MemorySignals();
-      const getState = createLogGetState(log, resolved.cacheProjections);
+      const folds = storedFolds(log, projectionStates, warn);
+      const { getState } = folds;
       const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
       const runBoard = new RunBoard({ log, warn });
       await runBoard.start();
@@ -164,7 +195,21 @@ export function checkApi(
           fail: (runId, data) => runService.fail(runId, data),
         },
         timers,
+        kept: keptTerminals,
         warn,
+      });
+      const terminals = remoteTerminals(signals, machines, { timers, warn });
+      const keys = watchKeys(terminals, (runId, key) => {
+        log
+          .append(TerminalKeyPressed.create({ runId, key }), {
+            origin: "api",
+            runId,
+          })
+          .catch((err: unknown) =>
+            warn(
+              `Recording a key pressed in run ${runId} failed: ${reason(err)}`,
+            ),
+          );
       });
       const handlers = [
         ...resolved.handlers,
@@ -177,7 +222,9 @@ export function checkApi(
         registryHandler({ events, commands, queries: queryRegistry }),
       ];
       assertEveryCommandHandled(commands, handlers);
+      const files = new BucketAttachments(bucket, resolved.uploads);
       reactions = new ReactionRouter({
+        attachments: files,
         log,
         processManagers: resolved.processManagers,
         handlers,
@@ -231,6 +278,19 @@ export function checkApi(
         ...eventRoutes({ log }),
         ...commandRoutes({ log, reactions }),
         ...queryRoutes({ queries }),
+        ...attachmentRoutes({ files }),
+        ...uploadRoutes({
+          files,
+          log,
+          router: reactions,
+          botOf: async (chatId) => {
+            const bot = (await getState(chatBots))[chatId];
+            if (bot === undefined) {
+              throw new UnknownChat(chatId);
+            }
+            return bot;
+          },
+        }),
         ...prefixed(
           "/api",
           storeApiRoutes({
@@ -238,6 +298,15 @@ export function checkApi(
             runLogs,
             signals,
             checkToken,
+            importRows: (rows) =>
+              reactions!.adopt(async () => {
+                await log.importRows(rows, (copied) =>
+                  store.importRows(copied),
+                );
+                return rows.at(-1)?.globalPosition ?? 0;
+              }),
+            importRunLogs: (entries) => runLogs.writeRows(entries),
+            migrate: (dryRun) => migrateLog(store, events, dryRun),
           }),
         ),
       ];
@@ -247,6 +316,30 @@ export function checkApi(
         role === undefined
           ? FULL_ACCESS
           : roleAccess(role, roles?.[role] ?? []);
+      const snapshotStart = async (
+        { snapshot, role }: StreamAdmission,
+        access: Access,
+      ): Promise<StreamStart | undefined> => {
+        const snapshots = resolved.ui.find(
+          (ui) => ui.entrypoint === snapshot,
+        )?.snapshots;
+        if (snapshots === undefined) {
+          return undefined;
+        }
+        const position = await store.head();
+        const scope =
+          role === undefined
+            ? undefined
+            : {
+                name: roleScopeName(role, roles?.[role] ?? []),
+                reads: access.reads,
+              };
+        const states: Record<string, unknown> = {};
+        for (const [name, source] of Object.entries(snapshots)) {
+          states[name] = await folds.stateAt(source, position, scope);
+        }
+        return { position, states: JSON.stringify(states) };
+      };
 
       await machines.start();
       await reactions.start();
@@ -280,6 +373,23 @@ export function checkApi(
               ? admitted
               : { kind: "page", stream: admitted.admission };
           }
+          const runId = terminalRunId(pathname);
+          if (runId !== undefined) {
+            const admitted = await admitSocket(request, {
+              accessOf,
+              allowedOrigin,
+              checksTokens: true,
+            });
+            if (admitted instanceof Response) {
+              return admitted;
+            }
+            if (admitted.access.role !== undefined) {
+              return new Response(null, { status: 403 });
+            }
+            return terminals.has(runId)
+              ? { kind: "terminal", terminal: { runId } }
+              : new Response(null, { status: 404 });
+          }
           if (pathname === MACHINE_PATH) {
             const bearer = bearerOf(request.headers.get("authorization"));
             return bearer !== undefined && checkToken(bearer)
@@ -290,9 +400,23 @@ export function checkApi(
         },
         session(socket, admitted, save) {
           if (admitted.kind === "page") {
-            return openStream(socket, admitted.stream, {
+            const { stream } = admitted;
+            const access = accessOfRole(stream.role);
+            return openStream(socket, stream, {
               log,
-              access: accessOfRole(admitted.stream.role),
+              access,
+              ...(stream.resumed || stream.snapshot === undefined
+                ? {}
+                : { start: snapshotStart(stream, access) }),
+              sessions: keys,
+              save: (next) => save({ kind: "page", stream: next }),
+            });
+          }
+          if (admitted.kind === "terminal") {
+            return terminalSession(socket, admitted.terminal, {
+              terminals,
+              keys,
+              save: (next) => save({ kind: "terminal", terminal: next }),
             });
           }
           return machineSession(
@@ -324,67 +448,43 @@ function refuseWhatTheWorkerCannotRun(
   config: ResolvedStelisConfig,
   groups: readonly string[],
 ): void {
-  const grouped = Object.values(config.groups);
-  const groupedHandlers = new Set(grouped.flatMap((group) => group.handlers));
-  const groupedManagers = new Set(
-    grouped.flatMap((group) => Object.keys(group.processManagers)),
+  const grouped = new Set(
+    Object.values(config.groups).flatMap((group) => group.handlers),
   );
-  const ungrouped: ResolvedGroup = {
-    handlers: config.handlers.filter((def) => !groupedHandlers.has(def)),
-    processManagers: Object.fromEntries(
-      Object.entries(config.processManagers).filter(
-        ([name]) => !groupedManagers.has(name),
-      ),
-    ),
-  };
-  const places: [string, ResolvedGroup][] = [
-    ...groups.map((group): [string, ResolvedGroup] => [
+  const places: [string, HandlerList][] = [
+    ...groups.map((group): [string, HandlerList] => [
       `in group "${group}"`,
-      config.groups[group]!,
+      config.groups[group]!.handlers,
     ]),
-    ["in no group", ungrouped],
+    ["in no group", config.handlers.filter((def) => !grouped.has(def))],
   ];
-  for (const [where, members] of places) {
-    const refused = refusedMember(members);
-    if (refused !== undefined) {
-      throw new ConfigError(
-        `${refused.member} ${where} ${refused.why}, which the Cloudflare Worker cannot run. ` +
-          `List it in a group that a machine runs.`,
-      );
+  for (const [where, handlers] of places) {
+    for (const def of handlers) {
+      if (isQueryHandler(def)) {
+        continue;
+      }
+      const why =
+        def[STARTS_RUNS] === true
+          ? "starts runs"
+          : isChatCommand(def.trigger.name)
+            ? "hosts the bots"
+            : undefined;
+      if (why !== undefined) {
+        throw new ConfigError(
+          `Handler for "${def.trigger.name}" ${where} ${why}, which the Cloudflare Worker cannot run. ` +
+            `List it in a group that a machine runs.`,
+        );
+      }
     }
   }
 }
 
-function refusedMember(
-  members: ResolvedGroup,
-): { member: string; why: string } | undefined {
-  for (const [name, def] of Object.entries(members.processManagers)) {
-    const keeps = [
-      ...(def.debounce === undefined ? [] : ["`debounce`"]),
-      ...(def.concurrency.key === undefined ? [] : ["a `concurrency.key`"]),
-    ];
-    if (keeps.length > 0) {
-      return {
-        member: `Process manager "${name}"`,
-        why: `sets ${keeps.join(" and ")}`,
-      };
-    }
-  }
-  for (const def of members.handlers) {
-    if (isQueryHandler(def)) {
-      continue;
-    }
-    const why =
-      def[STARTS_RUNS] === true
-        ? "starts runs"
-        : isChatCommand(def.trigger.name)
-          ? "hosts the bots"
-          : undefined;
-    if (why !== undefined) {
-      return { member: `Handler for "${def.trigger.name}"`, why };
-    }
-  }
-  return undefined;
+function roleScopeName(
+  role: string,
+  entries: readonly UserRoleEntry[],
+): string {
+  const names = [...new Set(entries.map((def) => def.name))].sort();
+  return `role:${role}:${hashText(names.join("\n"))}`;
 }
 
 function warn(message: string): void {

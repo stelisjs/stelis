@@ -16,6 +16,7 @@ export interface AttachmentStore {
   remove(attachments: readonly Attachment[]): Promise<void>;
   sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void>;
   path(attachmentId: string): string;
+  fetch?(attachments: readonly Attachment[]): Promise<void>;
 }
 
 export interface AttachmentWriter {

@@ -1,6 +1,7 @@
 import type {
   DurableObjectState,
   DurableObjectStorage,
+  R2Bucket,
   WebSocket as ObjectSocket,
   WebSocketRequestResponsePair,
 } from "@cloudflare/workers-types";
@@ -12,10 +13,12 @@ const INTERNAL_ERROR = 1011;
 
 export type ObjectAdmission =
   | { kind: "page"; stream: { fromPosition: number; resumed?: true } }
+  | { kind: "terminal" }
   | { kind: "machine" };
 
 export interface ObjectHost {
   storage: DurableObjectStorage;
+  files: R2Bucket | undefined;
   token: string;
   setAlarm(at: number | undefined): void;
 }
@@ -43,6 +46,7 @@ export interface ObjectApi<Admitted extends ObjectAdmission> {
 }
 
 export interface ObjectEnv {
+  readonly FILES?: R2Bucket;
   readonly STELIS_TOKEN?: string;
 }
 
@@ -82,6 +86,7 @@ export function logObject<Admitted extends ObjectAdmission>(
       void ctx.blockConcurrencyWhile(async () => {
         const api = await open({
           storage: ctx.storage,
+          files: env.FILES,
           token: env.STELIS_TOKEN ?? "",
           setAlarm: (at) => {
             void (at === undefined
@@ -124,7 +129,8 @@ export function logObject<Admitted extends ObjectAdmission>(
       return new Response(null, {
         status: 101,
         webSocket: client,
-        ...(admitted.kind === "page" && offered.includes(LIVE_STREAM_PROTOCOL)
+        ...(admitted.kind !== "machine" &&
+        offered.includes(LIVE_STREAM_PROTOCOL)
           ? { headers: { "sec-websocket-protocol": LIVE_STREAM_PROTOCOL } }
           : {}),
       } as ResponseInit);

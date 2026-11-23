@@ -23,9 +23,17 @@ import type { Attachment } from "../../../../core/bots/definitions/attachment.js
 import { defineBot } from "../../../../core/bots/definitions/bot.js";
 import { EventLog } from "../../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../../core/eventsourcing/definitions/event.js";
+import { buildCommandRegistry } from "../../../../core/eventsourcing/definitions/command.js";
+import {
+  SendChatMessage,
+  stelisCommands,
+} from "../../../../core/system/commands/stelis-commands.js";
 import { stelisEvents } from "../../../../core/system/events/stelis-events.js";
 import type { RunService } from "../../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../../testing/memory-store.js";
+import { sendChatMessageHandler } from "../../../../core/bots/handlers/chat-handlers.js";
+import { ReactionRouter } from "../../../../core/runs/services/reaction-router.js";
+import { noSteps } from "../../../../main/no-steps.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 
 let dir: string;
@@ -38,6 +46,7 @@ let attachments: FileAttachmentStore;
 let attachmentUrls: AttachmentUrls;
 let log: EventLog;
 let store: MemoryStore;
+let reactions: ReactionRouter;
 const received = vi.fn();
 
 async function boot(maxFileSize = 8, uploadDir = "uploads") {
@@ -63,9 +72,19 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   chats.start();
+  reactions = new ReactionRouter({
+    log,
+    handlers: [sendChatMessageHandler],
+    executor: noSteps,
+    host: { chats },
+    attachments,
+  });
+  await reactions.start();
   server = createStelisServer({
     log,
     chats,
+    attachments,
+    reactions,
     uploads: attachments,
     runService: {} as RunService,
   });
@@ -77,12 +96,17 @@ beforeEach(async () => {
   received.mockClear();
   dir = await mkdtemp(join(tmpdir(), "stelis-uploads-"));
   store = new MemoryStore();
-  log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
+  log = new EventLog({
+    store,
+    registry: buildEventRegistry(stelisEvents),
+    commands: buildCommandRegistry(stelisCommands),
+  });
   await boot();
   chatId = (await chats.open("reader")).chatId;
 });
 afterEach(async () => {
   await server?.close();
+  await reactions?.stop();
   chats?.stop();
   board?.stop();
   await rm(dir, { recursive: true, force: true });
@@ -107,6 +131,7 @@ const download = (id: string, chat = chatId) =>
 
 test("downloads files from the default hidden upload directory", async () => {
   await server.close();
+  await reactions.stop();
   chats.stop();
   board.stop();
   await boot(8, ".stelis/uploads");
@@ -152,6 +177,7 @@ test("a JSON body is refused and attachment-only messages survive replay with id
     join(attachments.dir, symlinkId),
   );
   await server.close();
+  await reactions.stop();
   chats.stop();
   board.stop();
   await boot();
@@ -185,9 +211,13 @@ test("refuses foreign-origin multipart POSTs before writing", async () => {
   expect(await readdir(attachments.dir)).toEqual([]);
 });
 
-test("cleans files if appending the event fails", async () => {
+test("cleans files if the bots' process rejects the message", async () => {
   vi.spyOn(chats, "receive").mockRejectedValueOnce(new Error("append failed"));
-  expect((await upload(form())).status).toBe(500);
+  const response = await upload(form());
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    error: { code: "message_refused", message: "append failed" },
+  });
   expect(await readdir(attachments.dir)).toEqual([]);
 });
 
@@ -276,6 +306,7 @@ test("sanitizes invalid media types and Windows paths from raw part headers", as
 
 test("multipart files are streamed beyond the JSON body limit", async () => {
   await server.close();
+  await reactions.stop();
   chats.stop();
   board.stop();
   await boot(2 * 1024 * 1024);
@@ -403,13 +434,14 @@ test("refuses an upload without files", async () => {
 test("sweeps a stored file no message carried when the server restarts", async () => {
   await uploadAlone(form());
   await server.close();
+  await reactions.stop();
   chats.stop();
   board.stop();
   await boot();
   expect(await readdir(attachments.dir)).toEqual([]);
 });
 
-test("a process that hosts no bots refuses a message with files and says where the bots run", async () => {
+test("a process that hosts no bots keeps the files and sends the message for the bots' process, which reads the files back", async () => {
   const elsewhere = new ChatService({
     log,
     board,
@@ -420,23 +452,24 @@ test("a process that hosts no bots refuses a message with files and says where t
   const api = createStelisServer({
     log,
     chats: elsewhere,
+    attachments,
     runService: {} as RunService,
   });
   try {
-    const response = await fetch(
-      `http://127.0.0.1:${await api.listen(0)}/api/chats/${chatId}/messages`,
-      { method: "POST", body: form() },
-    );
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({
-      error: {
-        code: "bots_elsewhere",
-        message: expect.stringMatching(
-          /hosts no bots; they run in the process that runs the group/,
-        ),
-      },
+    const url = `http://127.0.0.1:${await api.listen(0)}`;
+    const response = await fetch(`${url}/api/chats/${chatId}/messages`, {
+      method: "POST",
+      body: form(),
     });
-    expect(await readdir(join(dir, "uploads"))).toEqual([]);
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({ status: "pending" });
+    const sent = store.committed.find(
+      (row) => row.type === SendChatMessage.name,
+    )!;
+    const [file] = (sent.payload as { attachments: Attachment[] }).attachments;
+    expect(sent.payload).toMatchObject({ bot: "reader", chatId, content: "" });
+    const fetched = await fetch(`${url}/api/attachments/${file!.attachmentId}`);
+    expect(await fetched.text()).toBe("hello");
   } finally {
     await api.close();
   }

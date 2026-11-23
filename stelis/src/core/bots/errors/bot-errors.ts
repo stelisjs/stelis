@@ -81,6 +81,13 @@ export class UnknownAttachment extends Error {
   }
 }
 
+export class ChatMessageRefused extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "ChatMessageRefused";
+  }
+}
+
 export class UploadRefused extends Error {
   readonly tooLarge: boolean;
 

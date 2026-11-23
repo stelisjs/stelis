@@ -1,5 +1,6 @@
 import {
   requestJson,
+  StelisError,
   reviveEnvelope,
   reviveOutcome,
   trimTrailingSlash,
@@ -190,6 +191,45 @@ export class StelisClient {
       `/api/queries/${encodeURIComponent(pending.type)}?input=${input}`,
       { token: await this.#currentToken() },
     );
+  }
+
+  /** A socket to `path` on the API that carries the token the way the stream does. */
+  async openSocket(path: string): Promise<WebSocket> {
+    const url = this.url.replace(/^http/, "ws") + path;
+    const token = await this.#currentToken();
+    return token
+      ? new WebSocket(url, [LIVE_STREAM_PROTOCOL, tokenProtocol(token)])
+      : new WebSocket(url);
+  }
+
+  /** Posts a multipart body to `path` on the API, with the token. */
+  async postForm(path: string, form: FormData): Promise<unknown> {
+    return await requestJson(this.url, path, {
+      method: "POST",
+      body: form,
+      token: await this.#currentToken(),
+    });
+  }
+
+  get carriesToken(): boolean {
+    return this.#token !== undefined;
+  }
+
+  /** The file at `path` on the API, fetched with the token. */
+  async blob(path: string): Promise<Blob> {
+    const token = await this.#currentToken();
+    const response = await fetch(`${this.url}${path}`, {
+      credentials: "include",
+      ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    });
+    if (!response.ok) {
+      throw new StelisError(
+        response.status,
+        "unknown",
+        `Request to ${path} failed with status ${response.status}.`,
+      );
+    }
+    return await response.blob();
   }
 
   close(): void {

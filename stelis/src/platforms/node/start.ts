@@ -65,6 +65,7 @@ import { ClaudeTranscripts } from "../../adapters/fs/claude-transcripts.js";
 import { reason } from "../../shared/reason.js";
 import { PluginOptions } from "../../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
+import { ApiBackedAttachments } from "./api-attachments.js";
 import {
   announceMachine,
   assertGroupsFree,
@@ -167,7 +168,11 @@ export async function start(
       bots: async () =>
         botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
     });
-    const attachments = new FileAttachmentStore(cwd, config.uploads);
+    const localFiles = new FileAttachmentStore(cwd, config.uploads);
+    const attachments =
+      base.files === undefined
+        ? localFiles
+        : new ApiBackedAttachments(localFiles, base.files);
     const attachmentUrls = new AttachmentUrls(attachments);
     const reopens: SessionReopens = {
       reopen: (runId) => {
@@ -361,6 +366,7 @@ export async function start(
             );
         }),
         chats,
+        attachments,
         sessionTypes: base.sessionTypes,
         ...(stepHost === undefined ? {} : { launcher }),
         uploads: config.uploads,

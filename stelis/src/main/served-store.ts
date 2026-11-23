@@ -9,6 +9,7 @@ export function servedStore(
   log: EventLog,
   store: EventLogStore & {
     countSchemaVersions(): Promise<SchemaVersionCount[]>;
+    count?(): Promise<number>;
   },
 ): ServedStore {
   return {
@@ -17,6 +18,7 @@ export function servedStore(
     readLast: (type) => store.readLast(type),
     head: () => store.head(),
     countSchemaVersions: () => store.countSchemaVersions(),
+    ...(store.count === undefined ? {} : { count: () => store.count!() }),
     watch: (wake) => log.subscribe(() => wake()),
   };
 }

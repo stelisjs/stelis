@@ -13,6 +13,8 @@ import type { SqliteDriver } from "../driver.js";
 import { SqliteEventStore } from "../event-store.js";
 import { lockLogFile, openLogFile } from "../log-file.js";
 import { SqliteRunLogStore } from "../run-log-store.js";
+import { BucketRunLogs } from "../bucket-run-logs.js";
+import { MemoryBucket } from "../../../core/runs/services/memory-bucket.js";
 import { SqliteRouterState } from "../router-state.js";
 import { SqliteTimers } from "../timers.js";
 
@@ -54,6 +56,58 @@ describe("the run log store contract", () => {
     const store = new SqliteRunLogStore(open());
     store.ensureSchema();
     return store;
+  });
+});
+
+describe("the run log store contract, with segments in bucket", () => {
+  runLogStoreContract(() => {
+    const store = new BucketRunLogs(open(), new MemoryBucket(), {
+      segmentChars: 8,
+    });
+    store.ensureSchema();
+    return store;
+  });
+});
+
+describe("BucketRunLogs", () => {
+  test("moves a run's output into a blob once it grows, keeping a row per chunk", async () => {
+    const bucket = new MemoryBucket();
+    const driver = open();
+    const store = new BucketRunLogs(driver, bucket, { segmentChars: 10 });
+    store.ensureSchema();
+
+    await store.append("r1", ["hello ", "world"]);
+    await store.append("r1", ["!"]);
+    await store.append("r2", ["other"]);
+
+    expect(bucket.keys()).toEqual(["run-logs/r1/1"]);
+    expect(
+      driver.query(
+        "select chunk, segment, idx from run_log_chunks order by id",
+      ),
+    ).toEqual([
+      { chunk: null, segment: "run-logs/r1/1", idx: 0 },
+      { chunk: null, segment: "run-logs/r1/1", idx: 1 },
+      { chunk: "!", segment: null, idx: null },
+      { chunk: "other", segment: null, idx: null },
+    ]);
+    expect(await store.read("r1")).toEqual(["hello ", "world", "!"]);
+    expect(
+      (await store.entries({ after: "0" })).entries.map((entry) => entry.chunk),
+    ).toEqual(["hello ", "world", "!", "other"]);
+  });
+
+  test("moves a run's output out once it is older than the kept tail", async () => {
+    const bucket = new MemoryBucket();
+    const store = new BucketRunLogs(open(), bucket, { tailKeptMs: 0 });
+    store.ensureSchema();
+
+    await store.append("r1", ["a"]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await store.append("r2", ["b"]);
+
+    expect(bucket.keys()).toContain("run-logs/r1/1");
+    expect(await store.read("r1")).toEqual(["a"]);
   });
 });
 

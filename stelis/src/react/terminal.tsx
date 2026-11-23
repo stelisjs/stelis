@@ -154,7 +154,12 @@ function TerminalPane({
       term.current = opened;
       fit.current = fitAddon;
 
-      socket = new WebSocket(client.url.replace(/^http/, "ws") + path);
+      const opening = await client.openSocket(path);
+      if (cancelled) {
+        opening.close();
+        return;
+      }
+      socket = opening;
       const send = (message: object) => {
         if (socket?.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify(message));

@@ -1,6 +1,8 @@
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Signals } from "../ports/signals.js";
+import type { Timers } from "../ports/timers.js";
+import { MemoryTimers } from "./memory-timers.js";
 import type {
   SessionHealth,
   SessionTerminals,
@@ -136,7 +138,22 @@ export interface RemoteTerminalSource {
 
 export interface RemoteTerminalsOptions {
   attachRepeatMs?: number;
+  timers?: Timers;
   warn?: (message: string) => void;
+}
+
+export interface RemoteAttachment {
+  attachId: string;
+  close(): void;
+}
+
+export interface RemoteTerminals extends SessionTerminals {
+  open(
+    runId: string,
+    listener: (chunk: string) => void,
+    attachId?: string,
+  ): RemoteAttachment;
+  close(): void;
 }
 
 interface Attached {
@@ -144,16 +161,20 @@ interface Attached {
   listener(chunk: string): void;
   replay: boolean;
   replayed: boolean;
-  repeat: ReturnType<typeof setInterval>;
 }
+
+const REPEAT_KEY = "terminals:attach";
 
 export function remoteTerminals(
   signals: Signals,
   source: RemoteTerminalSource,
   options: RemoteTerminalsOptions = {},
-): SessionTerminals & { close(): void } {
+): RemoteTerminals {
   const warn = options.warn ?? (() => {});
+  const repeatMs = options.attachRepeatMs ?? ATTACH_REPEAT_MS;
+  const timers = options.timers ?? new MemoryTimers();
   const attached = new Map<string, Attached>();
+  let closed = false;
   const send = (message: z.infer<typeof TerminalIn>) => {
     signals
       .publish(TERMINAL_IN, message)
@@ -161,6 +182,22 @@ export function remoteTerminals(
         warn(`Sending to run ${message.runId} failed: ${reason(err)}`),
       );
   };
+  const schedule = () => {
+    if (attached.size === 0 || closed) {
+      timers.clear(REPEAT_KEY);
+    } else if (timers.at(REPEAT_KEY) === undefined) {
+      timers.set(REPEAT_KEY, new Date(Date.now() + repeatMs));
+    }
+  };
+  timers.onFire((key) => {
+    if (key !== REPEAT_KEY || closed) {
+      return;
+    }
+    for (const [attachId, { runId }] of attached) {
+      send({ runId, attach: attachId });
+    }
+    schedule();
+  });
   const unsubscribe = signals.subscribe(TERMINAL_OUT, (raw) => {
     const parsed = TerminalOut.safeParse(raw);
     if (!parsed.success) {
@@ -184,31 +221,30 @@ export function remoteTerminals(
       }
     }
   });
-  const attach = (
+  const open = (
     runId: string,
     listener: (chunk: string) => void,
     replay: boolean,
-  ) => {
-    const attachId = uuidv7();
+    resumed?: string,
+  ): RemoteAttachment => {
+    const attachId = resumed ?? uuidv7();
     attached.set(attachId, {
       runId,
       listener,
-      replay,
-      replayed: false,
-      repeat: setInterval(
-        () => send({ runId, attach: attachId }),
-        options.attachRepeatMs ?? ATTACH_REPEAT_MS,
-      ),
+      replay: replay && resumed === undefined,
+      replayed: resumed !== undefined,
     });
     send({ runId, attach: attachId });
-    return () => {
-      const entry = attached.get(attachId);
-      if (entry === undefined) {
-        return;
-      }
-      clearInterval(entry.repeat);
-      attached.delete(attachId);
-      send({ runId, detach: attachId });
+    schedule();
+    return {
+      attachId,
+      close: () => {
+        if (!attached.delete(attachId)) {
+          return;
+        }
+        send({ runId, detach: attachId });
+        schedule();
+      },
     };
   };
 
@@ -218,16 +254,16 @@ export function remoteTerminals(
     snapshot: () => source.terminals(),
     onChange: (listener) => source.onChange(listener),
     scrollback: () => [],
-    subscribe: (name, listener) => attach(name, listener, false),
-    attach: (name, listener) => attach(name, listener, true),
+    subscribe: (name, listener) => open(name, listener, false).close,
+    attach: (name, listener) => open(name, listener, true).close,
+    open: (runId, listener, attachId) => open(runId, listener, true, attachId),
     input: (name, data) => send({ runId: name, input: data }),
     resize: (name, cols, rows) => send({ runId: name, cols, rows }),
     close: () => {
+      closed = true;
       unsubscribe();
-      for (const entry of attached.values()) {
-        clearInterval(entry.repeat);
-      }
       attached.clear();
+      timers.clear(REPEAT_KEY);
     },
   };
 }

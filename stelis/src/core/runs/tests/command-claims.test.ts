@@ -40,6 +40,7 @@ import { ReactionRouter } from "../services/reaction-router.js";
 import {
   publishTerminals,
   remoteTerminals,
+  TERMINAL_IN,
 } from "../services/remote-terminals.js";
 import { RunBoard } from "../services/run-board.js";
 import { runHandlers } from "../handlers/run-handlers.js";
@@ -791,5 +792,70 @@ describe("terminals of a run on another machine", () => {
     expect(second).toEqual(["earlier ", "two"]);
     apiProc.close();
     stopPublishing();
+  });
+
+  test("an attachment resumed by its id hears live output without the scrollback again", async () => {
+    const signals = new MemorySignals();
+    const local = new LocalTerminal();
+    const stopPublishing = publishTerminals(signals, local);
+    const source = {
+      terminals: () => [
+        { runId: "run-1", runType: STEP_RUN_TYPE, status: "running" as const },
+      ],
+      onChange: () => () => {},
+    };
+    const before = remoteTerminals(signals, source);
+    const first: string[] = [];
+    const { attachId } = before.open("run-1", (chunk) => first.push(chunk));
+    await until(() => first.length === 1, "the scrollback");
+    before.close();
+
+    const after = remoteTerminals(signals, source);
+    const resumed: string[] = [];
+    after.open("run-1", (chunk) => resumed.push(chunk), attachId);
+    await tick();
+    local.emit("later");
+    await until(() => resumed.length === 1, "live output");
+
+    expect(resumed).toEqual(["later"]);
+    after.close();
+    stopPublishing();
+  });
+
+  test("an attachment repeats on the timers it is given until it closes", async () => {
+    const signals = new MemorySignals();
+    const sent: unknown[] = [];
+    signals.subscribe(TERMINAL_IN, (message) => sent.push(message));
+    let fire: (key: string) => void = () => {};
+    const set = new Map<string, Date>();
+    const apiProc = remoteTerminals(
+      signals,
+      { terminals: () => [], onChange: () => () => {} },
+      {
+        timers: {
+          set: (key, at) => set.set(key, at),
+          clear: (key) => set.delete(key),
+          at: (key) => set.get(key),
+          onFire: (fired) => {
+            fire = fired;
+          },
+        },
+      },
+    );
+
+    const { attachId, close } = apiProc.open("run-1", () => {});
+    expect([...set.keys()]).toEqual(["terminals:attach"]);
+    set.clear();
+    fire("terminals:attach");
+    await tick();
+    expect(sent).toEqual([
+      { runId: "run-1", attach: attachId },
+      { runId: "run-1", attach: attachId },
+    ]);
+    expect([...set.keys()]).toEqual(["terminals:attach"]);
+    close();
+
+    expect(set.size).toBe(0);
+    apiProc.close();
   });
 });

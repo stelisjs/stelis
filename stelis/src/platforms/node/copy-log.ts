@@ -1,11 +1,12 @@
 import type { StoredEventRow } from "../../core/eventsourcing/ports/event-log-store.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
+import { isApiUrl, openApiToCopy } from "./api-copy.js";
 import {
   dbLocation,
   describeLog,
   openToCopy,
   type CopyableLog,
-  type LogLocation,
+  type CopySide,
 } from "./stores.js";
 
 export { LogCopyFailed } from "./log-copy-failed.js";
@@ -17,28 +18,30 @@ export interface CopyReport {
 
 const BATCH_SIZE = 500;
 
+const BATCH_CHARS = 4 << 20;
+
 export async function copyLog(
   from: string,
   to: string,
   cwd = process.cwd(),
 ): Promise<CopyReport> {
-  const source = dbLocation(from, cwd);
-  const target = dbLocation(to, cwd);
-  if (sameLog(source, target)) {
+  const source = copyEnd(from, cwd);
+  const target = copyEnd(to, cwd);
+  if (source.key === target.key) {
     throw new LogCopyFailed("--from and --to name the same log.");
   }
-  const reading = await openToCopy(source, "source");
+  const reading = await source.open("source");
   try {
-    const writing = await openToCopy(target, "target");
+    const writing = await target.open("target");
     try {
       if (!(await writing.isEmpty())) {
         throw new LogCopyFailed(
-          `${describeLog(target)} already holds a log. Copy into an empty one.`,
+          `${target.shown} already holds a log. Copy into an empty one.`,
         );
       }
       const entries = await copyEntries(reading, writing);
       const runLogs = await copyRunLogs(reading, writing);
-      await compare(reading, writing, describeLog(target));
+      await compare(reading, writing, target.shown);
       return { entries, runLogs };
     } finally {
       await writing.close();
@@ -48,10 +51,29 @@ export async function copyLog(
   }
 }
 
-function sameLog(a: LogLocation, b: LogLocation): boolean {
-  return a.kind === "sqlite"
-    ? b.kind === "sqlite" && a.file === b.file
-    : b.kind === "postgres" && a.url === b.url;
+interface CopyEnd {
+  shown: string;
+  key: string;
+  open(side: CopySide): Promise<CopyableLog>;
+}
+
+function copyEnd(db: string, cwd: string): CopyEnd {
+  if (isApiUrl(db)) {
+    return {
+      shown: db,
+      key: `api:${db.replace(/\/+$/, "")}`,
+      open: async () => openApiToCopy(db),
+    };
+  }
+  const location = dbLocation(db, cwd);
+  return {
+    shown: describeLog(location),
+    key:
+      location.kind === "sqlite"
+        ? `sqlite:${location.file}`
+        : `postgres:${location.url}`,
+    open: (side) => openToCopy(location, side),
+  };
 }
 
 async function copyEntries(
@@ -60,13 +82,20 @@ async function copyEntries(
 ): Promise<number> {
   let copied = 0;
   let batch: StoredEventRow[] = [];
+  let chars = 0;
   for await (const row of source.readEvents()) {
-    batch.push(row);
-    if (batch.length === BATCH_SIZE) {
+    const size = JSON.stringify(row).length;
+    if (
+      batch.length === BATCH_SIZE ||
+      (batch.length > 0 && chars + size > BATCH_CHARS)
+    ) {
       await target.writeEvents(batch);
       copied += batch.length;
       batch = [];
+      chars = 0;
     }
+    batch.push(row);
+    chars += size;
   }
   await target.writeEvents(batch);
   return copied + batch.length;
@@ -80,7 +109,17 @@ async function copyRunLogs(
   let after = "0";
   while (true) {
     const { entries, hasMore } = await source.readRunLogs(after);
-    await target.writeRunLogs(entries);
+    let start = 0;
+    let chars = 0;
+    for (const [index, entry] of entries.entries()) {
+      if (index > start && chars + entry.chunk.length > BATCH_CHARS) {
+        await target.writeRunLogs(entries.slice(start, index));
+        start = index;
+        chars = 0;
+      }
+      chars += entry.chunk.length;
+    }
+    await target.writeRunLogs(entries.slice(start));
     for (const entry of entries) {
       runs.add(entry.runId);
     }

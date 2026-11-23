@@ -22,7 +22,7 @@ export class StelisError extends Error {
 
 export interface JsonRequestOptions {
   method?: string;
-  body?: string;
+  body?: string | FormData;
   token?: string;
 }
 
@@ -36,7 +36,9 @@ export async function requestJson<T>(
     method,
     credentials: "include",
     headers: {
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(typeof body === "string"
+        ? { "content-type": "application/json" }
+        : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body,

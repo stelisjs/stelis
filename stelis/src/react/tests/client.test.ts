@@ -423,6 +423,44 @@ describe("the token", () => {
 
     expect(seen).toEqual(["Bearer secret", "Bearer secret"]);
   });
+
+  test("opens a run's terminal socket with the token as a subprotocol, and only then", async () => {
+    const signed = new StelisClient({
+      url: "http://stelis.test",
+      token: async () => "secret",
+    });
+
+    await signed.openSocket("/api/runs/run-1/terminal");
+    expect(MockWebSocket.last.url).toBe(
+      "ws://stelis.test/api/runs/run-1/terminal",
+    );
+    expect(MockWebSocket.last.protocols).toEqual([
+      "stelis",
+      tokenProtocol("secret"),
+    ]);
+    await client.openSocket("/api/runs/run-1/terminal");
+    expect(MockWebSocket.last.protocols).toEqual([]);
+  });
+
+  test("is sent as a bearer token with a multipart upload", async () => {
+    let seen: Headers | undefined;
+    globalThis.fetch = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seen = new Headers(init?.headers);
+        return json(202, { messageId: "m1" });
+      },
+    ) as typeof fetch;
+    const signed = new StelisClient({
+      url: "http://stelis.test",
+      token: "secret",
+    });
+
+    expect(
+      await signed.postForm("/api/chats/c1/messages", new FormData()),
+    ).toEqual({ messageId: "m1" });
+    expect(seen?.get("authorization")).toBe("Bearer secret");
+    expect(seen?.has("content-type")).toBe(false);
+  });
 });
 
 describe("send", () => {

@@ -1325,22 +1325,12 @@ function ChatPane({
       <ChatAttachment
         key={file.attachmentId}
         file={file}
-        url={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
+        client={client}
+        path={`/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
         size={fileSize(file.size)}
         labels={labels}
       />
     ));
-
-  const upload = async (path: string, form: FormData): Promise<void> => {
-    const response = await fetch(`${client.url}${path}`, {
-      method: "POST",
-      body: form,
-    });
-    if (!response.ok) {
-      const json = (await response.json()) as { error?: { message: string } };
-      throw new Error(json.error?.message ?? `${response.status}`);
-    }
-  };
 
   const failed = (err: unknown) => setError(reason(err));
 
@@ -1358,7 +1348,7 @@ function ChatPane({
           threadId === undefined
             ? ""
             : `?threadId=${encodeURIComponent(threadId)}`;
-        await upload(
+        await client.postForm(
           `/api/chats/${encodeURIComponent(id)}/messages${query}`,
           messageForm(content, files),
         );

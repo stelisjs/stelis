@@ -17,6 +17,7 @@
 | **Projection**        | State derived by folding Events through a pure reducer                                  | View model, read model      |
 | **Cached projection** | A Projection the server keeps in memory so a read folds only the newer Events           | Snapshot                    |
 | **UI snapshot**       | A Projection whose state a UI's stream starts with, folded once when the server starts  | Cached projection           |
+| **Kept state**        | A Projection's state at a position, which a Platform stores between sleeps              | Snapshot, cache             |
 | **Live stream**       | A page's one WebSocket to the API, carrying Log entries and, when asked, live terminals | Event stream, firehose      |
 | **System entry**      | An Event, Command or Query in the reserved `stelis.*` namespace, owned by the framework | Internal event, admin route |
 | **Registry**          | Every Event, Command and Query that may be appended, sent or asked                      | Schema list                 |
@@ -59,6 +60,7 @@
 | **Chat**         | The conversation between a user and a Bot                                                            |                        |
 | **Thread**       | The replies under one Chat message, answered by one agent conversation that each Bot session resumes |                        |
 | **Attachment**   | A file uploaded onto a Chat message                                                                  | Blob                   |
+| **Bucket**       | Storage beside the Log's database, such as R2, for Attachments and Run logs                          | Blob store             |
 | **Tool**         | A Command or Query an agent may call over MCP                                                        | Function, skill        |
 
 ## Projects

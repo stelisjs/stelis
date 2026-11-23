@@ -1,51 +1,57 @@
-import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import { z } from "zod";
 import type {
   SessionTerminals,
   TerminalHost,
 } from "../../../core/runs/services/terminals.js";
+import { LIVE_STREAM_PROTOCOL } from "../../../shared/live-stream.js";
 import type { AccessOf } from "../web/access.js";
-import { incomingRequest } from "./incoming.js";
+import { admitSocket } from "../web/live-stream.js";
+import { incomingHeaders } from "./incoming.js";
 import type { AllowedOrigin } from "../web/origins.js";
+import {
+  parseTerminalMessage,
+  TERMINAL_PATH,
+  terminalRunId,
+} from "../web/terminal-session.js";
 import { refuseUpgrade, type SocketRoute } from "./upgrade.js";
-
-const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
-
-const terminalMessage = z.union([
-  z.object({ type: z.literal("input"), data: z.string() }),
-  z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
-]);
 
 export function terminalSockets(
   sessions: SessionTerminals | undefined,
   accessOf: AccessOf,
   allowedOrigin: AllowedOrigin,
+  checksTokens: boolean,
 ): SocketRoute {
-  const terminals = new WebSocketServer({ noServer: true });
+  const terminals = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (offered) =>
+      offered.has(LIVE_STREAM_PROTOCOL) ? LIVE_STREAM_PROTOCOL : false,
+  });
   return {
     matches: (path) => TERMINAL_PATH.test(path),
     async upgrade(req, socket, head) {
-      const origin = req.headers.origin;
-      if (origin === undefined || !allowedOrigin(origin, req.headers.host)) {
+      if (req.headers.origin === undefined) {
         refuseUpgrade(socket, 403);
         return;
       }
-      const access = await accessOf(incomingRequest(req)).catch(
-        () => undefined,
+      const admitted = await admitSocket(
+        new Request(
+          `http://${req.headers.host ?? "localhost"}${req.url ?? "/"}`,
+          { headers: incomingHeaders(req.headers) },
+        ),
+        { accessOf, allowedOrigin, checksTokens },
       );
       if (socket.destroyed) {
         return;
       }
-      if (access === undefined) {
-        refuseUpgrade(socket, 401);
+      if (admitted instanceof Response) {
+        refuseUpgrade(socket, admitted.status);
         return;
       }
-      if (access.role !== undefined) {
+      if (admitted.access.role !== undefined) {
         refuseUpgrade(socket, 403);
         return;
       }
-      const runId = terminalRunId(req);
+      const runId = terminalRunId((req.url ?? "").split("?", 1)[0]!);
       if (
         runId === undefined ||
         sessions === undefined ||
@@ -71,7 +77,7 @@ function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
   ws.on("close", unsubscribe);
   ws.on("error", () => {});
   ws.on("message", (raw) => {
-    const message = parseTerminalMessage(raw);
+    const message = parseTerminalMessage(String(raw));
     if (message === undefined) {
       return;
     }
@@ -81,29 +87,4 @@ function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
       host.resize(name, message.cols, message.rows);
     }
   });
-}
-
-function terminalRunId(req: IncomingMessage): string | undefined {
-  const match = TERMINAL_PATH.exec((req.url ?? "").split("?", 1)[0]!);
-  if (match === null) {
-    return undefined;
-  }
-  try {
-    return decodeURIComponent(match[1]!);
-  } catch {
-    return undefined;
-  }
-}
-
-function parseTerminalMessage(
-  raw: unknown,
-): z.infer<typeof terminalMessage> | undefined {
-  let body: unknown;
-  try {
-    body = JSON.parse(String(raw));
-  } catch {
-    return undefined;
-  }
-  const parsed = terminalMessage.safeParse(body);
-  return parsed.success ? parsed.data : undefined;
 }

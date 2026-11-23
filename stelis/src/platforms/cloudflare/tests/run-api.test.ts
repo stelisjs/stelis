@@ -8,6 +8,7 @@ import { event } from "../../../core/eventsourcing/definitions/event.js";
 import {
   defineHandler,
   defineProcessManager,
+  defineRunHandler,
 } from "../../../core/runs/definitions/reaction.js";
 import { executeCliCommandHandler } from "../../../core/runs/handlers/execute-cli-command.js";
 import { reopenRunHandler } from "../../../core/runs/handlers/reopen-run.js";
@@ -105,30 +106,39 @@ test("runApi refuses a group with a handler that starts runs or hosts the bots, 
   );
 });
 
-test("runApi refuses a process manager with debounce, and checks what is in no group", () => {
+test("runApi runs a process manager with debounce or a concurrency key", () => {
   const settle = defineProcessManager({
     trigger: SampleRequested,
     debounce: 100,
+    concurrency: { limit: 1, key: (event) => event.payload.tile },
     handler: async () => {},
   });
 
   expect(() =>
     runApi(config({ processManagers: { settle } }), ["server"]),
-  ).toThrow(
-    'Process manager "settle" in group "server" sets `debounce`, which the Cloudflare Worker cannot run.',
-  );
+  ).not.toThrow();
+});
+
+test("runApi checks the handlers in no group", () => {
+  const Render = command("renderer.Render", z.object({ tile: z.string() }));
+  const render = defineRunHandler({ trigger: Render, handler: async () => {} });
+
   expect(() =>
     runApi(
       {
         ...config(),
-        plugins: [{ name: "settler", events: {}, processManagers: { settle } }],
+        plugins: [
+          {
+            name: "renderer",
+            events: {},
+            commands: { Render },
+            handlers: [render],
+          },
+        ],
       },
       ["server"],
     ),
-  ).toThrow('Process manager "settler.settle" in no group sets `debounce`');
-  expect(() =>
-    runApi(config({ processManagers: { settle } }), []),
-  ).not.toThrow();
+  ).toThrow('Handler for "renderer.Render" in no group starts runs');
 });
 
 test("runApi refuses a group the config does not name", () => {

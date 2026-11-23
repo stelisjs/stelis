@@ -9,11 +9,14 @@ import {
 } from "../../../core/sessions/errors/session-errors.js";
 import {
   AppendRefused,
+  AppendsPaused,
+  ImportRefused,
   QueryRefused,
   QueryRejected,
 } from "../../../core/eventsourcing/errors/event-errors.js";
 import {
   BotsHostedElsewhere,
+  ChatMessageRefused,
   ChatNotReady,
   NotAChatSession,
   ToolInputError,
@@ -67,6 +70,9 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownChatMessage, 404, "unknown_chat_message"],
   [ChatNotReady, 503, "chat_not_ready"],
   [BotsHostedElsewhere, 409, "bots_elsewhere"],
+  [AppendsPaused, 503, "appends_paused"],
+  [ImportRefused, 409, "import_refused"],
+  [ChatMessageRefused, 409, "message_refused"],
   [UnknownProcessManager, 404, "unknown_process_manager"],
   [UnknownTool, 404, "unknown_tool"],
   [NotAChatSession, 409, "not_a_session"],

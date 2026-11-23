@@ -29,6 +29,7 @@ import {
 import {
   commandEnd,
   isHandlerEnd,
+  type CommandEnd,
 } from "../../system/projections/command-end.js";
 import { commandStream, type CommandClaims } from "./command-claims.js";
 import {
@@ -75,7 +76,9 @@ import { MemoryRouterState } from "./memory-router-state.js";
 import { MemoryTimers } from "./memory-timers.js";
 import type {
   RouterState,
+  StoredDebounce,
   StoredInstance,
+  StoredPending,
   StoredRouterState,
 } from "../ports/router-state.js";
 import type { Timers } from "../ports/timers.js";
@@ -130,6 +133,14 @@ const DEFAULT_CLAIM_DEADLINE_MS = 20 * 60_000;
 
 const CLAIM_KEY = "claim:";
 
+const DEBOUNCE_KEY = "debounce:";
+
+const END_TYPES = [
+  CommandHandled.name,
+  CommandRejected.name,
+  CommandFailed.name,
+];
+
 const ROUTED_KINDS: Envelope["kind"][] = ["event", "command"];
 
 const noop: WarningHook = () => {};
@@ -146,8 +157,19 @@ interface Waiting {
 }
 
 interface Debounced {
-  timer: ReturnType<typeof setTimeout>;
-  fire(): void;
+  def: RegisteredProcessManager;
+  trigger: Envelope;
+  at: Date;
+}
+
+interface Admitted {
+  def: RegisteredProcessManager;
+  trigger: Envelope;
+}
+
+interface Resumed {
+  processManagerId: string;
+  sent: readonly Envelope[];
 }
 
 type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
@@ -213,6 +235,7 @@ export class ReactionRouter {
   readonly #processManagers: readonly RegisteredProcessManager[];
   readonly #scheduler: CronScheduler;
   readonly #scheduled = new Map<string, RegisteredProcessManager>();
+  readonly #here = new Map<string, RegisteredProcessManager>();
   readonly #executor: StepExecutor;
   readonly #warn: WarningHook;
   readonly #recordOutput: ReactionRouterOptions["recordOutput"];
@@ -241,6 +264,10 @@ export class ReactionRouter {
   readonly #liveBySlot = new Map<string, Set<Live>>();
   readonly #queued = new Map<string, Waiting[]>();
   readonly #debounced = new Map<string, Debounced>();
+  readonly #pending = new Map<string, Admitted>();
+  #restored: Pick<StoredRouterState, "debounced" | "pending"> = {};
+  #adopting = 0;
+  readonly #reaching = new Set<{ position: number; reached(): void }>();
   readonly #running = new Set<Promise<void>>();
   readonly #watchers = new Map<string, StepWatcher>();
   readonly #settled = new Map<string, Settled>();
@@ -299,6 +326,7 @@ export class ReactionRouter {
       this.#warn,
     );
     for (const def of here) {
+      this.#here.set(def.name, def);
       for (const trigger of processManagerTriggers(def)) {
         if (trigger.kind === "cron") {
           this.#scheduled.set(def.name, def);
@@ -329,9 +357,10 @@ export class ReactionRouter {
 
   /**
    * Loads the stored state, reads the log after it, then follows the live
-   * tail. In-flight process managers are deliberately not recovered: a
-   * handler's continuation is not in the log, so every process manager
-   * instance that has not ended is recorded `abandoned`.
+   * tail. Stored debounces wait out their time again, and a stored running or
+   * queued instance starts over: its body is called again, and each command it
+   * sent before answers with that command's outcome instead of being sent
+   * again. Any other instance that has not ended is recorded `abandoned`.
    */
   async start(signal?: AbortSignal): Promise<void> {
     if (this.#stopping) {
@@ -363,6 +392,7 @@ export class ReactionRouter {
     for (const entry of this.#open.values()) {
       this.#reopen(entry);
     }
+    await this.#resume();
     this.#current = true;
     this.#persist();
 
@@ -386,6 +416,10 @@ export class ReactionRouter {
     this.#unended.clear();
     this.#position = stored?.position ?? 0;
     this.#positionId = stored?.entryId;
+    this.#restored = {
+      debounced: stored?.debounced ?? [],
+      pending: stored?.pending ?? [],
+    };
     this.#scheduler.restore(stored?.cronTicks ?? {});
     for (const instance of stored?.instances ?? []) {
       this.#unended.set(instance.processManagerId, { ...instance });
@@ -471,11 +505,112 @@ export class ReactionRouter {
         ...instance,
       })),
       cronTicks: this.#scheduler.ticks(),
+      debounced: [...this.#debounced.values()].map(
+        ({ def, trigger, at }): StoredDebounce => ({
+          processManager: def.name,
+          triggerPosition: trigger.position,
+          at: at.toISOString(),
+        }),
+      ),
+      pending: [...this.#pending].map(
+        ([processManagerId, { def, trigger }]): StoredPending => ({
+          processManagerId,
+          processManager: def.name,
+          triggerPosition: trigger.position,
+        }),
+      ),
     };
+  }
+
+  async #resume(): Promise<void> {
+    const { pending = [], debounced = [] } = this.#restored;
+    this.#restored = {};
+    for (const entry of pending) {
+      const known = this.#instances.get(entry.processManagerId);
+      if (known !== undefined && known.status !== "abandoned") {
+        continue;
+      }
+      const found = await this.#storedTrigger(entry);
+      if (found === undefined) {
+        continue;
+      }
+      const sent = await this.#sentBy(
+        entry.processManagerId,
+        found.trigger.position,
+      );
+      this.#admitTrigger(found.def, found.trigger, found.slot, {
+        processManagerId: entry.processManagerId,
+        sent,
+      });
+    }
+    for (const entry of debounced) {
+      const found = await this.#storedTrigger(entry);
+      if (found !== undefined) {
+        this.#debounce(
+          found.def,
+          found.trigger,
+          found.slot,
+          new Date(entry.at),
+        );
+      }
+    }
+  }
+
+  async #storedTrigger(
+    entry: StoredDebounce | StoredPending,
+  ): Promise<(Admitted & { slot: string }) | undefined> {
+    const def = this.#here.get(entry.processManager);
+    if (def === undefined) {
+      return undefined;
+    }
+    let trigger: Envelope | undefined;
+    for await (const found of this.#log.read({
+      fromPosition: entry.triggerPosition - 1,
+      kinds: ROUTED_KINDS,
+    })) {
+      trigger = found.position === entry.triggerPosition ? found : undefined;
+      break;
+    }
+    if (trigger === undefined) {
+      return undefined;
+    }
+    try {
+      return {
+        def,
+        trigger,
+        slot: slotOf(
+          `process-manager\u0000${def.name}`,
+          def.concurrency,
+          trigger,
+        ),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  async #sentBy(
+    processManagerId: string,
+    fromPosition: number,
+  ): Promise<Envelope[]> {
+    const sent: Envelope[] = [];
+    for await (const entry of this.#log.read({
+      fromPosition,
+      kinds: ["command"],
+    })) {
+      if (entry.processManagerId === processManagerId) {
+        sent.push(entry);
+      }
+    }
+    return sent;
   }
 
   #fired(key: string): void {
     try {
+      if (key.startsWith(DEBOUNCE_KEY)) {
+        this.#fireDebounced(key.slice(DEBOUNCE_KEY.length));
+        return;
+      }
       if (key.startsWith(CLAIM_KEY)) {
         const command = this.#deadlines.get(key.slice(CLAIM_KEY.length));
         if (command !== undefined) {
@@ -557,8 +692,12 @@ export class ReactionRouter {
     }
     this.#controller?.abort();
     this.#controller = undefined;
-    for (const { timer } of this.#debounced.values()) {
-      clearTimeout(timer);
+    for (const { reached } of this.#reaching) {
+      reached();
+    }
+    this.#reaching.clear();
+    for (const slot of this.#debounced.keys()) {
+      this.#timers.clear(debounceKey(slot));
     }
     this.#debounced.clear();
     for (const commandId of this.#deadlines.keys()) {
@@ -596,6 +735,31 @@ export class ReactionRouter {
   }
 
   /**
+   * Takes the entries `write` adds, up to the position it returns, as history:
+   * they are folded the way a start reads the log, and no handler or process
+   * manager runs for them.
+   */
+  async adopt(write: () => Promise<number>): Promise<void> {
+    this.#adopting++;
+    try {
+      const through = await write();
+      if (this.#controller !== undefined && this.#position < through) {
+        await new Promise<void>((reached) => {
+          this.#reaching.add({ position: through, reached });
+        });
+      }
+    } finally {
+      this.#adopting--;
+    }
+    for (const entry of this.#open.values()) {
+      if (!this.#commands.has(entry.command.id)) {
+        this.#reopen(entry);
+      }
+    }
+    this.#persist();
+  }
+
+  /**
    * How the instance ended, once it has; `undefined` when `signal` fires first.
    * Throws {@link UnknownProcessManager} for an id the router has never seen.
    */
@@ -616,12 +780,11 @@ export class ReactionRouter {
 
   /** Starts every trigger still waiting out a debounce now; false when none was waiting. */
   flushDebounced(): boolean {
-    const waiting = [...this.#debounced.values()];
-    for (const { timer, fire } of waiting) {
-      clearTimeout(timer);
-      fire();
+    const slots = [...this.#debounced.keys()];
+    for (const slot of slots) {
+      this.#fireDebounced(slot);
     }
-    return waiting.length > 0;
+    return slots.length > 0;
   }
 
   has(processManagerId: string): boolean {
@@ -841,6 +1004,17 @@ export class ReactionRouter {
     }
     this.#position = event.position;
     this.#positionId = event.id;
+    if (this.#adopting > 0) {
+      this.#replay(event);
+      this.#persist();
+      for (const waiter of this.#reaching) {
+        if (waiter.position <= event.position) {
+          this.#reaching.delete(waiter);
+          waiter.reached();
+        }
+      }
+      return;
+    }
 
     try {
       this.#foldUnended(event);
@@ -1042,10 +1216,7 @@ export class ReactionRouter {
       this.#unwait(ended.commandId);
     }
     if (!this.#settled.has(ended.commandId)) {
-      const { cancelled: _, ...settled } = ended.end as Settled & {
-        cancelled?: true;
-      };
-      this.#settle(ended.commandId, settled);
+      this.#settle(ended.commandId, settledOf(ended.end));
     }
   }
 
@@ -1346,34 +1517,59 @@ export class ReactionRouter {
       this.#admitTrigger(def, trigger, slot);
       return;
     }
-    clearTimeout(this.#debounced.get(slot)?.timer);
-    const fire = () => {
-      this.#debounced.delete(slot);
-      if (this.#controller === undefined) {
-        return;
-      }
-      try {
-        this.#admitTrigger(def, trigger, slot);
-      } catch (err) {
-        this.#warn(
-          `Process manager "${def.name}" failed to start on "${trigger.type}": ${reason(err)}`,
-        );
-      }
-    };
-    this.#debounced.set(slot, { timer: setTimeout(fire, def.debounce), fire });
+    this.#debounce(def, trigger, slot, new Date(Date.now() + def.debounce));
+  }
+
+  #debounce(
+    def: RegisteredProcessManager,
+    trigger: Envelope,
+    slot: string,
+    at: Date,
+  ): void {
+    this.#debounced.set(slot, { def, trigger, at });
+    this.#timers.set(debounceKey(slot), at);
+  }
+
+  #fireDebounced(slot: string): void {
+    const waiting = this.#debounced.get(slot);
+    if (waiting === undefined) {
+      return;
+    }
+    this.#debounced.delete(slot);
+    this.#timers.clear(debounceKey(slot));
+    if (this.#controller === undefined) {
+      return;
+    }
+    const { def, trigger } = waiting;
+    try {
+      this.#admitTrigger(def, trigger, slot);
+    } catch (err) {
+      this.#warn(
+        `Process manager "${def.name}" failed to start on "${trigger.type}": ${reason(err)}`,
+      );
+    }
+    this.#persist();
   }
 
   #admitTrigger(
     def: RegisteredProcessManager,
     trigger: Envelope,
     slot: string,
+    resumed?: Resumed,
   ): void {
-    const decision = this.#admit(slot, def.concurrency);
+    const decision =
+      resumed === undefined
+        ? this.#admit(slot, def.concurrency)
+        : (this.#liveBySlot.get(slot)?.size ?? 0) < def.concurrency.limit
+          ? "start"
+          : "queue";
     if (decision === "ignore") {
       return;
     }
-    const record = this.#newRecord(def, trigger);
-    const start = () => this.#spawn(def, trigger, slot, record);
+    const record = this.#newRecord(def, trigger, resumed?.processManagerId);
+    this.#pending.set(record.processManagerId, { def, trigger });
+    const start = () =>
+      this.#spawn(def, trigger, slot, record, resumed?.sent ?? []);
     if (decision === "start") {
       start();
       return;
@@ -1382,10 +1578,12 @@ export class ReactionRouter {
     this.#enqueue(slot, {
       start,
       supersede: (why) => {
+        this.#pending.delete(record.processManagerId);
         record.status = "cancelled";
         record.error = why;
         record.endedAtPosition = this.#position;
         this.#ended(record);
+        this.#persist();
       },
     });
   }
@@ -1395,6 +1593,7 @@ export class ReactionRouter {
     trigger: Envelope,
     slot: string,
     record: ProcessManagerInstance,
+    sent: readonly Envelope[],
   ): void {
     record.status = "running";
     const live = this.#occupy(slot);
@@ -1418,7 +1617,7 @@ export class ReactionRouter {
           attachments: this.#attachments,
           getState: this.#getState,
           log,
-          sendCommand: this.#sender(lineage, live),
+          sendCommand: this.#sender(lineage, live, sent),
           signal,
           processManagerId: record.processManagerId,
         };
@@ -1450,7 +1649,11 @@ export class ReactionRouter {
         );
         this.#ended(record);
       },
-      cleanup: () => this.#release(slot, live, def.concurrency),
+      cleanup: () => {
+        this.#pending.delete(record.processManagerId);
+        this.#release(slot, live, def.concurrency);
+        this.#persist();
+      },
     });
   }
 
@@ -1482,9 +1685,10 @@ export class ReactionRouter {
   #newRecord(
     def: RegisteredProcessManager,
     trigger: Envelope,
+    processManagerId = uuidv7(),
   ): ProcessManagerInstance {
     const record: ProcessManagerInstance = {
-      processManagerId: uuidv7(),
+      processManagerId,
       name: def.name,
       status: "running",
       startedAtPosition: trigger.position,
@@ -1521,9 +1725,33 @@ export class ReactionRouter {
     this.#running.add(tracked);
   }
 
-  #sender(lineage: Lineage, live: Live): SendCommand {
+  #sender(
+    lineage: Lineage,
+    live: Live,
+    sent: readonly Envelope[] = [],
+  ): SendCommand {
+    let replayed = 0;
     return (async (command: PendingCommand, options?: { await?: boolean }) => {
       live.controller.signal.throwIfAborted();
+      const earlier = sent[replayed];
+      if (earlier !== undefined) {
+        replayed++;
+        if (earlier.type !== command.type) {
+          throw new Error(
+            `The body sent "${command.type}" where its earlier call sent "${earlier.type}" (${earlier.id}). ` +
+              "A process manager body sends the same commands in the same order on every call.",
+          );
+        }
+        live.appended = true;
+        if (options?.await === false) {
+          return earlier;
+        }
+        if (!this.handles(command.type)) {
+          return { command: earlier, status: "pending", caused: [] };
+        }
+        await this.#settleFromLog(earlier);
+        return this.awaitCommand(earlier, live.controller.signal);
+      }
       const [envelope] = await this.#log.append(command, lineage);
       live.appended = true;
       if (options?.await === false) {
@@ -1534,6 +1762,25 @@ export class ReactionRouter {
       }
       return this.awaitCommand(envelope!, live.controller.signal);
     }) as SendCommand;
+  }
+
+  async #settleFromLog(command: Envelope): Promise<void> {
+    if (this.#settled.has(command.id)) {
+      return;
+    }
+    for await (const entry of this.#log.read({
+      fromPosition: command.position,
+      types: END_TYPES,
+    })) {
+      const ended = commandEnd(entry);
+      if (ended?.commandId !== command.id) {
+        continue;
+      }
+      if (!this.#settled.has(command.id)) {
+        this.#settle(command.id, settledOf(ended.end));
+      }
+      return;
+    }
   }
 
   #logger(key: string, source: string): HandlerContext["log"] {
@@ -1694,6 +1941,17 @@ interface OpenCommand {
 
 function claimKey(commandId: string): string {
   return `${CLAIM_KEY}${commandId}`;
+}
+
+function debounceKey(slot: string): string {
+  return `${DEBOUNCE_KEY}${slot}`;
+}
+
+function settledOf(end: CommandEnd): Settled {
+  const { cancelled: _, ...settled } = end as CommandEnd & {
+    cancelled?: true;
+  };
+  return settled;
 }
 
 function duration(ms: number): string {

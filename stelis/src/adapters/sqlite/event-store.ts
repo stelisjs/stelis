@@ -2,7 +2,11 @@ import {
   DEFAULT_STREAM,
   type EventKind,
 } from "../../core/eventsourcing/definitions/event.js";
-import { ConcurrencyError } from "../../core/eventsourcing/errors/event-errors.js";
+import {
+  AppendsPaused,
+  ConcurrencyError,
+  ImportRefused,
+} from "../../core/eventsourcing/errors/event-errors.js";
 import type {
   AppendResult,
   AppendToStream,
@@ -93,6 +97,7 @@ export class SqliteEventStore implements EventLogStore {
   readonly #batchSize: number;
   readonly #watchers = new Set<() => void>();
   #seeded: Promise<void> = Promise.resolve();
+  #paused: string | undefined;
 
   constructor(driver: SqliteDriver, options: SqliteEventStoreOptions = {}) {
     this.#driver = driver;
@@ -147,7 +152,17 @@ export class SqliteEventStore implements EventLogStore {
     return seeded;
   }
 
+  pauseAppends(why: string): () => void {
+    this.#paused = why;
+    return () => {
+      this.#paused = undefined;
+    };
+  }
+
   async append(batch: AppendToStream): Promise<AppendResult[]> {
+    if (this.#paused !== undefined) {
+      throw new AppendsPaused(this.#paused);
+    }
     const { events } = batch;
     if (events.length === 0) {
       return [];
@@ -358,6 +373,41 @@ export class SqliteEventStore implements EventLogStore {
     });
     this.#wake();
     return result;
+  }
+
+  importRows(rows: readonly StoredEventRow[]): void {
+    this.#driver.transaction(() => {
+      this.#driver.query(
+        "create table if not exists events_imported (through integer not null)",
+      );
+      const [head] = this.#driver.query<{ head: number }>(
+        "select coalesce(max(global_position), 0) as head from events",
+      );
+      const [imported] = this.#driver.query<{ through: number }>(
+        "select through from events_imported",
+      );
+      if (head!.head !== (imported?.through ?? 0)) {
+        throw new ImportRefused(
+          "The log holds entries that were not copied into it. Copy into an empty log.",
+        );
+      }
+      const first = rows[0];
+      if (first === undefined) {
+        return;
+      }
+      if (first.globalPosition <= head!.head) {
+        throw new ImportRefused(
+          `The copied rows start at position ${first.globalPosition}, but the log already holds position ${head!.head}.`,
+        );
+      }
+      for (const row of rows) {
+        this.#insertStored(row);
+      }
+      this.#driver.query("delete from events_imported");
+      this.#driver.query("insert into events_imported (through) values (?)", [
+        rows.at(-1)!.globalPosition,
+      ]);
+    });
   }
 
   writeRows(rows: readonly StoredEventRow[]): void {

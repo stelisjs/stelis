@@ -7,6 +7,8 @@ export type Reducer<State, Event = Envelope> = (
   event: Event,
 ) => State;
 
+const unionReducers = new WeakMap<Reducer<unknown>, Function>();
+
 export interface ProjectionSpec<State, Event = Envelope> {
   initial: () => State;
   reduce: Reducer<State, Event>;
@@ -88,12 +90,15 @@ export function projection(
       unknown,
       unknown
     >["reduce"];
+    const reduceEntry: Reducer<unknown> = (state, event) =>
+      reduceEvent(state, source.parse(event), event);
+    unionReducers.set(reduceEntry, reduceEvent);
     return {
       types: source.events.filter(
         (def) => isEventDef(def) || isCommandDef(def),
       ),
       initial,
-      reduce: (state, event) => reduceEvent(state, source.parse(event), event),
+      reduce: reduceEntry,
       getters,
     };
   }
@@ -103,6 +108,18 @@ export function projection(
     reduce: reduce as Reducer<unknown>,
     getters,
   };
+}
+
+export function projectionCode(source: Projection<any, any>): string {
+  return [
+    ...source.types.map((type) =>
+      typeof type === "string"
+        ? type
+        : `${type.kind}:${type.name}@${isEventDef(type) ? type.version : 1}`,
+    ),
+    String(source.initial),
+    String(unionReducers.get(source.reduce) ?? source.reduce),
+  ].join("\n");
 }
 
 export function isProjection(

@@ -42,6 +42,20 @@ export class QueryRejected extends Error {
   }
 }
 
+export class AppendsPaused extends Error {
+  constructor(why: string) {
+    super(why);
+    this.name = "AppendsPaused";
+  }
+}
+
+export class ImportRefused extends Error {
+  constructor(why: string) {
+    super(why);
+    this.name = "ImportRefused";
+  }
+}
+
 export class ConcurrencyError extends Error {
   readonly streamId: string;
   readonly expectedVersion: number;

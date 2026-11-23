@@ -835,7 +835,7 @@ test("attachment-only sends retain files after failure and clear them after succ
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith("/messages")) {
       bodies.push(init!.body as FormData);
-      expect(init!.headers).toBeUndefined();
+      expect(new Headers(init!.headers).has("authorization")).toBe(false);
       return fail
         ? json({ error: { message: "Upload failed" } }, 413)
         : json({ messageId: "sent" }, 202);

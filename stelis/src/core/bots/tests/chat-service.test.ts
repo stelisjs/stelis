@@ -1134,28 +1134,14 @@ describe("ChatService in a process that hosts no bots", () => {
     await vi.waitFor(() => expect(service.get(chatId).status).toBe("idle"));
   });
 
-  test("refuses what needs a session host, and keeps no uploaded file", async () => {
+  test("refuses what needs a session host", async () => {
     const { chatId } = await service.open("helper");
-    const files = (async function* () {
-      yield {
-        filename: "a.txt",
-        mediaType: "text/plain",
-        open: async () =>
-          (async function* () {
-            yield new TextEncoder().encode("a");
-          })(),
-      };
-    })();
 
-    await expect(
-      service.receiveUpload(chatId, { content: "hi", files }),
-    ).rejects.toThrow(BotsHostedElsewhere);
     await expect(service.receive(chatId, "hi")).rejects.toThrow(
       BotsHostedElsewhere,
     );
     expect(() => service.stopChat(chatId)).toThrow(BotsHostedElsewhere);
     expect(() => service.start()).toThrow(BotsHostedElsewhere);
     expect(service.messages(chatId)).toEqual([]);
-    expect(attachments.files.size).toBe(0);
   });
 });

@@ -10,6 +10,10 @@ import express, {
 } from "express";
 import { DEFAULT_UPLOADS } from "../../../core/bots/definitions/attachment.js";
 import type { ChatService } from "../../../core/bots/services/chat-service.js";
+import type {
+  AttachmentStore,
+  AttachmentWriter,
+} from "../../../core/bots/ports/attachments.js";
 import type { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import type { Queries } from "../../../core/eventsourcing/services/queries.js";
 import type { Snapshots } from "../../../core/eventsourcing/services/snapshots.js";
@@ -33,6 +37,7 @@ import { allowedOrigins } from "../web/origins.js";
 import { chatRoutes } from "./routes/chats.js";
 import { commandRoutes } from "../web/routes/commands.js";
 import { eventRoutes } from "../web/routes/events.js";
+import { attachmentRoutes } from "../web/routes/attachments.js";
 import { healthRoutes } from "../web/routes/health.js";
 import { pluginRoutes } from "./routes/plugins.js";
 import { queryRoutes } from "../web/routes/queries.js";
@@ -62,6 +67,7 @@ export interface StelisServerDeps {
   runService: RunService;
   sessions?: SessionTerminals;
   chats?: ChatService;
+  attachments?: AttachmentStore & AttachmentWriter;
   sessionTypes?: SessionTypeRegistry;
   launcher?: SessionLauncher;
   uploads?: MultipartLimits;
@@ -113,6 +119,9 @@ export function createStelisServer(
     ...eventRoutes(deps),
     ...commandRoutes(deps),
     ...queryRoutes(deps),
+    ...(deps.attachments === undefined
+      ? []
+      : attachmentRoutes({ files: deps.attachments })),
     ...(deps.store === undefined ? [] : prefixed("/api", deps.store.routes)),
   ];
 
@@ -180,7 +189,12 @@ export function createStelisServer(
       checksTokens: deps.access?.roles !== undefined,
       heartbeatMs: deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
     }),
-    terminalSockets(deps.sessions, accessOf, allowedOrigin),
+    terminalSockets(
+      deps.sessions,
+      accessOf,
+      allowedOrigin,
+      deps.access?.roles !== undefined,
+    ),
     ...(deps.store === undefined ? [] : [machineRoute(deps.store)]),
   ]);
 

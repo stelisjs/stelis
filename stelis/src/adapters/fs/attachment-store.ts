@@ -1,12 +1,22 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { uuidv7 } from "uuidv7";
 import {
-  attachmentSchema,
   DEFAULT_UPLOADS,
+  isAttachmentId,
+  sanitizeFilename,
+  sanitizeMediaType,
   type Attachment,
   type UploadOptions,
 } from "../../core/bots/definitions/attachment.js";
@@ -20,10 +30,6 @@ import {
   UnknownAttachment,
   UploadRefused,
 } from "../../core/bots/errors/bot-errors.js";
-
-function isAttachmentId(name: string): boolean {
-  return attachmentSchema.shape.attachmentId.safeParse(name).success;
-}
 
 export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   readonly dir: string;
@@ -52,6 +58,22 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
       }
       throw error;
     }
+  }
+
+  async has(attachmentId: string): Promise<boolean> {
+    try {
+      await access(this.path(attachmentId));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async keep(attachmentId: string, bytes: Uint8Array): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    const temp = this.#temp(attachmentId);
+    await writeFile(temp, bytes, { mode: 0o600 });
+    await rename(temp, this.path(attachmentId));
   }
 
   async remove(attachments: readonly Attachment[]): Promise<void> {
@@ -192,22 +214,4 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   #temp(attachmentId: string): string {
     return `${this.path(attachmentId)}.tmp`;
   }
-}
-
-function sanitizeFilename(filename = ""): string {
-  const name = filename.replace(/\\/g, "/").split("/").at(-1) ?? "";
-  return (
-    name
-      // oxlint-disable-next-line no-control-regex
-      .replace(/[\x00-\x1f\x7f]/g, "")
-      .slice(0, 255)
-      .replace(/[\uD800-\uDBFF]$/, "") || "attachment"
-  );
-}
-
-function sanitizeMediaType(mediaType: string): string {
-  const token = "[!#$%&'*+.^_`|~0-9a-z-]+";
-  return new RegExp(`^${token}/${token}$`, "i").test(mediaType)
-    ? mediaType.toLowerCase()
-    : "application/octet-stream";
 }

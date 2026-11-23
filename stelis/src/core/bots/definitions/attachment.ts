@@ -29,3 +29,25 @@ export const DEFAULT_UPLOADS: Required<UploadOptions> = {
   maxFileSize: 25 * 1024 * 1024,
   maxFiles: 5,
 };
+
+export function isAttachmentId(name: string): boolean {
+  return attachmentSchema.shape.attachmentId.safeParse(name).success;
+}
+
+export function sanitizeFilename(filename = ""): string {
+  const name = filename.replace(/\\/g, "/").split("/").at(-1) ?? "";
+  return (
+    name
+      // oxlint-disable-next-line no-control-regex
+      .replace(/[\x00-\x1f\x7f]/g, "")
+      .slice(0, 255)
+      .replace(/[\uD800-\uDBFF]$/, "") || "attachment"
+  );
+}
+
+export function sanitizeMediaType(mediaType: string): string {
+  const token = "[!#$%&'*+.^_`|~0-9a-z-]+";
+  return new RegExp(`^${token}/${token}$`, "i").test(mediaType)
+    ? mediaType.toLowerCase()
+    : "application/octet-stream";
+}

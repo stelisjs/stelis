@@ -16,6 +16,7 @@ import type {
 } from "../../core/runs/ports/run-log.js";
 import type { Signals } from "../../core/runs/ports/signals.js";
 import type { MachineLink } from "../../core/runs/ports/machine-link.js";
+import type { ApiAttachments } from "../../adapters/api-client/attachments.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
 
@@ -28,6 +29,7 @@ export interface Stores {
     warn: (message: string) => void,
   ): Signals & { close(): Promise<void> };
   link?: MachineLink & { close(): Promise<void> };
+  files?: ApiAttachments;
   seed(events: EventRegistry, seedData: SeedData): Promise<void>;
 }
 

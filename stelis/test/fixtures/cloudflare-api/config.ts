@@ -3,6 +3,7 @@ import { local } from "../../../src/core/config/definitions/api.ts";
 import type { StelisConfig } from "../../../src/core/config/services/config.ts";
 import { command } from "../../../src/core/eventsourcing/definitions/command.ts";
 import { event } from "../../../src/core/eventsourcing/definitions/event.ts";
+import { projection } from "../../../src/core/eventsourcing/definitions/projection.ts";
 import { cron } from "../../../src/core/runs/definitions/cron.ts";
 import {
   defineHandler,
@@ -22,11 +23,29 @@ export const SampleRequested = event(
 );
 export const Built = event("Built", z.object({ tile: z.string() }));
 
+export const TileGlazed = event(
+  "TileGlazed",
+  z.object({ tile: z.string(), finish: z.string() }),
+  {
+    version: 2,
+    upcast: { 1: (payload) => ({ ...(payload as object), finish: "matte" }) },
+  },
+);
+
+export const SAMPLES_UI = "src/samples/main.tsx";
+
+const samples = projection([SampleRequested], {
+  initial: () => [] as string[],
+  reduce: (tiles, entry) =>
+    SampleRequested.is(entry) ? [...tiles, entry.payload.tile] : tiles,
+});
+
 export default {
   api: local(),
-  events: { SampleRequested, Built },
+  events: { SampleRequested, Built, TileGlazed },
   commands: { RequestSample, Build },
   roles: { customer: [RequestSample, SampleRequested] },
+  ui: [{ port: 4400, entrypoint: SAMPLES_UI, snapshots: { samples } }],
   groups: {
     server: {
       handlers: [

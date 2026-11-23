@@ -21,6 +21,19 @@ export interface MigrationPlan {
   failures: MigrationFailure[];
 }
 
+export interface MigrationReport extends MigrationPlan {
+  archive?: string;
+  copied: number;
+}
+
+export function migrationStamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+    `_${pad(date.getHours())}${pad(date.getMinutes())}`
+  );
+}
+
 export function migrateRow(
   row: StoredEventRow,
   registry: EventRegistry,

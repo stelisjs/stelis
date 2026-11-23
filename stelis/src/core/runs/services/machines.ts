@@ -14,6 +14,7 @@ import type {
   MachineLink,
   MachinePresence,
 } from "../ports/machine-link.js";
+import type { KeptTerminals } from "../ports/kept-terminals.js";
 import type { Timers } from "../ports/timers.js";
 import type { CommandInstance } from "./reaction-router.js";
 import { isTerminal, type RunState } from "../projections/run-fold.js";
@@ -57,6 +58,7 @@ export interface MachinesOptions {
   warn?: (message: string) => void;
   lostAfterMs?: number;
   timers?: Timers;
+  kept?: KeptTerminals;
 }
 
 export class Machines implements MachinePresence {
@@ -108,6 +110,14 @@ export class Machines implements MachinePresence {
         reject(err);
       });
     });
+    for (const [machineId, terminals] of (await this.#options.kept?.load()) ??
+      []) {
+      if (this.#started.has(machineId)) {
+        this.#terminals.set(machineId, terminals);
+      } else {
+        this.#options.kept?.save(machineId, undefined);
+      }
+    }
   }
 
   async announce(
@@ -176,6 +186,7 @@ export class Machines implements MachinePresence {
         const before = this.#terminals.get(machineId);
         this.#terminals.set(machineId, terminals);
         if (JSON.stringify(before) !== JSON.stringify(terminals)) {
+          this.#options.kept?.save(machineId, terminals);
           this.#notify();
         }
       },
@@ -347,7 +358,9 @@ export class Machines implements MachinePresence {
     } else if (MachineStopped.is(event)) {
       const { machineId } = event.payload;
       this.#started.delete(machineId);
-      this.#terminals.delete(machineId);
+      if (this.#terminals.delete(machineId)) {
+        this.#options.kept?.save(machineId, undefined);
+      }
       this.#presence.forget(machineId);
       if (
         event.payload.reason === "lost" &&

@@ -1,6 +1,8 @@
 import type { Router } from "express";
 import { z } from "zod";
 import type { ChatService } from "../../../../core/bots/services/chat-service.js";
+import { sendChatUpload } from "../../../../core/bots/services/chat-upload.js";
+import type { AttachmentStore } from "../../../../core/bots/ports/attachments.js";
 import { SendChatMessage } from "../../../../core/system/commands/stelis-commands.js";
 import { afterResponse } from "../after-response.js";
 import type { RouteDeps } from "../app.js";
@@ -32,13 +34,24 @@ const chatStatus = z.enum(["idle", "running"]);
 
 export function chatRoutes(
   router: Router,
-  { chats, uploads }: RouteDeps,
+  { chats, attachments, uploads, log, reactions }: RouteDeps,
 ): void {
   function chatService(): ChatService {
     if (chats === undefined) {
       throw new HttpError(404, "no_bots", "This server hosts no bots.");
     }
     return chats;
+  }
+
+  function attachmentFiles(): AttachmentStore {
+    if (attachments === undefined) {
+      throw new HttpError(
+        404,
+        "no_attachments",
+        "This server keeps no attachments.",
+      );
+    }
+    return attachments;
   }
 
   router.post("/api/chats/:id/messages", async (req, res) => {
@@ -49,16 +62,30 @@ export function chatRoutes(
         `Expected a multipart/form-data body; send a text message as ${SendChatMessage.name}.`,
       );
     }
-    const upload = readMultipart(req, uploads);
-    res
-      .status(202)
-      .json(
-        await chatService().receiveUpload(
-          req.params.id,
-          upload,
-          single(req.query.threadId),
-        ),
-      );
+    const service = chatService();
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const threadId = single(req.query.threadId);
+    const timeoutMs = waitTimeout(req.query.timeoutMs);
+    res.status(202).json(
+      await sendChatUpload(
+        {
+          files: attachmentFiles(),
+          log,
+          router: reactions,
+          botOf: async (chatId) => service.get(chatId).bot,
+        },
+        req.params.id,
+        readMultipart(req, uploads),
+        {
+          ...(threadId === undefined ? {} : { threadId }),
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(timeoutMs),
+          ]),
+        },
+      ),
+    );
   });
 
   router.post("/api/attachments", async (req, res) => {

@@ -51,6 +51,33 @@ export class ApiClient {
         ? {}
         : { body: JSON.stringify(options.body) }),
     });
+    return (await this.#answer(method, path, response)) as T;
+  }
+
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    const response = await this.#fetch(path, undefined, {
+      method: "POST",
+      headers: this.#auth(),
+      body: form,
+    });
+    return (await this.#answer("POST", path, response)) as T;
+  }
+
+  async bytes(path: string): Promise<Uint8Array> {
+    const response = await this.#fetch(path, undefined, {
+      headers: this.#auth(),
+    });
+    if (!response.ok) {
+      await this.#answer("GET", path, response);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  async #answer(
+    method: string,
+    path: string,
+    response: Response,
+  ): Promise<unknown> {
     const text = await response.text();
     const body: unknown = text === "" ? undefined : parseJson(text);
     if (!response.ok) {
@@ -62,7 +89,7 @@ export class ApiClient {
         { status: response.status, body },
       );
     }
-    return body as T;
+    return body;
   }
 
   #auth(): Record<string, string> {

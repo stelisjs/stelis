@@ -13,6 +13,18 @@ export interface StoredInstance {
   triggerEventId?: string;
 }
 
+export interface StoredDebounce {
+  processManager: string;
+  triggerPosition: number;
+  at: string;
+}
+
+export interface StoredPending {
+  processManagerId: string;
+  processManager: string;
+  triggerPosition: number;
+}
+
 /** What the router worked out from the log up to and including `position`. */
 export interface StoredRouterState {
   position: number;
@@ -24,6 +36,8 @@ export interface StoredRouterState {
   instances: StoredInstance[];
   /** The `scheduledAt` of the last tick, by timer key. */
   cronTicks: Record<string, string>;
+  debounced?: StoredDebounce[];
+  pending?: StoredPending[];
 }
 
 export interface RouterState {

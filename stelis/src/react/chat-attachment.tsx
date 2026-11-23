@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Attachment } from "../core/bots/definitions/attachment.js";
 import type { ChatLabels } from "./chat.js";
+import type { StelisClient } from "./client.js";
 import { Button } from "./ui/button.js";
 import {
   Dialog,
@@ -11,17 +12,22 @@ import {
 
 export function ChatAttachment({
   file,
-  url,
+  client,
+  path,
   size,
   labels,
 }: {
   file: Attachment;
-  url: string;
+  client: StelisClient;
+  path: string;
   size: string;
   labels: Pick<ChatLabels, "viewImage" | "closeImage">;
 }) {
   const [open, setOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [imageFailed, setFailed] = useState(false);
+  const loaded = useFileUrl(client, path);
+  const { url } = loaded;
+  const failed = imageFailed || loaded.failed;
   const details = (
     <>
       <span>{file.filename}</span>
@@ -66,4 +72,41 @@ export function ChatAttachment({
       </DialogContent>
     </Dialog>
   );
+}
+
+function useFileUrl(
+  client: StelisClient,
+  path: string,
+): { url: string | undefined; failed: boolean } {
+  const [loaded, setLoaded] = useState<{ url?: string; failed?: true }>({});
+  const fetched = client.carriesToken;
+  useEffect(() => {
+    if (!fetched) {
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | undefined;
+    client.blob(path).then(
+      (blob) => {
+        if (!cancelled) {
+          objectUrl = URL.createObjectURL(blob);
+          setLoaded({ url: objectUrl });
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setLoaded({ failed: true });
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+      if (objectUrl !== undefined) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [client, path, fetched]);
+  return fetched
+    ? { url: loaded.url, failed: loaded.failed === true }
+    : { url: `${client.url}${path}`, failed: false };
 }

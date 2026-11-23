@@ -9,7 +9,9 @@ import type {
   SchemaVersionCount,
   StoredEventRow,
 } from "../../../core/eventsourcing/ports/event-log-store.js";
+import type { MigrationReport } from "../../../core/eventsourcing/services/migration.js";
 import type {
+  RunLogEntry,
   RunLogReads,
   RunLogSink,
 } from "../../../core/runs/ports/run-log.js";
@@ -31,6 +33,7 @@ const DEFAULT_PAGE = 500;
 export interface ServedStore extends EventLogStore {
   watch(wake: () => void): () => void;
   countSchemaVersions(): Promise<SchemaVersionCount[]>;
+  count?(): Promise<number>;
 }
 
 export interface StoreApiOptions {
@@ -38,6 +41,9 @@ export interface StoreApiOptions {
   runLogs: RunLogSink & RunLogReads;
   signals: Signals;
   checkToken(token: string): boolean | Promise<boolean>;
+  migrate?(dryRun: boolean): Promise<MigrationReport>;
+  importRows?(rows: readonly StoredEventRow[]): Promise<void>;
+  importRunLogs?(entries: readonly RunLogEntry[]): Promise<void>;
 }
 
 const appendBody = z.object({
@@ -58,8 +64,38 @@ const chunksBody = z.object({ chunks: z.array(z.string()) });
 
 const signalBody = z.object({ message: z.unknown() });
 
+const migrateBody = z.object({ dryRun: z.boolean().optional() });
+
+const importBody = z.object({
+  rows: z.array(
+    z.object({
+      globalPosition: z.number().int().positive(),
+      streamId: z.string(),
+      version: z.number().int().nullable(),
+      kind: z.enum(EVENT_KINDS),
+      type: z.string(),
+      payload: z.unknown(),
+      metadata: z.unknown(),
+      createdAt: z.iso.datetime(),
+      schemaVersion: z.number().int().nullable().optional(),
+    }),
+  ),
+});
+
+const runLogImportBody = z.object({
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      runId: z.string(),
+      chunk: z.string(),
+      recordedAt: z.iso.datetime(),
+    }),
+  ),
+});
+
 export function storeApiRoutes(options: StoreApiOptions): ApiRoute[] {
-  const { store, runLogs, signals } = options;
+  const { store, runLogs, signals, migrate, importRows, importRunLogs } =
+    options;
   const route = (
     method: ApiRoute["method"],
     path: string,
@@ -131,6 +167,60 @@ export function storeApiRoutes(options: StoreApiOptions): ApiRoute[] {
     route("GET", "/store/head", async () =>
       json({ position: await store.head() }),
     ),
+    ...(store.count === undefined
+      ? []
+      : [
+          route("GET", "/store/count", async () =>
+            json({ count: await store.count!() }),
+          ),
+        ]),
+    ...(importRows === undefined
+      ? []
+      : [
+          route("POST", "/store/import", async ({ request }) => {
+            const { rows } = parseBody(
+              importBody,
+              await readJson(request, BODY_LIMIT),
+              "{ rows }",
+            );
+            await importRows(
+              rows.map((row) => ({
+                ...row,
+                createdAt: new Date(row.createdAt),
+              })),
+            );
+            return json({});
+          }),
+        ]),
+    ...(runLogs.entries === undefined
+      ? []
+      : [
+          route("GET", "/run-logs", async ({ url }) =>
+            json(
+              await runLogs.entries!({
+                after: url.searchParams.get("after") ?? "0",
+              }),
+            ),
+          ),
+        ]),
+    ...(importRunLogs === undefined
+      ? []
+      : [
+          route("POST", "/run-logs", async ({ request }) => {
+            const { entries } = parseBody(
+              runLogImportBody,
+              await readJson(request, BODY_LIMIT),
+              "{ entries }",
+            );
+            await importRunLogs(
+              entries.map((entry) => ({
+                ...entry,
+                recordedAt: new Date(entry.recordedAt),
+              })),
+            );
+            return json({});
+          }),
+        ]),
     route("GET", "/store/schema-versions", async () =>
       json(await store.countSchemaVersions()),
     ),
@@ -146,6 +236,18 @@ export function storeApiRoutes(options: StoreApiOptions): ApiRoute[] {
     route("GET", "/run-logs/:runId", async ({ params }) =>
       json({ chunks: await runLogs.read(params["runId"]!) }),
     ),
+    ...(migrate === undefined
+      ? []
+      : [
+          route("POST", "/store/migrate", async ({ request }) => {
+            const { dryRun } = parseBody(
+              migrateBody,
+              (await readJson(request, BODY_LIMIT)) ?? {},
+              "{ dryRun? }",
+            );
+            return json(await migrate(dryRun ?? false));
+          }),
+        ]),
     route("POST", "/signals/:channel", async ({ request, params }) => {
       const { message } = parseBody(
         signalBody,

@@ -8,26 +8,26 @@ import {
 } from "../../core/eventsourcing/definitions/event.js";
 import {
   migrateRow,
+  migrationStamp,
   planMigration,
   type MigrationPlan,
+  type MigrationReport,
 } from "../../core/eventsourcing/services/migration.js";
+import { ApiClientError } from "../../adapters/api-client/client.js";
+import { tokenClient } from "./api-client.js";
 import { stelisEvents } from "../../core/system/events/stelis-events.js";
 import { logLocation, openToMigrate } from "./stores.js";
 
 export type {
   MigrationFailure,
   MigrationPlan,
+  MigrationReport,
   MigrationStep,
 } from "../../core/eventsourcing/services/migration.js";
 
 export interface MigrateOptions {
   dryRun?: boolean;
   now?: Date;
-}
-
-export interface MigrationReport extends MigrationPlan {
-  archive?: string;
-  copied: number;
 }
 
 export class MigrationFailed extends Error {
@@ -44,6 +44,10 @@ export async function migrate(
   cwd = process.cwd(),
   options: MigrateOptions = {},
 ): Promise<MigrationReport> {
+  const apiUrl = process.env.STELIS_API_URL;
+  if (apiUrl) {
+    return migrateThroughApi(apiUrl, options);
+  }
   assertSingleStelisCopy(cwd);
   const { config, events: projectEvents } = await loadConfig(cwd);
   const registry: EventRegistry = new Map([
@@ -61,7 +65,7 @@ export async function migrate(
     }
     const { archive, copied } = await log.rewrite(
       (row) => migrateRow(row, registry),
-      stamp(options.now ?? new Date()),
+      migrationStamp(options.now ?? new Date()),
     );
     return { ...plan, archive, copied };
   } finally {
@@ -69,10 +73,27 @@ export async function migrate(
   }
 }
 
-function stamp(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
-    `_${pad(date.getHours())}${pad(date.getMinutes())}`
-  );
+async function migrateThroughApi(
+  url: string,
+  options: MigrateOptions,
+): Promise<MigrationReport> {
+  const client = tokenClient(url, "`stelis migrate`");
+  let report: MigrationReport;
+  try {
+    report = await client.request<MigrationReport>("POST", "/store/migrate", {
+      body: { dryRun: options.dryRun ?? false },
+    });
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 404) {
+      throw new ApiClientError(
+        `The API at ${url} does not migrate its log. Stop it, then run \`stelis migrate\` without STELIS_API_URL where the log is.`,
+        { status: 404 },
+      );
+    }
+    throw err;
+  }
+  if (report.failures.length > 0) {
+    throw new MigrationFailed(report);
+  }
+  return report;
 }

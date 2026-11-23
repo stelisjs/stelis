@@ -26,6 +26,7 @@ import { SessionTypeRegistry } from "../../core/sessions/services/session-type-r
 import { reason } from "../../shared/reason.js";
 import type { Placement } from "../../main/placement.js";
 import { openApi } from "./api-client.js";
+import type { ApiAttachments } from "../../adapters/api-client/attachments.js";
 import { withStelisEntries } from "../../main/registries.js";
 import {
   logLocation,
@@ -53,6 +54,7 @@ export interface Base {
   sessionTypes: SessionTypeRegistry;
   signals: Signals;
   link?: MachineLink;
+  files?: ApiAttachments;
   reactions?: ReactionRouter;
   defer: (undo: () => void | Promise<void>) => void;
   unwind: () => Promise<void>;
@@ -90,7 +92,7 @@ export async function openBase(
     const stores: Stores = placement.api
       ? await openStores(location, defer)
       : openApi(config.api, hello, warn);
-    const { store, runLogs, link } = stores;
+    const { store, runLogs, link, files } = stores;
     if (link !== undefined) {
       defer(() => link.close());
     }
@@ -147,6 +149,7 @@ export async function openBase(
       }),
       signals,
       ...(link === undefined ? {} : { link }),
+      ...(files === undefined ? {} : { files }),
       defer,
       unwind,
       warn,

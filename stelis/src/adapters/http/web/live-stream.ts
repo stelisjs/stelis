@@ -28,6 +28,7 @@ export interface StreamAdmission {
   fromPosition: number;
   snapshot?: string;
   resumed?: true;
+  terminals?: true;
 }
 
 export interface AdmittedStream {
@@ -44,14 +45,20 @@ export interface StreamStart {
 export interface OpenStreamDeps {
   log: EventLog;
   access: Access;
-  start?: StreamStart;
+  start?: StreamStart | Promise<StreamStart | undefined>;
   sessions?: SessionTerminals;
+  save?(admission: StreamAdmission): void;
 }
 
-export async function admitStream(
+export interface AdmittedSocket {
+  access: Access;
+  protocol?: string;
+}
+
+export async function admitSocket(
   request: Request,
   deps: AdmitStreamDeps,
-): Promise<Response | AdmittedStream> {
+): Promise<Response | AdmittedSocket> {
   const offered = (request.headers.get("sec-websocket-protocol") ?? "")
     .split(",")
     .map((protocol) => protocol.trim())
@@ -76,12 +83,6 @@ export async function admitStream(
       offered.filter((protocol) => !isTokenProtocol(protocol)).join(", "),
     );
   }
-  let admission: StreamAdmission;
-  try {
-    admission = streamAdmission(new URL(request.url));
-  } catch (error) {
-    return refusal(error instanceof HttpError ? error.status : 400);
-  }
   const access = await deps
     .accessOf({ url: request.url, headers })
     .catch(() => undefined);
@@ -89,14 +90,34 @@ export async function admitStream(
     return refusal(401);
   }
   return {
-    admission: {
-      ...admission,
-      ...(access.role === undefined ? {} : { role: access.role }),
-    },
     access,
     ...(offered.includes(LIVE_STREAM_PROTOCOL)
       ? { protocol: LIVE_STREAM_PROTOCOL }
       : {}),
+  };
+}
+
+export async function admitStream(
+  request: Request,
+  deps: AdmitStreamDeps,
+): Promise<Response | AdmittedStream> {
+  let admission: StreamAdmission;
+  try {
+    admission = streamAdmission(new URL(request.url));
+  } catch (error) {
+    return refusal(error instanceof HttpError ? error.status : 400);
+  }
+  const admitted = await admitSocket(request, deps);
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+  const { access } = admitted;
+  return {
+    ...admitted,
+    admission: {
+      ...admission,
+      ...(access.role === undefined ? {} : { role: access.role }),
+    },
   };
 }
 
@@ -105,11 +126,16 @@ export function openStream(
   admission: StreamAdmission,
   deps: OpenStreamDeps,
 ): SocketSession {
-  const { access, start } = deps;
+  const { access } = deps;
   const controller = new AbortController();
   let unwatch: (() => void) | undefined;
+  let current = admission;
+  if (current.terminals && access.role === undefined) {
+    unwatch = watchTerminals(socket, deps.sessions);
+  }
   void (async () => {
     try {
+      const start = await deps.start;
       if (start !== undefined) {
         await socket.send(
           `{"type":"snapshot","position":${start.position},"states":${start.states}}`,
@@ -148,6 +174,9 @@ export function openStream(
       } else if (unwatch === undefined) {
         unwatch = watchTerminals(socket, deps.sessions);
       }
+      const { terminals: _, ...rest } = current;
+      current = request.watch ? { ...rest, terminals: true } : rest;
+      deps.save?.(current);
     },
     closed() {
       controller.abort();

@@ -90,7 +90,7 @@ program
 program
   .command("migrate")
   .description(
-    "rewrite the event log so every event is at its current schema version",
+    "rewrite the event log so every event is at its current schema version; with STELIS_API_URL set, the API at that URL rewrites its own log",
   )
   .usage("[--dry-run]")
   .option("--dry-run", "print what would be upcast and write nothing")
@@ -104,11 +104,11 @@ program
   .usage("--from <db> --to <db>")
   .option(
     "--from <db>",
-    "the log to copy: a SQLite file path or a Postgres URL",
+    "the log to copy: a SQLite file path, a Postgres URL, or an API URL reached with STELIS_TOKEN",
   )
   .option(
     "--to <db>",
-    "the empty store to copy into: a SQLite file path or a Postgres URL",
+    "the empty store to copy into: a SQLite file path, a Postgres URL, or an API URL reached with STELIS_TOKEN",
   )
   .action(async (options: CopyLogOptions) => await copyLog(options));
 

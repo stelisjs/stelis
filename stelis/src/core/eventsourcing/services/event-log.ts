@@ -293,6 +293,25 @@ export class EventLog {
     });
   }
 
+  /** Writes rows copied from another log at their own positions, and delivers them to subscribers. */
+  async importRows(
+    rows: readonly StoredEventRow[],
+    write: (rows: readonly StoredEventRow[]) => void | Promise<void>,
+  ): Promise<void> {
+    await this.#enqueue(async () => {
+      await write(rows);
+      for (const row of rows) {
+        let envelope: Envelope;
+        try {
+          envelope = readable(row, this.#registry);
+        } catch {
+          envelope = rowToEnvelope(row);
+        }
+        this.#notify(envelope);
+      }
+    });
+  }
+
   #notify(envelope: Envelope): void {
     for (const handler of this.#subscribers) {
       notifyIgnoringFailure(handler, envelope);

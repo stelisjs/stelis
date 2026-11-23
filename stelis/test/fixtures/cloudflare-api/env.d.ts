@@ -4,6 +4,7 @@ declare namespace Cloudflare {
   }
   interface Env {
     LOG: DurableObjectNamespace;
+    FILES: R2Bucket;
     STELIS_TOKEN: string;
   }
 }

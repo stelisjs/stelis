@@ -1,10 +1,12 @@
 import type {
   DurableObjectNamespace,
+  R2Bucket,
   Request as ObjectRequest,
 } from "@cloudflare/workers-types";
 
 export interface ApiEnv {
   readonly LOG: DurableObjectNamespace;
+  readonly FILES?: R2Bucket;
   readonly STELIS_TOKEN?: string;
 }
 
@@ -20,6 +22,15 @@ export function apiWorker(firstUi: string | undefined): ApiWorker {
           {
             error:
               "The Worker secret STELIS_TOKEN is not set. Set it with `wrangler secret put STELIS_TOKEN`.",
+          },
+          { status: 500 },
+        );
+      }
+      if (env.FILES === undefined) {
+        return Response.json(
+          {
+            error:
+              'The Worker has no R2 bucket bound as FILES. Add `[[r2_buckets]]` with `binding = "FILES"` to wrangler.toml.',
           },
           { status: 500 },
         );
