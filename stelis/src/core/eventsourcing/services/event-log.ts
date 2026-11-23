@@ -26,6 +26,7 @@ export interface EventLogOptions {
   store: EventLogStore;
   registry: EventRegistry;
   commands?: CommandRegistry;
+  warn?: (message: string) => void;
 }
 
 export interface AppendOptions {
@@ -110,10 +111,6 @@ function readable(row: StoredEventRow, registry: EventRegistry): Envelope {
   }
 }
 
-function notifyIgnoringFailure(handler: Subscriber, envelope: Envelope): void {
-  new Promise<void>((resolve) => resolve(handler(envelope))).catch(() => {});
-}
-
 function liveEventFilter(
   kinds: EventKind[],
   types: string[] | undefined,
@@ -134,6 +131,7 @@ export class EventLog {
   readonly #registry: EventRegistry;
   readonly #commands: CommandRegistry;
   readonly #subscribers = new Set<Subscriber>();
+  readonly #warn: (message: string) => void;
 
   #lastAppend: Promise<void> = Promise.resolve();
   #following = false;
@@ -144,6 +142,7 @@ export class EventLog {
     this.#store = options.store;
     this.#registry = options.registry;
     this.#commands = options.commands ?? new Map();
+    this.#warn = options.warn ?? console.warn;
   }
 
   get subscriberCount(): number {
@@ -258,7 +257,7 @@ export class EventLog {
     }
 
     if (this.#following) {
-      await this.#pump().catch(() => {});
+      await this.#pump();
       return envelopes;
     }
     for (const envelope of envelopes) {
@@ -273,7 +272,7 @@ export class EventLog {
     return this.#enqueue(async () => {
       const results = await this.#store.append(batch);
       if (this.#following) {
-        await this.#pump().catch(() => {});
+        await this.#pump();
         return results;
       }
       const createdAt = new Date();
@@ -315,7 +314,12 @@ export class EventLog {
 
   #notify(envelope: Envelope): void {
     for (const handler of this.#subscribers) {
-      notifyIgnoringFailure(handler, envelope);
+      new Promise<void>((resolve) => resolve(handler(envelope))).catch(
+        (err: unknown) =>
+          this.#warn(
+            `A subscriber failed on the "${envelope.type}" ${envelope.kind} at position ${envelope.position}: ${reason(err)}`,
+          ),
+      );
     }
   }
 
@@ -340,7 +344,9 @@ export class EventLog {
         void this.#enqueue(() => {
           this.#pumpQueued = false;
           return this.#pump();
-        }).catch(() => {});
+        }).catch((err: unknown) =>
+          this.#warn(`Following the event log failed: ${reason(err)}`),
+        );
       }) ?? (() => {});
     return () => {
       unwatch();

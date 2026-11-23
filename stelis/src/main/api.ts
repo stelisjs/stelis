@@ -172,7 +172,7 @@ export function checkApi(
         });
       }
 
-      const log = new EventLog({ store, registry: events, commands });
+      const log = new EventLog({ store, registry: events, commands, warn });
       const signals = new MemorySignals();
       const folds = storedFolds(log, projectionStates, warn);
       const { getState } = folds;

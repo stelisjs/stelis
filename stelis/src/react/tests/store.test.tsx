@@ -100,7 +100,7 @@ const clearSelection = defineUiHandler({
   },
 });
 
-const { StoreProvider, useStore, useCommands } = createStore({
+const { StoreProvider, useStore, useCommands, open } = createStore({
   commands,
   handlers: [selectNote, clearSelection],
   events: StoreEvent,
@@ -1104,6 +1104,41 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
   });
 });
 
+type Listener = Parameters<StoreClient["subscribe"]>[0];
+
+function streamed() {
+  let listener: Listener = () => {};
+  const client: StoreClient = {
+    send: () => Promise.reject(new Error("nothing is sent here")),
+    query: () => Promise.reject(new Error("nothing is asked here")),
+    subscribe: (next) => {
+      listener = next;
+      return () => {};
+    },
+  };
+  return {
+    client,
+    push: (snapshot: Parameters<Listener>[0]) => listener(snapshot),
+  };
+}
+
+test("breaks on a server event that fails its schema, naming its type and position", () => {
+  const { client, push } = streamed();
+  const store = open(client);
+  push({
+    events: [
+      envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }) as Envelope,
+      envelope(2, "NoteAdded", { noteId: "n-2" }) as Envelope,
+    ],
+    catchingUp: false,
+  });
+
+  expect(() => store.state()).toThrow(
+    /^Cannot fold the "NoteAdded" event at position 2: /,
+  );
+  store.close();
+});
+
 describe("a store that starts from a snapshot", () => {
   const snapshotted = createStore({
     commands,
@@ -1113,24 +1148,6 @@ describe("a store that starts from a snapshot", () => {
     reduce,
     snapshot: "notes",
   });
-
-  type Listener = Parameters<StoreClient["subscribe"]>[0];
-
-  function streamed() {
-    let listener: Listener = () => {};
-    const client: StoreClient = {
-      send: () => Promise.reject(new Error("nothing is sent here")),
-      query: () => Promise.reject(new Error("nothing is asked here")),
-      subscribe: (next) => {
-        listener = next;
-        return () => {};
-      },
-    };
-    return {
-      client,
-      push: (snapshot: Parameters<Listener>[0]) => listener(snapshot),
-    };
-  }
 
   const added = (position: number, text: string) =>
     envelope(position, "NoteAdded", {

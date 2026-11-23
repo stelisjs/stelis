@@ -60,10 +60,16 @@ class StubStore implements EventLogStore {
 
 let store: StubStore;
 let log: EventLog;
+let warnings: string[];
 
 beforeEach(() => {
   store = new StubStore();
-  log = new EventLog({ store, registry });
+  warnings = [];
+  log = new EventLog({
+    store,
+    registry,
+    warn: (message) => warnings.push(message),
+  });
 });
 
 function metaOf(i: number) {
@@ -275,9 +281,14 @@ describe("subscribe", () => {
 
     expect(envelopes).toHaveLength(2);
     expect(seen.map((e) => e.type)).toEqual(["OrderPlaced", "OrderShipped"]);
+    await Promise.resolve();
+    expect(warnings).toEqual([
+      'A subscriber failed on the "OrderPlaced" event at position 1: boom',
+      'A subscriber failed on the "OrderShipped" event at position 2: boom',
+    ]);
   });
 
-  test("an async subscriber that rejects doesn't fail append", async () => {
+  test("an async subscriber that rejects doesn't fail append, and is reported", async () => {
     log.subscribe(async () => {
       throw new Error("async boom");
     });
@@ -286,6 +297,10 @@ describe("subscribe", () => {
         origin: "cli",
       }),
     ).resolves.toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warnings).toEqual([
+      'A subscriber failed on the "OrderPlaced" event at position 1: async boom',
+    ]);
   });
 
   test("serializes concurrent appends so subscribers see position order even if the store resolves out of order", async () => {
@@ -642,4 +657,56 @@ describe("follow", () => {
     expect(seen).toEqual(["OrderPlaced"]);
     unfollow();
   });
+
+  test("an append fails when the log cannot read what it delivers", async () => {
+    const shared = new UnreadableStore();
+    const here = new EventLog({ store: shared, registry });
+    const unfollow = await here.follow();
+    shared.broken = true;
+
+    await expect(
+      here.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+        origin: "cli",
+      }),
+    ).rejects.toThrow("The store cannot be read.");
+    unfollow();
+  });
+
+  test("a failure to deliver what another log appended is reported", async () => {
+    const shared = new UnreadableStore();
+    const warned: string[] = [];
+    const here = new EventLog({
+      store: shared,
+      registry,
+      warn: (message) => warned.push(message),
+    });
+    const there = new EventLog({ store: shared, registry });
+    const unfollow = await here.follow();
+    shared.broken = true;
+
+    await there.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    for (let i = 0; i < 10 && warned.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    expect(warned).toEqual([
+      "Following the event log failed: The store cannot be read.",
+    ]);
+    unfollow();
+  });
 });
+
+class UnreadableStore extends MemoryStore {
+  broken = false;
+
+  override async *read(
+    ...args: Parameters<MemoryStore["read"]>
+  ): AsyncGenerator<StoredEventRow> {
+    if (this.broken) {
+      throw new Error("The store cannot be read.");
+    }
+    yield* super.read(...args);
+  }
+}

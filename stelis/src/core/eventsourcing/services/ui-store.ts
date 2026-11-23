@@ -400,9 +400,13 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
                 continue;
               }
               const parsed = events.safeParse(event);
-              if (parsed.success) {
-                next = spec.reduce(next, parsed.data, event);
+              if (!parsed.success) {
+                throw new Error(
+                  `Cannot fold the "${event.type}" ${event.kind} at position ${event.position}: ${reason(parsed.error)}`,
+                  { cause: parsed.error },
+                );
               }
+              next = spec.reduce(next, parsed.data, event);
             }
           } catch (error) {
             broken = { error };

@@ -108,7 +108,7 @@ export async function openBase(
       throw new UnreadableLog(unreadable);
     }
     await stores.seed(events, config.seedData);
-    const log = new EventLog({ store, registry: events, commands });
+    const log = new EventLog({ store, registry: events, commands, warn });
     if (!placement.api) {
       defer(await log.follow());
     }
