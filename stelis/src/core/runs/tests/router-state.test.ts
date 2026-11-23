@@ -283,6 +283,33 @@ describe("starting from a stored state", () => {
     expect(router.inFlight()).toEqual([]);
   });
 
+  test("a state that fails to load fails the start", async () => {
+    const state: RouterState = {
+      load: () => Promise.reject(new Error("disk gone")),
+      save: () => Promise.resolve(),
+    };
+
+    await expect(startApi(log, { state })).rejects.toThrow("disk gone");
+  });
+
+  test("a stored open command with no handler fails the start", async () => {
+    const [deploy] = await log.append(Deploy.create({ target: "app" }), {
+      origin: "test",
+    });
+    const state = new MemoryRouterState();
+    await state.save({
+      position: 0,
+      waitsForClaim: [Build.name],
+      commands: [{ command: deploy!, runIds: [] }],
+      instances: [],
+      cronTicks: {},
+    });
+
+    await expect(startApi(log, { state })).rejects.toThrow(
+      `"Deploy" (${deploy!.id})`,
+    );
+  });
+
   test("a fired key the router does not know does nothing", async () => {
     let fire: (key: string) => void = () => {};
     const timers: Timers = {

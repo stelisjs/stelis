@@ -432,33 +432,29 @@ export class ReactionRouter {
     }
     for (const { command, claimedBy, runIds } of stored?.commands ?? []) {
       const def = this.#handlers.get(command.type);
-      if (def !== undefined) {
-        this.#open.set(command.id, {
-          def,
-          command,
-          runIds,
-          ...(claimedBy ? { claimedBy } : {}),
-        });
+      if (def === undefined) {
+        throw new Error(
+          `ReactionRouter has a stored open command "${command.type}" (${command.id}) with no handler.`,
+        );
       }
+      this.#open.set(command.id, {
+        def,
+        command,
+        runIds,
+        ...(claimedBy ? { claimedBy } : {}),
+      });
     }
   }
 
   async #load(): Promise<StoredRouterState | undefined> {
-    try {
-      const stored = await this.#state.load();
-      if (
-        stored === undefined ||
-        stored.waitsForClaim.join("\u0000") !== this.#claimable.join("\u0000")
-      ) {
-        return undefined;
-      }
-      return (await this.#matchesLog(stored)) ? stored : undefined;
-    } catch (err) {
-      this.#warn(
-        `ReactionRouter could not load its state and reads the whole log: ${reason(err)}`,
-      );
+    const stored = await this.#state.load();
+    if (
+      stored === undefined ||
+      stored.waitsForClaim.join("\u0000") !== this.#claimable.join("\u0000")
+    ) {
       return undefined;
     }
+    return (await this.#matchesLog(stored)) ? stored : undefined;
   }
 
   async #matchesLog(stored: StoredRouterState): Promise<boolean> {
