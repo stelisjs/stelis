@@ -1445,6 +1445,7 @@ export class ReactionRouter {
       },
       threw,
       cleanup: () => {
+        live.controller.abort();
         this.#commands.delete(command.id);
         this.#release(slot, live, concurrency);
       },

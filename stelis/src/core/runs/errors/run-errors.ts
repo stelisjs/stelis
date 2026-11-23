@@ -33,6 +33,20 @@ export class RunAlreadyTerminal extends Error {
   }
 }
 
+export class CommandNotRunning extends Error {
+  readonly runId: string;
+  readonly commandId: string;
+
+  constructor(runId: string, commandId: string) {
+    super(
+      `Run "${runId}" cannot be completed: command "${commandId}", whose handler started it, is no longer running.`,
+    );
+    this.name = "CommandNotRunning";
+    this.runId = runId;
+    this.commandId = commandId;
+  }
+}
+
 export class CompletionValidationError extends Error {
   readonly runId: string;
   readonly issues: readonly z.core.$ZodIssue[];

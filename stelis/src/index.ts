@@ -340,7 +340,7 @@ export type {
 export { RunService } from "./core/runs/services/run-service.js";
 export type {
   RunServiceOptions,
-  CompletionResult,
+  CompletedRun,
   WaitOptions,
   WaitResult,
   RunOutcome,
@@ -349,6 +349,7 @@ export {
   UnknownRun,
   UnregisteredRunType,
   RunAlreadyTerminal,
+  CommandNotRunning,
   CompletionValidationError,
   UnknownProcessManager,
 } from "./core/runs/errors/run-errors.js";

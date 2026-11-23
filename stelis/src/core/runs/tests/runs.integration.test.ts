@@ -118,7 +118,7 @@ async function started(
       runId,
       runType,
       tags: options.tags ?? {
-        commandId: options.commandId ?? uuidv7(),
+        commandId: options.commandId ?? (await runningCommandId()),
         handler: "Rebase",
         command: "git rebase main",
       },
@@ -250,7 +250,7 @@ describe("completion endpoints", () => {
     expect((await errorOf(res)).code).toBe("unknown_run");
   });
 
-  test("reports orphaned when the command that ran the step is no longer running", async () => {
+  test("is a 409 when the command that started the step is no longer running", async () => {
     const runId = await started({
       commandId: "01900000-0000-7000-8000-000000000000",
     });
@@ -258,18 +258,19 @@ describe("completion endpoints", () => {
     const res = await post(`/api/runs/${runId}/success`, {
       data: { sha: "abc123" },
     });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ orphaned: true });
+    expect(res.status).toBe(409);
+    expect((await errorOf(res)).code).toBe("command_not_running");
+    expect(runBoard.get(runId)!.status).toBe("running");
   });
 
-  test("reports not orphaned when the command is still running", async () => {
+  test("records the outcome while the command is still running", async () => {
     const runId = await started({ commandId: await runningCommandId() });
 
     const res = await post(`/api/runs/${runId}/fail`, {
       data: { reason: "no upstream" },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ orphaned: false });
+    expect(await res.json()).toEqual({ runId, status: "failed" });
   });
 });
 

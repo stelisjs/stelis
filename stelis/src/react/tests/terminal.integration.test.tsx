@@ -73,7 +73,11 @@ beforeEach(async () => {
   sessions = new StubSessions();
   server = createStelisServer({
     log,
-    runService: new RunService({ log, runBoard }),
+    runService: new RunService({
+      log,
+      runBoard,
+      isCommandRunning: () => true,
+    }),
     sessions,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;

@@ -46,15 +46,25 @@ describe("complete", () => {
 
   const succeed = () => complete("success", { run: "t-1", server: stub.url });
 
-  test("says when the outcome reached no running command", async () => {
+  test("says the run succeeded once the server records it", async () => {
     const printed = vi.spyOn(console, "log").mockImplementation(() => {});
-    stub.reply({ status: 200, body: { orphaned: true } });
+    stub.reply({ status: 200, body: { runId: "t-1", status: "succeeded" } });
 
     await succeed();
 
-    const output = printed.mock.calls.flat().join("\n");
-    expect(output).toContain("t-1 succeeded");
-    expect(output).toContain("orphaned outcome");
+    expect(printed.mock.calls.flat().join("\n")).toBe("t-1 succeeded");
+  });
+
+  test("fails with the server's refusal when the step's command has ended", async () => {
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    const message = `Run "t-1" cannot be completed: command "c-1", whose handler started it, is no longer running.`;
+    stub.reply({
+      status: 409,
+      body: { error: { code: "command_not_running", message } },
+    });
+
+    await expect(succeed()).rejects.toThrow(message);
+    expect(printed).not.toHaveBeenCalled();
   });
 
   test("names the fields the outcome schema rejected", async () => {

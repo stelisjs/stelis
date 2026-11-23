@@ -52,7 +52,6 @@ export const getRunOutput = z.strictObject({
 export const completionOutput = z.strictObject({
   runId: z.string(),
   status: z.enum(["succeeded", "failed"]),
-  orphaned: z.boolean(),
 });
 
 export function sayInput(ids: SessionIds) {

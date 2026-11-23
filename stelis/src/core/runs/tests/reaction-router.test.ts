@@ -450,7 +450,11 @@ describe("ReactionRouter", () => {
     log = new EventLog({ store: new MemoryStore(), registry, commands });
     board = new RunBoard({ log });
     await board.start();
-    service = new RunService({ log, runBoard: board });
+    service = new RunService({
+      log,
+      runBoard: board,
+      isCommandRunning: (commandId) => router.isRunning(commandId),
+    });
     executor = new ScriptedExecutor({ log, service });
   });
 
@@ -628,6 +632,26 @@ describe("ReactionRouter", () => {
         status: "running",
         runIds: ["step-1"],
       });
+    });
+
+    test("a step its handler leaves running is cancelled when the handler ends", async () => {
+      let left: Promise<unknown> | undefined;
+      const summarize = defineRunHandler({
+        trigger: Summarize,
+        handler: async (_sent, { execute }) => {
+          left = execute({ command: "forever" });
+          left.catch(() => {});
+          await until(
+            () => board.get("step-1") !== undefined,
+            "the step on the board",
+          );
+        },
+      });
+      await startRouter([summarize]);
+      const sent = await send();
+
+      expect((await ended(sent)).status).toBe("done");
+      await expect(left).rejects.toMatchObject({ name: "AbortError" });
     });
 
     test("a plain step resolves with its exit code and output, whatever the code", async () => {

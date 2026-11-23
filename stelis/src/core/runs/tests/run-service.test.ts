@@ -4,6 +4,7 @@ import {
   type Envelope,
 } from "../../eventsourcing/definitions/event.js";
 import {
+  CommandNotRunning,
   CompletionValidationError,
   RunAlreadyTerminal,
   UnknownRun,
@@ -32,9 +33,11 @@ const STEP_TAGS = {
 };
 
 describe("RunService", () => {
+  let store: MemoryStore;
   let log: EventLog;
   let board: RunBoard;
   let service: RunService;
+  let runningCommands: Set<string>;
 
   const start = (
     runId: string,
@@ -58,9 +61,15 @@ describe("RunService", () => {
   }
 
   beforeEach(() => {
-    log = new EventLog({ store: new MemoryStore(), registry });
+    store = new MemoryStore();
+    log = new EventLog({ store, registry });
     board = new RunBoard({ log });
-    service = new RunService({ log, runBoard: board });
+    runningCommands = new Set([STEP_TAGS.commandId]);
+    service = new RunService({
+      log,
+      runBoard: board,
+      isCommandRunning: (commandId) => runningCommands.has(commandId),
+    });
   });
 
   afterEach(() => {
@@ -145,6 +154,16 @@ describe("RunService", () => {
         status: "succeeded",
         data,
       });
+    });
+
+    test("a wait that starts after the outcome is appended resolves once the board folds it", async () => {
+      await service.succeed("t-1", { sha: "abc123" });
+
+      expect(await service.waitForOutcome("t-1")).toEqual({
+        status: "succeeded",
+        data: { sha: "abc123" },
+      });
+      expect(service.waiterCount).toBe(0);
     });
 
     test("a timed-out wait can re-enter and resume", async () => {
@@ -249,35 +268,34 @@ describe("RunService", () => {
       ]);
     });
 
-    test("complete reports a step orphaned once the command that ran it is no longer running", async () => {
-      expect(
-        await service.complete("t-1", "fail", { reason: "conflict" }),
-      ).toEqual({
-        runId: "t-1",
-        status: "failed",
-        orphaned: true,
-      });
-
-      const running = new Set(["c-2"]);
-      const tracking = new RunService({
-        log,
-        runBoard: board,
-        isCommandRunning: (commandId) => running.has(commandId),
-      });
-      await start("t-2", { tags: { ...STEP_TAGS, commandId: "c-2" } });
-      await start("t-3", {
+    test("complete records the outcome of a step whose command is running, and of a run no command started", async () => {
+      await start("t-2", {
         runType: BOT_SESSION_RUN_TYPE,
         tags: { bot: "b", chatId: "c" },
       });
       await tick();
+
       expect(
-        await tracking.complete("t-2", "fail", { reason: "conflict" }),
-      ).toMatchObject({
-        orphaned: false,
+        await service.complete("t-1", "fail", { reason: "conflict" }),
+      ).toEqual({ runId: "t-1", status: "failed" });
+      expect(await service.complete("t-2", "success", {})).toEqual({
+        runId: "t-2",
+        status: "succeeded",
       });
-      expect(await tracking.complete("t-3", "fail", {})).toMatchObject({
-        orphaned: false,
-      });
+    });
+
+    test("complete refuses a step once the command that started it is no longer running", async () => {
+      runningCommands.clear();
+
+      await expect(
+        service.complete("t-1", "success", { sha: "abc123" }),
+      ).rejects.toBeInstanceOf(CommandNotRunning);
+
+      await tick();
+      expect(board.get("t-1")!.status).toBe("running");
+      expect((await loggedEvents()).map((e) => e.type)).toEqual([
+        RunStarted.name,
+      ]);
     });
 
     test("double completion is rejected", async () => {
@@ -310,6 +328,25 @@ describe("RunService", () => {
       );
       expect(rejected).toHaveLength(1);
       expect(rejected[0]!.payload).toMatchObject({ runId: "t-1" });
+    });
+
+    test("a second completion is refused before its board has folded the first", async () => {
+      const otherLog = new EventLog({ store, registry });
+      const otherBoard = new RunBoard({ log: otherLog });
+      await otherBoard.start();
+      const other = new RunService({
+        log: otherLog,
+        runBoard: otherBoard,
+        isCommandRunning: () => true,
+      });
+
+      await service.succeed("t-1", { sha: "abc123" });
+      expect(otherBoard.get("t-1")!.status).toBe("running");
+      const refused = other.fail("t-1", { reason: "conflict" });
+
+      await expect(refused).rejects.toBeInstanceOf(RunAlreadyTerminal);
+      await expect(refused).rejects.toMatchObject({ status: "succeeded" });
+      otherBoard.stop();
     });
 
     test("succeed racing fail completes once, with a single completion event", async () => {

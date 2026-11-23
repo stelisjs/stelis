@@ -77,7 +77,11 @@ beforeEach(async () => {
   await runBoard.start();
   services = {
     log,
-    runService: new RunService({ log, runBoard }),
+    runService: new RunService({
+      log,
+      runBoard,
+      isCommandRunning: () => true,
+    }),
   };
   stub = new StubSessions();
   server = createStelisServer({ ...services, sessions: stub });

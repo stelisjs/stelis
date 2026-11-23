@@ -36,12 +36,7 @@ export function runRoutes(router: Router, { runService }: RouteDeps): void {
   for (const kind of ["success", "fail"] as const) {
     router.post(`/api/runs/:id/${kind}`, async (req, res) => {
       const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
-      const { orphaned } = await runService.complete(
-        runIdParam(req),
-        kind,
-        data ?? {},
-      );
-      res.json({ orphaned });
+      res.json(await runService.complete(runIdParam(req), kind, data ?? {}));
     });
   }
 }

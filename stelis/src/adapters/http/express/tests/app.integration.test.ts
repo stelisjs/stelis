@@ -163,7 +163,11 @@ const appended = (pending: PendingEvent) =>
   log.append(pending, { origin: "test" });
 
 function serve(runLogs?: RunLogReads, snapshots?: Snapshots): StelisServer {
-  const runService = new RunService({ log, runBoard });
+  const runService = new RunService({
+    log,
+    runBoard,
+    isCommandRunning: (commandId) => reactions.isRunning(commandId),
+  });
   const queries = new Queries({
     queries: buildQueryRegistry(stelisQueries),
     handlers: runHandlers({

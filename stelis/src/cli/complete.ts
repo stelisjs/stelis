@@ -30,16 +30,11 @@ export async function complete(
 
   const baseUrl = await resolveBaseUrl(options.server);
 
-  let result: { orphaned?: boolean } | undefined;
   try {
-    result = await request(
-      baseUrl,
-      `/api/runs/${encodeURIComponent(runId)}/${kind}`,
-      {
-        method: "POST",
-        body: { data },
-      },
-    );
+    await request(baseUrl, `/api/runs/${encodeURIComponent(runId)}/${kind}`, {
+      method: "POST",
+      body: { data },
+    });
   } catch (err) {
     if (err instanceof ApiError && err.code === REJECTED) {
       throw new CliError(
@@ -50,12 +45,6 @@ export async function complete(
   }
 
   console.log(`${runId} ${kind === "success" ? "succeeded" : "failed"}`);
-  if (result?.orphaned === true) {
-    console.log(
-      "orphaned outcome: the command whose handler started this run is no longer " +
-        "running, so a human should send it again. The work itself is recorded.",
-    );
-  }
 }
 
 export function parseData(json: string | undefined): Record<string, unknown> {

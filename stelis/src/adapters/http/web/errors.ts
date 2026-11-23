@@ -28,6 +28,7 @@ import {
   UploadRefused,
 } from "../../../core/bots/errors/bot-errors.js";
 import {
+  CommandNotRunning,
   CompletionValidationError,
   RunAlreadyTerminal,
   UnknownRun,
@@ -78,6 +79,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [NotAChatSession, 409, "not_a_session"],
   [ToolInputError, 400, "invalid_tool_input"],
   [RunAlreadyTerminal, 409, "run_already_terminal"],
+  [CommandNotRunning, 409, "command_not_running"],
   [CompletionValidationError, 400, "invalid_completion_data"],
   [UnknownAttachment, 404, "unknown_attachment"],
   [UnknownPlugin, 404, "unknown_plugin"],

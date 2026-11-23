@@ -195,7 +195,6 @@ describe("the MCP client contract", () => {
     expect(structured(completed)).toEqual({
       runId,
       status: "succeeded",
-      orphaned: false,
     });
   });
 
@@ -289,7 +288,6 @@ describe("the MCP client contract", () => {
     expect(structured(failed)).toEqual({
       runId,
       status: "failed",
-      orphaned: false,
     });
     await until(() => board.get(runId)?.status === "failed", "failure to fold");
     expect(
@@ -299,18 +297,19 @@ describe("the MCP client contract", () => {
     ).toMatchObject({ runId, status: "failed", data: { reason: "conflict" } });
   });
 
-  test("reports an Outcome for a step whose command has ended as orphaned", async () => {
+  test("refuses an Outcome for a step whose command has ended as a tool error", async () => {
     const runId = await startStep("acme", ENDED_COMMAND);
     const client = await connectClient();
 
-    expect(
-      structured(
-        await client.callTool({
-          name: "stelis_success",
-          arguments: { runId, data: { sha: "abc123" } },
-        }),
-      ),
-    ).toEqual({ runId, status: "succeeded", orphaned: true });
+    const refused = await client.callTool({
+      name: "stelis_success",
+      arguments: { runId, data: { sha: "abc123" } },
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.content[0] as { text: string }).text).toContain(
+      '"code": "command_not_running"',
+    );
+    expect(board.get(runId)?.status).toBe("running");
   });
 
   test("REST and MCP completions share one concurrency guard", async () => {

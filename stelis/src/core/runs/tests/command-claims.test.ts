@@ -81,6 +81,7 @@ interface Proc {
   log: EventLog;
   router: ReactionRouter;
   runBoard: RunBoard;
+  runService: RunService;
   identity?: MachineIdentity;
   ran: string[];
   reopened: string[];
@@ -137,7 +138,11 @@ async function spawn(store: MemoryStore, options: ProcOptions): Promise<Proc> {
   const unfollow = await log.follow();
   const runBoard = new RunBoard({ log });
   await runBoard.start();
-  const runService = new RunService({ log, runBoard });
+  const runService = new RunService({
+    log,
+    runBoard,
+    isCommandRunning: (commandId) => router.isRunning(commandId),
+  });
   const ran: string[] = [];
   const reopened: string[] = [];
   const api = options.runs.includes("api");
@@ -185,6 +190,7 @@ async function spawn(store: MemoryStore, options: ProcOptions): Promise<Proc> {
     log,
     router,
     runBoard,
+    runService,
     ...(identity === undefined ? {} : { identity }),
     ran,
     reopened,
@@ -458,10 +464,7 @@ describe("losing a machine", () => {
     const runsOf = (proc: Proc) => ({
       all: () => proc.runBoard.all(),
       fail: async (runId: string, data: Record<string, unknown>) => {
-        await new RunService({ log: proc.log, runBoard: proc.runBoard }).fail(
-          runId,
-          data,
-        );
+        await proc.runService.fail(runId, data);
       },
     });
     const watching = new Machines({

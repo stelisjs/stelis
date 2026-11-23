@@ -4,6 +4,7 @@ import {
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import {
+  CommandNotRunning,
   CompletionValidationError,
   RunAlreadyTerminal,
   UnknownRun,
@@ -407,6 +408,9 @@ function toolFailure(error: unknown): {
   }
   if (error instanceof RunAlreadyTerminal) {
     return { code: "run_already_terminal", message: error.message };
+  }
+  if (error instanceof CommandNotRunning) {
+    return { code: "command_not_running", message: error.message };
   }
   if (error instanceof CompletionValidationError) {
     return {

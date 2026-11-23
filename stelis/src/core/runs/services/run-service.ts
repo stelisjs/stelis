@@ -1,11 +1,13 @@
 import type { z } from "zod";
 import {
+  CommandNotRunning,
   CompletionValidationError,
   RunAlreadyTerminal,
   UnknownRun,
   UnregisteredRunType,
 } from "../errors/run-errors.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
+import { ConcurrencyError } from "../../eventsourcing/errors/event-errors.js";
 import {
   RunCompletionRejected,
   RunFailed,
@@ -18,15 +20,11 @@ import {
   inspectInputSchema,
   type SchemaInspection,
 } from "./schema-inspection.js";
-import {
-  reportCompletion,
-  type ReportedCompletion,
-} from "./completion-report.js";
 
 export interface RunServiceOptions {
   log: EventLog;
   runBoard: RunBoard;
-  isCommandRunning?(commandId: string): boolean;
+  isCommandRunning: (commandId: string) => boolean;
 }
 
 export interface WaitOptions {
@@ -41,8 +39,9 @@ export interface RunOutcome {
 
 export type WaitResult = RunOutcome | { status: "timeout" };
 
-export interface CompletionResult {
-  commandId?: string;
+export interface CompletedRun {
+  runId: string;
+  status: RunOutcome["status"];
 }
 
 export interface CompletionContract extends SchemaInspection {
@@ -66,6 +65,8 @@ type Waiter = (result: WaitResult) => void;
 
 const SERVICE_ORIGIN = "server";
 
+const runStream = (runId: string): string => `stelis.run-${runId}`;
+
 /**
  * Server-side run operations: listing, waiting and the completion sequence.
  * Reads state from the live {@link RunBoard} and records transitions on the
@@ -74,23 +75,14 @@ const SERVICE_ORIGIN = "server";
 export class RunService {
   readonly #log: EventLog;
   readonly #board: RunBoard;
-  readonly #completedAheadOfFold = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
   readonly #isCommandRunning: (commandId: string) => boolean;
 
   constructor(options: RunServiceOptions) {
     this.#log = options.log;
     this.#board = options.runBoard;
-    this.#isCommandRunning = options.isCommandRunning ?? (() => false);
-    this.#log.subscribe((event) => {
-      if (RunSucceeded.is(event) || RunFailed.is(event)) {
-        const { runId, data } = event.payload;
-        this.#wakeWaiters(runId, {
-          status: RunSucceeded.is(event) ? "succeeded" : "failed",
-          data,
-        });
-      }
-    });
+    this.#isCommandRunning = options.isCommandRunning;
+    this.#board.onChange(() => this.#wakeEnded());
   }
 
   list(runType?: string): RunState[] {
@@ -145,16 +137,14 @@ export class RunService {
   }
 
   /**
-   * Resolves with the run's outcome immediately if the board already shows it
-   * terminal, or once this service completes it, or with `timeout` once
-   * `timeoutMs` elapses, so a long-poll caller can re-enter.
+   * Resolves with the run's outcome once the board shows it terminal, or with
+   * `timeout` once `timeoutMs` elapses, so a long-poll caller can re-enter.
    */
   async waitForOutcome(
     runId: string,
     options: WaitOptions = {},
   ): Promise<WaitResult> {
     const { signal, timeoutMs } = options;
-    this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
     if (run === undefined) {
       throw new UnknownRun(runId);
@@ -199,52 +189,43 @@ export class RunService {
     });
   }
 
-  async succeed(
-    runId: string,
-    data: Record<string, unknown>,
-  ): Promise<CompletionResult> {
-    return this.#complete(runId, data, "success");
+  async succeed(runId: string, data: Record<string, unknown>): Promise<void> {
+    await this.#complete(this.get(runId), data, "success");
   }
 
-  async fail(
-    runId: string,
-    data: Record<string, unknown>,
-  ): Promise<CompletionResult> {
-    return this.#complete(runId, data, "fail");
+  async fail(runId: string, data: Record<string, unknown>): Promise<void> {
+    await this.#complete(this.get(runId), data, "fail");
   }
 
   /**
-   * Records the outcome a process reports for its run, and whether the command
-   * whose handler started the run has ended, so nothing will act on it.
+   * Records the outcome a process reports for its run. Throws
+   * {@link CommandNotRunning} when the command whose handler started the run
+   * has ended, since nothing is left to act on the outcome.
    */
   async complete(
     runId: string,
     kind: "success" | "fail",
     data: Record<string, unknown>,
-  ): Promise<ReportedCompletion> {
-    const completed = await this.#complete(runId, data, kind);
-    return reportCompletion(
-      runId,
-      kind === "success" ? "succeeded" : "failed",
-      completed,
-      this.#isCommandRunning,
-    );
+  ): Promise<CompletedRun> {
+    const run = this.get(runId);
+    const { commandId } = run.tags;
+    if (
+      !isTerminal(run.status) &&
+      typeof commandId === "string" &&
+      !this.#isCommandRunning(commandId)
+    ) {
+      throw new CommandNotRunning(runId, commandId);
+    }
+    await this.#complete(run, data, kind);
+    return { runId, status: kind === "success" ? "succeeded" : "failed" };
   }
 
   async #complete(
-    runId: string,
+    run: RunState,
     data: Record<string, unknown>,
     kind: "success" | "fail",
-  ): Promise<CompletionResult> {
-    this.#pruneCompletedAheadOfFold();
-    const run = this.#board.get(runId);
-    if (run === undefined) {
-      throw new UnknownRun(runId);
-    }
-    const inFlight = this.#completedAheadOfFold.get(runId);
-    if (inFlight !== undefined) {
-      throw new RunAlreadyTerminal(runId, inFlight.status);
-    }
+  ): Promise<void> {
+    const { runId } = run;
     if (isTerminal(run.status)) {
       throw new RunAlreadyTerminal(runId, run.status);
     }
@@ -262,8 +243,6 @@ export class RunService {
       throw new CompletionValidationError(runId, parsed.error.issues);
     }
 
-    const status = kind === "success" ? "succeeded" : "failed";
-    this.#completedAheadOfFold.set(runId, { status, data });
     const lifecycle =
       kind === "success"
         ? RunSucceeded.create({ runId, data })
@@ -273,23 +252,27 @@ export class RunService {
         origin: SERVICE_ORIGIN,
         runId,
         correlationId: run.correlationId,
+        streamId: runStream(runId),
+        expectedVersion: 0,
       });
     } catch (err) {
-      this.#completedAheadOfFold.delete(runId);
+      if (err instanceof ConcurrencyError) {
+        throw new RunAlreadyTerminal(runId, await this.#recordedStatus(runId));
+      }
       throw err;
     }
+  }
 
-    this.#wakeWaiters(runId, { status, data });
-    return typeof run.tags.commandId === "string"
-      ? { commandId: run.tags.commandId }
-      : {};
+  async #recordedStatus(runId: string): Promise<RunOutcome["status"]> {
+    for await (const event of this.#log.read({ streamId: runStream(runId) })) {
+      if (RunSucceeded.is(event)) {
+        return "succeeded";
+      }
+    }
+    return "failed";
   }
 
   #outcomeOf(run: RunState): RunOutcome | undefined {
-    const completing = this.#completedAheadOfFold.get(run.runId);
-    if (completing !== undefined) {
-      return completing;
-    }
     if (!isTerminal(run.status)) {
       return undefined;
     }
@@ -314,15 +297,6 @@ export class RunService {
     };
   }
 
-  #pruneCompletedAheadOfFold(): void {
-    for (const id of this.#completedAheadOfFold.keys()) {
-      const status = this.#board.get(id)?.status;
-      if (status !== undefined && isTerminal(status)) {
-        this.#completedAheadOfFold.delete(id);
-      }
-    }
-  }
-
   #waitersFor(runId: string): Set<Waiter> {
     let waiters = this.#waiters.get(runId);
     if (waiters === undefined) {
@@ -332,13 +306,16 @@ export class RunService {
     return waiters;
   }
 
-  #wakeWaiters(runId: string, result: WaitResult): void {
-    const waiters = this.#waiters.get(runId);
-    if (waiters === undefined) {
-      return;
-    }
-    for (const waiter of [...waiters]) {
-      waiter(result);
+  #wakeEnded(): void {
+    for (const [runId, waiters] of [...this.#waiters]) {
+      const run = this.#board.get(runId);
+      const outcome = run === undefined ? undefined : this.#outcomeOf(run);
+      if (outcome === undefined) {
+        continue;
+      }
+      for (const waiter of [...waiters]) {
+        waiter(outcome);
+      }
     }
   }
 }
