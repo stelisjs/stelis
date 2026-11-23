@@ -22,7 +22,6 @@
 | **Registry**          | Every Event, Command and Query that may be appended, sent or asked                      | Schema list                 |
 | **Causation**         | The link from an entry to the one entry that directly caused it                         | Parent                      |
 | **Correlation**       | The group of all entries descending from one initial entry                              | Trace                       |
-| **Central API**       | A service that holds a project's Log and API for processes on other machines            | Hosted backend, cloud       |
 
 ## Reactions
 
@@ -37,9 +36,7 @@
 | **API process**     | The `stelis start` process that serves UIs and runs every Handler and Process manager outside a Group               | Web process, main process               |
 | **Machine**         | A `stelis start` process without the API that runs its Groups and claims their Commands                             | Worker, agent host                      |
 | **Claim**           | The `stelis.CommandClaimed` a Machine appends at version 1 of a Command's stream, so that it alone runs the Handler | Lock, lease                             |
-| **Function group**  | A Group a serverless Platform runs, one request from the Central API per Command, Query or Trigger                  | Serverless group, lambda                |
-| **Platform**        | A serverless host that runs a Function group, such as Cloudflare Workers                                            | Provider, runtime                       |
-| **Manifest**        | What `stelis deploy` uploads to the Central API: the Registry's schemas, the Group of each entry, roles and origins | Deployment config                       |
+| **Platform**        | A serverless host that runs the API, its Log and the Groups it is given, such as Cloudflare Workers                 | Provider, runtime                       |
 
 ## Access
 
@@ -47,7 +44,6 @@
 | ----------------- | --------------------------------------------------------------------------------- | --------------------- |
 | **User role**     | A named list of the Events, Commands and Queries a request may read, send and ask | Permission set, group |
 | **Machine token** | The secret that gives the processes Stelis starts full access                     | API key, admin token  |
-| **App token**     | The secret a process sends with every request to the Central API for one app      | API key, DB password  |
 
 ## Runs and agents
 

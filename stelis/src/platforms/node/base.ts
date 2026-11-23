@@ -25,7 +25,7 @@ import { PluginSettings } from "../../core/plugins/services/plugin-settings.js";
 import { SessionTypeRegistry } from "../../core/sessions/services/session-type-registry.js";
 import { reason } from "../../shared/reason.js";
 import type { Placement } from "../../main/placement.js";
-import { openLocalApi } from "./api-client.js";
+import { openApi } from "./api-client.js";
 import { withStelisEntries } from "../../main/registries.js";
 import {
   logLocation,
@@ -87,10 +87,9 @@ export async function openBase(
 
   try {
     const hello = { ...self, groups: [...placement.groups] };
-    const stores: Stores =
-      config.api.kind === "local" && !placement.api
-        ? openLocalApi(config.api, hello, warn)
-        : await openStores(location, hello, defer, warn);
+    const stores: Stores = placement.api
+      ? await openStores(location, defer)
+      : openApi(config.api, hello, warn);
     const { store, runLogs, link } = stores;
     if (link !== undefined) {
       defer(() => link.close());

@@ -56,10 +56,6 @@
       "types": "./stelis/dist/events.d.ts",
       "import": "./stelis/dist/events.js"
     },
-    "./central": {
-      "types": "./stelis/dist/central.d.ts",
-      "import": "./stelis/dist/central.js"
-    },
     "./postgres": {
       "types": "./stelis/dist/postgres.d.ts",
       "import": "./stelis/dist/postgres.js"

@@ -17,7 +17,6 @@ stelis/src/
 ├── testing/      fakes published as `stelisjs/testing`
 ├── index.ts      `stelisjs`
 ├── events.ts     `stelisjs/events`
-├── central.ts    `stelisjs/central`
 └── postgres.ts   `stelisjs/postgres`
 ```
 

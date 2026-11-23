@@ -5,7 +5,7 @@ import {
   describeLog,
   openToCopy,
   type CopyableLog,
-  type OwnLog,
+  type LogLocation,
 } from "./stores.js";
 
 export { LogCopyFailed } from "./log-copy-failed.js";
@@ -48,7 +48,7 @@ export async function copyLog(
   }
 }
 
-function sameLog(a: OwnLog, b: OwnLog): boolean {
+function sameLog(a: LogLocation, b: LogLocation): boolean {
   return a.kind === "sqlite"
     ? b.kind === "sqlite" && a.file === b.file
     : b.kind === "postgres" && a.url === b.url;

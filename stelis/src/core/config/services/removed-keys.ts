@@ -27,3 +27,9 @@ export const REMOVED_CONFIG_KEYS: Record<string, string> = {
     "Tasks are removed. Run the work from a handler by sending `stelis.ExecuteCliCommand`, " +
     "which answers with the process's exit code and output.",
 };
+
+export const REMOVED_API_KINDS: Record<string, string> = {
+  central:
+    "Use `api: local(...)`. A machine joins an API, on a laptop or on Cloudflare, " +
+    "at STELIS_API_URL with STELIS_TOKEN: `STELIS_API_URL=<the API's URL> STELIS_TOKEN=… stelis start <group>`.",
+};

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { chatHandlers } from "../../../core/bots/handlers/chat-handlers.js";
-import { central, local } from "../../../core/config/definitions/api.js";
+import { local } from "../../../core/config/definitions/api.js";
 import type { StelisConfig } from "../../../core/config/services/config.js";
 import { command } from "../../../core/eventsourcing/definitions/command.js";
 import { event } from "../../../core/eventsourcing/definitions/event.js";
@@ -131,18 +131,7 @@ test("runApi refuses a process manager with debounce, and checks what is in no g
   ).not.toThrow();
 });
 
-test("runApi refuses a central API and a group the config does not name", () => {
-  expect(() =>
-    runApi(
-      {
-        ...config(),
-        api: central({ url: "https://central.example", app: "tiles" }),
-      },
-      [],
-    ),
-  ).toThrow(
-    "The Worker of `runApi` holds the app's log, so the config cannot use `api: central(...)`.",
-  );
+test("runApi refuses a group the config does not name", () => {
   expect(() => runApi(config(), ["cloud"])).toThrow(
     'Group "cloud" is not in `groups`. The groups are: server, myMac.',
   );

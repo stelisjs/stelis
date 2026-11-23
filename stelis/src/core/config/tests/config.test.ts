@@ -38,7 +38,7 @@ import {
   readSessionTitleHandler,
   runAgentSessionHandler,
 } from "../../sessions/handlers/session-handlers.js";
-import { central, local } from "../definitions/api.js";
+import { local } from "../definitions/api.js";
 
 const fixtures = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -359,20 +359,14 @@ describe("api", () => {
     ).toThrow(/declares "port": Set the port in `api`/);
   });
 
-  test("a central API keeps its URL and app", () => {
-    const api = central({ url: "https://api.example.com", app: "tiles" });
+  test("a central API fails and points to STELIS_API_URL", () => {
+    const api = { kind: "central", url: "https://api.example.com", app: "t" };
 
-    expect(resolveConfig({ api, events: {} }, "c.ts").config.api).toEqual({
-      kind: "central",
-      url: "https://api.example.com",
-      app: "tiles",
-    });
-    expect(() =>
-      resolveConfig(
-        { api: central({ url: "not a url", app: "tiles" }), events: {} },
-        "c.ts",
-      ),
-    ).toThrow(/api\.url: "api\.url" is the URL of the central API/);
+    expect(() => resolveConfig({ api, events: {} }, "c.ts")).toThrow(
+      'Config at "c.ts" sets `api: central(...)`: Use `api: local(...)`. A machine joins an API, ' +
+        "on a laptop or on Cloudflare, at STELIS_API_URL with STELIS_TOKEN: " +
+        "`STELIS_API_URL=<the API's URL> STELIS_TOKEN=… stelis start <group>`.",
+    );
   });
 
   test("a local API keeps the origins that may call it", () => {

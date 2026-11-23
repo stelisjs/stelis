@@ -52,7 +52,7 @@ import {
 } from "../../sessions/definitions/session-type.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
-import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
+import { REMOVED_API_KINDS, REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
@@ -101,7 +101,7 @@ export interface ResolvedGroup {
 
 export interface StelisConfig {
   plugins?: StelisPlugin[];
-  /** Where the project's API and log live: `local({ port, db })` or `central({ url, app })`. */
+  /** Where the project's API and log live: `local({ port, db })`. */
   api: ApiConfig;
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
@@ -242,37 +242,21 @@ const configSchema = z.object({
       maxFiles: z.number().int().positive().default(DEFAULT_UPLOADS.maxFiles),
     })
     .prefault({}),
-  api: z.discriminatedUnion(
-    "kind",
-    [
-      z.strictObject({
-        kind: z.literal("local"),
-        db: z
-          .string({
-            error:
-              '"api.db" is a SQLite file path or a Postgres connection URL.',
-          })
-          .min(1, {
-            error:
-              '"api.db" is a SQLite file path or a Postgres connection URL.',
-          })
-          .optional(),
-        port: portNumber.default(DEFAULT_PORT),
-        origins,
-      }),
-      z.strictObject({
-        kind: z.literal("central"),
-        url: z.url({ error: '"api.url" is the URL of the central API.' }),
-        app: z
-          .string()
-          .min(1, { error: '"api.app" names the app on the central API.' }),
-        origins,
-      }),
-    ],
+  api: z.strictObject(
     {
-      error:
-        '"api" is required: `local({ port, db })` from "stelisjs" or `central({ url, app })` from "stelisjs/central".',
+      kind: z.literal("local"),
+      db: z
+        .string({
+          error: '"api.db" is a SQLite file path or a Postgres connection URL.',
+        })
+        .min(1, {
+          error: '"api.db" is a SQLite file path or a Postgres connection URL.',
+        })
+        .optional(),
+      port: portNumber.default(DEFAULT_PORT),
+      origins,
     },
+    { error: '"api" is required: `local({ port, db })` from "stelisjs".' },
   ),
   events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
@@ -726,6 +710,12 @@ function assertNoRemovedKeys(config: object, configPath: string): void {
         `Config at "${configPath}" declares "${key}": ${message}`,
       );
     }
+  }
+  const kind = (config as { api?: { kind?: unknown } }).api?.kind;
+  if (typeof kind === "string" && Object.hasOwn(REMOVED_API_KINDS, kind)) {
+    throw new ConfigError(
+      `Config at "${configPath}" sets \`api: ${kind}(...)\`: ${REMOVED_API_KINDS[kind]}`,
+    );
   }
 }
 

@@ -18,9 +18,9 @@ import {
   watchContract,
 } from "../../../core/eventsourcing/tests/event-log-store-contract.js";
 import {
-  startCentralServer,
-  type CentralServer,
-} from "../../../testing/central-server.js";
+  startStoreServer,
+  type StoreServer,
+} from "../../../testing/store-server.js";
 import { ApiEventStore } from "../event-store.js";
 import { ApiClientError, ApiClient } from "../client.js";
 import { ApiRunLogs } from "../run-log-store.js";
@@ -30,12 +30,12 @@ import { Machines } from "../../../core/runs/services/machines.js";
 import type { RunState } from "../../../core/runs/projections/run-fold.js";
 import { stelisEvents } from "../../../core/system/events/stelis-events.js";
 
-let server: CentralServer;
+let server: StoreServer;
 let machines = 0;
 const stops: (() => void | Promise<void>)[] = [];
 
 beforeEach(async () => {
-  server = await startCentralServer({ app: "tiles", token: "secret" });
+  server = await startStoreServer({ token: "secret" });
   machines = 0;
 });
 
@@ -47,7 +47,7 @@ afterEach(async () => {
 });
 
 function client(token = server.token): ApiClient {
-  return new ApiClient({ url: `${server.url}/apps/${server.app}`, token });
+  return new ApiClient({ url: `${server.url}/api`, token });
 }
 
 function socket(
@@ -56,7 +56,7 @@ function socket(
 ): MachineSocket {
   machines += 1;
   const opened = new MachineSocket(
-    { url: `${server.url}/apps/${server.app}`, token },
+    { url: `${server.url}/api`, token },
     {
       machineId: `m${machines}`,
       machine: `machine-${machines}`,
@@ -73,7 +73,7 @@ describe("the event log store contract", () => {
   watchContract(() => new ApiEventStore(client(), { socket: socket() }));
 });
 
-test("a request with the wrong app token is refused", async () => {
+test("a request with the wrong token is refused", async () => {
   const append = new ApiEventStore(client("wrong")).append({
     events: [{ type: "Noted", payload: {}, metadata: {} }],
   });

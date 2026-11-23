@@ -1,8 +1,4 @@
-import {
-  centralAppUrl,
-  type CentralApi,
-  type ResolvedApi,
-} from "../../core/config/definitions/api.js";
+import type { ResolvedApi } from "../../core/config/definitions/api.js";
 import { ConfigError } from "../../core/config/errors/config-errors.js";
 import { ApiEventStore } from "../../adapters/api-client/event-store.js";
 import { ApiClient } from "../../adapters/api-client/client.js";
@@ -12,42 +8,19 @@ import { MachineSocket } from "../../adapters/api-client/machine-socket.js";
 import type { AnnouncedMachine } from "../../core/runs/ports/machine-link.js";
 import type { Stores } from "./stores.js";
 
-export function openCentral(
-  { url, app }: CentralApi,
-  hello: AnnouncedMachine,
-  warn: (message: string) => void,
-): Stores {
-  const token = process.env.STELIS_APP_TOKEN;
-  if (!token) {
-    throw new ConfigError(
-      `\`api: central(...)\` reads the app token from STELIS_APP_TOKEN, which is not set.`,
-    );
-  }
-  return openApiClient(centralAppUrl({ url, app }), token, hello, warn);
-}
-
-export function openLocalApi(
-  { port }: Extract<ResolvedApi, { kind: "local" }>,
+export function openApi(
+  { port }: ResolvedApi,
   hello: AnnouncedMachine,
   warn: (message: string) => void,
 ): Stores {
   const token = process.env.STELIS_TOKEN;
   if (!token) {
     throw new ConfigError(
-      "A machine under `api: local(...)` reaches the API process at STELIS_API_URL with the token " +
-        "in STELIS_TOKEN, which is not set. Start both with the same STELIS_TOKEN.",
+      "A machine reaches the API at STELIS_API_URL with the token in STELIS_TOKEN, " +
+        "which is not set. Give the machine the same STELIS_TOKEN as the API.",
     );
   }
-  const url = process.env.STELIS_API_URL || `http://localhost:${port}`;
-  return openApiClient(`${trimSlash(url)}/api`, token, hello, warn);
-}
-
-function openApiClient(
-  url: string,
-  token: string,
-  hello: AnnouncedMachine,
-  warn: (message: string) => void,
-): Stores {
+  const url = `${trimSlash(process.env.STELIS_API_URL || `http://localhost:${port}`)}/api`;
   const client = new ApiClient({ url, token });
   const socket = new MachineSocket({ url, token }, hello, { warn });
   return {

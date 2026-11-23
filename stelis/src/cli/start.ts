@@ -90,12 +90,6 @@ export function explained(err: unknown): unknown {
   return err;
 }
 
-function describeLocation(log: LogLocation): string {
-  return log.kind === "central"
-    ? `${log.api.url} (app ${log.api.app})`
-    : describeLog(log);
-}
-
 function printSummary({
   port,
   log,
@@ -110,7 +104,7 @@ function printSummary({
   console.log(
     `stelis server    http://localhost:${port}        (api + live stream)`,
   );
-  console.log(`${"event log".padEnd(16)} ${describeLocation(log)}`);
+  console.log(`${"event log".padEnd(16)} ${describeLog(log)}`);
   if (split) {
     const runs = [...(api ? ["api"] : []), ...groups].join(", ");
     console.log(

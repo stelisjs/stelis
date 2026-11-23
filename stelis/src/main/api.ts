@@ -36,7 +36,6 @@ import {
   type ResolvedGroup,
   type ResolvedStelisConfig,
 } from "../core/config/services/config.js";
-import { refusedMember } from "../core/config/services/manifest.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
 import {
   FULL_ACCESS,
@@ -46,7 +45,12 @@ import {
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
+import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
+import {
+  isQueryHandler,
+  STARTS_RUNS,
+} from "../core/runs/definitions/reaction.js";
 import type {
   AnnouncedMachine,
   MachinePresence,
@@ -101,11 +105,6 @@ export function checkApi(
 ): CheckedApi {
   const loaded = resolveConfig(config, "config.ts");
   const resolved = loaded.config;
-  if (resolved.api.kind === "central") {
-    throw new ConfigError(
-      "The Worker of `runApi` holds the app's log, so the config cannot use `api: central(...)`.",
-    );
-  }
   const placement = placeProcess(resolved, { api: true, groups });
   refuseWhatTheWorkerCannotRun(resolved, groups);
   if (resolved.roles === undefined) {
@@ -354,6 +353,38 @@ function refuseWhatTheWorkerCannotRun(
       );
     }
   }
+}
+
+function refusedMember(
+  members: ResolvedGroup,
+): { member: string; why: string } | undefined {
+  for (const [name, def] of Object.entries(members.processManagers)) {
+    const keeps = [
+      ...(def.debounce === undefined ? [] : ["`debounce`"]),
+      ...(def.concurrency.key === undefined ? [] : ["a `concurrency.key`"]),
+    ];
+    if (keeps.length > 0) {
+      return {
+        member: `Process manager "${name}"`,
+        why: `sets ${keeps.join(" and ")}`,
+      };
+    }
+  }
+  for (const def of members.handlers) {
+    if (isQueryHandler(def)) {
+      continue;
+    }
+    const why =
+      def[STARTS_RUNS] === true
+        ? "starts runs"
+        : isChatCommand(def.trigger.name)
+          ? "hosts the bots"
+          : undefined;
+    if (why !== undefined) {
+      return { member: `Handler for "${def.trigger.name}"`, why };
+    }
+  }
+  return undefined;
 }
 
 function warn(message: string): void {

@@ -11,7 +11,6 @@ import {
 import { complete, type CompleteOptions } from "./complete.js";
 import { copyLog, type CopyLogOptions } from "./copy-log.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
-import { deploy, type DeployOptions } from "./deploy.js";
 import { endSession, type EndSessionOptions } from "./end-session.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
@@ -75,19 +74,6 @@ program
     await shutdown(running.stop);
     process.exit();
   });
-
-program
-  .command("deploy")
-  .description(
-    "upload the manifest that sends a group's commands, queries and triggers to its Worker",
-  )
-  .usage("<group> --url <worker url>")
-  .argument("<group>", "the group the Worker runs")
-  .option("--url <url>", "the URL the Worker answers on")
-  .action(
-    async (group: string, options: DeployOptions) =>
-      await deploy(group, options),
-  );
 
 program
   .command("build")

@@ -7,18 +7,11 @@ import {
   logObject,
   type LogObject,
 } from "../../adapters/cloudflare/log-object.js";
-import {
-  worker,
-  WORKER_TIME_LIMIT_MS,
-  type Worker,
-} from "../../adapters/cloudflare/worker.js";
 import { ObjectSqlite } from "../../adapters/sqlite/object-sqlite.js";
 import type { StelisConfig } from "../../core/config/services/config.js";
 import { provideAsyncContext } from "../../core/eventsourcing/services/send-scope.js";
 import { checkApi } from "../../main/api.js";
-import { serveGroup } from "../../main/function-group.js";
 
-export type { Worker, WorkerEnv } from "../../adapters/cloudflare/worker.js";
 export type {
   ApiEnv,
   ApiWorker,
@@ -27,16 +20,6 @@ export type {
   LogObject,
   ObjectEnv,
 } from "../../adapters/cloudflare/log-object.js";
-
-/**
- * The Worker that runs one group of the config for the central API. Its log is
- * on the central API, reached with the Worker secret `STELIS_APP_TOKEN`.
- */
-export function runGroup(config: StelisConfig, group: string): Worker {
-  return worker(
-    serveGroup(config, group, { timeLimitMs: WORKER_TIME_LIMIT_MS }),
-  );
-}
 
 /** The Durable Object class that holds the app's log, and the Worker that passes `/api` to it. */
 export interface RunningApi {

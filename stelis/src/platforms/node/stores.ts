@@ -1,9 +1,5 @@
 import { isAbsolute, relative, resolve } from "node:path";
-import type {
-  CentralApi,
-  ResolvedApi,
-} from "../../core/config/definitions/api.js";
-import { openCentral } from "./api-client.js";
+import type { ResolvedApi } from "../../core/config/definitions/api.js";
 import { ConfigError } from "../../core/config/errors/config-errors.js";
 import type { StelisConfig } from "../../core/config/services/config.js";
 import type { EventRegistry } from "../../core/eventsourcing/definitions/event.js";
@@ -19,10 +15,7 @@ import type {
   RunLogSink,
 } from "../../core/runs/ports/run-log.js";
 import type { Signals } from "../../core/runs/ports/signals.js";
-import type {
-  AnnouncedMachine,
-  MachineLink,
-} from "../../core/runs/ports/machine-link.js";
+import type { MachineLink } from "../../core/runs/ports/machine-link.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
 
@@ -62,20 +55,15 @@ export type CopySide = "source" | "target";
 
 export const DEFAULT_LOG_FILE = ".stelis/log.db";
 
-export type LogLocation = OwnLog | { kind: "central"; api: CentralApi };
-
-export type OwnLog =
+export type LogLocation =
   | { kind: "sqlite"; file: string; shown: string }
   | { kind: "postgres"; url: string };
 
 export function logLocation(api: ResolvedApi, cwd: string): LogLocation {
-  if (api.kind === "central") {
-    return { kind: "central", api };
-  }
   return dbLocation(api.db ?? DEFAULT_LOG_FILE, cwd);
 }
 
-export function dbLocation(db: string, cwd: string): OwnLog {
+export function dbLocation(db: string, cwd: string): LogLocation {
   if (/^postgres(ql)?:\/\//.test(db)) {
     return { kind: "postgres", url: db };
   }
@@ -87,17 +75,13 @@ export function dbLocation(db: string, cwd: string): OwnLog {
 
 export async function openStores(
   location: LogLocation,
-  hello: AnnouncedMachine,
   defer: (undo: () => void | Promise<void>) => void,
-  warn: (message: string) => void,
 ): Promise<Stores> {
   switch (location.kind) {
     case "sqlite":
       return (await import("./sqlite.js")).openSqlite(location, defer);
     case "postgres":
       return (await importPostgres()).openPostgres(location.url, defer);
-    case "central":
-      return openCentral(location.api, hello, warn);
   }
 }
 
@@ -109,15 +93,11 @@ export async function openToMigrate(
       return (await import("./sqlite.js")).openSqliteToMigrate(location);
     case "postgres":
       return (await importPostgres()).openPostgresToMigrate(location.url);
-    case "central":
-      throw new ConfigError(
-        "`stelis migrate` rewrites the project's own log, so it needs `api: local(...)`.",
-      );
   }
 }
 
 export async function openToCopy(
-  location: OwnLog,
+  location: LogLocation,
   side: CopySide,
 ): Promise<CopyableLog> {
   switch (location.kind) {
@@ -128,7 +108,7 @@ export async function openToCopy(
   }
 }
 
-export function describeLog(location: OwnLog): string {
+export function describeLog(location: LogLocation): string {
   return location.kind === "sqlite" ? location.shown : redactUrl(location.url);
 }
 

@@ -8,7 +8,6 @@
     "paths": {
       "stelisjs": ["./src/index.ts"],
       "stelisjs/events": ["./src/events.ts"],
-      "stelisjs/central": ["./src/central.ts"],
       "stelisjs/postgres": ["./src/postgres.ts"],
       "stelisjs/testing": ["./src/testing/index.ts"],
       "stelisjs/platforms/cloudflare": ["./src/platforms/cloudflare/index.ts"],
