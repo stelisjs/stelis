@@ -395,7 +395,7 @@ test("a page that asks for a snapshot starts from the kept state of the UI's pro
       .toArray()
       .map((row) => String(row["key"])),
   );
-  expect(kept.some((key) => key.endsWith(":role:customer"))).toBe(true);
+  expect(kept.some((key) => key.includes(":role:customer:"))).toBe(true);
 });
 
 test("a run's output that outgrows the database's tail moves to the bucket and reads back whole", async () => {
@@ -558,7 +558,7 @@ test("migrate rewrites the object's log through the upcasters in its bundle and 
   await refused.text();
 });
 
-test("the object refuses copied rows once its log holds entries it made itself", async () => {
+test("the object refuses a copied row whose position holds another entry", async () => {
   const health = await call("/api/health");
   await health.text();
   const sent = await send("RequestSample", { tile: "onyx" }, BEARER);
@@ -570,7 +570,7 @@ test("the object refuses copied rows once its log holds entries it made itself",
     body: JSON.stringify({
       rows: [
         {
-          globalPosition: 10_000,
+          globalPosition: 1,
           streamId: "$all",
           version: null,
           kind: "event",

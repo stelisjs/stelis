@@ -375,38 +375,32 @@ export class SqliteEventStore implements EventLogStore {
     return result;
   }
 
-  importRows(rows: readonly StoredEventRow[]): void {
-    this.#driver.transaction(() => {
-      this.#driver.query(
-        "create table if not exists events_imported (through integer not null)",
-      );
-      const [head] = this.#driver.query<{ head: number }>(
-        "select coalesce(max(global_position), 0) as head from events",
-      );
-      const [imported] = this.#driver.query<{ through: number }>(
-        "select through from events_imported",
-      );
-      if (head!.head !== (imported?.through ?? 0)) {
-        throw new ImportRefused(
-          "The log holds entries that were not copied into it. Copy into an empty log.",
-        );
-      }
-      const first = rows[0];
-      if (first === undefined) {
-        return;
-      }
-      if (first.globalPosition <= head!.head) {
-        throw new ImportRefused(
-          `The copied rows start at position ${first.globalPosition}, but the log already holds position ${head!.head}.`,
-        );
-      }
+  importRows(rows: readonly StoredEventRow[]): StoredEventRow[] {
+    return this.#driver.transaction(() => {
+      const written: StoredEventRow[] = [];
       for (const row of rows) {
-        this.#insertStored(row);
+        const [held] = this.#driver.query<{ id: string | null }>(
+          "select json_extract(metadata, '$.id') as id from events where global_position = ?",
+          [row.globalPosition],
+        );
+        if (held === undefined) {
+          const [head] = this.#driver.query<{ head: number }>(
+            "select coalesce(max(global_position), 0) as head from events",
+          );
+          if (row.globalPosition <= head!.head) {
+            throw new ImportRefused(
+              `The copied row at position ${row.globalPosition} comes before the log's head at ${head!.head}. Copy into an empty log.`,
+            );
+          }
+          this.#insertStored(row);
+          written.push(row);
+        } else if (held.id !== (row.metadata as { id?: string }).id) {
+          throw new ImportRefused(
+            `Position ${row.globalPosition} already holds another entry. Copy into an empty log.`,
+          );
+        }
       }
-      this.#driver.query("delete from events_imported");
-      this.#driver.query("insert into events_imported (through) values (?)", [
-        rows.at(-1)!.globalPosition,
-      ]);
+      return written;
     });
   }
 

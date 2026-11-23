@@ -307,3 +307,45 @@ describe("rewrite", () => {
     );
   });
 });
+
+describe("importRows", () => {
+  const copied = (globalPosition: number, id = `id-${globalPosition}`) => ({
+    globalPosition,
+    streamId: "$all",
+    version: null,
+    kind: "event" as const,
+    type: "copied",
+    payload: {},
+    metadata: { id },
+    createdAt: new Date("2026-01-02T03:04:05.000Z"),
+    schemaVersion: null,
+  });
+
+  test("writes rows at their positions and skips the ones it already holds", async () => {
+    const store = openStore();
+
+    expect(store.importRows([copied(1), copied(3)])).toHaveLength(2);
+    expect(store.importRows([copied(1), copied(3), copied(4)])).toEqual([
+      copied(4),
+    ]);
+    expect(
+      (await drain(store.read())).map((row) => row.globalPosition),
+    ).toEqual([1, 3, 4]);
+  });
+
+  test("refuses a position that holds another entry, or that comes before the head", async () => {
+    const store = openStore();
+    await store.append({ events: [newRow("live", 1)] });
+    store.importRows([copied(3)]);
+
+    expect(() => store.importRows([copied(1)])).toThrow(
+      "Position 1 already holds another entry.",
+    );
+    expect(() => store.importRows([copied(2)])).toThrow(
+      "The copied row at position 2 comes before the log's head at 3.",
+    );
+    expect(
+      (await drain(store.read())).map((row) => row.globalPosition),
+    ).toEqual([1, 3]);
+  });
+});
