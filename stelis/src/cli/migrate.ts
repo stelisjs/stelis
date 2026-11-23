@@ -3,7 +3,7 @@ import {
   MigrationFailed,
   type MigrationFailure,
   type MigrationReport,
-} from "../main/migrate.js";
+} from "../platforms/node/migrate.js";
 import { explained } from "./start.js";
 import { CliError } from "./shared.js";
 

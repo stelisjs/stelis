@@ -2,27 +2,27 @@ import { isAbsolute, relative, resolve } from "node:path";
 import type {
   CentralApi,
   ResolvedApi,
-} from "../core/config/definitions/api.js";
+} from "../../core/config/definitions/api.js";
 import { openCentral } from "./api-client.js";
-import { ConfigError } from "../core/config/errors/config-errors.js";
-import type { StelisConfig } from "../core/config/services/config.js";
-import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
+import { ConfigError } from "../../core/config/errors/config-errors.js";
+import type { StelisConfig } from "../../core/config/services/config.js";
+import type { EventRegistry } from "../../core/eventsourcing/definitions/event.js";
 import type {
   EventLogStore,
   SchemaVersionCount,
   StoredEventRow,
-} from "../core/eventsourcing/ports/event-log-store.js";
+} from "../../core/eventsourcing/ports/event-log-store.js";
 import type {
   RunLogEntry,
   RunLogPage,
   RunLogReads,
   RunLogSink,
-} from "../core/runs/ports/run-log.js";
-import type { Signals } from "../core/runs/ports/signals.js";
+} from "../../core/runs/ports/run-log.js";
+import type { Signals } from "../../core/runs/ports/signals.js";
 import type {
   AnnouncedMachine,
   MachineLink,
-} from "../core/runs/ports/machine-link.js";
+} from "../../core/runs/ports/machine-link.js";
 
 export type SeedData = NonNullable<StelisConfig["seedData"]>;
 

@@ -1,5 +1,8 @@
 import { ConfigError } from "../core/config/errors/config-errors.js";
-import { ApiClientError, deploy as deployManifest } from "../main/deploy.js";
+import {
+  ApiClientError,
+  deploy as deployManifest,
+} from "../platforms/node/deploy.js";
 import { CliError, httpUrl } from "./shared.js";
 
 export interface DeployOptions {

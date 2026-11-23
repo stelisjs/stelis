@@ -2,14 +2,14 @@ import {
   centralAppUrl,
   type CentralApi,
   type ResolvedApi,
-} from "../core/config/definitions/api.js";
-import { ConfigError } from "../core/config/errors/config-errors.js";
-import { ApiEventStore } from "../adapters/api-client/event-store.js";
-import { ApiClient } from "../adapters/api-client/client.js";
-import { ApiRunLogs } from "../adapters/api-client/run-log-store.js";
-import { ApiSignals } from "../adapters/api-client/signals.js";
-import { MachineSocket } from "../adapters/api-client/machine-socket.js";
-import type { AnnouncedMachine } from "../core/runs/ports/machine-link.js";
+} from "../../core/config/definitions/api.js";
+import { ConfigError } from "../../core/config/errors/config-errors.js";
+import { ApiEventStore } from "../../adapters/api-client/event-store.js";
+import { ApiClient } from "../../adapters/api-client/client.js";
+import { ApiRunLogs } from "../../adapters/api-client/run-log-store.js";
+import { ApiSignals } from "../../adapters/api-client/signals.js";
+import { MachineSocket } from "../../adapters/api-client/machine-socket.js";
+import type { AnnouncedMachine } from "../../core/runs/ports/machine-link.js";
 import type { Stores } from "./stores.js";
 
 export function openCentral(

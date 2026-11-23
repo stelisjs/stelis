@@ -2,85 +2,85 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { uuidv7 } from "uuidv7";
-import { FileAttachmentStore } from "../adapters/fs/attachment-store.js";
-import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
-import type { ResolvedStelisConfig } from "../core/config/services/config.js";
-import { Queries } from "../core/eventsourcing/services/queries.js";
-import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
-import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
+import { FileAttachmentStore } from "../../adapters/fs/attachment-store.js";
+import { AttachmentUrls } from "../../core/bots/services/attachment-urls.js";
+import type { ResolvedStelisConfig } from "../../core/config/services/config.js";
+import { Queries } from "../../core/eventsourcing/services/queries.js";
+import { registryHandler } from "../../core/eventsourcing/handlers/registry-handler.js";
+import { PtyProcessHost } from "../../adapters/pty/pty-process-host.js";
 import {
   ReactionRouter,
   type CommandInstance,
-} from "../core/runs/services/reaction-router.js";
-import { provideAsyncContext } from "../core/eventsourcing/services/send-scope.js";
+} from "../../core/runs/services/reaction-router.js";
+import { provideAsyncContext } from "../../core/eventsourcing/services/send-scope.js";
 import {
   createStelisServer,
   packageVersion,
   type Mount,
-} from "../adapters/http/express/app.js";
-import { tokenCheck } from "../adapters/http/web/access.js";
-import { storeRoutes } from "../adapters/http/express/store-routes.js";
+} from "../../adapters/http/express/app.js";
+import { tokenCheck } from "../../adapters/http/web/access.js";
+import { storeRoutes } from "../../adapters/http/express/store-routes.js";
 import {
   createStelisMcpEndpoint,
   type StelisMcpEndpointOptions,
-} from "../adapters/mcp/endpoint.js";
+} from "../../adapters/mcp/endpoint.js";
 import {
   combineTerminals,
   watchKeys,
   type SessionReopens,
   type SessionTerminals,
-} from "../core/runs/services/terminals.js";
+} from "../../core/runs/services/terminals.js";
 import {
   RunStarted,
   TerminalKeyPressed,
   Started,
-} from "../core/system/events/stelis-events.js";
-import { BOT_SESSION_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
-import type { ServedUi } from "../adapters/http/ui/ui-host.js";
-import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
-import { ChatBoard } from "../core/bots/services/chat-board.js";
-import { ChatService } from "../core/bots/services/chat-service.js";
-import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
-import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
-import { runHandlers } from "../core/runs/handlers/run-handlers.js";
-import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
-import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
+} from "../../core/system/events/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import type { ServedUi } from "../../adapters/http/ui/ui-host.js";
+import { BotSessionHost } from "../../core/bots/services/bot-session-host.js";
+import { ChatBoard } from "../../core/bots/services/chat-board.js";
+import { ChatService } from "../../core/bots/services/chat-service.js";
+import { isChatCommand } from "../../core/bots/handlers/chat-handlers.js";
+import { chatQueryHandlers } from "../../core/bots/handlers/chat-queries.js";
+import { runHandlers } from "../../core/runs/handlers/run-handlers.js";
+import { pluginHandlers } from "../../core/plugins/handlers/plugin-handlers.js";
+import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
 import {
   buildRoleSnapshots,
   buildSnapshots,
-} from "../core/eventsourcing/services/snapshots.js";
+} from "../../core/eventsourcing/services/snapshots.js";
 import {
   logClaims,
   type MachineIdentity,
-} from "../core/runs/services/command-claims.js";
-import { Machines } from "../core/runs/services/machines.js";
+} from "../../core/runs/services/command-claims.js";
+import { Machines } from "../../core/runs/services/machines.js";
 import {
   isQueryHandler,
   STARTS_RUNS,
   type StelisHost,
-} from "../core/runs/definitions/reaction.js";
-import { assertEveryCommandHandled } from "../core/config/services/config.js";
-import { SessionLauncher } from "../core/sessions/services/session-launcher.js";
-import { ClaudeTranscripts } from "../adapters/fs/claude-transcripts.js";
-import { reason } from "../shared/reason.js";
-import { PluginOptions } from "../core/plugins/services/plugin-options.js";
+} from "../../core/runs/definitions/reaction.js";
+import { assertEveryCommandHandled } from "../../core/config/services/config.js";
+import { SessionLauncher } from "../../core/sessions/services/session-launcher.js";
+import { ClaudeTranscripts } from "../../adapters/fs/claude-transcripts.js";
+import { reason } from "../../shared/reason.js";
+import { PluginOptions } from "../../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
 import {
   announceMachine,
   assertGroupsFree,
   createStepHost,
 } from "./machine.js";
-import { placeProcess, type PlacementOptions } from "./placement.js";
-import { noSteps } from "./no-steps.js";
-import { servedStore } from "./served-store.js";
+import { placeProcess, type PlacementOptions } from "../../main/placement.js";
+import { noSteps } from "../../main/no-steps.js";
+import { servedStore } from "../../main/served-store.js";
 import { startUis, webTerminals } from "./web.js";
 import type { LogLocation } from "./stores.js";
 
 export type { LogLocation } from "./stores.js";
 export { ConfigError, loadConfig } from "./config.js";
-export { PostgresUnreachable } from "../adapters/postgres/sql.js";
-export { ApiClientError } from "../adapters/api-client/client.js";
-export { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
+export { PostgresUnreachable } from "../../adapters/postgres/sql.js";
+export { ApiClientError } from "../../adapters/api-client/client.js";
+export { UnreadableLog } from "../../core/eventsourcing/errors/event-errors.js";
 export { LogInUse } from "./log-in-use.js";
 export { GroupInUse } from "./group-in-use.js";
 

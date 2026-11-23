@@ -1,6 +1,6 @@
 # Architecture
 
-Stelis is built as ports and adapters. The domain and its use cases live in `core/` and know nothing about SQLite, Postgres, terminals, the file system or HTTP. Each of those lives in its own adapter under `adapters/`, and `main/` is the one place that plugs them together.
+Stelis is built as ports and adapters. The domain and its use cases live in `core/` and know nothing about SQLite, Postgres, terminals, the file system or HTTP. Each of those lives in its own adapter under `adapters/`. `main/` plugs together what runs on every runtime, and each folder under `platforms/` adds what one runtime needs.
 
 ## Layout
 
@@ -9,8 +9,8 @@ stelis/src/
 ├── shared/       tiny helpers every layer may use
 ├── core/         domain + use cases + ports; no Node, no infrastructure
 ├── adapters/     one directory per piece of infrastructure
-├── main/         builds the object graph and starts the server
-├── platforms/    one folder per serverless platform that runs a group or the API, published as `stelisjs/platforms/<name>`
+├── main/         builds the object graph that runs on every runtime
+├── platforms/    one folder per runtime: `node/` starts the server and runs the CLI's commands, `cloudflare/` is published as `stelisjs/platforms/cloudflare`
 ├── cli/          the `stelis` binary
 ├── client/       Node SDK over HTTP
 ├── react/        React components over HTTP
@@ -47,23 +47,24 @@ The first six match the folders of an app built from a template.
 ## Dependency rules
 
 ```
-platforms ──► main, adapters/*
+cli ──► platforms/node ──────► main, adapters/*
+        platforms/cloudflare ──► main, adapters/*
             ┌──────── main ────────┐
             ▼                      ▼
         adapters/*  ──────────►  core  ──►  shared
                                    ▲
-cli ──► main                       │
 cli, client, react ─── HTTP ───────┘ (types only)
 testing ──► core
 ```
 
 - `core/` imports only `zod`, `uuidv7`, `shared/` and itself.
 - `shared/` imports no packages and no other layer.
-- An adapter imports `core/` and `shared/`, never another adapter and never `main/`.
+- An adapter imports `core/` and `shared/`, never another adapter and never `main/` or `platforms/`.
 - Inside `adapters/http/`, `web/` runs on every runtime: it imports no Express, `ws` or Vite, and neither `express/` nor `ui/`.
-- `client/` and `react/` reach the server over HTTP. They may import types from `core/` but not adapters or `main/`.
-- `cli/` may use `main/` to run `stelis start`, but not adapters directly.
-- `platforms/` joins `main/` to the adapter for its platform. Nothing else imports it, and `main/` imports no `platforms/`, `cli/` or `client/`.
+- `main/` runs on every runtime. Of the adapters it imports only `http/web/`, `sqlite/` without `node-sqlite.ts` and `log-file.ts`, and `api-client/` without `machine-socket.ts`. It imports no Express, `ws`, Vite, `pg` or `node-pty`, and no `node:` module other than `node:async_hooks` and `node:crypto`.
+- `client/` and `react/` reach the server over HTTP. They may import types from `core/` but not adapters, `main/` or `platforms/`.
+- `cli/` runs its commands through `platforms/node/`, and imports no adapters and no other platform.
+- `platforms/<name>/` joins `main/` to the adapters for its runtime. `platforms/node/` and `platforms/cloudflare/` do not import each other, only `cli/` imports `platforms/node/`, and `main/` imports no `platforms/`, `cli/` or `client/`.
 
 `pnpm lint` enforces this: `eslint.config.js` has one `no-restricted-imports` block per layer, and `tsconfig.core.json` compiles `core/` and `shared/` without Node types.
 

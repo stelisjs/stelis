@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 import { ConfigError } from "../core/config/errors/config-errors.js";
-import { build as buildUis } from "../main/build.js";
+import { build as buildUis } from "../platforms/node/build.js";
 import { CliError, httpUrl } from "./shared.js";
 
 export interface BuildOptions {

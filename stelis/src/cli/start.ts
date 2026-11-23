@@ -8,8 +8,8 @@ import {
   UnreadableLog,
   type LogLocation,
   type RunningStelis,
-} from "../main/start.js";
-import { describeLog, redactUrl } from "../main/stores.js";
+} from "../platforms/node/start.js";
+import { describeLog, redactUrl } from "../platforms/node/stores.js";
 import { CliError } from "./shared.js";
 
 export interface StartOptions {

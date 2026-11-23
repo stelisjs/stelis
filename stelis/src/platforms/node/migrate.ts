@@ -1,24 +1,24 @@
 import {
   assertSingleStelisCopy,
   loadConfig,
-} from "../adapters/fs/load-config.js";
+} from "../../adapters/fs/load-config.js";
 import {
   buildEventRegistry,
   type EventRegistry,
-} from "../core/eventsourcing/definitions/event.js";
+} from "../../core/eventsourcing/definitions/event.js";
 import {
   migrateRow,
   planMigration,
   type MigrationPlan,
-} from "../core/eventsourcing/services/migration.js";
-import { stelisEvents } from "../core/system/events/stelis-events.js";
+} from "../../core/eventsourcing/services/migration.js";
+import { stelisEvents } from "../../core/system/events/stelis-events.js";
 import { logLocation, openToMigrate } from "./stores.js";
 
 export type {
   MigrationFailure,
   MigrationPlan,
   MigrationStep,
-} from "../core/eventsourcing/services/migration.js";
+} from "../../core/eventsourcing/services/migration.js";
 
 export interface MigrateOptions {
   dryRun?: boolean;

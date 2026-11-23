@@ -14,6 +14,9 @@ const adapters = [
   "pty",
   "sqlite",
 ];
+const nodeOnlyAdapters = adapters.filter(
+  (adapter) => !["api-client", "http", "sqlite"].includes(adapter),
+);
 
 const importOutsideReactFromDist: Plugin = {
   name: "import-outside-react-from-dist",
@@ -115,10 +118,42 @@ export default defineConfig({
         ],
       }),
       layer("main", {
-        patterns: [outside("platforms", "client", "cli", "react", "testing")],
+        patterns: [
+          outside("platforms", "client", "cli", "react", "testing"),
+          {
+            regex: `^\\.\\./adapters/(${[...nodeOnlyAdapters, "http/express", "http/ui"].join("|")})/|^\\.\\./adapters/(sqlite/node-sqlite|sqlite/log-file|api-client/machine-socket)\\.js$`,
+            message:
+              "main/ runs on every runtime: of the adapters it imports only http/web/, sqlite/ without node-sqlite.ts and log-file.ts, and api-client/ without machine-socket.ts.",
+          },
+          {
+            regex: "^(express|ws|vite|pg|node-pty)(/|$)",
+            message:
+              "main/ runs on every runtime: no Express, ws, Vite, pg or node-pty.",
+          },
+          {
+            group: ["node:*", "!node:async_hooks", "!node:crypto"],
+            message:
+              "main/ runs on every runtime: of the node: modules it imports only node:async_hooks and node:crypto.",
+          },
+        ],
       }),
-      layer("platforms", {
-        patterns: [outside("client", "cli", "react", "testing")],
+      layer("platforms/cloudflare", {
+        patterns: [
+          outside("client", "cli", "react", "testing"),
+          {
+            regex: "^(\\.\\./)+node/",
+            message: "platforms/cloudflare/ does not import platforms/node/.",
+          },
+        ],
+      }),
+      layer("platforms/node", {
+        patterns: [
+          outside("client", "cli", "react", "testing"),
+          {
+            regex: "^(\\.\\./)+cloudflare/",
+            message: "platforms/node/ does not import platforms/cloudflare/.",
+          },
+        ],
       }),
       layer("client", {
         patterns: [
@@ -126,7 +161,13 @@ export default defineConfig({
         ],
       }),
       layer("cli", {
-        patterns: [outside("adapters", "platforms", "react", "testing")],
+        patterns: [
+          outside("adapters", "react", "testing"),
+          {
+            regex: "^(\\.\\./)+platforms/cloudflare/",
+            message: "cli/ imports only platforms/node/ of the platforms.",
+          },
+        ],
       }),
       layer(
         "react",
@@ -278,11 +319,11 @@ function layer(dir: string, restrictions: object, files = "**/*.ts") {
 
 function adapterRules(adapter: string) {
   return [
-    outside("main", "client", "cli", "react", "testing"),
+    outside("main", "platforms", "client", "cli", "react", "testing"),
     {
       regex: `^(\\.\\./)+(${adapters.filter((other) => other !== adapter).join("|")})/`,
       message:
-        "An adapter never imports another adapter; main/ wires them together.",
+        "An adapter never imports another adapter; main/ and platforms/ wire them together.",
     },
   ];
 }

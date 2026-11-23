@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { SqliteEventStore } from "../adapters/sqlite/event-store.js";
-import { lockLogFile, openLogFile } from "../adapters/sqlite/log-file.js";
-import { SqliteRunLogStore } from "../adapters/sqlite/run-log-store.js";
-import { MemorySignals } from "../core/runs/services/memory-signals.js";
+import { SqliteEventStore } from "../../adapters/sqlite/event-store.js";
+import { lockLogFile, openLogFile } from "../../adapters/sqlite/log-file.js";
+import { SqliteRunLogStore } from "../../adapters/sqlite/run-log-store.js";
+import { MemorySignals } from "../../core/runs/services/memory-signals.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
 import { LogInUse } from "./log-in-use.js";
-import { seedProject } from "./seed.js";
+import { seedProject } from "../../main/seed.js";
 import type {
   CopyableLog,
   CopySide,

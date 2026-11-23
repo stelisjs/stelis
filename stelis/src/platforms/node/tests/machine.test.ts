@@ -1,9 +1,9 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { event } from "../../core/eventsourcing/definitions/event.js";
-import { defineProcessManager } from "../../core/runs/definitions/reaction.js";
-import { MachineStarted } from "../../core/system/events/stelis-events.js";
-import { chatHandlers } from "../../core/bots/handlers/chat-handlers.js";
+import { event } from "../../../core/eventsourcing/definitions/event.js";
+import { defineProcessManager } from "../../../core/runs/definitions/reaction.js";
+import { MachineStarted } from "../../../core/system/events/stelis-events.js";
+import { chatHandlers } from "../../../core/bots/handlers/chat-handlers.js";
 import { assertGroupsFree } from "../machine.js";
 
 const Ended = event("Ended", z.object({}));

@@ -1,11 +1,11 @@
 import { Pool } from "pg";
-import { EventStore } from "../adapters/postgres/event-store.js";
-import { RunLogStore } from "../adapters/postgres/run-log-store.js";
-import { reachingPostgres } from "../adapters/postgres/sql.js";
-import { MemorySignals } from "../core/runs/services/memory-signals.js";
+import { EventStore } from "../../adapters/postgres/event-store.js";
+import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
+import { reachingPostgres } from "../../adapters/postgres/sql.js";
+import { MemorySignals } from "../../core/runs/services/memory-signals.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
 import { LogInUse } from "./log-in-use.js";
-import { seedProject } from "./seed.js";
+import { seedProject } from "../../main/seed.js";
 import {
   redactUrl,
   type CopyableLog,

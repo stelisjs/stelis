@@ -28,7 +28,7 @@ import {
   type StelisServerDeps,
 } from "../../http/express/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
-import { mcpMount } from "../../../main/start.js";
+import { mcpMount } from "../../../platforms/node/start.js";
 import { stelisEvents } from "../../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";

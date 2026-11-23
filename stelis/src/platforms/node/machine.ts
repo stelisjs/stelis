@@ -1,14 +1,17 @@
-import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
-import { PtyProcessHost } from "../adapters/pty/pty-process-host.js";
-import type { MachineIdentity } from "../core/runs/services/command-claims.js";
-import type { AnnouncedMachine } from "../core/runs/ports/machine-link.js";
-import type { Machines } from "../core/runs/services/machines.js";
-import { publishTerminals } from "../core/runs/services/remote-terminals.js";
-import { StepHost } from "../core/runs/services/step-host.js";
-import type { SessionTerminals } from "../core/runs/services/terminals.js";
-import { RunStarted, StepExited } from "../core/system/events/stelis-events.js";
-import { STEP_RUN_TYPE } from "../core/system/definitions/stelis-runs.js";
-import type { ResolvedStelisConfig } from "../core/config/services/config.js";
+import { isChatCommand } from "../../core/bots/handlers/chat-handlers.js";
+import { PtyProcessHost } from "../../adapters/pty/pty-process-host.js";
+import type { MachineIdentity } from "../../core/runs/services/command-claims.js";
+import type { AnnouncedMachine } from "../../core/runs/ports/machine-link.js";
+import type { Machines } from "../../core/runs/services/machines.js";
+import { publishTerminals } from "../../core/runs/services/remote-terminals.js";
+import { StepHost } from "../../core/runs/services/step-host.js";
+import type { SessionTerminals } from "../../core/runs/services/terminals.js";
+import {
+  RunStarted,
+  StepExited,
+} from "../../core/system/events/stelis-events.js";
+import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import type { ResolvedStelisConfig } from "../../core/config/services/config.js";
 import type { Base } from "./base.js";
 import { GroupInUse } from "./group-in-use.js";
 

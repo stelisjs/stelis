@@ -1,32 +1,32 @@
-import type { ResolvedStelisConfig } from "../core/config/services/config.js";
+import type { ResolvedStelisConfig } from "../../core/config/services/config.js";
 import {
   assertSingleStelisCopy,
   loadConfig,
-} from "../adapters/fs/load-config.js";
-import { EventLog } from "../core/eventsourcing/services/event-log.js";
-import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
-import type { EventRegistry } from "../core/eventsourcing/definitions/event.js";
+} from "../../adapters/fs/load-config.js";
+import { EventLog } from "../../core/eventsourcing/services/event-log.js";
+import { createLogGetState } from "../../core/eventsourcing/services/get-state.js";
+import type { EventRegistry } from "../../core/eventsourcing/definitions/event.js";
 import type {
   CommandRegistry,
   QueryRegistry,
-} from "../core/eventsourcing/definitions/command.js";
-import type { GetState } from "../core/eventsourcing/definitions/projection.js";
-import { RunLogRecorder } from "../core/runs/services/run-log-recorder.js";
-import type { RunLogReads, RunLogSink } from "../core/runs/ports/run-log.js";
-import type { Signals } from "../core/runs/ports/signals.js";
-import type { MachineLink } from "../core/runs/ports/machine-link.js";
-import type { MachineIdentity } from "../core/runs/services/command-claims.js";
-import { UnreadableLog } from "../core/eventsourcing/errors/event-errors.js";
-import { unreadableVersions } from "../core/eventsourcing/services/upcast.js";
-import { RunBoard } from "../core/runs/services/run-board.js";
-import { RunService } from "../core/runs/services/run-service.js";
-import type { ReactionRouter } from "../core/runs/services/reaction-router.js";
-import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
-import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
-import { reason } from "../shared/reason.js";
-import type { Placement } from "./placement.js";
+} from "../../core/eventsourcing/definitions/command.js";
+import type { GetState } from "../../core/eventsourcing/definitions/projection.js";
+import { RunLogRecorder } from "../../core/runs/services/run-log-recorder.js";
+import type { RunLogReads, RunLogSink } from "../../core/runs/ports/run-log.js";
+import type { Signals } from "../../core/runs/ports/signals.js";
+import type { MachineLink } from "../../core/runs/ports/machine-link.js";
+import type { MachineIdentity } from "../../core/runs/services/command-claims.js";
+import { UnreadableLog } from "../../core/eventsourcing/errors/event-errors.js";
+import { unreadableVersions } from "../../core/eventsourcing/services/upcast.js";
+import { RunBoard } from "../../core/runs/services/run-board.js";
+import { RunService } from "../../core/runs/services/run-service.js";
+import type { ReactionRouter } from "../../core/runs/services/reaction-router.js";
+import { PluginSettings } from "../../core/plugins/services/plugin-settings.js";
+import { SessionTypeRegistry } from "../../core/sessions/services/session-type-registry.js";
+import { reason } from "../../shared/reason.js";
+import type { Placement } from "../../main/placement.js";
 import { openLocalApi } from "./api-client.js";
-import { withStelisEntries } from "./registries.js";
+import { withStelisEntries } from "../../main/registries.js";
 import {
   logLocation,
   openStores,

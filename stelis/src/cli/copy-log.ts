@@ -1,6 +1,6 @@
-import { copyLog as copy, LogCopyFailed } from "../main/copy-log.js";
-import { redactUrl } from "../main/stores.js";
-import { PostgresUnreachable } from "../main/start.js";
+import { copyLog as copy, LogCopyFailed } from "../platforms/node/copy-log.js";
+import { redactUrl } from "../platforms/node/stores.js";
+import { PostgresUnreachable } from "../platforms/node/start.js";
 import { CliError } from "./shared.js";
 import { explained } from "./start.js";
 

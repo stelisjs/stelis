@@ -1,4 +1,4 @@
-import type { StoredEventRow } from "../core/eventsourcing/ports/event-log-store.js";
+import type { StoredEventRow } from "../../core/eventsourcing/ports/event-log-store.js";
 import { LogCopyFailed } from "./log-copy-failed.js";
 import {
   dbLocation,

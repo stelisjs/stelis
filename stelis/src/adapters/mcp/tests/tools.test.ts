@@ -24,7 +24,7 @@ import {
   type StelisServerDeps,
 } from "../../http/express/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
-import { mcpMount } from "../../../main/start.js";
+import { mcpMount } from "../../../platforms/node/start.js";
 import { NotAChatSession } from "../../../core/bots/errors/bot-errors.js";
 import type { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";

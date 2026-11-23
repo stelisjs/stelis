@@ -1,15 +1,15 @@
-import { ApiClient } from "../adapters/api-client/client.js";
-import { loadConfig } from "../adapters/fs/load-config.js";
-import { centralAppUrl } from "../core/config/definitions/api.js";
-import { ConfigError } from "../core/config/errors/config-errors.js";
+import { ApiClient } from "../../adapters/api-client/client.js";
+import { loadConfig } from "../../adapters/fs/load-config.js";
+import { centralAppUrl } from "../../core/config/definitions/api.js";
+import { ConfigError } from "../../core/config/errors/config-errors.js";
 import {
   buildManifest,
   type Manifest,
-} from "../core/config/services/manifest.js";
-import { withStelisEntries } from "./registries.js";
+} from "../../core/config/services/manifest.js";
+import { withStelisEntries } from "../../main/registries.js";
 
-export { ApiClientError } from "../adapters/api-client/client.js";
-export type { Manifest } from "../core/config/services/manifest.js";
+export { ApiClientError } from "../../adapters/api-client/client.js";
+export type { Manifest } from "../../core/config/services/manifest.js";
 
 export interface Deployed {
   manifest: Manifest;

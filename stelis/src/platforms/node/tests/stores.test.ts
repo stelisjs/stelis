@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { local } from "../../core/config/definitions/api.js";
+import { local } from "../../../core/config/definitions/api.js";
 import { logLocation } from "../stores.js";
 
 const api = (db?: string) => ({
