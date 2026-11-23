@@ -239,18 +239,10 @@ describe("plugins", () => {
     ).toBe(1);
   });
 
-  test("rejects a plugin still declaring the removed `tasks` key", () => {
+  test("rejects an unknown plugin key, naming the key", () => {
     expect(() =>
-      definePlugin({ ...plugin(), tasks: {} } as StelisPlugin),
-    ).toThrow(/Plugin "demo" declares "tasks".*`stelis.ExecuteCliCommand`/s);
-  });
-
-  test("rejects a plugin declaring `triggerTemplates`", () => {
-    expect(() =>
-      definePlugin({ ...plugin(), triggerTemplates: [] } as StelisPlugin),
-    ).toThrow(
-      /Plugin "demo" declares "triggerTemplates".*`defineProcessManager`/s,
-    );
+      resolve([{ ...plugin(), handlrs: [] } as StelisPlugin]),
+    ).toThrow(/Invalid "plugins" in config at "test\/config\.ts":.*"handlrs"/s);
   });
 
   test("rejects conflicting process manager keys and bot IDs", () => {

@@ -166,36 +166,6 @@ describe("loadConfig", () => {
     expect(config.bots.map((bot) => bot.name)).toEqual(["helper", "helper"]);
   });
 
-  test("rejects a config still declaring the removed `pipelines` key", async () => {
-    await expect(loadConfig(fixture("removed-pipelines-key"))).rejects.toThrow(
-      /declares "pipelines".*`handlers`.*`processManagers`/s,
-    );
-  });
-
-  test("rejects a config still declaring the removed `tasks` key", async () => {
-    await expect(loadConfig(fixture("removed-tasks-key"))).rejects.toThrow(
-      /declares "tasks".*`stelis.ExecuteCliCommand`/s,
-    );
-  });
-
-  test("rejects a config still declaring the removed `sessionConfig` key", async () => {
-    await expect(
-      loadConfig(fixture("removed-session-config-key")),
-    ).rejects.toThrow(/declares "sessionConfig".*`stelis.RunAgentSession`/s);
-  });
-
-  test("rejects a config still declaring the removed `emitFromUi` key", async () => {
-    await expect(
-      loadConfig(fixture("removed-emit-from-ui-key")),
-    ).rejects.toThrow(/declares "emitFromUi".*`POST \/api\/commands`/s);
-  });
-
-  test("rejects the removed `workflows` key, naming handlers and process managers", async () => {
-    await expect(loadConfig(fixture("removed-workflows-key"))).rejects.toThrow(
-      /declares "workflows".*`handlers`.*`defineHandler`.*`processManagers`.*`defineProcessManager`/s,
-    );
-  });
-
   test("reports an invalid process manager as a config error", async () => {
     const loading = loadConfig(fixture("invalid-process-manager"));
     await expect(loading).rejects.toThrow(ConfigError);
@@ -225,12 +195,6 @@ describe("loadConfig", () => {
     );
     await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(
       /never matches a date/,
-    );
-  });
-
-  test("rejects the removed crons config with migration guidance", async () => {
-    await expect(loadConfig(fixture("removed-crons-key"))).rejects.toThrow(
-      /declares "crons".*trigger: cron/,
     );
   });
 
@@ -340,32 +304,26 @@ describe("loadConfig", () => {
   });
 });
 
-describe("api", () => {
-  test("a top-level db or port fails and points to api", () => {
-    expect(() =>
-      resolveConfig({ db: "postgres://localhost/stelis", events: {} }, "c.ts"),
-    ).toThrow(
-      'Config at "c.ts" declares "db": Set the database in `api`: `api: local({ db, port })`, with `local` from "stelisjs".',
-    );
-    expect(() =>
-      resolveConfig(
-        {
-          api: local({ db: "postgres://localhost/stelis" }),
-          port: 1,
-          events: {},
-        },
-        "c.ts",
-      ),
-    ).toThrow(/declares "port": Set the port in `api`/);
-  });
+describe("resolveConfig", () => {
+  test("an unknown top-level key fails, naming the key", () => {
+    const config = {
+      api: local({ db: "postgres://localhost/stelis" }),
+      events: {},
+      handlrs: [],
+    };
 
-  test("a central API fails and points to STELIS_API_URL", () => {
+    expect(() => resolveConfig(config, "c.ts")).toThrow(
+      'Config at "c.ts" is invalid: config: Unrecognized key: "handlrs".',
+    );
+  });
+});
+
+describe("api", () => {
+  test("an unknown kind fails", () => {
     const api = { kind: "central", url: "https://api.example.com", app: "t" };
 
     expect(() => resolveConfig({ api, events: {} }, "c.ts")).toThrow(
-      'Config at "c.ts" sets `api: central(...)`: Use `api: local(...)`. A machine joins an API, ' +
-        "on a laptop or on Cloudflare, at STELIS_API_URL with STELIS_TOKEN: " +
-        "`STELIS_API_URL=<the API's URL> STELIS_TOKEN=… stelis start <group>`.",
+      /api\.kind: /,
     );
   });
 
@@ -549,15 +507,6 @@ describe("roles", () => {
     ).toThrow(
       /Role "user" .* lists "stelis.ReadUserRole", which only full access may ask/,
     );
-  });
-
-  test("a config still setting roleOf points to the handler", () => {
-    expect(() =>
-      resolveConfig(
-        { ...config, roles: { user: [Add] }, roleOf: () => "user" },
-        "config.ts",
-      ),
-    ).toThrow(/declares "roleOf": Answer the `stelis.ReadUserRole` query/);
   });
 });
 

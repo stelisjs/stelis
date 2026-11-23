@@ -11,7 +11,6 @@ import {
 import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js";
 import { z } from "zod";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
-import { REMOVED_CONFIG_KEYS } from "../services/removed-keys.js";
 
 export interface PluginSetupGuide {
   title: string;
@@ -37,13 +36,6 @@ export function definePlugin<const Config extends StelisPlugin>(
     throw new TypeError(
       `Plugin name "${config.name}" must start with a letter, contain only letters, digits, underscores or hyphens, and cannot be "stelis".`,
     );
-  }
-  for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
-    if (key in config) {
-      throw new TypeError(
-        `Plugin "${config.name}" declares "${key}": ${message}`,
-      );
-    }
   }
   if (config.userSettings !== undefined) {
     if (

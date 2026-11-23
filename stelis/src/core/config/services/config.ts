@@ -52,7 +52,6 @@ import {
 } from "../../sessions/definitions/session-type.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
-import { REMOVED_API_KINDS, REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
@@ -228,7 +227,7 @@ const origins = z
   .readonly()
   .optional();
 
-const configSchema = z.object({
+const configSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
   seedData,
   uploads: z
@@ -331,7 +330,6 @@ export function resolveConfig(
     );
   }
 
-  assertNoRemovedKeys(config, configPath);
   const parsed = parseConfig(config, configPath);
   const resolved = inSection("plugins", configPath, () =>
     mergePlugins(parsed, (plugin) => pluginSchema.parse(plugin)),
@@ -700,22 +698,6 @@ function assertOneHandlerPerQuery(
         `Query "${name}" has no handler. Every query in \`commands\` has exactly one.`,
       );
     }
-  }
-}
-
-function assertNoRemovedKeys(config: object, configPath: string): void {
-  for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
-    if (key in config) {
-      throw new ConfigError(
-        `Config at "${configPath}" declares "${key}": ${message}`,
-      );
-    }
-  }
-  const kind = (config as { api?: { kind?: unknown } }).api?.kind;
-  if (typeof kind === "string" && Object.hasOwn(REMOVED_API_KINDS, kind)) {
-    throw new ConfigError(
-      `Config at "${configPath}" sets \`api: ${kind}(...)\`: ${REMOVED_API_KINDS[kind]}`,
-    );
   }
 }
 
