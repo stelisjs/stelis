@@ -157,6 +157,11 @@ export interface TestApp {
   /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
   query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
+  /**
+   * Appends the events as history: process managers react to them no more
+   * than to the events in the log when the app started.
+   */
+  remember(events: readonly PendingEvent[]): Promise<void>;
   /** Every event and command in the log, in order. */
   events(): Promise<Envelope[]>;
   /** Every event and command appended so far, kept in step with the log as it grows. */
@@ -506,6 +511,16 @@ export async function testApp(
     async emit(event) {
       const [envelope] = await log.append(event, { origin: ORIGIN });
       return envelope!;
+    },
+    async remember(history) {
+      await router.adopt(async () => {
+        let through = 0;
+        for (const event of history) {
+          const [envelope] = await log.append(event, { origin: ORIGIN });
+          through = envelope!.position;
+        }
+        return through;
+      });
     },
     events: read,
     log: entries,

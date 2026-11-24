@@ -5,6 +5,7 @@ import { event } from "../../core/eventsourcing/definitions/event.js";
 import { projection } from "../../core/eventsourcing/definitions/projection.js";
 import {
   defineHandler,
+  defineProcessManager,
   defineRunHandler,
 } from "../../core/runs/definitions/reaction.js";
 import { CommandHandled } from "../../core/system/events/stelis-events.js";
@@ -39,12 +40,27 @@ const ArchiveTodo = command("ArchiveTodo", z.object({ todoId: z.string() }));
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Forget = command("Forget", z.object({}));
 const Stall = command("Stall", z.object({}));
+const Schedule = command("Schedule", z.object({ todoId: z.string() }));
+const Remind = command(
+  "Remind",
+  z.object({ todoId: z.string(), by: z.string() }),
+);
 const TodoAdded = event(
   "TodoAdded",
   z.object({ todoId: z.string(), text: z.string() }),
 );
 const TodoArchived = event("TodoArchived", z.object({ todoId: z.string() }));
 const Planned = event("Planned", z.object({ plan: z.string() }));
+const TodoDue = event("TodoDue", z.object({ todoId: z.string() }));
+
+const reminder = (by: string, debounce?: number) =>
+  defineProcessManager({
+    trigger: TodoDue,
+    debounce,
+    handler: async ({ payload }, { sendCommand }) => {
+      await sendCommand(Remind.create({ todoId: payload.todoId, by }));
+    },
+  });
 
 interface Todo {
   todoId: string;
@@ -74,8 +90,12 @@ let next = 0;
 setupApp(
   {
     api: local({ db: "postgres://unused" }),
-    events: { TodoAdded, TodoArchived, Planned },
-    commands: { AddTodo, ArchiveTodo, Plan, Forget, Stall },
+    events: { TodoAdded, TodoArchived, Planned, TodoDue },
+    commands: { AddTodo, ArchiveTodo, Plan, Forget, Stall, Schedule, Remind },
+    processManagers: {
+      remind: reminder("remind"),
+      nag: reminder("nag", 60_000),
+    },
     handlers: [
       executeCliCommandHandler,
       defineHandler({
@@ -122,6 +142,16 @@ setupApp(
             await emit(Planned.create({ plan: output }));
           }
         },
+      }),
+      defineHandler({
+        trigger: Schedule,
+        handler: async ({ payload }, { emit }) => {
+          await emit(TodoDue.create({ todoId: payload.todoId }));
+        },
+      }),
+      defineHandler({
+        trigger: Remind,
+        handler: async () => {},
       }),
       defineRunHandler({
         trigger: Stall,
@@ -336,6 +366,30 @@ test("a scenario expects its last command failed when it names the reason", asyn
   await expect(
     play({ ...forgets, rejected: "after appending" }),
   ).rejects.toThrow("Expected Forget to be rejected, but it was failed");
+});
+
+test("a scenario's given events start no process manager, and its commands' events do", async () => {
+  fakePage();
+  const reminders = () =>
+    app()
+      .log.filter((entry) => Remind.is(entry))
+      .map((entry) => entry.payload);
+  await play({
+    description: "remembers a due todo",
+    given: [TodoDue.create({ todoId: "a" })],
+    when: [],
+  });
+  await app().flushDebounced();
+  expect(reminders()).toEqual([]);
+  await play({
+    description: "schedules a todo",
+    when: [Schedule.create({ todoId: "b" })],
+  });
+  await app().flushDebounced();
+  expect(reminders()).toEqual([
+    { todoId: "b", by: "remind" },
+    { todoId: "b", by: "nag" },
+  ]);
 });
 
 test("a scenario needs a UI store", async () => {

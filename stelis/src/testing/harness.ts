@@ -72,7 +72,7 @@ type AnyProjection = Pick<Projection<unknown>, "types" | "initial"> & {
  */
 export interface Scenario<UiState = unknown> {
   description: string;
-  /** Events in the log before the first command. */
+  /** Events in the log before the first command, which no process manager reacts to. */
   given?: PendingEvent[];
   /** Commands the page dispatches, in order, server and UI commands alike. */
   when: PendingCommand[];
@@ -253,9 +253,9 @@ export async function dispatch<Def extends Dispatchable>(
 }
 
 /**
- * Runs the scenario through the UI store: appends its `given` events, has the
- * store dispatch each `when` command and waits for it as {@link dispatch} does, then
- * checks the projection and the UI state it names. Every command must be done
+ * Runs the scenario through the UI store: appends its `given` events as
+ * history, has the store dispatch each `when` command and waits for it as
+ * {@link dispatch} does, then checks the projection and the UI state it names. Every command must be done
  * or still in flight, except a last one that `rejected` names the reason for.
  */
 export async function play(scenario: Scenario): Promise<void> {
@@ -265,10 +265,8 @@ export async function play(scenario: Scenario): Promise<void> {
       "play() needs a UI store: pass { store } to setupApp(), or use setupPage().",
     );
   }
-  for (const event of scenario.given ?? []) {
-    await running.emit(event);
-    await settle(running);
-  }
+  await running.remember(scenario.given ?? []);
+  await settle(running);
   for (const [index, command] of scenario.when.entries()) {
     cursor = running.log.length;
     const dispatched = await driver.dispatch(command.type, command.payload);
