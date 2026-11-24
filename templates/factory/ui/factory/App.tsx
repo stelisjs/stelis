@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { Chat } from "stelisjs/react";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
 import { IssueView } from "./IssueView.tsx";
@@ -37,7 +38,7 @@ function Notices() {
   const notices = useStore((state) => state.notices);
   const { DismissNotice } = useCommands();
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex w-96 flex-col gap-2">
+    <div className="fixed right-4 bottom-12 z-50 flex w-96 flex-col gap-2">
       {notices.map(({ id, type, message }) => (
         <div
           key={id}
@@ -70,20 +71,23 @@ export function App() {
   }, [LoadScenarios]);
   useLocationSync();
   return (
-    <div className="flex h-screen gap-4 overflow-hidden p-4">
-      <aside
-        className={cn(
-          "flex flex-col overflow-hidden rounded-xl border bg-card",
-          selected === undefined ? "flex-1" : "w-72 shrink-0",
+    <div className="flex h-screen flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 gap-4 px-4 pt-4">
+        <aside
+          className={cn(
+            "flex flex-col overflow-hidden rounded-xl border bg-card",
+            selected === undefined ? "flex-1" : "w-72 shrink-0",
+          )}
+        >
+          <IssueList />
+        </aside>
+        {selected !== undefined && (
+          <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
+            <IssueView key={selected} issueNum={selected} />
+          </main>
         )}
-      >
-        <IssueList />
-      </aside>
-      {selected !== undefined && (
-        <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
-          <IssueView key={selected} issueNum={selected} />
-        </main>
-      )}
+      </div>
+      <Chat dynamicBots launcher="bar" />
       <Notices />
     </div>
   );
