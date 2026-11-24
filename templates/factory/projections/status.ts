@@ -1,13 +1,5 @@
 import type { StageName } from "../events/schema.ts";
-import type { Issue, Step } from "./issues.ts";
-
-export type IssueStatus =
-  | "new"
-  | "running"
-  | "waiting"
-  | "failed"
-  | "stopped"
-  | "merged";
+import type { Issue, IssueStatus, Step } from "./issues.ts";
 
 export const labelOf = (stage: StageName): string =>
   stage.replace(
@@ -21,42 +13,14 @@ export const currentStep = (issue: Issue): Step | undefined =>
 export const latestStep = (issue: Issue, stage: StageName): Step | undefined =>
   issue.steps.findLast((step) => step.stage === stage);
 
-export function nextStage(
-  issue: Issue,
-  stage: StageName,
-): StageName | undefined {
-  const at = issue.stages.indexOf(stage);
-  return at === -1 ? undefined : issue.stages[at + 1];
-}
-
-export function statusOf(issue: Issue): IssueStatus {
-  if (issue.merged) {
-    return "merged";
-  }
-  if (issue.stages.length === 0) {
-    return "new";
-  }
-  const current = currentStep(issue);
-  if (current?.status === "failed") {
-    return "failed";
-  }
-  if (current?.status !== "done") {
-    return "running";
-  }
-  if (current.stage === issue.stages.at(-1)) {
-    return "waiting";
-  }
-  return nextStage(issue, current.stage) === undefined ? "stopped" : "running";
-}
-
 export function statusText(issue: Issue): string {
-  const status = statusOf(issue);
+  const { status } = issue;
   const current = currentStep(issue);
   switch (status) {
     case "new":
     case "merged":
       return status;
-    case "waiting":
+    case "waiting-approval":
       return "waiting for your approval";
     case "failed":
       return `${current === undefined ? "Stage" : labelOf(current.stage)} failed`;
@@ -70,16 +34,16 @@ export function statusText(issue: Issue): string {
 }
 
 export const GROUPS = [
-  { name: "Needs you", statuses: ["waiting", "failed", "stopped"] },
+  { name: "Needs you", statuses: ["waiting-approval", "failed", "stopped"] },
   { name: "In progress", statuses: ["running"] },
   { name: "New", statuses: ["new"] },
   { name: "Done", statuses: ["merged"] },
 ] as const satisfies { name: string; statuses: IssueStatus[] }[];
 
 export function awaitedApproval(issue: Issue): Step | undefined {
-  return statusOf(issue) === "waiting" ? currentStep(issue) : undefined;
+  return issue.status === "waiting-approval" ? currentStep(issue) : undefined;
 }
 
 export function failedStep(issue: Issue): Step | undefined {
-  return statusOf(issue) === "failed" ? currentStep(issue) : undefined;
+  return issue.status === "failed" ? currentStep(issue) : undefined;
 }

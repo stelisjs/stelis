@@ -1,11 +1,6 @@
 import { cn } from "cn";
 import type { Issue, Step } from "../../projections/issues.ts";
-import {
-  currentStep,
-  failedStep,
-  labelOf,
-  statusOf,
-} from "../../projections/status.ts";
+import { currentStep, failedStep, labelOf } from "../../projections/status.ts";
 import { RunStage } from "./actions.tsx";
 import { Output } from "./Output.tsx";
 import { useCommands } from "./store.ts";
@@ -52,7 +47,7 @@ function Current({ issue }: { issue: Issue }) {
     );
   }
   const current = currentStep(issue);
-  if (current && statusOf(issue) === "stopped") {
+  if (current && issue.status === "stopped") {
     return (
       <section className="grid gap-3">
         <h2 className="text-lg font-semibold">

@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { LoaderIcon, PlusIcon } from "lucide-react";
 import type { Issue } from "../../projections/issues.ts";
-import { GROUPS, statusOf, statusText } from "../../projections/status.ts";
+import { GROUPS, statusText } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { useCommands, useStore } from "./store.ts";
 
@@ -55,7 +55,7 @@ export function IssueList() {
   const groups = GROUPS.map(({ name, statuses }) => ({
     name,
     issues: all.filter((issue) =>
-      (statuses as readonly string[]).includes(statusOf(issue)),
+      (statuses as readonly string[]).includes(issue.status),
     ),
   })).filter((group) => group.issues.length > 0);
   return (

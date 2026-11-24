@@ -3,8 +3,7 @@ import { CommandHandled } from "stelisjs/events";
 import * as commands from "../commands/commands.ts";
 import { IssueStarted } from "../events/events.ts";
 import { StageName } from "../events/schema.ts";
-import { issues } from "../projections/issues.ts";
-import { nextStage } from "../projections/status.ts";
+import { canAutoExecute, issues, nextStage } from "../projections/issues.ts";
 
 export const runFirstStage = defineProcessManager({
   trigger: IssueStarted,
@@ -29,7 +28,11 @@ export const runNextStage = defineProcessManager({
       steps.some(({ stepId }) => stepId === commandId),
     );
     const next = issue && nextStage(issue, StageName.parse(payload.command));
-    if (issue !== undefined && next !== undefined) {
+    if (
+      issue !== undefined &&
+      next !== undefined &&
+      canAutoExecute(issue, commands[next])
+    ) {
       await sendCommand(commands[next].create({ issueNum: issue.issueNum }), {
         await: false,
       });

@@ -1,3 +1,4 @@
+import type { CommandDef } from "stelisjs";
 import { z } from "zod";
 
 export const IssueNum = z.number().int().positive();
@@ -23,6 +24,8 @@ export const StageName = z.enum([
   "Merge",
 ]);
 export type StageName = z.infer<typeof StageName>;
+
+export type StageCommand = CommandDef<StageName, typeof IssueRef>;
 
 export const StepStatus = z.enum(["running", "done", "failed"]);
 export type StepStatus = z.infer<typeof StepStatus>;

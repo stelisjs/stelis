@@ -18,7 +18,7 @@ export default {
     {
       issues: {
         [issueNum]: {
-          merged: undefined,
+          status: "failed",
           steps: [{ stage: "Merge", status: "failed", output: "CONFLICT" }],
         },
       },

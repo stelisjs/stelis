@@ -9,18 +9,7 @@ import {
   type Envelope,
 } from "stelisjs/events";
 import { z } from "zod";
-import {
-  Commit,
-  Format,
-  Implement,
-  Lint,
-  Merge,
-  Plan,
-  Review,
-  Setup,
-  Simplify,
-  Test,
-} from "../commands/commands.ts";
+import * as commands from "../commands/commands.ts";
 import {
   IssueCreated,
   IssueDeleted,
@@ -29,25 +18,17 @@ import {
   IssueWritten,
   PlanUpserted,
 } from "../events/events.ts";
-import { StageName, StepRef, type StepStatus } from "../events/schema.ts";
+import {
+  StageName,
+  StepRef,
+  type StageCommand,
+  type StepStatus,
+} from "../events/schema.ts";
 
 const StageResult = z.object({
   message: z.string().optional(),
   sha: z.string().optional(),
 });
-
-const StageCommand = eventUnion(
-  Setup,
-  Plan,
-  Implement,
-  Simplify,
-  Review,
-  Format,
-  Lint,
-  Test,
-  Commit,
-  Merge,
-);
 
 export const IssueEvent = eventUnion(
   IssueCreated,
@@ -56,7 +37,16 @@ export const IssueEvent = eventUnion(
   PlanUpserted,
   IssueMerged,
   IssueDeleted,
-  StageCommand,
+  commands.Setup,
+  commands.Plan,
+  commands.Implement,
+  commands.Simplify,
+  commands.Review,
+  commands.Format,
+  commands.Lint,
+  commands.Test,
+  commands.Commit,
+  commands.Merge,
   CommandHandled,
   CommandFailed,
   CommandRejected,
@@ -78,8 +68,17 @@ export interface Step {
   sessionId?: string;
 }
 
+export type IssueStatus =
+  | "new"
+  | "running"
+  | "waiting-approval"
+  | "failed"
+  | "stopped"
+  | "merged";
+
 export interface Issue {
   issueNum: number;
+  status: IssueStatus;
   createdAt: string;
   title: string;
   prompt: string;
@@ -88,7 +87,6 @@ export interface Issue {
   worktree?: string;
   steps: Step[];
   plan?: string;
-  merged?: { sha: string };
 }
 
 export interface Issues {
@@ -97,6 +95,18 @@ export interface Issues {
 }
 
 export const initialIssues = (): Issues => ({ issues: {}, last: 0 });
+
+export function nextStage(
+  issue: Issue,
+  stage: StageName,
+): StageName | undefined {
+  const at = issue.stages.indexOf(stage);
+  return at === -1 ? undefined : issue.stages[at + 1];
+}
+
+export function canAutoExecute(issue: Issue, command: StageCommand): boolean {
+  return command !== commands.Merge;
+}
 
 export function reduceIssues(
   state: Issues,
@@ -109,6 +119,7 @@ export function reduceIssues(
       const { issueNum } = event.payload;
       const issue: Issue = {
         issueNum,
+        status: "new",
         createdAt: time,
         title: "",
         prompt: "",
@@ -138,10 +149,9 @@ export function reduceIssues(
       return update(state, issueNum, (issue) => ({ ...issue, plan }));
     }
     case "IssueMerged": {
-      const { issueNum, sha } = event.payload;
-      return update(state, issueNum, (issue) => ({
+      return update(state, event.payload.issueNum, (issue) => ({
         ...issue,
-        merged: { sha },
+        status: "merged",
       }));
     }
     case "IssueDeleted": {
@@ -226,9 +236,32 @@ function update(
   change: (issue: Issue) => Issue,
 ): Issues {
   const issue = state.issues[issueNum];
-  return issue
-    ? { ...state, issues: { ...state.issues, [issueNum]: change(issue) } }
-    : state;
+  if (issue === undefined) {
+    return state;
+  }
+  const changed = change(issue);
+  const current = changed.steps.at(-1);
+  const next = current && nextStage(changed, current.stage);
+  let status: IssueStatus;
+  if (changed.status === "merged") {
+    status = "merged";
+  } else if (changed.stages.length === 0) {
+    status = "new";
+  } else if (current?.status === "failed") {
+    status = "failed";
+  } else if (current?.status !== "done") {
+    status = "running";
+  } else if (next === undefined) {
+    status = "stopped";
+  } else if (canAutoExecute(changed, commands[next])) {
+    status = "running";
+  } else {
+    status = "waiting-approval";
+  }
+  return {
+    ...state,
+    issues: { ...state.issues, [issueNum]: { ...changed, status } },
+  };
 }
 
 function updateStep(

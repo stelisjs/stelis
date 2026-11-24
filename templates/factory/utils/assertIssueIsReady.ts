@@ -9,7 +9,7 @@ export function assertIssueIsReady(
   if (worktree === undefined) {
     throw new Error(`Issue #${issueNum} has not started.`);
   }
-  if (issue.merged) {
+  if (issue.status === "merged") {
     throw new Error(`Issue #${issueNum} is merged.`);
   }
   const own = steps.findIndex((step) => step.stepId === stepId);

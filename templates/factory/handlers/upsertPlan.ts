@@ -12,7 +12,7 @@ export default defineHandler({
     if (issue.stages.length === 0) {
       throw new Error(`Issue #${issueNum} has not started.`);
     }
-    if (issue.merged) {
+    if (issue.status === "merged") {
       throw new Error(`Issue #${issueNum} is merged.`);
     }
     await ctx.emit(PlanUpserted.create({ issueNum, plan }));

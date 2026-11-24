@@ -1,10 +1,7 @@
 import { resolve } from "node:path";
-import type { CommandDef } from "stelisjs";
 import * as commands from "./commands/commands.ts";
-import type { IssueRef, StageName } from "./events/schema.ts";
+import type { StageCommand } from "./events/schema.ts";
 import { repositoryRoot } from "./git/git.ts";
-
-export type StageCommand = CommandDef<StageName, typeof IssueRef>;
 
 export interface Scenario {
   id: string;
@@ -40,6 +37,7 @@ export const factory: Factory = {
         commands.Lint,
         commands.Test,
         commands.Commit,
+        commands.Merge,
       ],
     },
     {
@@ -55,6 +53,7 @@ export const factory: Factory = {
         commands.Lint,
         commands.Test,
         commands.Commit,
+        commands.Merge,
       ],
     },
     {
@@ -71,6 +70,7 @@ export const factory: Factory = {
         commands.Lint,
         commands.Test,
         commands.Commit,
+        commands.Merge,
       ],
     },
   ],

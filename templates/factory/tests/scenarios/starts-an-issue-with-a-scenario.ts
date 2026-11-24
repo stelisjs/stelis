@@ -33,6 +33,7 @@ export default {
             "Lint",
             "Test",
             "Commit",
+            "Merge",
           ],
           steps: [{ stage: "Setup", status: "running" }],
         },

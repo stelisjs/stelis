@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import { Merge } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
 import {
   awaitedApproval,
   labelOf,
   latestStep,
-  statusOf,
 } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ApprovalPage } from "./ApprovalPage.tsx";
@@ -134,8 +134,7 @@ function Body({ issue }: { issue: Issue }) {
   const text = useStore((state) => state.text);
   const stepId = useStore((state) => state.stepId);
   const session = useStore((state) => state.session);
-  const status = statusOf(issue);
-  if (status === "new") {
+  if (issue.status === "new") {
     return <NewIssuePage issue={issue} />;
   }
   if (text) {
@@ -153,13 +152,16 @@ function Body({ issue }: { issue: Issue }) {
   if (approval) {
     return <ApprovalPage issue={issue} approval={approval} />;
   }
-  if (issue.merged) {
+  if (issue.status === "merged") {
+    const sha = latestStep(issue, Merge.name)?.sha;
     return (
       <section className="grid gap-1">
         <h2 className="text-lg font-semibold">Merged</h2>
-        <p className="text-muted-foreground">
-          Merged at commit {issue.merged.sha.slice(0, 10)}.
-        </p>
+        {sha && (
+          <p className="text-muted-foreground">
+            Merged at commit {sha.slice(0, 10)}.
+          </p>
+        )}
       </section>
     );
   }

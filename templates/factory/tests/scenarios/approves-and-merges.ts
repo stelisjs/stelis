@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import type { Scenario } from "stelisjs/testing";
 import { Commit, Merge } from "../../commands/commands.ts";
-import { issues, type Step } from "../../projections/issues.ts";
+import { issues, type Issue, type Step } from "../../projections/issues.ts";
 import type { State } from "../../ui/factory/state.ts";
 import { started } from "../given.ts";
 import { passing } from "../steps.ts";
@@ -11,12 +11,12 @@ const issueNum = 1;
 export const steps = passing();
 
 const merged = {
-  merged: { sha: expect.any(String) },
+  status: "merged",
   steps: [
     { stage: "Commit", status: "done", sha: expect.any(String) },
     { stage: "Merge", status: "done", sha: expect.any(String) },
   ],
-} satisfies { merged: object; steps: Partial<Step>[] };
+} satisfies Partial<Omit<Issue, "steps">> & { steps: Partial<Step>[] };
 
 export default {
   description: "merges a committed issue once Merge is sent",
