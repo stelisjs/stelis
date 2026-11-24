@@ -33,24 +33,23 @@ export type StageName = z.infer<typeof StageName>;
 
 export type StageCommand = CommandDef<StageName, typeof IssueRef>;
 
+export const StagePrompt = z
+  .string()
+  .trim()
+  .min(1)
+  .optional()
+  .describe("Sent to the session in place of the stage's own prompt.");
+
+export const StageSession = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "The `session` of an earlier step of the issue, to continue that session instead of opening a new one.",
+  );
+
 export const StepStatus = z.enum(["running", "done", "failed"]);
 export type StepStatus = z.infer<typeof StepStatus>;
-
-export const IssueBrief = z.object({
-  title: z.string(),
-  text: z.string(),
-  plan: z.string().optional(),
-  steps: z.array(
-    z.object({
-      stage: StageName,
-      status: StepStatus,
-      startedAt: z.string(),
-      endedAt: z.string().optional(),
-      message: z.string().optional(),
-      output: z.string().optional(),
-    }),
-  ),
-});
 
 export const IssueStatus = z.enum([
   "new",
@@ -61,6 +60,25 @@ export const IssueStatus = z.enum([
   "merged",
 ]);
 export type IssueStatus = z.infer<typeof IssueStatus>;
+
+export const IssueBrief = z.object({
+  title: z.string(),
+  text: z.string(),
+  status: IssueStatus,
+  stages: z.array(StageName),
+  plan: z.string().optional(),
+  steps: z.array(
+    z.object({
+      stage: StageName,
+      status: StepStatus,
+      startedAt: z.string(),
+      endedAt: z.string().optional(),
+      message: z.string().optional(),
+      output: z.string().optional(),
+      session: z.string().optional(),
+    }),
+  ),
+});
 
 export const IssueSummary = z.object({
   issueNum: IssueNum,

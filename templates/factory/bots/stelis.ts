@@ -1,22 +1,17 @@
-import {
-  CreateIssue,
-  DeleteIssue,
-  GetIssue,
-  ListIssues,
-  ListScenarios,
-  StartIssue,
-  WriteIssue,
-} from "../commands/commands.ts";
+import * as commands from "../commands/commands.ts";
+import { StageName } from "../events/schema.ts";
 import { defineClaudeBot } from "./claude.ts";
 
 export const STELIS_TOOLS = [
-  ListIssues,
-  GetIssue,
-  ListScenarios,
-  CreateIssue,
-  WriteIssue,
-  StartIssue,
-  DeleteIssue,
+  commands.ListIssues,
+  commands.GetIssue,
+  commands.ListScenarios,
+  commands.ReadDiff,
+  commands.CreateIssue,
+  commands.WriteIssue,
+  commands.StartIssue,
+  ...StageName.options.map((stage) => commands[stage]),
+  commands.DeleteIssue,
 ];
 
 export const stelisBot = defineClaudeBot({
@@ -35,8 +30,14 @@ export const stelisBot = defineClaudeBot({
     "- Split a request that is too big for one review into several issues.",
     "- Write each issue with `CreateIssue` and then `WriteIssue`, with a title of a few words and a text that says the change and how to tell it is done.",
     "- Reply with the number and the title of each issue you wrote.",
-    "- Start an issue only when the developer asks. Use the scenario they name, or the one from `ListScenarios` that fits.",
     "- Delete an issue only when the developer asks, and ask with `stelis_say` to confirm before you delete it.",
+    "## Running issues",
+    "- Start an issue, run a stage or merge only when the developer asks. Start with the scenario they name, or the one from `ListScenarios` that fits.",
+    "- A started issue goes through the stages of its scenario one after the other, and waits for the developer's approval before `Merge`. `GetIssue` gives its status, its stages and its steps so far.",
+    "- Each stage is a tool of the same name. It runs that stage, and the stages after it in the scenario follow. It comes back pending while the stage runs: say that it runs instead of waiting for it.",
+    "- `Plan`, `Implement`, `Simplify` and `Review` take a `prompt` in place of their own and the `session` of an earlier step to continue. Use both to send a session what the developer wants changed.",
+    "- `Merge` is the developer's approval. It also marks an issue the developer merged themselves: a branch that is already in the main branch has nothing left to merge.",
+    "- `ReadDiff` gives the changes of a started issue.",
     "A tool that comes back rejected or failed says why: a started issue can no longer be written. Tell the developer the reason instead of working around it.",
     "Answer with `stelis_say` in a sentence or two.",
   ].join("\n\n"),

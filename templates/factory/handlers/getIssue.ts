@@ -9,6 +9,8 @@ export default defineHandler({
     return {
       title: issue.title,
       text: issue.prompt,
+      status: issue.status,
+      stages: issue.stages,
       ...(issue.plan === undefined ? {} : { plan: issue.plan }),
       steps: issue.steps.map((step) => ({
         stage: step.stage,
@@ -17,6 +19,7 @@ export default defineHandler({
         endedAt: step.endedAt,
         message: step.message,
         output: step.output,
+        session: step.sessionId,
       })),
     };
   },

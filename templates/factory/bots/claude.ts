@@ -67,10 +67,14 @@ export function defineClaudeBot({
     effort: SessionEffort.default(effort).meta({ title: "Effort" }),
   };
   const allowedTools = [
-    ...tools.map((tool) => tool.name),
-    "stelis_say",
-    "stelis_chat_history",
-  ].map((name) => `mcp__stelis__${name}`);
+    "Agent(web-fetch)",
+    "WebFetch",
+    "WebSearch",
+    "Bash(curl:*)",
+    "mcp__stelis__stelis_say",
+    "mcp__stelis__stelis_chat_history",
+    ...tools.map((tool) => `mcp__stelis__${tool.name}`),
+  ];
   const claude = (session: BotSession, config: BotConfig<typeof settings>) =>
     [
       `claude --model ${config.model} --effort ${config.effort}`,

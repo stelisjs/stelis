@@ -7,6 +7,8 @@ import {
   IssueRef,
   IssueSummary,
   ScenarioInfo,
+  StagePrompt,
+  StageSession,
   StepId,
 } from "../events/schema.ts";
 
@@ -53,61 +55,97 @@ export const StartIssue = command(
     ),
 );
 
-export const Setup = command("Setup", z.object({ issueNum: IssueNum }));
+export const Setup = command(
+  "Setup",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Run the Setup stage of a started issue: install and build in its worktree.",
+    ),
+);
 
 export const Plan = command(
   "Plan",
-  z.object({
-    issueNum: IssueNum,
-    prompt: z.string().trim().min(1).optional(),
-    session: z.string().min(1).optional(),
-  }),
+  z
+    .object({ issueNum: IssueNum, prompt: StagePrompt, session: StageSession })
+    .describe(
+      "Run the Plan stage of a started issue: a session writes the implementation plan and saves it.",
+    ),
   { result: z.object({ message: z.string().optional() }) },
 );
 
 export const Implement = command(
   "Implement",
-  z.object({
-    issueNum: IssueNum,
-    prompt: z.string().trim().min(1).optional(),
-    session: z.string().min(1).optional(),
-  }),
+  z
+    .object({ issueNum: IssueNum, prompt: StagePrompt, session: StageSession })
+    .describe(
+      "Run the Implement stage of a started issue: a session implements the issue, by its plan when it has one.",
+    ),
   { result: z.object({ message: z.string().optional() }) },
 );
 
 export const Simplify = command(
   "Simplify",
-  z.object({
-    issueNum: IssueNum,
-    prompt: z.string().trim().min(1).optional(),
-    session: z.string().min(1).optional(),
-  }),
+  z
+    .object({ issueNum: IssueNum, prompt: StagePrompt, session: StageSession })
+    .describe(
+      "Run the Simplify stage of a started issue: a session simplifies the issue's changes.",
+    ),
   { result: z.object({ message: z.string().optional() }) },
 );
 
 export const Review = command(
   "Review",
-  z.object({
-    issueNum: IssueNum,
-    prompt: z.string().trim().min(1).optional(),
-    session: z.string().min(1).optional(),
-  }),
+  z
+    .object({ issueNum: IssueNum, prompt: StagePrompt, session: StageSession })
+    .describe(
+      "Run the Review stage of a started issue: a session reviews the issue's changes and fixes what it finds.",
+    ),
   { result: z.object({ message: z.string().optional() }) },
 );
 
-export const Format = command("Format", z.object({ issueNum: IssueNum }));
+export const Format = command(
+  "Format",
+  z
+    .object({ issueNum: IssueNum })
+    .describe("Run the Format stage of a started issue: format its worktree."),
+);
 
-export const Lint = command("Lint", z.object({ issueNum: IssueNum }));
+export const Lint = command(
+  "Lint",
+  z
+    .object({ issueNum: IssueNum })
+    .describe("Run the Lint stage of a started issue: lint its worktree."),
+);
 
-export const Test = command("Test", z.object({ issueNum: IssueNum }));
+export const Test = command(
+  "Test",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Run the Test stage of a started issue: run the tests in its worktree.",
+    ),
+);
 
-export const Commit = command("Commit", z.object({ issueNum: IssueNum }), {
-  result: z.object({ message: z.string().optional(), sha: z.string() }),
-});
+export const Commit = command(
+  "Commit",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Run the Commit stage of a started issue: a session commits the changes and rebases the branch onto the main branch.",
+    ),
+  { result: z.object({ message: z.string().optional(), sha: z.string() }) },
+);
 
-export const Merge = command("Merge", z.object({ issueNum: IssueNum }), {
-  result: z.object({ sha: z.string() }),
-});
+export const Merge = command(
+  "Merge",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Run the Merge stage of a started issue: rebase its branch onto the main branch, fast-forward the main branch to it and mark the issue merged. A branch that is already in the main branch has nothing left to merge, and the issue is only marked.",
+    ),
+  { result: z.object({ sha: z.string() }) },
+);
 
 export const DeleteIssue = command(
   "DeleteIssue",
@@ -133,14 +171,20 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read an issue: its title, its text, the plan saved for it when there is one, and the steps it has been through so far, oldest first.",
+      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first.",
     ),
   { result: IssueBrief },
 );
 
-export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), {
-  result: Diff,
-});
+export const ReadDiff = query(
+  "ReadDiff",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Read the changes of a started issue against the main branch: the patch of each changed file.",
+    ),
+  { result: Diff },
+);
 
 export const ListScenarios = query(
   "ListScenarios",
