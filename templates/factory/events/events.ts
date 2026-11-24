@@ -1,0 +1,80 @@
+import { event, uiEvent } from "stelisjs/events";
+import { z } from "zod";
+import {
+  FileDiff,
+  IssueNum,
+  ScenarioInfo,
+  StageName,
+  StepId,
+} from "./schema.ts";
+
+export const IssueCreated = event(
+  "IssueCreated",
+  z.object({ issueNum: IssueNum }),
+);
+
+export const IssueWritten = event(
+  "IssueWritten",
+  z.object({
+    issueNum: IssueNum,
+    title: z.string().optional(),
+    prompt: z.string().optional(),
+  }),
+);
+
+export const IssueStarted = event(
+  "IssueStarted",
+  z.object({
+    issueNum: IssueNum,
+    stages: z.array(StageName).min(1),
+    branch: z.string(),
+    worktree: z.string(),
+  }),
+);
+
+export const PlanUpserted = event(
+  "PlanUpserted",
+  z.object({ issueNum: IssueNum, plan: z.string() }),
+);
+
+export const IssueMerged = event(
+  "IssueMerged",
+  z.object({ issueNum: IssueNum, sha: z.string() }),
+);
+
+export const IssueDeleted = event(
+  "IssueDeleted",
+  z.object({ issueNum: IssueNum }),
+);
+
+export const IssueOpened = uiEvent(
+  "IssueOpened",
+  z.object({
+    issueNum: IssueNum,
+    text: z.boolean().optional(),
+    stepId: StepId.optional(),
+    session: z.boolean().optional(),
+  }),
+);
+
+export const IssueClosed = uiEvent("IssueClosed", z.object({}));
+
+export const DiffRead = uiEvent(
+  "DiffRead",
+  z.object({ issueNum: IssueNum, files: z.array(FileDiff) }),
+);
+
+export const ScenariosRead = uiEvent(
+  "ScenariosRead",
+  z.object({ scenarios: z.array(ScenarioInfo) }),
+);
+
+export const CommandFailed = uiEvent(
+  "CommandFailed",
+  z.object({ reason: z.string() }),
+);
+
+export const NoticeDismissed = uiEvent(
+  "NoticeDismissed",
+  z.object({ id: z.string() }),
+);

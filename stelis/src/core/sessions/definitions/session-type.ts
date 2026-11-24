@@ -101,7 +101,7 @@ export type SessionEnd = z.infer<typeof SessionEnd>;
 /** What a session run records under `tags.session` on its `stelis.RunStarted`. */
 export const SessionTag = z.object({
   id: z.string(),
-  type: z.string(),
+  type: z.string().optional(),
   prompt: z.string().optional(),
   ...SessionOptions.shape,
 });

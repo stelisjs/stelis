@@ -70,6 +70,12 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
+  test("loads stelis.config.ts before config.ts", async () => {
+    const loaded = await loadConfig(fixture("stelis-config"));
+
+    expect([...loaded.events.keys()]).toEqual(["OrderShipped"]);
+  });
+
   test("defaults missing process managers", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
@@ -275,7 +281,7 @@ describe("loadConfig", () => {
 
   test("reports a missing config file distinctly from a Node-version problem", async () => {
     await expect(loadConfig(fixture("does-not-exist"))).rejects.toThrow(
-      /No config\.ts or config\.js found/,
+      /No stelis\.config\.ts, stelis\.config\.js, config\.ts or config\.js found/,
     );
   });
 

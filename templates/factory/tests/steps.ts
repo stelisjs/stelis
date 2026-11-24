@@ -1,0 +1,45 @@
+import { app, type steps, type TestStep } from "stelisjs/testing";
+
+export type Script = Parameters<typeof steps>[0];
+
+const pending = () => new Promise<Record<string, unknown>>(() => {});
+
+export const exiting =
+  (command: RegExp, exitCode: number, output = ""): Script =>
+  (step: TestStep) =>
+    command.test(step.command) ? { exitCode, output } : pending();
+
+export const inSessions =
+  (act: (step: TestStep) => Promise<unknown>): Script =>
+  (step: TestStep) => {
+    if (step.handler === "stelis.RunAgentSession") {
+      setTimeout(() => void act(step));
+    }
+    return pending();
+  };
+
+const said = ({ command }: TestStep) => {
+  const answer = /Say "([^"]+)"/.exec(command)?.[1] ?? "Done.";
+  const resumed = /--resume '?([\w-]+)/.exec(command)?.[1];
+  return resumed === undefined ? answer : `${answer} In ${resumed}.`;
+};
+
+export const passing = (
+  ...failing: [command: RegExp, output: string][]
+): Script => {
+  const failed = new Set<RegExp>();
+  return (step: TestStep) => {
+    if (step.handler === "stelis.RunAgentSession") {
+      setTimeout(() => void app().endTurn(step.runId, said(step)));
+      return pending();
+    }
+    const fails = failing.find(
+      ([command]) => command.test(step.command) && !failed.has(command),
+    );
+    if (fails === undefined) {
+      return { exitCode: 0, output: "" };
+    }
+    failed.add(fails[0]);
+    return { exitCode: 1, output: fails[1] };
+  };
+};

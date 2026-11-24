@@ -1610,6 +1610,32 @@ describe("ReactionRouter", () => {
       expect(appended?.id).toBe(unawaited!.id);
     });
 
+    test("call answers with the command's result, and throws the reason of one that is rejected", async () => {
+      let result: { outcome: "done" | "skipped" } | undefined;
+      let thrown: unknown;
+      const refuse = defineHandler({
+        trigger: Implement,
+        handler: async () => {
+          throw new Error("Not today.");
+        },
+      });
+      const summarize = defineHandler({
+        trigger: Summarize,
+        handler: async ({ payload }) => {
+          result = await Report.call({ url: payload.url });
+          thrown = await Implement.call({ url: payload.url }).catch(
+            (error: unknown) => error,
+          );
+        },
+      });
+      await startRouter([summarize, report, refuse]);
+      const sent = await send();
+      expect((await ended(sent)).status).toBe("done");
+
+      expect(result).toEqual({ outcome: "done" });
+      expect(thrown).toEqual(new Error("Not today."));
+    });
+
     test("a process manager's send records the lineage its sendCommand records", async () => {
       const flow = defineProcessManager({
         trigger: IssueAssigned,
@@ -1700,7 +1726,7 @@ describe("ReactionRouter", () => {
 
     test("throws outside a handler or process manager", () => {
       expect(() => Report.send({ url: "x" })).toThrow(
-        "Report.send() works only inside a command handler or process manager that stelis runs.",
+        "Report is sent only inside a command handler or process manager that stelis runs.",
       );
     });
   });

@@ -1,0 +1,56 @@
+import { z } from "zod";
+
+export const IssueNum = z.number().int().positive();
+
+export const IssueRef = z.object({ issueNum: IssueNum });
+export type IssueRef = z.infer<typeof IssueRef>;
+
+export const StepId = z.string().min(1);
+
+export const StepRef = z.object({ issueNum: IssueNum, stepId: StepId });
+export type StepRef = z.infer<typeof StepRef>;
+
+export const StageName = z.enum([
+  "Setup",
+  "Plan",
+  "Implement",
+  "Simplify",
+  "Review",
+  "Format",
+  "Lint",
+  "Test",
+  "Commit",
+  "Merge",
+]);
+export type StageName = z.infer<typeof StageName>;
+
+export const StepStatus = z.enum(["running", "done", "failed"]);
+export type StepStatus = z.infer<typeof StepStatus>;
+
+export const IssueBrief = z.object({
+  title: z.string(),
+  text: z.string(),
+  plan: z.string().optional(),
+  steps: z.array(
+    z.object({
+      stage: StageName,
+      status: StepStatus,
+      startedAt: z.string(),
+      endedAt: z.string().optional(),
+      message: z.string().optional(),
+      output: z.string().optional(),
+    }),
+  ),
+});
+
+export const ScenarioInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+});
+export type ScenarioInfo = z.infer<typeof ScenarioInfo>;
+
+export const FileDiff = z.object({ path: z.string(), patch: z.string() });
+export type FileDiff = z.infer<typeof FileDiff>;
+
+export const Diff = z.object({ files: z.array(FileDiff) });

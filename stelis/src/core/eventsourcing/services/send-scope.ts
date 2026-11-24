@@ -30,7 +30,7 @@ export function currentSender(command: string): ScopedSend {
   const send = context?.getStore();
   if (send === undefined) {
     throw new Error(
-      `${command}.send() works only inside a command handler or process manager that stelis runs.`,
+      `${command} is sent only inside a command handler or process manager that stelis runs.`,
     );
   }
   return send;

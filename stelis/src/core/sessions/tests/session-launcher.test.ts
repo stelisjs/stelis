@@ -94,7 +94,7 @@ const sessionTags = async () =>
 
 test("a session starts with its type's prompt, defaults, tools and flags, and ends at its turn end", async () => {
   await started(pending);
-  const working = run({ values: { issueNum: "1" } });
+  const working = run({ values: { issueNum: "1" }, tags: { issueNum: 1 } });
   const step = await nth(1);
 
   expect(step.command).toBe(
@@ -117,6 +117,7 @@ test("a session starts with its type's prompt, defaults, tools and flags, and en
   expect(step.cwd).toBe("/work");
   expect(await sessionTags()).toMatchObject([
     {
+      issueNum: 1,
       handler: RunAgentSession.name,
       session: {
         id: step.runId,
@@ -222,6 +223,51 @@ test("a call's model, effort, permission mode and prompt win over the type's", a
       step.runId,
       fix,
       { model: "haiku", effort: "low", permissionMode: "plan" },
+      ["--session-id", step.runId, "Tidy up."],
+    ),
+  );
+});
+
+test("a session without a type starts with the call's prompt, options, tools and flags", async () => {
+  await started(pending);
+  const flags = ["--add-dir", "/tmp/notes"];
+  void run({
+    sessionType: undefined,
+    prompt: "Tidy up.",
+    model: "haiku",
+    tools: [Lookup.name],
+    flags,
+  });
+  const step = await nth(1);
+  expect(step.command).toBe(
+    sessionCommand(
+      STELIS_URL,
+      step.runId,
+      { tools: [Lookup], flags },
+      { model: "haiku" },
+      ["--session-id", step.runId, "Tidy up."],
+    ),
+  );
+  const [tags] = await sessionTags();
+  expect(tags?.["session"]).toMatchObject({ id: step.runId, model: "haiku" });
+  expect(tags?.["session"]).not.toHaveProperty("type");
+
+  expect(await run({ sessionType: undefined, tools: ["Nope"] })).toMatchObject({
+    status: "rejected",
+    reason: 'Tool "Nope" must be listed in mcp.tools.',
+  });
+});
+
+test("a call's tools and flags replace the type's", async () => {
+  await started(pending);
+  void run({ prompt: "Tidy up.", tools: [], flags: [] });
+  const step = await nth(1);
+  expect(step.command).toBe(
+    sessionCommand(
+      STELIS_URL,
+      step.runId,
+      { tools: [], flags: [] },
+      { model: "sonnet" },
       ["--session-id", step.runId, "Tidy up."],
     ),
   );

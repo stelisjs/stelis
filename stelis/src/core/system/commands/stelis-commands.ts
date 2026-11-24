@@ -49,11 +49,23 @@ export const StepExit = z.object({
 });
 export type StepExit = z.infer<typeof StepExit>;
 
+const runTags = z
+  .record(z.string(), z.unknown())
+  .optional()
+  .describe("Recorded on the run's `stelis.RunStarted`.");
+
 export const ExecuteCliCommand = systemCommand(
   "stelis.ExecuteCliCommand",
   z.object({
     command: z.string().min(1),
     cwd: z.string().optional(),
+    tags: runTags,
+    throws: z
+      .boolean()
+      .optional()
+      .describe(
+        "Fails the command with the end of its output when the process exits with anything but 0.",
+      ),
   }),
   { result: StepExit },
 );
@@ -61,8 +73,15 @@ export const ExecuteCliCommand = systemCommand(
 export const RunAgentSession = systemCommand(
   "stelis.RunAgentSession",
   z.object({
-    sessionType: z.string().min(1),
+    sessionType: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Supplies the prompt, options, tools and flags the call leaves out.",
+      ),
     cwd: z.string().optional(),
+    tags: runTags,
     values: z
       .record(z.string(), z.string())
       .optional()
@@ -71,6 +90,16 @@ export const RunAgentSession = systemCommand(
       .string()
       .optional()
       .describe("Sent in place of the type's prompt."),
+    tools: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        "Names of the commands and queries the session may call over MCP, in place of the type's; each must be listed in `mcp.tools`.",
+      ),
+    flags: z
+      .array(z.string())
+      .optional()
+      .describe("Extra arguments for `claude`, in place of the type's."),
     resume: z.string().optional().describe("The Claude session id to resume."),
     endOn: z
       .string()

@@ -373,6 +373,7 @@ export async function testApp(
   const launcher = new SessionLauncher({
     log,
     types: sessionTypes,
+    tools: resolved.mcp.tools.map(({ name }) => name),
     runs: runBoard,
     titles: options.titles,
     titleInterval: options.titles?.interval,

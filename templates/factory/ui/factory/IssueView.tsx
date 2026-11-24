@@ -1,0 +1,187 @@
+import { cn } from "cn";
+import { XIcon } from "lucide-react";
+import type { Issue } from "../../projections/issues.ts";
+import {
+  awaitedApproval,
+  labelOf,
+  latestStep,
+  statusOf,
+} from "../../projections/status.ts";
+import { DeleteButton } from "./actions.tsx";
+import { ApprovalPage } from "./ApprovalPage.tsx";
+import { Button } from "./components/ui/button.tsx";
+import { NewIssuePage } from "./NewIssuePage.tsx";
+import { Output } from "./Output.tsx";
+import { ProgressPage } from "./ProgressPage.tsx";
+import { SessionPage, StepPage } from "./StepPage.tsx";
+import { useCommands, useStore } from "./store.ts";
+import { DOT, type Shade } from "./view.ts";
+
+function Header({ issue }: { issue: Issue }) {
+  const { CloseIssue } = useCommands();
+  return (
+    <header className="flex items-center gap-3 border-b py-2 pr-2 pl-6">
+      <span className="text-muted-foreground tabular-nums">
+        #{issue.issueNum}
+      </span>
+      <h2 className="min-w-0 flex-1 truncate font-semibold">
+        {issue.title || "Untitled"}
+      </h2>
+      <DeleteButton issueNum={issue.issueNum} />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Close"
+        onClick={() => CloseIssue()}
+      >
+        <XIcon />
+      </Button>
+    </header>
+  );
+}
+
+function StepButton({
+  label,
+  shade,
+  open,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  shade: Shade;
+  open: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={open ? "step" : undefined}
+      disabled={disabled}
+      className={cn(
+        "flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-muted disabled:pointer-events-none disabled:text-muted-foreground",
+        open && "bg-muted font-medium",
+      )}
+      onClick={onClick}
+    >
+      <span className={cn("size-2.5 rounded-full", DOT[shade])} />
+      {label}
+    </button>
+  );
+}
+
+function Steps({ issue }: { issue: Issue }) {
+  const text = useStore((state) => state.text);
+  const stepId = useStore((state) => state.stepId);
+  const { OpenIssue } = useCommands();
+  const { issueNum } = issue;
+  const stages = [
+    ...new Set([...issue.stages, ...issue.steps.map(({ stage }) => stage)]),
+  ];
+  return (
+    <nav
+      aria-label="Steps"
+      className="flex items-center gap-1 overflow-x-auto border-b px-4 py-2"
+    >
+      <StepButton
+        label="Issue"
+        shade={issue.stages.length > 0 ? "done" : "pending"}
+        open={text === true}
+        onClick={() =>
+          OpenIssue(text ? { issueNum } : { issueNum, text: true })
+        }
+      />
+      {stages.map((stage) => {
+        const step = latestStep(issue, stage);
+        const open = step !== undefined && step.stepId === stepId;
+        return (
+          <StepButton
+            key={stage}
+            label={labelOf(stage)}
+            shade={step?.status ?? "pending"}
+            open={open}
+            disabled={step === undefined}
+            onClick={() =>
+              OpenIssue(
+                open || step === undefined
+                  ? { issueNum }
+                  : { issueNum, stepId: step.stepId },
+              )
+            }
+          />
+        );
+      })}
+    </nav>
+  );
+}
+
+function IssueText({ issue }: { issue: Issue }) {
+  return (
+    <div className="grid gap-4">
+      <h2 className="text-lg font-semibold">{issue.title || "Untitled"}</h2>
+      <p className="whitespace-pre-wrap">{issue.prompt}</p>
+      {issue.plan && (
+        <section className="grid gap-2">
+          <h3 className="font-medium">Plan</h3>
+          <Output text={issue.plan} className="max-h-none font-sans text-sm" />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Body({ issue }: { issue: Issue }) {
+  const text = useStore((state) => state.text);
+  const stepId = useStore((state) => state.stepId);
+  const session = useStore((state) => state.session);
+  const status = statusOf(issue);
+  if (status === "new") {
+    return <NewIssuePage issue={issue} />;
+  }
+  if (text) {
+    return <IssueText issue={issue} />;
+  }
+  const step = issue.steps.find((each) => each.stepId === stepId);
+  if (step) {
+    return session ? (
+      <SessionPage issue={issue} step={step} />
+    ) : (
+      <StepPage issue={issue} step={step} />
+    );
+  }
+  const approval = awaitedApproval(issue);
+  if (approval) {
+    return <ApprovalPage issue={issue} approval={approval} />;
+  }
+  if (issue.merged) {
+    return (
+      <section className="grid gap-1">
+        <h2 className="text-lg font-semibold">Merged</h2>
+        <p className="text-muted-foreground">
+          Merged at commit {issue.merged.sha.slice(0, 10)}.
+        </p>
+      </section>
+    );
+  }
+  return <ProgressPage issue={issue} />;
+}
+
+export function IssueView({ issueNum }: { issueNum: number }) {
+  const issue = useStore((state) => state.issues[issueNum]);
+  if (!issue) {
+    return (
+      <p className="p-6 text-muted-foreground">
+        There is no issue #{issueNum}.
+      </p>
+    );
+  }
+  return (
+    <div className="flex h-full flex-col">
+      <Header issue={issue} />
+      <Steps issue={issue} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+        <Body issue={issue} />
+      </div>
+    </div>
+  );
+}

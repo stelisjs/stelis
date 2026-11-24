@@ -55,7 +55,12 @@ function projectStelisRoot(dir: string): string | undefined {
   }
 }
 
-const CONFIG_FILENAMES = ["config.ts", "config.js"];
+const CONFIG_FILENAMES = [
+  "stelis.config.ts",
+  "stelis.config.js",
+  "config.ts",
+  "config.js",
+];
 
 function resolveConfigPath(dir: string): string {
   for (const name of CONFIG_FILENAMES) {
@@ -64,7 +69,9 @@ function resolveConfigPath(dir: string): string {
       return candidate;
     }
   }
-  throw new ConfigError(`No config.ts or config.js found in "${dir}".`);
+  throw new ConfigError(
+    `No stelis.config.ts, stelis.config.js, config.ts or config.js found in "${dir}".`,
+  );
 }
 
 const TYPE_STRIPPING_CODES = new Set([

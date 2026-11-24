@@ -1,0 +1,252 @@
+import {
+  CommandFailed,
+  CommandHandled,
+  CommandRejected,
+  eventUnion,
+  projection,
+  RunStarted,
+  sessionTagOf,
+  type Envelope,
+} from "stelisjs/events";
+import { z } from "zod";
+import {
+  Commit,
+  Format,
+  Implement,
+  Lint,
+  Merge,
+  Plan,
+  Review,
+  Setup,
+  Simplify,
+  Test,
+} from "../commands/commands.ts";
+import {
+  IssueCreated,
+  IssueDeleted,
+  IssueMerged,
+  IssueStarted,
+  IssueWritten,
+  PlanUpserted,
+} from "../events/events.ts";
+import { StageName, StepRef, type StepStatus } from "../events/schema.ts";
+
+const StageResult = z.object({
+  message: z.string().optional(),
+  sha: z.string().optional(),
+});
+
+const StageCommand = eventUnion(
+  Setup,
+  Plan,
+  Implement,
+  Simplify,
+  Review,
+  Format,
+  Lint,
+  Test,
+  Commit,
+  Merge,
+);
+
+export const IssueEvent = eventUnion(
+  IssueCreated,
+  IssueWritten,
+  IssueStarted,
+  PlanUpserted,
+  IssueMerged,
+  IssueDeleted,
+  StageCommand,
+  CommandHandled,
+  CommandFailed,
+  CommandRejected,
+  RunStarted,
+);
+export type IssueEvent = z.infer<typeof IssueEvent>;
+
+export interface Step {
+  stepId: string;
+  stage: StageName;
+  status: StepStatus;
+  startedAt: string;
+  endedAt?: string;
+  prompt?: string;
+  output?: string;
+  message?: string;
+  sha?: string;
+  runId?: string;
+  sessionId?: string;
+}
+
+export interface Issue {
+  issueNum: number;
+  createdAt: string;
+  title: string;
+  prompt: string;
+  stages: StageName[];
+  branch?: string;
+  worktree?: string;
+  steps: Step[];
+  plan?: string;
+  merged?: { sha: string };
+}
+
+export interface Issues {
+  issues: Record<number, Issue>;
+  last: number;
+}
+
+export const initialIssues = (): Issues => ({ issues: {}, last: 0 });
+
+export function reduceIssues(
+  state: Issues,
+  event: IssueEvent,
+  envelope: Envelope,
+): Issues {
+  const time = envelope.timestamp.toISOString();
+  switch (event.type) {
+    case "IssueCreated": {
+      const { issueNum } = event.payload;
+      const issue: Issue = {
+        issueNum,
+        createdAt: time,
+        title: "",
+        prompt: "",
+        stages: [],
+        steps: [],
+      };
+      return {
+        ...state,
+        issues: { ...state.issues, [issueNum]: issue },
+        last: Math.max(state.last, issueNum),
+      };
+    }
+    case "IssueWritten": {
+      const { issueNum, title, prompt } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        title: title ?? issue.title,
+        prompt: prompt ?? issue.prompt,
+      }));
+    }
+    case "IssueStarted": {
+      const { issueNum, ...started } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, ...started }));
+    }
+    case "PlanUpserted": {
+      const { issueNum, plan } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, plan }));
+    }
+    case "IssueMerged": {
+      const { issueNum, sha } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        merged: { sha },
+      }));
+    }
+    case "IssueDeleted": {
+      const { [event.payload.issueNum]: _, ...issues } = state.issues;
+      return { ...state, issues };
+    }
+    case "stelis.CommandHandled": {
+      const done = StageResult.safeParse(event.payload.result ?? {});
+      return updateStep(state, stepOf(state, event.payload), (step) => ({
+        ...step,
+        ...(done.success ? done.data : {}),
+        status: "done",
+        endedAt: time,
+      }));
+    }
+    case "stelis.CommandFailed": {
+      return updateStep(state, stepOf(state, event.payload), (step) => ({
+        ...step,
+        status: "failed",
+        output: event.payload.reason,
+        endedAt: time,
+      }));
+    }
+    case "stelis.CommandRejected": {
+      const ref = stepOf(state, event.payload);
+      return ref === undefined
+        ? state
+        : update(state, ref.issueNum, (issue) => ({
+            ...issue,
+            steps: issue.steps.filter(({ stepId }) => stepId !== ref.stepId),
+          }));
+    }
+    case "stelis.RunStarted": {
+      const { runId, tags } = event.payload;
+      const ref = StepRef.safeParse(tags);
+      if (!ref.success) {
+        return state;
+      }
+      const session = sessionTagOf(tags);
+      return updateStep(state, ref.data, (step) => ({
+        ...step,
+        runId,
+        sessionId: session?.id ?? step.sessionId,
+      }));
+    }
+    default: {
+      const { issueNum } = event.payload;
+      const prompt = "prompt" in event.payload && event.payload.prompt;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        steps: [
+          ...issue.steps,
+          {
+            stepId: envelope.id,
+            stage: StageName.parse(event.type),
+            status: "running",
+            startedAt: time,
+            ...(prompt ? { prompt } : {}),
+          },
+        ],
+      }));
+    }
+  }
+}
+
+function stepOf(
+  state: Issues,
+  { commandId, command }: { commandId: string; command: string },
+): StepRef | undefined {
+  if (!StageName.safeParse(command).success) {
+    return undefined;
+  }
+  const issue = Object.values(state.issues).find(({ steps }) =>
+    steps.some(({ stepId }) => stepId === commandId),
+  );
+  return issue && { issueNum: issue.issueNum, stepId: commandId };
+}
+
+function update(
+  state: Issues,
+  issueNum: number,
+  change: (issue: Issue) => Issue,
+): Issues {
+  const issue = state.issues[issueNum];
+  return issue
+    ? { ...state, issues: { ...state.issues, [issueNum]: change(issue) } }
+    : state;
+}
+
+function updateStep(
+  state: Issues,
+  ref: StepRef | undefined,
+  change: (step: Step) => Step,
+): Issues {
+  return ref === undefined
+    ? state
+    : update(state, ref.issueNum, (issue) => ({
+        ...issue,
+        steps: issue.steps.map((step) =>
+          step.stepId === ref.stepId ? change(step) : step,
+        ),
+      }));
+}
+
+export const issues = projection(IssueEvent, {
+  initial: initialIssues,
+  reduce: reduceIssues,
+});

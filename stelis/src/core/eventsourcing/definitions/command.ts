@@ -47,6 +47,8 @@ export interface CommandDef<
     payload: z.input<Schema>,
   ): PendingCommand<z.infer<Schema>, Name, Answer<Result>>;
   send: SendFromDefinition<z.input<Schema>, z.infer<Schema>, Answer<Result>>;
+  /** Sends the command as `send` does and answers with its result; throws the reason of one that is rejected or fails. */
+  call(payload: z.input<Schema>): Promise<Answer<Result>>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
@@ -93,6 +95,13 @@ function makeCommandDef<
         ? send(create(payload), { await: false })
         : send(create(payload));
     }) as CommandDef<Name, Schema, Result>["send"],
+    async call(payload) {
+      const outcome = await currentSender(name)(create(payload));
+      if (outcome.status !== "done") {
+        throw new Error(outcome.reason ?? `${name} is ${outcome.status}.`);
+      }
+      return (outcome.result ?? {}) as Answer<Result>;
+    },
     is(e): e is Envelope<z.infer<Schema>> {
       return e.type === name;
     },

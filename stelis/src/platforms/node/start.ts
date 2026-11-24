@@ -159,6 +159,7 @@ export async function start(
     const launcher = new SessionLauncher({
       log,
       types: base.sessionTypes,
+      tools: config.mcp.tools.map(({ name }) => name),
       runs: runBoard,
       titles: new ClaudeTranscripts(),
     });
