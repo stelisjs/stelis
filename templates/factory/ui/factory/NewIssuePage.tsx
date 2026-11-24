@@ -39,12 +39,20 @@ function StartButton({
   );
 }
 
+function useDraft(saved: string) {
+  const [draft, setDraft] = useState<string>();
+  if (draft === saved) {
+    setDraft(undefined);
+  }
+  return [draft ?? saved, setDraft] as const;
+}
+
 export function NewIssuePage({ issue }: { issue: Issue }) {
   const scenarios = useStore((state) => state.scenarios);
   const { WriteIssue } = useCommands();
   const { issueNum } = issue;
-  const [title, setTitle] = useState(issue.title);
-  const [prompt, setPrompt] = useState(issue.prompt);
+  const [title, setTitle] = useDraft(issue.title);
+  const [prompt, setPrompt] = useDraft(issue.prompt);
   const [chosen, setChosen] = useState<string>();
   const scenario = chosen ?? scenarios[0]?.id;
   const saved = title === issue.title && prompt === issue.prompt;
