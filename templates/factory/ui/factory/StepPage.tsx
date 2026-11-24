@@ -1,5 +1,15 @@
-import { ArrowLeftIcon, TerminalIcon } from "lucide-react";
-import { SessionTerminal } from "stelisjs/react";
+import {
+  ArrowLeftIcon,
+  LoaderIcon,
+  PlayIcon,
+  TerminalIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  SessionTerminal,
+  useStelisClient,
+  type TerminalRun,
+} from "stelisjs/react";
 import type { Issue, Step } from "../../projections/issues.ts";
 import { labelOf } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
@@ -63,8 +73,37 @@ export function StepPage({ issue, step }: { issue: Issue; step: Step }) {
   );
 }
 
+function useTerminal(runId: string | undefined): TerminalRun | undefined {
+  const client = useStelisClient();
+  const [terminals, setTerminals] = useState<readonly TerminalRun[]>([]);
+  useEffect(() => client.subscribeTerminals(setTerminals), [client]);
+  return terminals.find((terminal) => terminal.runId === runId);
+}
+
+function ReopenButton({ runId }: { runId: string }) {
+  const { ReopenRun } = useCommands();
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={ReopenRun.isInFlight}
+      onClick={() => ReopenRun({ runId })}
+    >
+      {ReopenRun.isInFlight ? (
+        <LoaderIcon className="animate-spin" />
+      ) : (
+        <PlayIcon />
+      )}
+      Reopen
+    </Button>
+  );
+}
+
 export function SessionPage({ issue, step }: { issue: Issue; step: Step }) {
   const { OpenIssue } = useCommands();
+  const { runId } = step;
+  const terminal = useTerminal(runId);
+  const live = terminal?.status === "running";
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-2">
@@ -78,15 +117,15 @@ export function SessionPage({ issue, step }: { issue: Issue; step: Step }) {
           <ArrowLeftIcon />
           Back
         </Button>
-        <span className="font-medium">{labelOf(step.stage)} session</span>
+        <span className="flex-1 font-medium">
+          {labelOf(step.stage)} session
+        </span>
+        {runId && !live && step.status !== "running" && (
+          <ReopenButton runId={runId} />
+        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.xterm]:h-full [&>.terminal]:min-h-0 [&>.terminal]:flex-1">
-        {step.runId && (
-          <SessionTerminal
-            runId={step.runId}
-            running={step.status === "running"}
-          />
-        )}
+        {runId && terminal && <SessionTerminal runId={runId} running={live} />}
       </div>
     </div>
   );
