@@ -7,6 +7,7 @@ import {
   IssueOpened,
   NoticeDismissed,
   ScenariosRead,
+  ThreadOpened,
 } from "../../events/events.ts";
 import type { FileDiff, ScenarioInfo } from "../../events/schema.ts";
 import {
@@ -15,6 +16,7 @@ import {
   reduceIssues,
   type Issues,
 } from "../../projections/issues.ts";
+import { issueOfThread } from "../../projections/status.ts";
 import type { Route } from "./route.ts";
 import { firstLine } from "./view.ts";
 
@@ -22,6 +24,7 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   IssueOpened,
   IssueClosed,
+  ThreadOpened,
   DiffRead,
   ScenariosRead,
   CommandFailed,
@@ -36,6 +39,7 @@ export interface Notice {
 }
 
 export interface State extends Issues, Route {
+  thread?: string;
   diffs: Record<number, FileDiff[]>;
   scenarios: ScenarioInfo[];
   notices: Notice[];
@@ -50,11 +54,12 @@ export const initial: State = {
   noticed: 0,
 };
 
-const CLOSED: Required<Record<keyof Route, undefined>> = {
+const CLOSED: Required<Record<keyof Route | "thread", undefined>> = {
   selected: undefined,
   text: undefined,
   stepId: undefined,
   session: undefined,
+  thread: undefined,
 };
 
 function notify(state: State, type: Notice["type"], message: string): State {
@@ -90,10 +95,28 @@ export function reduce(
     }
     case "IssueOpened": {
       const { issueNum, text, stepId, session } = event.payload;
-      return { ...next, ...CLOSED, selected: issueNum, text, stepId, session };
+      return {
+        ...next,
+        ...CLOSED,
+        selected: issueNum,
+        text,
+        stepId,
+        session,
+        thread: issueNum === next.selected ? next.thread : undefined,
+      };
     }
     case "IssueClosed":
       return { ...next, ...CLOSED };
+    case "ThreadOpened": {
+      const { messageId } = event.payload;
+      const issue = issueOfThread(next.issues, messageId);
+      if (issue === undefined) {
+        return { ...next, thread: messageId };
+      }
+      return issue.issueNum === next.selected
+        ? { ...next, thread: undefined }
+        : { ...next, ...CLOSED, selected: issue.issueNum };
+    }
     case "DiffRead": {
       const { issueNum, files } = event.payload;
       return { ...next, diffs: { ...next.diffs, [issueNum]: files } };

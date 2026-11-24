@@ -1,5 +1,5 @@
-import type { StageName } from "../events/schema.ts";
-import type { Issue, IssueStatus, Step } from "./issues.ts";
+import type { IssueStatus, StageName } from "../events/schema.ts";
+import type { Issue, Step } from "./issues.ts";
 
 export const labelOf = (stage: StageName): string =>
   stage.replace(
@@ -42,6 +42,15 @@ export const GROUPS = [
 
 export function awaitedApproval(issue: Issue): Step | undefined {
   return issue.status === "waiting-approval" ? currentStep(issue) : undefined;
+}
+
+export function issueOfThread(
+  issues: Record<number, Issue>,
+  messageId: string,
+): Issue | undefined {
+  return Object.values(issues).find(
+    (issue) => issue.thread?.threadId === messageId,
+  );
 }
 
 export function failedStep(issue: Issue): Step | undefined {

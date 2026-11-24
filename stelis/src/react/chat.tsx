@@ -16,11 +16,13 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -61,7 +63,7 @@ import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useChatSessions } from "./chat-sessions.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
-import { useDynamicChatBots } from "./dynamic-chat-bots.js";
+import { useChatBot, useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import {
@@ -1028,12 +1030,7 @@ function BotChat({
   onClose,
   onUnreadChange,
 }: BotChatProps) {
-  const entries = projectedEntries.filter(
-    (entry) =>
-      entry.from !== "bot" ||
-      entry.text.trim().length > 0 ||
-      (entry.attachments?.length ?? 0) > 0,
-  );
+  const entries = shownEntries(projectedEntries);
   const topLevel = entries.filter((entry) => entry.threadId === undefined);
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
@@ -1052,21 +1049,13 @@ function BotChat({
     threadRunId !== undefined,
     root?.id,
   );
-  const sessions = useChatSessions(chatId);
-  const [watching, setWatching] = useState<{
-    runId: string;
-    trigger: HTMLElement;
-  }>();
-  const watch = (runId: string, trigger: HTMLElement) =>
-    setWatching({ runId, trigger });
-  const runs = useRuns(
-    visible &&
-      (status.thinking ||
-        threadStatus.thinking ||
-        watching !== undefined ||
-        entries.some((entry) => entry.runId !== undefined)),
-  );
-  const live = (runId: string) => runs.get(runId)?.status === "running";
+  const { sessions, runs, watch, terminal } = usePaneSupport({
+    chatId,
+    visible,
+    entries,
+    statuses: [status, threadStatus],
+    labels,
+  });
   const arrived = entries.filter(
     (entry) => entry.from !== "user" && entry.from !== "tool",
   ).length;
@@ -1074,12 +1063,7 @@ function BotChat({
     (entry) => entry.tool?.status === "running",
   );
   const lastMessage = topLevel.findLast((entry) => entry.from !== "tool");
-  const replies = new Map<string, number>();
-  for (const { threadId, from } of entries) {
-    if (threadId !== undefined && (from === "user" || from === "bot")) {
-      replies.set(threadId, (replies.get(threadId) ?? 0) + 1);
-    }
-  }
+  const replies = replyCounts(entries);
 
   const read = useReadCount(
     chatId === undefined ? undefined : `${readStoragePrefix}:${chatId}`,
@@ -1224,26 +1208,184 @@ function BotChat({
               />
             </aside>
           ) : null}
-          {watching !== undefined && (
-            <ChatTerminalModal
-              session={
-                sessions.get(watching.runId) ?? { runId: watching.runId }
-              }
-              running={live(watching.runId)}
-              waiting={
-                live(watching.runId) &&
-                (status.waitingRunIds.has(watching.runId) ||
-                  threadStatus.waitingRunIds.has(watching.runId))
-              }
-              labels={labels}
-              returnFocus={watching.trigger}
-              onClose={() => setWatching(undefined)}
-            />
-          )}
+          {terminal}
         </>,
         workspace,
       )}
     </>
+  );
+}
+
+function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
+  return entries.filter(
+    (entry) =>
+      entry.from !== "bot" ||
+      entry.text.trim().length > 0 ||
+      (entry.attachments?.length ?? 0) > 0,
+  );
+}
+
+function replyCounts(entries: readonly ChatEntry[]): Map<string, number> {
+  const replies = new Map<string, number>();
+  for (const { threadId, from } of entries) {
+    if (threadId !== undefined && (from === "user" || from === "bot")) {
+      replies.set(threadId, (replies.get(threadId) ?? 0) + 1);
+    }
+  }
+  return replies;
+}
+
+function usePaneSupport({
+  chatId,
+  visible,
+  entries,
+  statuses,
+  labels,
+}: {
+  chatId: string | undefined;
+  visible: boolean;
+  entries: readonly ChatEntry[];
+  statuses: readonly ReturnType<typeof useChatStatus>[];
+  labels: ChatLabels;
+}) {
+  const sessions = useChatSessions(chatId);
+  const [watching, setWatching] = useState<{
+    runId: string;
+    trigger: HTMLElement;
+  }>();
+  const watch = (runId: string, trigger: HTMLElement) =>
+    setWatching({ runId, trigger });
+  const runs = useRuns(
+    visible &&
+      (statuses.some((status) => status.thinking) ||
+        watching !== undefined ||
+        entries.some((entry) => entry.runId !== undefined)),
+  );
+  const live = (runId: string) => runs.get(runId)?.status === "running";
+  const terminal =
+    watching === undefined ? null : (
+      <ChatTerminalModal
+        session={sessions.get(watching.runId) ?? { runId: watching.runId }}
+        running={live(watching.runId)}
+        waiting={
+          live(watching.runId) &&
+          statuses.some((status) => status.waitingRunIds.has(watching.runId))
+        }
+        labels={labels}
+        returnFocus={watching.trigger}
+        onClose={() => setWatching(undefined)}
+      />
+    );
+  return { sessions, runs, watch, terminal };
+}
+
+export interface ChatConversationHandle {
+  /** Puts the cursor in the composer. */
+  focus(): void;
+}
+
+export interface ChatConversationProps {
+  bot: string;
+  /** Shows this message and its replies, and sends into its thread. Without it, the top-level messages. */
+  threadId?: string;
+  /** Called with a message's id when the user opens its thread; without it, messages offer no thread. */
+  onOpenThread?: (messageId: string) => void;
+  emptyMessage?: string;
+  labels?: Partial<ChatLabels>;
+  ref?: Ref<ChatConversationHandle>;
+}
+
+/** One conversation of the bot's chat, filling the element it is mounted in. */
+export function ChatConversation(props: ChatConversationProps) {
+  return (
+    <ChatShadow fill>
+      <TooltipProvider>
+        <EmbeddedConversation key={props.threadId ?? ""} {...props} />
+      </TooltipProvider>
+    </ChatShadow>
+  );
+}
+
+function EmbeddedConversation({
+  bot,
+  threadId,
+  onOpenThread,
+  emptyMessage = "Message the bot to start a conversation.",
+  labels: overrides,
+  ref,
+}: ChatConversationProps) {
+  const client = useStelisClient();
+  const labels = { ...defaultLabels, ...overrides };
+  const projected = useChatBot(bot, threadId);
+  const [chatId, setOpened] = useOpenedChat(projected.chatId);
+  const [draft, setDraft] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => box.current?.querySelector("textarea")?.focus(),
+  }));
+  const all = shownEntries(projected.entries);
+  const root = all.find(
+    (entry) => entry.id === threadId && entry.threadId === undefined,
+  );
+  const entries =
+    threadId === undefined
+      ? all.filter((entry) => entry.threadId === undefined)
+      : [
+          ...(root === undefined ? [] : [root]),
+          ...all.filter((entry) => entry.threadId === threadId),
+        ];
+  const threadRunId =
+    threadId === undefined ? undefined : projected.threadRuns?.[threadId];
+  const status = useChatStatus(
+    chatId,
+    threadId === undefined
+      ? projected.thinking === true
+      : threadRunId !== undefined,
+    threadId,
+  );
+  const { sessions, runs, watch, terminal } = usePaneSupport({
+    chatId,
+    visible: true,
+    entries,
+    statuses: [status],
+    labels,
+  });
+  const openChat = async () => {
+    const id = (await sendForResult(client, OpenChat.create({ bot }))).chatId;
+    setOpened(id);
+    return id;
+  };
+  return (
+    <div ref={box} className="stelis-chat-embedded">
+      <ChatPane
+        bot={bot}
+        chatId={chatId}
+        threadId={threadId}
+        entries={entries}
+        status={status}
+        workingRunId={
+          (threadId === undefined ? projected.terminalRunId : threadRunId) ??
+          status.runningRunId
+        }
+        catchingUp={projected.catchingUp}
+        title={threadId === undefined ? bot : labels.thread}
+        emptyMessage={emptyMessage}
+        placeholder={
+          threadId === undefined ? labels.message : labels.threadMessage
+        }
+        labels={labels}
+        draft={draft}
+        onDraftChange={setDraft}
+        sessions={sessions}
+        runs={runs}
+        watch={watch}
+        openChat={openChat}
+        {...(threadId === undefined && onOpenThread !== undefined
+          ? { replies: replyCounts(all), onOpenThread }
+          : {})}
+      />
+      {terminal}
+    </div>
   );
 }
 

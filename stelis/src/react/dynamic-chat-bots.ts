@@ -45,32 +45,65 @@ export interface ChatBotTemplate {
   configurable: BotConfigSchema;
 }
 
-function projectBots(
-  { bots, chats, latest, running, threadRuns }: Chats,
+function projectChat(
+  { chats, running, threadRuns }: Chats,
+  bot: string,
+  chatId: string | undefined,
   catchingUp: boolean,
-) {
-  return bots.map((id): ChatBot => {
-    const chatId = latest[id];
-    const inChat = Object.keys(running).filter(
-      (runId) => running[runId] === chatId,
-    );
-    const active = inChat.filter((runId) => threadRuns[runId] === undefined);
-    const threads = Object.fromEntries(
-      inChat.flatMap((runId) => {
-        const threadId = threadRuns[runId];
-        return threadId === undefined ? [] : [[threadId, runId]];
-      }),
-    );
-    return {
-      bot: id,
-      chatId,
-      entries: chatId ? (chats[chatId] ?? []) : [],
-      catchingUp,
-      thinking: active.length > 0,
-      terminalRunId: active.at(-1),
-      threadRuns: threads,
-    };
-  });
+): ChatBot {
+  const inChat = Object.keys(running).filter(
+    (runId) => running[runId] === chatId,
+  );
+  const active = inChat.filter((runId) => threadRuns[runId] === undefined);
+  const threads = Object.fromEntries(
+    inChat.flatMap((runId) => {
+      const threadId = threadRuns[runId];
+      return threadId === undefined ? [] : [[threadId, runId]];
+    }),
+  );
+  return {
+    bot,
+    chatId,
+    entries: chatId ? (chats[chatId] ?? []) : [],
+    catchingUp,
+    thinking: active.length > 0,
+    terminalRunId: active.at(-1),
+    threadRuns: threads,
+  };
+}
+
+function projectBots(state: Chats, catchingUp: boolean) {
+  return state.bots.map((id) =>
+    projectChat(state, id, state.latest[id], catchingUp),
+  );
+}
+
+export function useChatBot(bot: string, threadId?: string): ChatBot {
+  const client = useStelisClient();
+  const [stream, setStream] = useState<{ state: Chats; catchingUp: boolean }>();
+  useEffect(() => {
+    const fold = foldFromSnapshot(CHAT_SNAPSHOT, chatProjection);
+    return client.subscribe((update) => {
+      const state = fold(update);
+      const { catchingUp } = update;
+      setStream((previous) =>
+        previous?.state === state && previous.catchingUp === catchingUp
+          ? previous
+          : { state, catchingUp },
+      );
+    });
+  }, [client]);
+  if (stream === undefined) {
+    return { bot, entries: [], catchingUp: true };
+  }
+  const { state, catchingUp } = stream;
+  const holder =
+    threadId === undefined
+      ? undefined
+      : Object.keys(state.chats).find((chatId) =>
+          state.chats[chatId]!.some((entry) => entry.id === threadId),
+        );
+  return projectChat(state, bot, holder ?? state.latest[bot], catchingUp);
 }
 
 export function useDynamicChatBots(enabled: boolean, open: boolean) {

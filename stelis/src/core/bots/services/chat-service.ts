@@ -372,6 +372,40 @@ export class ChatService {
     return { chatId: chat.chatId, messageId };
   }
 
+  /** A bot message at the top level of the chat, with no session to answer it. */
+  async post(
+    botId: string,
+    content: string,
+    { chatId, emit }: { chatId?: string; emit?: Emit } = {},
+  ): Promise<{ chatId: string; messageId: string }> {
+    const bot = this.#bot(botId);
+    if (bot === undefined) {
+      throw new UnknownBot(botId);
+    }
+    const chat =
+      chatId === undefined
+        ? (this.#board.forBot(botId).at(-1) ??
+          (await this.#openChat(bot, emit)))
+        : this.#chat(chatId);
+    if (chat.bot !== botId) {
+      throw new Error(
+        `Chat "${chat.chatId}" does not belong to bot "${botId}".`,
+      );
+    }
+    const messageId = uuidv7();
+    await (emit ?? this.#asBot(botId))(
+      ChatMessageSent.create({
+        chatId: chat.chatId,
+        bot: botId,
+        messageId,
+        content,
+      }),
+      { correlationId: chat.chatId },
+    );
+    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    return { chatId: chat.chatId, messageId };
+  }
+
   /** The bot's chat that holds message `messageId`. */
   chatOf(bot: string, messageId: string): string {
     const chat = this.#board

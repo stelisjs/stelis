@@ -26,8 +26,10 @@ export type {
   StoreClient,
 } from "../core/eventsourcing/ports/store-client.js";
 
-export { Chat } from "./chat.js";
+export { Chat, ChatConversation } from "./chat.js";
 export type {
+  ChatConversationHandle,
+  ChatConversationProps,
   ChatProps,
   ChatBot,
   ChatWidgetProps,

@@ -1,5 +1,6 @@
 import {
   chatHandlers,
+  chatSnapshots,
   executeCliCommandHandler,
   local,
   readSessionTitleHandler,
@@ -7,11 +8,13 @@ import {
   runAgentSessionHandler,
   type StelisConfig,
 } from "stelisjs";
+import { STELIS_TOOLS, stelisBot } from "./bots/stelis.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import createIssue from "./handlers/createIssue.ts";
 import deleteIssue from "./handlers/deleteIssue.ts";
 import getIssue from "./handlers/getIssue.ts";
+import listIssues from "./handlers/listIssues.ts";
 import listScenarios from "./handlers/listScenarios.ts";
 import readDiff from "./handlers/readDiff.ts";
 import commitHandler from "./handlers/stages/commit.ts";
@@ -61,15 +64,17 @@ export default {
     getIssue,
     readDiff,
     listScenarios,
+    listIssues,
   ],
   processManagers: { runFirstStage, runNextStage },
   cacheProjections: [issues],
-  mcp: { tools: [commands.GetIssue, commands.UpsertPlan] },
+  bots: [stelisBot],
+  mcp: { tools: [...STELIS_TOOLS, commands.UpsertPlan] },
   ui: [
     {
       port: Number(process.env.FACTORY_UI_PORT ?? 4246),
       entrypoint: "./ui/factory",
-      snapshots: { page: issues },
+      snapshots: { page: issues, ...chatSnapshots },
     },
   ],
 } satisfies StelisConfig;

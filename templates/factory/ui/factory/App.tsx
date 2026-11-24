@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Chat } from "stelisjs/react";
+import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
 import { IssueView } from "./IssueView.tsx";
@@ -65,6 +66,7 @@ function Notices() {
 
 export function App() {
   const selected = useStore((state) => state.selected);
+  const sidebar = useChatSidebar();
   const { LoadScenarios } = useCommands();
   useEffect(() => {
     LoadScenarios();
@@ -73,13 +75,14 @@ export function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 gap-4 px-4 pt-4">
+        <ChatSidebar view={sidebar} />
         <aside
           className={cn(
             "flex flex-col overflow-hidden rounded-xl border bg-card",
             selected === undefined ? "flex-1" : "w-72 shrink-0",
           )}
         >
-          <IssueList />
+          <IssueList onNewIssue={sidebar.newIssue} />
         </aside>
         {selected !== undefined && (
           <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">

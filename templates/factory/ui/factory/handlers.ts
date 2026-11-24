@@ -9,6 +9,7 @@ import {
   LoadScenarios,
   NewIssue,
   OpenIssue,
+  OpenThread,
   ReadDiff,
 } from "../../commands/commands.ts";
 import {
@@ -17,6 +18,7 @@ import {
   IssueOpened,
   NoticeDismissed,
   ScenariosRead,
+  ThreadOpened,
 } from "../../events/events.ts";
 import { IssueRef } from "../../events/schema.ts";
 import { routeOf } from "./route.ts";
@@ -35,6 +37,13 @@ export const openIssue = defineUiHandler({
   trigger: OpenIssue,
   handler: async ({ payload }, { emit }) => {
     await emit(IssueOpened.create(payload));
+  },
+});
+
+export const openThread = defineUiHandler({
+  trigger: OpenThread,
+  handler: async ({ payload }, { emit }) => {
+    await emit(ThreadOpened.create(payload));
   },
 });
 

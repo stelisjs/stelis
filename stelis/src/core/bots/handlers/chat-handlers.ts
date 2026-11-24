@@ -9,6 +9,7 @@ import {
 import {
   CreateDynamicBot,
   OpenChat,
+  PostBotMessage,
   SendBotReply,
   SendChatMessage,
   StopChat,
@@ -65,6 +66,12 @@ export const sendBotReplyHandler = defineHandler({
   handler: (command, ctx) => chatService(ctx).deliverReply(command),
 });
 
+export const postBotMessageHandler = defineHandler({
+  trigger: PostBotMessage,
+  handler: ({ payload: { bot, content, chatId } }, ctx) =>
+    chatService(ctx).post(bot, content, { chatId, emit: ctx.emit }),
+});
+
 export const openChatHandler = defineHandler({
   trigger: OpenChat,
   handler: ({ payload: { bot } }, ctx) => chatService(ctx).open(bot, ctx.emit),
@@ -101,6 +108,7 @@ export const updateBotSettingsHandler = defineHandler({
 export const chatHandlers: readonly HandlerDef[] = [
   sendChatMessageHandler,
   sendBotReplyHandler,
+  postBotMessageHandler,
   openChatHandler,
   stopChatHandler,
   createDynamicBotHandler,

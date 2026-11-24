@@ -4,6 +4,12 @@ import { z } from "zod";
 export const IssueNum = z.number().int().positive();
 
 export const IssueRef = z.object({ issueNum: IssueNum });
+
+export const IssueThread = z.object({
+  chatId: z.string(),
+  threadId: z.string(),
+});
+export type IssueThread = z.infer<typeof IssueThread>;
 export type IssueRef = z.infer<typeof IssueRef>;
 
 export const StepId = z.string().min(1);
@@ -45,6 +51,23 @@ export const IssueBrief = z.object({
     }),
   ),
 });
+
+export const IssueStatus = z.enum([
+  "new",
+  "running",
+  "waiting-approval",
+  "failed",
+  "stopped",
+  "merged",
+]);
+export type IssueStatus = z.infer<typeof IssueStatus>;
+
+export const IssueSummary = z.object({
+  issueNum: IssueNum,
+  title: z.string(),
+  status: IssueStatus,
+});
+export type IssueSummary = z.infer<typeof IssueSummary>;
 
 export const ScenarioInfo = z.object({
   id: z.string(),

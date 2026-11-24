@@ -41,6 +41,20 @@ export const SendBotReply = systemCommand(
   }),
 );
 
+export const PostBotMessage = systemCommand(
+  "stelis.PostBotMessage",
+  z.object({
+    bot: z.string().min(1),
+    content: z.string().min(1),
+    chatId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Defaults to the bot's latest chat."),
+  }),
+  { result: z.object({ chatId: z.string(), messageId: z.string() }) },
+);
+
 /** What a CLI command's process did: its exit code and the end of what it wrote, as text. */
 export const StepExit = z.object({
   runId: z.string(),
@@ -201,6 +215,7 @@ export const CloseChat = uiCommand("stelis.CloseChat", z.object({}));
 export const stelisCommands = {
   SendChatMessage,
   SendBotReply,
+  PostBotMessage,
   ExecuteCliCommand,
   RunAgentSession,
   CreateDynamicBot,

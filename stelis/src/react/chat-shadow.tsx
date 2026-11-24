@@ -11,9 +11,11 @@ import { chatStyles } from "./generated/chat-styles.js";
 
 export function ChatShadow({
   inline = false,
+  fill = false,
   children,
 }: {
   inline?: boolean;
+  fill?: boolean;
   children: ReactNode;
 }) {
   const inBrowser = useSyncExternalStore(
@@ -21,28 +23,37 @@ export function ChatShadow({
     () => true,
     () => false,
   );
-  return inBrowser && <ShadowPortal inline={inline}>{children}</ShadowPortal>;
+  return (
+    inBrowser && (
+      <ShadowPortal inline={inline || fill} fill={fill}>
+        {children}
+      </ShadowPortal>
+    )
+  );
 }
 
 function ShadowPortal({
   inline,
+  fill,
   children,
 }: {
   inline: boolean;
+  fill: boolean;
   children: ReactNode;
 }) {
   const [{ host, target }] = useState(createHost);
   const place = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     host.toggleAttribute("inline", inline);
+    host.toggleAttribute("fill", fill);
     (place.current ?? document.body).append(host);
     return () => {
       host.remove();
     };
-  }, [host, inline]);
+  }, [host, inline, fill]);
   return (
     <>
-      {inline ? <div ref={place} /> : null}
+      {inline ? <div ref={place} style={fill ? FILL : undefined} /> : null}
       {createPortal(
         <ChatPortalContext.Provider value={target}>
           {children}
@@ -52,6 +63,8 @@ function ShadowPortal({
     </>
   );
 }
+
+const FILL = { height: "100%", minHeight: 0 };
 
 function neverChanges() {
   return () => {};

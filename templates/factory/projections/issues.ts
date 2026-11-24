@@ -21,6 +21,8 @@ import {
 import {
   StageName,
   StepRef,
+  type IssueStatus,
+  type IssueThread,
   type StageCommand,
   type StepStatus,
 } from "../events/schema.ts";
@@ -68,14 +70,6 @@ export interface Step {
   sessionId?: string;
 }
 
-export type IssueStatus =
-  | "new"
-  | "running"
-  | "waiting-approval"
-  | "failed"
-  | "stopped"
-  | "merged";
-
 export interface Issue {
   issueNum: number;
   status: IssueStatus;
@@ -87,6 +81,7 @@ export interface Issue {
   worktree?: string;
   steps: Step[];
   plan?: string;
+  thread?: IssueThread;
 }
 
 export interface Issues {
@@ -116,7 +111,7 @@ export function reduceIssues(
   const time = envelope.timestamp.toISOString();
   switch (event.type) {
     case "IssueCreated": {
-      const { issueNum } = event.payload;
+      const { issueNum, thread } = event.payload;
       const issue: Issue = {
         issueNum,
         status: "new",
@@ -125,6 +120,7 @@ export function reduceIssues(
         prompt: "",
         stages: [],
         steps: [],
+        ...(thread === undefined ? {} : { thread }),
       };
       return {
         ...state,

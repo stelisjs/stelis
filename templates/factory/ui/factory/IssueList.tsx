@@ -5,22 +5,24 @@ import { GROUPS, statusText } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { useCommands, useStore } from "./store.ts";
 
-function NewIssueButton() {
+function NewIssueButton({ onClick }: { onClick: () => void }) {
   const { NewIssue } = useCommands();
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={NewIssue.isInFlight}
-      onClick={() => NewIssue()}
-    >
-      {NewIssue.isInFlight ? (
-        <LoaderIcon className="animate-spin" />
-      ) : (
+    <div className="flex flex-col items-end">
+      <Button variant="ghost" size="sm" onClick={onClick}>
         <PlusIcon />
-      )}
-      New issue
-    </Button>
+        New issue
+      </Button>
+      <button
+        type="button"
+        className="flex items-center gap-1 px-2.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:pointer-events-none"
+        disabled={NewIssue.isInFlight}
+        onClick={() => NewIssue()}
+      >
+        {NewIssue.isInFlight && <LoaderIcon className="size-3 animate-spin" />}
+        write it yourself
+      </button>
+    </div>
   );
 }
 
@@ -49,7 +51,7 @@ function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
-export function IssueList() {
+export function IssueList({ onNewIssue }: { onNewIssue: () => void }) {
   const issues = useStore((state) => state.issues);
   const all = Object.values(issues).toSorted((a, b) => b.issueNum - a.issueNum);
   const groups = GROUPS.map(({ name, statuses }) => ({
@@ -62,7 +64,7 @@ export function IssueList() {
     <>
       <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
         <h1 className="font-semibold">Issues</h1>
-        <NewIssueButton />
+        <NewIssueButton onClick={onNewIssue} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {groups.length === 0 && (

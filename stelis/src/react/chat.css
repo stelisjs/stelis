@@ -39,6 +39,17 @@
 :host([inline]) [data-stelis-chat-root] {
   display: block;
 }
+:host([fill]),
+:host([fill]) [data-stelis-chat-root] {
+  height: 100%;
+}
+.stelis-chat-embedded {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--stelis-chat-surface);
+}
 .stelis-chat-bar {
   height: 32px;
   padding: 0 12px;

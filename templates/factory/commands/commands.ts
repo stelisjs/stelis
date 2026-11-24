@@ -5,26 +5,52 @@ import {
   IssueBrief,
   IssueNum,
   IssueRef,
+  IssueSummary,
   ScenarioInfo,
   StepId,
 } from "../events/schema.ts";
 
-export const CreateIssue = command("CreateIssue", z.object({}), {
-  result: IssueRef,
-});
+export const CreateIssue = command(
+  "CreateIssue",
+  z
+    .object({})
+    .describe(
+      "Create an empty issue and return its `issueNum`. Write its title and text with `WriteIssue`.",
+    ),
+  { result: IssueRef },
+);
 
 export const WriteIssue = command(
   "WriteIssue",
-  z.object({
-    issueNum: IssueNum,
-    title: z.string().optional(),
-    prompt: z.string().optional(),
-  }),
+  z
+    .object({
+      issueNum: IssueNum,
+      title: z.string().optional().describe("A few words."),
+      prompt: z
+        .string()
+        .optional()
+        .describe(
+          "The text of the issue in markdown: the change, and how to tell it is done.",
+        ),
+    })
+    .describe(
+      "Set the title and the text of an issue that has not started. Give only the fields to change.",
+    ),
 );
 
 export const StartIssue = command(
   "StartIssue",
-  z.object({ issueNum: IssueNum, scenario: z.string().min(1) }),
+  z
+    .object({
+      issueNum: IssueNum,
+      scenario: z
+        .string()
+        .min(1)
+        .describe("The id of a scenario from `ListScenarios`."),
+    })
+    .describe(
+      "Start the work on an issue that has a title: the scenario's stages run one after the other in a worktree of its own.",
+    ),
 );
 
 export const Setup = command("Setup", z.object({ issueNum: IssueNum }));
@@ -85,7 +111,9 @@ export const Merge = command("Merge", z.object({ issueNum: IssueNum }), {
 
 export const DeleteIssue = command(
   "DeleteIssue",
-  z.object({ issueNum: IssueNum }),
+  z
+    .object({ issueNum: IssueNum })
+    .describe("Delete an issue, with its worktree and its branch."),
 );
 
 export const UpsertPlan = command(
@@ -114,9 +142,23 @@ export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), {
   result: Diff,
 });
 
-export const ListScenarios = query("ListScenarios", z.object({}), {
-  result: z.object({ scenarios: z.array(ScenarioInfo) }),
-});
+export const ListScenarios = query(
+  "ListScenarios",
+  z
+    .object({})
+    .describe(
+      "List the scenarios an issue can start with: the id, the name and what each one does.",
+    ),
+  { result: z.object({ scenarios: z.array(ScenarioInfo) }) },
+);
+
+export const ListIssues = query(
+  "ListIssues",
+  z
+    .object({})
+    .describe("List every issue with its number, its title and its status."),
+  { result: z.object({ issues: z.array(IssueSummary) }) },
+);
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 
@@ -131,6 +173,11 @@ export const OpenIssue = uiCommand(
 );
 
 export const CloseIssue = uiCommand("CloseIssue", z.object({}));
+
+export const OpenThread = uiCommand(
+  "OpenThread",
+  z.object({ messageId: z.string() }),
+);
 
 export const FollowPath = uiCommand(
   "FollowPath",

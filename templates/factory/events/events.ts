@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   FileDiff,
   IssueNum,
+  IssueThread,
   ScenarioInfo,
   StageName,
   StepId,
@@ -10,7 +11,7 @@ import {
 
 export const IssueCreated = event(
   "IssueCreated",
-  z.object({ issueNum: IssueNum }),
+  z.object({ issueNum: IssueNum, thread: IssueThread.optional() }),
 );
 
 export const IssueWritten = event(
@@ -58,6 +59,11 @@ export const IssueOpened = uiEvent(
 );
 
 export const IssueClosed = uiEvent("IssueClosed", z.object({}));
+
+export const ThreadOpened = uiEvent(
+  "ThreadOpened",
+  z.object({ messageId: z.string() }),
+);
 
 export const DiffRead = uiEvent(
   "DiffRead",

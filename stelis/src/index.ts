@@ -261,6 +261,7 @@ export {
   chatHandlers,
   createDynamicBotHandler,
   openChatHandler,
+  postBotMessageHandler,
   sendBotReplyHandler,
   sendChatMessageHandler,
   stopChatHandler,
