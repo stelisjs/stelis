@@ -64,7 +64,7 @@ function StepButton({
       )}
       onClick={onClick}
     >
-      <span className={cn("size-2.5 rounded-full", DOT[shade])} />
+      <span className={cn("size-2 rounded-full", DOT[shade])} />
       {label}
     </button>
   );

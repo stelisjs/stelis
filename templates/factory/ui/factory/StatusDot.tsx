@@ -13,7 +13,7 @@ export function StatusDot({ issue }: { issue: Issue }) {
       role="img"
       aria-label={text}
       title={text}
-      className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[issue.status])}
+      className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[issue.status])}
     />
   );
 }

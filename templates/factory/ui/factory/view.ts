@@ -14,7 +14,7 @@ export const STATUS_DOT: Record<Exclude<IssueStatus, "merged">, string> = {
   running: DOT.running,
   "waiting-approval": "bg-attention",
   failed: DOT.failed,
-  stopped: "border-2 border-attention",
+  stopped: "border border-attention",
 };
 
 export function duration(from: string, to: string): string {
