@@ -18,6 +18,7 @@ export function statusText(issue: Issue): string {
   const current = currentStep(issue);
   switch (status) {
     case "new":
+      return "todo";
     case "merged":
       return status;
     case "waiting-approval":
@@ -36,7 +37,7 @@ export function statusText(issue: Issue): string {
 export const GROUPS = [
   { name: "Needs you", statuses: ["waiting-approval", "failed", "stopped"] },
   { name: "In progress", statuses: ["running"] },
-  { name: "New", statuses: ["new"] },
+  { name: "Todo", statuses: ["new"] },
   { name: "Done", statuses: ["merged"] },
 ] as const satisfies { name: string; statuses: IssueStatus[] }[];
 

@@ -50,7 +50,7 @@ const dotOf = (issue: Issue) =>
   render(issue).querySelector<HTMLElement>('[aria-hidden="true"]');
 
 const cases: [IssueStatus, Step[], string][] = [
-  ["new", [], "new"],
+  ["new", [], "todo"],
   ["running", [step("Implement", "running")], "running Implement"],
   [
     "waiting-approval",
