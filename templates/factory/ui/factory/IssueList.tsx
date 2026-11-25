@@ -1,8 +1,9 @@
 import { cn } from "cn";
 import { LoaderIcon, PlusIcon } from "lucide-react";
 import type { Issue } from "../../projections/issues.ts";
-import { GROUPS, statusText } from "../../projections/status.ts";
+import { GROUPS } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
+import { StatusDot } from "./StatusDot.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function NewIssueButton({ onClick }: { onClick: () => void }) {
@@ -36,16 +37,14 @@ function IssueRow({ issue }: { issue: Issue }) {
         type="button"
         aria-current={selected === issueNum ? "page" : undefined}
         className={cn(
-          "flex w-full items-baseline gap-2 rounded-lg px-3 py-2 text-left hover:bg-muted",
+          "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-muted",
           selected === issueNum && "bg-muted",
         )}
         onClick={() => OpenIssue({ issueNum })}
       >
         <span className="text-muted-foreground tabular-nums">#{issueNum}</span>
         <span className="min-w-0 flex-1 truncate">{title || "Untitled"}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {statusText(issue)}
-        </span>
+        <StatusDot issue={issue} />
       </button>
     </li>
   );

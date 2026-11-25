@@ -47,6 +47,7 @@
   --ring: oklch(0.708 0 0);
   --done: oklch(0.6 0.16 150);
   --progress: oklch(0.7 0.17 55);
+  --attention: oklch(0.6 0.19 260);
   --radius: 0.625rem;
 }
 
@@ -72,6 +73,7 @@
   --ring: oklch(0.556 0 0);
   --done: oklch(0.72 0.16 150);
   --progress: oklch(0.78 0.16 60);
+  --attention: oklch(0.7 0.16 260);
 }
 
 @theme {
@@ -114,6 +116,7 @@
   --color-ring: var(--ring);
   --color-done: var(--done);
   --color-progress: var(--progress);
+  --color-attention: var(--attention);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

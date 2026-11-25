@@ -1,4 +1,4 @@
-import type { StepStatus } from "../../events/schema.ts";
+import type { IssueStatus, StepStatus } from "../../events/schema.ts";
 
 export type Shade = StepStatus | "pending";
 
@@ -7,6 +7,15 @@ export const DOT: Record<Shade, string> = {
   running: "bg-progress animate-blink motion-reduce:animate-none",
   done: "bg-done",
   failed: "bg-destructive",
+};
+
+export const STATUS_DOT: Record<IssueStatus, string> = {
+  new: "bg-muted-foreground/50",
+  running: DOT.running,
+  "waiting-approval": "bg-attention",
+  failed: DOT.failed,
+  stopped: "border-2 border-attention",
+  merged: DOT.done,
 };
 
 export function duration(from: string, to: string): string {
