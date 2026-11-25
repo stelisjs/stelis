@@ -81,7 +81,7 @@ export const factory: Factory = {
       description: "One Opus session implements the issue.",
       stages: [
         commands.Setup,
-        { stage: commands.Implement, model: "claude-opus" },
+        { stage: commands.Implement, model: "opus" },
         commands.Format,
         commands.Lint,
         commands.Test,
@@ -95,7 +95,7 @@ export const factory: Factory = {
       description: "One Fable session implements the issue.",
       stages: [
         commands.Setup,
-        { stage: commands.Implement, model: "claude-fable" },
+        { stage: commands.Implement, model: "fable" },
         commands.Format,
         commands.Lint,
         commands.Test,
