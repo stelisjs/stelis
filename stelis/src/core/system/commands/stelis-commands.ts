@@ -176,6 +176,12 @@ export const StopChat = systemCommand(
   { result: z.object({ stopped: z.boolean() }) },
 );
 
+export const ResetChatSession = systemCommand(
+  "stelis.ResetChatSession",
+  z.object({ chatId: z.string().min(1) }),
+  { result: z.object({ reset: z.boolean() }) },
+);
+
 export const ReopenRun = systemCommand(
   "stelis.ReopenRun",
   z.object({ runId: z.string().min(1) }),
@@ -223,6 +229,7 @@ export const stelisCommands = {
   UpdateBotSettings,
   OpenChat,
   StopChat,
+  ResetChatSession,
   ReopenRun,
   ReadSessionTitle,
 } as const;

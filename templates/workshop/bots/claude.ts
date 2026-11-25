@@ -21,7 +21,7 @@ function chatState(session: BotSessionContext) {
   const pending = session.getPendingMessages();
   const recent = session.getMessages({ withinMs: 10 * 60_000 });
   return {
-    resumed: session.thread?.resume !== undefined,
+    resumed: session.resume !== undefined,
     earlier: recent.slice(0, recent.length - pending.length),
     messages: pending.map((message) => message.content),
   };
@@ -41,11 +41,8 @@ function promptBlocks({ resumed, earlier, messages }: State) {
   ];
 }
 
-function resumeOrStart(session: BotSession) {
-  const resume = session.thread?.resume;
-  return resume === undefined
-    ? `--session-id ${session.runId}`
-    : `--resume ${resume}`;
+function resumeOrStart({ resume, runId }: BotSession) {
+  return resume === undefined ? `--session-id ${runId}` : `--resume ${resume}`;
 }
 
 export function defineClaudeBot({
@@ -86,7 +83,7 @@ export function defineClaudeBot({
       ),
     newSession: (session, _state, config) => claude(session, config),
     reopenTerminal: (session, _state, config) =>
-      `claude --model ${config.model} --effort ${config.effort} --resume ${session.thread?.resume ?? session.runId}`,
+      `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
     mcpTools: tools,
   });
 }

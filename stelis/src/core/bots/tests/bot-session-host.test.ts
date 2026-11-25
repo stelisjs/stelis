@@ -16,6 +16,7 @@ import {
 import {
   defineBot,
   type BotDef,
+  type BotSession,
   type BotSessionContext,
   type ChatMessage,
 } from "../definitions/bot.js";
@@ -54,12 +55,13 @@ async function start(
     succeeded: vi.fn(async () => {}),
     failed: vi.fn(async () => {}),
   };
+  let resetAt = 0;
   const host = new BotSessionHost({
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
     bots: [bot],
     chats: {
-      get: () => ({ bot: bot.id, messages: history }),
+      get: () => ({ bot: bot.id, messages: history, resetAt }),
       eventIdOf: (id) => id,
     },
     runBoard: {
@@ -74,7 +76,10 @@ async function start(
     history.push(message);
     host.received(message);
   };
-  return { host, sessionLog, receive };
+  const reset = () => {
+    resetAt = history.length;
+  };
+  return { host, sessionLog, receive, reset };
 }
 
 async function idle(host: BotSessionHost) {
@@ -385,8 +390,63 @@ describe("thread sessions", () => {
     });
     expect(sessions[1]!.thread).toEqual({
       root: expect.objectContaining({ messageId: "root" }),
-      resume: firstRun,
     });
+    expect(sessions[0]!.resume).toBeUndefined();
+    expect(sessions[1]!.resume).toBe(firstRun);
+  });
+
+  async function rootChat(continuesRootChat: boolean) {
+    const sessions: BotSession[] = [];
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      continuesRootChat,
+      newSession: (session) => {
+        sessions.push(session);
+        return "true";
+      },
+    });
+    const history: ChatMessage[] = [];
+    const { host, receive, reset } = await start(bot, history);
+    const answered = async (content: string) => {
+      receive(message(content));
+      await idle(host);
+      const session = sessions.at(-1)!;
+      history.push({
+        ...message(`${content} answer`),
+        from: "bot",
+        runId: session.runId,
+      });
+      return session;
+    };
+    return { answered, reset };
+  }
+
+  test("a bot that continues the root chat resumes its first reply since the last reset", async () => {
+    const { answered, reset } = await rootChat(true);
+
+    const first = await answered("first");
+    const second = await answered("second");
+    reset();
+    const third = await answered("third");
+    const fourth = await answered("fourth");
+
+    expect(first.resume).toBeUndefined();
+    expect(second.resume).toBe(first.runId);
+    expect(third.resume).toBeUndefined();
+    expect(fourth.resume).toBe(third.runId);
+    expect(first.prompt).toContain("stelis_chat_history");
+    expect(second.prompt).not.toContain("stelis_chat_history");
+  });
+
+  test("a bot that does not continue the root chat starts each top-level session anew", async () => {
+    const { answered } = await rootChat(false);
+
+    const first = await answered("first");
+    const second = await answered("second");
+
+    expect(first.resume).toBeUndefined();
+    expect(second.resume).toBeUndefined();
   });
 });
 

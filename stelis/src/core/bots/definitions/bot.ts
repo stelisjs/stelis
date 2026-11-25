@@ -29,6 +29,8 @@ export interface BotSessionContext {
   message: BotChatMessage;
   /** Set when the session answers a thread. */
   thread?: BotThread;
+  /** The run whose agent conversation this session continues. Absent when it starts one. */
+  resume?: string;
   history(): Promise<BotChatMessage[]>;
   getPendingMessages(): BotChatMessage[];
   getMessages(options: { withinMs: number }): BotChatMessage[];
@@ -36,8 +38,6 @@ export interface BotSessionContext {
 
 export interface BotThread {
   root: BotChatMessage;
-  /** The run whose agent conversation the thread continues. Absent until a session has replied in it. */
-  resume?: string;
 }
 
 export interface BotSession extends BotSessionContext {
@@ -109,6 +109,8 @@ export interface BotSpec<
   newSession: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   reopenTerminal?: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
+  /** Answers the top-level messages from one agent conversation, as a thread is, until `stelis.ResetChatSession`. */
+  continuesRootChat?: boolean;
 }
 
 export interface BotDef<
@@ -150,6 +152,7 @@ export function defineBot<
     newSession: spec.newSession,
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
+    continuesRootChat: spec.continuesRootChat,
   };
 }
 
@@ -280,13 +283,13 @@ export function toolName(tool: BotTool): string {
   return tool.name;
 }
 
-/** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
+/** Appends chat instructions unless the session resumes a conversation that holds them. MCP supplies session context, descriptions and schemas. */
 export function renderBotPrompt<State extends Record<string, unknown>>(
   bot: BotDef<State>,
   _chatId: string,
   _runId: string,
   state: ResolvedBotState<State>,
-  thread?: BotThread,
+  { thread, resume }: Pick<BotSessionContext, "thread" | "resume"> = {},
 ): string {
   const parts: string[] = [];
   const source = bot.newSessionPrompt;
@@ -294,6 +297,9 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
     typeof source === "function" ? source(state, bot.config) : source;
   if (prompt !== undefined && prompt.trim() !== "") {
     parts.push(prompt.trim());
+  }
+  if (resume !== undefined) {
+    return parts.join("\n\n");
   }
 
   parts.push(
@@ -310,11 +316,7 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
       [
         "You are answering in a thread. `stelis_say` replies in it.",
         `Pass \`thread: "${thread.root.messageId}"\` to \`stelis_chat_history\` to read the thread. Without it you read the chat above the thread.`,
-        ...(thread.resume === undefined
-          ? [
-              `The thread is under this message from the ${thread.root.from}:\n${thread.root.content}`,
-            ]
-          : []),
+        `The thread is under this message from the ${thread.root.from}:\n${thread.root.content}`,
       ].join("\n"),
     );
   }

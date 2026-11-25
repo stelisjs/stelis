@@ -115,6 +115,7 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
             ref={composer}
             bot={BOT}
             onOpenThread={view.openThread}
+            offerNewSession
             emptyMessage="Describe a change and Stelis writes the issues."
           />
         ) : (

@@ -148,10 +148,17 @@ export const ChatMessageSent = systemEvent(
   }),
 );
 
+/** The chat's next top-level message starts a new agent conversation. */
+export const ChatSessionReset = systemEvent(
+  "stelis.ChatSessionReset",
+  z.object({ chatId: z.string(), bot: z.string() }),
+);
+
 export const chatEvents = {
   ChatOpened,
   ChatMessageReceived,
   ChatMessageSent,
+  ChatSessionReset,
 } as const;
 
 export const CHAT_EVENT_TYPES: readonly string[] = Object.values(

@@ -99,6 +99,7 @@ import type {
 import {
   OpenChat,
   ReopenRun,
+  ResetChatSession,
   SendChatMessage,
   StopChat,
 } from "../core/system/commands/stelis-commands.js";
@@ -213,6 +214,8 @@ export interface ChatLabels
   reply: string;
   replies: string;
   threadMessage: string;
+  newSession: string;
+  newSessionDivider: string;
 }
 
 const defaultLabels: ChatLabels = {
@@ -319,6 +322,8 @@ const defaultLabels: ChatLabels = {
   reply: "reply",
   replies: "replies",
   threadMessage: "Reply…",
+  newSession: "New session",
+  newSessionDivider: "New session from here",
 };
 
 export interface ChatBot {
@@ -1290,6 +1295,8 @@ export interface ChatConversationProps {
   threadId?: string;
   /** Called with a message's id when the user opens its thread; without it, messages offer no thread. */
   onOpenThread?: (messageId: string) => void;
+  /** Offers "New session" over the top-level messages, for a bot that `continuesRootChat`. */
+  offerNewSession?: boolean;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
@@ -1310,6 +1317,7 @@ function EmbeddedConversation({
   bot,
   threadId,
   onOpenThread,
+  offerNewSession,
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
@@ -1383,6 +1391,7 @@ function EmbeddedConversation({
         {...(threadId === undefined && onOpenThread !== undefined
           ? { replies: replyCounts(all), onOpenThread }
           : {})}
+        offerNewSession={threadId === undefined && offerNewSession}
       />
       {terminal}
     </div>
@@ -1411,6 +1420,7 @@ interface ChatPaneProps {
   openChat?(): Promise<string>;
   replies?: ReadonlyMap<string, number>;
   onOpenThread?(threadId: string): void;
+  offerNewSession?: boolean;
 }
 
 function ChatPane({
@@ -1435,6 +1445,7 @@ function ChatPane({
   openChat,
   replies,
   onOpenThread,
+  offerNewSession,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const lock = useRef(false);
@@ -1451,6 +1462,9 @@ function ChatPane({
       : sessionCommand(sessions.get(workingRunId));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   const thread = threadId === undefined ? {} : { threadId };
+  const inSession = entries
+    .slice(entries.findLastIndex((entry) => entry.notice === "new-session") + 1)
+    .some((entry) => entry.from === "user");
 
   useEffect(() => {
     messages.current?.scrollTo({ top: messages.current.scrollHeight });
@@ -1523,6 +1537,18 @@ function ChatPane({
     }
   };
 
+  const resetSession = async () => {
+    if (chatId === undefined) {
+      return;
+    }
+    try {
+      await sendForResult(client, ResetChatSession.create({ chatId }));
+      setError(undefined);
+    } catch (err) {
+      failed(err);
+    }
+  };
+
   const reopen = async (runId: string, trigger: HTMLElement) => {
     try {
       await sendForResult(client, ReopenRun.create({ runId }));
@@ -1545,7 +1571,16 @@ function ChatPane({
   };
 
   const message = (entry: ChatEntry) =>
-    entry.tool !== undefined ? (
+    entry.notice === "new-session" ? (
+      <div
+        key={entry.id}
+        role="separator"
+        aria-label={labels.newSessionDivider}
+        className="stelis-chat-divider"
+      >
+        <span>{labels.newSessionDivider}</span>
+      </div>
+    ) : entry.tool !== undefined ? (
       <ChatToolEntry
         key={entry.id}
         entry={entry}
@@ -1597,7 +1632,7 @@ function ChatPane({
 
   return (
     <div className="stelis-chat-conversation">
-      {suggestions.length > 0 ? (
+      {suggestions.length > 0 || offerNewSession ? (
         <div className="stelis-chat-actions">
           {suggestions.map((suggestion) => (
             <Button
@@ -1608,6 +1643,16 @@ function ChatPane({
               {suggestion.label}
             </Button>
           ))}
+          {offerNewSession ? (
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={!inSession}
+              onClick={() => void resetSession()}
+            >
+              {labels.newSession}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       <div
@@ -1789,7 +1834,11 @@ function ChatThreadedMessage({
 }
 
 function entryText(labels: ChatLabels, entry?: ChatEntry) {
-  return entry?.status === "failed" ? labels.failed : entry?.text;
+  return entry?.status === "failed"
+    ? labels.failed
+    : entry?.notice === "new-session"
+      ? labels.newSessionDivider
+      : entry?.text;
 }
 
 function bubbleClass(entry: ChatEntry) {

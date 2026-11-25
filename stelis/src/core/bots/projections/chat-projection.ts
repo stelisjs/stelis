@@ -9,6 +9,7 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatSessionReset,
   ChatToolFinished,
   ChatToolStarted,
   DynamicBotCreated,
@@ -35,7 +36,8 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system" | "tool";
   text: string;
-  notice?: "session-finished";
+  /** A "new-session" entry marks where the top-level messages start a new agent conversation. */
+  notice?: "session-finished" | "new-session";
   attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
@@ -202,6 +204,14 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   if (message) {
     return appendEntry(state, message.chatId, message.entry);
   }
+  if (ChatSessionReset.is(event)) {
+    return appendEntry(state, event.payload.chatId, {
+      id: event.id,
+      from: "system",
+      text: "",
+      notice: "new-session",
+    });
+  }
   if (ChatToolStarted.is(event)) {
     const { chatId, threadId, callId, tool, summary, input } = event.payload;
     return appendEntry(state, chatId, {
@@ -266,6 +276,7 @@ export const chatProjection = projection(
     ChatOpened,
     ChatMessageReceived,
     ChatMessageSent,
+    ChatSessionReset,
     ChatToolStarted,
     ChatToolFinished,
     DynamicBotCreated,

@@ -22,7 +22,11 @@ import {
   type ChatMessage,
   type ResolvedBotState,
 } from "../definitions/bot.js";
-import { conversation } from "../projections/chat-fold.js";
+import {
+  conversation,
+  currentSession,
+  type ChatState,
+} from "../projections/chat-fold.js";
 import { reason } from "../../../shared/reason.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
@@ -48,7 +52,7 @@ export interface BotSessionLog {
 export interface BotSessionChats {
   get(
     chatId: string,
-  ): { bot: string; messages: readonly ChatMessage[] } | undefined;
+  ): Pick<ChatState, "bot" | "messages" | "resetAt"> | undefined;
   eventIdOf(messageId: string): string | undefined;
 }
 
@@ -615,29 +619,28 @@ export class BotSessionHost {
     const message = forBot(messages[messages.length - 1]!);
     const { bot, runId, chatId, threadId } = session;
     const now = Date.now();
+    const chat = this.#options.chats.get(chatId);
     const all = () => this.#options.chats.get(chatId)?.messages ?? [];
     const history = conversation(all(), threadId);
     const root =
       threadId === undefined
         ? undefined
         : all().find((m) => m.messageId === threadId);
-    const resume = history.find(
-      (m) => m.threadId !== undefined && m.from === "bot" && m.runId,
-    )?.runId;
+    const continued =
+      threadId !== undefined
+        ? history.filter((m) => m.threadId !== undefined)
+        : bot.continuesRootChat && chat !== undefined
+          ? currentSession(chat)
+          : [];
+    const resume = continued.find((m) => m.from === "bot" && m.runId)?.runId;
     const context: BotSessionContext = {
       chatId,
       runId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
-      ...(root === undefined
-        ? {}
-        : {
-            thread: {
-              root: forBot(root),
-              ...(resume === undefined ? {} : { resume }),
-            },
-          }),
+      ...(root === undefined ? {} : { thread: { root: forBot(root) } }),
+      ...(resume === undefined ? {} : { resume }),
       history: async () => conversation(all(), threadId).map(forBot),
       getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
@@ -655,7 +658,7 @@ export class BotSessionHost {
       }
       const botSession = {
         ...context,
-        prompt: renderBotPrompt(bot, chatId, runId, state, context.thread),
+        prompt: renderBotPrompt(bot, chatId, runId, state, context),
       };
       command = renderSessionCommand(bot, botSession, state);
       session.reopenTerminal = renderReopenTerminal(bot, botSession, state);

@@ -545,6 +545,19 @@
   padding: 0;
   text-decoration: underline;
 }
+.stelis-chat-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 12px;
+}
+.stelis-chat-divider::before,
+.stelis-chat-divider::after {
+  flex: 1;
+  border-top: 1px solid var(--stelis-chat-border);
+  content: "";
+}
 .stelis-chat-bubble.system {
   align-self: center;
   padding: 2px 8px;

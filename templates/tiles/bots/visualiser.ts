@@ -102,14 +102,13 @@ const instructions = [
 ].join("\n\n");
 
 function claude(session: BotSession, { model, effort }: Settings) {
-  const resume = session.thread?.resume;
   return [
     `claude --model ${model} --effort ${effort} --mcp-config .mcp.json --strict-mcp-config`,
     `--allowedTools ${shellQuote(allowedTools.join(","))} --permission-mode dontAsk`,
     "--settings .claude/bot-hooks.json",
-    resume === undefined
+    session.resume === undefined
       ? `--session-id ${session.runId}`
-      : `--resume ${resume}`,
+      : `--resume ${session.resume}`,
     shellQuote(session.prompt),
   ].join(" ");
 }
@@ -123,6 +122,6 @@ export const visualiser = defineBot<State, typeof settings>({
     [instructions, ...messageBlocks(state)].join("\n\n"),
   newSession: (session, _state, config) => claude(session, config),
   reopenTerminal: (session, _state, { model }) =>
-    `claude --model ${model} --resume ${session.thread?.resume ?? session.runId}`,
+    `claude --model ${model} --resume ${session.resume ?? session.runId}`,
   mcpTools: TOOLS,
 });

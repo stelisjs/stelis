@@ -4,6 +4,7 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatSessionReset,
 } from "../../system/events/stelis-events.js";
 import type { ChatMessage } from "../definitions/bot.js";
 
@@ -13,6 +14,8 @@ export interface ChatState {
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChatMessage[];
+  /** How many messages the chat held at its latest `stelis.ChatSessionReset`. */
+  resetAt: number;
 }
 
 export type ChatMap = ReadonlyMap<string, ChatState>;
@@ -36,6 +39,7 @@ export function foldChat(
       openedAt: event.timestamp,
       openedPosition: event.position,
       messages: [],
+      resetAt: 0,
     });
   }
 
@@ -77,7 +81,24 @@ export function foldChat(
     );
   }
 
+  if (ChatSessionReset.is(event)) {
+    const chat = state.get(event.payload.chatId);
+    if (chat === undefined) {
+      warn(
+        `Ignoring ${event.type} for unknown chat "${event.payload.chatId}".`,
+      );
+      return state;
+    }
+    return replace(state, { ...chat, resetAt: chat.messages.length });
+  }
+
   return state;
+}
+
+export function currentSession(
+  chat: Pick<ChatState, "messages" | "resetAt">,
+): ChatMessage[] {
+  return conversation(chat.messages.slice(chat.resetAt));
 }
 
 export function conversation<T extends ChatMessage>(

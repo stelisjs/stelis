@@ -32,11 +32,14 @@ let fetch: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
-  fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    systemRequest(url, init)?.type === "stelis.SendChatMessage"
+  fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const type = systemRequest(url, init)?.type;
+    return type === "stelis.SendChatMessage"
       ? done({ chatId: "book", messageId: "sent" })
-      : json({ plugins: [], queuedMessageIds: [] }),
-  );
+      : type === "stelis.ResetChatSession"
+        ? done({ reset: true })
+        : json({ plugins: [], queuedMessageIds: [] });
+  });
   vi.stubGlobal("fetch", fetch);
 });
 afterEach(async () => {
@@ -75,7 +78,10 @@ const history = [
   }),
 ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
 
-async function render(props: Partial<ChatConversationProps> = {}) {
+async function render(
+  props: Partial<ChatConversationProps> = {},
+  events: readonly Envelope[] = history,
+) {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <ChatConversation bot="stelis" {...props} />
@@ -83,7 +89,7 @@ async function render(props: Partial<ChatConversationProps> = {}) {
   );
   await act(async () => {
     MockWebSocket.last.snapshot(5, {
-      "stelis.chat": history.reduce(
+      "stelis.chat": events.reduce(
         chatProjection.reduce,
         chatProjection.initial(),
       ),
@@ -97,6 +103,11 @@ async function render(props: Partial<ChatConversationProps> = {}) {
 
 const log = (root: ParentNode) =>
   root.querySelector('[role="log"]')?.textContent;
+
+const newSession = (root: ParentNode) =>
+  [...root.querySelectorAll("button")].find(
+    (button) => button.textContent === "New session",
+  );
 
 test("shows the top-level messages, and opens a message's thread through onOpenThread", async () => {
   const onOpenThread = vi.fn();
@@ -144,4 +155,33 @@ test("focus puts the cursor in the composer", async () => {
   const root = await render({ ref: composer });
   act(() => composer.current!.focus());
   expect(root.activeElement).toBe(root.querySelector("textarea"));
+});
+
+test("divides the top-level messages where a new session starts, and starts one from New session", async () => {
+  const reset = [
+    ...history,
+    envelope(6, "stelis.ChatSessionReset", { chatId: "book", bot: "stelis" }),
+    envelope(7, "stelis.ChatMessageReceived", {
+      chatId: "book",
+      bot: "stelis",
+      messageId: "again",
+      content: "Again",
+    }),
+  ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
+  const root = await render({ offerNewSession: true }, reset);
+
+  expect(log(root)).toBe("Issue #1HelloNew session from hereAgain");
+  expect(
+    root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
+  ).toBe("New session from here");
+
+  await click(newSession(root) ?? null);
+  expect(payloads(fetch, "stelis.ResetChatSession")).toEqual([
+    { chatId: "book" },
+  ]);
+});
+
+test("offers no New session in a thread", async () => {
+  const root = await render({ threadId: "issue-1", offerNewSession: true });
+  expect(newSession(root)).toBeUndefined();
 });

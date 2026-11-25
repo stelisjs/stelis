@@ -36,6 +36,7 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatSessionReset,
   ChatToolFinished,
   ChatToolStarted,
 } from "../../system/events/stelis-events.js";
@@ -49,7 +50,11 @@ import {
   type ChatMessage,
 } from "../definitions/bot.js";
 import type { ChatBoard } from "./chat-board.js";
-import { conversation, type ChatState } from "../projections/chat-fold.js";
+import {
+  conversation,
+  currentSession,
+  type ChatState,
+} from "../projections/chat-fold.js";
 import {
   readChatHistory,
   type ChatHistoryOptions,
@@ -505,6 +510,19 @@ export class ChatService {
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { messageId };
+  }
+
+  /** Makes the next top-level message start a new agent conversation, if any message came since the last reset. */
+  async resetSession(chatId: string, emit: Emit): Promise<{ reset: boolean }> {
+    const chat = this.#chat(chatId);
+    if (currentSession(chat).length === 0) {
+      return { reset: false };
+    }
+    await emit(ChatSessionReset.create({ chatId, bot: chat.bot }), {
+      correlationId: chatId,
+    });
+    await this.#folded(() => this.#chat(chatId).resetAt > chat.resetAt);
+    return { reset: true };
   }
 
   #threadRoot(chat: ChatState, threadId: string | undefined): void {
