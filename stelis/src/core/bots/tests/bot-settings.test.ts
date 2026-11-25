@@ -231,6 +231,7 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
     botRegistry: bots,
     chats: board,
     runBoard: { get: () => undefined, all: () => [] },
+    getState: createLogGetState(log),
     sessionLog: {
       started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),

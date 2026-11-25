@@ -28,6 +28,7 @@ import {
   type ChatState,
 } from "../projections/chat-fold.js";
 import { reason } from "../../../shared/reason.js";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
 export interface BotSessionLog {
@@ -69,6 +70,7 @@ export interface BotSessionHostOptions {
   chats: BotSessionChats;
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
+  getState: GetState;
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
   killTimeoutMs?: number;
@@ -572,7 +574,6 @@ export class BotSessionHost {
       bot,
       terminal: new RunTerminal(runId, this.#warn),
       health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
-      cwd: bot.cwd,
       lastMessageId: message.messageId,
       messages,
     };
@@ -632,15 +633,13 @@ export class BotSessionHost {
         : bot.continuesRootChat && chat !== undefined
           ? currentSession(chat)
           : [];
-    const resume = continued.find((m) => m.from === "bot" && m.runId)?.runId;
-    const context: BotSessionContext = {
+    const base: Omit<BotSessionContext, "cwd" | "resume"> = {
       chatId,
       runId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
       ...(root === undefined ? {} : { thread: { root: forBot(root) } }),
-      ...(resume === undefined ? {} : { resume }),
       history: async () => conversation(all(), threadId).map(forBot),
       getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
@@ -651,6 +650,20 @@ export class BotSessionHost {
     let command = "";
     let preparationFailure: string | undefined;
     try {
+      const cwd =
+        typeof bot.cwd === "function"
+          ? await bot.cwd(
+              { ...base, getState: this.#options.getState },
+              bot.config,
+            )
+          : bot.cwd;
+      session.cwd = cwd;
+      const resume = this.#resumable(continued, cwd);
+      const context: BotSessionContext = {
+        ...base,
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(resume === undefined ? {} : { resume }),
+      };
       const state = await resolveBotState(bot, context);
       if (session.end !== undefined || this.#stopping) {
         this.#runs.delete(runId);
@@ -683,7 +696,7 @@ export class BotSessionHost {
           chatId,
           ...(threadId === undefined ? {} : { threadId }),
           command,
-          ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
+          ...(session.cwd === undefined ? {} : { cwd: session.cwd }),
           ...(session.reopenTerminal === undefined
             ? {}
             : { reopenTerminal: session.reopenTerminal }),
@@ -741,6 +754,19 @@ export class BotSessionHost {
     const exitCode = await exited;
     this.#finish(session, exitCode);
     await this.#report(session, exitCode);
+  }
+
+  #resumable(
+    continued: readonly ChatMessage[],
+    cwd: string | undefined,
+  ): string | undefined {
+    const runIds = continued.flatMap(({ from, runId }) =>
+      from === "bot" && runId ? [runId] : [],
+    );
+    const elsewhere = runIds.findLastIndex(
+      (runId) => this.#options.runBoard.get(runId)?.tags["cwd"] !== cwd,
+    );
+    return runIds[elsewhere + 1];
   }
 
   async #report(

@@ -324,6 +324,7 @@ test("creates bots through commands and starts a new session with their settings
     botRegistry: bots,
     chats: board,
     runBoard: { get: () => undefined, all: () => [] },
+    getState: createLogGetState(log),
     sessionLog: {
       started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),

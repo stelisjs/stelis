@@ -71,7 +71,7 @@ export async function previewDynamicBot(
     newSession,
     stateVariables: [...stateVariables].sort(),
     stateValues,
-    ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
+    ...(typeof bot.cwd === "string" ? { cwd: bot.cwd } : {}),
   };
 }
 

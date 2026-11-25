@@ -185,6 +185,7 @@ export type {
   BotThread,
   BotCli,
   BotConfig,
+  BotCwdContext,
   ResolvedBotState,
   BotTool,
   ToolOptions,
