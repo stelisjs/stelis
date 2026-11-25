@@ -44,10 +44,10 @@ test("the three areas fill the window with one line between neighbours", async (
   const issues = await boxOf(panel(ISSUES));
   const issue = await boxOf(page().getByRole("main"));
   const chat = await boxOf(panel(CHAT));
-  expect(issues.x).toBe(0);
-  expect(issue.x).toBe(issues.width + LINE);
-  expect(chat.x).toBe(issue.x + issue.width + LINE);
-  expect(chat.x + chat.width).toBe(1600);
+  expect(chat.x).toBe(0);
+  expect(issues.x).toBe(chat.width + LINE);
+  expect(issue.x).toBe(issues.x + issues.width + LINE);
+  expect(issue.x + issue.width).toBe(1600);
 });
 
 test("dragging its handle resizes the issue list between its limits", async () => {
@@ -62,11 +62,11 @@ test("dragging its handle resizes the issue list between its limits", async () =
 
 test("dragging its handle resizes the chat between its limits", async () => {
   expect(await widthOf(CHAT)).toBe(320);
-  await drag(CHAT, -80);
+  await drag(CHAT, 80);
   expect(await widthOf(CHAT)).toBe(400);
-  await drag(CHAT, 300);
+  await drag(CHAT, -300);
   expect(await widthOf(CHAT)).toBe(280);
-  await drag(CHAT, -700);
+  await drag(CHAT, 700);
   expect(await widthOf(CHAT)).toBe(640);
 });
 
@@ -79,7 +79,7 @@ test("a drag leaves the opened issue its minimum width", async () => {
 
 test("the widths are the same after a reload", async () => {
   await drag(ISSUES, 60);
-  await drag(CHAT, -80);
+  await drag(CHAT, 80);
   await page().reload();
   await handle(ISSUES).waitFor();
   expect(await widthOf(ISSUES)).toBe(348);

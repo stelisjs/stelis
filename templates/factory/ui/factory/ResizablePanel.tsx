@@ -18,30 +18,24 @@ export function ResizablePanel({
   label,
   storageKey,
   limits,
-  handle,
   fill = false,
   children,
 }: {
   label: string;
   storageKey: string;
   limits: PanelLimits;
-  handle: "start" | "end";
   fill?: boolean;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
-  const separator = useRef<HTMLDivElement>(null);
   const drag = useRef<
     { pointerId: number; x: number; width: number } | undefined
   >(undefined);
   const [width, setWidth] = useState(() => storedWidth(storageKey, limits));
-  const outward = handle === "end" ? 1 : -1;
 
   const resize = (requested: number) => {
-    const rest = (
-      handle === "end"
-        ? separator.current!.nextElementSibling
-        : separator.current!.previousElementSibling
+    const rest = [...panel.current!.parentElement!.children].find(
+      (child) => getComputedStyle(child).flexGrow !== "0",
     ) as HTMLElement;
     const spare =
       rest.offsetWidth - parseFloat(getComputedStyle(rest).minWidth);
@@ -57,7 +51,6 @@ export function ResizablePanel({
 
   const bar = !fill && (
     <div
-      ref={separator}
       role="separator"
       tabIndex={0}
       aria-label={`Resize ${label}`}
@@ -81,9 +74,7 @@ export function ResizablePanel({
       }}
       onPointerMove={(event) => {
         if (drag.current?.pointerId === event.pointerId) {
-          resize(
-            drag.current.width + outward * (event.clientX - drag.current.x),
-          );
+          resize(drag.current.width + event.clientX - drag.current.x);
         }
       }}
       onPointerUp={(event) => {
@@ -100,14 +91,13 @@ export function ResizablePanel({
         }
         event.preventDefault();
         const step = event.key === "ArrowRight" ? KEY_STEP : -KEY_STEP;
-        resize(panel.current!.offsetWidth + outward * step);
+        resize(panel.current!.offsetWidth + step);
       }}
     />
   );
 
   return (
     <>
-      {handle === "start" && bar}
       <aside
         ref={panel}
         aria-label={label}
@@ -119,7 +109,7 @@ export function ResizablePanel({
       >
         {children}
       </aside>
-      {handle === "end" && bar}
+      {bar}
     </>
   );
 }

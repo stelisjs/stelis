@@ -80,10 +80,16 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1">
         <ResizablePanel
+          label="Stelis chat"
+          storageKey="factory.chat.width"
+          limits={CHAT}
+        >
+          <ChatSidebar view={sidebar} />
+        </ResizablePanel>
+        <ResizablePanel
           label="Issues"
           storageKey="factory.issues.width"
           limits={ISSUES}
-          handle="end"
           fill={selected === undefined}
         >
           <IssueList onNewIssue={sidebar.newIssue} />
@@ -93,14 +99,6 @@ export function App() {
             <IssueView key={selected} issueNum={selected} />
           </main>
         )}
-        <ResizablePanel
-          label="Stelis chat"
-          storageKey="factory.chat.width"
-          limits={CHAT}
-          handle="start"
-        >
-          <ChatSidebar view={sidebar} />
-        </ResizablePanel>
       </div>
       <Chat dynamicBots launcher="bar" />
       <Notices />
