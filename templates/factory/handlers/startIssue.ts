@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import { StartIssue } from "../commands/commands.ts";
 import { IssueStarted } from "../events/events.ts";
-import type { StageName } from "../events/schema.ts";
+import type { StageModels, StageName } from "../events/schema.ts";
 import { factory, type Scenario } from "../factory.config.ts";
 import { addWorktree } from "../git/git.ts";
 import { readIssue } from "../utils/readIssue.ts";
@@ -25,13 +25,23 @@ function branchOf(
   return { branch: `factory/${directory}`, directory };
 }
 
-export function stagesOf({ id, stages }: Scenario): StageName[] {
-  const names = stages.map(({ name }) => name);
-  const repeated = names.find((name, at) => names.indexOf(name) !== at);
-  if (repeated !== undefined) {
-    throw new Error(`Scenario "${id}" runs ${repeated} twice.`);
+export function stagesOf({ id, stages }: Scenario): {
+  stages: StageName[];
+  models: StageModels;
+} {
+  const names: StageName[] = [];
+  const models: StageModels = {};
+  for (const each of stages) {
+    const { name } = "stage" in each ? each.stage : each;
+    if (names.includes(name)) {
+      throw new Error(`Scenario "${id}" runs ${name} twice.`);
+    }
+    names.push(name);
+    if ("stage" in each) {
+      models[name] = each.model;
+    }
   }
-  return names;
+  return { stages: names, models };
 }
 
 export default defineHandler({
@@ -59,7 +69,7 @@ export default defineHandler({
     await ctx.emit(
       IssueStarted.create({
         issueNum,
-        stages: stagesOf(scenario),
+        ...stagesOf(scenario),
         branch,
         worktree,
       }),

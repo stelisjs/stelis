@@ -5,6 +5,7 @@ import {
   IssueNum,
   IssueThread,
   ScenarioInfo,
+  StageModels,
   StageName,
   StepId,
 } from "./schema.ts";
@@ -28,6 +29,7 @@ export const IssueStarted = event(
   z.object({
     issueNum: IssueNum,
     stages: z.array(StageName).min(1),
+    models: StageModels,
     branch: z.string(),
     worktree: z.string(),
   }),

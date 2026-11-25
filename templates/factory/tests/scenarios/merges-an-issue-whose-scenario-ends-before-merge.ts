@@ -17,6 +17,7 @@ export default {
     IssueStarted.create({
       issueNum,
       stages: ["Setup", "Implement", "Commit"],
+      models: {},
       branch: `factory/${issueNum}-add-a-log`,
       worktree: factory.target,
     }),

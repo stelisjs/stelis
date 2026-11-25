@@ -17,7 +17,7 @@ export function started(
     ...written(issueNum),
     IssueStarted.create({
       issueNum,
-      stages: stagesOf(scenario),
+      ...stagesOf(scenario),
       branch: `factory/${issueNum}-add-a-log`,
       worktree,
     }),

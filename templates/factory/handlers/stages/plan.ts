@@ -3,6 +3,7 @@ import { GetIssue, Plan, UpsertPlan } from "../../commands/commands.ts";
 import { promptOf } from "../../utils/promptOf.ts";
 import { assertIssueIsReady } from "../../utils/assertIssueIsReady.ts";
 import { readIssue } from "../../utils/readIssue.ts";
+import { modelFlags } from "../../utils/modelFlags.ts";
 
 export default defineHandler({
   trigger: Plan,
@@ -15,6 +16,7 @@ export default defineHandler({
       resume: command.payload.session,
       tools: [GetIssue.name, UpsertPlan.name],
       permissionMode: "auto",
+      flags: modelFlags(issue, "Plan"),
       endOn: UpsertPlan.name,
       cwd: issue.worktree,
       tags: { issueNum: issue.issueNum, stepId: command.id },

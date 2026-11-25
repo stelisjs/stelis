@@ -3,6 +3,7 @@ import { GetIssue, Simplify } from "../../commands/commands.ts";
 import { promptOf } from "../../utils/promptOf.ts";
 import { assertIssueIsReady } from "../../utils/assertIssueIsReady.ts";
 import { readIssue } from "../../utils/readIssue.ts";
+import { modelFlags } from "../../utils/modelFlags.ts";
 
 export default defineHandler({
   trigger: Simplify,
@@ -15,6 +16,7 @@ export default defineHandler({
       resume: command.payload.session,
       tools: [GetIssue.name],
       permissionMode: "auto",
+      flags: modelFlags(issue, "Simplify"),
       cwd: issue.worktree,
       tags: { issueNum: issue.issueNum, stepId: command.id },
     });

@@ -31,6 +31,9 @@ export const StageName = z.enum([
 ]);
 export type StageName = z.infer<typeof StageName>;
 
+export const StageModels = z.partialRecord(StageName, z.string().min(1));
+export type StageModels = z.infer<typeof StageModels>;
+
 export type StageCommand = CommandDef<StageName, typeof IssueRef>;
 
 export const StagePrompt = z

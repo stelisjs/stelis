@@ -11,6 +11,7 @@ import {
 import { promptOf } from "../../utils/promptOf.ts";
 import { assertIssueIsReady } from "../../utils/assertIssueIsReady.ts";
 import { readIssue } from "../../utils/readIssue.ts";
+import { modelFlags } from "../../utils/modelFlags.ts";
 
 export default defineHandler({
   trigger: Commit,
@@ -31,6 +32,7 @@ export default defineHandler({
       prompt: promptOf("commit", issue),
       tools: [GetIssue.name],
       permissionMode: "auto",
+      flags: modelFlags(issue, "Commit"),
       cwd: worktree,
       tags: { issueNum: issue.issueNum, stepId: command.id },
     });

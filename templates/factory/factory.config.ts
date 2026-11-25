@@ -3,11 +3,13 @@ import * as commands from "./commands/commands.ts";
 import type { StageCommand } from "./events/schema.ts";
 import { repositoryRoot } from "./git/git.ts";
 
+type ScenarioStage = StageCommand | { stage: StageCommand; model: string };
+
 export interface Scenario {
   id: string;
   name: string;
   description: string;
-  stages: StageCommand[];
+  stages: ScenarioStage[];
 }
 
 export interface Factory {
@@ -66,6 +68,34 @@ export const factory: Factory = {
         commands.Plan,
         commands.Implement,
         commands.Review,
+        commands.Format,
+        commands.Lint,
+        commands.Test,
+        commands.Commit,
+        commands.Merge,
+      ],
+    },
+    {
+      id: "implement-opus",
+      name: "Implement (Opus)",
+      description: "One Opus session implements the issue.",
+      stages: [
+        commands.Setup,
+        { stage: commands.Implement, model: "claude-opus" },
+        commands.Format,
+        commands.Lint,
+        commands.Test,
+        commands.Commit,
+        commands.Merge,
+      ],
+    },
+    {
+      id: "implement-fable",
+      name: "Implement (Fable)",
+      description: "One Fable session implements the issue.",
+      stages: [
+        commands.Setup,
+        { stage: commands.Implement, model: "claude-fable" },
         commands.Format,
         commands.Lint,
         commands.Test,

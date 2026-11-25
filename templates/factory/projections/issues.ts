@@ -24,6 +24,7 @@ import {
   type IssueStatus,
   type IssueThread,
   type StageCommand,
+  type StageModels,
   type StepStatus,
 } from "../events/schema.ts";
 
@@ -77,6 +78,7 @@ export interface Issue {
   title: string;
   prompt: string;
   stages: StageName[];
+  models: StageModels;
   branch?: string;
   worktree?: string;
   steps: Step[];
@@ -119,6 +121,7 @@ export function reduceIssues(
         title: "",
         prompt: "",
         stages: [],
+        models: {},
         steps: [],
         ...(thread === undefined ? {} : { thread }),
       };

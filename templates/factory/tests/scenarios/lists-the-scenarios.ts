@@ -10,6 +10,16 @@ export default {
       { id: "implement-simplify", name: "Implement, simplify" },
       { id: "implement-review", name: "Implement, review" },
       { id: "plan-implement-review", name: "Plan, implement, review" },
+      {
+        id: "implement-opus",
+        name: "Implement (Opus)",
+        description: "One Opus session implements the issue.",
+      },
+      {
+        id: "implement-fable",
+        name: "Implement (Fable)",
+        description: "One Fable session implements the issue.",
+      },
     ],
   },
 } satisfies Scenario<State>;
