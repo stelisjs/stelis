@@ -69,15 +69,25 @@ export const IssueBrief = z.object({
   plan: z.string().optional(),
   steps: z.array(
     z.object({
+      id: StepId,
       stage: StageName,
       status: StepStatus,
       startedAt: z.string(),
       endedAt: z.string().optional(),
-      message: z.string().optional(),
-      output: z.string().optional(),
       session: z.string().optional(),
+      sha: z.string().optional(),
+      message: z.string().optional(),
     }),
   ),
+});
+
+export const StepOutput = z.object({
+  output: z.string(),
+  message: z.string().optional(),
+  cut: z
+    .string()
+    .optional()
+    .describe("Says what was cut to fit the answer, and its full length."),
 });
 
 export const IssueSummary = z.object({

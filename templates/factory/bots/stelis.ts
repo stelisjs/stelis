@@ -5,6 +5,7 @@ import { defineClaudeBot } from "./claude.ts";
 export const STELIS_TOOLS = [
   commands.ListIssues,
   commands.GetIssue,
+  commands.ReadStepOutput,
   commands.ListScenarios,
   commands.ReadDiff,
   commands.CreateIssue,
@@ -34,6 +35,7 @@ export const stelisBot = defineClaudeBot({
     "## Running issues",
     "- Start an issue, run a stage or merge only when the developer asks. Start with the scenario they name, or the one from `ListScenarios` that fits.",
     "- A started issue goes through the stages of its scenario one after the other, and waits for the developer's approval before `Merge`. `GetIssue` gives its status, its stages and its steps so far.",
+    "- `GetIssue` gives each step with its `id`, its status, its `session` and the first line of its message. `ReadStepOutput` gives the output and the full message of one step: use `tail` for the last lines, or `match` for the lines around a text.",
     "- Each stage is a tool of the same name. It runs that stage, and the stages after it in the scenario follow. It comes back pending while the stage runs: say that it runs instead of waiting for it.",
     "- `Plan`, `Implement`, `Simplify` and `Review` take a `prompt` in place of their own and the `session` of an earlier step to continue. Use both to send a session what the developer wants changed.",
     "- `Merge` is the developer's approval. It also marks an issue the developer merged themselves: a branch that is already in the main branch has nothing left to merge.",

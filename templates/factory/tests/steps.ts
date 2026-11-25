@@ -1,4 +1,5 @@
-import { app, type steps, type TestStep } from "stelisjs/testing";
+import { app, dispatch, type steps, type TestStep } from "stelisjs/testing";
+import { GetIssue } from "../commands/commands.ts";
 
 export type Script = Parameters<typeof steps>[0];
 
@@ -42,4 +43,15 @@ export const passing = (
     failed.add(fails[0]);
     return { exitCode: 1, output: fails[1] };
   };
+};
+
+export const lintOutput = Array.from({ length: 10_000 }, (_, at) =>
+  at === 5_000 || at === 7_000
+    ? "error  unused import"
+    : `ok ${String(at).padStart(6, "0")}`,
+).join("\n");
+
+export const lintStepOf = async (issueNum: number) => {
+  const { steps } = await dispatch(GetIssue, { issueNum });
+  return steps.find(({ stage }) => stage === "Lint")!.id;
 };

@@ -13,13 +13,14 @@ export default defineHandler({
       stages: issue.stages,
       ...(issue.plan === undefined ? {} : { plan: issue.plan }),
       steps: issue.steps.map((step) => ({
+        id: step.stepId,
         stage: step.stage,
         status: step.status,
         startedAt: step.startedAt,
         endedAt: step.endedAt,
-        message: step.message,
-        output: step.output,
         session: step.sessionId,
+        sha: step.sha,
+        message: step.message?.trimStart().split("\n", 1)[0],
       })),
     };
   },

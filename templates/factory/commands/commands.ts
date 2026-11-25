@@ -10,6 +10,7 @@ import {
   StagePrompt,
   StageSession,
   StepId,
+  StepOutput,
 } from "../events/schema.ts";
 
 export const CreateIssue = command(
@@ -180,9 +181,35 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first.",
+      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first. A step gives the first line of its message; read its output and its full message with `ReadStepOutput`.",
     ),
   { result: IssueBrief },
+);
+
+export const ReadStepOutput = query(
+  "ReadStepOutput",
+  z
+    .object({
+      issueNum: IssueNum,
+      step: StepId.describe("The `id` of a step from `GetIssue`."),
+      tail: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe("Give only the last n lines of the output."),
+      match: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Give only the lines of the output that contain this text, each with the two lines before and after it.",
+        ),
+    })
+    .describe(
+      "Read the output and the full message of one step of an issue. The answer is cut to its last 20,000 characters.",
+    ),
+  { result: StepOutput },
 );
 
 export const ReadDiff = query(

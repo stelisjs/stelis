@@ -18,6 +18,7 @@ import listIssues from "./handlers/listIssues.ts";
 import listScenarios from "./handlers/listScenarios.ts";
 import openInVsCode from "./handlers/openInVsCode.ts";
 import readDiff from "./handlers/readDiff.ts";
+import readStepOutput from "./handlers/readStepOutput.ts";
 import commitHandler from "./handlers/stages/commit.ts";
 import formatHandler from "./handlers/stages/format.ts";
 import implementHandler from "./handlers/stages/implement.ts";
@@ -64,6 +65,7 @@ export default {
     openInVsCode,
     upsertPlan,
     getIssue,
+    readStepOutput,
     readDiff,
     listScenarios,
     listIssues,
