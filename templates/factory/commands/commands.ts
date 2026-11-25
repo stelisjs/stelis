@@ -181,7 +181,7 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first. A step gives the first line of its message; read its output and its full message with `ReadStepOutput`.",
+      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first. A step gives the first three lines of its message; read its output and its full message with `ReadStepOutput`.",
     ),
   { result: IssueBrief },
 );

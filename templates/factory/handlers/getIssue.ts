@@ -20,7 +20,7 @@ export default defineHandler({
         endedAt: step.endedAt,
         session: step.sessionId,
         sha: step.sha,
-        message: step.message?.trimStart().split("\n", 1)[0],
+        message: step.message?.trimStart().split("\n", 3).join("\n"),
       })),
     };
   },
