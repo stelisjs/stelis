@@ -4,7 +4,6 @@ import { Commit } from "../../commands/commands.ts";
 import type { FileDiff } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
 import { labelOf } from "../../projections/status.ts";
-import { ApproveButton, OpenInVsCodeButton, RejectButton } from "./actions.tsx";
 import { Output } from "./Output.tsx";
 import { useCommands, useStore } from "./store.ts";
 
@@ -49,16 +48,6 @@ export function ApprovalPage({
   );
   return (
     <div className="grid gap-6">
-      <section className="flex items-center gap-3">
-        <h2 className="flex-1 text-lg font-semibold">
-          Waiting for your approval
-        </h2>
-        {issue.worktree !== undefined && (
-          <OpenInVsCodeButton issueNum={issueNum} />
-        )}
-        <RejectButton issue={issue} />
-        <ApproveButton issueNum={issueNum} />
-      </section>
       {summary?.message && (
         <section className="grid gap-2">
           <h3 className="font-medium">{labelOf(summary.stage)}</h3>

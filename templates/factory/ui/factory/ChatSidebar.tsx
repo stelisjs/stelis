@@ -88,13 +88,13 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
   const { composer, open, root } = view;
   return (
     <>
-      <header className="flex min-h-9 items-center gap-2 border-b py-1 pr-1.5 pl-3">
-        <h1 className="flex-1 font-semibold">Stelis</h1>
+      <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
+        <h1 className="flex-1 text-base font-semibold">Stelis</h1>
         {open !== undefined && (
           <div
             role="group"
             aria-label="Conversation"
-            className="flex rounded-lg bg-muted p-0.5 text-xs"
+            className="flex rounded-lg bg-foreground/5 p-0.5 text-xs"
           >
             <SwitchOption
               active={root}

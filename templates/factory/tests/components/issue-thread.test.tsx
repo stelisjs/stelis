@@ -83,8 +83,16 @@ const buttonStarting = (text: string) =>
     button.textContent?.startsWith(text),
   );
 
+const issueRow = (issueNum: number) =>
+  [...container.querySelectorAll('aside[aria-label="Issues"] li button')].find(
+    (button) =>
+      [...button.querySelectorAll("span")].some(
+        (span) => span.textContent === `#${issueNum}`,
+      ),
+  );
+
 async function openIssue(issueNum: number) {
-  await click(await waitFor(() => buttonStarting(`#${issueNum}`)));
+  await click(await waitFor(() => issueRow(issueNum)));
   await waitFor(() => logOf(issueThread()).includes(`Issue #${issueNum}`));
 }
 
@@ -118,7 +126,7 @@ const replied = () => {
   return link?.textContent === "2 replies" && link;
 };
 
-test("an opened issue shows its thread chat on the left and the stage tabs with their body on the right", async () => {
+test("an opened issue shows its header, its tabs with their body and its thread chat from top to bottom", async () => {
   const { issueNum } = await dispatch(CreateIssue, {});
   await dispatch(WriteIssue, {
     issueNum,
@@ -129,14 +137,32 @@ test("an opened issue shows its thread chat on the left and the stage tabs with 
   await openIssue(issueNum);
 
   const thread = issueThread()!;
-  const stages = thread.nextElementSibling!;
-  expect([...thread.parentElement!.classList]).toContain("flex");
-  expect([...thread.parentElement!.classList]).not.toContain("flex-col");
-  expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
-  expect(stages.querySelector('nav[aria-label="Steps"]')).not.toBeNull();
+  const column = thread.parentElement!;
+  const [header, steps, body] = column.children;
+  expect([...column.classList]).toContain("flex-col");
+  expect(column.lastElementChild).toBe(thread);
+  expect(header!.querySelector("h2")?.textContent).toBe("Add a log");
+  expect(buttonStarting("Start")?.closest("header")).toBe(header);
+  expect(steps!.matches('nav[aria-label="Steps"]')).toBe(true);
   expect(
-    stages.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
+    body!.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
   ).toBe("Add a log");
+  expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
+});
+
+test("the opened issue is the current row of the list and no issue leaves an empty state", async () => {
+  const { issueNum } = await dispatch(CreateIssue, {});
+  await openPage();
+  await waitFor(() => issueRow(issueNum));
+  expect(container.querySelector("main")?.textContent).toContain(
+    "No issue opened",
+  );
+
+  await openIssue(issueNum);
+  expect(issueRow(issueNum)?.getAttribute("aria-current")).toBe("page");
+  expect(container.querySelector("main")?.textContent).not.toContain(
+    "No issue opened",
+  );
 });
 
 test("a message sent in the issue or in its thread in the factory chat shows in both", async () => {

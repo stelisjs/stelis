@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Merge } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
 import {
@@ -7,38 +8,72 @@ import {
   labelOf,
   latestStep,
 } from "../../projections/status.ts";
-import { DeleteButton } from "./actions.tsx";
+import {
+  ApproveButton,
+  DeleteButton,
+  OpenInVsCodeButton,
+  RejectButton,
+  RunStageButton,
+} from "./actions.tsx";
 import { ApprovalPage } from "./ApprovalPage.tsx";
 import { ThreadChat } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { NewIssuePage } from "./NewIssuePage.tsx";
+import { NewIssuePage, StartButton, useNewIssue } from "./NewIssuePage.tsx";
 import { Output } from "./Output.tsx";
 import { ISSUE_TAB } from "./state.ts";
+import { StatusLabel } from "./StatusLabel.tsx";
 import { SessionPage, StepPage } from "./StepPage.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, type Shade } from "./view.ts";
 
-function Header({ issue }: { issue: Issue }) {
+function Header({ issue, actions }: { issue: Issue; actions: ReactNode }) {
   const { CloseIssue } = useCommands();
   return (
-    <header className="flex items-center gap-2 border-b py-1 pr-1.5 pl-3">
-      <span className="text-muted-foreground tabular-nums">
-        #{issue.issueNum}
-      </span>
-      <h2 className="min-w-0 flex-1 truncate font-semibold">
-        {issue.title || "Untitled"}
-      </h2>
-      <DeleteButton issueNum={issue.issueNum} />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Close"
-        onClick={() => CloseIssue()}
-      >
-        <XIcon />
-      </Button>
+    <header className="@container grid gap-1 px-5 pt-2.5 pb-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="min-w-0 flex-1 truncate text-base leading-7 font-semibold">
+          {issue.title || "Untitled"}
+        </h2>
+        <div className="order-last flex w-full flex-wrap items-center justify-end gap-1.5 empty:hidden @xl:order-none @xl:w-auto">
+          {actions}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <DeleteButton issueNum={issue.issueNum} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close"
+            onClick={() => CloseIssue()}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="tabular-nums">#{issue.issueNum}</span>
+        <StatusLabel issue={issue} />
+      </div>
     </header>
   );
+}
+
+function StageActions({ issue }: { issue: Issue }) {
+  const { issueNum, status } = issue;
+  if (status === "waiting-approval") {
+    return (
+      <>
+        {issue.worktree !== undefined && (
+          <OpenInVsCodeButton issueNum={issueNum} />
+        )}
+        <RejectButton issue={issue} />
+        <ApproveButton issueNum={issueNum} />
+      </>
+    );
+  }
+  if (status === "failed" || status === "stopped") {
+    return <RunStageButton issue={issue} />;
+  }
+  return null;
 }
 
 function StepButton({
@@ -81,7 +116,7 @@ function Steps({ issue }: { issue: Issue }) {
   return (
     <nav
       aria-label="Steps"
-      className="flex items-center gap-0.5 overflow-x-auto border-b px-1.5 py-1"
+      className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-3 pb-2"
     >
       <StepButton
         label="Issue"
@@ -116,7 +151,6 @@ function Steps({ issue }: { issue: Issue }) {
 function IssueText({ issue }: { issue: Issue }) {
   return (
     <div className="grid gap-4">
-      <h2 className="text-lg font-semibold">{issue.title || "Untitled"}</h2>
       <p className="whitespace-pre-wrap">{issue.prompt}</p>
       {issue.plan && (
         <section className="grid gap-2">
@@ -132,7 +166,7 @@ function MergedPage({ issue }: { issue: Issue }) {
   const sha = latestStep(issue, Merge.name)?.sha;
   return (
     <section className="grid gap-1">
-      <h2 className="text-lg font-semibold">Merged</h2>
+      <h2 className="text-base font-semibold">Merged</h2>
       {sha && (
         <p className="text-muted-foreground">
           Merged at commit {sha.slice(0, 10)}.
@@ -146,9 +180,6 @@ function Body({ issue }: { issue: Issue }) {
   const tab = useStore((state) => state.tab);
   const stepId = useStore((state) => state.stepId);
   const session = useStore((state) => state.session);
-  if (issue.status === "new") {
-    return <NewIssuePage issue={issue} />;
-  }
   if (tab === undefined || tab === ISSUE_TAB) {
     return <IssueText issue={issue} />;
   }
@@ -173,31 +204,58 @@ function Body({ issue }: { issue: Issue }) {
   );
 }
 
+function Frame({
+  issue,
+  actions,
+  children,
+}: {
+  issue: Issue;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex h-full flex-col">
+      <Header issue={issue} actions={actions} />
+      <Steps issue={issue} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4">
+        {children}
+      </div>
+      {issue.thread && (
+        <section
+          aria-label="Issue thread"
+          className="h-2/5 min-h-48 shrink-0 border-t"
+        >
+          <ThreadChat threadId={issue.thread.threadId} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function NewIssueView({ issue }: { issue: Issue }) {
+  const draft = useNewIssue(issue);
+  return (
+    <Frame issue={issue} actions={<StartButton draft={draft} />}>
+      <NewIssuePage draft={draft} />
+    </Frame>
+  );
+}
+
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
   if (!issue) {
     return (
-      <p className="p-3 text-muted-foreground">
+      <p className="px-5 py-4 text-muted-foreground">
         There is no issue #{issueNum}.
       </p>
     );
   }
+  if (issue.status === "new") {
+    return <NewIssueView issue={issue} />;
+  }
   return (
-    <div className="flex h-full flex-col">
-      <Header issue={issue} />
-      <div className="flex min-h-0 flex-1">
-        {issue.thread && (
-          <section aria-label="Issue thread" className="w-80 shrink-0 border-r">
-            <ThreadChat threadId={issue.thread.threadId} />
-          </section>
-        )}
-        <section aria-label="Stages" className="flex min-w-0 flex-1 flex-col">
-          <Steps issue={issue} />
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
-            <Body issue={issue} />
-          </div>
-        </section>
-      </div>
-    </div>
+    <Frame issue={issue} actions={<StageActions issue={issue} />}>
+      <Body issue={issue} />
+    </Frame>
   );
 }

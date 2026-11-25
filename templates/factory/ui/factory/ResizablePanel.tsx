@@ -18,13 +18,15 @@ export function ResizablePanel({
   label,
   storageKey,
   limits,
-  fill = false,
+  className,
+  handleClassName,
   children,
 }: {
   label: string;
   storageKey: string;
   limits: PanelLimits;
-  fill?: boolean;
+  className?: string;
+  handleClassName?: string;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -49,7 +51,7 @@ export function ResizablePanel({
     localStorage.setItem(storageKey, String(next));
   };
 
-  const bar = !fill && (
+  const bar = (
     <div
       role="separator"
       tabIndex={0}
@@ -58,7 +60,10 @@ export function ResizablePanel({
       aria-valuemin={limits.min}
       aria-valuemax={limits.max}
       aria-valuenow={width}
-      className="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-border outline-none after:absolute after:inset-y-0 after:-inset-x-1 hover:bg-ring focus-visible:bg-ring"
+      className={cn(
+        "relative z-10 w-px shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:-inset-x-1 hover:bg-ring focus-visible:bg-ring",
+        handleClassName,
+      )}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) {
           return;
@@ -101,11 +106,8 @@ export function ResizablePanel({
       <aside
         ref={panel}
         aria-label={label}
-        className={cn(
-          "flex flex-col overflow-hidden bg-card",
-          fill && "flex-1",
-        )}
-        style={{ width: fill ? undefined : width, minWidth: limits.min }}
+        className={cn("flex flex-col overflow-hidden", className)}
+        style={{ width, minWidth: limits.min }}
       >
         {children}
       </aside>

@@ -11,8 +11,7 @@ import {
   type TerminalRun,
 } from "stelisjs/react";
 import type { Issue, Step } from "../../projections/issues.ts";
-import { currentStep, labelOf } from "../../projections/status.ts";
-import { RunStage } from "./actions.tsx";
+import { labelOf } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Output } from "./Output.tsx";
 import { useCommands } from "./store.ts";
@@ -45,11 +44,10 @@ function OpenSessionButton({
 
 export function StepPage({ issue, step }: { issue: Issue; step: Step }) {
   const { stage, status, startedAt, endedAt } = step;
-  const halted = issue.status === "failed" || issue.status === "stopped";
   return (
     <div className="grid gap-4">
       <section className="grid gap-1">
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-base font-semibold">
           {labelOf(stage)} · {status}
         </h2>
         <p className="text-muted-foreground">
@@ -64,7 +62,6 @@ export function StepPage({ issue, step }: { issue: Issue; step: Step }) {
           <OpenSessionButton issueNum={issue.issueNum} step={step} />
         </div>
       )}
-      {halted && step === currentStep(issue) && <RunStage issue={issue} />}
       {step.prompt && (
         <Output text={step.prompt} className="font-sans text-sm" />
       )}

@@ -26,7 +26,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.985 0.002 90);
+  --background: oklch(0.94 0.008 301);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -48,6 +48,7 @@
   --done: oklch(0.6 0.16 150);
   --progress: oklch(0.7 0.17 55);
   --attention: oklch(0.6 0.19 260);
+  --selected: oklch(0.738 0.125 277);
   --radius: 0.625rem;
 }
 
@@ -74,6 +75,7 @@
   --done: oklch(0.72 0.16 150);
   --progress: oklch(0.78 0.16 60);
   --attention: oklch(0.7 0.16 260);
+  --selected: oklch(0.62 0.15 277);
 }
 
 @theme {
@@ -117,6 +119,7 @@
   --color-done: var(--done);
   --color-progress: var(--progress);
   --color-attention: var(--attention);
+  --color-selected: var(--selected);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

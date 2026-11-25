@@ -5,7 +5,7 @@ import {
   PlayIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Implement, Plan, Review, Simplify } from "../../commands/commands.ts";
 import type { StageName } from "../../events/schema.ts";
 import type { Issue } from "../../projections/issues.ts";
@@ -84,7 +84,7 @@ export function RunStage({
   };
   return (
     <div className="grid gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Select
           items={Object.fromEntries(
             stages.map((name) => [name, labelOf(name)]),
@@ -176,34 +176,71 @@ export function OpenInVsCodeButton({ issueNum }: { issueNum: number }) {
   );
 }
 
-export function RejectButton({ issue }: { issue: Issue }) {
+function RunStageDialog({
+  issue,
+  label,
+  title,
+  description,
+  initial,
+}: {
+  issue: Issue;
+  label: ReactNode;
+  title: string;
+  description: string;
+  initial?: { stage?: StageName; session?: string };
+}) {
   const [open, setOpen] = useState(false);
-  const implemented = latestStep(issue, Implement.name);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        Reject
+        {label}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reject the changes</DialogTitle>
-          <DialogDescription>
-            Pick the stage and the session that get your answer. The scenario
-            continues from that stage.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <RunStage
           issue={issue}
-          initial={
-            implemented && {
-              stage: implemented.stage,
-              session: implemented.sessionId,
-            }
-          }
+          initial={initial}
           onRun={() => setOpen(false)}
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function RunStageButton({ issue }: { issue: Issue }) {
+  return (
+    <RunStageDialog
+      issue={issue}
+      label={
+        <>
+          <PlayIcon />
+          Run stage
+        </>
+      }
+      title="Run a stage"
+      description="Pick the stage and the session that run. The scenario continues from that stage."
+    />
+  );
+}
+
+export function RejectButton({ issue }: { issue: Issue }) {
+  const implemented = latestStep(issue, Implement.name);
+  return (
+    <RunStageDialog
+      issue={issue}
+      label="Reject"
+      title="Reject the changes"
+      description="Pick the stage and the session that get your answer. The scenario continues from that stage."
+      initial={
+        implemented && {
+          stage: implemented.stage,
+          session: implemented.sessionId,
+        }
+      }
+    />
   );
 }
 
@@ -213,11 +250,15 @@ export function DeleteButton({ issueNum }: { issueNum: number }) {
     <Dialog>
       <DialogTrigger
         render={
-          <Button variant="ghost" size="sm" disabled={DeleteIssue.isInFlight} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete"
+            disabled={DeleteIssue.isInFlight}
+          />
         }
       >
         <Trash2Icon />
-        Delete
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

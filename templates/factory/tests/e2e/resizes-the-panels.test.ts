@@ -1,11 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 import { page, play } from "stelisjs/testing";
-import { OpenIssue } from "../../commands/commands.ts";
+import { NewIssue, OpenIssue } from "../../commands/commands.ts";
 import { written } from "../given.ts";
 
 const ISSUES = "Issues";
 const CHAT = "Stelis chat";
 const LINE = 1;
+const EDGE = 8;
 
 const panel = (name: string) =>
   page().getByRole("complementary", { name, exact: true });
@@ -40,14 +41,41 @@ async function openIssueIn(width: number) {
 
 beforeEach(() => openIssueIn(1600));
 
-test("the three areas fill the window with one line between neighbours", async () => {
+test("the chat, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
   const issues = await boxOf(panel(ISSUES));
   const issue = await boxOf(page().getByRole("main"));
   const chat = await boxOf(panel(CHAT));
   expect(chat.x).toBe(0);
   expect(issues.x).toBe(chat.width + LINE);
   expect(issue.x).toBe(issues.x + issues.width + LINE);
-  expect(issue.x + issue.width).toBe(1600);
+  expect(issue.x + issue.width).toBe(1600 - EDGE);
+  expect(issues.y).toBe(EDGE);
+  expect(issue.y).toBe(EDGE);
+  expect(issue.height).toBe(issues.height);
+});
+
+test("the composer of the issue thread stays at the bottom of the opened issue", async () => {
+  await play({
+    description: "opens a new issue with its thread",
+    when: [NewIssue.create({})],
+  });
+  const composer = page()
+    .getByRole("region", { name: "Issue thread" })
+    .getByRole("textbox");
+  await composer.waitFor();
+  const issue = await boxOf(page().getByRole("main"));
+  const { y, height } = await boxOf(composer);
+  const below = issue.y + issue.height - (y + height);
+  expect(below).toBeGreaterThanOrEqual(0);
+  expect(below).toBeLessThan(24);
+});
+
+test("the issue list stays beside an empty state when no issue is opened", async () => {
+  await page().getByRole("button", { name: "Close", exact: true }).click();
+  await page().getByText("No issue opened").waitFor();
+  expect(await widthOf(ISSUES)).toBe(288);
+  const issue = await boxOf(page().getByRole("main"));
+  expect(issue.x + issue.width).toBe(1600 - EDGE);
 });
 
 test("dragging its handle resizes the issue list between its limits", async () => {
@@ -74,7 +102,7 @@ test("a drag leaves the opened issue its minimum width", async () => {
   await page().setViewportSize({ width: 1000, height: 800 });
   await drag(ISSUES, 400);
   expect((await boxOf(page().getByRole("main"))).width).toBe(360);
-  expect(await widthOf(ISSUES)).toBe(1000 - 360 - 320 - 2 * LINE);
+  expect(await widthOf(ISSUES)).toBe(1000 - 360 - 320 - 2 * LINE - EDGE);
 });
 
 test("the widths are the same after a reload", async () => {

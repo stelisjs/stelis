@@ -68,6 +68,17 @@ function Notices() {
   );
 }
 
+function NoIssue() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
+      <p className="font-medium">No issue opened</p>
+      <p className="text-muted-foreground">
+        Pick an issue from the list, or describe a change in the chat.
+      </p>
+    </div>
+  );
+}
+
 export function App() {
   const selected = useStore((state) => state.selected);
   const sidebar = useChatSidebar();
@@ -78,7 +89,7 @@ export function App() {
   useLocationSync();
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 py-2 pr-2">
         <ResizablePanel
           label="Stelis chat"
           storageKey="factory.chat.width"
@@ -90,15 +101,18 @@ export function App() {
           label="Issues"
           storageKey="factory.issues.width"
           limits={ISSUES}
-          fill={selected === undefined}
+          className="rounded-l-xl bg-card"
+          handleClassName="bg-border"
         >
           <IssueList onNewIssue={sidebar.newIssue} />
         </ResizablePanel>
-        {selected !== undefined && (
-          <main className="min-w-90 flex-1 overflow-hidden bg-card">
+        <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
+          {selected === undefined ? (
+            <NoIssue />
+          ) : (
             <IssueView key={selected} issueNum={selected} />
-          </main>
-        )}
+          )}
+        </main>
       </div>
       <Chat dynamicBots launcher="bar" />
       <Notices />

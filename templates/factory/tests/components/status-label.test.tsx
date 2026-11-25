@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test } from "vitest";
 import type { IssueStatus, StageName } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
-import { StatusDot } from "../../ui/factory/StatusDot.tsx";
+import { StatusLabel } from "../../ui/factory/StatusLabel.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -37,30 +37,17 @@ function unmount() {
 
 afterEach(unmount);
 
-function render(issue: Issue): HTMLElement | null {
+function render(issue: Issue): HTMLElement {
   unmount();
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(<StatusDot issue={issue} />));
-  return container.querySelector<HTMLElement>('[role="img"]');
+  act(() => root!.render(<StatusLabel issue={issue} />));
+  return container;
 }
 
-const dotOf = (issue: Issue): HTMLElement => render(issue)!;
-
-async function hover(dot: HTMLElement): Promise<string | undefined> {
-  const trigger = dot.parentElement!;
-  await act(async () => {
-    trigger.dispatchEvent(
-      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
-    );
-    trigger.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    trigger.dispatchEvent(new MouseEvent("mouseenter"));
-    trigger.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  return document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
-}
+const dotOf = (issue: Issue) =>
+  render(issue).querySelector<HTMLElement>('[aria-hidden="true"]');
 
 const cases: [IssueStatus, Step[], string][] = [
   ["new", [], "new"],
@@ -75,24 +62,24 @@ const cases: [IssueStatus, Step[], string][] = [
 ];
 
 test.each(cases)(
-  "hovering the dot of a %s issue shows its status",
-  async (status, steps, text) => {
-    const dot = dotOf(issueOf(status, steps));
-    expect(dot.getAttribute("aria-label")).toBe(text);
-    expect(dot.textContent).toBe("");
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    expect(await hover(dot)).toBe(text);
+  "a %s issue shows its status in words next to a dot",
+  (status, steps, text) => {
+    const issue = issueOf(status, steps);
+    expect(render(issue).textContent).toBe(text);
+    expect(dotOf(issue)).not.toBeNull();
   },
 );
 
-test("a merged issue has no dot", () => {
-  expect(render(issueOf("merged", [step("Merge", "done")]))).toBeNull();
+test("a merged issue shows its status without a dot", () => {
+  const issue = issueOf("merged", [step("Merge", "done")]);
+  expect(render(issue).textContent).toBe("merged");
+  expect(dotOf(issue)).toBeNull();
 });
 
 test("each status has its own dot color and only a running dot pulses", () => {
   const classes = cases.map(([status, steps]) => ({
     status,
-    className: dotOf(issueOf(status, steps)).className,
+    className: dotOf(issueOf(status, steps))!.className,
   }));
   expect(new Set(classes.map(({ className }) => className)).size).toBe(
     cases.length,
