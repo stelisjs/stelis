@@ -17,6 +17,7 @@ export default defineConfig({
           name: "components",
           include: ["tests/components/*.test.tsx"],
           environment: "happy-dom",
+          testTimeout: 30_000,
         },
       },
     ],

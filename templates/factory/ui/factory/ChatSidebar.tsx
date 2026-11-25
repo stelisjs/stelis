@@ -1,26 +1,21 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import { ChatConversation, type ChatConversationHandle } from "stelisjs/react";
+import { issueOfThread } from "../../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
 
 const BOT = "stelis";
 
 export function useChatSidebar() {
-  const selected = useStore((state) => state.selected);
   const thread = useStore((state) => state.thread);
-  const issue = useStore((state) =>
-    selected === undefined ? undefined : state.issues[selected],
+  const issueNum = useStore((state) =>
+    thread === undefined
+      ? undefined
+      : issueOfThread(state.issues, thread)?.issueNum,
   );
   const { OpenThread } = useCommands();
   const composer = useRef<ChatConversationHandle>(null);
-  const [choice, setChoice] = useState({ selected, thread, root: false });
-  const current =
-    choice.selected === selected && choice.thread === thread
-      ? choice
-      : { selected, thread, root: false };
-  if (current !== choice) {
-    setChoice(current);
-  }
+  const [left, setLeft] = useState<string>();
   const [focusRequests, setFocusRequests] = useState(0);
   useEffect(() => {
     if (focusRequests > 0) {
@@ -28,26 +23,24 @@ export function useChatSidebar() {
     }
   }, [focusRequests]);
   const open =
-    thread !== undefined
-      ? { threadId: thread, label: "Thread" }
-      : issue?.thread !== undefined
-        ? {
-            threadId: issue.thread.threadId,
-            label: `#${issue.issueNum} thread`,
-          }
-        : undefined;
+    thread === undefined
+      ? undefined
+      : {
+          threadId: thread,
+          label: issueNum === undefined ? "Thread" : `#${issueNum} thread`,
+        };
   return {
     composer,
     open,
-    root: open === undefined || current.root,
-    showRoot: () => setChoice({ ...current, root: true }),
-    showThread: () => setChoice({ ...current, root: false }),
+    root: thread === undefined || left === thread,
+    showRoot: () => setLeft(thread),
+    showThread: () => setLeft(undefined),
     openThread: (messageId: string) => {
-      setChoice({ ...current, root: false });
+      setLeft(undefined);
       OpenThread({ messageId });
     },
     newIssue: () => {
-      setChoice({ ...current, root: true });
+      setLeft(thread);
       setFocusRequests((count) => count + 1);
     },
   };
@@ -78,6 +71,16 @@ function SwitchOption({
     >
       {label}
     </button>
+  );
+}
+
+export function ThreadChat({ threadId }: { threadId: string }) {
+  return (
+    <ChatConversation
+      bot={BOT}
+      threadId={threadId}
+      emptyMessage="Ask about this issue or tell Stelis what to change."
+    />
   );
 }
 
@@ -119,11 +122,7 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
             emptyMessage="Describe a change and Stelis writes the issues."
           />
         ) : (
-          <ChatConversation
-            bot={BOT}
-            threadId={open.threadId}
-            emptyMessage="Ask about this issue or tell Stelis what to change."
-          />
+          <ThreadChat threadId={open.threadId} />
         )}
       </div>
     </aside>

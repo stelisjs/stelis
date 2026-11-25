@@ -17,11 +17,7 @@ import {
   reduceIssues,
   type Issues,
 } from "../../projections/issues.ts";
-import {
-  awaitedApproval,
-  currentStep,
-  issueOfThread,
-} from "../../projections/status.ts";
+import { awaitedApproval, currentStep } from "../../projections/status.ts";
 import type { Route } from "./route.ts";
 import { firstLine } from "./view.ts";
 
@@ -64,12 +60,11 @@ export const initial: State = {
   noticed: 0,
 };
 
-const CLOSED: Required<Record<keyof Route | "thread", undefined>> = {
+const CLOSED: Required<Record<keyof Route, undefined>> = {
   selected: undefined,
   text: undefined,
   stepId: undefined,
   session: undefined,
-  thread: undefined,
 };
 
 function notify(state: State, type: Notice["type"], message: string): State {
@@ -132,28 +127,12 @@ function apply(state: State, event: StoreEvent, envelope?: Envelope): State {
     }
     case "IssueOpened": {
       const { issueNum, text, stepId, session } = event.payload;
-      return {
-        ...next,
-        ...CLOSED,
-        selected: issueNum,
-        text,
-        stepId,
-        session,
-        thread: issueNum === next.selected ? next.thread : undefined,
-      };
+      return { ...next, selected: issueNum, text, stepId, session };
     }
     case "IssueClosed":
       return { ...next, ...CLOSED };
-    case "ThreadOpened": {
-      const { messageId } = event.payload;
-      const issue = issueOfThread(next.issues, messageId);
-      if (issue === undefined) {
-        return { ...next, thread: messageId };
-      }
-      return issue.issueNum === next.selected
-        ? { ...next, thread: undefined }
-        : { ...next, ...CLOSED, selected: issue.issueNum };
-    }
+    case "ThreadOpened":
+      return { ...next, thread: event.payload.messageId };
     case "DiffRead": {
       const { issueNum, files } = event.payload;
       return { ...next, diffs: { ...next.diffs, [issueNum]: files } };

@@ -9,6 +9,7 @@ import {
 } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ApprovalPage } from "./ApprovalPage.tsx";
+import { ThreadChat } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { NewIssuePage } from "./NewIssuePage.tsx";
 import { Output } from "./Output.tsx";
@@ -184,9 +185,18 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   return (
     <div className="flex h-full flex-col">
       <Header issue={issue} />
-      <Steps issue={issue} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
-        <Body issue={issue} />
+      <div className="flex min-h-0 flex-1">
+        {issue.thread && (
+          <section aria-label="Issue thread" className="w-80 shrink-0 border-r">
+            <ThreadChat threadId={issue.thread.threadId} />
+          </section>
+        )}
+        <section aria-label="Stages" className="flex min-w-0 flex-1 flex-col">
+          <Steps issue={issue} />
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+            <Body issue={issue} />
+          </div>
+        </section>
       </div>
     </div>
   );
