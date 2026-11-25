@@ -37,7 +37,7 @@ function IssueRow({ issue }: { issue: Issue }) {
         type="button"
         aria-current={selected === issueNum ? "page" : undefined}
         className={cn(
-          "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-muted",
+          "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted",
           selected === issueNum && "bg-muted",
         )}
         onClick={() => OpenIssue({ issueNum })}
@@ -61,17 +61,17 @@ export function IssueList({ onNewIssue }: { onNewIssue: () => void }) {
   })).filter((group) => group.issues.length > 0);
   return (
     <>
-      <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
+      <div className="flex items-center justify-between border-b py-1 pr-1.5 pl-3">
         <h1 className="font-semibold">Issues</h1>
         <NewIssueButton onClick={onNewIssue} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1">
         {groups.length === 0 && (
-          <p className="p-3 text-muted-foreground">No issues yet.</p>
+          <p className="p-2 text-muted-foreground">No issues yet.</p>
         )}
         {groups.map((group) => (
-          <section key={group.name} aria-label={group.name} className="mb-3">
-            <h2 className="px-3 py-1 text-xs font-medium text-muted-foreground">
+          <section key={group.name} aria-label={group.name} className="mb-2">
+            <h2 className="px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {group.name}
             </h2>
             <ul>

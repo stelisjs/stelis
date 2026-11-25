@@ -50,6 +50,17 @@
   flex-direction: column;
   background: var(--stelis-chat-surface);
 }
+.stelis-chat-embedded .stelis-chat-actions {
+  padding: 4px 12px;
+}
+.stelis-chat-embedded .stelis-chat-messages {
+  gap: 6px;
+  padding: 12px;
+}
+.stelis-chat-embedded .stelis-chat-compose {
+  gap: 6px;
+  padding: 8px 12px;
+}
 .stelis-chat-bar {
   height: 32px;
   padding: 0 12px;

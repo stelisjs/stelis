@@ -87,11 +87,8 @@ export function ThreadChat({ threadId }: { threadId: string }) {
 export function ChatSidebar({ view }: { view: ChatSidebarView }) {
   const { composer, open, root } = view;
   return (
-    <aside
-      aria-label="Stelis chat"
-      className="flex h-full w-80 shrink-0 flex-col overflow-hidden rounded-xl border bg-card"
-    >
-      <header className="flex min-h-11 items-center gap-2 border-b py-2 pr-2 pl-4">
+    <>
+      <header className="flex min-h-9 items-center gap-2 border-b py-1 pr-1.5 pl-3">
         <h1 className="flex-1 font-semibold">Stelis</h1>
         {open !== undefined && (
           <div
@@ -125,6 +122,6 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
           <ThreadChat threadId={open.threadId} />
         )}
       </div>
-    </aside>
+    </>
   );
 }

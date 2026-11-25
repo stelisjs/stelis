@@ -6,9 +6,13 @@ import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
 import { IssueView } from "./IssueView.tsx";
+import { ResizablePanel, type PanelLimits } from "./ResizablePanel.tsx";
 import { pathOf } from "./route.ts";
 import { useCommands, useStore } from "./store.ts";
 import "./factory.css";
+
+const ISSUES: PanelLimits = { min: 200, max: 480, initial: 288 };
+const CHAT: PanelLimits = { min: 280, max: 640, initial: 320 };
 
 function useLocationSync() {
   const selected = useStore((state) => state.selected);
@@ -74,21 +78,29 @@ export function App() {
   useLocationSync();
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 gap-4 px-4 pt-4">
-        <ChatSidebar view={sidebar} />
-        <aside
-          className={cn(
-            "flex flex-col overflow-hidden rounded-xl border bg-card",
-            selected === undefined ? "flex-1" : "w-72 shrink-0",
-          )}
+      <div className="flex min-h-0 flex-1">
+        <ResizablePanel
+          label="Issues"
+          storageKey="factory.issues.width"
+          limits={ISSUES}
+          handle="end"
+          fill={selected === undefined}
         >
           <IssueList onNewIssue={sidebar.newIssue} />
-        </aside>
+        </ResizablePanel>
         {selected !== undefined && (
-          <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
+          <main className="min-w-90 flex-1 overflow-hidden bg-card">
             <IssueView key={selected} issueNum={selected} />
           </main>
         )}
+        <ResizablePanel
+          label="Stelis chat"
+          storageKey="factory.chat.width"
+          limits={CHAT}
+          handle="start"
+        >
+          <ChatSidebar view={sidebar} />
+        </ResizablePanel>
       </div>
       <Chat dynamicBots launcher="bar" />
       <Notices />
