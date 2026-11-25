@@ -9,13 +9,12 @@ export const DOT: Record<Shade, string> = {
   failed: "bg-destructive",
 };
 
-export const STATUS_DOT: Record<IssueStatus, string> = {
+export const STATUS_DOT: Record<Exclude<IssueStatus, "merged">, string> = {
   new: "bg-muted-foreground/50",
   running: DOT.running,
   "waiting-approval": "bg-attention",
   failed: DOT.failed,
   stopped: "border-2 border-attention",
-  merged: DOT.done,
 };
 
 export function duration(from: string, to: string): string {

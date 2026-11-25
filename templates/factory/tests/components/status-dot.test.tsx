@@ -23,10 +23,12 @@ const issueOf = (status: IssueStatus, steps: Step[] = []): Issue => ({
   steps,
 });
 
-function dotOf(issue: Issue): HTMLElement {
+function render(issue: Issue): HTMLElement | null {
   document.body.innerHTML = renderToStaticMarkup(<StatusDot issue={issue} />);
-  return document.querySelector<HTMLElement>('[role="img"]')!;
+  return document.querySelector<HTMLElement>('[role="img"]');
 }
+
+const dotOf = (issue: Issue): HTMLElement => render(issue)!;
 
 const cases: [IssueStatus, Step[], string][] = [
   ["new", [], "new"],
@@ -38,7 +40,6 @@ const cases: [IssueStatus, Step[], string][] = [
   ],
   ["failed", [step("Lint", "failed")], "Lint failed"],
   ["stopped", [step("Implement", "done")], "Implement is done"],
-  ["merged", [step("Merge", "done")], "merged"],
 ];
 
 test.each(cases)(
@@ -50,6 +51,10 @@ test.each(cases)(
     expect(dot.textContent).toBe("");
   },
 );
+
+test("a merged issue has no dot", () => {
+  expect(render(issueOf("merged", [step("Merge", "done")]))).toBeNull();
+});
 
 test("each status has its own dot color and only a running dot pulses", () => {
   const classes = cases.map(([status, steps]) => ({
