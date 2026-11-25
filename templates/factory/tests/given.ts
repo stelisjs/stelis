@@ -7,7 +7,11 @@ export const written = (issueNum: number) => [
   IssueWritten.create({ issueNum, title: "Add a log", prompt: "Log it." }),
 ];
 
-export function started(issueNum: number, id = "implement-simplify") {
+export function started(
+  issueNum: number,
+  id = "implement-simplify",
+  worktree = factory.target,
+) {
   const scenario = factory.scenarios.find((each) => each.id === id)!;
   return [
     ...written(issueNum),
@@ -15,7 +19,7 @@ export function started(issueNum: number, id = "implement-simplify") {
       issueNum,
       stages: stagesOf(scenario),
       branch: `factory/${issueNum}-add-a-log`,
-      worktree: factory.target,
+      worktree,
     }),
   ];
 }

@@ -16,6 +16,7 @@ import deleteIssue from "./handlers/deleteIssue.ts";
 import getIssue from "./handlers/getIssue.ts";
 import listIssues from "./handlers/listIssues.ts";
 import listScenarios from "./handlers/listScenarios.ts";
+import openInVsCode from "./handlers/openInVsCode.ts";
 import readDiff from "./handlers/readDiff.ts";
 import commitHandler from "./handlers/stages/commit.ts";
 import formatHandler from "./handlers/stages/format.ts";
@@ -60,6 +61,7 @@ export default {
     commitHandler,
     mergeHandler,
     deleteIssue,
+    openInVsCode,
     upsertPlan,
     getIssue,
     readDiff,

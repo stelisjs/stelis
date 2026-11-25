@@ -154,6 +154,15 @@ export const DeleteIssue = command(
     .describe("Delete an issue, with its worktree and its branch."),
 );
 
+export const OpenInVsCode = command(
+  "OpenInVsCode",
+  z
+    .object({ issueNum: IssueNum })
+    .describe(
+      "Open the worktree of a started issue in VS Code on the machine that runs the factory.",
+    ),
+);
+
 export const UpsertPlan = command(
   "UpsertPlan",
   z

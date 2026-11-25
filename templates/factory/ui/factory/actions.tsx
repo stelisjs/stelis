@@ -1,4 +1,10 @@
-import { CheckIcon, LoaderIcon, PlayIcon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  CodeIcon,
+  LoaderIcon,
+  PlayIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 import { Implement, Plan, Review, Simplify } from "../../commands/commands.ts";
 import type { StageName } from "../../events/schema.ts";
@@ -151,6 +157,21 @@ export function ApproveButton({ issueNum }: { issueNum: number }) {
     >
       <CheckIcon />
       Approve
+    </Button>
+  );
+}
+
+export function OpenInVsCodeButton({ issueNum }: { issueNum: number }) {
+  const { OpenInVsCode } = useCommands();
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={OpenInVsCode.isInFlight}
+      onClick={() => OpenInVsCode({ issueNum })}
+    >
+      <CodeIcon />
+      Open in VS Code
     </Button>
   );
 }
