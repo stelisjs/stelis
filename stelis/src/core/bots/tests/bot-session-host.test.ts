@@ -21,6 +21,7 @@ import {
   type ChatMessage,
 } from "../definitions/bot.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 
@@ -68,6 +69,10 @@ async function start(
       get: (id) => runs.find((run) => run.runId === id),
       all: () => runs,
     },
+    getState: (() =>
+      Promise.reject(
+        new Error("These tests read no projections."),
+      )) as GetState,
     sessionLog,
   });
   hosts.push(host);
@@ -434,6 +439,66 @@ describe("thread sessions", () => {
     expect(sessions[2]!.prompt).toContain("Be brief.");
     expect(sessions[2]!.prompt).toContain('You are the bot "helper"');
     expect(sessions[2]!.prompt).toContain('thread: "b"');
+  });
+
+  test("a thread session in another directory starts a new conversation that later sessions in it resume", async () => {
+    const sessions: BotSession[] = [];
+    let cwd: string | undefined;
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      cwd: () => cwd,
+      newSession: (session) => {
+        sessions.push(session);
+        return "true";
+      },
+    });
+    const history: ChatMessage[] = [{ ...message("root"), from: "bot" }];
+    const runs: RunState[] = [];
+    const { host, receive, sessionLog } = await start(bot, history, runs);
+    const answered = async (content: string) => {
+      receive(reply(content, "root"));
+      await idle(host);
+      const session = sessions.at(-1)!;
+      history.push({
+        ...reply(`${content} answer`, "root"),
+        from: "bot",
+        runId: session.runId,
+      });
+      runs.push({
+        runId: session.runId,
+        runType: BOT_SESSION_RUN_TYPE,
+        status: "succeeded",
+        tags: sessionLog.started.mock.calls.at(-1)![0].tags,
+        correlationId: "chat",
+        startedAt: new Date(),
+        startedPosition: 0,
+      });
+      return session;
+    };
+
+    const before = await answered("before");
+    cwd = "worktree";
+    const moved = await answered("moved");
+    const after = await answered("after");
+
+    expect(
+      [before, moved, after].map(({ cwd, resume }) => ({ cwd, resume })),
+    ).toEqual([
+      { cwd: undefined, resume: undefined },
+      { cwd: "worktree", resume: undefined },
+      { cwd: "worktree", resume: moved.runId },
+    ]);
+    expect(sessionLog.started.mock.calls.map(([run]) => run.tags.cwd)).toEqual([
+      undefined,
+      "worktree",
+      "worktree",
+    ]);
+    expect(processes.processes.map(({ spec }) => spec.cwd)).toEqual([
+      undefined,
+      "worktree",
+      "worktree",
+    ]);
   });
 
   async function rootChat(continuesRootChat: boolean) {

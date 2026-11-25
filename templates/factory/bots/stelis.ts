@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
+import type { BotCwdContext } from "stelisjs";
 import * as commands from "../commands/commands.ts";
 import { StageName } from "../events/schema.ts";
+import { issues } from "../projections/issues.ts";
+import { issueOfThread } from "../projections/status.ts";
 import { defineClaudeBot } from "./claude.ts";
 
 export const STELIS_TOOLS = [
@@ -15,12 +19,36 @@ export const STELIS_TOOLS = [
   commands.DeleteIssue,
 ];
 
+export const WORKTREE_INSTRUCTIONS = [
+  "## Where you run",
+  "You run in the worktree of this issue, on its branch. When a question needs the branch, its commits or its changes, read them with git here, for example `git log`, `git show` or `git diff`.",
+].join("\n\n");
+
+async function worktreeOf({
+  thread,
+  getState,
+}: BotCwdContext): Promise<string | undefined> {
+  if (thread === undefined) {
+    return undefined;
+  }
+  const state = await getState(issues);
+  const issue = issueOfThread(state.issues, thread.root.messageId);
+  const setUp = issue?.steps.some(
+    ({ stage, status }) => stage === "Setup" && status === "done",
+  );
+  return setUp && issue?.worktree !== undefined && existsSync(issue.worktree)
+    ? issue.worktree
+    : undefined;
+}
+
 export const stelisBot = defineClaudeBot({
   id: "stelis",
   name: "Stelis",
   model: "fable",
   effort: "medium",
   tools: STELIS_TOOLS,
+  worktreeOf,
+  worktreeInstructions: WORKTREE_INSTRUCTIONS,
   instructions: [
     "You keep the issues of a factory that hands each issue to coding agents. A developer talks to you in a chat. Issues go by their number.",
     "## Where you are",

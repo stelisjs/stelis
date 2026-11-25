@@ -1,7 +1,9 @@
+import { resolve } from "node:path";
 import {
   defineBot,
   shellQuote,
   type BotConfig,
+  type BotCwdContext,
   type BotSession,
   type BotSessionContext,
   type BotTool,
@@ -15,12 +17,18 @@ interface ClaudeBot {
   effort: SessionEffort;
   tools: readonly BotTool[];
   instructions: string;
+  worktreeOf: (session: BotCwdContext) => Promise<string | undefined>;
+  worktreeInstructions: string;
 }
+
+const projectFile = (path: string) =>
+  shellQuote(resolve(import.meta.dirname, "..", path));
 
 function chatState(session: BotSessionContext) {
   const pending = session.getPendingMessages();
   const recent = session.getMessages({ withinMs: 10 * 60_000 });
   return {
+    inWorktree: session.cwd !== undefined,
     threadRoot: session.thread?.root.content,
     earlier: recent.slice(0, recent.length - pending.length),
     messages: pending.map((message) => message.content),
@@ -57,6 +65,8 @@ export function defineClaudeBot({
   effort,
   tools,
   instructions,
+  worktreeOf,
+  worktreeInstructions,
 }: ClaudeBot) {
   const settings = {
     model: SessionModel.default(model).meta({ title: "Model" }),
@@ -71,12 +81,14 @@ export function defineClaudeBot({
     "mcp__stelis__stelis_chat_history",
     ...tools.map((tool) => `mcp__stelis__${tool.name}`),
   ];
+  const allowedIn = ({ cwd }: BotSession) =>
+    cwd === undefined ? allowedTools : [...allowedTools, "Bash(git:*)"];
   const claude = (session: BotSession, config: BotConfig<typeof settings>) =>
     [
       `claude --model ${config.model} --effort ${config.effort}`,
-      "--mcp-config .mcp.json --strict-mcp-config",
-      `--allowedTools ${shellQuote(allowedTools.join(","))} --permission-mode dontAsk`,
-      "--settings .claude/bot-hooks.json",
+      `--mcp-config ${projectFile(".mcp.json")} --strict-mcp-config`,
+      `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
+      `--settings ${projectFile(".claude/bot-hooks.json")}`,
       resumeOrStart(session),
       shellQuote(session.prompt),
     ].join(" ");
@@ -85,9 +97,14 @@ export function defineClaudeBot({
     id,
     name,
     configurable: settings,
+    cwd: worktreeOf,
     state: chatState,
     newSessionPrompt: (state) =>
-      [instructions, ...promptBlocks(state)].join("\n\n"),
+      [
+        instructions,
+        ...(state.inWorktree ? [worktreeInstructions] : []),
+        ...promptBlocks(state),
+      ].join("\n\n"),
     newSession: (session, _state, config) => claude(session, config),
     reopenTerminal: (session, _state, config) =>
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,

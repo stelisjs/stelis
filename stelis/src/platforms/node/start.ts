@@ -274,6 +274,7 @@ export async function start(
           botRegistry,
           chats: chatBoard,
           runBoard,
+          getState,
           sessionLog: {
             started: async ({ runId, tags }, lineage) => {
               await log.append(

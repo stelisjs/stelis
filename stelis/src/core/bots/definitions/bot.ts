@@ -4,6 +4,7 @@ import type {
   CommandDef,
   QueryDef,
 } from "../../eventsourcing/definitions/command.js";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 
 export interface ChatMessage {
   messageId: string;
@@ -31,6 +32,8 @@ export interface BotSessionContext {
   message: BotChatMessage;
   /** Set when the session answers a thread. */
   thread?: BotThread;
+  /** The directory the session runs in. Absent when it runs in the project directory. */
+  cwd?: string;
   /** The run whose agent conversation this session continues. Absent when it starts one. */
   resume?: string;
   history(): Promise<BotChatMessage[]>;
@@ -40,6 +43,14 @@ export interface BotSessionContext {
 
 export interface BotThread {
   root: BotChatMessage;
+}
+
+/** What a bot's `cwd` function sees: the session before its directory and conversation are chosen. */
+export interface BotCwdContext extends Omit<
+  BotSessionContext,
+  "cwd" | "resume"
+> {
+  getState: GetState;
 }
 
 export interface BotSession extends BotSessionContext {
@@ -107,7 +118,13 @@ export interface BotSpec<
   newSessionPrompt?:
     | string
     | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
-  cwd?: string;
+  /** A session continues the agent conversation of an earlier one only when both run in the same directory. */
+  cwd?:
+    | string
+    | ((
+        session: BotCwdContext,
+        config: BotConfig<Shape>,
+      ) => MaybePromise<string | undefined>);
   newSession: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   reopenTerminal?: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
@@ -206,6 +223,15 @@ export function validateBotSpec<State extends Record<string, unknown>>(
   }
   if (spec.state !== undefined && typeof spec.state !== "function") {
     throw new TypeError(`Bot "${spec.name}" state must be a function.`);
+  }
+  if (
+    spec.cwd !== undefined &&
+    typeof spec.cwd !== "string" &&
+    typeof spec.cwd !== "function"
+  ) {
+    throw new TypeError(
+      `Bot "${spec.name}" cwd must be a string or a function.`,
+    );
   }
 }
 
