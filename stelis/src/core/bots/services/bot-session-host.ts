@@ -658,7 +658,10 @@ export class BotSessionHost {
       }
       const botSession = {
         ...context,
-        prompt: renderBotPrompt(bot, chatId, runId, state, context),
+        prompt: renderBotPrompt(bot, chatId, runId, state, {
+          ...context,
+          messages: context.getPendingMessages(),
+        }),
       };
       command = renderSessionCommand(bot, botSession, state);
       session.reopenTerminal = renderReopenTerminal(bot, botSession, state);

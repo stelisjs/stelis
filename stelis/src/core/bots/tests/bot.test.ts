@@ -118,6 +118,46 @@ describe("renderBotPrompt", () => {
     expect(prompt.startsWith('You are the bot "helper"')).toBe(true);
     expect(prompt).not.toContain("Tools");
   });
+
+  test("a resumed session gets the new messages and their attachments alone", () => {
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      newSessionPrompt: "Be brief.",
+      newSession: "true",
+    });
+    const attachment = {
+      attachmentId: "0193a0a0-0000-7000-8000-000000000000",
+      filename: "plan.png",
+      mediaType: "image/png",
+      size: 3,
+      path: "/uploads/plan.png",
+      url: "http://localhost/plan.png",
+    };
+    const sent = (content: string, attachments?: (typeof attachment)[]) => ({
+      messageId: content,
+      chatId: "chat",
+      from: "user" as const,
+      content,
+      at: "2026-11-25T12:00:00Z",
+      ...(attachments === undefined ? {} : { attachments }),
+    });
+
+    const prompt = renderBotPrompt(
+      bot,
+      "chat",
+      "run",
+      {},
+      {
+        resume: "earlier-run",
+        messages: [sent("send it to simplify"), sent("see this", [attachment])],
+      },
+    );
+
+    expect(prompt).toBe(
+      `send it to simplify\n\nsee this\n\nAttachments: ${JSON.stringify([attachment])}`,
+    );
+  });
 });
 
 describe("parseToolInput", () => {

@@ -361,10 +361,11 @@ describe("thread sessions", () => {
   });
 
   test("a thread's later session resumes the run of its first bot reply", async () => {
-    const sessions: BotSessionContext[] = [];
+    const sessions: BotSession[] = [];
     const bot = defineBot({
       id: "helper",
       name: "helper",
+      newSessionPrompt: "Be brief.",
       newSession: (session) => {
         sessions.push(session);
         return "true";
@@ -393,6 +394,46 @@ describe("thread sessions", () => {
     });
     expect(sessions[0]!.resume).toBeUndefined();
     expect(sessions[1]!.resume).toBe(firstRun);
+    expect(sessions[0]!.prompt).toContain("Be brief.");
+    expect(sessions[0]!.prompt).toContain('You are the bot "helper"');
+    expect(sessions[0]!.prompt).toContain('thread: "root"');
+    expect(sessions[1]!.prompt).toBe("second");
+  });
+
+  test("a new thread's first session carries the instructions while another thread resumes", async () => {
+    const sessions: BotSession[] = [];
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      newSessionPrompt: "Be brief.",
+      newSession: (session) => {
+        sessions.push(session);
+        return "true";
+      },
+    });
+    const history: ChatMessage[] = [message("a"), message("b")];
+    const { host, receive } = await start(bot, history);
+    receive(reply("first in a", "a"));
+    await idle(host);
+    history.push({
+      ...reply("answer", "a"),
+      from: "bot",
+      runId: sessions[0]!.runId,
+    });
+    receive(reply("second in a", "a"));
+    await idle(host);
+    receive(reply("first in b", "b"));
+    await idle(host);
+
+    expect(sessions.map((session) => session.resume)).toEqual([
+      undefined,
+      sessions[0]!.runId,
+      undefined,
+    ]);
+    expect(sessions[1]!.prompt).toBe("second in a");
+    expect(sessions[2]!.prompt).toContain("Be brief.");
+    expect(sessions[2]!.prompt).toContain('You are the bot "helper"');
+    expect(sessions[2]!.prompt).toContain('thread: "b"');
   });
 
   async function rootChat(continuesRootChat: boolean) {
@@ -401,6 +442,7 @@ describe("thread sessions", () => {
       id: "helper",
       name: "helper",
       continuesRootChat,
+      newSessionPrompt: "Be brief.",
       newSession: (session) => {
         sessions.push(session);
         return "true";
@@ -435,8 +477,12 @@ describe("thread sessions", () => {
     expect(second.resume).toBe(first.runId);
     expect(third.resume).toBeUndefined();
     expect(fourth.resume).toBe(third.runId);
-    expect(first.prompt).toContain("stelis_chat_history");
-    expect(second.prompt).not.toContain("stelis_chat_history");
+    expect(first.prompt).toContain("Be brief.");
+    expect(first.prompt).toContain('You are the bot "helper"');
+    expect(second.prompt).toBe("second");
+    expect(third.prompt).toContain("Be brief.");
+    expect(third.prompt).toContain('You are the bot "helper"');
+    expect(fourth.prompt).toBe("fourth");
   });
 
   test("a bot that does not continue the root chat starts each top-level session anew", async () => {

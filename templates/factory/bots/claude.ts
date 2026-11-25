@@ -21,7 +21,6 @@ function chatState(session: BotSessionContext) {
   const pending = session.getPendingMessages();
   const recent = session.getMessages({ withinMs: 10 * 60_000 });
   return {
-    resumed: session.resume !== undefined,
     threadRoot: session.thread?.root.content,
     earlier: recent.slice(0, recent.length - pending.length),
     messages: pending.map((message) => message.content),
@@ -30,17 +29,17 @@ function chatState(session: BotSessionContext) {
 
 type State = ReturnType<typeof chatState>;
 
-function promptBlocks({ resumed, threadRoot, earlier, messages }: State) {
+function promptBlocks({ threadRoot, earlier, messages }: State) {
   const conversation = earlier
     .map(({ from, content }) => `${from}: ${content}`)
     .join("\n\n");
   return [
-    ...(resumed || threadRoot === undefined
+    ...(threadRoot === undefined
       ? []
       : [
           `## Thread\n\nThis conversation is the thread under the message:\n\n${threadRoot}`,
         ]),
-    ...(resumed || earlier.length === 0
+    ...(earlier.length === 0
       ? []
       : [`## Earlier in this chat, for context\n\n${conversation}`]),
     ...messages.map((text) => `## Message\n\n${text}`),
@@ -88,9 +87,7 @@ export function defineClaudeBot({
     configurable: settings,
     state: chatState,
     newSessionPrompt: (state) =>
-      [...(state.resumed ? [] : [instructions]), ...promptBlocks(state)].join(
-        "\n\n",
-      ),
+      [instructions, ...promptBlocks(state)].join("\n\n"),
     newSession: (session, _state, config) => claude(session, config),
     reopenTerminal: (session, _state, config) =>
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,

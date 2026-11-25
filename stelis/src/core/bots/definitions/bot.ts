@@ -285,23 +285,37 @@ export function toolName(tool: BotTool): string {
   return tool.name;
 }
 
-/** Appends chat instructions unless the session resumes a conversation that holds them. MCP supplies session context, descriptions and schemas. */
+/** A resumed conversation already holds the instructions, so it gets only the new messages. MCP supplies session context, descriptions and schemas. */
 export function renderBotPrompt<State extends Record<string, unknown>>(
   bot: BotDef<State>,
   _chatId: string,
   _runId: string,
   state: ResolvedBotState<State>,
-  { thread, resume }: Pick<BotSessionContext, "thread" | "resume"> = {},
+  {
+    thread,
+    resume,
+    messages = [],
+  }: Pick<BotSessionContext, "thread" | "resume"> & {
+    messages?: readonly BotChatMessage[];
+  } = {},
 ): string {
+  if (resume !== undefined) {
+    return messages
+      .flatMap(({ content, attachments }) => [
+        content,
+        ...(attachments?.length
+          ? [`Attachments: ${JSON.stringify(attachments)}`]
+          : []),
+      ])
+      .filter((part) => part !== "")
+      .join("\n\n");
+  }
   const parts: string[] = [];
   const source = bot.newSessionPrompt;
   const prompt =
     typeof source === "function" ? source(state, bot.config) : source;
   if (prompt !== undefined && prompt.trim() !== "") {
     parts.push(prompt.trim());
-  }
-  if (resume !== undefined) {
-    return parts.join("\n\n");
   }
 
   parts.push(
