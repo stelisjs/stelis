@@ -12,7 +12,7 @@ import { ApprovalPage } from "./ApprovalPage.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { NewIssuePage } from "./NewIssuePage.tsx";
 import { Output } from "./Output.tsx";
-import { ProgressPage } from "./ProgressPage.tsx";
+import { ISSUE_TAB } from "./state.ts";
 import { SessionPage, StepPage } from "./StepPage.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, type Shade } from "./view.ts";
@@ -71,8 +71,7 @@ function StepButton({
 }
 
 function Steps({ issue }: { issue: Issue }) {
-  const text = useStore((state) => state.text);
-  const stepId = useStore((state) => state.stepId);
+  const tab = useStore((state) => state.tab);
   const { OpenIssue } = useCommands();
   const { issueNum } = issue;
   const stages = [
@@ -86,24 +85,22 @@ function Steps({ issue }: { issue: Issue }) {
       <StepButton
         label="Issue"
         shade={issue.stages.length > 0 ? "done" : "pending"}
-        open={text === true}
-        onClick={() =>
-          OpenIssue(text ? { issueNum } : { issueNum, text: true })
-        }
+        open={tab === ISSUE_TAB}
+        onClick={() => OpenIssue({ issueNum, text: true })}
       />
       {stages.map((stage) => {
         const step = latestStep(issue, stage);
-        const open = step !== undefined && step.stepId === stepId;
+        const approval = stage === Merge.name && awaitedApproval(issue);
         return (
           <StepButton
             key={stage}
             label={labelOf(stage)}
             shade={step?.status ?? "pending"}
-            open={open}
-            disabled={step === undefined}
+            open={tab === stage}
+            disabled={step === undefined && !approval}
             onClick={() =>
               OpenIssue(
-                open || step === undefined
+                step === undefined
                   ? { issueNum }
                   : { issueNum, stepId: step.stepId },
               )
@@ -130,42 +127,49 @@ function IssueText({ issue }: { issue: Issue }) {
   );
 }
 
+function MergedPage({ issue }: { issue: Issue }) {
+  const sha = latestStep(issue, Merge.name)?.sha;
+  return (
+    <section className="grid gap-1">
+      <h2 className="text-lg font-semibold">Merged</h2>
+      {sha && (
+        <p className="text-muted-foreground">
+          Merged at commit {sha.slice(0, 10)}.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Body({ issue }: { issue: Issue }) {
-  const text = useStore((state) => state.text);
+  const tab = useStore((state) => state.tab);
   const stepId = useStore((state) => state.stepId);
   const session = useStore((state) => state.session);
   if (issue.status === "new") {
     return <NewIssuePage issue={issue} />;
   }
-  if (text) {
+  if (tab === undefined || tab === ISSUE_TAB) {
     return <IssueText issue={issue} />;
   }
-  const step = issue.steps.find((each) => each.stepId === stepId);
-  if (step) {
-    return session ? (
-      <SessionPage issue={issue} step={step} />
-    ) : (
-      <StepPage issue={issue} step={step} />
-    );
+  if (tab === Merge.name) {
+    const approval = awaitedApproval(issue);
+    if (approval) {
+      return <ApprovalPage issue={issue} approval={approval} />;
+    }
+    if (issue.status === "merged") {
+      return <MergedPage issue={issue} />;
+    }
   }
-  const approval = awaitedApproval(issue);
-  if (approval) {
-    return <ApprovalPage issue={issue} approval={approval} />;
+  const named = issue.steps.find((each) => each.stepId === stepId);
+  const step = named ?? latestStep(issue, tab);
+  if (step === undefined) {
+    return null;
   }
-  if (issue.status === "merged") {
-    const sha = latestStep(issue, Merge.name)?.sha;
-    return (
-      <section className="grid gap-1">
-        <h2 className="text-lg font-semibold">Merged</h2>
-        {sha && (
-          <p className="text-muted-foreground">
-            Merged at commit {sha.slice(0, 10)}.
-          </p>
-        )}
-      </section>
-    );
-  }
-  return <ProgressPage issue={issue} />;
+  return session && step === named ? (
+    <SessionPage issue={issue} step={step} />
+  ) : (
+    <StepPage issue={issue} step={step} />
+  );
 }
 
 export function IssueView({ issueNum }: { issueNum: number }) {

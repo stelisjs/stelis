@@ -52,7 +52,3 @@ export function issueOfThread(
     (issue) => issue.thread?.threadId === messageId,
   );
 }
-
-export function failedStep(issue: Issue): Step | undefined {
-  return issue.status === "failed" ? currentStep(issue) : undefined;
-}
