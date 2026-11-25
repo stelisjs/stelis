@@ -7,7 +7,7 @@ import { passing } from "../steps.ts";
 
 const issueNum = 1;
 
-export const steps = passing([/^pnpm lint$/, "unused import"]);
+export const steps = passing([/vp check/, "unused import"]);
 
 export default {
   description: "stops at a stage that fails, with the end of its output",

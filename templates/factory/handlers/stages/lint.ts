@@ -11,7 +11,8 @@ export default defineHandler({
     assertIssueIsReady(issue, command.id);
     await ExecuteCliCommand.call({
       cwd: issue.worktree,
-      command: "pnpm lint",
+      command:
+        "pnpm exec vp check --fix --quiet && pnpm exec tsc -p stelis/tsconfig.core.json",
       tags: { issueNum: issue.issueNum, stepId: command.id },
       throws: true,
     });

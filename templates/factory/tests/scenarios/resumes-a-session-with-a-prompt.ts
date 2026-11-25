@@ -8,7 +8,7 @@ const issueNum = 1;
 const session = "session-1";
 const prompt = 'Lint failed on an unused import. Say "Removed."';
 
-export const steps = passing([/^pnpm lint$/, "unused import"]);
+export const steps = passing([/vp check/, "unused import"]);
 
 export default {
   description:

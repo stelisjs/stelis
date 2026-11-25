@@ -5,7 +5,7 @@ import { lintOutput, passing } from "../steps.ts";
 
 const issueNum = 1;
 
-export const steps = passing([/^pnpm lint$/, lintOutput]);
+export const steps = passing([/vp check/, lintOutput]);
 
 export default {
   description: "rejects reading the output of a step the issue does not have",

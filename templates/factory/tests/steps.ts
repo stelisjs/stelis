@@ -55,3 +55,24 @@ export const lintStepOf = async (issueNum: number) => {
   const { steps } = await dispatch(GetIssue, { issueNum });
   return steps.find(({ stage }) => stage === "Lint")!.id;
 };
+
+const counted = (count: number, noun: string) =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+export const linting = (lint: {
+  errors: string[];
+  warnings: string[];
+}): Script => {
+  const others = passing();
+  return (step: TestStep) => {
+    if (!/vp check/.test(step.command)) {
+      return others(step);
+    }
+    const printed = step.command.includes("--quiet") ? [] : lint.warnings;
+    const summary = `Found ${counted(lint.warnings.length, "warning")} and ${counted(lint.errors.length, "error")}.`;
+    return {
+      exitCode: lint.errors.length > 0 ? 1 : 0,
+      output: [...printed, ...lint.errors, summary].join("\n\n"),
+    };
+  };
+};

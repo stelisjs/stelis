@@ -6,7 +6,7 @@ import { passing } from "../steps.ts";
 
 const issueNum = 1;
 
-export const steps = passing([/^pnpm lint$/, "unused import"]);
+export const steps = passing([/vp check/, "unused import"]);
 
 export default {
   description: "continues the scenario from the stage whose command is sent",

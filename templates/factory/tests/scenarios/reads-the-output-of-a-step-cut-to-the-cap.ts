@@ -6,7 +6,7 @@ import { lintOutput, lintStepOf, passing } from "../steps.ts";
 
 const issueNum = 1;
 
-export const steps = passing([/^pnpm lint$/, lintOutput]);
+export const steps = passing([/vp check/, lintOutput]);
 
 export default {
   description:
