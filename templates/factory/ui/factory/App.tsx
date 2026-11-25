@@ -1,11 +1,12 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Chat } from "stelisjs/react";
 import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
 import { IssueView } from "./IssueView.tsx";
+import { NavRail } from "./NavRail.tsx";
 import { ResizablePanel, type PanelLimits } from "./ResizablePanel.tsx";
 import { pathOf } from "./route.ts";
 import { useCommands, useStore } from "./store.ts";
@@ -43,7 +44,7 @@ function Notices() {
   const notices = useStore((state) => state.notices);
   const { DismissNotice } = useCommands();
   return (
-    <div className="fixed right-4 bottom-12 z-50 flex w-96 flex-col gap-2">
+    <div className="fixed right-4 bottom-4 z-50 flex w-96 flex-col gap-2">
       {notices.map(({ id, type, message }) => (
         <div
           key={id}
@@ -87,34 +88,52 @@ export function App() {
     LoadScenarios();
   }, [LoadScenarios]);
   useLocationSync();
+  const [sidebarShown, setSidebarShown] = useState(true);
+  const [stelisOpen, setStelisOpen] = useState(false);
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 py-2 pr-2">
-        <ResizablePanel
-          label="Stelis chat"
-          storageKey="factory.chat.width"
-          limits={CHAT}
-        >
-          <ChatSidebar view={sidebar} />
-        </ResizablePanel>
-        <ResizablePanel
-          label="Issues"
-          storageKey="factory.issues.width"
-          limits={ISSUES}
-          className="rounded-l-xl bg-card"
-          handleClassName="bg-border"
-        >
-          <IssueList onNewIssue={sidebar.newIssue} />
-        </ResizablePanel>
-        <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
-          {selected === undefined ? (
-            <NoIssue />
-          ) : (
-            <IssueView key={selected} issueNum={selected} />
-          )}
-        </main>
-      </div>
-      <Chat dynamicBots launcher="bar" />
+    <div className="flex h-dvh overflow-hidden py-2 pr-2">
+      <NavRail
+        sidebarShown={sidebarShown}
+        onToggleSidebar={() => setSidebarShown(!sidebarShown)}
+        onShowChat={() => setSidebarShown(true)}
+        stelisOpen={stelisOpen}
+        onOpenStelis={() => setStelisOpen(true)}
+      />
+      <ResizablePanel
+        label="Stelis chat"
+        storageKey="factory.chat.width"
+        limits={CHAT}
+        hidden={!sidebarShown}
+      >
+        <ChatSidebar view={sidebar} />
+      </ResizablePanel>
+      <ResizablePanel
+        label="Issues"
+        storageKey="factory.issues.width"
+        limits={ISSUES}
+        className="rounded-l-xl bg-card"
+        handleClassName="bg-border"
+      >
+        <IssueList
+          onNewIssue={() => {
+            setSidebarShown(true);
+            sidebar.newIssue();
+          }}
+        />
+      </ResizablePanel>
+      <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
+        {selected === undefined ? (
+          <NoIssue />
+        ) : (
+          <IssueView key={selected} issueNum={selected} />
+        )}
+      </main>
+      <Chat
+        dynamicBots
+        launcher="none"
+        open={stelisOpen}
+        onOpenChange={setStelisOpen}
+      />
       <Notices />
     </div>
   );

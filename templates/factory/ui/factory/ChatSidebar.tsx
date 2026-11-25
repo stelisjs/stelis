@@ -88,9 +88,8 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
   const { composer, open, root } = view;
   return (
     <>
-      <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
-        <h1 className="flex-1 text-base font-semibold">Stelis</h1>
-        {open !== undefined && (
+      {open !== undefined && (
+        <header className="flex justify-end py-2 pr-2 pl-3">
           <div
             role="group"
             aria-label="Conversation"
@@ -107,8 +106,8 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
               onClick={view.showThread}
             />
           </div>
-        )}
-      </header>
+        </header>
+      )}
       <div className="min-h-0 flex-1">
         {root || open === undefined ? (
           <ChatConversation

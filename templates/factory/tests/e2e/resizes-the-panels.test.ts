@@ -7,6 +7,7 @@ const ISSUES = "Issues";
 const CHAT = "Stelis chat";
 const LINE = 1;
 const EDGE = 8;
+const RAIL = 64;
 
 const panel = (name: string) =>
   page().getByRole("complementary", { name, exact: true });
@@ -41,17 +42,50 @@ async function openIssueIn(width: number) {
 
 beforeEach(() => openIssueIn(1600));
 
-test("the chat, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
+test("the rail, the chat, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
   const issues = await boxOf(panel(ISSUES));
   const issue = await boxOf(page().getByRole("main"));
   const chat = await boxOf(panel(CHAT));
-  expect(chat.x).toBe(0);
-  expect(issues.x).toBe(chat.width + LINE);
+  expect(chat.x).toBe(RAIL);
+  expect(issues.x).toBe(chat.x + chat.width + LINE);
   expect(issue.x).toBe(issues.x + issues.width + LINE);
   expect(issue.x + issue.width).toBe(1600 - EDGE);
   expect(issues.y).toBe(EDGE);
   expect(issue.y).toBe(EDGE);
   expect(issue.height).toBe(issues.height);
+  expect(issue.y + issue.height).toBe(800 - EDGE);
+});
+
+const railButton = (name: string) =>
+  page().getByRole("button", { name, exact: true });
+
+test("the sidebar button of the rail hides the chat and shows it again", async () => {
+  await railButton("Toggle sidebar").click();
+  await panel(CHAT).waitFor({ state: "hidden" });
+  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
+  await railButton("Toggle sidebar").click();
+  await panel(CHAT).waitFor();
+  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL + 320 + LINE);
+});
+
+const selectedOption = () =>
+  page().getByRole("navigation").locator('[aria-current="true"]');
+
+test("the chat option of the rail keeps the chat shown, and shows it when it is hidden", async () => {
+  await railButton("Chat").click();
+  expect(await widthOf(CHAT)).toBe(320);
+  expect(await selectedOption().count()).toBe(1);
+  await railButton("Toggle sidebar").click();
+  await panel(CHAT).waitFor({ state: "hidden" });
+  expect(await selectedOption().count()).toBe(0);
+  await railButton("Chat").click();
+  await panel(CHAT).waitFor();
+  expect(await selectedOption().count()).toBe(1);
+});
+
+test("the Stelis option of the rail opens the Stelis chat", async () => {
+  await railButton("Stelis").click();
+  await page().getByRole("dialog").waitFor();
 });
 
 test("the composer of the issue thread stays at the bottom of the opened issue", async () => {
@@ -102,7 +136,7 @@ test("a drag leaves the opened issue its minimum width", async () => {
   await page().setViewportSize({ width: 1000, height: 800 });
   await drag(ISSUES, 400);
   expect((await boxOf(page().getByRole("main"))).width).toBe(360);
-  expect(await widthOf(ISSUES)).toBe(1000 - 360 - 320 - 2 * LINE - EDGE);
+  expect(await widthOf(ISSUES)).toBe(1000 - RAIL - 360 - 320 - 2 * LINE - EDGE);
 });
 
 test("the widths are the same after a reload", async () => {

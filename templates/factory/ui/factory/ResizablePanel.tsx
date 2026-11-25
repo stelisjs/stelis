@@ -18,6 +18,7 @@ export function ResizablePanel({
   label,
   storageKey,
   limits,
+  hidden = false,
   className,
   handleClassName,
   children,
@@ -25,6 +26,7 @@ export function ResizablePanel({
   label: string;
   storageKey: string;
   limits: PanelLimits;
+  hidden?: boolean;
   className?: string;
   handleClassName?: string;
   children: ReactNode;
@@ -63,6 +65,7 @@ export function ResizablePanel({
       className={cn(
         "relative z-10 w-px shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:-inset-x-1 hover:bg-ring focus-visible:bg-ring",
         handleClassName,
+        hidden && "hidden",
       )}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) {
@@ -106,7 +109,11 @@ export function ResizablePanel({
       <aside
         ref={panel}
         aria-label={label}
-        className={cn("flex flex-col overflow-hidden", className)}
+        className={cn(
+          "flex flex-col overflow-hidden",
+          className,
+          hidden && "hidden",
+        )}
         style={{ width, minWidth: limits.min }}
       >
         {children}

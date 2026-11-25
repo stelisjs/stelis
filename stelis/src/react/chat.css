@@ -511,6 +511,8 @@
 }
 
 .stelis-chat-messages {
+  /* Keeps the absolutely positioned screen-reader text of a message inside the scroller. */
+  position: relative;
   min-height: 0;
   flex: 1;
   overflow-y: auto;

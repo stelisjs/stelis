@@ -8,6 +8,7 @@ import {
   BotMessageSquareIcon,
   CheckIcon,
   CopyIcon,
+  MessageSquarePlusIcon,
   MessageSquareReplyIcon,
   PaperclipIcon,
   PlusIcon,
@@ -372,9 +373,10 @@ export interface ChatWidgetProps {
   /**
    * `button` floats the launcher over the bottom-right corner. `bar` renders a status bar where
    * the chat is placed, with the stelis version on the left and the launcher on the right; the
-   * `statusBar` of the UI's entry in `config.ui` sets its look. Defaults to `button`.
+   * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
+   * an app that opens the chat with `open`. Defaults to `button`.
    */
-  launcher?: "button" | "bar";
+  launcher?: "button" | "bar" | "none";
   labels?: Partial<ChatLabels>;
 }
 
@@ -685,7 +687,7 @@ function ChatWidget(props: ChatProps) {
             </span>
             {trigger}
           </div>
-        ) : (
+        ) : props.launcher === "none" ? null : (
           trigger
         )}
         {bots.map((bot) => (
@@ -1304,7 +1306,7 @@ export interface ChatConversationProps {
   threadId?: string;
   /** Called with a message's id when the user opens its thread; without it, messages offer no thread. */
   onOpenThread?: (messageId: string) => void;
-  /** Offers "New session" over the top-level messages, for a bot that `continuesRootChat`. */
+  /** Offers "New session" in the composer's add menu, for a bot that `continuesRootChat`. */
   offerNewSession?: boolean;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
@@ -1652,7 +1654,7 @@ function ChatPane({
 
   return (
     <div className="stelis-chat-conversation">
-      {suggestions.length > 0 || offerNewSession ? (
+      {suggestions.length > 0 ? (
         <div className="stelis-chat-actions">
           {suggestions.map((suggestion) => (
             <Button
@@ -1663,16 +1665,6 @@ function ChatPane({
               {suggestion.label}
             </Button>
           ))}
-          {offerNewSession ? (
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={!inSession}
-              onClick={() => void resetSession()}
-            >
-              {labels.newSession}
-            </Button>
-          ) : null}
         </div>
       ) : null}
       <div
@@ -1768,6 +1760,15 @@ function ChatPane({
               <PaperclipIcon aria-hidden="true" />
               {labels.attachFiles}
             </DropdownMenuItem>
+            {offerNewSession ? (
+              <DropdownMenuItem
+                disabled={!inSession}
+                onClick={() => void resetSession()}
+              >
+                <MessageSquarePlusIcon aria-hidden="true" />
+                {labels.newSession}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <Textarea

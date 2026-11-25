@@ -688,6 +688,21 @@ test("the button launcher keeps the chat out of the app's own layout", async () 
   expect(container.querySelector(".stelis-chat-bar")).toBeNull();
 });
 
+test("without a launcher the app opens and closes the chat", async () => {
+  const onOpenChange = vi.fn();
+  const container = await render({
+    launcher: "none",
+    open: true,
+    onOpenChange,
+  });
+  expect(container.querySelector(".stelis-chat-launcher")).toBeNull();
+  expect(container.querySelector(".stelis-chat-bar")).toBeNull();
+  const dialog = container.querySelector('[role="dialog"]')!;
+  expect(dialog.hasAttribute("data-open")).toBe(true);
+  await press(dialog, "Escape");
+  expect(onOpenChange).toHaveBeenLastCalledWith(false);
+});
+
 test("puts the toolbar over the conversation, with no sessions panel", async () => {
   const container = await render({ open: true });
   await click(container.querySelector(".stelis-chat-bot-row"));

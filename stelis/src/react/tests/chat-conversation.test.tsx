@@ -104,10 +104,15 @@ async function render(
 const log = (root: ParentNode) =>
   root.querySelector('[role="log"]')?.textContent;
 
-const newSession = (root: ParentNode) =>
-  [...root.querySelectorAll("button")].find(
-    (button) => button.textContent === "New session",
+async function newSession(root: ParentNode) {
+  await click(root.querySelector('[aria-label="Add to message"]'));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  return [...root.querySelectorAll('[role="menuitem"]')].find(
+    (item) => item.textContent === "New session",
   );
+}
 
 test("shows the top-level messages, and opens a message's thread through onOpenThread", async () => {
   const onOpenThread = vi.fn();
@@ -198,7 +203,7 @@ test("divides the top-level messages where a new session starts, and starts one 
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
 
-  await click(newSession(root) ?? null);
+  await click((await newSession(root)) ?? null);
   expect(payloads(fetch, "stelis.ResetChatSession")).toEqual([
     { chatId: "book" },
   ]);
@@ -206,5 +211,5 @@ test("divides the top-level messages where a new session starts, and starts one 
 
 test("offers no New session in a thread", async () => {
   const root = await render({ threadId: "issue-1", offerNewSession: true });
-  expect(newSession(root)).toBeUndefined();
+  expect(await newSession(root)).toBeUndefined();
 });
