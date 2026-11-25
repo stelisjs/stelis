@@ -101,7 +101,9 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
     "NO",
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
-  expect(container.querySelector('[role="log"]')?.textContent).toBe("HelloHi");
+  expect(container.querySelector('[role="log"]')?.textContent).toBe(
+    "HelloHithinking…",
+  );
   expect(container.querySelector('[role="status"]')?.textContent).toBe(
     "thinking…",
   );
@@ -115,7 +117,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
 });
 
-test("shows what the bot is doing as the status and beside the typing dots", async () => {
+test("shows what the bot is doing as the status and under the last message", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
@@ -141,9 +143,9 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
   expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Bash: npm test",
   );
-  const typing = container.querySelector(".stelis-chat-typing");
-  expect(typing?.getAttribute("aria-label")).toBe("Bash: npm test");
-  expect(typing?.querySelector("small")?.textContent).toBe("Bash: npm test");
+  expect(container.querySelector(".stelis-chat-typing")?.textContent).toBe(
+    "Bash: npm test",
+  );
 });
 
 test("tool calls stay in the conversation, show their details, and the running one is the status", async () => {
@@ -209,7 +211,9 @@ test("tool calls stay in the conversation, show their details, and the running o
     [...tools[0]!.querySelectorAll("pre")].map((body) => body.textContent),
   ).toEqual(['{\n  "file_path": "package.json"\n}', "{}"]);
   expect(tools[1]!.querySelectorAll("h4")).toHaveLength(1);
-  expect(container.querySelector(".stelis-chat-typing small")).toBeNull();
+  expect(container.querySelector(".stelis-chat-typing")?.textContent).toBe(
+    "thinking…",
+  );
 });
 
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
@@ -1069,13 +1073,11 @@ test("completion metadata controls styling, previews and unread counts; blank bo
     "Session finished",
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
-  const bubbles = container.querySelectorAll(
-    '[role="log"] .stelis-chat-bubble',
-  );
-  expect(bubbles).toHaveLength(3);
-  expect(bubbles[0]?.classList.contains("stelis-chat-completion")).toBe(false);
-  expect(bubbles[2]?.classList.contains("stelis-chat-completion")).toBe(true);
-  expect(bubbles[1]?.textContent).toContain("notes.txt");
+  const texts = container.querySelectorAll('[role="log"] .stelis-chat-text');
+  expect(texts).toHaveLength(3);
+  expect(texts[0]?.classList.contains("stelis-chat-completion")).toBe(false);
+  expect(texts[2]?.classList.contains("stelis-chat-completion")).toBe(true);
+  expect(texts[1]?.textContent).toContain("notes.txt");
   await click(container.querySelector('[title="close chat"]'));
   expect(container.querySelector(".stelis-chat-badge")).toBeNull();
   await mounted!.unmount();

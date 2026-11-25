@@ -6,6 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import { Button } from "./ui/button.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.js";
 import { useEffect, useRef, useState } from "react";
 import type { ChatLabels } from "./chat.js";
 import type { ChatSession } from "../core/runs/projections/run-session.js";
@@ -66,20 +67,26 @@ export function SessionMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            ref={trigger}
-            variant="ghost"
-            size="icon-sm"
-            type="button"
-            aria-label={labels.sessionOptions}
-            title={labels.sessionOptions}
-          />
-        }
-      >
-        <EllipsisIcon className="st:size-4" aria-hidden="true" />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  ref={trigger}
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  aria-label={labels.sessionOptions}
+                />
+              }
+            />
+          }
+        >
+          <EllipsisIcon className="st:size-4" aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>{labels.sessionOptions}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         side="top"
         align="start"

@@ -6,12 +6,15 @@ import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
   BotMessageSquareIcon,
+  CheckIcon,
+  CopyIcon,
   MessageSquareReplyIcon,
   PaperclipIcon,
   PlusIcon,
   RotateCcwClockIcon,
   SettingsIcon,
   SquareTerminalIcon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -211,6 +214,9 @@ export interface ChatLabels
   thread: string;
   closeThread: string;
   replyInThread: string;
+  copyMessage: string;
+  copied: string;
+  copyFailed: string;
   reply: string;
   replies: string;
   threadMessage: string;
@@ -319,6 +325,9 @@ const defaultLabels: ChatLabels = {
   thread: "Thread",
   closeThread: "close thread",
   replyInThread: "Reply in thread",
+  copyMessage: "Copy",
+  copied: "Copied",
+  copyFailed: "Copy failed",
   reply: "reply",
   replies: "replies",
   threadMessage: "Reply…",
@@ -1570,6 +1579,19 @@ function ChatPane({
     }
   };
 
+  const sessionMenu = (runId: string) => (
+    <SessionMenu
+      live={live(runId)}
+      reopenable={
+        sessions.get(runId)?.reopenable === true ||
+        runs.get(runId)?.reopenable === true
+      }
+      labels={labels}
+      onAttach={(trigger) => watch(runId, trigger)}
+      onReopen={(trigger) => void reopen(runId, trigger)}
+    />
+  );
+
   const message = (entry: ChatEntry) =>
     entry.notice === "new-session" ? (
       <div
@@ -1589,7 +1611,7 @@ function ChatPane({
       />
     ) : queued.has(entry.id) ? (
       <div key={entry.id} className="stelis-chat-queued">
-        <div className={`stelis-chat-bubble ${entry.from} queued`}>
+        <div className="stelis-chat-bubble user">
           {entryText(labels, entry)}
           {attachmentCards(entry)}
         </div>
@@ -1606,27 +1628,25 @@ function ChatPane({
           ) : null}
         </small>
       </div>
-    ) : entry.from === "bot" && entry.runId !== undefined ? (
-      <div key={entry.id} className="stelis-chat-bot-message">
-        <div className={bubbleClass(entry)}>
-          {entryText(labels, entry)}
-          {attachmentCards(entry)}
-        </div>
-        <SessionMenu
-          live={live(entry.runId)}
-          reopenable={
-            sessions.get(entry.runId)?.reopenable === true ||
-            runs.get(entry.runId)?.reopenable === true
-          }
-          labels={labels}
-          onAttach={(trigger) => watch(entry.runId!, trigger)}
-          onReopen={(trigger) => void reopen(entry.runId!, trigger)}
-        />
-      </div>
+    ) : entry.from === "user" || entry.from === "bot" ? (
+      <ChatMessage
+        key={entry.id}
+        from={entry.from}
+        text={entryText(labels, entry) ?? ""}
+        completion={entry.notice === "session-finished"}
+        attachments={attachmentCards(entry)}
+        replies={replies?.get(entry.id) ?? 0}
+        labels={labels}
+        session={
+          entry.from === "bot" && entry.runId !== undefined
+            ? sessionMenu(entry.runId)
+            : undefined
+        }
+        onOpenThread={onOpenThread && (() => onOpenThread(entry.id))}
+      />
     ) : (
-      <div key={entry.id} className={bubbleClass(entry)}>
+      <div key={entry.id} className={`stelis-chat-text ${entry.from}`}>
         {entryText(labels, entry)}
-        {attachmentCards(entry)}
       </div>
     );
 
@@ -1664,24 +1684,7 @@ function ChatPane({
         {entries.length === 0 ? (
           <p className="stelis-chat-empty">{emptyMessage}</p>
         ) : null}
-        {entries.map((entry) =>
-          onOpenThread !== undefined &&
-          (entry.from === "user" || entry.from === "bot") &&
-          entry.tool === undefined &&
-          !queued.has(entry.id) ? (
-            <ChatThreadedMessage
-              key={entry.id}
-              from={entry.from}
-              replies={replies?.get(entry.id) ?? 0}
-              labels={labels}
-              onOpen={() => onOpenThread(entry.id)}
-            >
-              {message(entry)}
-            </ChatThreadedMessage>
-          ) : (
-            message(entry)
-          ),
-        )}
+        {entries.map((entry) => message(entry))}
         {thinking ? (
           <ChatTyping
             labels={labels}
@@ -1790,46 +1793,152 @@ function ChatPane({
   );
 }
 
-function ChatThreadedMessage({
+function ChatMessage({
   from,
+  text,
+  completion,
+  attachments,
   replies,
   labels,
-  onOpen,
-  children,
+  session,
+  onOpenThread,
 }: {
   from: "user" | "bot";
+  text: string;
+  completion: boolean;
+  attachments: ReactNode;
   replies: number;
   labels: ChatLabels;
-  onOpen(): void;
+  session?: ReactNode;
+  onOpenThread?(): void;
+}) {
+  const thread =
+    replies > 0 && onOpenThread !== undefined ? (
+      <Button
+        variant="ghost"
+        type="button"
+        className="stelis-chat-replies"
+        onClick={onOpenThread}
+      >
+        {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
+      </Button>
+    ) : null;
+  const actions = (
+    <div className="stelis-chat-message-actions">
+      {text.trim() === "" ? null : (
+        <CopyMessageAction text={text} labels={labels} />
+      )}
+      {onOpenThread !== undefined ? (
+        <ChatMessageAction label={labels.replyInThread} onClick={onOpenThread}>
+          <MessageSquareReplyIcon className="st:size-4" aria-hidden="true" />
+        </ChatMessageAction>
+      ) : null}
+      {session}
+    </div>
+  );
+  return (
+    <div className={`stelis-chat-message ${from}`}>
+      <div
+        className={
+          from === "user"
+            ? "stelis-chat-bubble user"
+            : `stelis-chat-text bot${completion ? " stelis-chat-completion" : ""}`
+        }
+      >
+        {text}
+        {attachments}
+      </div>
+      <div className="stelis-chat-message-footer">
+        {from === "user" ? actions : thread}
+        {from === "user" ? thread : actions}
+      </div>
+    </div>
+  );
+}
+
+function ChatMessageAction({
+  label,
+  hint = label,
+  outcome,
+  onClick,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  outcome?: "copied" | "failed";
+  onClick(): void;
   children: ReactNode;
 }) {
   return (
-    <div className={`stelis-chat-message ${from}`}>
-      <div className="stelis-chat-message-line">
+    <Tooltip>
+      <TooltipTrigger
+        closeOnClick={false}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            type="button"
+            aria-label={label}
+            data-outcome={outcome}
+            onClick={onClick}
+          />
+        }
+      >
         {children}
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          className="stelis-chat-reply-in-thread"
-          aria-label={labels.replyInThread}
-          title={labels.replyInThread}
-          onClick={onOpen}
-        >
-          <MessageSquareReplyIcon className="st:size-4" aria-hidden="true" />
-        </Button>
-      </div>
-      {replies > 0 ? (
-        <Button
-          variant="ghost"
-          type="button"
-          className="stelis-chat-replies"
-          onClick={onOpen}
-        >
-          {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
-        </Button>
-      ) : null}
-    </div>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const COPY_FEEDBACK_MS = 2000;
+
+function CopyMessageAction({
+  text,
+  labels,
+}: {
+  text: string;
+  labels: ChatLabels;
+}) {
+  const [result, setResult] = useState<{ outcome: "copied" | "failed" }>();
+  useEffect(() => {
+    if (result === undefined) {
+      return;
+    }
+    const timer = setTimeout(() => setResult(undefined), COPY_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [result]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setResult({ outcome: "copied" });
+    } catch {
+      setResult({ outcome: "failed" });
+    }
+  };
+  const outcome = result?.outcome;
+  const report =
+    outcome === undefined
+      ? undefined
+      : outcome === "copied"
+        ? labels.copied
+        : labels.copyFailed;
+  const Mark =
+    outcome === undefined ? CopyIcon : outcome === "copied" ? CheckIcon : XIcon;
+  return (
+    <>
+      <ChatMessageAction
+        label={labels.copyMessage}
+        hint={report}
+        outcome={outcome}
+        onClick={() => void copy()}
+      >
+        <Mark className="st:size-4" aria-hidden="true" />
+      </ChatMessageAction>
+      <span role="status" className="st:sr-only">
+        {report}
+      </span>
+    </>
   );
 }
 
@@ -1839,10 +1948,6 @@ function entryText(labels: ChatLabels, entry?: ChatEntry) {
     : entry?.notice === "new-session"
       ? labels.newSessionDivider
       : entry?.text;
-}
-
-function bubbleClass(entry: ChatEntry) {
-  return `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
 }
 
 function chatStatusText(
@@ -1937,21 +2042,12 @@ function ChatTyping({
   onWatch(runId: string, trigger: HTMLElement): void;
 }) {
   return (
-    <div className="stelis-chat-bot-message">
-      <div
-        className="stelis-chat-bubble bot stelis-chat-typing"
-        aria-label={activity ?? labels.thinking}
-      >
-        <span className="stelis-chat-typing-dots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
-        {activity ? <small>{activity}</small> : null}
-      </div>
+    <div className="stelis-chat-status-line">
+      <span className="stelis-chat-typing">{activity ?? labels.thinking}</span>
       {runId !== undefined ? (
         <Button
           variant="ghost"
+          size="icon-sm"
           type="button"
           className={`stelis-chat-session-button${command ? " with-command" : ""}`}
           aria-label={labels.watchSession}

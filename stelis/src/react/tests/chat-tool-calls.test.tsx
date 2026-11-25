@@ -147,8 +147,10 @@ test("tool calls from the session stay in the chat once finished, and end with t
     "Soup saved",
   );
   expect(
-    [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
-      (bubble) => bubble.textContent,
-    ),
+    [
+      ...chatRoot().querySelectorAll(
+        '[role="log"] :is(.stelis-chat-bubble, .stelis-chat-text)',
+      ),
+    ].map((message) => message.textContent),
   ).toEqual(["Add soup", "Soup saved"]);
 });

@@ -146,9 +146,11 @@ test.each([false, true])(
       await settle();
     }
     const bubbles = () =>
-      [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
-        (entry) => entry.textContent,
-      );
+      [
+        ...chatRoot().querySelectorAll(
+          '[role="log"] :is(.stelis-chat-bubble, .stelis-chat-text)',
+        ),
+      ].map((entry) => entry.textContent);
     expect(bubbles()).toEqual([
       "Add soup",
       failureMessage,

@@ -150,6 +150,29 @@ test("shows a thread's message and its replies, and sends into the thread", asyn
   ]);
 });
 
+test("lays a thread out as the top-level messages: user bubbles, unboxed bot text and an action row", async () => {
+  const root = await render({ threadId: "issue-1" });
+  const messages = [...root.querySelectorAll(".stelis-chat-message")];
+
+  expect(messages.map((message) => message.className)).toEqual([
+    "stelis-chat-message bot",
+    "stelis-chat-message user",
+    "stelis-chat-message bot",
+  ]);
+  expect(messages[1]!.querySelector(".stelis-chat-bubble")?.textContent).toBe(
+    "Fix the title",
+  );
+  expect(messages[2]!.querySelector(".stelis-chat-bubble")).toBeNull();
+  expect(messages[2]!.querySelector(".stelis-chat-text")?.textContent).toBe(
+    "Done",
+  );
+  expect(
+    [
+      ...messages[2]!.querySelectorAll(".stelis-chat-message-actions button"),
+    ].map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Copy"]);
+});
+
 test("focus puts the cursor in the composer", async () => {
   const composer = createRef<ChatConversationHandle>();
   const root = await render({ ref: composer });

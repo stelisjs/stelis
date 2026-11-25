@@ -103,7 +103,7 @@ const menuItems = () =>
     (item) => [item.textContent, item.hasAttribute("data-disabled")],
   );
 const botMessages = () => [
-  ...chatRoot().querySelectorAll(".stelis-chat-bot-message"),
+  ...chatRoot().querySelectorAll(".stelis-chat-message.bot"),
 ];
 
 async function render(props: {
@@ -127,7 +127,7 @@ async function render(props: {
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
 }
 
-test("puts the running session beside the thinking dots and opens its terminal", async () => {
+test("puts the running session beside the status line and opens its terminal", async () => {
   const runs: Run[] = [];
   server(runs);
   await render({ thinking: true, runId: "run" });
@@ -339,7 +339,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   await publish([{ runId: "session", status: "running" }]);
   const [message] = botMessages();
-  expect(message?.querySelector(".stelis-chat-bubble")?.textContent).toBe("Yo");
+  expect(message?.querySelector(".stelis-chat-text")?.textContent).toBe("Yo");
   await click(message!.querySelector('[aria-label="Session options"]'));
   await click(chatRoot().querySelector('[role="menuitem"]'));
   expect(terminal("data-terminal")).toBe("session");
@@ -382,9 +382,9 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
   await poll(20);
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   expect(
-    [...chatRoot().querySelectorAll(".stelis-chat-bubble")].map(
-      (bubble) => bubble.textContent,
-    ),
+    [
+      ...chatRoot().querySelectorAll(".stelis-chat-bubble, .stelis-chat-text"),
+    ].map((message) => message.textContent),
   ).toEqual(["Hi", "Yo"]);
 });
 
