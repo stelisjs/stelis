@@ -95,7 +95,7 @@ test("the composer of the issue thread stays at the bottom of the opened issue",
   });
   const composer = page()
     .getByRole("region", { name: "Issue thread" })
-    .getByRole("textbox");
+    .getByRole("textbox", { name: "Reply…" });
   await composer.waitFor();
   const issue = await boxOf(page().getByRole("main"));
   const { y, height } = await boxOf(composer);

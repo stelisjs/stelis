@@ -15,7 +15,6 @@ export default {
   ],
   expectUiState: {
     selected: issueNum,
-    text: undefined,
     stepId: "implement",
     session: true,
   },

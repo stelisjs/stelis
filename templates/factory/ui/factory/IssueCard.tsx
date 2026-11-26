@@ -1,6 +1,9 @@
 import { LoaderIcon, PlayIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Plan } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
+import { latestStep } from "../../projections/status.ts";
+import { Card } from "./Card.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   Select,
@@ -10,7 +13,9 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
+import { Output } from "./Output.tsx";
 import { useCommands, useStore } from "./store.ts";
+import { DOT } from "./view.ts";
 
 const SAVE_AFTER_MS = 400;
 
@@ -22,7 +27,7 @@ function useDraft(saved: string) {
   return [draft ?? saved, setDraft] as const;
 }
 
-export function useNewIssue(issue: Issue) {
+function useNewIssue(issue: Issue) {
   const scenarios = useStore((state) => state.scenarios);
   const { WriteIssue } = useCommands();
   const { issueNum } = issue;
@@ -53,9 +58,9 @@ export function useNewIssue(issue: Issue) {
   };
 }
 
-export type NewIssue = ReturnType<typeof useNewIssue>;
+type NewIssue = ReturnType<typeof useNewIssue>;
 
-export function StartButton({ draft }: { draft: NewIssue }) {
+function StartButton({ draft }: { draft: NewIssue }) {
   const { StartIssue } = useCommands();
   const { issueNum, scenario } = draft;
   return (
@@ -79,14 +84,14 @@ export function StartButton({ draft }: { draft: NewIssue }) {
   );
 }
 
-export function NewIssuePage({ draft }: { draft: NewIssue }) {
+function NewIssueForm({ draft }: { draft: NewIssue }) {
   const { scenarios, scenario } = draft;
   const labels = Object.fromEntries(
     scenarios.map(({ id, name }) => [id, name]),
   );
   const description = scenarios.find(({ id }) => id === scenario)?.description;
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3">
+    <>
       <input
         aria-label="Title"
         placeholder="Title"
@@ -97,11 +102,11 @@ export function NewIssuePage({ draft }: { draft: NewIssue }) {
       <Textarea
         aria-label="Text"
         placeholder="What should change, and why?"
-        className="min-h-40 flex-1"
+        className="min-h-40"
         value={draft.prompt}
         onChange={(event) => draft.setPrompt(event.target.value)}
       />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Select
           items={labels}
           value={scenario ?? null}
@@ -123,7 +128,39 @@ export function NewIssuePage({ draft }: { draft: NewIssue }) {
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {description}
         </p>
+        <StartButton draft={draft} />
       </div>
-    </div>
+    </>
+  );
+}
+
+function IssueText({ issue }: { issue: Issue }) {
+  return (
+    <>
+      <h3 className="text-base font-semibold">{issue.title}</h3>
+      {issue.prompt && <p className="whitespace-pre-wrap">{issue.prompt}</p>}
+      {issue.plan && latestStep(issue, Plan.name) === undefined && (
+        <section className="grid gap-2">
+          <h4 className="font-medium">Plan</h4>
+          <Output text={issue.plan} className="max-h-none font-sans text-sm" />
+        </section>
+      )}
+    </>
+  );
+}
+
+export function IssueCard({ issue }: { issue: Issue }) {
+  const draft = useNewIssue(issue);
+  const todo = issue.status === "new";
+  return (
+    <Card
+      label="Issue"
+      dot={todo ? DOT.pending : DOT.done}
+      status={todo ? "todo" : "started"}
+      at={issue.createdAt}
+      defaultOpen={todo}
+    >
+      {todo ? <NewIssueForm draft={draft} /> : <IssueText issue={issue} />}
+    </Card>
   );
 }

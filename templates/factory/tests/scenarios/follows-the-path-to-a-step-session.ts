@@ -11,7 +11,6 @@ export default {
   when: [FollowPath.create({ path: "/issue/1/step/implement/session" })],
   expectUiState: {
     selected: issueNum,
-    text: undefined,
     stepId: "implement",
     session: true,
   },

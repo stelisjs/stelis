@@ -24,6 +24,9 @@ export function entryText({ stage, status }: StageEntry): string {
 export const currentStep = (issue: Issue): Step | undefined =>
   issue.steps.at(-1);
 
+export const activeStep = (issue: Issue): Step | undefined =>
+  issue.status === "merged" ? undefined : currentStep(issue);
+
 export const latestStep = (issue: Issue, stage: StageName): Step | undefined =>
   issue.steps.findLast((step) => step.stage === stage);
 

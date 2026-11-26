@@ -1,6 +1,10 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
-import { ChatConversation, type ChatConversationHandle } from "stelisjs/react";
+import {
+  ChatConversation,
+  type ChatConversationHandle,
+  type ChatConversationProps,
+} from "stelisjs/react";
 import { issueOfThread } from "../../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
 
@@ -74,11 +78,15 @@ function SwitchOption({
   );
 }
 
-export function ThreadChat({ threadId }: { threadId: string }) {
+export function ThreadChat({
+  threadId,
+  renderEntry,
+}: Pick<ChatConversationProps, "threadId" | "renderEntry">) {
   return (
     <ChatConversation
       bot={BOT}
       threadId={threadId}
+      renderEntry={renderEntry}
       emptyMessage="Ask about this issue or tell Stelis what to change."
     />
   );

@@ -1,12 +1,17 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StelisProvider } from "stelisjs/react";
-import { app, dispatch } from "stelisjs/testing";
+import { app, dispatch, steps } from "stelisjs/testing";
 import { afterEach, expect, test } from "vitest";
-import { CreateIssue, WriteIssue } from "../../commands/commands.ts";
+import {
+  CreateIssue,
+  StartIssue,
+  WriteIssue,
+} from "../../commands/commands.ts";
 import { App } from "../../ui/factory/App.tsx";
 import { StoreProvider } from "../../ui/factory/store.ts";
 import { setupFactory } from "../app.ts";
+import { passing } from "../steps.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -91,9 +96,41 @@ const issueRow = (issueNum: number) =>
       ),
   );
 
+const openedIssue = () =>
+  container.querySelector("main header")?.textContent ?? "";
+
+const card = (label: string) =>
+  issueThread()?.querySelector(`section[aria-label="${label}"]`);
+
+const isOpen = (label: string) =>
+  card(label)?.querySelector("button")?.getAttribute("aria-expanded") ===
+  "true";
+
+function timeline() {
+  const chat = issueThread()!.querySelector("stelis-chat")!;
+  const log = chat.shadowRoot!.querySelector('[role="log"]')!;
+  return [...log.children].map((entry) =>
+    entry.localName === "slot"
+      ? chat
+          .querySelector(`[slot="${entry.getAttribute("name")}"] section`)
+          ?.getAttribute("aria-label")
+      : entry.textContent,
+  );
+}
+
 async function openIssue(issueNum: number) {
   await click(await waitFor(() => issueRow(issueNum)));
-  await waitFor(() => logOf(issueThread()).includes(`Issue #${issueNum}`));
+  await waitFor(() => openedIssue().includes(`#${issueNum}`) && card("Issue"));
+}
+
+async function writeIssue() {
+  const { issueNum } = await dispatch(CreateIssue, {});
+  await dispatch(WriteIssue, {
+    issueNum,
+    title: "Add a log",
+    prompt: "Log it.",
+  });
+  return issueNum;
 }
 
 async function send(panel: () => Element | null, text: string) {
@@ -126,28 +163,89 @@ const replied = () => {
   return link?.textContent === "2 replies" && link;
 };
 
-test("an opened issue shows its header, its tabs with their body and its thread chat from top to bottom", async () => {
-  const { issueNum } = await dispatch(CreateIssue, {});
-  await dispatch(WriteIssue, {
-    issueNum,
-    title: "Add a log",
-    prompt: "Log it.",
-  });
+test("an issue that has not started shows its header, then the issue card and the composer", async () => {
+  const issueNum = await writeIssue();
   await openPage();
   await openIssue(issueNum);
 
   const thread = issueThread()!;
   const column = thread.parentElement!;
-  const [header, steps, body] = column.children;
-  expect([...column.classList]).toContain("flex-col");
-  expect(column.lastElementChild).toBe(thread);
-  expect(header!.querySelector("h2")?.textContent).toBe("Add a log");
-  expect(buttonStarting("Start")?.closest("header")).toBe(header);
-  expect(steps!.matches('nav[aria-label="Steps"]')).toBe(true);
+  const header = column.querySelector("header")!;
+  expect([...column.children]).toEqual([header, thread]);
+  expect(header.querySelector("h2")?.textContent).toBe("Add a log");
+  expect(timeline()).toEqual(["Issue"]);
+  expect(isOpen("Issue")).toBe(true);
+  const issue = card("Issue")!;
   expect(
-    body!.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
+    issue.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
   ).toBe("Add a log");
+  expect(buttonStarting("Start")?.closest("section")).toBe(issue);
   expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
+});
+
+test("the stage that runs is an open card, and a card collapses to its header line and opens again", async () => {
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
+
+  await waitFor(() => card("Setup"));
+  expect(timeline()).toEqual(["Issue", "Setup"]);
+  expect(isOpen("Setup")).toBe(true);
+  expect(isOpen("Issue")).toBe(false);
+  expect(card("Setup")!.textContent).toContain("running");
+
+  await click(card("Setup")!.querySelector("button")!);
+  expect(isOpen("Setup")).toBe(false);
+  expect(card("Setup")!.children).toHaveLength(1);
+  await click(card("Setup")!.querySelector("button")!);
+  expect(isOpen("Setup")).toBe(true);
+
+  await click(card("Issue")!.querySelector("button")!);
+  expect(card("Issue")!.textContent).toContain("Log it.");
+});
+
+test("stages and messages show in the order they came, and the stage that waits is approved from its card", async () => {
+  steps(passing());
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await send(issueThread, "Start it.");
+  await waitFor(() => logOf(issueThread()).includes("Done."));
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
+
+  const ran = [
+    "Issue",
+    "Start it.",
+    "Done.",
+    ...["Setup", "Implement", "Simplify", "Format", "Lint", "Test"].flatMap(
+      (stage) => [stage, `${stage} succeeded`],
+    ),
+    "Commit",
+    "Commit succeeded, waiting for your approval",
+  ];
+  await waitFor(() => timeline().join() === ran.join());
+  expect(isOpen("Commit")).toBe(true);
+  expect(isOpen("Test")).toBe(false);
+  expect(card("Commit")!.textContent).toContain("Changed files");
+
+  await click(await waitFor(replied));
+  await waitFor(() => logOf(factoryChat()).includes("Commit started"));
+  expect(factoryChat()!.querySelector("section")).toBeNull();
+
+  await click(
+    [...card("Commit")!.querySelectorAll("button")].find(
+      (button) => button.textContent === "Approve",
+    )!,
+  );
+  await waitFor(() => openedIssue().includes("merged"));
+  await waitFor(
+    () => timeline().join() === [...ran, "Merge", "Merge succeeded"].join(),
+  );
 });
 
 test("the opened issue is the current row of the list and no issue leaves an empty state", async () => {
@@ -185,7 +283,7 @@ test("a message sent in the issue or in its thread in the factory chat shows in 
 test("the factory chat opens a thread only from its replies link", async () => {
   await openPage();
   await click(await waitFor(() => buttonStarting("write it yourself")));
-  await waitFor(() => logOf(issueThread()).includes("Issue #1"));
+  await waitFor(() => card("Issue"));
   expect(shownThread()).toBeUndefined();
 
   await send(issueThread, "Rename it.");
@@ -200,5 +298,5 @@ test("the factory chat opens a thread only from its replies link", async () => {
   await click(await waitFor(replied));
   await waitFor(() => shownThread() === "#1 thread");
   await waitFor(() => logOf(factoryChat()).includes("Rename it."));
-  expect(logOf(issueThread())).toContain("Issue #2");
+  expect(openedIssue()).toContain("#2");
 });

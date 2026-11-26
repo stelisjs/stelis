@@ -522,6 +522,9 @@
   padding: 24px;
   background: var(--stelis-chat-surface);
 }
+.stelis-chat-messages ::slotted(*) {
+  flex: none;
+}
 .stelis-chat-empty {
   margin: auto;
   color: #6b7280;

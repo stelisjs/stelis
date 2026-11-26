@@ -8,6 +8,9 @@ const issueNum = 1;
 export default {
   description: "closes the open issue and the step it showed",
   given: [IssueCreated.create({ issueNum })],
-  when: [OpenIssue.create({ issueNum, text: true }), CloseIssue.create({})],
-  expectUiState: { selected: undefined, text: undefined, stepId: undefined },
+  when: [
+    OpenIssue.create({ issueNum, stepId: "setup", session: true }),
+    CloseIssue.create({}),
+  ],
+  expectUiState: { selected: undefined, stepId: undefined, session: undefined },
 } satisfies Scenario<State>;

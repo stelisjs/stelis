@@ -17,13 +17,12 @@ const CHAT: PanelLimits = { min: 280, max: 640, initial: 320 };
 
 function useLocationSync() {
   const selected = useStore((state) => state.selected);
-  const text = useStore((state) => state.text);
   const stepId = useStore((state) => state.stepId);
   const session = useStore((state) => state.session);
   const { FollowPath } = useCommands();
   const first = useRef(true);
   useEffect(() => {
-    const path = pathOf({ selected, text, stepId, session });
+    const path = pathOf({ selected, stepId, session });
     if (path !== location.pathname) {
       if (first.current) {
         history.replaceState(null, "", path);
@@ -32,7 +31,7 @@ function useLocationSync() {
       }
     }
     first.current = false;
-  }, [selected, text, stepId, session]);
+  }, [selected, stepId, session]);
   useEffect(() => {
     const follow = () => FollowPath({ path: location.pathname });
     addEventListener("popstate", follow);

@@ -246,7 +246,6 @@ export const OpenIssue = uiCommand(
   "OpenIssue",
   z.object({
     issueNum: IssueNum,
-    text: z.boolean().optional(),
     stepId: StepId.optional(),
     session: z.boolean().optional(),
   }),

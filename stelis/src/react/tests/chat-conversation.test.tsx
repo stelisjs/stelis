@@ -213,3 +213,18 @@ test("offers no New session in a thread", async () => {
   const root = await render({ threadId: "issue-1", offerNewSession: true });
   expect(await newSession(root)).toBeUndefined();
 });
+
+test("draws an entry renderEntry answers for in the page, at the entry's place among the messages", async () => {
+  const root = await render({
+    threadId: "issue-1",
+    renderEntry: (entry) =>
+      entry.id === "ask" ? <article>{entry.text} card</article> : undefined,
+  });
+
+  expect(log(root)).toBe("Issue #1Done");
+  const [, second] = root.querySelector('[role="log"]')!.children;
+  expect(second!.matches('slot[name="ask"]')).toBe(true);
+  expect(root.host.querySelector('[slot="ask"] article')?.textContent).toBe(
+    "Fix the title card",
+  );
+});

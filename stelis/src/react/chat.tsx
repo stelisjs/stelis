@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import { ChatAttachment } from "./chat-attachment.js";
+import { ChatPortalContext, useChatPortal } from "./chat-portal.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { stelisVersion } from "./generated/stelis-version.js";
 import {
@@ -1308,6 +1309,8 @@ export interface ChatConversationProps {
   onOpenThread?: (messageId: string) => void;
   /** Offers "New session" in the composer's add menu, for a bot that `continuesRootChat`. */
   offerNewSession?: boolean;
+  /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns nothing for stays a message. */
+  renderEntry?: (entry: ChatEntry) => ReactNode;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
@@ -1329,6 +1332,7 @@ function EmbeddedConversation({
   threadId,
   onOpenThread,
   offerNewSession,
+  renderEntry,
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
@@ -1403,6 +1407,7 @@ function EmbeddedConversation({
           ? { replies: replyCounts(all), onOpenThread }
           : {})}
         offerNewSession={threadId === undefined && offerNewSession}
+        renderEntry={renderEntry}
       />
       {terminal}
     </div>
@@ -1432,6 +1437,7 @@ interface ChatPaneProps {
   replies?: ReadonlyMap<string, number>;
   onOpenThread?(threadId: string): void;
   offerNewSession?: boolean;
+  renderEntry?: (entry: ChatEntry) => ReactNode;
 }
 
 function ChatPane({
@@ -1457,8 +1463,20 @@ function ChatPane({
   replies,
   onOpenThread,
   offerNewSession,
+  renderEntry,
 }: ChatPaneProps) {
   const client = useStelisClient();
+  const host = (useChatPortal().getRootNode() as ShadowRoot).host;
+  const drawn =
+    renderEntry === undefined
+      ? []
+      : entries.flatMap((entry) => {
+          const node = renderEntry(entry);
+          return node === undefined || node === null || node === false
+            ? []
+            : [{ id: entry.id, node }];
+        });
+  const slotted = new Set(drawn.map(({ id }) => id));
   const lock = useRef(false);
   const [sending, setSending] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -1595,7 +1613,9 @@ function ChatPane({
   );
 
   const message = (entry: ChatEntry) =>
-    entry.notice === "new-session" ? (
+    slotted.has(entry.id) ? (
+      <slot key={entry.id} name={entry.id} />
+    ) : entry.notice === "new-session" ? (
       <div
         key={entry.id}
         role="separator"
@@ -1790,6 +1810,16 @@ function ChatPane({
           {labels.send}
         </Button>
       </form>
+      {createPortal(
+        <ChatPortalContext.Provider value={null}>
+          {drawn.map(({ id, node }) => (
+            <div key={id} slot={id}>
+              {node}
+            </div>
+          ))}
+        </ChatPortalContext.Provider>,
+        host,
+      )}
     </div>
   );
 }

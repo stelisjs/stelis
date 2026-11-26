@@ -1,6 +1,5 @@
 import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
-import { Merge } from "../../commands/commands.ts";
 import {
   CommandFailed,
   DiffRead,
@@ -10,14 +9,13 @@ import {
   ScenariosRead,
   ThreadOpened,
 } from "../../events/events.ts";
-import type { FileDiff, ScenarioInfo, StageName } from "../../events/schema.ts";
+import type { FileDiff, ScenarioInfo } from "../../events/schema.ts";
 import {
   initialIssues,
   IssueEvent,
   reduceIssues,
   type Issues,
 } from "../../projections/issues.ts";
-import { awaitedApproval, currentStep } from "../../projections/status.ts";
 import type { Route } from "./route.ts";
 import { firstLine } from "./view.ts";
 
@@ -39,12 +37,7 @@ export interface Notice {
   message: string;
 }
 
-export const ISSUE_TAB = "Issue";
-
-export type Tab = typeof ISSUE_TAB | StageName;
-
 export interface State extends Issues, Route {
-  tab?: Tab;
   thread?: string;
   diffs: Record<number, FileDiff[]>;
   scenarios: ScenarioInfo[];
@@ -62,7 +55,6 @@ export const initial: State = {
 
 const CLOSED: Required<Record<keyof Route, undefined>> = {
   selected: undefined,
-  text: undefined,
   stepId: undefined,
   session: undefined,
 };
@@ -78,38 +70,11 @@ function notify(state: State, type: Notice["type"], message: string): State {
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
-function tabOf({ issues, selected, text, stepId }: State): Tab | undefined {
-  const issue = selected === undefined ? undefined : issues[selected];
-  if (issue === undefined) {
-    return undefined;
-  }
-  if (text) {
-    return ISSUE_TAB;
-  }
-  if (issue.status === "new") {
-    return undefined;
-  }
-  const step = issue.steps.find((each) => each.stepId === stepId);
-  if (step) {
-    return step.stage;
-  }
-  if (awaitedApproval(issue) || issue.status === "merged") {
-    return Merge.name;
-  }
-  return currentStep(issue)?.stage ?? ISSUE_TAB;
-}
-
 export function reduce(
   state: State,
   event: StoreEvent,
   envelope?: Envelope,
 ): State {
-  const next = apply(state, event, envelope);
-  const tab = tabOf(next);
-  return tab === next.tab ? next : { ...next, tab };
-}
-
-function apply(state: State, event: StoreEvent, envelope?: Envelope): State {
   const next =
     envelope && ISSUE_TYPES.has(event.type)
       ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
@@ -126,8 +91,8 @@ function apply(state: State, event: StoreEvent, envelope?: Envelope): State {
         : next;
     }
     case "IssueOpened": {
-      const { issueNum, text, stepId, session } = event.payload;
-      return { ...next, selected: issueNum, text, stepId, session };
+      const { issueNum, stepId, session } = event.payload;
+      return { ...next, selected: issueNum, stepId, session };
     }
     case "IssueClosed":
       return { ...next, ...CLOSED };
