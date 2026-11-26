@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { text } from "node:stream/consumers";
 import { Command } from "commander";
 import { build, type BuildOptions } from "./build.js";
 import {
@@ -254,12 +255,20 @@ program
 
 program
   .command("end-session")
-  .description("finish the bot session successfully")
+  .description(
+    "finish the bot session successfully; as a Claude Code Stop hook, leave it running while one of its background agents runs",
+  )
   .usage("[--chat <id>] [--run <id>]")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (options: EndSessionOptions) => await endSession(options));
+  .action(
+    async (options: EndSessionOptions) =>
+      await endSession(
+        options,
+        process.stdin.isTTY ? "" : await text(process.stdin),
+      ),
+  );
 
 program
   .command("run")

@@ -37,6 +37,33 @@ test("explicit session arguments override the environment", async () => {
   expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
 });
 
+function stopHookInput(backgroundTaskTypes: string[]): string {
+  return JSON.stringify({
+    background_tasks: backgroundTaskTypes.map((type) => ({ type })),
+  });
+}
+
+test("a turn that ends with a background agent running leaves the session running", async () => {
+  await endSession(
+    { chat: "chat", run: "run", server: stub.url },
+    stopHookInput(["subagent"]),
+  );
+  expect(stub.requests).toEqual([]);
+});
+
+test.each([
+  ["no background task", stopHookInput([])],
+  ["only a background shell", stopHookInput(["shell"])],
+  ["no JSON", "not json"],
+])(
+  "a turn that ends with no background agent running ends the session: %s",
+  async (_name, input) => {
+    stub.reply({ status: 200, body: { done: true } });
+    await endSession({ chat: "chat", run: "run", server: stub.url }, input);
+    expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
+  },
+);
+
 test("missing session context is rejected before making a request", async () => {
   await expect(endSession({ server: stub.url })).rejects.toThrow(
     /--chat and --run/,
