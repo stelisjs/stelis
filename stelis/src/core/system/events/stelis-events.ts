@@ -148,6 +148,19 @@ export const ChatMessageSent = systemEvent(
   }),
 );
 
+/** A message neither the user nor the bot wrote, which starts no bot session. */
+export const ChatSystemMessagePosted = systemEvent(
+  "stelis.ChatSystemMessagePosted",
+  z.object({
+    chatId: z.string(),
+    bot: z.string(),
+    messageId: z.string(),
+    threadId: z.string().optional(),
+    content: z.string(),
+    data: inputObject.optional(),
+  }),
+);
+
 /** The chat's next top-level message starts a new agent conversation. */
 export const ChatSessionReset = systemEvent(
   "stelis.ChatSessionReset",
@@ -158,6 +171,7 @@ export const chatEvents = {
   ChatOpened,
   ChatMessageReceived,
   ChatMessageSent,
+  ChatSystemMessagePosted,
   ChatSessionReset,
 } as const;
 

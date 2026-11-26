@@ -5,6 +5,7 @@ import {
   ChatMessageSent,
   ChatOpened,
   ChatSessionReset,
+  ChatSystemMessagePosted,
 } from "../../system/events/stelis-events.js";
 import type { ChatMessage } from "../definitions/bot.js";
 
@@ -75,6 +76,24 @@ export function foldChat(
         ...(event.payload.notice ? { notice: event.payload.notice } : {}),
         ...(attachments ? { attachments } : {}),
         ...(event.runId ? { runId: event.runId } : {}),
+        at: event.timestamp.toISOString(),
+      },
+      warn,
+    );
+  }
+
+  if (ChatSystemMessagePosted.is(event)) {
+    const { chatId, messageId, threadId, content, data } = event.payload;
+    return appendMessage(
+      state,
+      event,
+      {
+        messageId,
+        chatId,
+        ...(threadId ? { threadId } : {}),
+        from: "system",
+        content,
+        ...(data ? { data } : {}),
         at: event.timestamp.toISOString(),
       },
       warn,

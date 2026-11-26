@@ -31,6 +31,22 @@ export const StageName = z.enum([
 ]);
 export type StageName = z.infer<typeof StageName>;
 
+export const StageOutcome = z.enum([
+  "succeeded",
+  "failed",
+  "stopped",
+  "waiting-approval",
+]);
+export type StageOutcome = z.infer<typeof StageOutcome>;
+
+export const StageEntry = z.object({
+  issueNum: IssueNum,
+  stepId: StepId,
+  stage: StageName,
+  status: z.enum(["started", ...StageOutcome.options]),
+});
+export type StageEntry = z.infer<typeof StageEntry>;
+
 export const StageModels = z.partialRecord(StageName, z.string().min(1));
 export type StageModels = z.infer<typeof StageModels>;
 

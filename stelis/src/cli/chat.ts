@@ -210,6 +210,6 @@ export async function chats(options: ChatsOptions = {}): Promise<void> {
 }
 
 export function formatMessage(message: ChatMessage): string {
-  const who = message.from === "bot" ? "bot" : "you";
+  const who = message.from === "user" ? "you" : message.from;
   return `${who}: ${message.content}`;
 }

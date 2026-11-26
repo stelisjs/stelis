@@ -1,4 +1,4 @@
-import type { IssueStatus, StageName } from "../events/schema.ts";
+import type { IssueStatus, StageEntry, StageName } from "../events/schema.ts";
 import type { Issue, Step } from "./issues.ts";
 
 export const labelOf = (stage: StageName): string =>
@@ -6,6 +6,20 @@ export const labelOf = (stage: StageName): string =>
     /([a-z])([A-Z])/g,
     (_, end: string, start: string) => `${end} ${start.toLowerCase()}`,
   );
+
+export function entryText({ stage, status }: StageEntry): string {
+  const label = labelOf(stage);
+  switch (status) {
+    case "started":
+    case "succeeded":
+    case "failed":
+      return `${label} ${status}`;
+    case "stopped":
+      return `${label} succeeded, no stage follows it`;
+    case "waiting-approval":
+      return `${label} succeeded, waiting for your approval`;
+  }
+}
 
 export const currentStep = (issue: Issue): Step | undefined =>
   issue.steps.at(-1);

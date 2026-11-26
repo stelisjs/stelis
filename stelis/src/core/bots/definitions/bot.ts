@@ -9,9 +9,11 @@ export interface ChatMessage {
   messageId: string;
   chatId: string;
   threadId?: string;
-  from: "user" | "bot";
+  from: "user" | "bot" | "system";
   content: string;
   notice?: "session-finished";
+  /** What a system message says, as data an app reads in place of the text. */
+  data?: Record<string, unknown>;
   runId?: string;
   at: string;
   attachments?: Attachment[];

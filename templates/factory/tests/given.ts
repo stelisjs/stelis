@@ -1,10 +1,33 @@
+import { ChatMessageSent } from "stelisjs/events";
+import { stelisBot } from "../bots/stelis.ts";
 import { IssueCreated, IssueStarted, IssueWritten } from "../events/events.ts";
+import type { IssueThread } from "../events/schema.ts";
 import { factory } from "../factory.config.ts";
 import { stagesOf } from "../handlers/startIssue.ts";
+import { chatId, chatOpened } from "./sessions.ts";
 
-export const written = (issueNum: number) => [
-  IssueCreated.create({ issueNum }),
+export const written = (issueNum: number, thread?: IssueThread) => [
+  IssueCreated.create({
+    issueNum,
+    ...(thread === undefined ? {} : { thread }),
+  }),
   IssueWritten.create({ issueNum, title: "Add a log", prompt: "Log it." }),
+];
+
+export const threadOf = (issueNum: number): IssueThread => ({
+  chatId,
+  threadId: `issue-${issueNum}`,
+});
+
+export const writtenWithThread = (issueNum: number) => [
+  chatOpened,
+  ChatMessageSent.create({
+    chatId,
+    bot: stelisBot.id,
+    messageId: threadOf(issueNum).threadId,
+    content: `Issue #${issueNum}`,
+  }),
+  ...written(issueNum, threadOf(issueNum)),
 ];
 
 export function started(

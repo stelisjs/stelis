@@ -32,7 +32,11 @@ import testHandler from "./handlers/stages/test.ts";
 import startIssue from "./handlers/startIssue.ts";
 import upsertPlan from "./handlers/upsertPlan.ts";
 import writeIssue from "./handlers/writeIssue.ts";
-import { runFirstStage, runNextStage } from "./process-managers/stages.ts";
+import {
+  postStageEntries,
+  runFirstStage,
+  runNextStage,
+} from "./process-managers/stages.ts";
 import { issues } from "./projections/issues.ts";
 
 export default {
@@ -70,7 +74,7 @@ export default {
     listScenarios,
     listIssues,
   ],
-  processManagers: { runFirstStage, runNextStage },
+  processManagers: { runFirstStage, runNextStage, postStageEntries },
   cacheProjections: [issues],
   bots: [stelisBot],
   mcp: { tools: [...STELIS_TOOLS, commands.UpsertPlan] },

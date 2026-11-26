@@ -55,6 +55,26 @@ export const PostBotMessage = systemCommand(
   { result: z.object({ chatId: z.string(), messageId: z.string() }) },
 );
 
+export const PostSystemMessage = systemCommand(
+  "stelis.PostSystemMessage",
+  z.object({
+    chatId: z.string().min(1),
+    content: z.string().min(1),
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The message whose thread this is posted in."),
+    data: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "What the message says, as data an app reads in place of the text.",
+      ),
+  }),
+  { result: z.object({ chatId: z.string(), messageId: z.string() }) },
+);
+
 /** What a CLI command's process did: its exit code and the end of what it wrote, as text. */
 export const StepExit = z.object({
   runId: z.string(),
@@ -222,6 +242,7 @@ export const stelisCommands = {
   SendChatMessage,
   SendBotReply,
   PostBotMessage,
+  PostSystemMessage,
   ExecuteCliCommand,
   RunAgentSession,
   CreateDynamicBot,

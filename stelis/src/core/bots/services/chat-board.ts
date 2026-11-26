@@ -5,6 +5,7 @@ import {
   CHAT_EVENT_TYPES,
   ChatMessageReceived,
   ChatMessageSent,
+  ChatSystemMessagePosted,
 } from "../../system/events/stelis-events.js";
 import type { ChatMessage } from "../definitions/bot.js";
 import {
@@ -98,7 +99,11 @@ export class ChatBoard {
     }
     this.#position = event.position;
     this.#chats = foldChat(this.#chats, event, this.#warn);
-    if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
+    if (
+      ChatMessageReceived.is(event) ||
+      ChatMessageSent.is(event) ||
+      ChatSystemMessagePosted.is(event)
+    ) {
       this.#eventIdByMessageId.set(event.payload.messageId, event.id);
     }
     if (!this.#live) {

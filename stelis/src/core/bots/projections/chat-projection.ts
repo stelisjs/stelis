@@ -10,6 +10,7 @@ import {
   ChatMessageSent,
   ChatOpened,
   ChatSessionReset,
+  ChatSystemMessagePosted,
   ChatToolFinished,
   ChatToolStarted,
   DynamicBotCreated,
@@ -38,6 +39,8 @@ export interface ChatEntry {
   text: string;
   /** A "new-session" entry marks where the top-level messages start a new agent conversation. */
   notice?: "session-finished" | "new-session";
+  /** What a system message says, as data an app reads in place of the text. */
+  data?: Record<string, unknown>;
   attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
@@ -102,6 +105,19 @@ function chatMessage(
         ...(notice ? { notice } : {}),
         ...(attachments ? { attachments } : {}),
         ...(event.runId !== undefined ? { runId: event.runId } : {}),
+        ...(threadId ? { threadId } : {}),
+      },
+    };
+  }
+  if (ChatSystemMessagePosted.is(event)) {
+    const { chatId, messageId, threadId, content, data } = event.payload;
+    return {
+      chatId,
+      entry: {
+        id: messageId,
+        from: "system",
+        text: content,
+        ...(data ? { data } : {}),
         ...(threadId ? { threadId } : {}),
       },
     };
@@ -276,6 +292,7 @@ export const chatProjection = projection(
     ChatOpened,
     ChatMessageReceived,
     ChatMessageSent,
+    ChatSystemMessagePosted,
     ChatSessionReset,
     ChatToolStarted,
     ChatToolFinished,

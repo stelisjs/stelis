@@ -37,6 +37,7 @@ import {
   ChatMessageSent,
   ChatOpened,
   ChatSessionReset,
+  ChatSystemMessagePosted,
   ChatToolFinished,
   ChatToolStarted,
 } from "../../system/events/stelis-events.js";
@@ -409,6 +410,33 @@ export class ChatService {
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { chatId: chat.chatId, messageId };
+  }
+
+  async postSystem(
+    chatId: string,
+    content: string,
+    {
+      threadId,
+      data,
+      emit,
+    }: { threadId?: string; data?: Record<string, unknown>; emit?: Emit } = {},
+  ): Promise<{ chatId: string; messageId: string }> {
+    const chat = this.#chat(chatId);
+    this.#threadRoot(chat, threadId);
+    const messageId = uuidv7();
+    await (emit ?? this.#asBot(chat.bot))(
+      ChatSystemMessagePosted.create({
+        chatId,
+        bot: chat.bot,
+        messageId,
+        ...(threadId === undefined ? {} : { threadId }),
+        content,
+        ...(data === undefined ? {} : { data }),
+      }),
+      { correlationId: chatId },
+    );
+    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    return { chatId, messageId };
   }
 
   /** The bot's chat that holds message `messageId`. */
