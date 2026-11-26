@@ -231,3 +231,26 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
     "Fix the title card",
   );
 });
+
+test("leaves out an entry renderEntry returns null for, and passes each entry's place among the shown entries", async () => {
+  const root = await render({
+    threadId: "issue-1",
+    renderEntry: (entry, index, entries) => {
+      if (entry.id === "ask") {
+        return null;
+      }
+      return entry.id === "answer" ? (
+        <article>
+          {index + 1} of {entries.length}, after {entries[index - 1]?.id}
+        </article>
+      ) : undefined;
+    },
+  });
+
+  expect(log(root)).toBe("Issue #1");
+  expect(root.querySelector('slot[name="ask"]')).toBeNull();
+  expect(root.host.querySelector('[slot="ask"]')).toBeNull();
+  expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
+    "3 of 3, after ask",
+  );
+});

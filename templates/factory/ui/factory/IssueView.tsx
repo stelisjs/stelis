@@ -1,13 +1,23 @@
-import { XIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  CirclePauseIcon,
+  CircleXIcon,
+  HourglassIcon,
+  InfoIcon,
+  WrenchIcon,
+  XIcon,
+} from "lucide-react";
 import type { ChatEntry } from "stelisjs/react";
-import { StageEntry } from "../../events/schema.ts";
-import type { Issue } from "../../projections/issues.ts";
+import { StageEntry, type StageOutcome } from "../../events/schema.ts";
+import type { Issue, Step } from "../../projections/issues.ts";
 import { DeleteButton } from "./actions.tsx";
+import { ChatNote } from "./ChatNote.tsx";
 import { ThreadChat } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueCard } from "./IssueCard.tsx";
 import { StageCard } from "./StageCard.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
+import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function Header({ issue }: { issue: Issue }) {
@@ -38,16 +48,91 @@ function Header({ issue }: { issue: Issue }) {
   );
 }
 
-function cardOf(issue: Issue, entry: ChatEntry) {
-  if (entry.id === issue.thread?.threadId) {
+const OUTCOME: Record<StageOutcome, Mark> = {
+  succeeded: { icon: CircleCheckIcon, tone: "text-done" },
+  failed: { icon: CircleXIcon, tone: "text-destructive" },
+  stopped: { icon: CirclePauseIcon },
+  "waiting-approval": { icon: HourglassIcon, tone: "text-attention" },
+};
+
+function startedStep(issue: Issue, entry: ChatEntry): Step | undefined {
+  const stage = StageEntry.safeParse(entry.data).data;
+  return stage?.status === "started"
+    ? issue.steps.find(({ stepId }) => stepId === stage.stepId)
+    : undefined;
+}
+
+function markOf(entry: ChatEntry): Mark | undefined {
+  if (entry.tool !== undefined) {
+    return entry.tool.status === "failed"
+      ? OUTCOME.failed
+      : { icon: WrenchIcon };
+  }
+  if (entry.from === "system") {
+    const stage = StageEntry.safeParse(entry.data).data;
+    return stage === undefined || stage.status === "started"
+      ? { icon: InfoIcon }
+      : OUTCOME[stage.status];
+  }
+  return entry.notice === "session-finished" ? OUTCOME.succeeded : undefined;
+}
+
+function statusOf(issue: Issue, entry: ChatEntry): StatusEvent | undefined {
+  const { id, text } = entry;
+  if (
+    text === "" ||
+    id === issue.thread?.threadId ||
+    startedStep(issue, entry) !== undefined
+  ) {
+    return undefined;
+  }
+  const mark = markOf(entry);
+  return mark && { id, text, ...mark };
+}
+
+function statusRun(
+  issue: Issue,
+  entries: readonly ChatEntry[],
+  from: number,
+): StatusEvent[] {
+  const events: StatusEvent[] = [];
+  for (const entry of entries.slice(from)) {
+    const event = statusOf(issue, entry);
+    if (event === undefined) {
+      break;
+    }
+    events.push(event);
+  }
+  return events;
+}
+
+function drawn(
+  issue: Issue,
+  entry: ChatEntry,
+  index: number,
+  entries: readonly ChatEntry[],
+) {
+  const { thread } = issue;
+  if (thread === undefined) {
+    return undefined;
+  }
+  if (entry.id === thread.threadId) {
     return <IssueCard issue={issue} />;
   }
-  const stage = StageEntry.safeParse(entry.data).data;
-  const step =
-    stage?.status === "started"
-      ? issue.steps.find(({ stepId }) => stepId === stage.stepId)
-      : undefined;
-  return step && <StageCard issue={issue} step={step} />;
+  const step = startedStep(issue, entry);
+  if (step !== undefined) {
+    return <StageCard issue={issue} step={step} />;
+  }
+  if (statusOf(issue, entry) !== undefined) {
+    const previous = entries[index - 1];
+    return previous !== undefined &&
+      statusOf(issue, previous) !== undefined ? null : (
+      <StatusLine events={statusRun(issue, entries, index)} />
+    );
+  }
+  return entry.from === "user" || entry.from === "bot" ? (
+    <ChatNote chatId={thread.chatId} entry={entry} />
+  ) : undefined;
 }
 
 export function IssueView({ issueNum }: { issueNum: number }) {
@@ -62,7 +147,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   return (
     <div className="flex h-full flex-col">
       <Header issue={issue} />
-      <section aria-label="Issue thread" className="min-h-0 flex-1">
+      <section aria-label="Issue thread" className="min-h-0 flex-1 bg-timeline">
         {issue.thread === undefined ? (
           <div className="h-full overflow-y-auto p-3">
             <IssueCard issue={issue} />
@@ -70,7 +155,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         ) : (
           <ThreadChat
             threadId={issue.thread.threadId}
-            renderEntry={(entry) => cardOf(issue, entry)}
+            renderEntry={(entry, index, entries) =>
+              drawn(issue, entry, index, entries)
+            }
           />
         )}
       </section>

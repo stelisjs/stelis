@@ -1296,6 +1296,12 @@ function usePaneSupport({
   return { sessions, runs, watch, terminal };
 }
 
+type RenderChatEntry = (
+  entry: ChatEntry,
+  index: number,
+  entries: readonly ChatEntry[],
+) => ReactNode;
+
 export interface ChatConversationHandle {
   /** Puts the cursor in the composer. */
   focus(): void;
@@ -1309,8 +1315,8 @@ export interface ChatConversationProps {
   onOpenThread?: (messageId: string) => void;
   /** Offers "New session" in the composer's add menu, for a bot that `continuesRootChat`. */
   offerNewSession?: boolean;
-  /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns nothing for stays a message. */
-  renderEntry?: (entry: ChatEntry) => ReactNode;
+  /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns `undefined` for stays a message, as a queued message does unasked, and one it returns `null` for is left out. */
+  renderEntry?: RenderChatEntry;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
@@ -1437,7 +1443,7 @@ interface ChatPaneProps {
   replies?: ReadonlyMap<string, number>;
   onOpenThread?(threadId: string): void;
   offerNewSession?: boolean;
-  renderEntry?: (entry: ChatEntry) => ReactNode;
+  renderEntry?: RenderChatEntry;
 }
 
 function ChatPane({
@@ -1467,16 +1473,15 @@ function ChatPane({
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
-  const drawn =
-    renderEntry === undefined
-      ? []
-      : entries.flatMap((entry) => {
-          const node = renderEntry(entry);
-          return node === undefined || node === null || node === false
-            ? []
-            : [{ id: entry.id, node }];
-        });
-  const slotted = new Set(drawn.map(({ id }) => id));
+  const answers = new Map<string, ReactNode>();
+  entries.forEach((entry, index) => {
+    const node = queued.has(entry.id)
+      ? undefined
+      : renderEntry?.(entry, index, entries);
+    if (node !== undefined && node !== false) {
+      answers.set(entry.id, node);
+    }
+  });
   const lock = useRef(false);
   const [sending, setSending] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -1616,7 +1621,7 @@ function ChatPane({
   );
 
   const message = (entry: ChatEntry) =>
-    slotted.has(entry.id) ? (
+    answers.get(entry.id) === null ? null : answers.has(entry.id) ? (
       <slot key={entry.id} name={entry.id} />
     ) : entry.notice === "new-session" ? (
       <div
@@ -1827,11 +1832,14 @@ function ChatPane({
       </form>
       {createPortal(
         <ChatPortalContext.Provider value={null}>
-          {drawn.map(({ id, node }) => (
-            <div key={id} slot={id}>
-              {node}
-            </div>
-          ))}
+          {[...answers].map(
+            ([id, node]) =>
+              node !== null && (
+                <div key={id} slot={id}>
+                  {node}
+                </div>
+              ),
+          )}
         </ChatPortalContext.Provider>,
         host,
       )}

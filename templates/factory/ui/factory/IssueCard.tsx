@@ -1,4 +1,4 @@
-import { LoaderIcon, PlayIcon } from "lucide-react";
+import { FileTextIcon, LoaderIcon, PlayIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Plan } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
@@ -155,6 +155,7 @@ export function IssueCard({ issue }: { issue: Issue }) {
   return (
     <Card
       label="Issue"
+      icon={FileTextIcon}
       dot={todo ? DOT.pending : DOT.done}
       status={todo ? "todo" : "started"}
       at={issue.createdAt}

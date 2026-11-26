@@ -22,8 +22,7 @@ const thread = () => page().getByRole("region", { name: "Issue thread" });
 const card = (name: string) =>
   thread().getByRole("region", { name, exact: true });
 
-const said = (text: string) =>
-  thread().getByRole("log").getByText(text, { exact: true });
+const said = (text: string) => thread().getByText(text, { exact: true });
 
 async function say(text: string, answers: number) {
   const composer = thread().getByRole("textbox", { name: "Reply…" });

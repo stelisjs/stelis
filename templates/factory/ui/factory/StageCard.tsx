@@ -1,4 +1,20 @@
-import { LoaderIcon, PlayIcon, TerminalIcon, XIcon } from "lucide-react";
+import {
+  FlaskConicalIcon,
+  FolderGit2Icon,
+  GitCommitHorizontalIcon,
+  GitMergeIcon,
+  HammerIcon,
+  ListChecksIcon,
+  LoaderIcon,
+  PaintbrushIcon,
+  PlayIcon,
+  ScanSearchIcon,
+  SearchCheckIcon,
+  SparklesIcon,
+  TerminalIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   SessionTerminal,
@@ -6,6 +22,7 @@ import {
   type TerminalRun,
 } from "stelisjs/react";
 import { Plan } from "../../commands/commands.ts";
+import type { StageName } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
 import {
   activeStep,
@@ -25,6 +42,19 @@ import { Diff } from "./Diff.tsx";
 import { Output } from "./Output.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, duration, STATUS_DOT, timeOf } from "./view.ts";
+
+const ICON: Record<StageName, LucideIcon> = {
+  Setup: FolderGit2Icon,
+  Plan: ListChecksIcon,
+  Implement: HammerIcon,
+  Simplify: SparklesIcon,
+  Review: SearchCheckIcon,
+  Format: PaintbrushIcon,
+  Lint: ScanSearchIcon,
+  Test: FlaskConicalIcon,
+  Commit: GitCommitHorizontalIcon,
+  Merge: GitMergeIcon,
+};
 
 interface StageProps {
   issue: Issue;
@@ -142,24 +172,19 @@ export function StageCard({ issue, step }: StageProps) {
   return (
     <Card
       label={labelOf(stage)}
+      icon={ICON[stage]}
       dot={approval ? STATUS_DOT["waiting-approval"] : DOT[step.status]}
       status={approval ? "waiting for your approval" : step.status}
       at={startedAt}
       took={endedAt && duration(startedAt, endedAt)}
+      actions={active && <Actions issue={issue} />}
       defaultOpen={active || named}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 text-muted-foreground">
-          started {timeOf(startedAt)}
-          {endedAt && `, ended ${timeOf(endedAt)}`}
-          {step.sha && ` · ${step.sha.slice(0, 10)}`}
-        </p>
-        {active && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Actions issue={issue} />
-          </div>
-        )}
-      </div>
+      <p className="text-muted-foreground">
+        started {timeOf(startedAt)}
+        {endedAt && `, ended ${timeOf(endedAt)}`}
+        {step.sha && ` · ${step.sha.slice(0, 10)}`}
+      </p>
       {step.sessionId !== undefined && <Session issue={issue} step={step} />}
       {step.prompt && (
         <Output text={step.prompt} className="font-sans text-sm" />

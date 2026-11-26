@@ -76,7 +76,12 @@ const chatOf = (panel: Element | null) =>
   panel?.querySelector("stelis-chat")?.shadowRoot;
 
 const logOf = (panel: Element | null) =>
-  chatOf(panel)?.querySelector('[role="log"]')?.textContent ?? "";
+  [
+    panel?.querySelector("stelis-chat"),
+    chatOf(panel)?.querySelector('[role="log"]'),
+  ]
+    .map((part) => part?.textContent ?? "")
+    .join("");
 
 const shownThread = () =>
   factoryChat()?.querySelector(
@@ -109,13 +114,16 @@ const isOpen = (label: string) =>
 function timeline() {
   const chat = issueThread()!.querySelector("stelis-chat")!;
   const log = chat.shadowRoot!.querySelector('[role="log"]')!;
-  return [...log.children].map((entry) =>
-    entry.localName === "slot"
-      ? chat
-          .querySelector(`[slot="${entry.getAttribute("name")}"] section`)
-          ?.getAttribute("aria-label")
-      : entry.textContent,
-  );
+  return [...log.children].map((entry) => {
+    if (entry.localName !== "slot") {
+      return entry.textContent;
+    }
+    const drawn = chat.querySelector(`[slot="${entry.getAttribute("name")}"]`);
+    return (
+      drawn?.querySelector("section")?.getAttribute("aria-label") ??
+      drawn?.querySelector("p")?.textContent
+    );
+  });
 }
 
 async function openIssue(issueNum: number) {

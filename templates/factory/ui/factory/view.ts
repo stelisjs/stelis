@@ -36,3 +36,12 @@ export const timeOf = (iso: string) => new Date(iso).toLocaleTimeString();
 
 export const firstLine = (text: string | undefined) =>
   text?.trim().split("\n")[0] ?? "";
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7/i;
+
+export const sentAt = (messageId: string) =>
+  UUID_V7.test(messageId)
+    ? new Date(
+        parseInt(messageId.replace("-", "").slice(0, 12), 16),
+      ).toISOString()
+    : undefined;
