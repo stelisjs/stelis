@@ -1,35 +1,16 @@
 import {
   BOT_SESSION_RUN_TYPE,
-  ChatMessageSent,
   ChatOpened,
   projection,
   RunStarted,
   SendChatMessage,
 } from "stelisjs/events";
 import { stelisBot, WORKTREE_INSTRUCTIONS } from "../bots/stelis.ts";
-import { IssueCreated, IssueWritten } from "../events/events.ts";
 import { factory } from "../factory.config.ts";
 
 export const chatId = "chat";
 
 export const chatOpened = ChatOpened.create({ chatId, bot: stelisBot.id });
-
-export const issueThreadId = "issue-1";
-
-export const issueWithThread = [
-  chatOpened,
-  ChatMessageSent.create({
-    chatId,
-    bot: stelisBot.id,
-    messageId: issueThreadId,
-    content: "Issue #1",
-  }),
-  IssueCreated.create({
-    issueNum: 1,
-    thread: { chatId, threadId: issueThreadId },
-  }),
-  IssueWritten.create({ issueNum: 1, title: "Add a log", prompt: "Log it." }),
-];
 
 export const issueWorktree = `${factory.worktreeRoot}/1-add-a-log`;
 

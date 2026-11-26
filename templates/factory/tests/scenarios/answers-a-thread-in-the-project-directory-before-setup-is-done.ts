@@ -1,19 +1,18 @@
 import type { Scenario } from "stelisjs/testing";
 import { StartIssue } from "../../commands/commands.ts";
-import {
-  chatSessions,
-  issueThreadId,
-  issueWithThread,
-  message,
-} from "../sessions.ts";
+import { threadOf, writtenWithThread } from "../given.ts";
+import { chatSessions, message } from "../sessions.ts";
+
+const issueNum = 1;
+const { threadId } = threadOf(issueNum);
 
 export default {
   description:
     "answers the thread of an issue whose Setup still runs from the project directory",
-  given: issueWithThread,
+  given: writtenWithThread(issueNum),
   when: [
-    StartIssue.create({ issueNum: 1, scenario: "implement-simplify" }),
-    message("What changed?", issueThreadId),
+    StartIssue.create({ issueNum, scenario: "implement-simplify" }),
+    message("What changed?", threadId),
   ],
   expectProjection: [
     chatSessions,
