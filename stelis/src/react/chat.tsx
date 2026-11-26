@@ -1491,8 +1491,11 @@ function ChatPane({
       : sessionCommand(sessions.get(workingRunId));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   const thread = threadId === undefined ? {} : { threadId };
+  const sessionStart = entries.findLastIndex(
+    (entry) => entry.notice === "new-session",
+  );
   const inSession = entries
-    .slice(entries.findLastIndex((entry) => entry.notice === "new-session") + 1)
+    .slice(sessionStart + 1)
     .some((entry) => entry.from === "user");
 
   useEffect(() => {
@@ -1672,6 +1675,23 @@ function ChatPane({
       </div>
     );
 
+  const earlier = Math.max(sessionStart, 0);
+  const session = (
+    <>
+      {entries.slice(earlier).map((entry) => message(entry))}
+      {thinking ? (
+        <ChatTyping
+          labels={labels}
+          activity={activity}
+          runId={workingRunId}
+          command={workingCommand}
+          live={workingRunId !== undefined && live(workingRunId)}
+          onWatch={watch}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <div className="stelis-chat-conversation">
       {suggestions.length > 0 ? (
@@ -1696,17 +1716,12 @@ function ChatPane({
         {entries.length === 0 ? (
           <p className="stelis-chat-empty">{emptyMessage}</p>
         ) : null}
-        {entries.map((entry) => message(entry))}
-        {thinking ? (
-          <ChatTyping
-            labels={labels}
-            activity={activity}
-            runId={workingRunId}
-            command={workingCommand}
-            live={workingRunId !== undefined && live(workingRunId)}
-            onWatch={watch}
-          />
-        ) : null}
+        {entries.slice(0, earlier).map((entry) => message(entry))}
+        {sessionStart === -1 ? (
+          session
+        ) : (
+          <div className="stelis-chat-session">{session}</div>
+        )}
       </div>
 
       {error !== undefined ? (

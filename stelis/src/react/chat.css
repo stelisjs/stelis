@@ -58,8 +58,8 @@
   padding: 4px 12px;
 }
 .stelis-chat-embedded .stelis-chat-messages {
+  --stelis-chat-messages-padding: 12px;
   gap: 6px;
-  padding: 12px;
   background: none;
 }
 .stelis-chat-embedded .stelis-chat-compose {
@@ -519,11 +519,21 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 24px;
+  --stelis-chat-messages-padding: 24px;
+  padding: var(--stelis-chat-messages-padding);
   background: var(--stelis-chat-surface);
 }
 .stelis-chat-messages ::slotted(*) {
   flex: none;
+}
+/* Tall enough that the scroller's end puts the session's first entry at the top, with every earlier entry above the view. */
+.stelis-chat-session {
+  flex: none;
+  min-height: calc(100% + var(--stelis-chat-messages-padding));
+  padding-top: var(--stelis-chat-messages-padding);
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 .stelis-chat-empty {
   margin: auto;
@@ -862,7 +872,7 @@
     height: calc(100dvh - 32px);
   }
   .stelis-chat-messages {
-    padding: 16px;
+    --stelis-chat-messages-padding: 16px;
   }
   .stelis-chat-compose {
     padding: 16px;
@@ -917,7 +927,7 @@
     border-radius: 0;
   }
   .stelis-chat-messages {
-    padding: 12px;
+    --stelis-chat-messages-padding: 12px;
   }
   .stelis-chat-compose {
     padding: 12px;

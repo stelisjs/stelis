@@ -202,6 +202,9 @@ test("divides the top-level messages where a new session starts, and starts one 
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
+  expect(root.querySelector(".stelis-chat-session")?.textContent).toBe(
+    "New session from hereAgain",
+  );
 
   await click((await newSession(root)) ?? null);
   expect(payloads(fetch, "stelis.ResetChatSession")).toEqual([
