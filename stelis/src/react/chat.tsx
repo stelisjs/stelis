@@ -7,7 +7,10 @@ import { Icon } from "@iconify/react";
 import {
   BotMessageSquareIcon,
   CheckIcon,
+  CircleCheckIcon,
+  CircleXIcon,
   CopyIcon,
+  LoaderCircleIcon,
   MessageSquarePlusIcon,
   MessageSquareReplyIcon,
   PaperclipIcon,
@@ -15,6 +18,7 @@ import {
   RotateCcwClockIcon,
   SettingsIcon,
   SquareTerminalIcon,
+  WrenchIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -52,6 +56,16 @@ import {
   TooltipTrigger,
 } from "./ui/tooltip.js";
 import { Button } from "./ui/button.js";
+import { CodeBlock, CodeBlockContent } from "./ui/code-block.js";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "./ui/trace.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Textarea } from "./ui/textarea.js";
 import {
@@ -183,8 +197,10 @@ export interface ChatLabels
   toolRunning: string;
   toolDone: string;
   toolFailed: string;
-  toolInput: string;
-  toolOutput: string;
+  oneToolRunning: string;
+  oneToolRan: string;
+  toolsRunning: string;
+  toolsRan: string;
   exited: string;
   sessionRunning: string;
   sessionsRunning: string;
@@ -302,11 +318,13 @@ const defaultLabels: ChatLabels = {
   awaitingReply: "Waiting for your reply",
   queued: "queued until the bot finishes",
   interrupt: "interrupt",
-  toolRunning: "running",
-  toolDone: "done",
-  toolFailed: "failed",
-  toolInput: "Input",
-  toolOutput: "Output",
+  toolRunning: "Running {tool}",
+  toolDone: "Ran {tool}",
+  toolFailed: "Failed to run {tool}",
+  oneToolRunning: "Running 1 tool",
+  oneToolRan: "Ran 1 tool",
+  toolsRunning: "Running {count} tools",
+  toolsRan: "Ran {count} tools",
   sessionRunning: "session running",
   sessionsRunning: "sessions running",
   sessionWaiting: "session waiting",
@@ -1632,13 +1650,6 @@ function ChatPane({
       >
         <span>{labels.newSessionDivider}</span>
       </div>
-    ) : entry.tool !== undefined ? (
-      <ChatToolEntry
-        key={entry.id}
-        entry={entry}
-        tool={entry.tool}
-        labels={labels}
-      />
     ) : queued.has(entry.id) ? (
       <div key={entry.id} className="stelis-chat-queued">
         <div className="stelis-chat-bubble user">
@@ -1680,10 +1691,27 @@ function ChatPane({
       </div>
     );
 
+  const rows = (list: readonly ChatEntry[]) =>
+    chatRows(list, answers).map((row) =>
+      Array.isArray(row) ? (
+        <ChatTools
+          key={row[0]!.id}
+          tools={row}
+          running={
+            row.some(({ tool }) => tool.status === "running") ||
+            (thinking && row.at(-1) === entries.at(-1))
+          }
+          labels={labels}
+        />
+      ) : (
+        message(row)
+      ),
+    );
+
   const earlier = Math.max(sessionStart, 0);
   const session = (
     <>
-      {entries.slice(earlier).map((entry) => message(entry))}
+      {rows(entries.slice(earlier))}
       {thinking ? (
         <ChatTyping
           labels={labels}
@@ -1721,7 +1749,7 @@ function ChatPane({
         {entries.length === 0 ? (
           <p className="stelis-chat-empty">{emptyMessage}</p>
         ) : null}
-        {entries.slice(0, earlier).map((entry) => message(entry))}
+        {rows(entries.slice(0, earlier))}
         {sessionStart === -1 ? (
           session
         ) : (
@@ -2039,44 +2067,127 @@ function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
   );
 }
 
-function ChatToolEntry({
-  entry,
-  tool,
+type ToolEntry = ChatEntry & { tool: ChatToolCall };
+
+function isToolEntry(entry: ChatEntry): entry is ToolEntry {
+  return entry.tool !== undefined;
+}
+
+function chatRows(
+  entries: readonly ChatEntry[],
+  answers: ReadonlyMap<string, ReactNode>,
+): (ChatEntry | ToolEntry[])[] {
+  const rows: (ChatEntry | ToolEntry[])[] = [];
+  for (const entry of entries) {
+    const last = rows.at(-1);
+    if (!isToolEntry(entry) || answers.has(entry.id)) {
+      rows.push(entry);
+    } else if (Array.isArray(last)) {
+      last.push(entry);
+    } else {
+      rows.push([entry]);
+    }
+  }
+  return rows;
+}
+
+function ChatTools({
+  tools,
+  running,
   labels,
 }: {
-  entry: ChatEntry;
-  tool: ChatToolCall;
+  tools: readonly ToolEntry[];
+  running: boolean;
   labels: ChatLabels;
 }) {
-  const status =
+  const [open, setOpen] = useState<boolean>();
+  const failed = tools.some(({ tool }) => tool.status === "failed");
+  const count = String(tools.length);
+  const title = running
+    ? tools.length === 1
+      ? labels.oneToolRunning
+      : labels.toolsRunning.replace("{count}", count)
+    : tools.length === 1
+      ? labels.oneToolRan
+      : labels.toolsRan.replace("{count}", count);
+  return (
+    <Trace className="stelis-chat-tools">
+      <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine
+            status={running ? "running" : failed ? "error" : undefined}
+          >
+            <TraceIcon>
+              <WrenchIcon />
+            </TraceIcon>
+            <TraceTitle>{title}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent keepMounted>
+          <Trace>
+            {tools.map((entry) => (
+              <ChatToolLine key={entry.id} entry={entry} labels={labels} />
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+}
+
+function ChatToolLine({
+  entry: { text, tool },
+  labels,
+}: {
+  entry: ToolEntry;
+  labels: ChatLabels;
+}) {
+  const title =
     tool.status === "running"
       ? labels.toolRunning
       : tool.status === "failed"
         ? labels.toolFailed
         : labels.toolDone;
-  const sections = [
-    tool.input === undefined
-      ? undefined
-      : [labels.toolInput, JSON.stringify(tool.input, null, 2)],
-    tool.output === undefined ? undefined : [labels.toolOutput, tool.output],
-  ].filter((section) => section !== undefined);
+  const line = (
+    <TraceLine
+      status={
+        tool.status === "running"
+          ? "running"
+          : tool.status === "failed"
+            ? "error"
+            : undefined
+      }
+      title={text}
+    >
+      <TraceIcon>
+        {tool.status === "running" ? (
+          <LoaderCircleIcon className="st:animate-spin" />
+        ) : tool.status === "failed" ? (
+          <CircleXIcon />
+        ) : (
+          <CircleCheckIcon />
+        )}
+      </TraceIcon>
+      <TraceTitle>{title.replace("{tool}", () => text)}</TraceTitle>
+    </TraceLine>
+  );
+  if (tool.output === undefined || tool.output.trim() === "") {
+    return line;
+  }
   return (
-    <details className={`stelis-chat-tool ${tool.status}`}>
-      <summary title={entry.text}>
-        <span
-          className="stelis-chat-tool-mark"
-          role="img"
-          aria-label={status}
-        />
-        <span className="stelis-chat-tool-text">{entry.text}</span>
-      </summary>
-      {sections.map(([title, body]) => (
-        <section key={title}>
-          <h4>{title}</h4>
-          <pre>{body}</pre>
-        </section>
-      ))}
-    </details>
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <CodeBlock
+          size="sm"
+          variant={tool.status === "failed" ? "destructive" : "default"}
+        >
+          <CodeBlockContent wrap className="st:max-h-60">
+            {tool.output}
+          </CodeBlockContent>
+        </CodeBlock>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }
 

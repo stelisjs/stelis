@@ -28,6 +28,32 @@
   --color-ring: var(--stelis-chat-focus);
 }
 
+@utility shimmer {
+  background: linear-gradient(
+      90deg,
+      currentColor 40%,
+      var(--color-foreground) 50%,
+      currentColor 60%
+    )
+    0 0 / 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: stelis-shimmer 2s linear infinite;
+}
+@utility shimmer-none {
+  background: none;
+  color: inherit;
+  animation: none;
+}
+@keyframes stelis-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
 @layer base {
   [data-stelis-chat-root] {
     --stelis-chat-text: #111827;

@@ -1,10 +1,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StelisProvider } from "stelisjs/react";
-import { app, dispatch, steps } from "stelisjs/testing";
+import { app, bots, dispatch, steps } from "stelisjs/testing";
 import { afterEach, expect, test } from "vitest";
+import { stelisBot } from "../../bots/stelis.ts";
 import {
   CreateIssue,
+  GetIssue,
+  ListIssues,
   StartIssue,
   WriteIssue,
 } from "../../commands/commands.ts";
@@ -307,4 +310,45 @@ test("the factory chat opens a thread only from its replies link", async () => {
   await waitFor(() => shownThread() === "#1 thread");
   await waitFor(() => logOf(factoryChat()).includes("Rename it."));
   expect(openedIssue()).toContain("#2");
+});
+
+test("the tools of a bot turn show as one summary row in the factory chat that opens to a line per tool, and a failed tool marks both", async () => {
+  bots({
+    [stelisBot.id]: async (session) => {
+      await session.tool(ListIssues, {});
+      await session.tool(GetIssue, { issueNum: 99 }).catch(() => undefined);
+      await session.say("Done.");
+    },
+  });
+  await openPage();
+  await send(factoryChat, "What is open?");
+  await waitFor(() => logOf(factoryChat()).includes("Done."));
+
+  const summary = () =>
+    chatOf(factoryChat())!.querySelector(
+      '.stelis-chat-tools [data-slot="trace-collapsible-trigger"]',
+    );
+  const status = (line: Element | null | undefined) =>
+    line?.getAttribute("data-status") ?? undefined;
+  await waitFor(() => summary()?.getAttribute("aria-expanded") === "false");
+  expect(
+    chatOf(factoryChat())!.querySelectorAll(".stelis-chat-tools"),
+  ).toHaveLength(1);
+  expect(summary()!.textContent).toBe("Ran 2 tools");
+  expect(status(summary()!.querySelector('[data-slot="trace-line"]'))).toBe(
+    "error",
+  );
+
+  await click(summary()!);
+  expect(summary()!.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    [
+      ...chatOf(factoryChat())!.querySelectorAll(
+        '.stelis-chat-tools [data-slot="trace-collapsible-content"] [data-slot="trace-line"]',
+      ),
+    ].map((line) => [line.textContent, status(line)]),
+  ).toEqual([
+    ["Ran ListIssues", undefined],
+    ["Failed to run GetIssue", "error"],
+  ]);
 });

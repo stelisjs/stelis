@@ -17,6 +17,7 @@ import {
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import { systemRequest } from "./system-fetch.js";
+import { toolLine, toolSummary, toolTraces } from "./chat-tool-trace.js";
 
 let mounted: Mounted | undefined;
 const bot = {
@@ -49,16 +50,27 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const tools = () =>
-  [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-tool')].map(
-    (tool) => ({
-      status: tool.className.replace("stelis-chat-tool ", ""),
-      text: tool.querySelector("summary")?.textContent,
-      output: tool.querySelector("section:last-child pre")?.textContent,
-    }),
-  );
+const tool = (seq: number, callId: string, summary: string) =>
+  envelope(seq, "stelis.ChatToolStarted", {
+    chatId: "book",
+    bot: bot.id,
+    callId,
+    tool: summary.split(":")[0],
+    summary,
+  });
+const finished = (
+  seq: number,
+  callId: string,
+  result: { output?: string; error?: string } = {},
+) =>
+  envelope(seq, "stelis.ChatToolFinished", {
+    chatId: "book",
+    bot: bot.id,
+    callId,
+    ...result,
+  });
 
-test("tool calls from the session stay in the chat once finished, and end with the session", async () => {
+async function openChat(...events: ReturnType<typeof envelope>[]) {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <Chat dynamicBots open />
@@ -78,70 +90,75 @@ test("tool calls from the session stay in the chat once finished, and end with t
         runType: BOT_SESSION_RUN_TYPE,
         tags: { chatId: "book" },
       }),
-      envelope(5, "stelis.ChatToolStarted", {
-        chatId: "book",
-        bot: bot.id,
-        callId: "toolu_1",
-        tool: "Read",
-        summary: "Read: recipes.md",
-        input: { file_path: "recipes.md" },
-      }),
-      envelope(6, "stelis.ChatToolFinished", {
-        chatId: "book",
-        bot: bot.id,
-        callId: "toolu_1",
-        output: "# Recipes",
-      }),
-      envelope(7, "stelis.ChatToolStarted", {
-        chatId: "book",
-        bot: bot.id,
-        callId: "toolu_2",
-        tool: "Bash",
-        summary: "Bash: npm test",
-      }),
-      envelope(8, "stelis.ChatToolFinished", {
-        chatId: "book",
-        bot: bot.id,
-        callId: "toolu_2",
-        error: "Exit code 1",
-      }),
-      envelope(9, "stelis.ChatToolStarted", {
-        chatId: "book",
-        bot: bot.id,
-        callId: "toolu_3",
-        tool: "Write",
-        summary: "Write: soup.md",
-      }),
+      ...events,
     );
     MockWebSocket.last.caughtUp();
   });
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
-  expect(tools()).toEqual([
-    { status: "done", text: "Read: recipes.md", output: "# Recipes" },
-    { status: "failed", text: "Bash: npm test", output: "Exit code 1" },
-    { status: "running", text: "Write: soup.md", output: undefined },
+}
+
+async function deliver(...events: ReturnType<typeof envelope>[]) {
+  await act(async () => {
+    MockWebSocket.last.deliver(...events);
+  });
+  await settle();
+}
+
+const reply = (seq: number) =>
+  envelope(seq, "stelis.ChatMessageSent", {
+    chatId: "book",
+    messageId: "reply",
+    content: "Soup saved",
+  });
+
+test("the tools of a turn are one open trace while one runs, and it closes on a failure summary when the turn ends", async () => {
+  await openChat(
+    tool(5, "toolu_1", "Read: recipes.md"),
+    finished(6, "toolu_1", { output: "# Recipes" }),
+    tool(7, "toolu_2", "Bash: npm test"),
+    finished(8, "toolu_2", { error: "Exit code 1" }),
+    tool(9, "toolu_3", "Write: soup.md"),
+  );
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Running 3 tools",
+      status: "running",
+      open: true,
+      lines: [
+        { title: "Ran Read: recipes.md", status: undefined },
+        { title: "Failed to run Bash: npm test", status: "error" },
+        { title: "Running Write: soup.md", status: "running" },
+      ],
+    },
   ]);
   expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Write: soup.md",
   );
+  await click(toolLine(chatRoot(), 0).trigger);
+  await click(toolLine(chatRoot(), 1).trigger);
+  expect([0, 1, 2].map((line) => toolLine(chatRoot(), line).output)).toEqual([
+    "# Recipes",
+    "Exit code 1",
+    undefined,
+  ]);
 
-  await act(async () => {
-    MockWebSocket.last.deliver(
-      envelope(10, "stelis.ChatMessageSent", {
-        chatId: "book",
-        messageId: "reply",
-        content: "Soup saved",
-      }),
-      envelope(11, "stelis.RunSucceeded", { runId: "cook", data: {} }),
-    );
-  });
-  await settle();
-  expect(tools().at(-1)).toEqual({
-    status: "done",
-    text: "Write: soup.md",
-    output: undefined,
-  });
+  await deliver(
+    reply(10),
+    envelope(11, "stelis.RunSucceeded", { runId: "cook", data: {} }),
+  );
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Ran 3 tools",
+      status: "error",
+      open: false,
+      lines: [
+        { title: "Ran Read: recipes.md", status: undefined },
+        { title: "Failed to run Bash: npm test", status: "error" },
+        { title: "Ran Write: soup.md", status: undefined },
+      ],
+    },
+  ]);
   expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
   expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Soup saved",
@@ -153,4 +170,54 @@ test("tool calls from the session stay in the chat once finished, and end with t
       ),
     ].map((message) => message.textContent),
   ).toEqual(["Add soup", "Soup saved"]);
+
+  await click(toolSummary(chatRoot()));
+  expect(toolTraces(chatRoot())[0]?.open).toBe(true);
+});
+
+test("the trace stays open between the tools of a running turn until the reader closes it, and reads as ran once the turn ends", async () => {
+  await openChat(
+    tool(5, "toolu_1", "Read: recipes.md"),
+    finished(6, "toolu_1", { output: "# Recipes" }),
+  );
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Running 1 tool",
+      status: "running",
+      open: true,
+      lines: [{ title: "Ran Read: recipes.md", status: undefined }],
+    },
+  ]);
+  await click(toolSummary(chatRoot()));
+  expect(toolTraces(chatRoot())[0]?.open).toBe(false);
+
+  await deliver(tool(7, "toolu_2", "Write: soup.md"));
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Running 2 tools",
+      status: "running",
+      open: false,
+      lines: [
+        { title: "Ran Read: recipes.md", status: undefined },
+        { title: "Running Write: soup.md", status: "running" },
+      ],
+    },
+  ]);
+
+  await deliver(
+    finished(8, "toolu_2"),
+    reply(9),
+    envelope(10, "stelis.RunSucceeded", { runId: "cook", data: {} }),
+  );
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Ran 2 tools",
+      status: undefined,
+      open: false,
+      lines: [
+        { title: "Ran Read: recipes.md", status: undefined },
+        { title: "Ran Write: soup.md", status: undefined },
+      ],
+    },
+  ]);
 });

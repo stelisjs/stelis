@@ -17,6 +17,7 @@ import {
 import { SERVED_UI } from "../../shared/served-ui.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
 import { done, json, rejected, systemRequest } from "./system-fetch.js";
+import { toolLine, toolTraces } from "./chat-tool-trace.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -148,7 +149,7 @@ test("shows what the bot is doing as the status and under the last message", asy
   );
 });
 
-test("tool calls stay in the conversation, show their details, and the running one is the status", async () => {
+test("tool calls stay in the conversation as one open trace, show their output, and the running one is the status", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => status({ waitingForMessage: false, running: "s1" })),
@@ -189,28 +190,21 @@ test("tool calls stay in the conversation, show their details, and the running o
       "Bash: npm test",
     ),
   );
-  const tools = [
-    ...container.querySelectorAll('[role="log"] .stelis-chat-tool'),
-  ];
-  expect(tools.map((tool) => tool.className)).toEqual([
-    "stelis-chat-tool done",
-    "stelis-chat-tool running",
+  expect(toolTraces(container)).toEqual([
+    {
+      title: "Running 2 tools",
+      status: "running",
+      open: true,
+      lines: [
+        { title: "Ran Read: package.json", status: undefined },
+        { title: "Running Bash: npm test", status: "running" },
+      ],
+    },
   ]);
-  expect(
-    tools.map((tool) => tool.querySelector("summary")?.textContent),
-  ).toEqual(["Read: package.json", "Bash: npm test"]);
-  expect(
-    tools.map((tool) =>
-      tool.querySelector(".stelis-chat-tool-mark")?.getAttribute("aria-label"),
-    ),
-  ).toEqual(["done", "running"]);
-  expect(
-    [...tools[0]!.querySelectorAll("h4")].map((title) => title.textContent),
-  ).toEqual(["Input", "Output"]);
-  expect(
-    [...tools[0]!.querySelectorAll("pre")].map((body) => body.textContent),
-  ).toEqual(['{\n  "file_path": "package.json"\n}', "{}"]);
-  expect(tools[1]!.querySelectorAll("h4")).toHaveLength(1);
+  expect(toolLine(container, 0).output).toBeUndefined();
+  await click(toolLine(container, 0).trigger);
+  expect(toolLine(container, 0).output).toBe("{}");
+  expect(toolLine(container, 1).trigger).toBeNull();
   expect(container.querySelector(".stelis-chat-typing")?.textContent).toBe(
     "thinking…",
   );
