@@ -242,6 +242,11 @@ export const ListIssues = query(
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 
+export const WriteDraft = uiCommand(
+  "WriteDraft",
+  z.object({ text: z.string().min(1) }),
+);
+
 export const OpenIssue = uiCommand(
   "OpenIssue",
   z.object({

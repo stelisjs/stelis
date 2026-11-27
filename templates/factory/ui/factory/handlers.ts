@@ -1,4 +1,4 @@
-import { defineUiHandler } from "stelisjs/events";
+import { defineUiHandler, SendChatMessage } from "stelisjs/events";
 import {
   CloseIssue,
   CreateIssue,
@@ -11,24 +11,48 @@ import {
   OpenIssue,
   OpenThread,
   ReadDiff,
+  WriteDraft,
 } from "../../commands/commands.ts";
 import {
   DiffRead,
+  DraftOpened,
   IssueClosed,
+  IssueCreated,
   IssueOpened,
   NoticeDismissed,
   ScenariosRead,
   ThreadOpened,
 } from "../../events/events.ts";
-import { IssueRef } from "../../events/schema.ts";
 import { routeOf } from "./route.ts";
+import { BOT } from "./view.ts";
 
 export const newIssue = defineUiHandler({
   trigger: NewIssue,
-  handler: async (_, { emit, sendCommand }) => {
+  handler: async (_, { emit }) => {
+    await emit(DraftOpened.create({}));
+  },
+});
+
+export const writeDraft = defineUiHandler({
+  trigger: WriteDraft,
+  handler: async ({ payload }, { emit, sendCommand }) => {
     const outcome = await sendCommand(CreateIssue.create({}));
-    if (outcome.status === "done") {
-      await emit(IssueOpened.create(IssueRef.parse(outcome.result)));
+    const created = outcome.caused.find(IssueCreated.is);
+    if (outcome.status !== "done" || created === undefined) {
+      throw new Error(outcome.reason ?? "The issue was not created.");
+    }
+    const { issueNum, thread } = created.payload;
+    await emit(IssueOpened.create({ issueNum }));
+    if (thread !== undefined) {
+      await sendCommand(
+        SendChatMessage.create({
+          bot: BOT,
+          chatId: thread.chatId,
+          threadId: thread.threadId,
+          content: payload.text,
+        }),
+        { await: false },
+      );
     }
   },
 });
@@ -57,12 +81,14 @@ export const closeIssue = defineUiHandler({
 export const followPath = defineUiHandler({
   trigger: FollowPath,
   handler: async ({ payload }, { emit }) => {
-    const { selected, ...route } = routeOf(payload.path);
-    await emit(
-      selected === undefined
-        ? IssueClosed.create({})
-        : IssueOpened.create({ issueNum: selected, ...route }),
-    );
+    const { selected, draft, ...route } = routeOf(payload.path);
+    if (selected !== undefined) {
+      await emit(IssueOpened.create({ issueNum: selected, ...route }));
+    } else if (draft) {
+      await emit(DraftOpened.create({}));
+    } else {
+      await emit(IssueClosed.create({}));
+    }
   },
 });
 

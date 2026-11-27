@@ -1334,6 +1334,8 @@ export interface ChatConversationProps {
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
+  /** Sends each message through this in place of the bot's chat, which the conversation then leaves out: for a thread that does not exist yet. */
+  onSend?: (content: string) => Promise<void>;
 }
 
 /** One conversation of the bot's chat, filling the element it is mounted in. */
@@ -1357,6 +1359,7 @@ function EmbeddedConversation({
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
+  onSend,
 }: ChatConversationProps) {
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
@@ -1367,7 +1370,8 @@ function EmbeddedConversation({
   useImperativeHandle(ref, () => ({
     focus: () => box.current?.querySelector("textarea")?.focus(),
   }));
-  const all = shownEntries(projected.entries);
+  const inThread = threadId !== undefined || onSend !== undefined;
+  const all = onSend === undefined ? shownEntries(projected.entries) : [];
   const root = all.find(
     (entry) => entry.id === threadId && entry.threadId === undefined,
   );
@@ -1382,9 +1386,10 @@ function EmbeddedConversation({
     threadId === undefined ? undefined : projected.threadRuns?.[threadId];
   const status = useChatStatus(
     chatId,
-    threadId === undefined
-      ? projected.thinking === true
-      : threadRunId !== undefined,
+    onSend === undefined &&
+      (threadId === undefined
+        ? projected.thinking === true
+        : threadRunId !== undefined),
     threadId,
   );
   const { sessions, runs, watch, terminal } = usePaneSupport({
@@ -1408,15 +1413,16 @@ function EmbeddedConversation({
         entries={entries}
         status={status}
         workingRunId={
-          (threadId === undefined ? projected.terminalRunId : threadRunId) ??
-          status.runningRunId
+          onSend === undefined
+            ? ((threadId === undefined
+                ? projected.terminalRunId
+                : threadRunId) ?? status.runningRunId)
+            : undefined
         }
         catchingUp={projected.catchingUp}
-        title={threadId === undefined ? bot : labels.thread}
+        title={inThread ? labels.thread : bot}
         emptyMessage={emptyMessage}
-        placeholder={
-          threadId === undefined ? labels.message : labels.threadMessage
-        }
+        placeholder={inThread ? labels.threadMessage : labels.message}
         labels={labels}
         draft={draft}
         onDraftChange={setDraft}
@@ -1430,6 +1436,7 @@ function EmbeddedConversation({
         offerNewSession={threadId === undefined && offerNewSession}
         renderEntry={renderEntry}
         aside={aside}
+        onSend={onSend}
       />
       {terminal}
     </div>
@@ -1463,6 +1470,7 @@ interface ChatPaneProps {
   offerNewSession?: boolean;
   renderEntry?: RenderChatEntry;
   aside?: ReactNode;
+  onSend?(content: string): Promise<void>;
 }
 
 function ChatPane({
@@ -1490,6 +1498,7 @@ function ChatPane({
   offerNewSession,
   renderEntry,
   aside,
+  onSend,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
@@ -1527,11 +1536,12 @@ function ChatPane({
     messages.current?.scrollTo({ top: messages.current.scrollHeight });
   }, [entries.length, thinking]);
 
+  const sendsAside = onSend !== undefined;
   useEffect(() => {
-    if (threadId !== undefined) {
+    if (threadId !== undefined || sendsAside) {
       textarea.current?.focus();
     }
-  }, [threadId]);
+  }, [threadId, sendsAside]);
 
   const attachmentCards = (entry: ChatEntry) =>
     entry.attachments?.map((file) => (
@@ -1555,21 +1565,25 @@ function ChatPane({
     lock.current = true;
     setSending(true);
     try {
-      const id = chatId ?? (await openChat!());
-      if (files.length > 0) {
-        const query =
-          threadId === undefined
-            ? ""
-            : `?threadId=${encodeURIComponent(threadId)}`;
-        await client.postForm(
-          `/api/chats/${encodeURIComponent(id)}/messages${query}`,
-          messageForm(content, files),
-        );
+      if (onSend !== undefined) {
+        await onSend(content);
       } else {
-        await sendForResult(
-          client,
-          SendChatMessage.create({ bot, chatId: id, content, ...thread }),
-        );
+        const id = chatId ?? (await openChat!());
+        if (files.length > 0) {
+          const query =
+            threadId === undefined
+              ? ""
+              : `?threadId=${encodeURIComponent(threadId)}`;
+          await client.postForm(
+            `/api/chats/${encodeURIComponent(id)}/messages${query}`,
+            messageForm(content, files),
+          );
+        } else {
+          await sendForResult(
+            client,
+            SendChatMessage.create({ bot, chatId: id, content, ...thread }),
+          );
+        }
       }
       setDraft("");
       setFiles([]);
@@ -1820,42 +1834,44 @@ function ChatPane({
             event.target.value = "";
           }}
         />
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={sending}
-            render={
-              <Button
-                className="stelis-chat-add"
-                variant="ghost"
-                size="icon"
-                type="button"
-                aria-label={labels.addToMessage}
-                title={labels.addToMessage}
-              />
-            }
-          >
-            <PlusIcon className="st:size-5" aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            aria-label={labels.addToMessage}
-          >
-            <DropdownMenuItem onClick={() => fileInput.current?.click()}>
-              <PaperclipIcon aria-hidden="true" />
-              {labels.attachFiles}
-            </DropdownMenuItem>
-            {offerNewSession ? (
-              <DropdownMenuItem
-                disabled={!inSession}
-                onClick={() => void resetSession()}
-              >
-                <MessageSquarePlusIcon aria-hidden="true" />
-                {labels.newSession}
+        {onSend === undefined ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={sending}
+              render={
+                <Button
+                  className="stelis-chat-add"
+                  variant="ghost"
+                  size="icon"
+                  type="button"
+                  aria-label={labels.addToMessage}
+                  title={labels.addToMessage}
+                />
+              }
+            >
+              <PlusIcon className="st:size-5" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="top"
+              align="start"
+              aria-label={labels.addToMessage}
+            >
+              <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+                <PaperclipIcon aria-hidden="true" />
+                {labels.attachFiles}
               </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {offerNewSession ? (
+                <DropdownMenuItem
+                  disabled={!inSession}
+                  onClick={() => void resetSession()}
+                >
+                  <MessageSquarePlusIcon aria-hidden="true" />
+                  {labels.newSession}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         <Textarea
           ref={textarea}
           rows={1}

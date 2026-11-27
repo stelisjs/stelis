@@ -88,9 +88,9 @@ test("the Stelis option of the rail opens the Stelis chat", async () => {
   await page().getByRole("dialog").waitFor();
 });
 
-test("the composer of the issue thread stays at the bottom of the opened issue", async () => {
+test("the composer of the issue thread stays at the bottom of the opened draft", async () => {
   await play({
-    description: "opens a new issue with its thread",
+    description: "opens a draft issue",
     when: [NewIssue.create({})],
   });
   const composer = page()

@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   CommandFailed,
   DiffRead,
+  DraftOpened,
   IssueClosed,
   IssueOpened,
   NoticeDismissed,
@@ -23,6 +24,7 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   IssueOpened,
   IssueClosed,
+  DraftOpened,
   ThreadOpened,
   DiffRead,
   ScenariosRead,
@@ -55,6 +57,7 @@ const CLOSED: Required<Record<keyof Route, undefined>> = {
   selected: undefined,
   stepId: undefined,
   session: undefined,
+  draft: undefined,
 };
 
 export const deletedNoticeId = (issueNum: number) => `IssueDeleted-${issueNum}`;
@@ -90,10 +93,12 @@ export function reduce(
     }
     case "IssueOpened": {
       const { issueNum, stepId, session } = event.payload;
-      return { ...next, selected: issueNum, stepId, session };
+      return { ...next, ...CLOSED, selected: issueNum, stepId, session };
     }
     case "IssueClosed":
       return { ...next, ...CLOSED };
+    case "DraftOpened":
+      return { ...next, ...CLOSED, draft: true };
     case "ThreadOpened":
       return { ...next, thread: event.payload.messageId };
     case "DiffRead": {

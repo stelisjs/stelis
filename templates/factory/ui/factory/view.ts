@@ -1,5 +1,7 @@
 import type { IssueStatus, StepStatus } from "../../events/schema.ts";
 
+export const BOT = "stelis";
+
 export type Shade = StepStatus | "pending";
 
 export const DOT: Record<Shade, string> = {

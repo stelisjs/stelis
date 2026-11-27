@@ -155,6 +155,28 @@ test("shows a thread's message and its replies, and sends into the thread", asyn
   ]);
 });
 
+test("with onSend, shows no messages, offers nothing to add, and sends through onSend alone", async () => {
+  const onSend = vi.fn(async () => {});
+  const root = await render({
+    onSend,
+    emptyMessage: "Nothing yet.",
+    labels: { send: "Write an issue" },
+  });
+
+  expect(log(root)).toBe("Nothing yet.");
+  expect(root.querySelector('[aria-label="Add to message"]')).toBeNull();
+  expect(root.activeElement).toBe(root.querySelector("textarea"));
+  await type(root.querySelector("textarea"), "Log every call");
+  await submit(root.querySelector("form"));
+
+  expect(onSend).toHaveBeenCalledWith("Log every call");
+  expect(payloads(fetch, "stelis.SendChatMessage")).toEqual([]);
+  expect(root.querySelector("textarea")?.value).toBe("");
+  expect(root.querySelector('button[type="submit"]')?.textContent).toBe(
+    "Write an issue",
+  );
+});
+
 test("lays a thread out as the top-level messages: user bubbles, unboxed bot text and an action row", async () => {
   const root = await render({ threadId: "issue-1" });
   const messages = [...root.querySelectorAll(".stelis-chat-message")];

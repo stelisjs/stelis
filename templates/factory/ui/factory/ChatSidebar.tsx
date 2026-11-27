@@ -3,8 +3,7 @@ import { useState } from "react";
 import { ChatConversation, type ChatConversationProps } from "stelisjs/react";
 import { issueOfThread } from "../../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
-
-const BOT = "stelis";
+import { BOT } from "./view.ts";
 
 export function useChatSidebar() {
   const thread = useStore((state) => state.thread);
@@ -62,18 +61,17 @@ function SwitchOption({
   );
 }
 
-export function ThreadChat({
-  threadId,
-  renderEntry,
-  aside,
-}: Pick<ChatConversationProps, "threadId" | "renderEntry" | "aside">) {
+export function ThreadChat(
+  props: Pick<
+    ChatConversationProps,
+    "threadId" | "renderEntry" | "aside" | "labels" | "onSend" | "emptyMessage"
+  >,
+) {
   return (
     <ChatConversation
       bot={BOT}
-      threadId={threadId}
-      renderEntry={renderEntry}
-      aside={aside}
       emptyMessage="Ask about this issue or tell Stelis what to change."
+      {...props}
     />
   );
 }

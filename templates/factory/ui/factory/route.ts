@@ -4,9 +4,15 @@ export interface Route {
   selected?: number;
   stepId?: string;
   session?: boolean;
+  draft?: boolean;
 }
 
+const DRAFT = "/issue/new";
+
 export function routeOf(path: string): Route {
+  if (path === DRAFT) {
+    return { draft: true };
+  }
   const [, issue, num, page, stepId, session] = path.split("/");
   const selected = IssueNum.safeParse(Number(num));
   if (issue !== "issue" || !selected.success) {
@@ -23,9 +29,9 @@ export function routeOf(path: string): Route {
   return { selected: selected.data };
 }
 
-export function pathOf({ selected, stepId, session }: Route): string {
+export function pathOf({ selected, stepId, session, draft }: Route): string {
   if (selected === undefined) {
-    return "/";
+    return draft ? DRAFT : "/";
   }
   if (stepId !== undefined) {
     const step = `/issue/${selected}/step/${encodeURIComponent(stepId)}`;

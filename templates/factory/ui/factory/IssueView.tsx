@@ -15,25 +15,31 @@ import {
   TabsTrigger,
 } from "./components/ui/tabs.tsx";
 import { Files } from "./Files.tsx";
-import { IssueCard } from "./IssueCard.tsx";
+import { IssueCard, StartRow, type ScenarioChoice } from "./IssueCard.tsx";
 import { RunGroup } from "./RunGroup.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { StepsBox } from "./StepsBox.tsx";
 import { ToolRun } from "./ToolRun.tsx";
 import { useCommands, useStore } from "./store.ts";
 
-function Header({ issue }: { issue: Issue }) {
+function Header({ issue }: { issue: Issue | undefined }) {
   const { CloseIssue } = useCommands();
   return (
     <header className="flex items-center gap-3 px-5 pt-2.5 pb-1">
       <h2 className="flex min-w-0 flex-1 gap-1.5 text-base leading-7 font-semibold">
-        <span className="truncate">{issue.title || "Untitled"}</span>{" "}
-        <span className="font-normal text-muted-foreground tabular-nums">
-          #{issue.issueNum}
-        </span>
+        {issue === undefined ? (
+          <span className="truncate">New issue</span>
+        ) : (
+          <>
+            <span className="truncate">{issue.title || "Untitled"}</span>{" "}
+            <span className="font-normal text-muted-foreground tabular-nums">
+              #{issue.issueNum}
+            </span>
+          </>
+        )}
       </h2>
       <div className="flex items-center gap-1.5">
-        <DeleteButton issueNum={issue.issueNum} />
+        {issue !== undefined && <DeleteButton issueNum={issue.issueNum} />}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -48,6 +54,27 @@ function Header({ issue }: { issue: Issue }) {
 }
 
 const stageOf = (entry: ChatEntry) => StageEntry.safeParse(entry.data).data;
+
+function labelsOf(issue: Issue | undefined) {
+  if (issue !== undefined && issue.status !== "new") {
+    return undefined;
+  }
+  return {
+    send: issue?.title || issue?.prompt ? "Update an issue" : "Write an issue",
+  };
+}
+
+function writtenBeforeStart(
+  issue: Issue,
+  entries: readonly ChatEntry[],
+  index: number,
+): boolean {
+  if (issue.status === "new") {
+    return false;
+  }
+  const started = entries.findIndex((entry) => stageOf(entry) !== undefined);
+  return started !== -1 && index < started;
+}
 
 function startedStep(issue: Issue, entry: ChatEntry): Step | undefined {
   const stage = stageOf(entry);
@@ -125,6 +152,9 @@ function drawn(
   if (entry.id === thread.threadId) {
     return card;
   }
+  if (writtenBeforeStart(issue, entries, index)) {
+    return null;
+  }
   const step = startedStep(issue, entry);
   if (step !== undefined) {
     return shown(issue, step) ? <RunGroup issue={issue} step={step} /> : null;
@@ -149,10 +179,58 @@ function drawn(
   ) : undefined;
 }
 
-export function IssueView({ issueNum }: { issueNum: number }) {
-  const issue = useStore((state) => state.issues[issueNum]);
+function useScenarioChoice(): ScenarioChoice {
   const scenarios = useStore((state) => state.scenarios);
   const [chosen, setChosen] = useState<string>();
+  const scenario = scenarios.find(({ id }) => id === chosen) ?? scenarios[0];
+  return { scenario: scenario?.id, onScenarioChange: setChosen };
+}
+
+function IssueHead({
+  issue,
+  choice,
+}: {
+  issue: Issue | undefined;
+  choice: ScenarioChoice;
+}) {
+  return (
+    <>
+      <IssueCard issue={issue} />
+      {(issue === undefined || issue.status === "new") && (
+        <StartRow issue={issue} {...choice} />
+      )}
+    </>
+  );
+}
+
+export function DraftView() {
+  const choice = useScenarioChoice();
+  const { WriteDraft } = useCommands();
+  return (
+    <div className="flex h-full flex-col">
+      <Header issue={undefined} />
+      <section
+        aria-label="Issue thread"
+        className="@container flex min-h-0 flex-1 flex-col bg-timeline"
+      >
+        <div className="p-3">
+          <IssueHead issue={undefined} choice={choice} />
+        </div>
+        <div className="min-h-0 flex-1">
+          <ThreadChat
+            onSend={async (text) => WriteDraft({ text })}
+            labels={labelsOf(undefined)}
+            emptyMessage=""
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function IssueView({ issueNum }: { issueNum: number }) {
+  const issue = useStore((state) => state.issues[issueNum]);
+  const choice = useScenarioChoice();
   if (!issue) {
     return (
       <p className="px-5 py-4 text-muted-foreground">
@@ -160,18 +238,11 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       </p>
     );
   }
-  const scenario = scenarios.find(({ id }) => id === chosen) ?? scenarios[0];
   const box =
     issue.status === "new" ? undefined : (
       <StepsBox stages={issue.stages} steps={issue.steps} />
     );
-  const card = (
-    <IssueCard
-      issue={issue}
-      scenario={scenario?.id}
-      onScenarioChange={setChosen}
-    />
-  );
+  const card = <IssueHead issue={issue} choice={choice} />;
   return (
     <Tabs defaultValue="timeline" className="h-full">
       <Header issue={issue} />
@@ -204,6 +275,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
                 drawn(issue, card, entry, index, entries)
               }
               aside={box}
+              labels={labelsOf(issue)}
             />
           )}
         </section>

@@ -62,6 +62,8 @@ export const IssueOpened = uiEvent(
 
 export const IssueClosed = uiEvent("IssueClosed", z.object({}));
 
+export const DraftOpened = uiEvent("DraftOpened", z.object({}));
+
 export const ThreadOpened = uiEvent(
   "ThreadOpened",
   z.object({ messageId: z.string() }),

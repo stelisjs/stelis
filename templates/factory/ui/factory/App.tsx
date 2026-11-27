@@ -5,7 +5,7 @@ import { Chat } from "stelisjs/react";
 import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
-import { IssueView } from "./IssueView.tsx";
+import { DraftView, IssueView } from "./IssueView.tsx";
 import { NavRail } from "./NavRail.tsx";
 import { ResizablePanel, type PanelLimits } from "./ResizablePanel.tsx";
 import { pathOf } from "./route.ts";
@@ -19,10 +19,11 @@ function useLocationSync() {
   const selected = useStore((state) => state.selected);
   const stepId = useStore((state) => state.stepId);
   const session = useStore((state) => state.session);
+  const draft = useStore((state) => state.draft);
   const { FollowPath } = useCommands();
   const first = useRef(true);
   useEffect(() => {
-    const path = pathOf({ selected, stepId, session });
+    const path = pathOf({ selected, stepId, session, draft });
     if (path !== location.pathname) {
       if (first.current) {
         history.replaceState(null, "", path);
@@ -31,7 +32,7 @@ function useLocationSync() {
       }
     }
     first.current = false;
-  }, [selected, stepId, session]);
+  }, [selected, stepId, session, draft]);
   useEffect(() => {
     const follow = () => FollowPath({ path: location.pathname });
     addEventListener("popstate", follow);
@@ -79,8 +80,16 @@ function NoIssue() {
   );
 }
 
-export function App() {
+function Opened() {
   const selected = useStore((state) => state.selected);
+  const draft = useStore((state) => state.draft);
+  if (selected !== undefined) {
+    return <IssueView key={selected} issueNum={selected} />;
+  }
+  return draft ? <DraftView /> : <NoIssue />;
+}
+
+export function App() {
   const sidebar = useChatSidebar();
   const { LoadScenarios } = useCommands();
   useEffect(() => {
@@ -116,11 +125,7 @@ export function App() {
         <IssueList />
       </ResizablePanel>
       <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
-        {selected === undefined ? (
-          <NoIssue />
-        ) : (
-          <IssueView key={selected} issueNum={selected} />
-        )}
+        <Opened />
       </main>
       <Chat
         dynamicBots
