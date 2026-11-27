@@ -647,6 +647,75 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
   ]);
 });
 
+test("in the issue chat the developer's message is a bubble at the right, the bot's answer plain text at the left, no message shows a time, and the tools are one line at the right that opens to a flat list", async () => {
+  bots({
+    [stelisBot.id]: async (session) => {
+      await session.tool(ListIssues, {});
+      await session.tool(GetIssue, { issueNum: 99 }).catch(() => undefined);
+      await session.say("Done.");
+    },
+  });
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await send(issueThread, "What is open?");
+  await waitFor(() => logOf(issueThread()).includes("Done."));
+
+  const shown = timeline();
+  expect(shown.indexOf("What is open?")).toBeGreaterThan(0);
+  expect(shown.indexOf("Tools")).toBe(shown.indexOf("What is open?") + 1);
+  expect(shown.indexOf("Done.")).toBe(shown.indexOf("Tools") + 1);
+
+  const [asked, answered] = [
+    ...issueThread()!.querySelector("stelis-chat")!.querySelectorAll("article"),
+  ];
+  expect(asked!.textContent).toBe("What is open?");
+  expect(asked!.classList.contains("justify-items-end")).toBe(true);
+  expect(asked!.firstElementChild!.classList.contains("bg-card")).toBe(true);
+  expect(answered!.textContent).toBe("Done.");
+  expect(answered!.classList.contains("justify-items-start")).toBe(true);
+  for (const look of ["bg-card", "border", "rounded-2xl"]) {
+    expect(answered!.firstElementChild!.classList.contains(look)).toBe(false);
+  }
+  expect(issueThread()!.querySelectorAll("time")).toHaveLength(0);
+
+  expect(chatOf(issueThread())!.querySelector(".stelis-chat-tools")).toBeNull();
+  const tools = issueThread()!.querySelector('section[aria-label="Tools"]')!;
+  expect(tools.classList.contains("justify-end")).toBe(true);
+  const trigger = tools.querySelector(
+    '[data-slot="trace-collapsible-trigger"]',
+  )!;
+  expect(trigger.textContent).toBe("Ran 2 tools");
+  expect(
+    trigger
+      .querySelector('[data-slot="trace-line"]')!
+      .getAttribute("data-status"),
+  ).toBe("error");
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+  await click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  const content = tools.querySelector(
+    '[data-slot="trace-collapsible-content"]',
+  )!;
+  expect(
+    content.querySelectorAll(
+      '[data-slot="trace-collapsible"], [data-slot="trace-collapsible-trigger"]',
+    ),
+  ).toHaveLength(0);
+  expect(
+    [...content.querySelectorAll("ul > li")].map((row) => [
+      row.textContent,
+      row
+        .querySelector('[data-slot="trace-line"]')
+        ?.getAttribute("data-status") ?? undefined,
+    ]),
+  ).toEqual([
+    ["Ran ListIssues", undefined],
+    ["Failed to run GetIssue", "error"],
+  ]);
+});
+
 test("each command and session of a stage run is a closed line named after its stage: running, then ended with the last lines of its output, and failed with its error and output", async () => {
   const finishSetup = holdingSetup(
     passing([/vp check/, lintFailure.join("\n")]),

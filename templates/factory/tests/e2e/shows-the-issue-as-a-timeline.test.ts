@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { bots, dispatch, page, play, steps, uiState } from "stelisjs/testing";
 import { stelisBot } from "../../bots/stelis.ts";
-import { OpenIssue, StartIssue } from "../../commands/commands.ts";
+import { ListIssues, OpenIssue, StartIssue } from "../../commands/commands.ts";
 import type { State } from "../../ui/factory/state.ts";
 import { writtenWithThread } from "../given.ts";
 import { passing } from "../steps.ts";
@@ -109,13 +109,50 @@ test("the steps box scrolls in the same area as the timeline, at its right, and 
   expect(await stepsBox().getByText("Steps (8)").isVisible()).toBe(true);
 });
 
-test("a developer's message sits on the right of the thread and the bot's answer on the left", async () => {
+test("a developer's message is a bubble on the right of the thread, the bot's answer plain text on the left, and neither shows a time", async () => {
   await openAndAsk();
 
   const area = (await thread().boundingBox())!;
   const middle = area.x + area.width / 2;
-  const asked = (await said("Start it.").boundingBox())!;
-  const answered = (await said("Done.").boundingBox())!;
-  expect(asked.x).toBeGreaterThan(middle);
-  expect(answered.x + answered.width).toBeLessThan(middle);
+  const asked = said("Start it.").locator("..");
+  const answered = said("Done.").locator("..");
+  const look = (shown: typeof asked) =>
+    shown.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.backgroundColor, style.borderTopWidth];
+    });
+  expect((await asked.boundingBox())!.x).toBeGreaterThan(middle);
+  const answer = (await answered.boundingBox())!;
+  expect(answer.x + answer.width).toBeLessThan(middle);
+  expect(await look(asked)).not.toEqual(["rgba(0, 0, 0, 0)", "0px"]);
+  expect(await look(answered)).toEqual(["rgba(0, 0, 0, 0)", "0px"]);
+  expect(await thread().locator("time").count()).toBe(0);
+});
+
+test("the tool line of a bot's answer sits on the right of the thread and opens in place to its tool lines on the right", async () => {
+  bots({
+    [stelisBot.id]: async (session) => {
+      await session.tool(ListIssues, {});
+      await session.say("Done.");
+    },
+  });
+  await play({
+    description: "opens a written issue",
+    given: writtenWithThread(issueNum),
+    when: [OpenIssue.create({ issueNum })],
+  });
+  await say("What is open?", 1);
+
+  const area = (await thread().boundingBox())!;
+  const middle = area.x + area.width / 2;
+  const summary = said("Ran 1 tool");
+  await summary.waitFor();
+  expect((await summary.boundingBox())!.x).toBeGreaterThan(middle);
+
+  await summary.click();
+  const line = said("Ran ListIssues");
+  await line.waitFor({ state: "visible" });
+  const opened = (await line.boundingBox())!;
+  expect(opened.x).toBeGreaterThan(middle);
+  expect(opened.y).toBeGreaterThan((await summary.boundingBox())!.y);
 });

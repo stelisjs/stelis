@@ -4,7 +4,6 @@ import {
   type Attachment,
   type ChatEntry,
 } from "stelisjs/react";
-import { sentAt, timeOf } from "./view.ts";
 
 function File({ chatId, file }: { chatId: string; file: Attachment }) {
   const client = useStelisClient();
@@ -40,11 +39,10 @@ export function ChatNote({
   entry: ChatEntry;
 }) {
   const developer = entry.from === "user";
-  const at = sentAt(entry.id);
   return (
     <article
       className={cn(
-        "my-1 grid gap-0.5 font-sans text-sm leading-normal text-foreground",
+        "my-1 grid font-sans text-sm leading-normal text-foreground",
         developer ? "justify-items-end" : "justify-items-start",
       )}
     >
@@ -61,14 +59,6 @@ export function ChatNote({
           <File key={file.attachmentId} chatId={chatId} file={file} />
         ))}
       </div>
-      {at && (
-        <time
-          dateTime={at}
-          className="text-xs text-muted-foreground tabular-nums"
-        >
-          {timeOf(at)}
-        </time>
-      )}
     </article>
   );
 }

@@ -1,10 +1,4 @@
-import {
-  CircleCheckIcon,
-  CircleXIcon,
-  InfoIcon,
-  WrenchIcon,
-  XIcon,
-} from "lucide-react";
+import { CircleCheckIcon, InfoIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ChatEntry } from "stelisjs/react";
 import { StageEntry } from "../../events/schema.ts";
@@ -25,6 +19,7 @@ import { IssueCard } from "./IssueCard.tsx";
 import { RunGroup } from "./RunGroup.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { StepsBox } from "./StepsBox.tsx";
+import { ToolRun } from "./ToolRun.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function Header({ issue }: { issue: Issue }) {
@@ -72,11 +67,6 @@ const shown = (issue: Issue, step: Step) =>
   linesOf(step).length > 0 || activeStep(issue) === step;
 
 function markOf(entry: ChatEntry): Mark | undefined {
-  if (entry.tool !== undefined) {
-    return entry.tool.status === "failed"
-      ? { icon: CircleXIcon, tone: "text-destructive" }
-      : { icon: WrenchIcon };
-  }
   if (entry.from === "system") {
     return { icon: InfoIcon };
   }
@@ -114,6 +104,13 @@ function statusRun(
   return events;
 }
 
+function toolRun(entries: readonly ChatEntry[], from: number) {
+  const end = entries.findIndex(
+    (entry, index) => index >= from && entry.tool === undefined,
+  );
+  return entries.slice(from, end === -1 ? undefined : end);
+}
+
 function drawn(
   issue: Issue,
   card: ReactNode,
@@ -134,6 +131,11 @@ function drawn(
   }
   if (inRunGroup(issue, entry)) {
     return null;
+  }
+  if (entry.tool !== undefined) {
+    return entries[index - 1]?.tool !== undefined ? null : (
+      <ToolRun tools={toolRun(entries, index)} />
+    );
   }
   if (statusOf(issue, entry) !== undefined) {
     const previous = entries[index - 1];
