@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { BotIcon, UserIcon } from "lucide-react";
 import {
   useStelisClient,
   type Attachment,
@@ -41,21 +40,20 @@ export function ChatNote({
   entry: ChatEntry;
 }) {
   const developer = entry.from === "user";
-  const Icon = developer ? UserIcon : BotIcon;
   const at = sentAt(entry.id);
   return (
-    <article className="my-1 flex items-start gap-3 font-sans text-sm text-foreground">
-      <span
-        role="img"
-        aria-label={developer ? "Developer" : "Stelis"}
+    <article
+      className={cn(
+        "my-1 grid gap-0.5 font-sans text-sm leading-normal text-foreground",
+        developer ? "justify-items-end" : "justify-items-start",
+      )}
+    >
+      <div
         className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-md",
-          developer ? "bg-primary text-primary-foreground" : "bg-foreground/10",
+          "grid min-w-0 gap-2",
+          developer && "max-w-[85%] rounded-2xl border bg-card px-3.5 py-2",
         )}
       >
-        <Icon aria-hidden className="size-4" />
-      </span>
-      <div className="grid min-w-0 flex-1 gap-2 rounded-lg bg-foreground/6 px-3.5 py-2">
         {entry.text && (
           <p className="wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
         )}
@@ -63,9 +61,14 @@ export function ChatNote({
           <File key={file.attachmentId} chatId={chatId} file={file} />
         ))}
       </div>
-      <span className="w-20 shrink-0 pt-2 text-right text-xs text-muted-foreground tabular-nums">
-        {at && <time dateTime={at}>{timeOf(at)}</time>}
-      </span>
+      {at && (
+        <time
+          dateTime={at}
+          className="text-xs text-muted-foreground tabular-nums"
+        >
+          {timeOf(at)}
+        </time>
+      )}
     </article>
   );
 }

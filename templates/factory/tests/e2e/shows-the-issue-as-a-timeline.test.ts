@@ -33,8 +33,7 @@ async function say(text: string, answers: number) {
     .waitFor();
 }
 
-test("an issue that ran stages shows its cards and its messages in the order they came, and is approved from the card that waits", async () => {
-  steps(passing());
+async function openAndAsk() {
   bots({ [stelisBot.id]: (session) => session.say("Done.") });
   await play({
     description: "opens a written issue",
@@ -42,6 +41,11 @@ test("an issue that ran stages shows its cards and its messages in the order the
     when: [OpenIssue.create({ issueNum })],
   });
   await say("Start it.", 1);
+}
+
+test("an issue that ran stages shows its cards and its messages in the order they came, and is approved from the card that waits", async () => {
+  steps(passing());
+  await openAndAsk();
   await dispatch(StartIssue, { issueNum, scenario: "implement-simplify" });
   await card("Commit").waitFor();
   await say("Is it ready?", 2);
@@ -83,4 +87,15 @@ test("an issue that ran stages shows its cards and its messages in the order the
   await said("Merge succeeded").waitFor();
   const state = await uiState<State>();
   expect(state.issues[issueNum]?.status).toBe("merged");
+});
+
+test("a developer's message sits on the right of the thread and the bot's answer on the left", async () => {
+  await openAndAsk();
+
+  const area = (await thread().boundingBox())!;
+  const middle = area.x + area.width / 2;
+  const asked = (await said("Start it.").boundingBox())!;
+  const answered = (await said("Done.").boundingBox())!;
+  expect(asked.x).toBeGreaterThan(middle);
+  expect(answered.x + answered.width).toBeLessThan(middle);
 });
