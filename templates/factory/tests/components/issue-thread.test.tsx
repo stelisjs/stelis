@@ -1,9 +1,13 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { sh } from "stelisjs";
 import { StelisProvider } from "stelisjs/react";
 import { app, bots, dispatch, steps } from "stelisjs/testing";
 import { afterEach, expect, test } from "vitest";
 import { stelisBot } from "../../bots/stelis.ts";
+import { factory } from "../../factory.config.ts";
 import {
   CreateIssue,
   GetIssue,
@@ -14,7 +18,7 @@ import {
 import { App } from "../../ui/factory/App.tsx";
 import { StoreProvider } from "../../ui/factory/store.ts";
 import { setupFactory } from "../app.ts";
-import { passing } from "../steps.ts";
+import { exiting, passing } from "../steps.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -110,6 +114,25 @@ const openedIssue = () =>
 const card = (label: string) =>
   issueThread()?.querySelector(`section[aria-label="${label}"]`);
 
+const tabs = () => [...container.querySelectorAll('main [role="tab"]')];
+
+const tab = (name: string) =>
+  tabs().find(({ textContent }) => textContent === name);
+
+function panel(name: string) {
+  const id = tab(name)?.id;
+  return [...container.querySelectorAll('main [role="tabpanel"]')].find(
+    (each) =>
+      each.getAttribute("aria-labelledby") === id &&
+      !each.hasAttribute("hidden"),
+  );
+}
+
+async function openTab(name: string) {
+  await click(tab(name)!);
+  return waitFor(() => panel(name));
+}
+
 const isOpen = (label: string) =>
   card(label)?.querySelector("button")?.getAttribute("aria-expanded") ===
   "true";
@@ -180,9 +203,14 @@ test("an issue that has not started shows its header, then the issue card and th
   await openIssue(issueNum);
 
   const thread = issueThread()!;
-  const column = thread.parentElement!;
+  const shown = thread.parentElement!;
+  const column = shown.parentElement!;
   const header = column.querySelector("header")!;
-  expect([...column.children]).toEqual([header, thread]);
+  expect([...column.children]).toEqual([
+    header,
+    column.querySelector('[role="tablist"]'),
+    shown,
+  ]);
   expect(header.querySelector("h2")?.textContent).toBe("Add a log");
   expect(timeline()).toEqual(["Issue"]);
   expect(isOpen("Issue")).toBe(true);
@@ -242,7 +270,18 @@ test("stages and messages show in the order they came, and the stage that waits 
   await waitFor(() => timeline().join() === ran.join());
   expect(isOpen("Commit")).toBe(true);
   expect(isOpen("Test")).toBe(false);
-  expect(card("Commit")!.textContent).toContain("Changed files");
+  const actions = [...card("Commit")!.querySelectorAll("button")].map(
+    (button) => button.textContent,
+  );
+  expect(actions).toContain("Approve");
+  expect(actions).not.toContain("Open in VS Code");
+  expect(card("Commit")!.textContent).not.toContain("Changed files");
+
+  const files = await openTab("Files");
+  await waitFor(() => files.textContent?.includes("Changed files (0)"));
+  expect(files.textContent).toContain("No changes against the main branch.");
+  expect(buttonStarting("Open in VS Code")).toBeDefined();
+  await openTab("Timeline");
 
   await click(await waitFor(replied));
   await waitFor(() => logOf(factoryChat()).includes("Commit started"));
@@ -257,6 +296,73 @@ test("stages and messages show in the order they came, and the stage that waits 
   await waitFor(
     () => timeline().join() === [...ran, "Merge", "Merge succeeded"].join(),
   );
+});
+
+test("an opened issue shows the tabs Timeline, Files and Preview with Timeline selected, and Preview shows a placeholder", async () => {
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+
+  expect(
+    tabs().map((each) => [
+      each.textContent,
+      each.getAttribute("aria-selected"),
+    ]),
+  ).toEqual([
+    ["Timeline", "true"],
+    ["Files", "false"],
+    ["Preview", "false"],
+  ]);
+  expect(panel("Timeline")).toBe(issueThread()!.parentElement);
+
+  const preview = await openTab("Preview");
+  expect(preview.textContent).toBe("The preview is not here yet.");
+  expect(tab("Preview")!.getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => panel("Timeline") === undefined);
+});
+
+test("the Files tab of an issue that has not started says so and has no Open in VS Code button", async () => {
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+
+  const files = await openTab("Files");
+  expect(files.textContent).toBe(
+    "This issue has not started, so it has no changes.",
+  );
+  expect(buttonStarting("Open in VS Code")).toBeUndefined();
+});
+
+test("the Files tab of a running issue shows its changed files and their diff, reads them again on Refresh, and opens the worktree in VS Code", async () => {
+  const opened = exiting(/^code /, 0);
+  const ran: string[] = [];
+  steps((step) => {
+    ran.push(step.command);
+    return opened(step);
+  });
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
+  await waitFor(() => card("Setup"));
+  const worktree = join(factory.worktreeRoot, `${issueNum}-add-a-log`);
+  writeFileSync(join(worktree, "README.md"), "# app\n\nA log.\n");
+
+  const files = await openTab("Files");
+  await waitFor(() => files.textContent?.includes("Changed files (1)"));
+  expect(files.querySelector("summary")?.textContent).toBe("README.md");
+  expect(files.querySelector("pre")?.textContent).toContain("+A log.");
+
+  writeFileSync(join(worktree, "README.md"), "# app\n\nTwo logs.\n");
+  await click(files.querySelector('button[aria-label="Refresh"]')!);
+  await waitFor(() =>
+    files.querySelector("pre")?.textContent?.includes("+Two logs."),
+  );
+
+  await click(buttonStarting("Open in VS Code")!);
+  await waitFor(() => ran.includes(sh`code ${worktree}`));
 });
 
 test("the opened issue is the current row of the list and no issue leaves an empty state", async () => {

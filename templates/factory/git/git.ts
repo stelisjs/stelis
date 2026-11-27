@@ -106,15 +106,16 @@ export async function deleteBranch(
   }
 }
 
-export async function changedFiles(
+async function diffFiles(
   cwd: string,
-  base: string,
+  revisions: string[],
 ): Promise<{ path: string; patch: string }[]> {
-  if (!existsSync(cwd)) {
-    throw new Error(`${cwd} does not exist.`);
-  }
-  const from = (await git(cwd, ["merge-base", "HEAD", base])).trim();
-  const diff = await git(cwd, ["diff", "--no-color", "--no-ext-diff", from]);
+  const diff = await git(cwd, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    ...revisions,
+  ]);
   return diff
     .split(/^(?=diff --git )/m)
     .filter((chunk) => chunk.startsWith("diff --git "))
@@ -131,3 +132,14 @@ export async function changedFiles(
       };
     });
 }
+
+export async function changedFiles(cwd: string, base: string) {
+  if (!existsSync(cwd)) {
+    throw new Error(`${cwd} does not exist.`);
+  }
+  const from = (await git(cwd, ["merge-base", "HEAD", base])).trim();
+  return diffFiles(cwd, [from]);
+}
+
+export const filesBetween = (cwd: string, from: string, to: string) =>
+  diffFiles(cwd, [from, to]);

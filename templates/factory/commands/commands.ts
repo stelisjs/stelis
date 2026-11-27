@@ -217,7 +217,7 @@ export const ReadDiff = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read the changes of a started issue against the main branch: the patch of each changed file.",
+      "Read the changes of a started issue: the patch of each file it changes against the main branch, or of each file it merged.",
     ),
   { result: Diff },
 );

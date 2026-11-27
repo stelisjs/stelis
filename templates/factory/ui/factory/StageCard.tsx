@@ -30,15 +30,9 @@ import {
   labelOf,
   latestStep,
 } from "../../projections/status.ts";
-import {
-  ApproveButton,
-  OpenInVsCodeButton,
-  RejectButton,
-  RunStageButton,
-} from "./actions.tsx";
+import { ApproveButton, RejectButton, RunStageButton } from "./actions.tsx";
 import { Card } from "./Card.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Diff } from "./Diff.tsx";
 import { Output } from "./Output.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, duration, STATUS_DOT, timeOf } from "./view.ts";
@@ -66,9 +60,6 @@ function Actions({ issue }: { issue: Issue }) {
   if (status === "waiting-approval") {
     return (
       <>
-        {issue.worktree !== undefined && (
-          <OpenInVsCodeButton issueNum={issueNum} />
-        )}
         <RejectButton issue={issue} />
         <ApproveButton issueNum={issueNum} />
       </>
@@ -199,7 +190,6 @@ export function StageCard({ issue, step }: StageProps) {
           <Output text={plan} className="max-h-none font-sans text-sm" />
         </section>
       )}
-      {approval && <Diff issueNum={issue.issueNum} />}
     </Card>
   );
 }

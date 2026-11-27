@@ -81,6 +81,7 @@ export interface Issue {
   models: StageModels;
   branch?: string;
   worktree?: string;
+  merged?: { base: string; sha: string };
   steps: Step[];
   plan?: string;
   thread?: IssueThread;
@@ -148,9 +149,11 @@ export function reduceIssues(
       return update(state, issueNum, (issue) => ({ ...issue, plan }));
     }
     case "IssueMerged": {
-      return update(state, event.payload.issueNum, (issue) => ({
+      const { issueNum, base, sha } = event.payload;
+      return update(state, issueNum, (issue) => ({
         ...issue,
         status: "merged",
+        merged: { base, sha },
       }));
     }
     case "IssueDeleted": {

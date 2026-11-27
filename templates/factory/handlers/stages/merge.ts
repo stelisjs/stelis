@@ -23,6 +23,7 @@ export default defineHandler({
         `${target} has ${current} checked out, so ${branch} cannot merge into ${mainBranch}.`,
       );
     }
+    const base = await revParse(target, mainBranch);
     await ExecuteCliCommand.call({
       cwd: target,
       command: sh`node ${MERGE} ${branch} ${worktree}`,
@@ -30,7 +31,7 @@ export default defineHandler({
       throws: true,
     });
     const sha = await revParse(target, mainBranch);
-    await ctx.emit(IssueMerged.create({ issueNum, sha }));
+    await ctx.emit(IssueMerged.create({ issueNum, base, sha }));
     return { sha };
   },
 });

@@ -42,7 +42,8 @@ export const PlanUpserted = event(
 
 export const IssueMerged = event(
   "IssueMerged",
-  z.object({ issueNum: IssueNum, sha: z.string() }),
+  z.object({ issueNum: IssueNum, base: z.string(), sha: z.string() }),
+  { version: 2, upcast: { 1: (merged) => ({ ...merged, base: merged.sha }) } },
 );
 
 export const IssueDeleted = event(

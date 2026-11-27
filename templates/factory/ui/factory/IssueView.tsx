@@ -14,6 +14,13 @@ import { DeleteButton } from "./actions.tsx";
 import { ChatNote } from "./ChatNote.tsx";
 import { ThreadChat } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "./components/ui/tabs.tsx";
+import { Files } from "./Files.tsx";
 import { IssueCard } from "./IssueCard.tsx";
 import { StageCard } from "./StageCard.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
@@ -23,7 +30,7 @@ import { useCommands, useStore } from "./store.ts";
 function Header({ issue }: { issue: Issue }) {
   const { CloseIssue } = useCommands();
   return (
-    <header className="grid gap-1 border-b px-5 pt-2.5 pb-2">
+    <header className="grid gap-1 px-5 pt-2.5 pb-1">
       <div className="flex items-center gap-3">
         <h2 className="min-w-0 flex-1 truncate text-base leading-7 font-semibold">
           {issue.title || "Untitled"}
@@ -145,22 +152,37 @@ export function IssueView({ issueNum }: { issueNum: number }) {
     );
   }
   return (
-    <div className="flex h-full flex-col">
+    <Tabs defaultValue="timeline" className="h-full">
       <Header issue={issue} />
-      <section aria-label="Issue thread" className="min-h-0 flex-1 bg-timeline">
-        {issue.thread === undefined ? (
-          <div className="h-full overflow-y-auto p-3">
-            <IssueCard issue={issue} />
-          </div>
-        ) : (
-          <ThreadChat
-            threadId={issue.thread.threadId}
-            renderEntry={(entry, index, entries) =>
-              drawn(issue, entry, index, entries)
-            }
-          />
-        )}
-      </section>
-    </div>
+      <TabsList className="px-5">
+        <TabsTrigger value="timeline">Timeline</TabsTrigger>
+        <TabsTrigger value="files">Files</TabsTrigger>
+        <TabsTrigger value="preview">Preview</TabsTrigger>
+      </TabsList>
+      <TabsContent value="timeline" keepMounted className="min-h-0 flex-1">
+        <section aria-label="Issue thread" className="h-full bg-timeline">
+          {issue.thread === undefined ? (
+            <div className="h-full overflow-y-auto p-3">
+              <IssueCard issue={issue} />
+            </div>
+          ) : (
+            <ThreadChat
+              threadId={issue.thread.threadId}
+              renderEntry={(entry, index, entries) =>
+                drawn(issue, entry, index, entries)
+              }
+            />
+          )}
+        </section>
+      </TabsContent>
+      <TabsContent value="files" className="min-h-0 flex-1 overflow-y-auto">
+        <Files issue={issue} />
+      </TabsContent>
+      <TabsContent value="preview" className="min-h-0 flex-1 overflow-y-auto">
+        <p className="px-5 py-4 text-muted-foreground">
+          The preview is not here yet.
+        </p>
+      </TabsContent>
+    </Tabs>
   );
 }
