@@ -78,7 +78,7 @@ export const ScenariosRead = uiEvent(
 
 export const CommandFailed = uiEvent(
   "CommandFailed",
-  z.object({ reason: z.string() }),
+  z.object({ id: z.string(), reason: z.string() }),
 );
 
 export const NoticeDismissed = uiEvent(

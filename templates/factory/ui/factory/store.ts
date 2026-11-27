@@ -12,7 +12,11 @@ export const store = createStore({
   initial: { ...initial, ...routeOf(location.pathname) },
   reduce,
   snapshot: "page",
-  failed: CommandFailed,
+  failed: {
+    name: CommandFailed.name,
+    create: ({ reason }) =>
+      CommandFailed.create({ id: crypto.randomUUID(), reason }),
+  },
 });
 
 export const { StoreProvider, useStore, useCommands } = store;

@@ -42,7 +42,6 @@ export interface State extends Issues, Route {
   diffs: Record<number, FileDiff[]>;
   scenarios: ScenarioInfo[];
   notices: Notice[];
-  noticed: number;
 }
 
 export const initial: State = {
@@ -50,7 +49,6 @@ export const initial: State = {
   diffs: {},
   scenarios: [],
   notices: [],
-  noticed: 0,
 };
 
 const CLOSED: Required<Record<keyof Route, undefined>> = {
@@ -59,13 +57,10 @@ const CLOSED: Required<Record<keyof Route, undefined>> = {
   session: undefined,
 };
 
-function notify(state: State, type: Notice["type"], message: string): State {
-  const noticed = state.noticed + 1;
-  return {
-    ...state,
-    noticed,
-    notices: [...state.notices, { id: `${noticed}`, type, message }],
-  };
+export const deletedNoticeId = (issueNum: number) => `IssueDeleted-${issueNum}`;
+
+function notify(state: State, notice: Notice): State {
+  return { ...state, notices: [...state.notices, notice] };
 }
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
@@ -85,8 +80,11 @@ export function reduce(
       return issueNum === state.selected
         ? notify(
             { ...next, ...CLOSED },
-            "info",
-            `Issue #${issueNum} was deleted.`,
+            {
+              id: deletedNoticeId(issueNum),
+              type: "info",
+              message: `Issue #${issueNum} was deleted.`,
+            },
           )
         : next;
     }
@@ -104,8 +102,10 @@ export function reduce(
     }
     case "ScenariosRead":
       return { ...next, scenarios: event.payload.scenarios };
-    case "CommandFailed":
-      return notify(next, "error", firstLine(event.payload.reason));
+    case "CommandFailed": {
+      const { id, reason } = event.payload;
+      return notify(next, { id, type: "error", message: firstLine(reason) });
+    }
     case "NoticeDismissed":
       return {
         ...next,
