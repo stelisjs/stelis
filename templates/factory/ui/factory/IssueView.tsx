@@ -23,33 +23,29 @@ import {
 import { Files } from "./Files.tsx";
 import { IssueCard } from "./IssueCard.tsx";
 import { StageCard } from "./StageCard.tsx";
-import { StatusLabel } from "./StatusLabel.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function Header({ issue }: { issue: Issue }) {
   const { CloseIssue } = useCommands();
   return (
-    <header className="grid gap-1 px-5 pt-2.5 pb-1">
-      <div className="flex items-center gap-3">
-        <h2 className="min-w-0 flex-1 truncate text-base leading-7 font-semibold">
-          {issue.title || "Untitled"}
-        </h2>
-        <div className="flex items-center gap-1.5">
-          <DeleteButton issueNum={issue.issueNum} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close"
-            onClick={() => CloseIssue()}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      </div>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="tabular-nums">#{issue.issueNum}</span>
-        <StatusLabel issue={issue} />
+    <header className="flex items-center gap-3 px-5 pt-2.5 pb-1">
+      <h2 className="flex min-w-0 flex-1 gap-1.5 text-base leading-7 font-semibold">
+        <span className="truncate">{issue.title || "Untitled"}</span>{" "}
+        <span className="font-normal text-muted-foreground tabular-nums">
+          #{issue.issueNum}
+        </span>
+      </h2>
+      <div className="flex items-center gap-1.5">
+        <DeleteButton issueNum={issue.issueNum} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          onClick={() => CloseIssue()}
+        >
+          <XIcon />
+        </Button>
       </div>
     </header>
   );

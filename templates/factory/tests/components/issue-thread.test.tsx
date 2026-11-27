@@ -211,7 +211,6 @@ test("an issue that has not started shows its header, then the issue card and th
     column.querySelector('[role="tablist"]'),
     shown,
   ]);
-  expect(header.querySelector("h2")?.textContent).toBe("Add a log");
   expect(timeline()).toEqual(["Issue"]);
   expect(isOpen("Issue")).toBe(true);
   const issue = card("Issue")!;
@@ -220,6 +219,19 @@ test("an issue that has not started shows its header, then the issue card and th
   ).toBe("Add a log");
   expect(buttonStarting("Start")?.closest("section")).toBe(issue);
   expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
+});
+
+test("the header shows the title, then the issue number in the muted colour, and no status", async () => {
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+
+  expect(openedIssue()).toBe(`Add a log #${issueNum}`);
+  const [title, number] = container.querySelectorAll("main header h2 span");
+  expect(title?.textContent).toBe("Add a log");
+  expect(title?.classList.contains("text-muted-foreground")).toBe(false);
+  expect(number?.textContent).toBe(`#${issueNum}`);
+  expect(number?.classList.contains("text-muted-foreground")).toBe(true);
 });
 
 test("the stage that runs is an open card, and a card collapses to its header line and opens again", async () => {
@@ -292,7 +304,7 @@ test("stages and messages show in the order they came, and the stage that waits 
       (button) => button.textContent === "Approve",
     )!,
   );
-  await waitFor(() => openedIssue().includes("merged"));
+  await waitFor(() => issueRow(issueNum)?.textContent?.includes("merged"));
   await waitFor(
     () => timeline().join() === [...ran, "Merge", "Merge succeeded"].join(),
   );
