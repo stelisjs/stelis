@@ -31,9 +31,9 @@
 @utility shimmer {
   background: linear-gradient(
       90deg,
-      currentColor 40%,
-      var(--color-foreground) 50%,
-      currentColor 60%
+      var(--stelis-chat-muted) 40%,
+      var(--stelis-chat-text) 50%,
+      var(--stelis-chat-muted) 60%
     )
     0 0 / 200% 100%;
   background-clip: text;

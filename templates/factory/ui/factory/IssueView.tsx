@@ -65,6 +65,12 @@ function startedStep(issue: Issue, entry: ChatEntry): Step | undefined {
     : undefined;
 }
 
+function inStageCard(issue: Issue, entry: ChatEntry): boolean {
+  return issue.steps.some(({ lines }) =>
+    lines.some((line) => line.id === entry.id),
+  );
+}
+
 function markOf(entry: ChatEntry): Mark | undefined {
   if (entry.tool !== undefined) {
     return entry.tool.status === "failed"
@@ -125,6 +131,9 @@ function drawn(
   const step = startedStep(issue, entry);
   if (step !== undefined) {
     return <StageCard issue={issue} step={step} />;
+  }
+  if (inStageCard(issue, entry)) {
+    return null;
   }
   if (statusOf(issue, entry) !== undefined) {
     const previous = entries[index - 1];

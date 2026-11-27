@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import {
   SessionTerminal,
   useStelisClient,
+  type StepLine,
   type TerminalRun,
 } from "stelisjs/react";
 import { Plan } from "../../commands/commands.ts";
@@ -34,6 +35,7 @@ import { ApproveButton, RejectButton, RunStageButton } from "./actions.tsx";
 import { Card } from "./Card.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Output } from "./Output.tsx";
+import { StepTrace } from "./StepTrace.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { DOT, duration, STATUS_DOT, timeOf } from "./view.ts";
 
@@ -154,6 +156,17 @@ function Session({ issue, step }: StageProps) {
   );
 }
 
+function linesOf(step: Step): StepLine[] {
+  const { lines, output, status, stepId } = step;
+  const stageFailed =
+    status === "failed" &&
+    output !== undefined &&
+    !lines.some((line) => line.status === "failed");
+  return stageFailed
+    ? [...lines, { id: stepId, kind: "command", status: "failed", output }]
+    : lines;
+}
+
 export function StageCard({ issue, step }: StageProps) {
   const named = useStore((state) => state.stepId === step.stepId);
   const { stage, startedAt, endedAt } = step;
@@ -183,7 +196,7 @@ export function StageCard({ issue, step }: StageProps) {
       {step.message && step.message !== plan && (
         <Output text={step.message} className="font-sans text-sm" />
       )}
-      {step.output && <Output text={step.output} />}
+      <StepTrace lines={linesOf(step)} />
       {plan && (
         <section className="grid gap-2">
           <h3 className="font-medium">Plan</h3>

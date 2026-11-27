@@ -14,6 +14,7 @@ const step = (stage: StageName, status: Step["status"]): Step => ({
   stage,
   status,
   startedAt,
+  lines: [],
 });
 
 const issueOf = (status: IssueStatus, steps: Step[] = []): Issue => ({

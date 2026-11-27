@@ -30,3 +30,9 @@ export type {
 export * from "./core/system/events/stelis-events.js";
 export * from "./core/system/commands/stelis-commands.js";
 export { BOT_SESSION_RUN_TYPE } from "./core/system/definitions/stelis-runs.js";
+export {
+  endedStepLine,
+  startedStepLine,
+  stepLineEntries,
+} from "./core/runs/projections/step-line.js";
+export type { StepLine } from "./core/runs/projections/step-line.js";

@@ -18,7 +18,7 @@ import {
 import { App } from "../../ui/factory/App.tsx";
 import { StoreProvider } from "../../ui/factory/store.ts";
 import { setupFactory } from "../app.ts";
-import { exiting, passing } from "../steps.ts";
+import { exiting, passing, type Script } from "../steps.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -191,6 +191,54 @@ async function send(panel: () => Element | null, text: string) {
     );
   });
 }
+
+function holdingSetup(others: Script) {
+  let finish!: (exit: Record<string, unknown>) => void;
+  const held = new Promise<Record<string, unknown>>((resolve) => {
+    finish = resolve;
+  });
+  steps((step) => (/pnpm install/.test(step.command) ? held : others(step)));
+  return finish;
+}
+
+const lintFailure = [
+  "TypeError: Cannot read properties of undefined (reading 'rules')",
+  "    at lint (scripts/lint.ts:12:5)",
+  "    at run (node_modules/vite-plus/dist/cli.js:88:3)",
+];
+
+const stepLines = (lines: Iterable<Element> | undefined) =>
+  [...(lines ?? [])].map((line) => ({
+    title: line.textContent,
+    status: line.getAttribute("data-status") ?? undefined,
+    open: line.closest("button")?.getAttribute("aria-expanded") === "true",
+  }));
+
+const cardLines = (label: string) =>
+  stepLines(card(label)?.querySelectorAll('[data-slot="trace-line"]'));
+
+const chatLines = () =>
+  stepLines(
+    chatOf(factoryChat())?.querySelectorAll(
+      '.stelis-chat-step [data-slot="trace-line"]',
+    ),
+  );
+
+const lineTrigger = (label: string) =>
+  card(label)!.querySelector('[data-slot="trace-collapsible-trigger"]');
+
+const lineDetail = (label: string) => {
+  const detail = card(label)!.querySelector(
+    '[data-slot="trace-collapsible-content"]',
+  );
+  return {
+    error: detail?.querySelector("p")?.textContent,
+    output: [...(detail?.querySelectorAll("li") ?? [])].map((row) => ({
+      text: row.textContent,
+      muted: !row.className.includes("text-foreground"),
+    })),
+  };
+};
 
 const replied = () => {
   const link = chatOf(factoryChat())?.querySelector(".stelis-chat-replies");
@@ -468,5 +516,103 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
   ).toEqual([
     ["Ran ListIssues", undefined],
     ["Failed to run GetIssue", "error"],
+  ]);
+});
+
+test("each step of a stage is a closed line in its card: running, then ran with the last lines of its output, and failed with its error and output", async () => {
+  const finishSetup = holdingSetup(
+    passing([/vp check/, lintFailure.join("\n")]),
+  );
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
+
+  await waitFor(() => cardLines("Setup").length === 1);
+  expect(cardLines("Setup")).toEqual([
+    {
+      title: "Running pnpm install && pnpm build",
+      status: "running",
+      open: false,
+    },
+  ]);
+  expect(lineTrigger("Setup")).toBeNull();
+
+  const built = Array.from({ length: 30 }, (_, at) => `built ${at + 1}`);
+  await act(async () => finishSetup({ exitCode: 0, output: built.join("\n") }));
+  await waitFor(() => cardLines("Lint")[0]?.status === "error");
+  expect(cardLines("Lint")).toEqual([
+    { title: `Failed: ${lintFailure[0]}`, status: "error", open: false },
+  ]);
+  await click(lineTrigger("Lint")!);
+  expect(cardLines("Lint")[0]?.open).toBe(true);
+  expect(lineDetail("Lint")).toEqual({
+    error: lintFailure[0],
+    output: [
+      { text: lintFailure[1], muted: false },
+      { text: lintFailure[2], muted: true },
+    ],
+  });
+
+  await click(card("Setup")!.querySelector("button")!);
+  expect(cardLines("Setup")).toEqual([
+    {
+      title: "Ran pnpm install && pnpm build",
+      status: undefined,
+      open: false,
+    },
+  ]);
+  await click(lineTrigger("Setup")!);
+  expect(lineDetail("Setup")).toEqual({
+    error: undefined,
+    output: built.slice(-20).map((text) => ({ text, muted: false })),
+  });
+
+  await click(card("Implement")!.querySelector("button")!);
+  expect(cardLines("Implement")).toEqual([
+    { title: "Ran the Implement session", status: undefined, open: false },
+  ]);
+});
+
+test("the steps of work started from the factory chat are lines in that chat: running, then ran, and failed with the first line of the error", async () => {
+  const finishSetup = holdingSetup(
+    passing([/vp check/, lintFailure.join("\n")]),
+  );
+  const issueNum = await writeIssue();
+  bots({
+    [stelisBot.id]: async (session) => {
+      await session.tool(StartIssue, {
+        issueNum,
+        scenario: "implement-simplify",
+      });
+      await session.say("Started.");
+    },
+  });
+  await openPage();
+  await send(factoryChat, "Start it.");
+
+  await waitFor(() => chatLines().length === 1);
+  expect(chatLines()).toEqual([
+    {
+      title: "Running pnpm install && pnpm build",
+      status: "running",
+      open: false,
+    },
+  ]);
+
+  await act(async () => finishSetup({ exitCode: 0, output: "" }));
+  await waitFor(() => chatLines().at(-1)?.status === "error");
+  expect(chatLines()).toEqual([
+    {
+      title: "Ran pnpm install && pnpm build",
+      status: undefined,
+      open: false,
+    },
+    { title: "Ran the Implement session", status: undefined, open: false },
+    { title: "Ran the Simplify session", status: undefined, open: false },
+    { title: "Ran pnpm format", status: undefined, open: false },
+    { title: `Failed: ${lintFailure[0]}`, status: "error", open: false },
   ]);
 });

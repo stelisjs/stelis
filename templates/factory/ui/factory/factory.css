@@ -132,6 +132,34 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+@utility shimmer {
+  background: linear-gradient(
+      90deg,
+      var(--muted-foreground) 40%,
+      var(--foreground) 50%,
+      var(--muted-foreground) 60%
+    )
+    0 0 / 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+
+@utility shimmer-none {
+  background: none;
+  color: inherit;
+  animation: none;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

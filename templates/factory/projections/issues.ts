@@ -2,11 +2,16 @@ import {
   CommandFailed,
   CommandHandled,
   CommandRejected,
+  endedStepLine,
   eventUnion,
+  ExecuteCliCommand,
   projection,
+  RunAgentSession,
   RunStarted,
   sessionTagOf,
+  startedStepLine,
   type Envelope,
+  type StepLine,
 } from "stelisjs/events";
 import { z } from "zod";
 import * as commands from "../commands/commands.ts";
@@ -50,6 +55,8 @@ export const IssueEvent = eventUnion(
   commands.Test,
   commands.Commit,
   commands.Merge,
+  ExecuteCliCommand,
+  RunAgentSession,
   CommandHandled,
   CommandFailed,
   CommandRejected,
@@ -69,6 +76,7 @@ export interface Step {
   sha?: string;
   runId?: string;
   sessionId?: string;
+  lines: StepLine[];
 }
 
 export interface Issue {
@@ -106,12 +114,22 @@ export function canAutoExecute(issue: Issue, command: StageCommand): boolean {
   return command !== commands.Merge;
 }
 
+const STEP_COMMANDS: string[] = [ExecuteCliCommand.name, RunAgentSession.name];
+
 export function reduceIssues(
   state: Issues,
   event: IssueEvent,
   envelope: Envelope,
 ): Issues {
   const time = envelope.timestamp.toISOString();
+  if (
+    (event.type === "stelis.CommandHandled" ||
+      event.type === "stelis.CommandFailed" ||
+      event.type === "stelis.CommandRejected") &&
+    STEP_COMMANDS.includes(event.payload.command)
+  ) {
+    return endLine(state, envelope);
+  }
   switch (event.type) {
     case "IssueCreated": {
       const { issueNum, thread } = event.payload;
@@ -186,6 +204,17 @@ export function reduceIssues(
             steps: issue.steps.filter(({ stepId }) => stepId !== ref.stepId),
           }));
     }
+    case "stelis.ExecuteCliCommand":
+    case "stelis.RunAgentSession": {
+      const ref = StepRef.safeParse(event.payload.tags);
+      const line = startedStepLine(envelope);
+      return ref.success && line !== undefined
+        ? updateStep(state, ref.data, (step) => ({
+            ...step,
+            lines: [...step.lines, line],
+          }))
+        : state;
+    }
     case "stelis.RunStarted": {
       const { runId, tags } = event.payload;
       const ref = StepRef.safeParse(tags);
@@ -211,6 +240,7 @@ export function reduceIssues(
             stage: StageName.parse(event.type),
             status: "running",
             startedAt: time,
+            lines: [],
             ...(prompt ? { prompt } : {}),
           },
         ],
@@ -230,6 +260,21 @@ function stepOf(
     steps.some(({ stepId }) => stepId === commandId),
   );
   return issue && { issueNum: issue.issueNum, stepId: commandId };
+}
+
+function endLine(state: Issues, outcome: Envelope): Issues {
+  for (const { issueNum, steps } of Object.values(state.issues)) {
+    for (const { stepId, lines } of steps) {
+      const ended = lines.map((line) => endedStepLine(line, outcome));
+      if (ended.some((line, at) => line !== lines[at])) {
+        return updateStep(state, { issueNum, stepId }, (step) => ({
+          ...step,
+          lines: ended,
+        }));
+      }
+    }
+  }
+  return state;
 }
 
 function update(

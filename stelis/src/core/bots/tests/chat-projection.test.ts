@@ -1,11 +1,17 @@
 import { expect, test } from "vite-plus/test";
-import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import {
+  buildEventRegistry,
+  type Envelope,
+  type EventKind,
+} from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
+import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatToolFinished,
   ChatToolStarted,
   RunFailed,
   RunStarted,
@@ -151,6 +157,71 @@ test("a failed thread run adds its failure to the thread and finishes only that 
       tool: undefined,
       status: "failed",
       threadId: "root",
+    },
+  ]);
+});
+
+const inChat = (
+  id: string,
+  pending: { kind?: EventKind; type: string; payload: unknown },
+): Envelope => ({
+  kind: "event",
+  ...pending,
+  id,
+  correlationId: "c1",
+  origin: "handler:Lint",
+  timestamp: new Date(0),
+  position: 0,
+  streamId: "$all",
+});
+
+test("a step started while a thread's tool call runs is in that thread, and one started after the call ended is at the top level", async () => {
+  const calling = await folded([
+    opened,
+    root,
+    ChatToolStarted.create({
+      chatId: "c1",
+      bot: "helper",
+      threadId: "root",
+      callId: "call",
+      tool: "Lint",
+      summary: "Lint",
+    }),
+  ]);
+  const lint = ExecuteCliCommand.create({ command: "pnpm lint" });
+  const state = [
+    inChat("during", lint),
+    inChat(
+      "ended",
+      ChatToolFinished.create({ chatId: "c1", bot: "helper", callId: "call" }),
+    ),
+    inChat("after", lint),
+  ].reduce(chatProjection.reduce, calling);
+
+  expect(
+    state.chats.c1!.flatMap(({ id, threadId, step }) =>
+      step === undefined ? [] : [{ id, threadId, step }],
+    ),
+  ).toEqual([
+    {
+      id: "during",
+      threadId: "root",
+      step: {
+        id: "during",
+        kind: "command",
+        name: "pnpm lint",
+        status: "running",
+      },
+    },
+    {
+      id: "after",
+      threadId: undefined,
+      step: {
+        id: "after",
+        kind: "command",
+        name: "pnpm lint",
+        status: "running",
+      },
     },
   ]);
 });

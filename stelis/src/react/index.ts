@@ -38,6 +38,10 @@ export type {
   ChatLabels,
 } from "./chat.js";
 
+export { stepLineLabels, stepLineView } from "./step-line.js";
+export type { StepLineLabels, StepLineView } from "./step-line.js";
+export type { StepLine } from "../core/runs/projections/step-line.js";
+
 export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 

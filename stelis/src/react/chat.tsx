@@ -67,6 +67,8 @@ import {
   TraceTitle,
 } from "./ui/trace.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
+import { ChatStep } from "./chat-step.js";
+import { stepLineLabels, type StepLineLabels } from "./step-line.js";
 import { Textarea } from "./ui/textarea.js";
 import {
   chatNavigation,
@@ -137,7 +139,8 @@ export interface ChatLabels
     FieldOptionsLabels,
     MonitoringLabels,
     RunLabels,
-    SessionTypeLabels {
+    SessionTypeLabels,
+    StepLineLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -202,12 +205,6 @@ export interface ChatLabels
   toolsRunning: string;
   toolsRan: string;
   exited: string;
-  sessionRunning: string;
-  sessionsRunning: string;
-  sessionWaiting: string;
-  sessionsWaiting: string;
-  sessionFinished: string;
-  sessionsFinished: string;
   sessionDetails: string;
   sessionOptions: string;
   watchSession: string;
@@ -250,6 +247,7 @@ const defaultLabels: ChatLabels = {
   ...monitoringLabels,
   ...runLabels,
   ...sessionTypeLabels,
+  ...stepLineLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
@@ -325,12 +323,6 @@ const defaultLabels: ChatLabels = {
   oneToolRan: "Ran 1 tool",
   toolsRunning: "Running {count} tools",
   toolsRan: "Ran {count} tools",
-  sessionRunning: "session running",
-  sessionsRunning: "sessions running",
-  sessionWaiting: "session waiting",
-  sessionsWaiting: "sessions waiting",
-  sessionFinished: "session finished",
-  sessionsFinished: "sessions finished",
   message: "Message the bot…",
   send: "send",
   addToMessage: "Add to message",
@@ -1092,12 +1084,14 @@ function BotChat({
     labels,
   });
   const arrived = entries.filter(
-    (entry) => entry.from !== "user" && entry.from !== "tool",
+    (entry) => entry.from === "bot" || entry.from === "system",
   ).length;
   const runningTool = topLevel.findLast(
     (entry) => entry.tool?.status === "running",
   );
-  const lastMessage = topLevel.findLast((entry) => entry.from !== "tool");
+  const lastMessage = topLevel.findLast(
+    (entry) => entry.from !== "tool" && entry.from !== "step",
+  );
   const replies = replyCounts(entries);
 
   const read = useReadCount(
@@ -1669,6 +1663,8 @@ function ChatPane({
           ) : null}
         </small>
       </div>
+    ) : entry.step !== undefined ? (
+      <ChatStep key={entry.id} step={entry.step} labels={labels} />
     ) : entry.from === "user" || entry.from === "bot" ? (
       <ChatMessage
         key={entry.id}

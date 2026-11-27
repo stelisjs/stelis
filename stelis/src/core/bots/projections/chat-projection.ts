@@ -2,6 +2,12 @@ import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
 import { runProjection } from "../../runs/projections/run-list.js";
 import {
+  endedStepLine,
+  startedStepLine,
+  stepLineEntries,
+  type StepLine,
+} from "../../runs/projections/step-line.js";
+import {
   sessionFromRun,
   type ChatSession,
 } from "../../runs/projections/run-session.js";
@@ -13,6 +19,9 @@ import {
   ChatSystemMessagePosted,
   ChatToolFinished,
   ChatToolStarted,
+  CommandFailed,
+  CommandHandled,
+  CommandRejected,
   DynamicBotCreated,
   DynamicBotUpdated,
   RunFailed,
@@ -35,7 +44,7 @@ export interface ChatToolCall {
 
 export interface ChatEntry {
   id: string;
-  from: "user" | "bot" | "system" | "tool";
+  from: "user" | "bot" | "system" | "tool" | "step";
   text: string;
   /** A "new-session" entry marks where the top-level messages start a new agent conversation. */
   notice?: "session-finished" | "new-session";
@@ -48,6 +57,8 @@ export interface ChatEntry {
   runId?: string;
   /** The call a "tool" entry records; `text` is its one-line summary. */
   tool?: ChatToolCall;
+  /** The command or session a "step" entry records, started under the chat's correlation id. */
+  step?: StepLine;
   /** The message whose thread this entry is in. */
   threadId?: string;
 }
@@ -168,6 +179,33 @@ function toolResult(
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
+function startStep(state: Chats, event: Envelope, step: StepLine): Chats {
+  const caller = state.chats[event.correlationId]?.findLast(
+    (entry) => entry.tool?.status === "running",
+  );
+  return appendEntry(state, event.correlationId, {
+    id: step.id,
+    from: "step",
+    text: "",
+    step,
+    ...(caller?.threadId ? { threadId: caller.threadId } : {}),
+  });
+}
+
+function endStep(state: Chats, event: Envelope, commandId: string): Chats {
+  const chatId = event.correlationId;
+  const entries = state.chats[chatId];
+  const entry = entries?.find(({ id, step }) => id === commandId && step);
+  if (entries === undefined || entry?.step === undefined) {
+    return state;
+  }
+  const step = endedStepLine(entry.step, event);
+  const ended = entries.map((each) =>
+    each === entry ? { ...entry, step } : each,
+  );
+  return { ...state, chats: { ...state.chats, [chatId]: ended } };
+}
+
 function withSession(state: Chats, event: Envelope): Chats {
   if (!RunStarted.is(event)) {
     return state;
@@ -242,6 +280,17 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     const { chatId, callId, output, error } = event.payload;
     return finishTools(state, chatId, callId, toolResult(output, error));
   }
+  const step = startedStepLine(event);
+  if (step !== undefined) {
+    return startStep(state, event, step);
+  }
+  if (
+    CommandHandled.is(event) ||
+    CommandFailed.is(event) ||
+    CommandRejected.is(event)
+  ) {
+    return endStep(state, event, event.payload.commandId);
+  }
   if (RunStarted.is(event)) {
     const { runId, runType, tags } = event.payload;
     const next = withSession(state, event);
@@ -301,6 +350,7 @@ export const chatProjection = projection(
     RunStarted,
     RunSucceeded,
     RunFailed,
+    ...stepLineEntries,
   ],
   { initial: emptyChats, reduce: reduceChat },
 );
