@@ -526,6 +526,26 @@
 .stelis-chat-messages ::slotted(*) {
   flex: none;
 }
+.stelis-chat-scroller {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+}
+.stelis-chat-scroller > .stelis-chat-messages {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 100%;
+  overflow: visible;
+}
+.stelis-chat-aside {
+  position: sticky;
+  top: 0;
+  flex: none;
+  max-height: 100%;
+  overflow-y: auto;
+}
 /* Tall enough that the scroller's end puts the session's first entry at the top, with every earlier entry above the view. */
 .stelis-chat-session {
   flex: none;

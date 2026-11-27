@@ -11,6 +11,7 @@ import { factory } from "../../factory.config.ts";
 import {
   CreateIssue,
   GetIssue,
+  Lint,
   ListIssues,
   StartIssue,
   WriteIssue,
@@ -111,8 +112,11 @@ const issueRow = (issueNum: number) =>
 const openedIssue = () =>
   container.querySelector("main header")?.textContent ?? "";
 
-const card = (label: string) =>
-  issueThread()?.querySelector(`section[aria-label="${label}"]`);
+const groups = (label: string) => [
+  ...(issueThread()?.querySelectorAll(`section[aria-label="${label}"]`) ?? []),
+];
+
+const card = (label: string) => groups(label)[0];
 
 const tabs = () => [...container.querySelectorAll('main [role="tab"]')];
 
@@ -133,9 +137,22 @@ async function openTab(name: string) {
   return waitFor(() => panel(name));
 }
 
-const isOpen = (label: string) =>
-  card(label)?.querySelector("button")?.getAttribute("aria-expanded") ===
-  "true";
+const stepsBox = () => container.querySelector('aside[aria-label="Steps"]');
+
+const stepRows = () =>
+  [...(stepsBox()?.querySelectorAll("li") ?? [])].map((row) => {
+    const [mark, name] = row.children;
+    return {
+      name: name?.textContent,
+      mark: mark?.getAttribute("aria-label"),
+      current: row.getAttribute("aria-current") === "step",
+    };
+  });
+
+const stepMarks = () => stepRows().map(({ name, mark }) => [name, mark]);
+
+const statusInList = (issueNum: number) =>
+  issueRow(issueNum)?.textContent ?? "";
 
 function timeline() {
   const chat = issueThread()!.querySelector("stelis-chat")!;
@@ -157,13 +174,9 @@ async function openIssue(issueNum: number) {
   await waitFor(() => openedIssue().includes(`#${issueNum}`) && card("Issue"));
 }
 
-async function writeIssue() {
+async function writeIssue(prompt = "Log it.") {
   const { issueNum } = await dispatch(CreateIssue, {});
-  await dispatch(WriteIssue, {
-    issueNum,
-    title: "Add a log",
-    prompt: "Log it.",
-  });
+  await dispatch(WriteIssue, { issueNum, title: "Add a log", prompt });
   return issueNum;
 }
 
@@ -214,8 +227,10 @@ const stepLines = (lines: Iterable<Element> | undefined) =>
     open: line.closest("button")?.getAttribute("aria-expanded") === "true",
   }));
 
-const cardLines = (label: string) =>
-  stepLines(card(label)?.querySelectorAll('[data-slot="trace-line"]'));
+const linesIn = (group: Element | undefined) =>
+  stepLines(group?.querySelectorAll('[data-slot="trace-line"]'));
+
+const cardLines = (label: string) => linesIn(card(label));
 
 const chatLines = () =>
   stepLines(
@@ -245,7 +260,7 @@ const replied = () => {
   return link?.textContent === "2 replies" && link;
 };
 
-test("an issue that has not started shows its header, then the issue card and the composer", async () => {
+test("an issue that has not started shows its header, the tabs, then the issue card with its form, the composer, and the stages of the scenario it would start with", async () => {
   const issueNum = await writeIssue();
   await openPage();
   await openIssue(issueNum);
@@ -260,13 +275,35 @@ test("an issue that has not started shows its header, then the issue card and th
     shown,
   ]);
   expect(timeline()).toEqual(["Issue"]);
-  expect(isOpen("Issue")).toBe(true);
   const issue = card("Issue")!;
+  expect(issue.querySelector("header")).toBeNull();
   expect(
     issue.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
   ).toBe("Add a log");
   expect(buttonStarting("Start")?.closest("section")).toBe(issue);
   expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
+
+  await waitFor(() => stepsBox());
+  const scroller =
+    chatOf(thread)!.querySelector('[role="log"]')!.parentElement!;
+  expect(
+    scroller.querySelector(
+      `slot[name="${stepsBox()!.parentElement!.getAttribute("slot")}"]`,
+    ),
+  ).not.toBeNull();
+  expect(stepsBox()!.querySelector("h3")?.textContent).toBe("Steps (8)");
+  expect(stepMarks()).toEqual(
+    [
+      "Setup",
+      "Implement",
+      "Simplify",
+      "Format",
+      "Lint",
+      "Test",
+      "Commit",
+      "Merge",
+    ].map((stage) => [stage, "not run"]),
+  );
 });
 
 test("the header shows the title, then the issue number in the muted colour, and no status", async () => {
@@ -282,31 +319,35 @@ test("the header shows the title, then the issue number in the muted colour, and
   expect(number?.classList.contains("text-muted-foreground")).toBe(true);
 });
 
-test("the stage that runs is an open card, and a card collapses to its header line and opens again", async () => {
-  const issueNum = await writeIssue();
+test("a started issue shows its text as markdown in the issue card, and the stage that runs as its lines alone, named after the stage", async () => {
+  const issueNum = await writeIssue(
+    "# Why\n\nLog **every** call:\n\n- to `stdout`\n- once",
+  );
   await openPage();
   await openIssue(issueNum);
   await act(() =>
     dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
   );
 
-  await waitFor(() => card("Setup"));
+  await waitFor(() => cardLines("Setup").length === 1);
   expect(timeline()).toEqual(["Issue", "Setup"]);
-  expect(isOpen("Setup")).toBe(true);
-  expect(isOpen("Issue")).toBe(false);
-  expect(card("Setup")!.textContent).toContain("running");
+  const issue = card("Issue")!;
+  expect(issue.querySelector("input")).toBeNull();
+  expect(statusInList(issueNum)).toContain("running Setup");
+  expect(issue.querySelector("h3")?.textContent).toBe("Why");
+  expect(issue.querySelector("strong")?.textContent).toBe("every");
+  expect(
+    [...issue.querySelectorAll("li")].map((item) => item.textContent),
+  ).toEqual(["to stdout", "once"]);
+  expect(issue.querySelector("li code")?.textContent).toBe("stdout");
 
-  await click(card("Setup")!.querySelector("button")!);
-  expect(isOpen("Setup")).toBe(false);
-  expect(card("Setup")!.children).toHaveLength(1);
-  await click(card("Setup")!.querySelector("button")!);
-  expect(isOpen("Setup")).toBe(true);
-
-  await click(card("Issue")!.querySelector("button")!);
-  expect(card("Issue")!.textContent).toContain("Log it.");
+  const setup = card("Setup")!;
+  expect(setup.textContent).toBe("Setup: pnpm install && pnpm build");
+  expect(setup.querySelector("h3")).toBeNull();
+  expect(setup.querySelector("button")).toBeNull();
 });
 
-test("stages and messages show in the order they came, and the stage that waits is approved from its card", async () => {
+test("run groups and messages show in the order they came, the stage that waits is approved from its group, and a run that ran nothing leaves no group", async () => {
   steps(passing());
   const issueNum = await writeIssue();
   await openPage();
@@ -321,15 +362,15 @@ test("stages and messages show in the order they came, and the stage that waits 
     "Issue",
     "Start it.",
     "Done.",
-    ...["Setup", "Implement", "Simplify", "Format", "Lint", "Test"].flatMap(
-      (stage) => [stage, `${stage} succeeded`],
-    ),
+    "Setup",
+    "Implement",
+    "Simplify",
+    "Format",
+    "Lint",
+    "Test",
     "Commit",
-    "Commit succeeded, waiting for your approval",
   ];
   await waitFor(() => timeline().join() === ran.join());
-  expect(isOpen("Commit")).toBe(true);
-  expect(isOpen("Test")).toBe(false);
   const actions = [...card("Commit")!.querySelectorAll("button")].map(
     (button) => button.textContent,
   );
@@ -354,8 +395,95 @@ test("stages and messages show in the order they came, and the stage that waits 
   );
   await waitFor(() => issueRow(issueNum)?.textContent?.includes("merged"));
   await waitFor(
-    () => timeline().join() === [...ran, "Merge", "Merge succeeded"].join(),
+    () =>
+      timeline().join() ===
+      [...ran.filter((drawn) => drawn !== "Commit"), "Merge"].join(),
   );
+  await waitFor(() => stepMarks().every(([, mark]) => mark === "done"));
+});
+
+test("a stage that runs again is a new group at its place in time and one row of the steps box", async () => {
+  steps(passing([/vp check/, lintFailure.join("\n")]));
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-opus" }),
+  );
+  const failed = ["Issue", "Setup", "Implement", "Format", "Lint"];
+  await waitFor(() => timeline().join() === failed.join());
+  await waitFor(() => cardLines("Lint")[0]?.status === "error");
+
+  await act(() => dispatch(Lint, { issueNum }));
+  await waitFor(
+    () => timeline().join() === [...failed, "Lint", "Test", "Commit"].join(),
+  );
+  await waitFor(() =>
+    statusInList(issueNum).includes("waiting for your approval"),
+  );
+
+  expect(groups("Lint").map((group) => linesIn(group))).toEqual([
+    [{ title: `Lint failed: ${lintFailure[0]}`, status: "error", open: false }],
+    [
+      {
+        title:
+          "Lint: pnpm exec vp check --fix --quiet && pnpm exec tsc -p stelis/tsconfig.core.json",
+        status: undefined,
+        open: false,
+      },
+    ],
+  ]);
+  expect(stepMarks()).toEqual([
+    ["Setup", "done"],
+    ["Implement", "done"],
+    ["Format", "done"],
+    ["Lint", "done"],
+    ["Test", "done"],
+    ["Commit", "done"],
+    ["Merge", "not run"],
+  ]);
+});
+
+test("the steps box follows the issue: the stage that runs is highlighted, a finished stage is done, a failed one is failed and the ones after it have not run", async () => {
+  const finishSetup = holdingSetup(
+    passing([/vp check/, lintFailure.join("\n")]),
+  );
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-opus" }),
+  );
+
+  await waitFor(() => stepRows()[0]?.mark === "running");
+  expect(stepsBox()!.querySelector("h3")?.textContent).toBe("Steps (7)");
+  expect(stepRows()).toEqual(
+    [
+      ["Setup", "running"],
+      ["Implement", "not run"],
+      ["Format", "not run"],
+      ["Lint", "not run"],
+      ["Test", "not run"],
+      ["Commit", "not run"],
+      ["Merge", "not run"],
+    ].map(([name, mark]) => ({ name, mark, current: mark === "running" })),
+  );
+  expect(stepsBox()!.textContent).toBe(
+    "Steps (7)1Setup2Implement3Format4Lint5Test6Commit7Merge",
+  );
+
+  await act(async () => finishSetup({ exitCode: 0, output: "" }));
+  await waitFor(() => stepRows()[3]?.mark === "failed");
+  expect(stepMarks()).toEqual([
+    ["Setup", "done"],
+    ["Implement", "done"],
+    ["Format", "done"],
+    ["Lint", "failed"],
+    ["Test", "not run"],
+    ["Commit", "not run"],
+    ["Merge", "not run"],
+  ]);
+  expect(stepRows().some(({ current }) => current)).toBe(false);
 });
 
 test("an opened issue shows the tabs Timeline, Files and Preview with Timeline selected, and Preview shows a placeholder", async () => {
@@ -519,7 +647,7 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
   ]);
 });
 
-test("each step of a stage is a closed line in its card: running, then ran with the last lines of its output, and failed with its error and output", async () => {
+test("each command and session of a stage run is a closed line named after its stage: running, then ended with the last lines of its output, and failed with its error and output", async () => {
   const finishSetup = holdingSetup(
     passing([/vp check/, lintFailure.join("\n")]),
   );
@@ -533,7 +661,7 @@ test("each step of a stage is a closed line in its card: running, then ran with 
   await waitFor(() => cardLines("Setup").length === 1);
   expect(cardLines("Setup")).toEqual([
     {
-      title: "Running pnpm install && pnpm build",
+      title: "Setup: pnpm install && pnpm build",
       status: "running",
       open: false,
     },
@@ -544,7 +672,7 @@ test("each step of a stage is a closed line in its card: running, then ran with 
   await act(async () => finishSetup({ exitCode: 0, output: built.join("\n") }));
   await waitFor(() => cardLines("Lint")[0]?.status === "error");
   expect(cardLines("Lint")).toEqual([
-    { title: `Failed: ${lintFailure[0]}`, status: "error", open: false },
+    { title: `Lint failed: ${lintFailure[0]}`, status: "error", open: false },
   ]);
   await click(lineTrigger("Lint")!);
   expect(cardLines("Lint")[0]?.open).toBe(true);
@@ -556,10 +684,9 @@ test("each step of a stage is a closed line in its card: running, then ran with 
     ],
   });
 
-  await click(card("Setup")!.querySelector("button")!);
   expect(cardLines("Setup")).toEqual([
     {
-      title: "Ran pnpm install && pnpm build",
+      title: "Setup: pnpm install && pnpm build",
       status: undefined,
       open: false,
     },
@@ -570,10 +697,15 @@ test("each step of a stage is a closed line in its card: running, then ran with 
     output: built.slice(-20).map((text) => ({ text, muted: false })),
   });
 
-  await click(card("Implement")!.querySelector("button")!);
   expect(cardLines("Implement")).toEqual([
-    { title: "Ran the Implement session", status: undefined, open: false },
+    { title: "Implement: agent session", status: undefined, open: false },
   ]);
+  await click(lineTrigger("Implement")!);
+  const session = card("Implement")!.querySelector(
+    '[data-slot="trace-collapsible-content"]',
+  );
+  expect(session?.querySelector("pre")?.textContent).toBe("Done.");
+  expect(session?.querySelector("li")).toBeNull();
 });
 
 test("the steps of work started from the factory chat are lines in that chat: running, then ran, and failed with the first line of the error", async () => {

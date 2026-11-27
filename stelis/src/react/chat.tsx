@@ -1329,6 +1329,8 @@ export interface ChatConversationProps {
   offerNewSession?: boolean;
   /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns `undefined` for stays a message, as a queued message does unasked, and one it returns `null` for is left out. */
   renderEntry?: RenderChatEntry;
+  /** Drawn in the page's own styles at the right of the messages, inside the area that scrolls, where it stays at the top while the messages scroll. */
+  aside?: ReactNode;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
@@ -1351,6 +1353,7 @@ function EmbeddedConversation({
   onOpenThread,
   offerNewSession,
   renderEntry,
+  aside,
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
@@ -1426,11 +1429,14 @@ function EmbeddedConversation({
           : {})}
         offerNewSession={threadId === undefined && offerNewSession}
         renderEntry={renderEntry}
+        aside={aside}
       />
       {terminal}
     </div>
   );
 }
+
+const ASIDE_SLOT = "stelis-chat-aside";
 
 interface ChatPaneProps {
   bot: string;
@@ -1456,6 +1462,7 @@ interface ChatPaneProps {
   onOpenThread?(threadId: string): void;
   offerNewSession?: boolean;
   renderEntry?: RenderChatEntry;
+  aside?: ReactNode;
 }
 
 function ChatPane({
@@ -1482,6 +1489,7 @@ function ChatPane({
   onOpenThread,
   offerNewSession,
   renderEntry,
+  aside,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
@@ -1721,6 +1729,25 @@ function ChatPane({
     </>
   );
 
+  const log = (
+    <div
+      className="stelis-chat-messages"
+      role="log"
+      aria-label={title}
+      ref={aside === undefined ? messages : undefined}
+    >
+      {entries.length === 0 ? (
+        <p className="stelis-chat-empty">{emptyMessage}</p>
+      ) : null}
+      {rows(entries.slice(0, earlier))}
+      {sessionStart === -1 ? (
+        session
+      ) : (
+        <div className="stelis-chat-session">{session}</div>
+      )}
+    </div>
+  );
+
   return (
     <div className="stelis-chat-conversation">
       {suggestions.length > 0 ? (
@@ -1736,22 +1763,16 @@ function ChatPane({
           ))}
         </div>
       ) : null}
-      <div
-        className="stelis-chat-messages"
-        role="log"
-        aria-label={title}
-        ref={messages}
-      >
-        {entries.length === 0 ? (
-          <p className="stelis-chat-empty">{emptyMessage}</p>
-        ) : null}
-        {rows(entries.slice(0, earlier))}
-        {sessionStart === -1 ? (
-          session
-        ) : (
-          <div className="stelis-chat-session">{session}</div>
-        )}
-      </div>
+      {aside === undefined ? (
+        log
+      ) : (
+        <div className="stelis-chat-scroller" ref={messages}>
+          {log}
+          <div className="stelis-chat-aside">
+            <slot name={ASIDE_SLOT} />
+          </div>
+        </div>
+      )}
 
       {error !== undefined ? (
         <p className="stelis-chat-error" role="alert">
@@ -1864,6 +1885,7 @@ function ChatPane({
                 </div>
               ),
           )}
+          {aside === undefined ? null : <div slot={ASIDE_SLOT}>{aside}</div>}
         </ChatPortalContext.Provider>,
         host,
       )}

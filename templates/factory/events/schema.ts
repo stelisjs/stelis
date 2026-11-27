@@ -120,6 +120,7 @@ export const ScenarioInfo = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
+  stages: z.array(StageName),
 });
 export type ScenarioInfo = z.infer<typeof ScenarioInfo>;
 

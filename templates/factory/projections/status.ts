@@ -1,3 +1,4 @@
+import type { StepLine } from "stelisjs/events";
 import type { IssueStatus, StageEntry, StageName } from "../events/schema.ts";
 import type { Issue, Step } from "./issues.ts";
 
@@ -30,6 +31,17 @@ export const activeStep = (issue: Issue): Step | undefined =>
 export const latestStep = (issue: Issue, stage: StageName): Step | undefined =>
   issue.steps.findLast((step) => step.stage === stage);
 
+export function linesOf(step: Step): StepLine[] {
+  const { lines, output, status, stepId } = step;
+  const stageFailed =
+    status === "failed" &&
+    output !== undefined &&
+    !lines.some((line) => line.status === "failed");
+  return stageFailed
+    ? [...lines, { id: stepId, kind: "command", status: "failed", output }]
+    : lines;
+}
+
 export function statusText(issue: Issue): string {
   const { status } = issue;
   const current = currentStep(issue);
@@ -57,10 +69,6 @@ export const GROUPS = [
   { name: "Todo", statuses: ["new"] },
   { name: "Done", statuses: ["merged"] },
 ] as const satisfies { name: string; statuses: IssueStatus[] }[];
-
-export function awaitedApproval(issue: Issue): Step | undefined {
-  return issue.status === "waiting-approval" ? currentStep(issue) : undefined;
-}
 
 export function issueOfThread(
   issues: Record<number, Issue>,

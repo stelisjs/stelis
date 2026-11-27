@@ -1,20 +1,4 @@
-import {
-  FlaskConicalIcon,
-  FolderGit2Icon,
-  GitCommitHorizontalIcon,
-  GitMergeIcon,
-  HammerIcon,
-  ListChecksIcon,
-  LoaderIcon,
-  PaintbrushIcon,
-  PlayIcon,
-  ScanSearchIcon,
-  SearchCheckIcon,
-  SparklesIcon,
-  TerminalIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { LoaderIcon, PlayIcon, TerminalIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   SessionTerminal,
@@ -23,52 +7,43 @@ import {
   type TerminalRun,
 } from "stelisjs/react";
 import { Plan } from "../../commands/commands.ts";
-import type { StageName } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
 import {
   activeStep,
-  awaitedApproval,
   labelOf,
   latestStep,
+  linesOf,
 } from "../../projections/status.ts";
 import { ApproveButton, RejectButton, RunStageButton } from "./actions.tsx";
-import { Card } from "./Card.tsx";
 import { Button } from "./components/ui/button.tsx";
+import { Trace } from "./components/ui/trace.tsx";
 import { Output } from "./Output.tsx";
 import { StepTrace } from "./StepTrace.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { DOT, duration, STATUS_DOT, timeOf } from "./view.ts";
 
-const ICON: Record<StageName, LucideIcon> = {
-  Setup: FolderGit2Icon,
-  Plan: ListChecksIcon,
-  Implement: HammerIcon,
-  Simplify: SparklesIcon,
-  Review: SearchCheckIcon,
-  Format: PaintbrushIcon,
-  Lint: ScanSearchIcon,
-  Test: FlaskConicalIcon,
-  Commit: GitCommitHorizontalIcon,
-  Merge: GitMergeIcon,
-};
-
-interface StageProps {
+interface RunProps {
   issue: Issue;
   step: Step;
 }
+
+const ACTIONS = "flex flex-wrap items-center gap-1.5";
 
 function Actions({ issue }: { issue: Issue }) {
   const { issueNum, status } = issue;
   if (status === "waiting-approval") {
     return (
-      <>
+      <div className={ACTIONS}>
         <RejectButton issue={issue} />
         <ApproveButton issueNum={issueNum} />
-      </>
+      </div>
     );
   }
   if (status === "failed" || status === "stopped") {
-    return <RunStageButton issue={issue} />;
+    return (
+      <div className={ACTIONS}>
+        <RunStageButton issue={issue} />
+      </div>
+    );
   }
   return null;
 }
@@ -99,7 +74,7 @@ function ReopenButton({ runId }: { runId: string }) {
   );
 }
 
-function OpenSession({ issue, step }: StageProps) {
+function OpenSession({ issue, step }: RunProps) {
   const { OpenIssue } = useCommands();
   const { issueNum } = issue;
   const { stepId, runId } = step;
@@ -127,7 +102,7 @@ function OpenSession({ issue, step }: StageProps) {
   );
 }
 
-function Session({ issue, step }: StageProps) {
+function Session({ issue, step }: RunProps) {
   const { OpenIssue } = useCommands();
   const open = useStore(
     (state) => state.session === true && state.stepId === step.stepId,
@@ -156,53 +131,41 @@ function Session({ issue, step }: StageProps) {
   );
 }
 
-function linesOf(step: Step): StepLine[] {
-  const { lines, output, status, stepId } = step;
-  const stageFailed =
-    status === "failed" &&
-    output !== undefined &&
-    !lines.some((line) => line.status === "failed");
-  return stageFailed
-    ? [...lines, { id: stepId, kind: "command", status: "failed", output }]
-    : lines;
+function SessionLine({ issue, step, line }: RunProps & { line: StepLine }) {
+  const named = useStore((state) => state.stepId === step.stepId);
+  const plan = latestStep(issue, Plan.name) === step ? issue.plan : undefined;
+  const message = line.status === "done" ? (plan ?? step.message) : undefined;
+  const { output: _, ...untold } = line;
+  return (
+    <StepTrace
+      stage={labelOf(step.stage)}
+      step={message ? untold : line}
+      defaultOpen={named}
+    >
+      {step.prompt && <Output text={step.prompt} className="font-sans" />}
+      {message && <Output text={message} className="max-h-none font-sans" />}
+      {step.sessionId !== undefined && <Session issue={issue} step={step} />}
+    </StepTrace>
+  );
 }
 
-export function StageCard({ issue, step }: StageProps) {
-  const named = useStore((state) => state.stepId === step.stepId);
-  const { stage, startedAt, endedAt } = step;
-  const active = activeStep(issue) === step;
-  const approval = awaitedApproval(issue) === step;
-  const plan = latestStep(issue, Plan.name) === step ? issue.plan : undefined;
+export function RunGroup({ issue, step }: RunProps) {
+  const label = labelOf(step.stage);
   return (
-    <Card
-      label={labelOf(stage)}
-      icon={ICON[stage]}
-      dot={approval ? STATUS_DOT["waiting-approval"] : DOT[step.status]}
-      status={approval ? "waiting for your approval" : step.status}
-      at={startedAt}
-      took={endedAt && duration(startedAt, endedAt)}
-      actions={active && <Actions issue={issue} />}
-      defaultOpen={active || named}
+    <section
+      aria-label={label}
+      className="my-1 grid grid-cols-1 gap-2 pl-3 font-sans text-sm text-foreground"
     >
-      <p className="text-muted-foreground">
-        started {timeOf(startedAt)}
-        {endedAt && `, ended ${timeOf(endedAt)}`}
-        {step.sha && ` · ${step.sha.slice(0, 10)}`}
-      </p>
-      {step.sessionId !== undefined && <Session issue={issue} step={step} />}
-      {step.prompt && (
-        <Output text={step.prompt} className="font-sans text-sm" />
-      )}
-      {step.message && step.message !== plan && (
-        <Output text={step.message} className="font-sans text-sm" />
-      )}
-      <StepTrace lines={linesOf(step)} />
-      {plan && (
-        <section className="grid gap-2">
-          <h3 className="font-medium">Plan</h3>
-          <Output text={plan} className="max-h-none font-sans text-sm" />
-        </section>
-      )}
-    </Card>
+      <Trace>
+        {linesOf(step).map((line) =>
+          line.kind === "session" ? (
+            <SessionLine key={line.id} issue={issue} step={step} line={line} />
+          ) : (
+            <StepTrace key={line.id} stage={label} step={line} />
+          ),
+        )}
+      </Trace>
+      {activeStep(issue) === step && <Actions issue={issue} />}
+    </section>
   );
 }

@@ -225,11 +225,31 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
   });
 
   expect(log(root)).toBe("Issue #1Done");
+  expect(root.querySelector(".stelis-chat-scroller")).toBeNull();
   const [, second] = root.querySelector('[role="log"]')!.children;
   expect(second!.matches('slot[name="ask"]')).toBe(true);
   expect(root.host.querySelector('[slot="ask"] article')?.textContent).toBe(
     "Fix the title card",
   );
+});
+
+test("draws aside in the page, beside the messages in the area that scrolls", async () => {
+  const root = await render({
+    threadId: "issue-1",
+    aside: <nav>Steps</nav>,
+  });
+
+  const messages = root.querySelector('[role="log"]')!;
+  const [first, second] = messages.parentElement!.children;
+  expect(messages.parentElement!.className).toBe("stelis-chat-scroller");
+  expect(first).toBe(messages);
+  const slot = second!.querySelector("slot")!;
+  expect(
+    root.host.querySelector(`[slot="${slot.getAttribute("name")}"] nav`)
+      ?.textContent,
+  ).toBe("Steps");
+  expect(log(root)).toContain("Fix the title");
+  expect(log(root)).not.toContain("Steps");
 });
 
 test("leaves out an entry renderEntry returns null for, and passes each entry's place among the shown entries", async () => {

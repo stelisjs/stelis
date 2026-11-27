@@ -1,15 +1,15 @@
 import {
   CircleCheckIcon,
-  CirclePauseIcon,
   CircleXIcon,
-  HourglassIcon,
   InfoIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { ChatEntry } from "stelisjs/react";
-import { StageEntry, type StageOutcome } from "../../events/schema.ts";
+import { StageEntry } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
+import { activeStep, linesOf } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ChatNote } from "./ChatNote.tsx";
 import { ThreadChat } from "./ChatSidebar.tsx";
@@ -22,8 +22,9 @@ import {
 } from "./components/ui/tabs.tsx";
 import { Files } from "./Files.tsx";
 import { IssueCard } from "./IssueCard.tsx";
-import { StageCard } from "./StageCard.tsx";
+import { RunGroup } from "./RunGroup.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
+import { StepsBox } from "./StepsBox.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function Header({ issue }: { issue: Issue }) {
@@ -51,39 +52,37 @@ function Header({ issue }: { issue: Issue }) {
   );
 }
 
-const OUTCOME: Record<StageOutcome, Mark> = {
-  succeeded: { icon: CircleCheckIcon, tone: "text-done" },
-  failed: { icon: CircleXIcon, tone: "text-destructive" },
-  stopped: { icon: CirclePauseIcon },
-  "waiting-approval": { icon: HourglassIcon, tone: "text-attention" },
-};
+const stageOf = (entry: ChatEntry) => StageEntry.safeParse(entry.data).data;
 
 function startedStep(issue: Issue, entry: ChatEntry): Step | undefined {
-  const stage = StageEntry.safeParse(entry.data).data;
+  const stage = stageOf(entry);
   return stage?.status === "started"
     ? issue.steps.find(({ stepId }) => stepId === stage.stepId)
     : undefined;
 }
 
-function inStageCard(issue: Issue, entry: ChatEntry): boolean {
-  return issue.steps.some(({ lines }) =>
-    lines.some((line) => line.id === entry.id),
+function inRunGroup(issue: Issue, entry: ChatEntry): boolean {
+  return (
+    stageOf(entry) !== undefined ||
+    issue.steps.some(({ lines }) => lines.some((line) => line.id === entry.id))
   );
 }
+
+const shown = (issue: Issue, step: Step) =>
+  linesOf(step).length > 0 || activeStep(issue) === step;
 
 function markOf(entry: ChatEntry): Mark | undefined {
   if (entry.tool !== undefined) {
     return entry.tool.status === "failed"
-      ? OUTCOME.failed
+      ? { icon: CircleXIcon, tone: "text-destructive" }
       : { icon: WrenchIcon };
   }
   if (entry.from === "system") {
-    const stage = StageEntry.safeParse(entry.data).data;
-    return stage === undefined || stage.status === "started"
-      ? { icon: InfoIcon }
-      : OUTCOME[stage.status];
+    return { icon: InfoIcon };
   }
-  return entry.notice === "session-finished" ? OUTCOME.succeeded : undefined;
+  return entry.notice === "session-finished"
+    ? { icon: CircleCheckIcon, tone: "text-done" }
+    : undefined;
 }
 
 function statusOf(issue: Issue, entry: ChatEntry): StatusEvent | undefined {
@@ -91,7 +90,7 @@ function statusOf(issue: Issue, entry: ChatEntry): StatusEvent | undefined {
   if (
     text === "" ||
     id === issue.thread?.threadId ||
-    startedStep(issue, entry) !== undefined
+    inRunGroup(issue, entry)
   ) {
     return undefined;
   }
@@ -117,6 +116,7 @@ function statusRun(
 
 function drawn(
   issue: Issue,
+  card: ReactNode,
   entry: ChatEntry,
   index: number,
   entries: readonly ChatEntry[],
@@ -126,13 +126,13 @@ function drawn(
     return undefined;
   }
   if (entry.id === thread.threadId) {
-    return <IssueCard issue={issue} />;
+    return card;
   }
   const step = startedStep(issue, entry);
   if (step !== undefined) {
-    return <StageCard issue={issue} step={step} />;
+    return shown(issue, step) ? <RunGroup issue={issue} step={step} /> : null;
   }
-  if (inStageCard(issue, entry)) {
+  if (inRunGroup(issue, entry)) {
     return null;
   }
   if (statusOf(issue, entry) !== undefined) {
@@ -149,6 +149,8 @@ function drawn(
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
+  const scenarios = useStore((state) => state.scenarios);
+  const [chosen, setChosen] = useState<string>();
   if (!issue) {
     return (
       <p className="px-5 py-4 text-muted-foreground">
@@ -156,6 +158,16 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       </p>
     );
   }
+  const scenario = scenarios.find(({ id }) => id === chosen) ?? scenarios[0];
+  const { stages } = issue.status === "new" ? (scenario ?? issue) : issue;
+  const box = <StepsBox stages={stages} steps={issue.steps} />;
+  const card = (
+    <IssueCard
+      issue={issue}
+      scenario={scenario?.id}
+      onScenarioChange={setChosen}
+    />
+  );
   return (
     <Tabs defaultValue="timeline" className="h-full">
       <Header issue={issue} />
@@ -165,17 +177,29 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
       <TabsContent value="timeline" keepMounted className="min-h-0 flex-1">
-        <section aria-label="Issue thread" className="h-full bg-timeline">
+        <section
+          aria-label="Issue thread"
+          className="@container h-full bg-timeline"
+        >
           {issue.thread === undefined ? (
-            <div className="h-full overflow-y-auto p-3">
-              <IssueCard issue={issue} />
+            <div className="flex h-full items-start overflow-y-auto">
+              <div className="min-w-0 flex-1 p-3">
+                {card}
+                {issue.steps
+                  .filter((step) => shown(issue, step))
+                  .map((step) => (
+                    <RunGroup key={step.stepId} issue={issue} step={step} />
+                  ))}
+              </div>
+              {box}
             </div>
           ) : (
             <ThreadChat
               threadId={issue.thread.threadId}
               renderEntry={(entry, index, entries) =>
-                drawn(issue, entry, index, entries)
+                drawn(issue, card, entry, index, entries)
               }
+              aside={box}
             />
           )}
         </section>

@@ -227,7 +227,7 @@ export const ListScenarios = query(
   z
     .object({})
     .describe(
-      "List the scenarios an issue can start with: the id, the name and what each one does.",
+      "List the scenarios an issue can start with: the id, the name, what each one does and its stages in order.",
     ),
   { result: z.object({ scenarios: z.array(ScenarioInfo) }) },
 );

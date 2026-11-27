@@ -81,12 +81,14 @@ function SwitchOption({
 export function ThreadChat({
   threadId,
   renderEntry,
-}: Pick<ChatConversationProps, "threadId" | "renderEntry">) {
+  aside,
+}: Pick<ChatConversationProps, "threadId" | "renderEntry" | "aside">) {
   return (
     <ChatConversation
       bot={BOT}
       threadId={threadId}
       renderEntry={renderEntry}
+      aside={aside}
       emptyMessage="Ask about this issue or tell Stelis what to change."
     />
   );

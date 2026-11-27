@@ -1,4 +1,4 @@
-import { BotIcon, CircleXIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, TerminalIcon } from "lucide-react";
 import type { StepLine } from "../core/runs/projections/step-line.js";
 import { stepLineView, type StepLineLabels } from "./step-line.js";
 import {
@@ -22,13 +22,7 @@ export function ChatStep({
   const line = (
     <TraceLine status={status} title={title}>
       <TraceIcon>
-        {status === "error" ? (
-          <CircleXIcon />
-        ) : step.kind === "session" ? (
-          <BotIcon />
-        ) : (
-          <SquareTerminalIcon />
-        )}
+        {step.kind === "session" ? <BotIcon /> : <TerminalIcon />}
       </TraceIcon>
       <TraceTitle>{title}</TraceTitle>
     </TraceLine>

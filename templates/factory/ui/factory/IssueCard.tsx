@@ -1,9 +1,8 @@
-import { FileTextIcon, LoaderIcon, PlayIcon } from "lucide-react";
+import { LoaderIcon, PlayIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Plan } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
 import { latestStep } from "../../projections/status.ts";
-import { Card } from "./Card.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   Select,
@@ -13,9 +12,8 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
-import { Output } from "./Output.tsx";
+import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { DOT } from "./view.ts";
 
 const SAVE_AFTER_MS = 400;
 
@@ -27,13 +25,16 @@ function useDraft(saved: string) {
   return [draft ?? saved, setDraft] as const;
 }
 
+interface ScenarioChoice {
+  scenario: string | undefined;
+  onScenarioChange: (scenario: string | undefined) => void;
+}
+
 function useNewIssue(issue: Issue) {
-  const scenarios = useStore((state) => state.scenarios);
   const { WriteIssue } = useCommands();
   const { issueNum } = issue;
   const [title, setTitle] = useDraft(issue.title);
   const [prompt, setPrompt] = useDraft(issue.prompt);
-  const [chosen, setScenario] = useState<string>();
   const saved = title === issue.title && prompt === issue.prompt;
   useEffect(() => {
     if (saved) {
@@ -45,24 +46,20 @@ function useNewIssue(issue: Issue) {
     );
     return () => clearTimeout(timer);
   }, [saved, issueNum, title, prompt, WriteIssue]);
-  return {
-    issueNum,
-    title,
-    setTitle,
-    prompt,
-    setPrompt,
-    scenarios,
-    scenario: chosen ?? scenarios[0]?.id,
-    setScenario,
-    saved,
-  };
+  return { issueNum, title, setTitle, prompt, setPrompt, saved };
 }
 
 type NewIssue = ReturnType<typeof useNewIssue>;
 
-function StartButton({ draft }: { draft: NewIssue }) {
+function StartButton({
+  draft,
+  scenario,
+}: {
+  draft: NewIssue;
+  scenario: string | undefined;
+}) {
   const { StartIssue } = useCommands();
-  const { issueNum, scenario } = draft;
+  const { issueNum } = draft;
   return (
     <Button
       size="sm"
@@ -84,8 +81,13 @@ function StartButton({ draft }: { draft: NewIssue }) {
   );
 }
 
-function NewIssueForm({ draft }: { draft: NewIssue }) {
-  const { scenarios, scenario } = draft;
+function NewIssueForm({
+  issue,
+  scenario,
+  onScenarioChange,
+}: { issue: Issue } & ScenarioChoice) {
+  const draft = useNewIssue(issue);
+  const scenarios = useStore((state) => state.scenarios);
   const labels = Object.fromEntries(
     scenarios.map(({ id, name }) => [id, name]),
   );
@@ -111,7 +113,7 @@ function NewIssueForm({ draft }: { draft: NewIssue }) {
           items={labels}
           value={scenario ?? null}
           onValueChange={(value: string | null) =>
-            draft.setScenario(value ?? undefined)
+            onScenarioChange(value ?? undefined)
           }
         >
           <SelectTrigger aria-label="Scenario" className="min-w-56">
@@ -128,7 +130,7 @@ function NewIssueForm({ draft }: { draft: NewIssue }) {
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {description}
         </p>
-        <StartButton draft={draft} />
+        <StartButton draft={draft} scenario={scenario} />
       </div>
     </>
   );
@@ -137,31 +139,35 @@ function NewIssueForm({ draft }: { draft: NewIssue }) {
 function IssueText({ issue }: { issue: Issue }) {
   return (
     <>
-      <h3 className="text-base font-semibold">{issue.title}</h3>
-      {issue.prompt && <p className="whitespace-pre-wrap">{issue.prompt}</p>}
+      {issue.prompt && <Markdown text={issue.prompt} />}
       {issue.plan && latestStep(issue, Plan.name) === undefined && (
         <section className="grid gap-2">
-          <h4 className="font-medium">Plan</h4>
-          <Output text={issue.plan} className="max-h-none font-sans text-sm" />
+          <h3 className="font-medium">Plan</h3>
+          <Markdown text={issue.plan} />
         </section>
       )}
     </>
   );
 }
 
-export function IssueCard({ issue }: { issue: Issue }) {
-  const draft = useNewIssue(issue);
+export function IssueCard({
+  issue,
+  ...choice
+}: { issue: Issue } & ScenarioChoice) {
   const todo = issue.status === "new";
+  if (!todo && !issue.prompt && !issue.plan) {
+    return null;
+  }
   return (
-    <Card
-      label="Issue"
-      icon={FileTextIcon}
-      dot={todo ? DOT.pending : DOT.done}
-      status={todo ? "todo" : "started"}
-      at={issue.createdAt}
-      defaultOpen={todo}
+    <section
+      aria-label="Issue"
+      className="grid grid-cols-1 gap-4 rounded-xl border bg-card px-5 py-4 font-sans text-sm text-foreground shadow-xs"
     >
-      {todo ? <NewIssueForm draft={draft} /> : <IssueText issue={issue} />}
-    </Card>
+      {todo ? (
+        <NewIssueForm issue={issue} {...choice} />
+      ) : (
+        <IssueText issue={issue} />
+      )}
+    </section>
   );
 }

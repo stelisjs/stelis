@@ -7,7 +7,20 @@ export default {
   when: [LoadScenarios.create({})],
   expectUiState: {
     scenarios: [
-      { id: "implement-simplify", name: "Implement, simplify" },
+      {
+        id: "implement-simplify",
+        name: "Implement, simplify",
+        stages: [
+          "Setup",
+          "Implement",
+          "Simplify",
+          "Format",
+          "Lint",
+          "Test",
+          "Commit",
+          "Merge",
+        ],
+      },
       { id: "implement-review", name: "Implement, review" },
       { id: "plan-implement-review", name: "Plan, implement, review" },
       {
