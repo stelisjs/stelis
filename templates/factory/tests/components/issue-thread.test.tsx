@@ -947,7 +947,6 @@ test("each command and session of a stage run is a closed line named after its s
       open: false,
     },
   ]);
-  expect(lineTrigger("Setup")).toBeNull();
 
   const built = Array.from({ length: 30 }, (_, at) => `built ${at + 1}`);
   await act(async () => finishSetup({ exitCode: 0, output: built.join("\n") }));
@@ -987,6 +986,38 @@ test("each command and session of a stage run is a closed line named after its s
   );
   expect(session?.querySelector("pre")?.textContent).toBe("Done.");
   expect(session?.querySelector("li")).toBeNull();
+});
+
+test("a click on the line of a running command opens it to the session, and Open session shows that session in place", async () => {
+  holdingSetup(passing());
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
+
+  const trigger = await waitFor(() => lineTrigger("Setup"));
+  expect(cardLines("Setup")).toEqual([
+    {
+      title: "Setup: pnpm install && pnpm build",
+      status: "running",
+      open: false,
+    },
+  ]);
+
+  await click(trigger);
+  expect(cardLines("Setup")[0]?.open).toBe(true);
+  const open = buttonStarting("Open session")!;
+  expect(open.disabled).toBe(false);
+
+  await click(open);
+  await waitFor(() => buttonStarting("Close session"));
+  expect(buttonStarting("Reopen")).toBeUndefined();
+  expect(window.location.pathname).toMatch(
+    new RegExp(`^/issue/${issueNum}/step/[^/]+/session$`),
+  );
+  expect(cardLines("Setup")[0]?.status).toBe("running");
 });
 
 test("the steps of work started from the factory chat are lines in the issue's thread: running, then ran, and failed with the first line of the error; the factory chat itself has none", async () => {

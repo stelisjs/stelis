@@ -91,9 +91,10 @@ function OpenSession({ issue, step }: RunProps) {
           <XIcon />
           Close session
         </Button>
-        {runId && !live && step.status !== "running" && (
-          <ReopenButton runId={runId} />
-        )}
+        {runId &&
+          step.sessionId !== undefined &&
+          !live &&
+          step.status !== "running" && <ReopenButton runId={runId} />}
       </div>
       <div className="flex h-[60vh] flex-col overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.xterm]:h-full [&>.terminal]:min-h-0 [&>.terminal]:flex-1">
         {runId && terminal && <SessionTerminal runId={runId} running={live} />}
@@ -149,6 +150,15 @@ function SessionLine({ issue, step, line }: RunProps & { line: StepLine }) {
   );
 }
 
+function CommandLine({ issue, step, line }: RunProps & { line: StepLine }) {
+  const named = useStore((state) => state.stepId === step.stepId);
+  return (
+    <StepTrace stage={labelOf(step.stage)} step={line} defaultOpen={named}>
+      {step.runId !== undefined && <Session issue={issue} step={step} />}
+    </StepTrace>
+  );
+}
+
 export function RunGroup({ issue, step }: RunProps) {
   const label = labelOf(step.stage);
   return (
@@ -160,8 +170,10 @@ export function RunGroup({ issue, step }: RunProps) {
         {linesOf(step).map((line) =>
           line.kind === "session" ? (
             <SessionLine key={line.id} issue={issue} step={step} line={line} />
-          ) : (
+          ) : line.id === step.stepId ? (
             <StepTrace key={line.id} stage={label} step={line} />
+          ) : (
+            <CommandLine key={line.id} issue={issue} step={step} line={line} />
           ),
         )}
       </Trace>
