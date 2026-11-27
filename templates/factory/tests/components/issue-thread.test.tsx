@@ -830,7 +830,7 @@ test("each command and session of a stage run is a closed line named after its s
   expect(session?.querySelector("li")).toBeNull();
 });
 
-test("the steps of work started from the factory chat are lines in that chat: running, then ran, and failed with the first line of the error", async () => {
+test("the steps of work started from the factory chat are lines in the issue's thread: running, then ran, and failed with the first line of the error; the factory chat itself has none", async () => {
   const finishSetup = holdingSetup(
     passing([/vp check/, lintFailure.join("\n")]),
   );
@@ -846,7 +846,14 @@ test("the steps of work started from the factory chat are lines in that chat: ru
   });
   await openPage();
   await send(factoryChat, "Start it.");
+  await waitFor(() => logOf(factoryChat()).includes("Started."));
 
+  await click(
+    await waitFor(() =>
+      chatOf(factoryChat())?.querySelector(".stelis-chat-replies"),
+    ),
+  );
+  await waitFor(() => shownThread() === `#${issueNum} thread`);
   await waitFor(() => chatLines().length === 1);
   expect(chatLines()).toEqual([
     {
@@ -869,4 +876,9 @@ test("the steps of work started from the factory chat are lines in that chat: ru
     { title: "Ran pnpm format", status: undefined, open: false },
     { title: `Failed: ${lintFailure[0]}`, status: "error", open: false },
   ]);
+
+  await click(buttonStarting("Factory chat")!);
+  await waitFor(() => shownThread() === "Factory chat");
+  await waitFor(() => logOf(factoryChat()).includes("Started."));
+  expect(chatLines()).toEqual([]);
 });

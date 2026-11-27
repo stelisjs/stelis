@@ -13,7 +13,7 @@ export default defineHandler({
       cwd: issue.worktree,
       command:
         "pnpm exec vp check --fix --quiet && pnpm exec tsc -p stelis/tsconfig.core.json",
-      tags: { issueNum: issue.issueNum, stepId: command.id },
+      tags: { issueNum: issue.issueNum, stepId: command.id, ...issue.thread },
       throws: true,
     });
   },

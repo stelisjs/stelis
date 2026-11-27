@@ -19,15 +19,17 @@ export const threadOf = (issueNum: number): IssueThread => ({
   threadId: `issue-${issueNum}`,
 });
 
-export const writtenWithThread = (issueNum: number) => [
+export const writtenWithThread = (...issueNums: number[]) => [
   chatOpened,
-  ChatMessageSent.create({
-    chatId,
-    bot: stelisBot.id,
-    messageId: threadOf(issueNum).threadId,
-    content: `Issue #${issueNum}`,
-  }),
-  ...written(issueNum, threadOf(issueNum)),
+  ...issueNums.flatMap((issueNum) => [
+    ChatMessageSent.create({
+      chatId,
+      bot: stelisBot.id,
+      messageId: threadOf(issueNum).threadId,
+      content: `Issue #${issueNum}`,
+    }),
+    ...written(issueNum, threadOf(issueNum)),
+  ]),
 ];
 
 export function started(

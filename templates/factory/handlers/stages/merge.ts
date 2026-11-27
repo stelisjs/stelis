@@ -27,7 +27,7 @@ export default defineHandler({
     await ExecuteCliCommand.call({
       cwd: target,
       command: sh`node ${MERGE} ${branch} ${worktree}`,
-      tags: { issueNum, stepId: command.id },
+      tags: { issueNum, stepId: command.id, ...issue.thread },
       throws: true,
     });
     const sha = await revParse(target, mainBranch);

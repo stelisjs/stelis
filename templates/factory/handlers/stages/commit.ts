@@ -34,7 +34,7 @@ export default defineHandler({
       permissionMode: "auto",
       flags: modelFlags(issue, "Commit"),
       cwd: worktree,
-      tags: { issueNum: issue.issueNum, stepId: command.id },
+      tags: { issueNum: issue.issueNum, stepId: command.id, ...issue.thread },
     });
     if (end.outcome !== "done") {
       throw new Error(`The session ${end.outcome}.`);

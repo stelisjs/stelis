@@ -12,6 +12,10 @@ import {
   type ChatSession,
 } from "../../runs/projections/run-session.js";
 import {
+  ExecuteCliCommand,
+  RunAgentSession,
+} from "../../system/commands/stelis-commands.js";
+import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
@@ -76,6 +80,8 @@ export interface Chats {
   instances: Record<string, DynamicBotInstance>;
   /** The sessions and step runs started under each correlation id, which a chat's id is. */
   sessions: Record<string, ChatSession[]>;
+  /** The chat of each running step line, by the id of its command. */
+  steps: Record<string, string>;
 }
 
 const emptyChats = (): Chats => ({
@@ -86,6 +92,7 @@ const emptyChats = (): Chats => ({
   threadRuns: {},
   instances: {},
   sessions: {},
+  steps: {},
 });
 
 function chatMessage(
@@ -179,21 +186,38 @@ function toolResult(
   return output === undefined ? { status: "done" } : { status: "done", output };
 }
 
+function stepTag(event: Envelope, name: string): string | undefined {
+  const tags =
+    ExecuteCliCommand.is(event) || RunAgentSession.is(event)
+      ? event.payload.tags
+      : undefined;
+  const value = tags?.[name];
+  return typeof value === "string" ? value : undefined;
+}
+
 function startStep(state: Chats, event: Envelope, step: StepLine): Chats {
-  const caller = state.chats[event.correlationId]?.findLast(
+  const chatId = stepTag(event, "chatId") ?? event.correlationId;
+  const caller = state.chats[chatId]?.findLast(
     (entry) => entry.tool?.status === "running",
   );
-  return appendEntry(state, event.correlationId, {
+  const threadId = stepTag(event, "threadId") ?? caller?.threadId;
+  const appended = appendEntry(state, chatId, {
     id: step.id,
     from: "step",
     text: "",
     step,
-    ...(caller?.threadId ? { threadId: caller.threadId } : {}),
+    ...(threadId ? { threadId } : {}),
   });
+  return appended === state
+    ? state
+    : { ...appended, steps: { ...appended.steps, [step.id]: chatId } };
 }
 
 function endStep(state: Chats, event: Envelope, commandId: string): Chats {
-  const chatId = event.correlationId;
+  const chatId = state.steps[commandId];
+  if (chatId === undefined) {
+    return state;
+  }
   const entries = state.chats[chatId];
   const entry = entries?.find(({ id, step }) => id === commandId && step);
   if (entries === undefined || entry?.step === undefined) {
@@ -203,7 +227,8 @@ function endStep(state: Chats, event: Envelope, commandId: string): Chats {
   const ended = entries.map((each) =>
     each === entry ? { ...entry, step } : each,
   );
-  return { ...state, chats: { ...state.chats, [chatId]: ended } };
+  const { [commandId]: _, ...steps } = state.steps;
+  return { ...state, chats: { ...state.chats, [chatId]: ended }, steps };
 }
 
 function withSession(state: Chats, event: Envelope): Chats {

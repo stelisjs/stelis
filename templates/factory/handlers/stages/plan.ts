@@ -19,7 +19,7 @@ export default defineHandler({
       flags: modelFlags(issue, "Plan"),
       endOn: UpsertPlan.name,
       cwd: issue.worktree,
-      tags: { issueNum: issue.issueNum, stepId: command.id },
+      tags: { issueNum: issue.issueNum, stepId: command.id, ...issue.thread },
     });
     if (end.outcome !== "done") {
       throw new Error(`The session ${end.outcome}.`);

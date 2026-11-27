@@ -12,7 +12,7 @@ export default defineHandler({
     await ExecuteCliCommand.call({
       cwd: issue.worktree,
       command: "pnpm test",
-      tags: { issueNum: issue.issueNum, stepId: command.id },
+      tags: { issueNum: issue.issueNum, stepId: command.id, ...issue.thread },
       throws: true,
     });
   },

@@ -13,6 +13,7 @@ import {
   ChatOpened,
   ChatToolFinished,
   ChatToolStarted,
+  CommandHandled,
   RunFailed,
   RunStarted,
   stelisEvents,
@@ -224,4 +225,46 @@ test("a step started while a thread's tool call runs is in that thread, and one 
       },
     },
   ]);
+});
+
+test("a step whose command tags a chat and a thread is in that thread, whatever chat started it and whatever tool call runs", async () => {
+  const calling = await folded([
+    opened,
+    root,
+    ChatToolStarted.create({
+      chatId: "c1",
+      bot: "helper",
+      callId: "call",
+      tool: "Start",
+      summary: "Start",
+    }),
+  ]);
+  const tags = { chatId: "c1", threadId: "root" };
+  const lint = ExecuteCliCommand.create({ command: "pnpm lint", tags });
+  const elsewhere = (id: string, pending: Parameters<typeof inChat>[1]) => ({
+    ...inChat(id, pending),
+    correlationId: "elsewhere",
+  });
+  const state = [
+    inChat("from-chat", lint),
+    elsewhere("from-elsewhere", lint),
+    elsewhere(
+      "handled",
+      CommandHandled.create({
+        commandId: "from-elsewhere",
+        command: ExecuteCliCommand.name,
+        result: { exitCode: 0 },
+      }),
+    ),
+  ].reduce(chatProjection.reduce, calling);
+
+  expect(
+    state.chats.c1!.flatMap(({ id, threadId, step }) =>
+      step === undefined ? [] : [{ id, threadId, status: step.status }],
+    ),
+  ).toEqual([
+    { id: "from-chat", threadId: "root", status: "running" },
+    { id: "from-elsewhere", threadId: "root", status: "done" },
+  ]);
+  expect(state.chats.elsewhere).toBeUndefined();
 });
