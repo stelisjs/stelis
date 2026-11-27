@@ -156,3 +156,14 @@ test("the tool line of a bot's answer sits on the right of the thread and opens 
   expect(opened.x).toBeGreaterThan(middle);
   expect(opened.y).toBeGreaterThan((await summary.boundingBox())!.y);
 });
+
+test("the bot's answer starts at the same x as the text of the stage updates", async () => {
+  steps(passing());
+  await openAndAsk();
+  await dispatch(StartIssue, { issueNum, scenario: "implement-simplify" });
+  const update = card("Setup").locator('[data-slot="trace-title"]').first();
+  await update.waitFor();
+
+  const answer = (await said("Done.").boundingBox())!;
+  expect(answer.x).toBeCloseTo((await update.boundingBox())!.x, 0);
+});

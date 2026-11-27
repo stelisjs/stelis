@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 interface Item {
@@ -232,9 +233,15 @@ function BlockView({ block }: { block: Block }) {
   }
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({
+  text,
+  className = "leading-relaxed",
+}: {
+  text: string;
+  className?: string;
+}) {
   return (
-    <div className="grid min-w-0 gap-3 leading-relaxed wrap-anywhere">
+    <div className={cn("grid min-w-0 gap-3 wrap-anywhere", className)}>
       {blocksOf(text).map((block, index) => (
         <BlockView key={index} block={block} />
       ))}

@@ -4,6 +4,7 @@ import {
   type Attachment,
   type ChatEntry,
 } from "stelisjs/react";
+import { Markdown } from "./Markdown.tsx";
 
 function File({ chatId, file }: { chatId: string; file: Attachment }) {
   const client = useStelisClient();
@@ -43,7 +44,7 @@ export function ChatNote({
     <article
       className={cn(
         "my-1 grid font-sans text-sm leading-normal text-foreground",
-        developer ? "justify-items-end" : "justify-items-start",
+        developer ? "justify-items-end" : "justify-items-start pl-9",
       )}
     >
       <div
@@ -52,9 +53,12 @@ export function ChatNote({
           developer && "max-w-[85%] rounded-2xl border bg-card px-3.5 py-2",
         )}
       >
-        {entry.text && (
-          <p className="wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
-        )}
+        {entry.text &&
+          (developer ? (
+            <p className="wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
+          ) : (
+            <Markdown text={entry.text} className="leading-normal" />
+          ))}
         {entry.attachments?.map((file) => (
           <File key={file.attachmentId} chatId={chatId} file={file} />
         ))}

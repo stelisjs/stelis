@@ -769,6 +769,60 @@ test("in the issue chat the developer's message is a bubble at the right, the bo
   ]);
 });
 
+test("in the issue chat the bot's answer shows its markdown formatted, its links open in a new tab, and its HTML as text", async () => {
+  const answer = [
+    "## Plan",
+    "",
+    "1. Read *the* log",
+    "2. Fix it",
+    "",
+    "Then:",
+    "",
+    "- Call **once** with `--force`",
+    "",
+    "```",
+    "<b>pnpm test</b>",
+    "```",
+    "",
+    "See [the docs](https://example.com/docs). <script>alert(1)</script> <img src=x>",
+  ].join("\n");
+  bots({ [stelisBot.id]: (session) => session.say(answer) });
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await send(issueThread, "What now?");
+  const answered = await waitFor(
+    () =>
+      [
+        ...issueThread()!
+          .querySelector("stelis-chat")!
+          .querySelectorAll("article"),
+      ][1],
+  );
+
+  expect(answered.querySelector("h4")?.textContent).toBe("Plan");
+  expect(
+    [...answered.querySelectorAll("ol > li")].map((item) => item.textContent),
+  ).toEqual(["Read the log", "Fix it"]);
+  expect(answered.querySelector("ol em")?.textContent).toBe("the");
+  expect(answered.querySelector("ul > li")?.textContent).toBe(
+    "Call once with --force",
+  );
+  expect(answered.querySelector("ul strong")?.textContent).toBe("once");
+  expect(answered.querySelector("ul code")?.textContent).toBe("--force");
+  expect(answered.querySelector("pre > code")?.textContent).toBe(
+    "<b>pnpm test</b>",
+  );
+  const link = answered.querySelector("a")!;
+  expect(link.textContent).toBe("the docs");
+  expect(link.getAttribute("href")).toBe("https://example.com/docs");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(answered.querySelector("p:last-child")?.textContent).toBe(
+    "See the docs. <script>alert(1)</script> <img src=x>",
+  );
+  expect(answered.querySelectorAll("script, img, b")).toHaveLength(0);
+});
+
 test("each command and session of a stage run is a closed line named after its stage: running, then ended with the last lines of its output, and failed with its error and output", async () => {
   const finishSetup = holdingSetup(
     passing([/vp check/, lintFailure.join("\n")]),
