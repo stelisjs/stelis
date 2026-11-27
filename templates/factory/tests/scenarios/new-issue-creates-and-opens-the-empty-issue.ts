@@ -5,7 +5,7 @@ import type { State } from "../../ui/factory/state.ts";
 
 export default {
   description:
-    "write it yourself creates the empty issue and opens it, with no thread open in the factory chat",
+    "a new issue is created empty and opened, with no thread open in the factory chat",
   when: [NewIssue.create({})],
   expectUiState: {
     selected: 1,

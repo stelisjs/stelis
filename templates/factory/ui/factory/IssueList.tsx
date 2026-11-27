@@ -1,29 +1,23 @@
 import { cn } from "cn";
-import { LoaderIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import type { Issue } from "../../projections/issues.ts";
 import { GROUPS } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 import { useCommands, useStore } from "./store.ts";
 
-function NewIssueButton({ onClick }: { onClick: () => void }) {
+function NewIssueButton() {
   const { NewIssue } = useCommands();
   return (
-    <div className="flex flex-col items-end">
-      <Button variant="ghost" size="sm" onClick={onClick}>
-        <PlusIcon />
-        New issue
-      </Button>
-      <button
-        type="button"
-        className="flex items-center gap-1 px-2.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:pointer-events-none"
-        disabled={NewIssue.isInFlight}
-        onClick={() => NewIssue()}
-      >
-        {NewIssue.isInFlight && <LoaderIcon className="size-3 animate-spin" />}
-        write it yourself
-      </button>
-    </div>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="New issue"
+      disabled={NewIssue.isInFlight}
+      onClick={() => NewIssue()}
+    >
+      <PlusIcon />
+    </Button>
   );
 }
 
@@ -58,7 +52,7 @@ function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
-export function IssueList({ onNewIssue }: { onNewIssue: () => void }) {
+export function IssueList() {
   const issues = useStore((state) => state.issues);
   const all = Object.values(issues).toSorted((a, b) => b.issueNum - a.issueNum);
   const groups = GROUPS.map(({ name, statuses }) => ({
@@ -69,9 +63,9 @@ export function IssueList({ onNewIssue }: { onNewIssue: () => void }) {
   })).filter((group) => group.issues.length > 0);
   return (
     <>
-      <div className="flex items-start justify-between py-2.5 pr-2 pl-5">
+      <div className="flex items-center justify-between py-2.5 pr-2 pl-5">
         <h1 className="text-base leading-7 font-semibold">Issues</h1>
-        <NewIssueButton onClick={onNewIssue} />
+        <NewIssueButton />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {groups.length === 0 && (

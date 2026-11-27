@@ -101,6 +101,13 @@ const buttonStarting = (text: string) =>
     button.textContent?.startsWith(text),
   );
 
+const issueList = () => container.querySelector('aside[aria-label="Issues"]');
+
+const newIssueButton = () =>
+  issueList()?.querySelector<HTMLButtonElement>(
+    'button[aria-label="New issue"]',
+  );
+
 const issueRow = (issueNum: number) =>
   [...container.querySelectorAll('aside[aria-label="Issues"] li button')].find(
     (button) =>
@@ -260,7 +267,10 @@ const replied = () => {
   return link?.textContent === "2 replies" && link;
 };
 
-test("an issue that has not started shows its header, the tabs, then the issue card with its form, the composer, and the stages of the scenario it would start with", async () => {
+const textInputs = (within: Element) =>
+  within.querySelectorAll("textarea, input[placeholder], input[aria-label]");
+
+test("an issue that has not started shows its header, the tabs, then the issue card with its title and text as read-only content, the composer, and no steps box", async () => {
   const issueNum = await writeIssue();
   await openPage();
   await openIssue(issueNum);
@@ -277,13 +287,27 @@ test("an issue that has not started shows its header, the tabs, then the issue c
   expect(timeline()).toEqual(["Issue"]);
   const issue = card("Issue")!;
   expect(issue.querySelector("header")).toBeNull();
-  expect(
-    issue.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value,
-  ).toBe("Add a log");
+  expect(textInputs(issue)).toHaveLength(0);
+  expect(issue.querySelector("h3")?.textContent).toBe("Add a log");
+  expect(issue.querySelector("p")?.textContent).toBe("Log it.");
   expect(buttonStarting("Start")?.closest("section")).toBe(issue);
   expect(chatOf(thread)!.querySelector("textarea")).not.toBeNull();
 
+  expect(stepsBox()).toBeNull();
+  expect(chatOf(thread)!.querySelector(".stelis-chat-aside")).toBeNull();
+});
+
+test("the steps box shows once the issue starts", async () => {
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  expect(stepsBox()).toBeNull();
+
+  await act(() =>
+    dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
+  );
   await waitFor(() => stepsBox());
+  const thread = issueThread()!;
   const scroller =
     chatOf(thread)!.querySelector('[role="log"]')!.parentElement!;
   expect(
@@ -291,19 +315,48 @@ test("an issue that has not started shows its header, the tabs, then the issue c
       `slot[name="${stepsBox()!.parentElement!.getAttribute("slot")}"]`,
     ),
   ).not.toBeNull();
-  expect(stepsBox()!.querySelector("h3")?.textContent).toBe("Steps (8)");
-  expect(stepMarks()).toEqual(
-    [
-      "Setup",
-      "Implement",
-      "Simplify",
-      "Format",
-      "Lint",
-      "Test",
-      "Commit",
-      "Merge",
-    ].map((stage) => [stage, "not run"]),
+});
+
+test("one click on the plus icon creates an empty issue and opens it, and the list has no New issue or Write it yourself text", async () => {
+  await openPage();
+  const plus = await waitFor(newIssueButton);
+  expect(plus.textContent).toBe("");
+  expect(plus.querySelector("svg")).not.toBeNull();
+  expect(issueList()!.textContent).not.toMatch(/new issue|write it yourself/i);
+
+  await click(plus);
+  await waitFor(() => openedIssue().includes("#1") && card("Issue"));
+  expect(openedIssue()).toBe("Untitled #1");
+});
+
+test("an empty issue shows the placeholder and no input for its title or text, and shows the title and text once the bot writes it from the issue chat", async () => {
+  const { issueNum } = await dispatch(CreateIssue, {});
+  bots({
+    [stelisBot.id]: async (session) => {
+      await session.tool(WriteIssue, {
+        issueNum,
+        title: "Add a log",
+        prompt: "Log **every** call.",
+      });
+      await session.say("Written.");
+    },
+  });
+  await openPage();
+  await openIssue(issueNum);
+
+  const issue = () => card("Issue")!;
+  expect(issue().querySelector("p")?.textContent).toBe(
+    "Describe the issue in the chat.",
   );
+  expect(textInputs(issue())).toHaveLength(0);
+  expect(issue().querySelector("h3")).toBeNull();
+
+  await send(issueThread, "Log every call.");
+  await waitFor(() => issue().querySelector("h3")?.textContent === "Add a log");
+  expect(issue().querySelector("strong")?.textContent).toBe("every");
+  expect(issue().textContent).not.toContain("Describe the issue in the chat.");
+  expect(textInputs(issue())).toHaveLength(0);
+  expect(openedIssue()).toBe(`Add a log #${issueNum}`);
 });
 
 test("the header shows the title, then the issue number in the muted colour, and no status", async () => {
@@ -587,7 +640,7 @@ test("a message sent in the issue or in its thread in the factory chat shows in 
 
 test("the factory chat opens a thread only from its replies link", async () => {
   await openPage();
-  await click(await waitFor(() => buttonStarting("write it yourself")));
+  await click(await waitFor(newIssueButton));
   await waitFor(() => card("Issue"));
   expect(shownThread()).toBeUndefined();
 

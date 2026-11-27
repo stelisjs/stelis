@@ -161,8 +161,10 @@ export function IssueView({ issueNum }: { issueNum: number }) {
     );
   }
   const scenario = scenarios.find(({ id }) => id === chosen) ?? scenarios[0];
-  const { stages } = issue.status === "new" ? (scenario ?? issue) : issue;
-  const box = <StepsBox stages={stages} steps={issue.steps} />;
+  const box =
+    issue.status === "new" ? undefined : (
+      <StepsBox stages={issue.stages} steps={issue.steps} />
+    );
   const card = (
     <IssueCard
       issue={issue}

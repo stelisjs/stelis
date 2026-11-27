@@ -1,5 +1,4 @@
 import { LoaderIcon, PlayIcon } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Plan } from "../../commands/commands.ts";
 import type { Issue } from "../../projections/issues.ts";
 import { latestStep } from "../../projections/status.ts";
@@ -11,63 +10,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select.tsx";
-import { Textarea } from "./components/ui/textarea.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
-
-const SAVE_AFTER_MS = 400;
-
-function useDraft(saved: string) {
-  const [draft, setDraft] = useState<string>();
-  if (draft === saved) {
-    setDraft(undefined);
-  }
-  return [draft ?? saved, setDraft] as const;
-}
 
 interface ScenarioChoice {
   scenario: string | undefined;
   onScenarioChange: (scenario: string | undefined) => void;
 }
 
-function useNewIssue(issue: Issue) {
-  const { WriteIssue } = useCommands();
-  const { issueNum } = issue;
-  const [title, setTitle] = useDraft(issue.title);
-  const [prompt, setPrompt] = useDraft(issue.prompt);
-  const saved = title === issue.title && prompt === issue.prompt;
-  useEffect(() => {
-    if (saved) {
-      return;
-    }
-    const timer = setTimeout(
-      () => WriteIssue({ issueNum, title, prompt }),
-      SAVE_AFTER_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [saved, issueNum, title, prompt, WriteIssue]);
-  return { issueNum, title, setTitle, prompt, setPrompt, saved };
-}
-
-type NewIssue = ReturnType<typeof useNewIssue>;
-
 function StartButton({
-  draft,
+  issue,
   scenario,
 }: {
-  draft: NewIssue;
+  issue: Issue;
   scenario: string | undefined;
 }) {
   const { StartIssue } = useCommands();
-  const { issueNum } = draft;
+  const { issueNum } = issue;
   return (
     <Button
       size="sm"
       disabled={
-        !draft.saved ||
-        !draft.title.trim() ||
-        scenario === undefined ||
-        StartIssue.isInFlight
+        !issue.title.trim() || scenario === undefined || StartIssue.isInFlight
       }
       onClick={() => scenario && StartIssue({ issueNum, scenario })}
     >
@@ -81,12 +45,27 @@ function StartButton({
   );
 }
 
+function NewIssueText({ issue }: { issue: Issue }) {
+  if (!issue.title && !issue.prompt) {
+    return (
+      <p className="text-muted-foreground">Describe the issue in the chat.</p>
+    );
+  }
+  return (
+    <>
+      {issue.title && (
+        <h3 className="text-base font-semibold">{issue.title}</h3>
+      )}
+      <IssueText issue={issue} />
+    </>
+  );
+}
+
 function NewIssueForm({
   issue,
   scenario,
   onScenarioChange,
 }: { issue: Issue } & ScenarioChoice) {
-  const draft = useNewIssue(issue);
   const scenarios = useStore((state) => state.scenarios);
   const labels = Object.fromEntries(
     scenarios.map(({ id, name }) => [id, name]),
@@ -94,20 +73,7 @@ function NewIssueForm({
   const description = scenarios.find(({ id }) => id === scenario)?.description;
   return (
     <>
-      <input
-        aria-label="Title"
-        placeholder="Title"
-        className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base font-semibold outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        value={draft.title}
-        onChange={(event) => draft.setTitle(event.target.value)}
-      />
-      <Textarea
-        aria-label="Text"
-        placeholder="What should change, and why?"
-        className="min-h-40"
-        value={draft.prompt}
-        onChange={(event) => draft.setPrompt(event.target.value)}
-      />
+      <NewIssueText issue={issue} />
       <div className="flex flex-wrap items-center gap-3">
         <Select
           items={labels}
@@ -130,7 +96,7 @@ function NewIssueForm({
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {description}
         </p>
-        <StartButton draft={draft} scenario={scenario} />
+        <StartButton issue={issue} scenario={scenario} />
       </div>
     </>
   );

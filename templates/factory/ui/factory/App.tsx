@@ -113,12 +113,7 @@ export function App() {
         className="rounded-l-xl bg-card"
         handleClassName="bg-border"
       >
-        <IssueList
-          onNewIssue={() => {
-            setSidebarShown(true);
-            sidebar.newIssue();
-          }}
-        />
+        <IssueList />
       </ResizablePanel>
       <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
         {selected === undefined ? (

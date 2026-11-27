@@ -45,7 +45,7 @@ test("issues that have not started are listed under Todo", () => {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(<IssueList onNewIssue={() => {}} />));
+  act(() => root!.render(<IssueList />));
 
   const headings = [...container.querySelectorAll("h2")].map(
     (heading) => heading.textContent,

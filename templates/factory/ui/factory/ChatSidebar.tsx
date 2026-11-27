@@ -1,10 +1,6 @@
 import { cn } from "cn";
-import { useEffect, useRef, useState } from "react";
-import {
-  ChatConversation,
-  type ChatConversationHandle,
-  type ChatConversationProps,
-} from "stelisjs/react";
+import { useState } from "react";
+import { ChatConversation, type ChatConversationProps } from "stelisjs/react";
 import { issueOfThread } from "../../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
 
@@ -18,14 +14,7 @@ export function useChatSidebar() {
       : issueOfThread(state.issues, thread)?.issueNum,
   );
   const { OpenThread } = useCommands();
-  const composer = useRef<ChatConversationHandle>(null);
   const [left, setLeft] = useState<string>();
-  const [focusRequests, setFocusRequests] = useState(0);
-  useEffect(() => {
-    if (focusRequests > 0) {
-      composer.current?.focus();
-    }
-  }, [focusRequests]);
   const open =
     thread === undefined
       ? undefined
@@ -34,7 +23,6 @@ export function useChatSidebar() {
           label: issueNum === undefined ? "Thread" : `#${issueNum} thread`,
         };
   return {
-    composer,
     open,
     root: thread === undefined || left === thread,
     showRoot: () => setLeft(thread),
@@ -42,10 +30,6 @@ export function useChatSidebar() {
     openThread: (messageId: string) => {
       setLeft(undefined);
       OpenThread({ messageId });
-    },
-    newIssue: () => {
-      setLeft(thread);
-      setFocusRequests((count) => count + 1);
     },
   };
 }
@@ -95,7 +79,7 @@ export function ThreadChat({
 }
 
 export function ChatSidebar({ view }: { view: ChatSidebarView }) {
-  const { composer, open, root } = view;
+  const { open, root } = view;
   return (
     <>
       {open !== undefined && (
@@ -121,7 +105,6 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
       <div className="min-h-0 flex-1">
         {root || open === undefined ? (
           <ChatConversation
-            ref={composer}
             bot={BOT}
             onOpenThread={view.openThread}
             offerNewSession
