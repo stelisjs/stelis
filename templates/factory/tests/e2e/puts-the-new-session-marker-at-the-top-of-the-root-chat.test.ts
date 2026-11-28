@@ -15,6 +15,11 @@ const said = (text: string) => log().getByText(text, { exact: true });
 const marker = () =>
   log().getByRole("separator", { name: "New session from here" });
 
+async function openChat() {
+  await page().getByRole("button", { name: "Chat", exact: true }).click();
+  await chat().waitFor();
+}
+
 async function say(text: string, answers: number) {
   const composer = chat().getByRole("textbox", { name: "Message the bot…" });
   await composer.fill(text);
@@ -50,6 +55,7 @@ async function expectInOrder(marks: Locator[]) {
 
 test("New session puts its marker at the top of the root chat, keeps the earlier messages above it and the later ones below, and a reload leaves it there", async () => {
   bots({ [stelisBot.id]: (session) => session.say("Done.") });
+  await openChat();
   await say("Add a log.", 1);
 
   await chat().getByRole("button", { name: "Add to message" }).click();
@@ -68,6 +74,7 @@ test("New session puts its marker at the top of the root chat, keeps the earlier
   await expectInOrder([...earlier, ...session]);
 
   await page().reload();
+  await openChat();
   await marker().waitFor();
   await expectMarkerAtTheTop();
   await expectInOrder([...earlier, ...session]);

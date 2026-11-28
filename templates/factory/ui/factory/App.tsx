@@ -96,14 +96,13 @@ export function App() {
     LoadScenarios();
   }, [LoadScenarios]);
   useLocationSync();
-  const [sidebarShown, setSidebarShown] = useState(true);
+  const [sidebarShown, setSidebarShown] = useState(false);
   const [stelisOpen, setStelisOpen] = useState(false);
   return (
     <div className="flex h-dvh overflow-hidden py-2 pr-2">
       <NavRail
         sidebarShown={sidebarShown}
         onToggleSidebar={() => setSidebarShown(!sidebarShown)}
-        onShowChat={() => setSidebarShown(true)}
         stelisOpen={stelisOpen}
         onOpenStelis={() => setStelisOpen(true)}
       />

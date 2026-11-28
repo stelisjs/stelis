@@ -40,7 +40,18 @@ async function openIssueIn(width: number) {
   await handle(ISSUES).waitFor();
 }
 
-beforeEach(() => openIssueIn(1600));
+const railButton = (name: string) =>
+  page().getByRole("button", { name, exact: true });
+
+async function openChat() {
+  await railButton("Chat").click();
+  await panel(CHAT).waitFor();
+}
+
+beforeEach(async () => {
+  await openIssueIn(1600);
+  await openChat();
+});
 
 test("the rail, the chat, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
   const issues = await boxOf(panel(ISSUES));
@@ -56,9 +67,6 @@ test("the rail, the chat, the issue list and the opened issue run left to right,
   expect(issue.y + issue.height).toBe(800 - EDGE);
 });
 
-const railButton = (name: string) =>
-  page().getByRole("button", { name, exact: true });
-
 test("the sidebar button of the rail hides the chat and shows it again", async () => {
   await railButton("Toggle sidebar").click();
   await panel(CHAT).waitFor({ state: "hidden" });
@@ -68,19 +76,21 @@ test("the sidebar button of the rail hides the chat and shows it again", async (
   expect((await boxOf(panel(ISSUES))).x).toBe(RAIL + 320 + LINE);
 });
 
-const selectedOption = () =>
-  page().getByRole("navigation").locator('[aria-current="true"]');
+const chatExpanded = () => railButton("Chat").getAttribute("aria-expanded");
 
-test("the chat option of the rail keeps the chat shown, and shows it when it is hidden", async () => {
-  await railButton("Chat").click();
+test("the chat is closed after a reload and the issue list takes its place, and the chat option of the rail opens it and closes it again", async () => {
+  await page().reload();
+  await handle(ISSUES).waitFor();
+  expect(await panel(CHAT).isHidden()).toBe(true);
+  expect(await chatExpanded()).toBe("false");
+  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
+  await openChat();
+  expect(await chatExpanded()).toBe("true");
   expect(await widthOf(CHAT)).toBe(320);
-  expect(await selectedOption().count()).toBe(1);
-  await railButton("Toggle sidebar").click();
-  await panel(CHAT).waitFor({ state: "hidden" });
-  expect(await selectedOption().count()).toBe(0);
   await railButton("Chat").click();
-  await panel(CHAT).waitFor();
-  expect(await selectedOption().count()).toBe(1);
+  await panel(CHAT).waitFor({ state: "hidden" });
+  expect(await chatExpanded()).toBe("false");
+  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
 });
 
 test("the Stelis option of the rail opens the Stelis chat", async () => {
@@ -144,6 +154,7 @@ test("the widths are the same after a reload", async () => {
   await drag(CHAT, 80);
   await page().reload();
   await handle(ISSUES).waitFor();
+  await openChat();
   expect(await widthOf(ISSUES)).toBe(348);
   expect(await widthOf(CHAT)).toBe(400);
 });

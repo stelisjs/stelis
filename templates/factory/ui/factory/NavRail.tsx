@@ -19,7 +19,6 @@ function RailButton({
   active: boolean;
   onClick: () => void;
   children: ReactNode;
-  "aria-current"?: true;
   "aria-haspopup"?: "dialog";
   "aria-expanded"?: boolean;
 }) {
@@ -51,13 +50,11 @@ function RailButton({
 export function NavRail({
   sidebarShown,
   onToggleSidebar,
-  onShowChat,
   stelisOpen,
   onOpenStelis,
 }: {
   sidebarShown: boolean;
   onToggleSidebar: () => void;
-  onShowChat: () => void;
   stelisOpen: boolean;
   onOpenStelis: () => void;
 }) {
@@ -79,8 +76,8 @@ export function NavRail({
         <RailButton
           label="Chat"
           active={sidebarShown}
-          aria-current={sidebarShown || undefined}
-          onClick={onShowChat}
+          aria-expanded={sidebarShown}
+          onClick={onToggleSidebar}
         >
           <MessageSquareIcon />
         </RailButton>
