@@ -13,6 +13,7 @@ const issueOf = (issueNum: number, status: IssueStatus): Issue => ({
   createdAt: "2026-11-25T10:00:00.000Z",
   title: `Issue ${issueNum}`,
   prompt: "",
+  tags: [],
   stages: ["Implement", "Merge"],
   models: {},
   steps: [],

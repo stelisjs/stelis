@@ -80,10 +80,21 @@ export const IssueStatus = z.enum([
 ]);
 export type IssueStatus = z.infer<typeof IssueStatus>;
 
+export const Tag = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1)
+  .max(30)
+  .describe("A short lowercase label, such as `chat` or `server error`.");
+
+export const Tags = z.array(Tag);
+
 export const IssueBrief = z.object({
   title: z.string(),
   text: z.string(),
   status: IssueStatus,
+  tags: Tags,
   stages: z.array(StageName),
   plan: z.string().optional(),
   steps: z.array(
@@ -113,6 +124,7 @@ export const IssueSummary = z.object({
   issueNum: IssueNum,
   title: z.string(),
   status: IssueStatus,
+  tags: Tags,
 });
 export type IssueSummary = z.infer<typeof IssueSummary>;
 

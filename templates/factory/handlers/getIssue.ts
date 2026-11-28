@@ -10,6 +10,7 @@ export default defineHandler({
       title: issue.title,
       text: issue.prompt,
       status: issue.status,
+      tags: issue.tags,
       stages: issue.stages,
       ...(issue.plan === undefined ? {} : { plan: issue.plan }),
       steps: issue.steps.map((step) => ({

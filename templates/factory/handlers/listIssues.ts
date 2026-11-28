@@ -8,10 +8,11 @@ export default defineHandler({
     const state = await getState(issues);
     return {
       issues: Object.values(state.issues).map(
-        ({ issueNum, title, status }) => ({
+        ({ issueNum, title, status, tags }) => ({
           issueNum,
           title,
           status,
+          tags,
         }),
       ),
     };

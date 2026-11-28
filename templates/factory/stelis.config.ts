@@ -16,6 +16,7 @@ import deleteIssue from "./handlers/deleteIssue.ts";
 import getIssue from "./handlers/getIssue.ts";
 import listIssues from "./handlers/listIssues.ts";
 import listScenarios from "./handlers/listScenarios.ts";
+import listTags from "./handlers/listTags.ts";
 import openInVsCode from "./handlers/openInVsCode.ts";
 import readDiff from "./handlers/readDiff.ts";
 import readStepOutput from "./handlers/readStepOutput.ts";
@@ -30,6 +31,7 @@ import setupHandler from "./handlers/stages/setup.ts";
 import simplifyHandler from "./handlers/stages/simplify.ts";
 import testHandler from "./handlers/stages/test.ts";
 import startIssue from "./handlers/startIssue.ts";
+import tagIssue from "./handlers/tagIssue.ts";
 import upsertPlan from "./handlers/upsertPlan.ts";
 import writeIssue from "./handlers/writeIssue.ts";
 import {
@@ -54,6 +56,7 @@ export default {
     ...chatHandlers,
     createIssue,
     writeIssue,
+    tagIssue,
     startIssue,
     setupHandler,
     planHandler,
@@ -73,6 +76,7 @@ export default {
     readDiff,
     listScenarios,
     listIssues,
+    listTags,
   ],
   processManagers: { runFirstStage, runNextStage, postStageEntries },
   cacheProjections: [issues],

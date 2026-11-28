@@ -23,6 +23,7 @@ const issueOf = (status: IssueStatus, steps: Step[] = []): Issue => ({
   createdAt: startedAt,
   title: "Add a log",
   prompt: "Log it.",
+  tags: [],
   stages: ["Implement", "Lint", "Merge"],
   models: {},
   steps,

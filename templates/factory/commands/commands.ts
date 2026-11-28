@@ -11,6 +11,7 @@ import {
   StageSession,
   StepId,
   StepOutput,
+  Tags,
 } from "../events/schema.ts";
 
 export const CreateIssue = command(
@@ -39,6 +40,18 @@ export const WriteIssue = command(
     .describe(
       "Set the title and the text of an issue that has not started. Give only the fields to change.",
     ),
+);
+
+export const TagIssue = command(
+  "TagIssue",
+  z
+    .object({
+      issueNum: IssueNum,
+      tags: Tags.describe(
+        "Every tag the issue has; an empty list removes them all. Reuse the tags from `ListTags` where they fit.",
+      ),
+    })
+    .describe("Set the tags of an issue, in any status."),
 );
 
 export const StartIssue = command(
@@ -181,7 +194,7 @@ export const GetIssue = query(
   z
     .object({ issueNum: IssueNum })
     .describe(
-      "Read an issue: its title, its text, its status, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first. A step gives the first three lines of its message; read its output and its full message with `ReadStepOutput`.",
+      "Read an issue: its title, its text, its status, its tags, the stages of its scenario once it has started, the plan saved for it when there is one, and the steps it has been through so far, oldest first. A step gives the first three lines of its message; read its output and its full message with `ReadStepOutput`.",
     ),
   { result: IssueBrief },
 );
@@ -236,8 +249,16 @@ export const ListIssues = query(
   "ListIssues",
   z
     .object({})
-    .describe("List every issue with its number, its title and its status."),
+    .describe(
+      "List every issue with its number, its title, its status and its tags.",
+    ),
   { result: z.object({ issues: z.array(IssueSummary) }) },
+);
+
+export const ListTags = query(
+  "ListTags",
+  z.object({}).describe("List every tag that an issue has, in order."),
+  { result: z.object({ tags: Tags }) },
 );
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));

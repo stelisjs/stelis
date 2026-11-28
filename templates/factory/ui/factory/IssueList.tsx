@@ -4,6 +4,7 @@ import type { Issue } from "../../projections/issues.ts";
 import { GROUPS } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
+import { TagPill } from "./TagPill.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function NewIssueButton() {
@@ -24,7 +25,7 @@ function NewIssueButton() {
 function IssueRow({ issue }: { issue: Issue }) {
   const selected = useStore((state) => state.selected);
   const { OpenIssue } = useCommands();
-  const { issueNum, title } = issue;
+  const { issueNum, title, tags } = issue;
   return (
     <li className="border-b py-1 last:border-b-0">
       <button
@@ -39,8 +40,13 @@ function IssueRow({ issue }: { issue: Issue }) {
         onClick={() => OpenIssue({ issueNum })}
       >
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {title || "Untitled"}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="min-w-0 truncate font-medium">
+              {title || "Untitled"}
+            </span>
+            {tags.map((tag) => (
+              <TagPill key={tag} tag={tag} />
+            ))}
           </span>
           <span className="text-xs text-muted-foreground tabular-nums">
             #{issueNum}

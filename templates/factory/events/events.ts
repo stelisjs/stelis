@@ -8,6 +8,7 @@ import {
   StageModels,
   StageName,
   StepId,
+  Tags,
 } from "./schema.ts";
 
 export const IssueCreated = event(
@@ -33,6 +34,11 @@ export const IssueStarted = event(
     branch: z.string(),
     worktree: z.string(),
   }),
+);
+
+export const IssueTagged = event(
+  "IssueTagged",
+  z.object({ issueNum: IssueNum, tags: Tags }),
 );
 
 export const PlanUpserted = event(

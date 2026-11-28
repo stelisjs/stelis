@@ -20,6 +20,7 @@ import {
   IssueDeleted,
   IssueMerged,
   IssueStarted,
+  IssueTagged,
   IssueWritten,
   PlanUpserted,
 } from "../events/events.ts";
@@ -41,6 +42,7 @@ const StageResult = z.object({
 export const IssueEvent = eventUnion(
   IssueCreated,
   IssueWritten,
+  IssueTagged,
   IssueStarted,
   PlanUpserted,
   IssueMerged,
@@ -85,6 +87,7 @@ export interface Issue {
   createdAt: string;
   title: string;
   prompt: string;
+  tags: string[];
   stages: StageName[];
   models: StageModels;
   branch?: string;
@@ -101,6 +104,9 @@ export interface Issues {
 }
 
 export const initialIssues = (): Issues => ({ issues: {}, last: 0 });
+
+export const tagsInUse = (issues: Record<number, Issue>): string[] =>
+  [...new Set(Object.values(issues).flatMap(({ tags }) => tags))].toSorted();
 
 export function nextStage(
   issue: Issue,
@@ -139,6 +145,7 @@ export function reduceIssues(
         createdAt: time,
         title: "",
         prompt: "",
+        tags: [],
         stages: [],
         models: {},
         steps: [],
@@ -157,6 +164,10 @@ export function reduceIssues(
         title: title ?? issue.title,
         prompt: prompt ?? issue.prompt,
       }));
+    }
+    case "IssueTagged": {
+      const { issueNum, tags } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, tags }));
     }
     case "IssueStarted": {
       const { issueNum, ...started } = event.payload;

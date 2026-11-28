@@ -1,6 +1,8 @@
 import { LoaderIcon, PlayIcon } from "lucide-react";
+import { useId, type SubmitEvent } from "react";
 import { Plan } from "../../commands/commands.ts";
-import type { Issue } from "../../projections/issues.ts";
+import { Tag } from "../../events/schema.ts";
+import { tagsInUse, type Issue } from "../../projections/issues.ts";
 import { latestStep } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -12,6 +14,7 @@ import {
 } from "./components/ui/select.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
+import { TagPill } from "./TagPill.tsx";
 
 export interface ScenarioChoice {
   scenario: string | undefined;
@@ -87,6 +90,56 @@ export function StartRow({
   );
 }
 
+function TagEditor({ issue }: { issue: Issue }) {
+  const { TagIssue } = useCommands();
+  const issues = useStore((state) => state.issues);
+  const listId = useId();
+  const { issueNum, tags } = issue;
+  const suggestions = tagsInUse(issues).filter((tag) => !tags.includes(tag));
+  const add = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const added = Tag.safeParse(new FormData(form).get("tag"));
+    form.reset();
+    if (added.success && !tags.includes(added.data)) {
+      TagIssue({ issueNum, tags: [...tags, added.data] });
+    }
+  };
+  return (
+    <div
+      role="group"
+      aria-label="Tags"
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {tags.map((tag) => (
+        <TagPill
+          key={tag}
+          tag={tag}
+          onRemove={() =>
+            TagIssue({ issueNum, tags: tags.filter((kept) => kept !== tag) })
+          }
+        />
+      ))}
+      <form onSubmit={add}>
+        <input
+          name="tag"
+          list={listId}
+          aria-label="Add tag"
+          placeholder="Add tag"
+          autoComplete="off"
+          maxLength={Tag.maxLength ?? undefined}
+          className="h-5 w-24 rounded-full border border-dashed border-input bg-transparent px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring"
+        />
+        <datalist id={listId}>
+          {suggestions.map((tag) => (
+            <option key={tag} value={tag} />
+          ))}
+        </datalist>
+      </form>
+    </div>
+  );
+}
+
 export function IssueCard({ issue }: { issue: Issue | undefined }) {
   const written = issue !== undefined && (issue.title || issue.prompt);
   return (
@@ -110,6 +163,7 @@ export function IssueCard({ issue }: { issue: Issue | undefined }) {
       ) : (
         <p className="text-muted-foreground">Describe the issue in the chat.</p>
       )}
+      {issue !== undefined && <TagEditor issue={issue} />}
     </section>
   );
 }
