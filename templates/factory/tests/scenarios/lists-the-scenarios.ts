@@ -1,6 +1,6 @@
 import type { Scenario } from "stelisjs/testing";
 import { LoadScenarios } from "../../commands/commands.ts";
-import type { State } from "../../shared/state.ts";
+import type { State } from "../../ui/factory/state.ts";
 
 export default {
   description: "lists the scenarios an issue can start with",

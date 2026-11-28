@@ -5,7 +5,7 @@ import {
   OpenIssue,
 } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import { deletedNoticeId, type State } from "../../shared/state.ts";
+import { deletedNoticeId, type State } from "../../ui/factory/state.ts";
 
 export default {
   description: "dismisses one of two notices and keeps the other",

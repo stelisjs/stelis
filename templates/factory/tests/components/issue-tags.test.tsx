@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Issue } from "../../projections/issues.ts";
 import { IssueCard } from "../../ui/factory/IssueCard.tsx";
 import { IssueList } from "../../ui/factory/IssueList.tsx";
-import { tagColor } from "../../shared/view.ts";
+import { tagColor } from "../../ui/factory/view.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
 
 const TagIssue = vi.hoisted(() => vi.fn());
 
-vi.mock("../../shared/store.ts", () => ({
+vi.mock("../../ui/factory/store.ts", () => ({
   useStore: <Selected,>(select: (current: typeof state) => Selected) =>
     select(state),
   useCommands: () => ({

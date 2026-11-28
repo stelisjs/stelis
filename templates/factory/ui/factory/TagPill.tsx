@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import { tagColor } from "../../shared/view.ts";
+import { tagColor } from "./view.ts";
 
 export function TagPill({
   tag,

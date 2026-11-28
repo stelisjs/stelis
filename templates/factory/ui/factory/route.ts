@@ -1,4 +1,4 @@
-import { IssueNum, StepId } from "../events/schema.ts";
+import { IssueNum, StepId } from "../../events/schema.ts";
 
 export interface Route {
   selected?: number;

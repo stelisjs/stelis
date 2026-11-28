@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import type { FileDiff } from "../../events/schema.ts";
 import type { Issue } from "../../projections/issues.ts";
 import { OpenInVsCodeButton } from "./actions.tsx";
-import { Button } from "../../shared/components/ui/button.tsx";
-import { useCommands, useStore } from "../../shared/store.ts";
+import { Button } from "./components/ui/button.tsx";
+import { useCommands, useStore } from "./store.ts";
 
 const LINE: Record<string, string> = {
   "+": "bg-done/10 text-done",

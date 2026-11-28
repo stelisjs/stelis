@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { bots, dispatch, page, play, steps, uiState } from "stelisjs/testing";
 import { stelisBot } from "../../bots/stelis.ts";
 import { ListIssues, OpenIssue, StartIssue } from "../../commands/commands.ts";
-import type { State } from "../../shared/state.ts";
+import type { State } from "../../ui/factory/state.ts";
 import { writtenWithThread } from "../given.ts";
 import { passing } from "../steps.ts";
 

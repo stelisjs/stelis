@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { Issue } from "../../projections/issues.ts";
 import { statusText } from "../../projections/status.ts";
-import { STATUS_DOT } from "../../shared/view.ts";
+import { STATUS_DOT } from "./view.ts";
 
 export function StatusLabel({ issue }: { issue: Issue }) {
   return (

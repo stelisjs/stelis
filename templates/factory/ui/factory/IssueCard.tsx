@@ -4,7 +4,7 @@ import { Plan } from "../../commands/commands.ts";
 import { Tag } from "../../events/schema.ts";
 import { tagsInUse, type Issue } from "../../projections/issues.ts";
 import { latestStep } from "../../projections/status.ts";
-import { Button } from "../../shared/components/ui/button.tsx";
+import { Button } from "./components/ui/button.tsx";
 import {
   Select,
   SelectContent,
@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { useCommands, useStore } from "../../shared/store.ts";
+import { useCommands, useStore } from "./store.ts";
 import { TagPill } from "./TagPill.tsx";
 
 export interface ScenarioChoice {

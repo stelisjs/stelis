@@ -12,7 +12,7 @@ import {
   OpenThread,
   ReadDiff,
   WriteDraft,
-} from "../commands/commands.ts";
+} from "../../commands/commands.ts";
 import {
   DiffRead,
   DraftOpened,
@@ -22,7 +22,7 @@ import {
   NoticeDismissed,
   ScenariosRead,
   ThreadOpened,
-} from "../events/events.ts";
+} from "../../events/events.ts";
 import { routeOf } from "./route.ts";
 import { BOT } from "./view.ts";
 

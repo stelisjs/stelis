@@ -1,4 +1,4 @@
-import type { IssueStatus, StepStatus } from "../events/schema.ts";
+import type { IssueStatus, StepStatus } from "../../events/schema.ts";
 
 export const BOT = "stelis";
 

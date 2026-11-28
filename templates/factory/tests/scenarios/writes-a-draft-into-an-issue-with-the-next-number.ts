@@ -2,7 +2,7 @@ import type { Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
 import { NewIssue, WriteDraft } from "../../commands/commands.ts";
 import { IssueCreated, IssueDeleted } from "../../events/events.ts";
-import type { State } from "../../shared/state.ts";
+import type { State } from "../../ui/factory/state.ts";
 
 export default {
   description:

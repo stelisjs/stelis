@@ -1,7 +1,7 @@
 import type { Scenario } from "stelisjs/testing";
 import { CloseIssue, OpenIssue } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import type { State } from "../../shared/state.ts";
+import type { State } from "../../ui/factory/state.ts";
 
 const issueNum = 1;
 

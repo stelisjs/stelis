@@ -93,11 +93,6 @@ test("the chat is closed after a reload and the issue list takes its place, and 
   expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
 });
 
-test("the Stelis option of the rail opens the Stelis chat", async () => {
-  await railButton("Stelis").click();
-  await page().getByRole("dialog").waitFor();
-});
-
 test("the composer of the issue thread stays at the bottom of the opened draft", async () => {
   await play({
     description: "opens a draft issue",

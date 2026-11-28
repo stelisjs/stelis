@@ -131,6 +131,19 @@
   gap: 0;
   grid-template-columns: 64px minmax(0, 1fr);
 }
+.stelis-chat-page {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  translate: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+.stelis-chat-page .stelis-chat-close {
+  display: none;
+}
 .stelis-chat-panel
   :where(h1, h2, h3, h4, h5, h6, p, label, legend, small, strong, li) {
   font-family: inherit;

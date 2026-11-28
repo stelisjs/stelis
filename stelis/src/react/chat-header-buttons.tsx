@@ -36,6 +36,7 @@ export function ChatCloseButton({
     <Button
       variant="ghost"
       type="button"
+      className="stelis-chat-close"
       title={label}
       aria-label={label}
       onClick={onClick}

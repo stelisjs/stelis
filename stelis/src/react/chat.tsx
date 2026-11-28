@@ -385,9 +385,10 @@ export interface ChatWidgetProps {
    * `button` floats the launcher over the bottom-right corner. `bar` renders a status bar where
    * the chat is placed, with the stelis version on the left and the launcher on the right; the
    * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
-   * an app that opens the chat with `open`. Defaults to `button`.
+   * an app that opens the chat with `open`. `page` keeps the chat open over the whole page, with
+   * no launcher and no close buttons. Defaults to `button`.
    */
-  launcher?: "button" | "bar" | "none";
+  launcher?: "button" | "bar" | "none" | "page";
   labels?: Partial<ChatLabels>;
 }
 
@@ -416,7 +417,9 @@ function ChatWidget(props: ChatProps) {
   const labels = { ...defaultLabels, ...props.labels };
   const view = chatStore.useStore();
   const { ShowChat, CloseChat } = chatStore.useCommands();
-  const open = props.open ?? view.open;
+  const page = props.launcher === "page";
+  const requestedOpen = page || props.open;
+  const open = requestedOpen ?? view.open;
   const { screen } = view;
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
   const botSettings = useBotSettings(open);
@@ -498,20 +501,20 @@ function ChatWidget(props: ChatProps) {
       return;
     }
     reportedOpen.current = view.open;
-    if (props.open !== view.open) {
+    if (requestedOpen !== view.open) {
       props.onOpenChange?.(view.open);
     }
   }, [view.open]);
   useEffect(() => {
-    if (props.open === undefined || props.open === view.open) {
+    if (requestedOpen === undefined || requestedOpen === view.open) {
       return;
     }
-    if (props.open) {
+    if (requestedOpen) {
       ShowChat({ screen: "chat" });
     } else {
       CloseChat();
     }
-  }, [props.open]);
+  }, [requestedOpen]);
   const preparedBot = preparedBotOf(props);
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
@@ -567,11 +570,13 @@ function ChatWidget(props: ChatProps) {
 
   return (
     <TooltipProvider>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={page ? undefined : setOpen}>
         <DialogContent
           ref={panel}
           finalFocus={launcher}
-          className="stelis-chat-panel"
+          className={
+            page ? "stelis-chat-panel stelis-chat-page" : "stelis-chat-panel"
+          }
           aria-label={title}
         >
           <DialogTitle render={<span className="st:sr-only" />}>
@@ -698,7 +703,7 @@ function ChatWidget(props: ChatProps) {
             </span>
             {trigger}
           </div>
-        ) : props.launcher === "none" ? null : (
+        ) : props.launcher === "none" || page ? null : (
           trigger
         )}
         {bots.map((bot) => (

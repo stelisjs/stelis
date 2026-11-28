@@ -5,7 +5,7 @@ pnpm install
 pnpm stelis start
 ```
 
-Open http://localhost:4246, or http://localhost:4248 for the Stelis chat alone. `FACTORY_PORT`, `FACTORY_UI_PORT`, `FACTORY_CHAT_UI_PORT` and `FACTORY_DB` override the server port, the two UI ports and the event log, a file path or a Postgres URL.
+Open http://localhost:4246, or http://localhost:4248 for the Stelis chat. `FACTORY_PORT`, `FACTORY_UI_PORT`, `FACTORY_CHAT_UI_PORT` and `FACTORY_DB` override the server port, the two UI ports and the event log, a file path or a Postgres URL.
 
 ## Tests
 

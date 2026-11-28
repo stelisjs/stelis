@@ -4,7 +4,7 @@ import { StelisProvider } from "stelisjs/react";
 import { app } from "stelisjs/testing";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../../ui/factory/App.tsx";
-import { StoreProvider } from "../../shared/store.ts";
+import { StoreProvider } from "../../ui/factory/store.ts";
 import { setupFactory } from "../app.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

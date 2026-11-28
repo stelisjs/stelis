@@ -91,7 +91,7 @@ export default {
     {
       port: Number(process.env.FACTORY_CHAT_UI_PORT ?? 4248),
       entrypoint: "./ui/chat",
-      snapshots: { page: issues, ...chatSnapshots },
+      snapshots: chatSnapshots,
     },
   ],
 } satisfies StelisConfig;

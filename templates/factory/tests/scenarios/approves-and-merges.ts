@@ -2,7 +2,7 @@ import { expect } from "vitest";
 import type { Scenario } from "stelisjs/testing";
 import { Commit, Merge } from "../../commands/commands.ts";
 import { issues, type Issue, type Step } from "../../projections/issues.ts";
-import type { State } from "../../shared/state.ts";
+import type { State } from "../../ui/factory/state.ts";
 import { started } from "../given.ts";
 import { passing } from "../steps.ts";
 
