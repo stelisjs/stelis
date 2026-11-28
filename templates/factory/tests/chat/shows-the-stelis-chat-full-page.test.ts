@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 import { bots, page } from "stelisjs/testing";
 import { stelisBot } from "../../bots/stelis.ts";
 
-test("The chat UI shows the Stelis chat over the whole page with none of the factory, and the bot answers a message sent from it", async () => {
+test("The chat UI shows the Stelis chat filling the page with no launcher, dialog or factory, and the bot answers a message sent from it", async () => {
   bots({ [stelisBot.id]: (session) => session.say("Done.") });
   await page().setViewportSize({ width: 1400, height: 900 });
-  const chat = page().getByRole("dialog");
+  const chat = page().getByRole("main");
   await chat.getByRole("navigation", { name: "Stelis" }).waitFor();
   expect(await chat.boundingBox()).toEqual({
     x: 0,
@@ -13,6 +13,15 @@ test("The chat UI shows the Stelis chat over the whole page with none of the fac
     width: 1400,
     height: 900,
   });
+  expect(
+    await page()
+      .getByRole("button", { name: /open chat/ })
+      .count(),
+  ).toBe(0);
+  expect(await page().getByRole("dialog").count()).toBe(0);
+  expect(await page().getByRole("button", { name: "close chat" }).count()).toBe(
+    0,
+  );
   expect(
     await page().getByRole("navigation", { name: "Factory" }).count(),
   ).toBe(0);

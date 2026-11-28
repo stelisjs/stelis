@@ -131,15 +131,13 @@
   gap: 0;
   grid-template-columns: 64px minmax(0, 1fr);
 }
-.stelis-chat-page {
+.stelis-chat-panel.stelis-chat-page {
+  position: fixed;
   inset: 0;
+  display: grid;
   width: 100vw;
   height: 100dvh;
-  translate: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  animation: none;
+  background: var(--stelis-chat-surface);
 }
 .stelis-chat-page .stelis-chat-close {
   display: none;

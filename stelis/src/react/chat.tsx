@@ -385,8 +385,8 @@ export interface ChatWidgetProps {
    * `button` floats the launcher over the bottom-right corner. `bar` renders a status bar where
    * the chat is placed, with the stelis version on the left and the launcher on the right; the
    * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
-   * an app that opens the chat with `open`. `page` keeps the chat open over the whole page, with
-   * no launcher and no close buttons. Defaults to `button`.
+   * an app that opens the chat with `open`. `page` fills the page with the chat, with no launcher,
+   * dialog or close buttons. Defaults to `button`.
    */
   launcher?: "button" | "bar" | "none" | "page";
   labels?: Partial<ChatLabels>;
@@ -568,124 +568,161 @@ function ChatWidget(props: ChatProps) {
     </DialogTrigger>
   );
 
+  const screenViews = (
+    <>
+      <ChatNavigation
+        screens={screens}
+        screen={screen}
+        attention={attention}
+        labels={labels}
+        onSelect={(key) =>
+          ShowChat(
+            key === "chat"
+              ? { screen: key, ...view.chat }
+              : key === "settings"
+                ? { screen: key, ...view.settings }
+                : { screen: key },
+          )
+        }
+      />
+      <div className="stelis-chat-screen" hidden={screen !== "chat"}>
+        <ChatBotsSidebar
+          labels={labels}
+          canCreate={props.dynamicBots === true && dynamic.templates.length > 0}
+          failed={props.dynamicBots === true && dynamic.error}
+          loading={props.dynamicBots === true && dynamic.loading}
+          empty={bots.length === 0}
+          list={setSidebar}
+          onCreate={() => ShowChat({ screen: "chat", newBot: true })}
+          onRetry={dynamic.retry}
+        />
+        <div ref={setWorkspace} className="stelis-chat-workspace">
+          {creating || editing ? (
+            <ChatCreateBot
+              key={editing?.id ?? "create"}
+              instance={editing}
+              templates={dynamic.templates}
+              labels={labels}
+              onCancel={() => showBot(editing?.id)}
+              onClose={() => setOpen(false)}
+              onSaved={(instance) => {
+                dynamic.saved(instance);
+                leaveForm(instance.id);
+              }}
+            />
+          ) : configured ? (
+            <ChatBotSettings
+              key={configured.bot}
+              bot={configured}
+              settings={botSettings.settings[configured.bot]!}
+              labels={labels}
+              onCancel={() => showBot(configured.bot)}
+              onClose={() => setOpen(false)}
+              onSaved={(saved) => {
+                botSettings.saved(configured.bot, saved);
+                leaveForm(configured.bot);
+              }}
+            />
+          ) : active === undefined ? (
+            <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
+              <ChatCloseButton
+                label={labels.close}
+                onClick={() => setOpen(false)}
+              />
+            </header>
+          ) : null}
+        </div>
+      </div>
+      {screen === "runs" ? (
+        <ChatRuns
+          feed={runProjection}
+          labels={labels}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+      {screen === "monitoring" ? (
+        <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
+      ) : null}
+      {screen === "settings" ? (
+        <ChatSettings
+          sections={sections}
+          section={section}
+          plugin={plugin}
+          pluginList={pluginList}
+          sessionType={sessionType}
+          sessionTypes={sessionTypes}
+          labels={labels}
+          onSection={(key) => ShowChat({ screen: "settings", section: key })}
+          onPlugin={(name) =>
+            ShowChat({
+              screen: "settings",
+              section: "plugins",
+              plugin: name,
+            })
+          }
+          onSessionType={(type) =>
+            ShowChat({
+              screen: "settings",
+              section: "sessionTypes",
+              sessionType: type,
+            })
+          }
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+  const botChats = bots.map((bot) => (
+    <BotChat
+      key={bot.bot}
+      {...bot}
+      suggestions={bot.suggestions ?? props.suggestions}
+      emptyMessage={bot.emptyMessage ?? props.emptyMessage}
+      sendError={bot.sendError ?? props.sendError}
+      labels={{ ...props.labels, ...bot.labels }}
+      visible={open && screen === "chat" && active?.bot === bot.bot}
+      selected={!creating && current?.bot === bot.bot}
+      workspace={workspace}
+      sidebar={sidebar}
+      onSelect={() => showBot(bot.bot)}
+      onEdit={
+        dynamic.editable[bot.bot] || botSettings.settings[bot.bot]
+          ? () => ShowChat({ screen: "chat", bot: bot.bot, settings: true })
+          : undefined
+      }
+      onClose={() => setOpen(false)}
+      onUnreadChange={reportUnread}
+    />
+  ));
+
+  if (page) {
+    return (
+      <TooltipProvider>
+        <main
+          ref={panel}
+          className="stelis-chat-panel stelis-chat-page"
+          aria-label={title}
+        >
+          {screenViews}
+        </main>
+        {botChats}
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider>
-      <Dialog open={open} onOpenChange={page ? undefined : setOpen}>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           ref={panel}
           finalFocus={launcher}
-          className={
-            page ? "stelis-chat-panel stelis-chat-page" : "stelis-chat-panel"
-          }
+          className="stelis-chat-panel"
           aria-label={title}
         >
           <DialogTitle render={<span className="st:sr-only" />}>
             {title}
           </DialogTitle>
-          <ChatNavigation
-            screens={screens}
-            screen={screen}
-            attention={attention}
-            labels={labels}
-            onSelect={(key) =>
-              ShowChat(
-                key === "chat"
-                  ? { screen: key, ...view.chat }
-                  : key === "settings"
-                    ? { screen: key, ...view.settings }
-                    : { screen: key },
-              )
-            }
-          />
-          <div className="stelis-chat-screen" hidden={screen !== "chat"}>
-            <ChatBotsSidebar
-              labels={labels}
-              canCreate={
-                props.dynamicBots === true && dynamic.templates.length > 0
-              }
-              failed={props.dynamicBots === true && dynamic.error}
-              loading={props.dynamicBots === true && dynamic.loading}
-              empty={bots.length === 0}
-              list={setSidebar}
-              onCreate={() => ShowChat({ screen: "chat", newBot: true })}
-              onRetry={dynamic.retry}
-            />
-            <div ref={setWorkspace} className="stelis-chat-workspace">
-              {creating || editing ? (
-                <ChatCreateBot
-                  key={editing?.id ?? "create"}
-                  instance={editing}
-                  templates={dynamic.templates}
-                  labels={labels}
-                  onCancel={() => showBot(editing?.id)}
-                  onClose={() => setOpen(false)}
-                  onSaved={(instance) => {
-                    dynamic.saved(instance);
-                    leaveForm(instance.id);
-                  }}
-                />
-              ) : configured ? (
-                <ChatBotSettings
-                  key={configured.bot}
-                  bot={configured}
-                  settings={botSettings.settings[configured.bot]!}
-                  labels={labels}
-                  onCancel={() => showBot(configured.bot)}
-                  onClose={() => setOpen(false)}
-                  onSaved={(saved) => {
-                    botSettings.saved(configured.bot, saved);
-                    leaveForm(configured.bot);
-                  }}
-                />
-              ) : active === undefined ? (
-                <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-                  <ChatCloseButton
-                    label={labels.close}
-                    onClick={() => setOpen(false)}
-                  />
-                </header>
-              ) : null}
-            </div>
-          </div>
-          {screen === "runs" ? (
-            <ChatRuns
-              feed={runProjection}
-              labels={labels}
-              onClose={() => setOpen(false)}
-            />
-          ) : null}
-          {screen === "monitoring" ? (
-            <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
-          ) : null}
-          {screen === "settings" ? (
-            <ChatSettings
-              sections={sections}
-              section={section}
-              plugin={plugin}
-              pluginList={pluginList}
-              sessionType={sessionType}
-              sessionTypes={sessionTypes}
-              labels={labels}
-              onSection={(key) =>
-                ShowChat({ screen: "settings", section: key })
-              }
-              onPlugin={(name) =>
-                ShowChat({
-                  screen: "settings",
-                  section: "plugins",
-                  plugin: name,
-                })
-              }
-              onSessionType={(type) =>
-                ShowChat({
-                  screen: "settings",
-                  section: "sessionTypes",
-                  sessionType: type,
-                })
-              }
-              onClose={() => setOpen(false)}
-            />
-          ) : null}
+          {screenViews}
         </DialogContent>
         {bar ? (
           <div
@@ -703,32 +740,10 @@ function ChatWidget(props: ChatProps) {
             </span>
             {trigger}
           </div>
-        ) : props.launcher === "none" || page ? null : (
+        ) : props.launcher === "none" ? null : (
           trigger
         )}
-        {bots.map((bot) => (
-          <BotChat
-            key={bot.bot}
-            {...bot}
-            suggestions={bot.suggestions ?? props.suggestions}
-            emptyMessage={bot.emptyMessage ?? props.emptyMessage}
-            sendError={bot.sendError ?? props.sendError}
-            labels={{ ...props.labels, ...bot.labels }}
-            visible={open && screen === "chat" && active?.bot === bot.bot}
-            selected={!creating && current?.bot === bot.bot}
-            workspace={workspace}
-            sidebar={sidebar}
-            onSelect={() => showBot(bot.bot)}
-            onEdit={
-              dynamic.editable[bot.bot] || botSettings.settings[bot.bot]
-                ? () =>
-                    ShowChat({ screen: "chat", bot: bot.bot, settings: true })
-                : undefined
-            }
-            onClose={() => setOpen(false)}
-            onUnreadChange={reportUnread}
-          />
-        ))}
+        {botChats}
       </Dialog>
     </TooltipProvider>
   );

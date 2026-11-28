@@ -697,16 +697,14 @@ test("without a launcher the app opens and closes the chat", async () => {
   expect(onOpenChange).toHaveBeenLastCalledWith(false);
 });
 
-test("the page chat opens over the whole page and stays open on Escape", async () => {
+test("the page chat fills the page with no launcher, dialog or close button, and stays on Escape", async () => {
   const container = await render({ launcher: "page" });
   expect(container.querySelector(".stelis-chat-launcher")).toBeNull();
-  const dialog = container.querySelector('[role="dialog"]')!;
-  expect(dialog.classList.contains("stelis-chat-page")).toBe(true);
-  expect(dialog.hasAttribute("data-open")).toBe(true);
-  await press(dialog, "Escape");
-  expect(
-    container.querySelector('[role="dialog"]')?.hasAttribute("data-open"),
-  ).toBe(true);
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  const panel = container.querySelector("main.stelis-chat-page")!;
+  expect(panel.querySelector(".stelis-chat-navigation")).not.toBeNull();
+  await press(panel, "Escape");
+  expect(container.querySelector("main.stelis-chat-page")).not.toBeNull();
 });
 
 test("puts the toolbar over the conversation, with no sessions panel", async () => {
