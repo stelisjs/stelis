@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   issues: {} as Record<number, Issue>,
 }));
 
-vi.mock("../../ui/factory/store.ts", () => ({
+vi.mock("../../shared/store.ts", () => ({
   useStore: <Selected,>(select: (current: typeof state) => Selected) =>
     select(state),
   useCommands: () => ({

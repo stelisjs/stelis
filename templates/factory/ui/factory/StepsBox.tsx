@@ -3,7 +3,7 @@ import { CircleCheckIcon, CircleXIcon } from "lucide-react";
 import type { StageName } from "../../events/schema.ts";
 import type { Step } from "../../projections/issues.ts";
 import { labelOf } from "../../projections/status.ts";
-import type { Shade } from "./view.ts";
+import type { Shade } from "../../shared/view.ts";
 
 const MARK: Record<Shade, string> = {
   pending: "not run",

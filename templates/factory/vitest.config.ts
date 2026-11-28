@@ -29,6 +29,15 @@ export default defineConfig({
           hookTimeout: 30_000,
         },
       },
+      {
+        test: {
+          name: "chat",
+          include: ["tests/chat/*.test.ts"],
+          setupFiles: ["tests/chat/setup.ts"],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
     ],
   },
 });

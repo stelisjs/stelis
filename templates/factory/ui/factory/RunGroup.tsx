@@ -15,11 +15,11 @@ import {
   linesOf,
 } from "../../projections/status.ts";
 import { ApproveButton, RejectButton, RunStageButton } from "./actions.tsx";
-import { Button } from "./components/ui/button.tsx";
+import { Button } from "../../shared/components/ui/button.tsx";
 import { Trace } from "./components/ui/trace.tsx";
 import { Output } from "./Output.tsx";
 import { StepTrace } from "./StepTrace.tsx";
-import { useCommands, useStore } from "./store.ts";
+import { useCommands, useStore } from "../../shared/store.ts";
 
 interface RunProps {
   issue: Issue;

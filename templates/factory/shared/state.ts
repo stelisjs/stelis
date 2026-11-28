@@ -9,14 +9,14 @@ import {
   NoticeDismissed,
   ScenariosRead,
   ThreadOpened,
-} from "../../events/events.ts";
-import type { FileDiff, ScenarioInfo } from "../../events/schema.ts";
+} from "../events/events.ts";
+import type { FileDiff, ScenarioInfo } from "../events/schema.ts";
 import {
   initialIssues,
   IssueEvent,
   reduceIssues,
   type Issues,
-} from "../../projections/issues.ts";
+} from "../projections/issues.ts";
 import type { Route } from "./route.ts";
 import { firstLine } from "./view.ts";
 

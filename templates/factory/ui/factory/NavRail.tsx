@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { FlowerIcon, MessageSquareIcon, PanelLeftIcon } from "lucide-react";
+import { MessageSquareIcon, PanelLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Tooltip,
@@ -19,7 +19,6 @@ function RailButton({
   active: boolean;
   onClick: () => void;
   children: ReactNode;
-  "aria-haspopup"?: "dialog";
   "aria-expanded"?: boolean;
 }) {
   return (
@@ -50,13 +49,9 @@ function RailButton({
 export function NavRail({
   sidebarShown,
   onToggleSidebar,
-  stelisOpen,
-  onOpenStelis,
 }: {
   sidebarShown: boolean;
   onToggleSidebar: () => void;
-  stelisOpen: boolean;
-  onOpenStelis: () => void;
 }) {
   return (
     <TooltipProvider>
@@ -80,15 +75,6 @@ export function NavRail({
           onClick={onToggleSidebar}
         >
           <MessageSquareIcon />
-        </RailButton>
-        <RailButton
-          label="Stelis"
-          active={stelisOpen}
-          aria-haspopup="dialog"
-          aria-expanded={stelisOpen}
-          onClick={onOpenStelis}
-        >
-          <FlowerIcon className="text-selected" />
         </RailButton>
       </nav>
     </TooltipProvider>

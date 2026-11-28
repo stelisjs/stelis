@@ -17,7 +17,7 @@ import {
   WriteIssue,
 } from "../../commands/commands.ts";
 import { App } from "../../ui/factory/App.tsx";
-import { StoreProvider } from "../../ui/factory/store.ts";
+import { StoreProvider } from "../../shared/store.ts";
 import { setupFactory } from "../app.ts";
 import { exiting, passing, type Script } from "../steps.ts";
 

@@ -1,4 +1,4 @@
-import { store } from "../ui/factory/store.ts";
+import { store } from "../shared/store.ts";
 import { setupFactory } from "./app.ts";
 
 setupFactory({ store });

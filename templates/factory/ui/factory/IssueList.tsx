@@ -2,10 +2,10 @@ import { cn } from "cn";
 import { PlusIcon } from "lucide-react";
 import type { Issue } from "../../projections/issues.ts";
 import { GROUPS } from "../../projections/status.ts";
-import { Button } from "./components/ui/button.tsx";
+import { Button } from "../../shared/components/ui/button.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 import { TagPill } from "./TagPill.tsx";
-import { useCommands, useStore } from "./store.ts";
+import { useCommands, useStore } from "../../shared/store.ts";
 
 function NewIssueButton() {
   const { NewIssue } = useCommands();

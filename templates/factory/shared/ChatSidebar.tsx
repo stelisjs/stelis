@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { useState } from "react";
 import { ChatConversation, type ChatConversationProps } from "stelisjs/react";
-import { issueOfThread } from "../../projections/status.ts";
+import { issueOfThread } from "../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
 import { BOT } from "./view.ts";
 

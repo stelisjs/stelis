@@ -1,6 +1,6 @@
 import type { Scenario } from "stelisjs/testing";
 import { OpenInVsCode } from "../../commands/commands.ts";
-import type { State } from "../../ui/factory/state.ts";
+import type { State } from "../../shared/state.ts";
 import { started } from "../given.ts";
 import { exiting } from "../steps.ts";
 

@@ -1,15 +1,12 @@
-import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Chat } from "stelisjs/react";
-import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
-import { Button } from "./components/ui/button.tsx";
+import { ChatSidebar, useChatSidebar } from "../../shared/ChatSidebar.tsx";
 import { IssueList } from "./IssueList.tsx";
 import { DraftView, IssueView } from "./IssueView.tsx";
 import { NavRail } from "./NavRail.tsx";
+import { Notices } from "../../shared/Notices.tsx";
 import { ResizablePanel, type PanelLimits } from "./ResizablePanel.tsx";
-import { pathOf } from "./route.ts";
-import { useCommands, useStore } from "./store.ts";
+import { pathOf } from "../../shared/route.ts";
+import { useCommands, useStore } from "../../shared/store.ts";
 import "./factory.css";
 
 const ISSUES: PanelLimits = { min: 200, max: 480, initial: 288 };
@@ -40,35 +37,6 @@ function useLocationSync() {
   }, [FollowPath]);
 }
 
-function Notices() {
-  const notices = useStore((state) => state.notices);
-  const { DismissNotice } = useCommands();
-  return (
-    <div className="fixed right-4 bottom-4 z-50 flex w-96 flex-col gap-2">
-      {notices.map(({ id, type, message }) => (
-        <div
-          key={id}
-          role={type === "error" ? "alert" : "status"}
-          className={cn(
-            "flex items-start gap-2 rounded-lg border bg-card p-3 shadow-md",
-            type === "error" && "border-destructive/40 text-destructive",
-          )}
-        >
-          <p className="min-w-0 flex-1 whitespace-pre-wrap">{message}</p>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Dismiss"
-            onClick={() => DismissNotice({ id })}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function NoIssue() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
@@ -97,14 +65,11 @@ export function App() {
   }, [LoadScenarios]);
   useLocationSync();
   const [sidebarShown, setSidebarShown] = useState(false);
-  const [stelisOpen, setStelisOpen] = useState(false);
   return (
     <div className="flex h-dvh overflow-hidden py-2 pr-2">
       <NavRail
         sidebarShown={sidebarShown}
         onToggleSidebar={() => setSidebarShown(!sidebarShown)}
-        stelisOpen={stelisOpen}
-        onOpenStelis={() => setStelisOpen(true)}
       />
       <ResizablePanel
         label="Stelis chat"
@@ -126,12 +91,6 @@ export function App() {
       <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
         <Opened />
       </main>
-      <Chat
-        dynamicBots
-        launcher="none"
-        open={stelisOpen}
-        onOpenChange={setStelisOpen}
-      />
       <Notices />
     </div>
   );

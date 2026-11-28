@@ -10,7 +10,7 @@ import { Implement, Plan, Review, Simplify } from "../../commands/commands.ts";
 import type { StageName } from "../../events/schema.ts";
 import type { Issue } from "../../projections/issues.ts";
 import { labelOf, latestStep } from "../../projections/status.ts";
-import { Button } from "./components/ui/button.tsx";
+import { Button } from "../../shared/components/ui/button.tsx";
 import {
   Dialog,
   DialogClose,
@@ -29,8 +29,8 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
-import { useCommands } from "./store.ts";
-import { timeOf } from "./view.ts";
+import { useCommands } from "../../shared/store.ts";
+import { timeOf } from "../../shared/view.ts";
 
 const SESSION_STAGES: StageName[] = [
   Plan.name,

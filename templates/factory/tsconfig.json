@@ -27,6 +27,7 @@
     "git",
     "scripts",
     "ui",
+    "shared",
     "tests"
   ]
 }

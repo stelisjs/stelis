@@ -6,8 +6,8 @@ import type { Issue, Step } from "../../projections/issues.ts";
 import { activeStep, linesOf } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ChatNote } from "./ChatNote.tsx";
-import { ThreadChat } from "./ChatSidebar.tsx";
-import { Button } from "./components/ui/button.tsx";
+import { ThreadChat } from "../../shared/ChatSidebar.tsx";
+import { Button } from "../../shared/components/ui/button.tsx";
 import {
   Tabs,
   TabsContent,
@@ -20,7 +20,7 @@ import { RunGroup } from "./RunGroup.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { StepsBox } from "./StepsBox.tsx";
 import { ToolRun } from "./ToolRun.tsx";
-import { useCommands, useStore } from "./store.ts";
+import { useCommands, useStore } from "../../shared/store.ts";
 
 function Header({ issue }: { issue: Issue | undefined }) {
   const { CloseIssue } = useCommands();

@@ -1,7 +1,7 @@
 import type { Scenario } from "stelisjs/testing";
 import { DeleteIssue, OpenIssue } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
-import type { State } from "../../ui/factory/state.ts";
+import type { State } from "../../shared/state.ts";
 
 export default {
   description: "deletes the open issue, closes it and says so",

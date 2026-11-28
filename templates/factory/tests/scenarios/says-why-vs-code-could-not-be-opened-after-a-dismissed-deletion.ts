@@ -5,7 +5,7 @@ import {
   OpenInVsCode,
   OpenIssue,
 } from "../../commands/commands.ts";
-import { deletedNoticeId, type State } from "../../ui/factory/state.ts";
+import { deletedNoticeId, type State } from "../../shared/state.ts";
 import { started, written } from "../given.ts";
 import { exiting } from "../steps.ts";
 
