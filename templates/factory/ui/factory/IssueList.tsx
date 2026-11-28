@@ -1,8 +1,14 @@
 import { cn } from "cn";
 import { PlusIcon } from "lucide-react";
 import type { Issue } from "../../projections/issues.ts";
-import { GROUPS } from "../../projections/status.ts";
+import { TABS } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "./components/ui/tabs.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 import { TagPill } from "./TagPill.tsx";
 import { useCommands, useStore } from "./store.ts";
@@ -61,35 +67,64 @@ function IssueRow({ issue }: { issue: Issue }) {
 export function IssueList() {
   const issues = useStore((state) => state.issues);
   const all = Object.values(issues).toSorted((a, b) => b.issueNum - a.issueNum);
-  const groups = GROUPS.map(({ name, statuses }) => ({
+  const tabs = TABS.map(({ name, groups }) => ({
     name,
-    issues: all.filter((issue) =>
-      (statuses as readonly string[]).includes(issue.status),
-    ),
-  })).filter((group) => group.issues.length > 0);
+    groups: groups
+      .map((group) => ({
+        name: group.name,
+        issues: all.filter((issue) =>
+          (group.statuses as readonly string[]).includes(issue.status),
+        ),
+      }))
+      .filter((group) => group.issues.length > 0),
+    titled: groups.length > 1,
+  }));
   return (
     <>
       <div className="flex items-center justify-between py-2.5 pr-2 pl-5">
         <h1 className="text-base leading-7 font-semibold">Issues</h1>
         <NewIssueButton />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {groups.length === 0 && (
-          <p className="px-3 py-2 text-muted-foreground">No issues yet.</p>
-        )}
-        {groups.map((group) => (
-          <section key={group.name} aria-label={group.name} className="mb-3">
-            <h2 className="px-3 py-1 text-xs font-medium text-muted-foreground">
-              {group.name}
-            </h2>
-            <ul>
-              {group.issues.map((issue) => (
-                <IssueRow key={issue.issueNum} issue={issue} />
-              ))}
-            </ul>
-          </section>
+      <Tabs defaultValue={TABS[0].name} className="min-h-0 flex-1">
+        <TabsList className="px-5">
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.name} value={tab.name}>
+              {tab.name}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabs.map((tab) => (
+          <TabsContent
+            key={tab.name}
+            value={tab.name}
+            className="min-h-0 flex-1 overflow-y-auto p-2"
+          >
+            {tab.groups.length === 0 && (
+              <p className="px-3 py-2 text-muted-foreground">
+                No {tab.name.toLowerCase()} issues.
+              </p>
+            )}
+            {tab.groups.map((group) => (
+              <section
+                key={group.name}
+                aria-label={group.name}
+                className="mb-3"
+              >
+                {tab.titled && (
+                  <h2 className="px-3 py-1 text-xs font-medium text-muted-foreground">
+                    {group.name}
+                  </h2>
+                )}
+                <ul>
+                  {group.issues.map((issue) => (
+                    <IssueRow key={issue.issueNum} issue={issue} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </TabsContent>
         ))}
-      </div>
+      </Tabs>
     </>
   );
 }

@@ -41,12 +41,27 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-test("issues that have not started are listed under Todo", () => {
-  state.issues = { 1: issueOf(1, "new"), 2: issueOf(2, "running") };
+function renderList(): HTMLElement {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   act(() => root!.render(<IssueList />));
+  return container;
+}
+
+const listed = (container: HTMLElement) =>
+  [...container.querySelectorAll("li")].map(
+    (row) => row.textContent?.match(/#\d+/)?.[0],
+  );
+
+const tab = (container: HTMLElement, name: string) =>
+  [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (element) => element.textContent === name,
+  )!;
+
+test("issues that have not started are listed under Todo", () => {
+  state.issues = { 1: issueOf(1, "new"), 2: issueOf(2, "running") };
+  const container = renderList();
 
   const headings = [...container.querySelectorAll("h2")].map(
     (heading) => heading.textContent,
@@ -54,4 +69,33 @@ test("issues that have not started are listed under Todo", () => {
   expect(headings).toEqual(["In progress", "Todo"]);
   const todo = container.querySelector('section[aria-label="Todo"]');
   expect(todo?.querySelector("li")?.textContent).toContain("#1");
+});
+
+test("the Active tab is selected first and lists every issue that is not done", () => {
+  state.issues = {
+    1: issueOf(1, "new"),
+    2: issueOf(2, "running"),
+    3: issueOf(3, "waiting-approval"),
+    4: issueOf(4, "merged"),
+  };
+  const container = renderList();
+
+  expect(tab(container, "Active").getAttribute("aria-selected")).toBe("true");
+  expect(listed(container)).toEqual(["#3", "#2", "#1"]);
+});
+
+test("clicking a tab lists only the issues of that tab", () => {
+  state.issues = {
+    1: issueOf(1, "new"),
+    2: issueOf(2, "merged"),
+    3: issueOf(3, "failed"),
+    4: issueOf(4, "merged"),
+  };
+  const container = renderList();
+
+  act(() => tab(container, "Done").click());
+  expect(listed(container)).toEqual(["#4", "#2"]);
+
+  act(() => tab(container, "Active").click());
+  expect(listed(container)).toEqual(["#3", "#1"]);
 });

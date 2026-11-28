@@ -63,9 +63,21 @@ export function statusText(issue: Issue): string {
   }
 }
 
-export const GROUPS = [
-  { name: "Needs you", statuses: ["waiting-approval", "failed", "stopped"] },
-  { name: "In progress", statuses: ["running"] },
-  { name: "Todo", statuses: ["new"] },
-  { name: "Done", statuses: ["merged"] },
-] as const satisfies { name: string; statuses: IssueStatus[] }[];
+export const TABS = [
+  {
+    name: "Active",
+    groups: [
+      {
+        name: "Needs you",
+        statuses: ["waiting-approval", "failed", "stopped"],
+      },
+      { name: "In progress", statuses: ["running"] },
+      { name: "Todo", statuses: ["new"] },
+    ],
+  },
+  { name: "Done", groups: [{ name: "Done", statuses: ["merged"] }] },
+] as const satisfies {
+  name: string;
+  groups: { name: string; statuses: IssueStatus[] }[];
+}[];
+
