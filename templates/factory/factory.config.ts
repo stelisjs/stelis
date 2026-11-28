@@ -65,7 +65,7 @@ export const factory: Factory = {
         "One session plans, a second implements the plan, a third reviews the changes against it.",
       stages: [
         commands.Setup,
-        commands.Plan,
+        { stage: commands.Plan, model: "fable" },
         commands.Implement,
         commands.Review,
         commands.Format,
