@@ -36,14 +36,14 @@ async function openPage() {
   });
 }
 
-const chatIcon = () =>
+const issuesIcon = () =>
   container.querySelector<HTMLButtonElement>(
-    'nav[aria-label="Factory"] button[aria-label="Chat"]',
+    'nav[aria-label="Factory"] button[aria-label="Issues"]',
   )!;
 
-const rootChatShown = () =>
+const issueListShown = () =>
   !container
-    .querySelector('aside[aria-label="Stelis chat"]')!
+    .querySelector('aside[aria-label="Issues"]')!
     .classList.contains("hidden");
 
 async function click(target: Element) {
@@ -54,16 +54,16 @@ async function click(target: Element) {
   });
 }
 
-test("the root chat is closed on page load, one click on its icon opens it and a second closes it", async () => {
+test("the issue list is open on page load, one click on its icon closes it and a second opens it", async () => {
   await openPage();
-  expect(rootChatShown()).toBe(false);
-  expect(chatIcon().getAttribute("aria-expanded")).toBe("false");
+  expect(issueListShown()).toBe(true);
+  expect(issuesIcon().getAttribute("aria-expanded")).toBe("true");
 
-  await click(chatIcon());
-  expect(rootChatShown()).toBe(true);
-  expect(chatIcon().getAttribute("aria-expanded")).toBe("true");
+  await click(issuesIcon());
+  expect(issueListShown()).toBe(false);
+  expect(issuesIcon().getAttribute("aria-expanded")).toBe("false");
 
-  await click(chatIcon());
-  expect(rootChatShown()).toBe(false);
-  expect(chatIcon().getAttribute("aria-expanded")).toBe("false");
+  await click(issuesIcon());
+  expect(issueListShown()).toBe(true);
+  expect(issuesIcon().getAttribute("aria-expanded")).toBe("true");
 });

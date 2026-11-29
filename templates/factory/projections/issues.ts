@@ -23,6 +23,7 @@ import {
   IssueTagged,
   IssueWritten,
   PlanUpserted,
+  SuggestionApproved,
 } from "../events/events.ts";
 import {
   StageName,
@@ -47,6 +48,7 @@ export const IssueEvent = eventUnion(
   PlanUpserted,
   IssueMerged,
   IssueDeleted,
+  SuggestionApproved,
   commands.Setup,
   commands.Plan,
   commands.Implement,
@@ -101,9 +103,14 @@ export interface Issue {
 export interface Issues {
   issues: Record<number, Issue>;
   last: number;
+  approvedSuggestions: Record<string, number>;
 }
 
-export const initialIssues = (): Issues => ({ issues: {}, last: 0 });
+export const initialIssues = (): Issues => ({
+  issues: {},
+  last: 0,
+  approvedSuggestions: {},
+});
 
 export const tagsInUse = (issues: Record<number, Issue>): string[] =>
   [...new Set(Object.values(issues).flatMap(({ tags }) => tags))].toSorted();
@@ -188,6 +195,16 @@ export function reduceIssues(
     case "IssueDeleted": {
       const { [event.payload.issueNum]: _, ...issues } = state.issues;
       return { ...state, issues };
+    }
+    case "SuggestionApproved": {
+      const { suggestion, issueNum } = event.payload;
+      return {
+        ...state,
+        approvedSuggestions: {
+          ...state.approvedSuggestions,
+          [suggestion]: issueNum,
+        },
+      };
     }
     case "stelis.CommandHandled": {
       const done = StageResult.safeParse(event.payload.result ?? {});

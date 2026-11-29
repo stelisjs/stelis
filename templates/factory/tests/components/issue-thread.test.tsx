@@ -14,6 +14,8 @@ import {
   Lint,
   ListIssues,
   StartIssue,
+  SuggestIssue,
+  SuggestIssueUpdate,
   WriteIssue,
 } from "../../commands/commands.ts";
 import { App } from "../../ui/factory/App.tsx";
@@ -78,8 +80,8 @@ async function click(target: Element) {
   });
 }
 
-const factoryChat = () =>
-  container.querySelector('aside[aria-label="Stelis chat"]');
+const projectManagerChat = () =>
+  container.querySelector('section[aria-label="Project manager"]');
 
 const issueThread = () =>
   container.querySelector('section[aria-label="Issue thread"]');
@@ -94,11 +96,6 @@ const logOf = (panel: Element | null) =>
   ]
     .map((part) => part?.textContent ?? "")
     .join("");
-
-const shownThread = () =>
-  factoryChat()?.querySelector(
-    '[aria-label="Conversation"] [aria-pressed="true"]',
-  )?.textContent;
 
 const buttonStarting = (text: string) =>
   [...container.querySelectorAll("button")].find((button) =>
@@ -245,7 +242,7 @@ const cardLines = (label: string) => linesIn(card(label));
 
 const chatLines = () =>
   stepLines(
-    chatOf(factoryChat())?.querySelectorAll(
+    chatOf(projectManagerChat())?.querySelectorAll(
       '.stelis-chat-step [data-slot="trace-line"]',
     ),
   );
@@ -264,11 +261,6 @@ const lineDetail = (label: string) => {
       muted: !row.className.includes("text-foreground"),
     })),
   };
-};
-
-const replied = () => {
-  const link = chatOf(factoryChat())?.querySelector(".stelis-chat-replies");
-  return link?.textContent === "2 replies" && link;
 };
 
 const textInputs = (within: Element) =>
@@ -332,7 +324,7 @@ test("the steps box shows once the issue starts", async () => {
   ).not.toBeNull();
 });
 
-test("one click on the plus icon opens a draft with no number, and closing it leaves no issue behind", async () => {
+test("one click on the plus icon opens the project manager's direct message and creates no issue, and closing it opens none", async () => {
   await openPage();
   const plus = await waitFor(newIssueButton);
   expect(plus.textContent).toBe("");
@@ -340,45 +332,93 @@ test("one click on the plus icon opens a draft with no number, and closing it le
   expect(issueList()!.textContent).not.toMatch(/new issue|write it yourself/i);
 
   await click(plus);
-  await waitFor(() => openedIssue().includes("New issue") && card("Issue"));
-  expect(openedIssue()).toBe("New issue");
+  await waitFor(projectManagerChat);
+  expect(openedIssue()).toBe("Project manager");
   expect(location.pathname).toBe("/issue/new");
-  expect(card("Issue")!.textContent).toBe("Describe the issue in the chat.");
-  expect(startRow()!.contains(buttonStarting("Start")!)).toBe(true);
-  expect(buttonStarting("Start")!.disabled).toBe(true);
-  await waitFor(() => sendButton() === "Write an issue");
   expect(
     container.querySelector('main button[aria-label="Delete"]'),
   ).toBeNull();
 
   await click(container.querySelector('main button[aria-label="Close"]')!);
-  await waitFor(() => !card("Issue"));
+  await waitFor(() => !projectManagerChat());
+  expect(container.querySelector("main")?.textContent).toContain(
+    "No issue opened",
+  );
   expect((await dispatch(ListIssues, {})).issues).toEqual([]);
 });
 
-test("the first message of a draft creates the issue with the next number, sends the message into its thread and shows the number from then on", async () => {
-  const { issueNum: first } = await dispatch(CreateIssue, {});
+const suggestion = () =>
+  projectManagerChat()?.querySelector('section[aria-label="Suggestion"]');
+
+const buttonIn = (within: Element | null | undefined, text: string) =>
+  [...(within?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === text,
+  );
+
+async function openProjectManager() {
+  await click(await waitFor(newIssueButton));
+  await waitFor(projectManagerChat);
+}
+
+test("an issue the project manager suggests is a card with its title and text, and Approve creates it and links to it", async () => {
   bots({
     [projectManager.id]: async (session) => {
-      await session.tool(WriteIssue, {
-        issueNum: first + 1,
+      await session.tool(SuggestIssue, {
         title: "Add a log",
-        prompt: "Log every call.",
+        prompt: "Log **every** call.",
       });
-      await session.say("Written.");
+      await session.say("Suggested.");
     },
   });
   await openPage();
-  await click(await waitFor(newIssueButton));
-  await waitFor(() => openedIssue() === "New issue");
-  expect((await dispatch(ListIssues, {})).issues).toHaveLength(1);
+  await openProjectManager();
+  await send(projectManagerChat, "Log every call.");
+  await waitFor(() => logOf(projectManagerChat()).includes("Suggested."));
 
-  await send(issueThread, "Log every call.");
-  await waitFor(() => openedIssue() === `Add a log #${first + 1}`);
-  await waitFor(() => logOf(issueThread()).includes("Written."));
-  expect(logOf(issueThread())).toContain("Log every call.");
-  expect(location.pathname).toBe(`/issue/${first + 1}`);
-  expect((await dispatch(ListIssues, {})).issues).toHaveLength(2);
+  const card = await waitFor(suggestion);
+  expect(card.querySelector("p")?.textContent).toBe("New issue");
+  expect(card.querySelector("h3")?.textContent).toBe("Add a log");
+  expect(card.querySelector("strong")?.textContent).toBe("every");
+  expect((await dispatch(ListIssues, {})).issues).toEqual([]);
+
+  await click(buttonIn(card, "Approve")!);
+  const created = await waitFor(() => buttonIn(suggestion(), "Created #1"));
+  expect(await dispatch(GetIssue, { issueNum: 1 })).toMatchObject({
+    title: "Add a log",
+    text: "Log **every** call.",
+  });
+
+  await click(created);
+  await waitFor(() => openedIssue() === "Add a log #1");
+});
+
+test("an update the project manager suggests names the issue and shows the new title, and Approve writes it into the issue", async () => {
+  const issueNum = await writeIssue();
+  bots({
+    [projectManager.id]: async (session) => {
+      await session.tool(SuggestIssueUpdate, {
+        issueNum,
+        title: "Add two logs",
+      });
+      await session.say("Suggested.");
+    },
+  });
+  await openPage();
+  await openProjectManager();
+  await send(projectManagerChat, "Make it two logs.");
+
+  const card = await waitFor(suggestion);
+  expect(card.querySelector("p")?.textContent).toBe(
+    `Update to #${issueNum} · Add a log`,
+  );
+  expect(card.querySelector("h3")?.textContent).toBe("Add two logs");
+
+  await click(buttonIn(card, "Approve")!);
+  await waitFor(() => buttonIn(suggestion(), `Updated #${issueNum}`));
+  expect(await dispatch(GetIssue, { issueNum })).toMatchObject({
+    title: "Add two logs",
+    text: "Log it.",
+  });
 });
 
 test("the send button says Write an issue on an empty issue, Update an issue once it is written, and Send once it starts", async () => {
@@ -554,14 +594,6 @@ test("run groups and messages show in the order they came, the stage that waits 
   expect(files.textContent).toContain("No changes against the main branch.");
   expect(buttonStarting("Open in VS Code")).toBeDefined();
   await openTab("Timeline");
-
-  await click(
-    await waitFor(() =>
-      chatOf(factoryChat())?.querySelector(".stelis-chat-replies"),
-    ),
-  );
-  await waitFor(() => logOf(factoryChat()).includes("Commit started"));
-  expect(factoryChat()!.querySelector("section")).toBeNull();
 
   await click(
     [...card("Commit")!.querySelectorAll("button")].find(
@@ -743,45 +775,7 @@ test("the opened issue is the current row of the list and no issue leaves an emp
   );
 });
 
-test("a message sent in the issue or in its thread in the factory chat shows in both", async () => {
-  const { issueNum } = await dispatch(CreateIssue, {});
-  await openPage();
-  await openIssue(issueNum);
-
-  await send(issueThread, "Rename it.");
-  const replies = await waitFor(replied);
-  expect(logOf(issueThread())).toContain("Rename it.");
-  expect(logOf(factoryChat())).not.toContain("Rename it.");
-
-  await click(replies);
-  await waitFor(() => logOf(factoryChat()).includes("Rename it."));
-
-  await send(factoryChat, "Add a test.");
-  await waitFor(() => logOf(issueThread()).includes("Add a test."));
-});
-
-test("the factory chat opens a thread only from its replies link", async () => {
-  await openPage();
-  await click(await waitFor(newIssueButton));
-  await waitFor(() => card("Issue"));
-  expect(shownThread()).toBeUndefined();
-
-  await send(issueThread, "Rename it.");
-  await waitFor(replied);
-  expect(shownThread()).toBeUndefined();
-
-  const second = await act(() => dispatch(CreateIssue, {}));
-  await openIssue(second.issueNum);
-  expect(shownThread()).toBeUndefined();
-  expect(logOf(factoryChat())).not.toContain("Rename it.");
-
-  await click(await waitFor(replied));
-  await waitFor(() => shownThread() === "#1 thread");
-  await waitFor(() => logOf(factoryChat()).includes("Rename it."));
-  expect(openedIssue()).toContain("#2");
-});
-
-test("the tools of a bot turn show as one summary row in the factory chat that opens to a line per tool, and a failed tool marks both", async () => {
+test("the tools of a bot turn show as one summary row in the project manager's direct message that opens to a line per tool, and a failed tool marks both", async () => {
   bots({
     [projectManager.id]: async (session) => {
       await session.tool(ListIssues, {});
@@ -790,18 +784,19 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
     },
   });
   await openPage();
-  await send(factoryChat, "What is open?");
-  await waitFor(() => logOf(factoryChat()).includes("Done."));
+  await openProjectManager();
+  await send(projectManagerChat, "What is open?");
+  await waitFor(() => logOf(projectManagerChat()).includes("Done."));
 
   const summary = () =>
-    chatOf(factoryChat())!.querySelector(
+    chatOf(projectManagerChat())!.querySelector(
       '.stelis-chat-tools [data-slot="trace-collapsible-trigger"]',
     );
   const status = (line: Element | null | undefined) =>
     line?.getAttribute("data-status") ?? undefined;
   await waitFor(() => summary()?.getAttribute("aria-expanded") === "false");
   expect(
-    chatOf(factoryChat())!.querySelectorAll(".stelis-chat-tools"),
+    chatOf(projectManagerChat())!.querySelectorAll(".stelis-chat-tools"),
   ).toHaveLength(1);
   expect(summary()!.textContent).toBe("Ran 2 tools");
   expect(status(summary()!.querySelector('[data-slot="trace-line"]'))).toBe(
@@ -812,7 +807,7 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
   expect(summary()!.getAttribute("aria-expanded")).toBe("true");
   expect(
     [
-      ...chatOf(factoryChat())!.querySelectorAll(
+      ...chatOf(projectManagerChat())!.querySelectorAll(
         '.stelis-chat-tools [data-slot="trace-collapsible-content"] [data-slot="trace-line"]',
       ),
     ].map((line) => [line.textContent, status(line)]),
@@ -1037,7 +1032,7 @@ test("a click on the line of a running command opens it to the session, and Open
   expect(cardLines("Setup")[0]?.status).toBe("running");
 });
 
-test("the steps of work started from the factory chat are lines in the issue's thread: running, then ran, and failed with the first line of the error; the factory chat itself has none", async () => {
+test("the steps of work started from the project manager's direct message are lines in the issue's timeline, and the direct message itself has none", async () => {
   const finishSetup = holdingSetup(
     passing([/vp check/, lintFailure.join("\n")]),
   );
@@ -1052,40 +1047,17 @@ test("the steps of work started from the factory chat are lines in the issue's t
     },
   });
   await openPage();
-  await send(factoryChat, "Start it.");
-  await waitFor(() => logOf(factoryChat()).includes("Started."));
+  await openProjectManager();
+  await send(projectManagerChat, "Start it.");
+  await waitFor(() => logOf(projectManagerChat()).includes("Started."));
 
-  await click(
-    await waitFor(() =>
-      chatOf(factoryChat())?.querySelector(".stelis-chat-replies"),
-    ),
-  );
-  await waitFor(() => shownThread() === `#${issueNum} thread`);
-  await waitFor(() => chatLines().length === 1);
-  expect(chatLines()).toEqual([
-    {
-      title: "Running pnpm install && pnpm build",
-      status: "running",
-      open: false,
-    },
-  ]);
+  await openIssue(issueNum);
+  await waitFor(() => cardLines("Setup")[0]?.status === "running");
 
   await act(async () => finishSetup({ exitCode: 0, output: "" }));
-  await waitFor(() => chatLines().at(-1)?.status === "error");
-  expect(chatLines()).toEqual([
-    {
-      title: "Ran pnpm install && pnpm build",
-      status: undefined,
-      open: false,
-    },
-    { title: "Ran the Implement session", status: undefined, open: false },
-    { title: "Ran the Simplify session", status: undefined, open: false },
-    { title: "Ran pnpm format", status: undefined, open: false },
-    { title: `Failed: ${lintFailure[0]}`, status: "error", open: false },
-  ]);
+  await waitFor(() => cardLines("Lint")[0]?.status === "error");
 
-  await click(buttonStarting("Factory chat")!);
-  await waitFor(() => shownThread() === "Factory chat");
-  await waitFor(() => logOf(factoryChat()).includes("Started."));
+  await openProjectManager();
+  await waitFor(() => logOf(projectManagerChat()).includes("Started."));
   expect(chatLines()).toEqual([]);
 });

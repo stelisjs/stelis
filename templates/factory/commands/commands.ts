@@ -42,6 +42,66 @@ export const WriteIssue = command(
     ),
 );
 
+const SuggestionId = z.string().min(1);
+
+const IssueTitle = z.string().trim().min(1).describe("A few words.");
+
+const IssueText = z
+  .string()
+  .trim()
+  .min(1)
+  .describe(
+    "The text of the issue in markdown: the change, and how to tell it is done.",
+  );
+
+export const SuggestIssue = command(
+  "SuggestIssue",
+  z
+    .object({ title: IssueTitle, prompt: IssueText })
+    .describe(
+      "Show the developer a new issue to approve. The issue is created when they approve it.",
+    ),
+);
+
+export const SuggestIssueUpdate = command(
+  "SuggestIssueUpdate",
+  z
+    .object({
+      issueNum: IssueNum,
+      title: IssueTitle.optional(),
+      prompt: IssueText.optional(),
+    })
+    .refine(
+      ({ title, prompt }) => title !== undefined || prompt !== undefined,
+      {
+        message: "Give a title, a text or both.",
+      },
+    )
+    .describe(
+      "Show the developer a new title or text for an issue that has not started. The issue is written when they approve it. Give only the fields to change.",
+    ),
+);
+
+export const ApproveSuggestedIssue = command(
+  "ApproveSuggestedIssue",
+  z.object({
+    suggestion: SuggestionId,
+    title: IssueTitle,
+    prompt: IssueText,
+  }),
+  { result: IssueRef },
+);
+
+export const ApproveSuggestedUpdate = command(
+  "ApproveSuggestedUpdate",
+  z.object({
+    suggestion: SuggestionId,
+    issueNum: IssueNum,
+    title: IssueTitle.optional(),
+    prompt: IssueText.optional(),
+  }),
+);
+
 export const TagIssue = command(
   "TagIssue",
   z
@@ -263,11 +323,6 @@ export const ListTags = query(
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 
-export const WriteDraft = uiCommand(
-  "WriteDraft",
-  z.object({ text: z.string().min(1) }),
-);
-
 export const OpenIssue = uiCommand(
   "OpenIssue",
   z.object({
@@ -278,11 +333,6 @@ export const OpenIssue = uiCommand(
 );
 
 export const CloseIssue = uiCommand("CloseIssue", z.object({}));
-
-export const OpenThread = uiCommand(
-  "OpenThread",
-  z.object({ messageId: z.string() }),
-);
 
 export const FollowPath = uiCommand(
   "FollowPath",

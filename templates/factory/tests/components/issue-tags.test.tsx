@@ -76,7 +76,7 @@ test("the issue list and the issue card show the same tag in the same colour", (
   ]);
   act(() => root?.unmount());
 
-  const card = pillsIn(render(<IssueCard issue={state.issues[1]} />));
+  const card = pillsIn(render(<IssueCard issue={state.issues[1]!} />));
   expect(card.map(({ tag }) => tag)).toEqual(["chat", "server error"]);
   for (const { tag, className } of [...list, ...card]) {
     expect(className).toContain(tagColor(tag!));
@@ -85,7 +85,7 @@ test("the issue list and the issue card show the same tag in the same colour", (
 });
 
 test("the issue card adds a tag in lowercase and suggests the tags in use", () => {
-  const container = render(<IssueCard issue={state.issues[1]} />);
+  const container = render(<IssueCard issue={state.issues[1]!} />);
   const input = container.querySelector<HTMLInputElement>(
     'input[aria-label="Add tag"]',
   )!;
@@ -111,7 +111,7 @@ test("the issue card adds a tag in lowercase and suggests the tags in use", () =
 });
 
 test("the issue card removes a tag", () => {
-  const container = render(<IssueCard issue={state.issues[1]} />);
+  const container = render(<IssueCard issue={state.issues[1]!} />);
   act(() => {
     container
       .querySelector<HTMLButtonElement>('button[aria-label="Remove tag chat"]')!

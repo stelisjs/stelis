@@ -69,12 +69,3 @@ export const GROUPS = [
   { name: "Todo", statuses: ["new"] },
   { name: "Done", statuses: ["merged"] },
 ] as const satisfies { name: string; statuses: IssueStatus[] }[];
-
-export function issueOfThread(
-  issues: Record<number, Issue>,
-  messageId: string,
-): Issue | undefined {
-  return Object.values(issues).find(
-    (issue) => issue.thread?.threadId === messageId,
-  );
-}

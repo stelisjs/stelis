@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { MessageSquareIcon, PanelLeftIcon } from "lucide-react";
+import { ListTodoIcon, PanelLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Tooltip,
@@ -69,12 +69,12 @@ export function NavRail({
         </RailButton>
         <hr className="w-6 border-foreground/10" />
         <RailButton
-          label="Chat"
+          label="Issues"
           active={sidebarShown}
           aria-expanded={sidebarShown}
           onClick={onToggleSidebar}
         >
-          <MessageSquareIcon />
+          <ListTodoIcon />
         </RailButton>
       </nav>
     </TooltipProvider>

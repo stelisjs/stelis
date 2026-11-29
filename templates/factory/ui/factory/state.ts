@@ -8,7 +8,6 @@ import {
   IssueOpened,
   NoticeDismissed,
   ScenariosRead,
-  ThreadOpened,
 } from "../../events/events.ts";
 import type { FileDiff, ScenarioInfo } from "../../events/schema.ts";
 import {
@@ -25,7 +24,6 @@ export const StoreEvent = eventUnion(
   IssueOpened,
   IssueClosed,
   DraftOpened,
-  ThreadOpened,
   DiffRead,
   ScenariosRead,
   CommandFailed,
@@ -40,7 +38,6 @@ export interface Notice {
 }
 
 export interface State extends Issues, Route {
-  thread?: string;
   diffs: Record<number, FileDiff[]>;
   scenarios: ScenarioInfo[];
   notices: Notice[];
@@ -99,8 +96,6 @@ export function reduce(
       return { ...next, ...CLOSED };
     case "DraftOpened":
       return { ...next, ...CLOSED, draft: true };
-    case "ThreadOpened":
-      return { ...next, thread: event.payload.messageId };
     case "DiffRead": {
       const { issueNum, files } = event.payload;
       return { ...next, diffs: { ...next.diffs, [issueNum]: files } };

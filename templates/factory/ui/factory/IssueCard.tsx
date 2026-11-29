@@ -25,7 +25,7 @@ function StartButton({
   issue,
   scenario,
 }: {
-  issue: Issue | undefined;
+  issue: Issue;
   scenario: string | undefined;
 }) {
   const { StartIssue } = useCommands();
@@ -33,13 +33,10 @@ function StartButton({
     <Button
       size="sm"
       disabled={
-        issue === undefined ||
-        !issue.title.trim() ||
-        scenario === undefined ||
-        StartIssue.isInFlight
+        !issue.title.trim() || scenario === undefined || StartIssue.isInFlight
       }
       onClick={() =>
-        issue && scenario && StartIssue({ issueNum: issue.issueNum, scenario })
+        scenario && StartIssue({ issueNum: issue.issueNum, scenario })
       }
     >
       {StartIssue.isInFlight ? (
@@ -56,7 +53,7 @@ export function StartRow({
   issue,
   scenario,
   onScenarioChange,
-}: { issue: Issue | undefined } & ScenarioChoice) {
+}: { issue: Issue } & ScenarioChoice) {
   const scenarios = useStore((state) => state.scenarios);
   const labels = Object.fromEntries(
     scenarios.map(({ id, name }) => [id, name]),
@@ -140,8 +137,8 @@ function TagEditor({ issue }: { issue: Issue }) {
   );
 }
 
-export function IssueCard({ issue }: { issue: Issue | undefined }) {
-  const written = issue !== undefined && (issue.title || issue.prompt);
+export function IssueCard({ issue }: { issue: Issue }) {
+  const written = issue.title || issue.prompt;
   return (
     <section
       aria-label="Issue"
@@ -163,7 +160,7 @@ export function IssueCard({ issue }: { issue: Issue | undefined }) {
       ) : (
         <p className="text-muted-foreground">Describe the issue in the chat.</p>
       )}
-      {issue !== undefined && <TagEditor issue={issue} />}
+      <TagEditor issue={issue} />
     </section>
   );
 }

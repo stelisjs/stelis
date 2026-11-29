@@ -16,6 +16,8 @@ import {
 import { issuesChannel } from "./channels/issues.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
+import approveSuggestedIssue from "./handlers/approveSuggestedIssue.ts";
+import approveSuggestedUpdate from "./handlers/approveSuggestedUpdate.ts";
 import createIssue from "./handlers/createIssue.ts";
 import deleteIssue from "./handlers/deleteIssue.ts";
 import getIssue from "./handlers/getIssue.ts";
@@ -36,6 +38,8 @@ import setupHandler from "./handlers/stages/setup.ts";
 import simplifyHandler from "./handlers/stages/simplify.ts";
 import testHandler from "./handlers/stages/test.ts";
 import startIssue from "./handlers/startIssue.ts";
+import suggestIssue from "./handlers/suggestIssue.ts";
+import suggestIssueUpdate from "./handlers/suggestIssueUpdate.ts";
 import tagIssue from "./handlers/tagIssue.ts";
 import upsertPlan from "./handlers/upsertPlan.ts";
 import writeIssue from "./handlers/writeIssue.ts";
@@ -62,6 +66,10 @@ export default {
     ...channelHandlers,
     createIssue,
     writeIssue,
+    suggestIssue,
+    suggestIssueUpdate,
+    approveSuggestedIssue,
+    approveSuggestedUpdate,
     tagIssue,
     startIssue,
     setupHandler,

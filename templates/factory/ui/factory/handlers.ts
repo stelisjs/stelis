@@ -1,7 +1,6 @@
-import { defineUiHandler, SendChannelMessage } from "stelisjs/events";
+import { defineUiHandler } from "stelisjs/events";
 import {
   CloseIssue,
-  CreateIssue,
   DismissNotice,
   FollowPath,
   ListScenarios,
@@ -9,22 +8,17 @@ import {
   LoadScenarios,
   NewIssue,
   OpenIssue,
-  OpenThread,
   ReadDiff,
-  WriteDraft,
 } from "../../commands/commands.ts";
 import {
   DiffRead,
   DraftOpened,
   IssueClosed,
-  IssueCreated,
   IssueOpened,
   NoticeDismissed,
   ScenariosRead,
-  ThreadOpened,
 } from "../../events/events.ts";
 import { routeOf } from "./route.ts";
-import { BOT } from "./view.ts";
 
 export const newIssue = defineUiHandler({
   trigger: NewIssue,
@@ -33,41 +27,10 @@ export const newIssue = defineUiHandler({
   },
 });
 
-export const writeDraft = defineUiHandler({
-  trigger: WriteDraft,
-  handler: async ({ payload }, { emit, sendCommand }) => {
-    const outcome = await sendCommand(CreateIssue.create({}));
-    const created = outcome.caused.find(IssueCreated.is);
-    if (outcome.status !== "done" || created === undefined) {
-      throw new Error(outcome.reason ?? "The issue was not created.");
-    }
-    const { issueNum, thread } = created.payload;
-    await emit(IssueOpened.create({ issueNum }));
-    if (thread !== undefined) {
-      await sendCommand(
-        SendChannelMessage.create({
-          bot: BOT,
-          channelId: thread.channelId,
-          threadId: thread.threadId,
-          content: payload.text,
-        }),
-        { await: false },
-      );
-    }
-  },
-});
-
 export const openIssue = defineUiHandler({
   trigger: OpenIssue,
   handler: async ({ payload }, { emit }) => {
     await emit(IssueOpened.create(payload));
-  },
-});
-
-export const openThread = defineUiHandler({
-  trigger: OpenThread,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ThreadOpened.create(payload));
   },
 });
 

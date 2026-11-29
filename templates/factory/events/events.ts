@@ -57,6 +57,11 @@ export const IssueDeleted = event(
   z.object({ issueNum: IssueNum }),
 );
 
+export const SuggestionApproved = event(
+  "SuggestionApproved",
+  z.object({ suggestion: z.string(), issueNum: IssueNum }),
+);
+
 export const IssueOpened = uiEvent(
   "IssueOpened",
   z.object({
@@ -69,11 +74,6 @@ export const IssueOpened = uiEvent(
 export const IssueClosed = uiEvent("IssueClosed", z.object({}));
 
 export const DraftOpened = uiEvent("DraftOpened", z.object({}));
-
-export const ThreadOpened = uiEvent(
-  "ThreadOpened",
-  z.object({ messageId: z.string() }),
-);
 
 export const DiffRead = uiEvent(
   "DiffRead",

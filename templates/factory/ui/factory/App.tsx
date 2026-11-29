@@ -1,18 +1,17 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ChatSidebar, useChatSidebar } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueList } from "./IssueList.tsx";
-import { DraftView, IssueView } from "./IssueView.tsx";
+import { IssueView } from "./IssueView.tsx";
 import { NavRail } from "./NavRail.tsx";
+import { ProjectManagerChat } from "./ProjectManagerChat.tsx";
 import { ResizablePanel, type PanelLimits } from "./ResizablePanel.tsx";
 import { pathOf } from "./route.ts";
 import { useCommands, useStore } from "./store.ts";
 import "./factory.css";
 
 const ISSUES: PanelLimits = { min: 200, max: 480, initial: 288 };
-const CHAT: PanelLimits = { min: 280, max: 640, initial: 320 };
 
 function useLocationSync() {
   const selected = useStore((state) => state.selected);
@@ -73,7 +72,7 @@ function NoIssue() {
     <div className="flex h-full flex-col items-center justify-center gap-1 p-6 text-center">
       <p className="font-medium">No issue opened</p>
       <p className="text-muted-foreground">
-        Pick an issue from the list, or describe a change in the chat.
+        Pick an issue from the list, or add one with New issue.
       </p>
     </div>
   );
@@ -85,17 +84,16 @@ function Opened() {
   if (selected !== undefined) {
     return <IssueView key={selected} issueNum={selected} />;
   }
-  return draft ? <DraftView /> : <NoIssue />;
+  return draft ? <ProjectManagerChat /> : <NoIssue />;
 }
 
 export function App() {
-  const sidebar = useChatSidebar();
   const { LoadScenarios } = useCommands();
   useEffect(() => {
     LoadScenarios();
   }, [LoadScenarios]);
   useLocationSync();
-  const [sidebarShown, setSidebarShown] = useState(false);
+  const [sidebarShown, setSidebarShown] = useState(true);
   return (
     <div className="flex h-dvh overflow-hidden py-2 pr-2">
       <NavRail
@@ -103,23 +101,21 @@ export function App() {
         onToggleSidebar={() => setSidebarShown(!sidebarShown)}
       />
       <ResizablePanel
-        label="Stelis chat"
-        storageKey="factory.chat.width"
-        limits={CHAT}
-        hidden={!sidebarShown}
-      >
-        <ChatSidebar view={sidebar} />
-      </ResizablePanel>
-      <ResizablePanel
         label="Issues"
         storageKey="factory.issues.width"
         limits={ISSUES}
+        hidden={!sidebarShown}
         className="rounded-l-xl bg-card"
         handleClassName="bg-border"
       >
         <IssueList />
       </ResizablePanel>
-      <main className="min-w-90 flex-1 overflow-hidden rounded-r-xl bg-card">
+      <main
+        className={cn(
+          "min-w-90 flex-1 overflow-hidden bg-card",
+          sidebarShown ? "rounded-r-xl" : "rounded-xl",
+        )}
+      >
         <Opened />
       </main>
       <Notices />

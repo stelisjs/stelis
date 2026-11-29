@@ -1,12 +1,15 @@
 import { CircleCheckIcon, InfoIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { ChatEntry } from "stelisjs/react";
-import { StageEntry } from "../../events/schema.ts";
+import {
+  ChatConversation,
+  type ChatConversationProps,
+  type ChatEntry,
+} from "stelisjs/react";
+import { ISSUES_CHANNEL, StageEntry } from "../../events/schema.ts";
 import type { Issue, Step } from "../../projections/issues.ts";
 import { activeStep, linesOf } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ChatNote } from "./ChatNote.tsx";
-import { ThreadChat } from "./ChatSidebar.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   Tabs,
@@ -21,25 +24,31 @@ import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { StepsBox } from "./StepsBox.tsx";
 import { ToolRun } from "./ToolRun.tsx";
 import { useCommands, useStore } from "./store.ts";
+import { BOT } from "./view.ts";
 
-function Header({ issue }: { issue: Issue | undefined }) {
+export function Header({
+  title,
+  issueNum,
+}: {
+  title: string;
+  issueNum?: number;
+}) {
   const { CloseIssue } = useCommands();
   return (
     <header className="flex items-center gap-3 px-5 pt-2.5 pb-1">
       <h2 className="flex min-w-0 flex-1 gap-1.5 text-base leading-7 font-semibold">
-        {issue === undefined ? (
-          <span className="truncate">New issue</span>
-        ) : (
+        <span className="truncate">{title}</span>
+        {issueNum !== undefined && (
           <>
-            <span className="truncate">{issue.title || "Untitled"}</span>{" "}
+            {" "}
             <span className="font-normal text-muted-foreground tabular-nums">
-              #{issue.issueNum}
+              #{issueNum}
             </span>
           </>
         )}
       </h2>
       <div className="flex items-center gap-1.5">
-        {issue !== undefined && <DeleteButton issueNum={issue.issueNum} />}
+        {issueNum !== undefined && <DeleteButton issueNum={issueNum} />}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -53,14 +62,30 @@ function Header({ issue }: { issue: Issue | undefined }) {
   );
 }
 
+function ThreadChat(
+  props: Pick<
+    ChatConversationProps,
+    "threadId" | "renderEntry" | "aside" | "labels"
+  >,
+) {
+  return (
+    <ChatConversation
+      bot={BOT}
+      channelId={ISSUES_CHANNEL}
+      emptyMessage="Ask about this issue or tell Stelis what to change."
+      {...props}
+    />
+  );
+}
+
 const stageOf = (entry: ChatEntry) => StageEntry.safeParse(entry.data).data;
 
-function labelsOf(issue: Issue | undefined) {
-  if (issue !== undefined && issue.status !== "new") {
+function labelsOf(issue: Issue) {
+  if (issue.status !== "new") {
     return undefined;
   }
   return {
-    send: issue?.title || issue?.prompt ? "Update an issue" : "Write an issue",
+    send: issue.title || issue.prompt ? "Update an issue" : "Write an issue",
   };
 }
 
@@ -190,41 +215,14 @@ function IssueHead({
   issue,
   choice,
 }: {
-  issue: Issue | undefined;
+  issue: Issue;
   choice: ScenarioChoice;
 }) {
   return (
     <>
       <IssueCard issue={issue} />
-      {(issue === undefined || issue.status === "new") && (
-        <StartRow issue={issue} {...choice} />
-      )}
+      {issue.status === "new" && <StartRow issue={issue} {...choice} />}
     </>
-  );
-}
-
-export function DraftView() {
-  const choice = useScenarioChoice();
-  const { WriteDraft } = useCommands();
-  return (
-    <div className="flex h-full flex-col">
-      <Header issue={undefined} />
-      <section
-        aria-label="Issue thread"
-        className="@container flex min-h-0 flex-1 flex-col bg-timeline"
-      >
-        <div className="p-3">
-          <IssueHead issue={undefined} choice={choice} />
-        </div>
-        <div className="min-h-0 flex-1">
-          <ThreadChat
-            onSend={async (text) => WriteDraft({ text })}
-            labels={labelsOf(undefined)}
-            emptyMessage=""
-          />
-        </div>
-      </section>
-    </div>
   );
 }
 
@@ -245,7 +243,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const card = <IssueHead issue={issue} choice={choice} />;
   return (
     <Tabs defaultValue="timeline" className="h-full">
-      <Header issue={issue} />
+      <Header title={issue.title || "Untitled"} issueNum={issue.issueNum} />
       <TabsList className="px-5">
         <TabsTrigger value="timeline">Timeline</TabsTrigger>
         <TabsTrigger value="files">Files</TabsTrigger>

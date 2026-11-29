@@ -12,3 +12,16 @@ export async function readIssue(
   }
   return issue;
 }
+
+export async function readUnstartedIssue(
+  ctx: Pick<HandlerContext, "getState">,
+  issueNum: number,
+): Promise<Issue> {
+  const issue = await readIssue(ctx, issueNum);
+  if (issue.stages.length > 0) {
+    throw new Error(
+      `Issue #${issue.issueNum} has started; it can no longer change.`,
+    );
+  }
+  return issue;
+}

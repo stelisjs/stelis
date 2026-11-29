@@ -4,7 +4,6 @@ import { NewIssue, OpenIssue } from "../../commands/commands.ts";
 import { written } from "../given.ts";
 
 const ISSUES = "Issues";
-const CHAT = "Stelis chat";
 const LINE = 1;
 const EDGE = 8;
 const RAIL = 64;
@@ -43,22 +42,16 @@ async function openIssueIn(width: number) {
 const railButton = (name: string) =>
   page().getByRole("button", { name, exact: true });
 
-async function openChat() {
-  await railButton("Chat").click();
-  await panel(CHAT).waitFor();
-}
+const issuesExpanded = () => railButton("Issues").getAttribute("aria-expanded");
 
 beforeEach(async () => {
   await openIssueIn(1600);
-  await openChat();
 });
 
-test("the rail, the chat, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
+test("the rail, the issue list and the opened issue run left to right, the last two as one panel inset from the window", async () => {
   const issues = await boxOf(panel(ISSUES));
   const issue = await boxOf(page().getByRole("main"));
-  const chat = await boxOf(panel(CHAT));
-  expect(chat.x).toBe(RAIL);
-  expect(issues.x).toBe(chat.x + chat.width + LINE);
+  expect(issues.x).toBe(RAIL);
   expect(issue.x).toBe(issues.x + issues.width + LINE);
   expect(issue.x + issue.width).toBe(1600 - EDGE);
   expect(issues.y).toBe(EDGE);
@@ -67,40 +60,36 @@ test("the rail, the chat, the issue list and the opened issue run left to right,
   expect(issue.y + issue.height).toBe(800 - EDGE);
 });
 
-test("the sidebar button of the rail hides the chat and shows it again", async () => {
+test("the sidebar button of the rail hides the issue list and shows it again", async () => {
   await railButton("Toggle sidebar").click();
-  await panel(CHAT).waitFor({ state: "hidden" });
-  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
+  await panel(ISSUES).waitFor({ state: "hidden" });
+  expect((await boxOf(page().getByRole("main"))).x).toBe(RAIL);
   await railButton("Toggle sidebar").click();
-  await panel(CHAT).waitFor();
-  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL + 320 + LINE);
+  await panel(ISSUES).waitFor();
+  expect((await boxOf(page().getByRole("main"))).x).toBe(RAIL + 288 + LINE);
 });
 
-const chatExpanded = () => railButton("Chat").getAttribute("aria-expanded");
-
-test("the chat is closed after a reload and the issue list takes its place, and the chat option of the rail opens it and closes it again", async () => {
+test("the issue list is open after a reload, and the issues option of the rail closes it and opens it again", async () => {
   await page().reload();
   await handle(ISSUES).waitFor();
-  expect(await panel(CHAT).isHidden()).toBe(true);
-  expect(await chatExpanded()).toBe("false");
-  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
-  await openChat();
-  expect(await chatExpanded()).toBe("true");
-  expect(await widthOf(CHAT)).toBe(320);
-  await railButton("Chat").click();
-  await panel(CHAT).waitFor({ state: "hidden" });
-  expect(await chatExpanded()).toBe("false");
-  expect((await boxOf(panel(ISSUES))).x).toBe(RAIL);
+  expect(await issuesExpanded()).toBe("true");
+  await railButton("Issues").click();
+  await panel(ISSUES).waitFor({ state: "hidden" });
+  expect(await issuesExpanded()).toBe("false");
+  await railButton("Issues").click();
+  await panel(ISSUES).waitFor();
+  expect(await issuesExpanded()).toBe("true");
+  expect(await widthOf(ISSUES)).toBe(288);
 });
 
-test("the composer of the issue thread stays at the bottom of the opened draft", async () => {
+test("the composer of the project manager's direct message stays at the bottom of the main panel", async () => {
   await play({
-    description: "opens a draft issue",
+    description: "opens the project manager",
     when: [NewIssue.create({})],
   });
   const composer = page()
-    .getByRole("region", { name: "Issue thread" })
-    .getByRole("textbox", { name: "Reply…" });
+    .getByRole("region", { name: "Project manager" })
+    .getByRole("textbox", { name: "Message the bot…" });
   await composer.waitFor();
   const issue = await boxOf(page().getByRole("main"));
   const { y, height } = await boxOf(composer);
@@ -127,29 +116,16 @@ test("dragging its handle resizes the issue list between its limits", async () =
   expect(await widthOf(ISSUES)).toBe(480);
 });
 
-test("dragging its handle resizes the chat between its limits", async () => {
-  expect(await widthOf(CHAT)).toBe(320);
-  await drag(CHAT, 80);
-  expect(await widthOf(CHAT)).toBe(400);
-  await drag(CHAT, -300);
-  expect(await widthOf(CHAT)).toBe(280);
-  await drag(CHAT, 700);
-  expect(await widthOf(CHAT)).toBe(640);
-});
-
 test("a drag leaves the opened issue its minimum width", async () => {
-  await page().setViewportSize({ width: 1000, height: 800 });
+  await page().setViewportSize({ width: 800, height: 800 });
   await drag(ISSUES, 400);
   expect((await boxOf(page().getByRole("main"))).width).toBe(360);
-  expect(await widthOf(ISSUES)).toBe(1000 - RAIL - 360 - 320 - 2 * LINE - EDGE);
+  expect(await widthOf(ISSUES)).toBe(800 - RAIL - 360 - LINE - EDGE);
 });
 
-test("the widths are the same after a reload", async () => {
+test("the width is the same after a reload", async () => {
   await drag(ISSUES, 60);
-  await drag(CHAT, 80);
   await page().reload();
   await handle(ISSUES).waitFor();
-  await openChat();
   expect(await widthOf(ISSUES)).toBe(348);
-  expect(await widthOf(CHAT)).toBe(400);
 });

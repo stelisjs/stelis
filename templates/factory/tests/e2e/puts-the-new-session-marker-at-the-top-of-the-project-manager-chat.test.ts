@@ -6,7 +6,7 @@ import { projectManager } from "../../bots/projectManager.ts";
 const TOP_EDGE = 24;
 
 const chat = () =>
-  page().getByRole("complementary", { name: "Stelis chat", exact: true });
+  page().getByRole("region", { name: "Project manager", exact: true });
 
 const log = () => chat().getByRole("log");
 
@@ -16,7 +16,7 @@ const marker = () =>
   log().getByRole("separator", { name: "New session from here" });
 
 async function openChat() {
-  await page().getByRole("button", { name: "Chat", exact: true }).click();
+  await page().getByRole("button", { name: "New issue", exact: true }).click();
   await chat().waitFor();
 }
 
@@ -53,7 +53,7 @@ async function expectInOrder(marks: Locator[]) {
   expect(new Set(tops).size).toBe(marks.length);
 }
 
-test("New session puts its marker at the top of the root chat, keeps the earlier messages above it and the later ones below, and a reload leaves it there", async () => {
+test("New session puts its marker at the top of the project manager's direct message, keeps the earlier messages above it and the later ones below, and a reload leaves it there", async () => {
   bots({ [projectManager.id]: (session) => session.say("Done.") });
   await openChat();
   await say("Add a log.", 1);
@@ -74,7 +74,7 @@ test("New session puts its marker at the top of the root chat, keeps the earlier
   await expectInOrder([...earlier, ...session]);
 
   await page().reload();
-  await openChat();
+  await chat().waitFor();
   await marker().waitFor();
   await expectMarkerAtTheTop();
   await expectInOrder([...earlier, ...session]);
