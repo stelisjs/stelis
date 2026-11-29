@@ -18,6 +18,7 @@ export interface ChannelState {
   channelId: string;
   name: string;
   bots: readonly Subscription[];
+  direct: boolean;
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
@@ -35,7 +36,7 @@ export function foldChannel(
   warn: WarningHook = noop,
 ): ChannelMap {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots } = event.payload;
+    const { channelId, name, bots, direct } = event.payload;
     const open = state.get(channelId);
     return replace(
       state,
@@ -44,6 +45,7 @@ export function foldChannel(
             channelId,
             name,
             bots,
+            direct: direct === true,
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],

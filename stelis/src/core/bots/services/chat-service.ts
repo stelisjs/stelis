@@ -370,7 +370,7 @@ export class ChatService {
     this.#pendingNotices.clear();
   }
 
-  /** Opens a channel with the one bot subscribed on all. Without `emit`, its events are appended as the bot's own. */
+  /** Opens a direct message with the bot. Without `emit`, its events are appended as the bot's own. */
   async open(botId: string, emit?: Emit): Promise<{ channelId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) {
@@ -387,6 +387,7 @@ export class ChatService {
         channelId,
         name: bot.name,
         bots: [{ bot: bot.id, notify: "all" }],
+        direct: true,
       }),
       { correlationId: channelId },
     );
@@ -412,13 +413,14 @@ export class ChatService {
     return envelope!;
   };
 
-  async #latestFor(botId: string, emit?: Emit): Promise<ChannelState> {
+  async #directFor(botId: string, emit?: Emit): Promise<ChannelState> {
     const bot = this.#bot(botId);
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
     return (
-      this.#board.forBot(botId).at(-1) ?? (await this.#openChannel(bot, emit))
+      this.#board.forBot(botId).findLast((channel) => channel.direct) ??
+      (await this.#openChannel(bot, emit))
     );
   }
 
@@ -427,7 +429,7 @@ export class ChatService {
     content: string,
     { attachments, emit, threadId }: ChannelReceiveOptions = {},
   ): Promise<{ channelId: string; messageId: string }> {
-    const channel = await this.#latestFor(botId, emit);
+    const channel = await this.#directFor(botId, emit);
     const { messageId } = await this.receive(channel.channelId, content, {
       attachments,
       emit,
@@ -448,7 +450,7 @@ export class ChatService {
   ): Promise<{ channelId: string; messageId: string }> {
     const channel =
       channelId === undefined
-        ? await this.#latestFor(botId, emit)
+        ? await this.#directFor(botId, emit)
         : this.#channel(channelId);
     this.#subscribed(botId, channel);
     this.#threadRoot(channel, threadId);

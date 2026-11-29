@@ -245,6 +245,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
         channelId: "chat",
         name: "bot-Researcher",
         bots: [{ bot: "bot-Researcher", notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageReceived", {
         channelId: "chat",
@@ -290,6 +291,7 @@ test("restores existing bots and conversations from replay without showing unava
         channelId: "saved-chat",
         name: "bot-Saved",
         bots: [{ bot: "bot-Saved", notify: "all" }],
+        direct: true,
       }),
       envelope(4, "stelis.ChannelMessageSent", {
         channelId: "saved-chat",
@@ -613,6 +615,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
         channelId: "existing",
         name: "bot-Saved",
         bots: [{ bot: "bot-Saved", notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageSent", {
         channelId: "existing",
@@ -764,6 +767,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
         channelId: "existing",
         name: "bot-Saved",
         bots: [{ bot: "bot-Saved", notify: "all" }],
+        direct: true,
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -884,6 +888,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
         channelId: "book",
         name: saved.id,
         bots: [{ bot: saved.id, notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageSent", {
         channelId: "book",

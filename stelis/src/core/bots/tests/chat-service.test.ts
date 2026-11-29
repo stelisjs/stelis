@@ -256,13 +256,14 @@ describe("ChatService", () => {
     board.stop();
   });
 
-  test("opens a channel with the one bot subscribed on all, the channel id as correlation, and refuses an unknown bot", async () => {
+  test("opens a direct message with the one bot subscribed on all, the channel id as correlation, and refuses an unknown bot", async () => {
     const { channelId } = await service.open("helper");
     const opened = (await logged()).find((e) => ChannelOpened.is(e))!;
     expect(opened.payload).toEqual({
       channelId,
       name: "Display name",
       bots: [{ bot: "helper", notify: "all" }],
+      direct: true,
     });
     expect(opened.correlationId).toBe(channelId);
     expect(opened.origin).toBe("bot:helper");
@@ -1250,6 +1251,22 @@ describe("ChatService in a channel with several bots", () => {
         { bot: "project-manager", notify: "all" },
       ]),
     );
+  });
+
+  test("a message for a bot goes to its direct message, not a channel it is subscribed to, and notifies it", async () => {
+    const first = await service.receiveForBot("issue-router", "route this");
+    const second = await service.receiveForBot("issue-router", "and this");
+    await settle(2);
+    expect(first.channelId).not.toBe("issues");
+    expect(second.channelId).toBe(first.channelId);
+    expect(board.get(first.channelId)).toMatchObject({
+      direct: true,
+      bots: [{ bot: "issue-router", notify: "all" }],
+    });
+    expect(notified()).toEqual([
+      ["issue-router", "route this"],
+      ["issue-router", "and this"],
+    ]);
   });
 
   test("a user message notifies the bots on all and the bots it mentions", async () => {

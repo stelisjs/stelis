@@ -69,6 +69,7 @@ const history = logged([
     channelId: "book",
     name: "Keeper",
     bots: [{ bot: "keeper", notify: "all" }],
+    direct: true,
   }),
   envelope(2, "stelis.ChannelMessageReceived", {
     channelId: "book",

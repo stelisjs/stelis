@@ -99,6 +99,7 @@ async function openChat(...events: ReturnType<typeof envelope>[]) {
         channelId: "book",
         name: bot.id,
         bots: [{ bot: bot.id, notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageReceived", {
         channelId: "book",

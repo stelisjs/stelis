@@ -59,6 +59,7 @@ test.each([false, true])(
         channelId: "book",
         name: bot.id,
         bots: [{ bot: bot.id, notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageReceived", {
         channelId: "book",
@@ -100,6 +101,7 @@ test.each([false, true])(
         channelId: "another-chat",
         name: "another-bot",
         bots: [{ bot: "another-bot", notify: "all" }],
+        direct: true,
       }),
       envelope(11, "stelis.RunStarted", {
         runId: "other-chat",
@@ -193,6 +195,7 @@ test.each([false, true])(
         channelId: "book",
         name: bot.id,
         bots: [{ bot: bot.id, notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.RunStarted", {
         runId: "old",

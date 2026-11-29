@@ -277,3 +277,35 @@ test("a step whose command tags a chat and a thread is in that thread, whatever 
   ]);
   expect(state.chats.elsewhere).toBeUndefined();
 });
+
+test("lists the channels apart from each bot's latest direct message", async () => {
+  const issues = {
+    channelId: "issues",
+    name: "Issues",
+    bots: [
+      { bot: "project-manager", notify: "all" as const },
+      { bot: "issue-router", notify: "mentions" as const },
+    ],
+  };
+  const state = await folded([
+    ChannelOpened.create({ ...issues, name: "Old name" }),
+    ChannelOpened.create({
+      channelId: "dm1",
+      name: "Router",
+      bots: [{ bot: "issue-router", notify: "all" }],
+      direct: true,
+    }),
+    ChannelOpened.create(issues),
+    ChannelOpened.create({
+      channelId: "dm2",
+      name: "Router",
+      bots: [{ bot: "issue-router", notify: "all" }],
+      direct: true,
+    }),
+  ]);
+
+  expect(state.channels).toEqual([issues]);
+  expect(state.direct).toEqual({ "issue-router": "dm2" });
+  expect(state.bots).toEqual(["project-manager", "issue-router"]);
+  expect(Object.keys(state.chats)).toEqual(["issues", "dm1", "dm2"]);
+});

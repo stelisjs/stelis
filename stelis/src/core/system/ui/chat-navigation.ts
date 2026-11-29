@@ -11,7 +11,7 @@ export type SettingsSection = "plugins" | "sessionTypes";
 export interface ChatState {
   open: boolean;
   screen: ChatScreen;
-  chat: { bot?: string; settings: boolean; newBot: boolean };
+  chat: { bot?: string; channel?: string; settings: boolean; newBot: boolean };
   settings: { section: SettingsSection; plugin?: string; sessionType?: string };
 }
 
@@ -35,10 +35,12 @@ function reduce(state: ChatState, event: z.infer<typeof ChatEvent>): ChatState {
   if (view.screen === "chat") {
     const newBot = view.newBot === true;
     const bot = newBot ? undefined : view.bot;
+    const channel = newBot ? undefined : view.channel;
     return {
       ...shown,
       chat: {
         bot,
+        channel,
         settings: bot !== undefined && view.settings === true,
         newBot,
       },

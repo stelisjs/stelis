@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ChatConversation, type ChatConversationProps } from "stelisjs/react";
 import { issueOfThread } from "../../projections/status.ts";
 import { useCommands, useStore } from "./store.ts";
+import { ISSUES_CHANNEL } from "../../events/schema.ts";
 import { BOT } from "./view.ts";
 
 export function useChatSidebar() {
@@ -70,6 +71,7 @@ export function ThreadChat(
   return (
     <ChatConversation
       bot={BOT}
+      channelId={ISSUES_CHANNEL}
       emptyMessage="Ask about this issue or tell Stelis what to change."
       {...props}
     />
@@ -104,6 +106,7 @@ export function ChatSidebar({ view }: { view: ChatSidebarView }) {
         {root || open === undefined ? (
           <ChatConversation
             bot={BOT}
+            channelId={ISSUES_CHANNEL}
             onOpenThread={view.openThread}
             offerNewSession
             emptyMessage="Describe a change and Stelis writes the issues."

@@ -50,7 +50,7 @@ const posted = async (content: string) => {
   return outcome.result as { channelId: string; messageId: string };
 };
 
-test("posts a bot message at the top level of the bot's latest channel and starts no session", async () => {
+test("posts a bot message at the top level of the bot's direct message and starts no session", async () => {
   const first = await posted("Issue #1");
   const second = await posted("Issue #2");
   await app.settled();

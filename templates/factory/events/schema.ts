@@ -1,6 +1,8 @@
 import type { CommandDef } from "stelisjs";
 import { z } from "zod";
 
+export const ISSUES_CHANNEL = "issues";
+
 export const IssueNum = z.number().int().positive();
 
 export const IssueRef = z.object({ issueNum: IssueNum });

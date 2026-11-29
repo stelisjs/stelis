@@ -171,6 +171,7 @@ test("opens the bot's channel on the first message, reuses it after, and answers
     channelId,
     name: "cook",
     bots: [{ bot: bot.id, notify: "all" }],
+    direct: true,
   });
   expect(opened.causationId).toBe(first.command.id);
   expect(received.payload).toEqual({

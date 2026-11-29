@@ -31,6 +31,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
   BOT_SESSION_RUN_TYPE,
@@ -69,13 +70,21 @@ export interface ChatEntry {
   threadId?: string;
 }
 
+export interface ChatChannel {
+  channelId: string;
+  name: string;
+  bots: Subscription[];
+}
+
 export interface Chats {
   /** Each channel's entries, by channel id. */
   chats: Record<string, ChatEntry[]>;
   /** Every bot subscribed to a channel or created, in the order first seen. */
   bots: string[];
-  /** Each bot's latest channel. */
-  latest: Record<string, string>;
+  /** Every channel that is not a direct message, in the order opened. */
+  channels: ChatChannel[];
+  /** Each bot's latest direct message. */
+  direct: Record<string, string>;
   /** The channel of each bot session still running. */
   running: Record<string, string>;
   /** The thread each running bot session answers, for those that answer one. */
@@ -90,7 +99,8 @@ export interface Chats {
 const emptyChats = (): Chats => ({
   chats: {},
   bots: [],
-  latest: {},
+  channels: [],
+  direct: {},
   running: {},
   threadRuns: {},
   instances: {},
@@ -266,19 +276,32 @@ function withSession(state: Chats, event: Envelope): Chats {
 
 function reduceChat(state: Chats, event: Envelope): Chats {
   if (ChannelOpened.is(event)) {
-    const { channelId, bots } = event.payload;
-    if (state.chats[channelId]) {
-      return bots.reduce((next, { bot }) => withBot(next, bot), state);
+    const { channelId, name, bots, direct } = event.payload;
+    const subscribed = bots.reduce(
+      (next, { bot }) => withBot(next, bot),
+      state,
+    );
+    const chats = state.chats[channelId]
+      ? state.chats
+      : { ...state.chats, [channelId]: [] };
+    if (direct) {
+      const latest = { ...state.direct };
+      for (const { bot } of bots) {
+        latest[bot] = channelId;
+      }
+      return { ...subscribed, chats, direct: latest };
     }
-    const latest = { ...state.latest };
-    for (const { bot } of bots) {
-      latest[bot] = channelId;
-    }
-    return bots.reduce((next, { bot }) => withBot(next, bot), {
-      ...state,
-      chats: { ...state.chats, [channelId]: [] },
-      latest,
-    });
+    const channel = { channelId, name, bots };
+    const listed = state.channels.some((each) => each.channelId === channelId);
+    return {
+      ...subscribed,
+      chats,
+      channels: listed
+        ? state.channels.map((each) =>
+            each.channelId === channelId ? channel : each,
+          )
+        : [...state.channels, channel],
+    };
   }
   if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
     const { id } = event.payload;

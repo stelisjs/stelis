@@ -124,13 +124,14 @@ export const Subscription = z.object({
 });
 export type Subscription = z.infer<typeof Subscription>;
 
-/** Opens a channel, or sets the name and subscriptions of one already open. */
+/** Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the user's direct message with its one bot. */
 export const ChannelOpened = systemEvent(
   "stelis.ChannelOpened",
   z.object({
     channelId: z.string(),
     name: z.string(),
     bots: z.array(Subscription),
+    direct: z.literal(true).optional(),
   }),
 );
 

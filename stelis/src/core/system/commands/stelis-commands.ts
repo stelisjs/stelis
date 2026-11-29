@@ -18,12 +18,12 @@ export const SendChannelMessage = systemCommand(
       .string()
       .min(1)
       .optional()
-      .describe("Defaults to the bot's latest channel."),
+      .describe("Defaults to the bot's direct message."),
     bot: z
       .string()
       .min(1)
       .optional()
-      .describe("The bot whose latest channel gets the message."),
+      .describe("The bot whose direct message gets the message."),
     content: z.string(),
     threadId: z
       .string()
@@ -55,7 +55,7 @@ export const PostBotMessage = systemCommand(
       .string()
       .min(1)
       .optional()
-      .describe("Defaults to the bot's latest channel."),
+      .describe("Defaults to the bot's direct message."),
     threadId: z
       .string()
       .min(1)
@@ -243,7 +243,10 @@ export const ReadSessionTitle = systemCommand(
 export const ChatView = z.discriminatedUnion("screen", [
   z.object({
     screen: z.literal("chat"),
+    /** The bot's direct message, or with `settings` the bot's settings. */
     bot: z.string().min(1).optional(),
+    /** The channel's conversation, which the bot's settings return to. */
+    channel: z.string().min(1).optional(),
     /** The bot's settings instead of its conversation. */
     settings: z.boolean().optional(),
     newBot: z.boolean().optional(),

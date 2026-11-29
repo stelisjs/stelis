@@ -319,6 +319,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
         channelId: "book",
         name: bot.id,
         bots: [{ bot: bot.id, notify: "all" }],
+        direct: true,
       }),
       envelope(3, "stelis.ChannelMessageReceived", {
         channelId: "book",
@@ -373,6 +374,7 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
         channelId: "book",
         name: "keeper",
         bots: [{ bot: "keeper", notify: "all" }],
+        direct: true,
       }),
       envelope(2, "stelis.ChannelMessageReceived", {
         channelId: "book",

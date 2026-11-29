@@ -10,6 +10,7 @@ import {
   CircleCheckIcon,
   CircleXIcon,
   CopyIcon,
+  HashIcon,
   LoaderCircleIcon,
   MessageSquarePlusIcon,
   MessageSquareReplyIcon,
@@ -73,6 +74,7 @@ import { Textarea } from "./ui/textarea.js";
 import {
   chatNavigation,
   type ChatScreen,
+  type ChatState,
   type SettingsSection,
 } from "../core/system/ui/chat-navigation.js";
 import { createSystemStore } from "./store.js";
@@ -84,7 +86,11 @@ import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useChatSessions } from "./chat-sessions.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
-import { useChatBot, useDynamicChatBots } from "./dynamic-chat-bots.js";
+import {
+  useChatBot,
+  useDynamicChatBots,
+  type ChatChannelView,
+} from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import {
@@ -211,6 +217,11 @@ export interface ChatLabels
   viewImage: string;
   closeImage: string;
   bots: string;
+  channels: string;
+  directMessages: string;
+  channelBots: string;
+  channelMessage: string;
+  emptyChannel: string;
   searchBots: string;
   noBots: string;
   noMatches: string;
@@ -306,6 +317,11 @@ const defaultLabels: ChatLabels = {
   attachFiles: "Attach file",
   removeFile: "Remove file",
   bots: "Bots",
+  channels: "Channels",
+  directMessages: "Direct messages",
+  channelBots: "Bots in this channel",
+  channelMessage: "Message {channel}…",
+  emptyChannel: "No messages in this channel yet.",
   searchBots: "Search bots",
   noBots: "No bots available.",
   noMatches: "No bots found.",
@@ -423,8 +439,20 @@ function ChatWidget(props: ChatProps) {
   ];
   const pluginList = usePluginList(open);
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
-  const { bot: selected, newBot: creating } = view.chat;
-  const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
+  const { newBot: creating } = view.chat;
+  const selection = useSavedSelection(view.chat);
+  const selected = selection.bot;
+  const channels = dynamic.channels;
+  const unselected =
+    selection.channel === undefined && selection.bot === undefined;
+  const currentChannel = unselected
+    ? channels[0]
+    : channels.find((channel) => channel.channelId === selection.channel);
+  const current =
+    selection.channel === undefined
+      ? (bots.find((bot) => bot.bot === selected) ??
+        (currentChannel === undefined ? bots[0] : undefined))
+      : undefined;
   const liveEdit =
     view.chat.settings && selected ? dynamic.editable[selected] : undefined;
   const [edited, setEdited] = useState(liveEdit);
@@ -436,34 +464,52 @@ function ChatWidget(props: ChatProps) {
     view.chat.settings && !editing && selected && botSettings.settings[selected]
       ? bots.find((bot) => bot.bot === selected)
       : undefined;
-  const active = creating || editing || configured ? undefined : current;
+  const form = creating || editing || configured;
+  const active = form ? undefined : current;
   const activeBot = active?.bot;
+  const activeChannel = form ? undefined : currentChannel;
+  const activeChannelId = activeChannel?.channelId;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
-  const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
+  const [directRows, setDirectRows] = useState<HTMLDivElement | null>(null);
+  const [channelRows, setChannelRows] = useState<HTMLDivElement | null>(null);
   const openedFromLauncher = useRef(false);
-  const [unreadByBot, setUnreadByBot] = useState<Record<string, number>>({});
-  const reportUnread = (bot: string, unread: number) => {
-    setUnreadByBot((previous) =>
-      previous[bot] === unread ? previous : { ...previous, [bot]: unread },
+  const [unreadByKey, setUnreadByKey] = useState<Record<string, number>>({});
+  const reportUnread = (key: string, unread: number) => {
+    setUnreadByKey((previous) =>
+      previous[key] === unread ? previous : { ...previous, [key]: unread },
     );
   };
-  const unread = bots.reduce(
-    (total, bot) => total + (unreadByBot[bot.bot] ?? 0),
-    0,
-  );
+  const unread = [
+    ...bots.map((bot) => `bot:${bot.bot}`),
+    ...channels.map((channel) => `channel:${channel.channelId}`),
+  ].reduce((total, key) => total + (unreadByKey[key] ?? 0), 0);
   const showBot = (bot?: string) => ShowChat({ screen: "chat", bot });
+  const showChannel = (channel: string) =>
+    ShowChat({ screen: "chat", channel });
   const latest = useRef(view);
   useEffect(() => {
     latest.current = view;
   });
+  const backFromForm = (bot?: string) => {
+    const { channel } = latest.current.chat;
+    if (channel === undefined) {
+      showBot(bot);
+    } else {
+      showChannel(channel);
+    }
+  };
   const leaveForm = (bot: string) => {
     const { open, chat } = latest.current;
     if (open && (chat.newBot || chat.settings)) {
-      showBot(bot);
+      backFromForm(bot);
     }
   };
+  const editBot = (bot: string, channel?: string) =>
+    dynamic.editable[bot] || botSettings.settings[bot]
+      ? () => ShowChat({ screen: "chat", bot, channel, settings: true })
+      : undefined;
   const setOpen = (value: boolean) => {
     openedFromLauncher.current = value;
     if (value) {
@@ -508,7 +554,7 @@ function ChatWidget(props: ChatProps) {
           screen === "chat"
             ? creating || editing || configured
               ? ".stelis-chat-create input, .stelis-chat-bot-settings button"
-              : activeBot === undefined
+              : activeBot === undefined && activeChannelId === undefined
                 ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
                 : "textarea"
             : {
@@ -519,9 +565,23 @@ function ChatWidget(props: ChatProps) {
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
-  }, [open, activeBot, creating, editing, configured, screen, workspace]);
+  }, [
+    open,
+    activeBot,
+    activeChannelId,
+    creating,
+    editing,
+    configured,
+    screen,
+    workspace,
+  ]);
 
-  const title = panelTitle(screen, screens, labels, active);
+  const title = panelTitle(
+    screen,
+    screens,
+    labels,
+    active?.title ?? active?.bot ?? activeChannel?.name,
+  );
   const bar = props.launcher === "bar";
   const barStyle = servedUi()?.statusBar;
   const trigger = (
@@ -569,7 +629,9 @@ function ChatWidget(props: ChatProps) {
           failed={props.dynamicBots === true && dynamic.error}
           loading={props.dynamicBots === true && dynamic.loading}
           empty={bots.length === 0}
-          list={setSidebar}
+          hasChannels={channels.length > 0}
+          channelList={setChannelRows}
+          directList={setDirectRows}
           onCreate={() => ShowChat({ screen: "chat", newBot: true })}
           onRetry={dynamic.retry}
         />
@@ -580,7 +642,7 @@ function ChatWidget(props: ChatProps) {
               instance={editing}
               templates={dynamic.templates}
               labels={labels}
-              onCancel={() => showBot(editing?.id)}
+              onCancel={() => backFromForm(editing?.id)}
               onClose={() => setOpen(false)}
               onSaved={(instance) => {
                 dynamic.saved(instance);
@@ -593,14 +655,14 @@ function ChatWidget(props: ChatProps) {
               bot={configured}
               settings={botSettings.settings[configured.bot]!}
               labels={labels}
-              onCancel={() => showBot(configured.bot)}
+              onCancel={() => backFromForm(configured.bot)}
               onClose={() => setOpen(false)}
               onSaved={(saved) => {
                 botSettings.saved(configured.bot, saved);
                 leaveForm(configured.bot);
               }}
             />
-          ) : active === undefined ? (
+          ) : active === undefined && activeChannel === undefined ? (
             <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
               <ChatCloseButton
                 label={labels.close}
@@ -660,13 +722,35 @@ function ChatWidget(props: ChatProps) {
       visible={open && screen === "chat" && active?.bot === bot.bot}
       selected={!creating && current?.bot === bot.bot}
       workspace={workspace}
-      sidebar={sidebar}
+      rows={directRows}
       onSelect={() => showBot(bot.bot)}
-      onEdit={
-        dynamic.editable[bot.bot] || botSettings.settings[bot.bot]
-          ? () => ShowChat({ screen: "chat", bot: bot.bot, settings: true })
-          : undefined
+      onEdit={editBot(bot.bot)}
+      onClose={() => setOpen(false)}
+      onUnreadChange={reportUnread}
+    />
+  ));
+  const channelChats = channels.map(({ bots: subscribed, ...channel }) => (
+    <ChannelChat
+      key={channel.channelId}
+      {...channel}
+      members={subscribed.map((id) => {
+        const bot = bots.find((each) => each.bot === id);
+        return {
+          bot: id,
+          title: bot?.title ?? id,
+          avatar: bot?.avatar,
+          onEdit: editBot(id, channel.channelId),
+        };
+      })}
+      labels={labels}
+      sendError={props.sendError}
+      visible={
+        open && screen === "chat" && activeChannelId === channel.channelId
       }
+      selected={!creating && currentChannel?.channelId === channel.channelId}
+      workspace={workspace}
+      rows={channelRows}
+      onSelect={() => showChannel(channel.channelId)}
       onClose={() => setOpen(false)}
       onUnreadChange={reportUnread}
     />
@@ -682,6 +766,7 @@ function ChatWidget(props: ChatProps) {
         >
           {screenViews}
         </main>
+        {channelChats}
         {botChats}
       </TooltipProvider>
     );
@@ -720,6 +805,7 @@ function ChatWidget(props: ChatProps) {
         ) : props.launcher === "none" ? null : (
           trigger
         )}
+        {channelChats}
         {botChats}
       </Dialog>
     </TooltipProvider>
@@ -730,12 +816,59 @@ function panelTitle(
   screen: ChatScreen,
   screens: [ChatScreen, string, LucideIcon][],
   labels: ChatLabels,
-  active?: ChatBot,
+  conversation?: string,
 ) {
   if (screen !== "chat") {
     return screens.find(([key]) => key === screen)![1];
   }
-  return active?.title ?? active?.bot ?? labels.bots;
+  return conversation ?? labels.bots;
+}
+
+const SELECTION_KEY = "stelis.chat.selected";
+
+type Selection = Pick<ChatState["chat"], "bot" | "channel">;
+
+function savedSelection(): Selection {
+  try {
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(SELECTION_KEY) ?? "null",
+    );
+    if (typeof saved !== "object" || saved === null) {
+      return {};
+    }
+    const { bot, channel } = saved as Record<string, unknown>;
+    return typeof channel === "string"
+      ? { channel }
+      : typeof bot === "string"
+        ? { bot }
+        : {};
+  } catch {
+    return {};
+  }
+}
+
+function useSavedSelection({
+  bot,
+  channel,
+  newBot,
+}: ChatState["chat"]): Selection {
+  useEffect(() => {
+    const selection =
+      channel !== undefined
+        ? { channel }
+        : bot !== undefined
+          ? { bot }
+          : undefined;
+    if (selection !== undefined) {
+      localStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
+    }
+  }, [bot, channel]);
+  if (newBot) {
+    return {};
+  }
+  return bot === undefined && channel === undefined
+    ? savedSelection()
+    : { bot, channel };
 }
 
 function preparedBotOf(props: ChatProps): ChatBot | undefined {
@@ -831,7 +964,9 @@ function ChatBotsSidebar({
   failed,
   loading,
   empty,
-  list,
+  hasChannels,
+  channelList,
+  directList,
   onCreate,
   onRetry,
 }: {
@@ -840,42 +975,59 @@ function ChatBotsSidebar({
   failed: boolean;
   loading: boolean;
   empty: boolean;
-  list(element: HTMLDivElement | null): void;
+  hasChannels: boolean;
+  channelList(element: HTMLDivElement | null): void;
+  directList(element: HTMLDivElement | null): void;
   onCreate(): void;
   onRetry(): void;
 }) {
   return (
-    <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
+    <aside className="stelis-chat-sidebar" aria-label={labels.chat}>
       <ChatResizeHandle label={labels.resizeBots} />
-      <header className="stelis-chat-header stelis-chat-list-header">
-        <strong>{labels.bots}</strong>
-        {canCreate ? (
-          <Button
-            variant="ghost"
-            type="button"
-            className="stelis-chat-new-bot"
-            aria-label={labels.newBot}
-            title={labels.newBot}
-            onClick={onCreate}
-          >
-            <PlusIcon strokeWidth={1.7} aria-hidden="true" />
-          </Button>
+      <div className="stelis-chat-sections">
+        {hasChannels ? (
+          <section className="stelis-chat-section" aria-label={labels.channels}>
+            <header className="stelis-chat-header stelis-chat-list-header">
+              <strong>{labels.channels}</strong>
+            </header>
+            <div ref={channelList} className="stelis-chat-bots" />
+          </section>
         ) : null}
-      </header>
-      {failed ? (
-        <div className="stelis-chat-discovery-error" role="alert">
-          <p>{labels.botTemplatesFailed}</p>
-          <Button variant="ghost" type="button" onClick={onRetry}>
-            {labels.retryBotTemplates}
-          </Button>
-        </div>
-      ) : null}
-      <div ref={list} className="stelis-chat-bots" />
-      {empty ? (
-        <p className="stelis-chat-empty" role="status">
-          {loading ? labels.loading : labels.noBots}
-        </p>
-      ) : null}
+        <section
+          className="stelis-chat-section"
+          aria-label={labels.directMessages}
+        >
+          <header className="stelis-chat-header stelis-chat-list-header">
+            <strong>{labels.directMessages}</strong>
+            {canCreate ? (
+              <Button
+                variant="ghost"
+                type="button"
+                className="stelis-chat-new-bot"
+                aria-label={labels.newBot}
+                title={labels.newBot}
+                onClick={onCreate}
+              >
+                <PlusIcon strokeWidth={1.7} aria-hidden="true" />
+              </Button>
+            ) : null}
+          </header>
+          {failed ? (
+            <div className="stelis-chat-discovery-error" role="alert">
+              <p>{labels.botTemplatesFailed}</p>
+              <Button variant="ghost" type="button" onClick={onRetry}>
+                {labels.retryBotTemplates}
+              </Button>
+            </div>
+          ) : null}
+          <div ref={directList} className="stelis-chat-bots" />
+          {empty ? (
+            <p className="stelis-chat-empty" role="status">
+              {loading ? labels.loading : labels.noBots}
+            </p>
+          ) : null}
+        </section>
+      </div>
     </aside>
   );
 }
@@ -982,11 +1134,11 @@ interface BotChatProps extends ChatBot {
   visible: boolean;
   selected: boolean;
   workspace: HTMLDivElement | null;
-  sidebar: HTMLDivElement | null;
+  rows: HTMLDivElement | null;
   onEdit?(): void;
   onSelect(): void;
   onClose(): void;
-  onUnreadChange(bot: string, unread: number): void;
+  onUnreadChange(key: string, unread: number): void;
 }
 
 const readListeners = new Set<() => void>();
@@ -1028,14 +1180,160 @@ function useReadCount(
 
 function BotChat({
   bot,
-  channelId: projectedChannelId,
-  entries: projectedEntries,
-  catchingUp,
-  thinking: running = false,
   title = bot,
   avatar,
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
+  readStoragePrefix = `stelis.chat.${bot}.read`,
+  onEdit,
+  ...conversation
+}: BotChatProps) {
+  const labels = { ...defaultLabels, ...overrides };
+  return (
+    <Conversation
+      {...conversation}
+      unreadKey={`bot:${bot}`}
+      bot={bot}
+      title={title}
+      icon={<ChatAvatar avatar={avatar} title={title} />}
+      emptyMessage={emptyMessage}
+      placeholder={labels.message}
+      labels={labels}
+      readStoragePrefix={readStoragePrefix}
+      actions={
+        onEdit && (
+          <Button variant="ghost" type="button" onClick={onEdit}>
+            {labels.editBot}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+interface ChannelMember {
+  bot: string;
+  title: string;
+  avatar?: string;
+  onEdit?(): void;
+}
+
+interface ChannelChatProps extends Omit<ChatChannelView, "bots"> {
+  members: readonly ChannelMember[];
+  labels: ChatLabels;
+  sendError?: string;
+  visible: boolean;
+  selected: boolean;
+  workspace: HTMLDivElement | null;
+  rows: HTMLDivElement | null;
+  onSelect(): void;
+  onClose(): void;
+  onUnreadChange(key: string, unread: number): void;
+}
+
+function ChannelChat({
+  channelId,
+  name,
+  members,
+  labels,
+  ...conversation
+}: ChannelChatProps) {
+  return (
+    <Conversation
+      {...conversation}
+      unreadKey={`channel:${channelId}`}
+      channelId={channelId}
+      title={name}
+      icon={
+        <span className="stelis-chat-avatar stelis-chat-channel-icon">
+          <HashIcon strokeWidth={1.7} aria-hidden="true" />
+        </span>
+      }
+      detail={members.map((member) => member.title).join(", ")}
+      emptyMessage={labels.emptyChannel}
+      placeholder={labels.channelMessage.replace("{channel}", () => name)}
+      labels={labels}
+      readStoragePrefix="stelis.chat.channel.read"
+      actions={
+        <div
+          className="stelis-chat-channel-bots"
+          role="group"
+          aria-label={labels.channelBots}
+        >
+          {members.map(({ bot, title, avatar, onEdit }) =>
+            onEdit ? (
+              <Button
+                key={bot}
+                variant="ghost"
+                type="button"
+                className="stelis-chat-channel-bot"
+                aria-label={`${title}, ${labels.editBot}`}
+                title={labels.editBot}
+                onClick={onEdit}
+              >
+                <ChatAvatar avatar={avatar} title={title} />
+                {title}
+              </Button>
+            ) : (
+              <span key={bot} className="stelis-chat-channel-bot">
+                <ChatAvatar avatar={avatar} title={title} />
+                {title}
+              </span>
+            ),
+          )}
+        </div>
+      }
+    />
+  );
+}
+
+interface ConversationProps {
+  unreadKey: string;
+  bot?: string;
+  channelId?: string;
+  entries: readonly ChatEntry[];
+  catchingUp: boolean;
+  thinking?: boolean;
+  title: string;
+  icon: ReactNode;
+  detail?: string;
+  actions?: ReactNode;
+  emptyMessage: string;
+  placeholder: string;
+  labels: ChatLabels;
+  readStoragePrefix: string;
+  openChat?(): Promise<string>;
+  onWatch?(): void;
+  terminalRunId?: string;
+  threadRuns?: Readonly<Record<string, string>>;
+  draft?: string;
+  onDraftChange?(draft: string): void;
+  suggestions?: ChatBot["suggestions"];
+  sendError?: string;
+  visible: boolean;
+  selected: boolean;
+  workspace: HTMLDivElement | null;
+  rows: HTMLDivElement | null;
+  onSelect(): void;
+  onClose(): void;
+  onUnreadChange(key: string, unread: number): void;
+}
+
+function Conversation({
+  unreadKey,
+  bot,
+  channelId: projectedChannelId,
+  entries: projectedEntries,
+  catchingUp,
+  thinking: running = false,
+  title,
+  icon,
+  detail,
+  actions,
+  emptyMessage,
+  placeholder,
+  labels,
+  readStoragePrefix,
   openChat: createChat,
   onWatch,
   terminalRunId,
@@ -1044,20 +1342,17 @@ function BotChat({
   onDraftChange,
   suggestions = [],
   sendError,
-  readStoragePrefix = `stelis.chat.${bot}.read`,
   visible,
   selected,
   workspace,
-  sidebar,
-  onEdit,
+  rows,
   onSelect,
   onClose,
   onUnreadChange,
-}: BotChatProps) {
+}: ConversationProps) {
   const entries = shownEntries(projectedEntries);
   const topLevel = entries.filter((entry) => entry.threadId === undefined);
   const client = useStelisClient();
-  const labels = { ...defaultLabels, ...overrides };
   const [channelId, setOpened] = useOpenedChat(projectedChannelId);
   const [openThread, setOpenThread] = useState<string>();
   const [localDraft, setLocalDraft] = useState("");
@@ -1098,16 +1393,20 @@ function BotChat({
   );
   const unread = Math.max(0, arrived - read);
   useEffect(() => {
-    onUnreadChange(bot, unread);
-  }, [bot, unread, onUnreadChange]);
+    onUnreadChange(unreadKey, unread);
+  }, [unreadKey, unread, onUnreadChange]);
 
-  const openChat = async () => {
-    const id = createChat
-      ? await createChat()
-      : (await sendForResult(client, OpenChannel.create({ bot }))).channelId;
-    setOpened(id);
-    return id;
-  };
+  const openChat =
+    bot === undefined
+      ? undefined
+      : async () => {
+          const id = createChat
+            ? await createChat()
+            : (await sendForResult(client, OpenChannel.create({ bot })))
+                .channelId;
+          setOpened(id);
+          return id;
+        };
 
   const statusText = chatStatusText(
     labels,
@@ -1117,7 +1416,7 @@ function BotChat({
   );
 
   const row =
-    sidebar &&
+    rows &&
     createPortal(
       <Button
         variant="ghost"
@@ -1125,7 +1424,7 @@ function BotChat({
         aria-current={selected ? "true" : undefined}
         onClick={onSelect}
       >
-        <ChatAvatar avatar={avatar} title={title} />
+        {icon}
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
           <span
@@ -1135,7 +1434,9 @@ function BotChat({
                 : "stelis-chat-preview"
             }
           >
-            {statusText ?? (entryText(labels, lastMessage) || emptyMessage)}
+            {statusText ??
+              detail ??
+              (entryText(labels, lastMessage) || emptyMessage)}
           </span>
         </span>
         <UnreadBadge
@@ -1144,7 +1445,7 @@ function BotChat({
           label={`${unread} ${labels.unread}`}
         />
       </Button>,
-      sidebar,
+      rows,
     );
   if (!visible || workspace === null) {
     return row;
@@ -1157,7 +1458,7 @@ function BotChat({
       {createPortal(
         <>
           <header className="stelis-chat-header stelis-chat-toolbar">
-            <ChatAvatar avatar={avatar} title={title} />
+            {icon}
             <div className="stelis-chat-title">
               <strong>{title}</strong>
               <small role="status">
@@ -1168,11 +1469,7 @@ function BotChat({
                 {statusText ?? labels.idle}
               </small>
             </div>
-            {onEdit && (
-              <Button variant="ghost" type="button" onClick={onEdit}>
-                {labels.editBot}
-              </Button>
-            )}
+            {actions}
             {onWatch !== undefined ? (
               <Button variant="ghost" title={labels.terminal} onClick={onWatch}>
                 {labels.terminal}
@@ -1188,7 +1485,7 @@ function BotChat({
             workingRunId={terminalRunId ?? status.runningRunId}
             title={title}
             emptyMessage={emptyMessage}
-            placeholder={labels.message}
+            placeholder={placeholder}
             draft={controlledDraft ?? localDraft}
             onDraftChange={(value) => {
               setLocalDraft(value);
@@ -1316,6 +1613,8 @@ export interface ChatConversationHandle {
 
 export interface ChatConversationProps {
   bot: string;
+  /** The channel shown; without it, the bot's direct message. */
+  channelId?: string;
   /** Shows this message and its replies, and sends into its thread. Without it, the top-level messages. */
   threadId?: string;
   /** Called with a message's id when the user opens its thread; without it, messages offer no thread. */
@@ -1346,6 +1645,7 @@ export function ChatConversation(props: ChatConversationProps) {
 
 function EmbeddedConversation({
   bot,
+  channelId: channel,
   threadId,
   onOpenThread,
   offerNewSession,
@@ -1358,7 +1658,7 @@ function EmbeddedConversation({
 }: ChatConversationProps) {
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
-  const projected = useChatBot(bot, threadId);
+  const projected = useChatBot(bot, threadId, channel);
   const [channelId, setOpened] = useOpenedChat(projected.channelId);
   const [draft, setDraft] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -1442,7 +1742,7 @@ function EmbeddedConversation({
 const ASIDE_SLOT = "stelis-chat-aside";
 
 interface ChatPaneProps {
-  bot: string;
+  bot?: string;
   channelId?: string;
   threadId?: string;
   entries: readonly ChatEntry[];

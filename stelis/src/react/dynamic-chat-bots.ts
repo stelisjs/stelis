@@ -45,12 +45,22 @@ export interface ChatBotTemplate {
   configurable: BotConfigSchema;
 }
 
-function projectChat(
+export interface ChatChannelView {
+  channelId: string;
+  name: string;
+  bots: readonly string[];
+  entries: ChatBot["entries"];
+  catchingUp: boolean;
+  thinking?: boolean;
+  terminalRunId?: string;
+  threadRuns?: Readonly<Record<string, string>>;
+}
+
+function projectConversation(
   { chats, running, threadRuns }: Chats,
-  bot: string,
   channelId: string | undefined,
   catchingUp: boolean,
-): ChatBot {
+) {
   const inChat = Object.keys(running).filter(
     (runId) => running[runId] === channelId,
   );
@@ -62,8 +72,6 @@ function projectChat(
     }),
   );
   return {
-    bot,
-    channelId,
     entries: channelId ? (chats[channelId] ?? []) : [],
     catchingUp,
     thinking: active.length > 0,
@@ -72,13 +80,39 @@ function projectChat(
   };
 }
 
+function projectChat(
+  state: Chats,
+  bot: string,
+  channelId: string | undefined,
+  catchingUp: boolean,
+): ChatBot {
+  return {
+    bot,
+    channelId,
+    ...projectConversation(state, channelId, catchingUp),
+  };
+}
+
 function projectBots(state: Chats, catchingUp: boolean) {
   return state.bots.map((id) =>
-    projectChat(state, id, state.latest[id], catchingUp),
+    projectChat(state, id, state.direct[id], catchingUp),
   );
 }
 
-export function useChatBot(bot: string, threadId?: string): ChatBot {
+function projectChannels(state: Chats, catchingUp: boolean): ChatChannelView[] {
+  return state.channels.map(({ channelId, name, bots }) => ({
+    channelId,
+    name,
+    bots: bots.map(({ bot }) => bot),
+    ...projectConversation(state, channelId, catchingUp),
+  }));
+}
+
+export function useChatBot(
+  bot: string,
+  threadId?: string,
+  channelId?: string,
+): ChatBot {
   const client = useStelisClient();
   const [stream, setStream] = useState<{ state: Chats; catchingUp: boolean }>();
   useEffect(() => {
@@ -94,7 +128,7 @@ export function useChatBot(bot: string, threadId?: string): ChatBot {
     });
   }, [client]);
   if (stream === undefined) {
-    return { bot, entries: [], catchingUp: true };
+    return { bot, channelId, entries: [], catchingUp: true };
   }
   const { state, catchingUp } = stream;
   const holder =
@@ -103,12 +137,18 @@ export function useChatBot(bot: string, threadId?: string): ChatBot {
       : Object.keys(state.chats).find((channelId) =>
           state.chats[channelId]!.some((entry) => entry.id === threadId),
         );
-  return projectChat(state, bot, holder ?? state.latest[bot], catchingUp);
+  return projectChat(
+    state,
+    bot,
+    holder ?? channelId ?? state.direct[bot],
+    catchingUp,
+  );
 }
 
 export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const client = useStelisClient();
   const [projected, setProjected] = useState<ChatBot[]>([]);
+  const [channels, setChannels] = useState<ChatChannelView[]>([]);
   const [localIds, setLocalIds] = useState<string[]>([]);
   const [available, setAvailable] = useState<Record<string, string>>({});
   const [instances, setInstances] = useState<
@@ -129,6 +169,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     setRequest({ client, enabled, open, revision });
     if (request.client !== client || request.enabled !== enabled) {
       setProjected([]);
+      setChannels([]);
       setLocalIds([]);
       setAvailable({});
       setInstances({});
@@ -151,6 +192,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       setCatchingUp(stream.catchingUp);
       const state = fold(stream);
       setProjected(projectBots(state, stream.catchingUp));
+      setChannels(projectChannels(state, stream.catchingUp));
       if (state.instances === seen) {
         return;
       }
@@ -259,6 +301,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           ),
         }))
       : [],
+    channels: enabled ? channels : [],
     instances,
     editable,
     templates,

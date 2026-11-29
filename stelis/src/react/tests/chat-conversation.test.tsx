@@ -53,6 +53,7 @@ const history = [
     channelId: "book",
     name: "stelis",
     bots: [{ bot: "stelis", notify: "all" }],
+    direct: true,
   }),
   envelope(2, "stelis.ChannelMessageSent", {
     channelId: "book",
@@ -134,6 +135,32 @@ test("shows the top-level messages, and opens a message's thread through onOpenT
   expect(onOpenThread).toHaveBeenCalledWith("issue-1");
   await click(root.querySelectorAll('[aria-label="Reply in thread"]')[1]!);
   expect(onOpenThread).toHaveBeenLastCalledWith("hello");
+});
+
+test("shows and sends into the channel it is given in place of the bot's direct message", async () => {
+  const root = await render({ channelId: "issues" }, [
+    ...history,
+    ...[
+      envelope(6, "stelis.ChannelOpened", {
+        channelId: "issues",
+        name: "Issues",
+        bots: [{ bot: "stelis", notify: "all" }],
+      }),
+      envelope(7, "stelis.ChannelSystemMessagePosted", {
+        channelId: "issues",
+        messageId: "issue-2",
+        content: "Issue #2",
+        mentions: [],
+      }),
+    ].map((entry) => reviveEnvelope({ ...entry } as Envelope)),
+  ]);
+
+  expect(log(root)).toBe("Issue #2");
+  await type(root.querySelector("textarea"), "Plan it");
+  await submit(root.querySelector("form"));
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
+    { bot: "stelis", channelId: "issues", content: "Plan it" },
+  ]);
 });
 
 test("offers no thread link without onOpenThread", async () => {
