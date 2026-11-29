@@ -1,5 +1,6 @@
 import * as commands from "../commands/commands.ts";
-import { defineClaudeBot } from "./claude.ts";
+import { defineBot } from "stelisjs/bots/claude";
+import { allowedTools } from "./allowedTools.ts";
 
 export const PROJECT_MANAGER_TOOLS = [
   commands.ListIssues,
@@ -32,12 +33,13 @@ export const PROJECT_MANAGER_RULES = [
   "Answer with `sendMessage` in a sentence or two.",
 ];
 
-export const projectManager = defineClaudeBot({
+export const projectManager = defineBot({
   id: "project-manager",
   name: "Project manager",
   model: "fable",
   effort: "medium",
   tools: PROJECT_MANAGER_TOOLS,
+  allowedTools,
   instructions: [
     "You keep the issues of a factory that hands each issue to coding agents. A developer talks to you in your direct message. Issues go by their number.",
     "Requests become new issues or changes to issues that have not started, and questions are about the whole project.",

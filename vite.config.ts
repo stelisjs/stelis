@@ -256,6 +256,7 @@ export default defineConfig({
           include: [
             "stelis/src/**/tests/**/*.test.{ts,tsx}",
             "plugins/**/tests/**/*.test.ts",
+            "bots/**/tests/**/*.test.ts",
             "eslint-rules/tests/*.test.ts",
           ],
           exclude: [

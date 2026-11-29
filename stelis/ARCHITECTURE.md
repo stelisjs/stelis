@@ -22,6 +22,13 @@ stelis/src/
 
 Each adapter implements a port from `core/` or drives a use case over HTTP or MCP.
 
+Next to `stelis/`, two folders build on the published API and compile into `stelis/dist`:
+
+```
+plugins/   one folder per plugin built on `definePlugin`, published as `stelisjs/plugins/<name>`
+bots/      one folder per bot built on `defineBot`, published as `stelisjs/bots/<name>`
+```
+
 ## Inside core/
 
 `core/` is split into modules: `eventsourcing` (the event log, definitions and projections everything else is built on), `bots`, `config`, `plugins`, `runs`, `sessions` and `system` (the events, commands and UI store stelis defines for itself). A module holds only these folders, and only the ones it has content for:
@@ -63,6 +70,7 @@ testing ──► core
 - `main/` runs on every runtime. Of the adapters it imports only `http/web/`, `sqlite/` without `node-sqlite.ts` and `log-file.ts`, and `api-client/` without `machine-socket.ts`. It imports no Express, `ws`, Vite, `pg` or `node-pty`, and no `node:` module other than `node:async_hooks` and `node:crypto`.
 - `client/` and `react/` reach the server over HTTP. They may import types from `core/` but not adapters, `main/` or `platforms/`.
 - `cli/` runs its commands through `platforms/node/`, and imports no adapters and no other platform.
+- `plugins/` and `bots/` import `stelisjs` and its subpaths, never a file under `stelis/src`.
 - `platforms/<name>/` joins `main/` to the adapters for its runtime. `platforms/node/` and `platforms/cloudflare/` do not import each other, only `cli/` imports `platforms/node/`, and `main/` imports no `platforms/`, `cli/` or `client/`.
 
 `pnpm lint` enforces this: `eslint.config.js` has one `no-restricted-imports` block per layer, and `tsconfig.core.json` compiles `core/` and `shared/` without Node types.

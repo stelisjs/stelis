@@ -2,28 +2,36 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { defineRule } from "vite-plus/lint/plugins";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const src = resolve(root, "stelis/src") + "/";
+const sourceRoots = ["stelis/src/", ""];
 
-function entrypoints() {
-  const { exports } = JSON.parse(
-    readFileSync(resolve(root, "package.json"), "utf8"),
-  );
-  return Object.values(exports)
-    .flatMap((target) =>
-      typeof target === "object" && target.types ? [target.types] : [],
-    )
-    .map((types) =>
-      resolve(
+function source(types) {
+  const output = types.replace(/^(\.\/)?stelis\/dist\//, "");
+  for (const sourceRoot of sourceRoots) {
+    for (const extension of [".ts", ".tsx"]) {
+      const file = resolve(
         root,
-        types.replace("stelis/dist/", "stelis/src/").replace(/\.d\.ts$/, ".ts"),
-      ),
-    )
-    .map((file) => (existsSync(file) ? file : file.replace(/\.ts$/, ".tsx")));
+        sourceRoot + output.replace(/\.d\.ts$/, extension),
+      );
+      if (existsSync(file)) {
+        const dir = sourceRoot || output.split("/")[0] + "/";
+        return [{ file, dir: resolve(root, dir) + "/" }];
+      }
+    }
+  }
+  return [];
 }
 
-const entries = entrypoints();
+const sources = Object.values(
+  JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).exports,
+).flatMap((target) =>
+  typeof target === "object" && target.types ? source(target.types) : [],
+);
+const entries = sources.map(({ file }) => file);
+const sourceDirs = [...new Set(sources.map(({ dir }) => dir))];
+
 const { options } = ts.getParsedCommandLineOfConfigFile(
   resolve(root, "stelis/tsconfig.json"),
   {},
@@ -70,7 +78,7 @@ function collect() {
 
   const visit = (node) => {
     const fileName = node.getSourceFile().fileName;
-    if (!fileName.startsWith(src)) {
+    if (!sourceDirs.some((dir) => fileName.startsWith(dir))) {
       return;
     }
     if (!starts.has(fileName)) {
@@ -136,7 +144,7 @@ function documentableStarts(fileName, text) {
   return documentable.get(fileName) ?? new Set();
 }
 
-export default {
+export default defineRule({
   meta: {
     type: "problem",
     messages: {
@@ -171,4 +179,4 @@ export default {
       },
     };
   },
-};
+});

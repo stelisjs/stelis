@@ -92,7 +92,7 @@ writeFileSync(
   )};
 `,
 );
-for (const project of ["stelis", "plugins"]) {
+for (const project of ["stelis", "plugins", "bots"]) {
   for (const file of tsc(["-p", project, "--listEmittedFiles"])) {
     emitted.add(file);
   }

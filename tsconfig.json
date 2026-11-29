@@ -5,6 +5,7 @@
     { "path": "./stelis/tsconfig.react.json" },
     { "path": "./stelis/tsconfig.test.json" },
     { "path": "./stelis/tsconfig.cloudflare.json" },
-    { "path": "./plugins" }
+    { "path": "./plugins" },
+    { "path": "./bots" }
   ]
 }

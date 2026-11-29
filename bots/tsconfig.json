@@ -1,0 +1,9 @@
+{
+  "extends": "../stelis/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../stelis/dist/bots"
+  },
+  "include": ["claude"],
+  "exclude": ["**/tests/**"]
+}
