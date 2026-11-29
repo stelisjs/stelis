@@ -11,7 +11,10 @@ export default {
     {
       issues: {
         1: {
-          thread: { chatId: expect.any(String), threadId: expect.any(String) },
+          thread: {
+            channelId: expect.any(String),
+            threadId: expect.any(String),
+          },
         },
       },
     },

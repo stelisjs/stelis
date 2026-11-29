@@ -1,22 +1,21 @@
 import { chatProjection } from "stelisjs";
-import { ResetChatSession } from "stelisjs/events";
+import { ResetChannelSession } from "stelisjs/events";
 import type { Scenario } from "stelisjs/testing";
-import { chatId, chatOpened, message } from "../sessions.ts";
+import { channelId, message } from "../sessions.ts";
 
 export default {
   description:
     "shows a divider between the old session's last message and the new session's first",
-  given: [chatOpened],
   when: [
     message("Add a log."),
-    ResetChatSession.create({ chatId }),
+    ResetChannelSession.create({ channelId }),
     message("Add a test."),
   ],
   expectProjection: [
     chatProjection,
     {
       chats: {
-        [chatId]: [
+        [channelId]: [
           { from: "user", text: "Add a log." },
           { from: "bot", text: "Done." },
           { from: "system", notice: "new-session" },

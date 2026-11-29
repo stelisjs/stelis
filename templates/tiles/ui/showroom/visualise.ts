@@ -1,4 +1,4 @@
-import { OpenChat, type Attachment } from "stelisjs/events";
+import { OpenChannel, type Attachment } from "stelisjs/events";
 import type { StelisClient } from "stelisjs/react";
 import { VISUALISER } from "../../events/schema.ts";
 
@@ -13,12 +13,12 @@ async function post<T>(url: string, form: FormData): Promise<T> {
 
 export async function openRoom(client: StelisClient): Promise<string> {
   const { status, result, reason } = await client.send(
-    OpenChat.create({ bot: VISUALISER }),
+    OpenChannel.create({ bot: VISUALISER }),
   );
   if (status !== "done" || result === undefined) {
     throw new Error(reason ?? status);
   }
-  return result["chatId"] as string;
+  return result["channelId"] as string;
 }
 
 export async function upload(server: string, photo: File): Promise<Attachment> {

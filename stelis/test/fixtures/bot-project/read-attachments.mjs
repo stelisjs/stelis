@@ -1,13 +1,21 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 
-const [prompt, contextHistory] = process.argv.slice(2);
-const messages = JSON.parse(prompt.split("\n\n")[0]);
+const [prompt] = process.argv.slice(2);
+const channelId = process.env.STELIS_CHANNEL_ID;
+const ATTACHMENTS = /^ {8}attachments \(.*?\): (.*)$/;
+const pending = prompt
+  .split("\n")
+  .map((line) => ATTACHMENTS.exec(line))
+  .filter((match) => match !== null)
+  .map((match) => ({ attachments: JSON.parse(match[1]) }));
+const contents = prompt
+  .split("\n")
+  .map((line) => /^ {4}from:user (.*)$/.exec(line)?.[1])
+  .filter((content) => content !== undefined);
 const client = new Client(
   { name: "file-reader", version: "1" },
   { versionNegotiation: { mode: { pin: "2026-07-28" } } },
@@ -15,10 +23,7 @@ const client = new Client(
 await client.connect(
   new StreamableHTTPClientTransport(new URL(`${process.env.STELIS_URL}/mcp`), {
     requestInit: {
-      headers: {
-        "X-Stelis-Chat-Id": process.env.STELIS_CHAT_ID,
-        "X-Stelis-Run-Id": process.env.STELIS_RUN_ID,
-      },
+      headers: { "X-Stelis-Run-Id": process.env.STELIS_RUN_ID },
     },
   }),
 );
@@ -39,25 +44,15 @@ const read = async (entries) =>
       })),
   );
 try {
-  const history = await call("stelis_chat_history", { order: "asc" });
-  await call("stelis_say", {
-    content: JSON.stringify({
-      pending: await read(messages),
-      context: await read(JSON.parse(contextHistory)),
+  const history = await call("getMessages", { channelId, size: 100 });
+  await call("sendMessage", {
+    target: channelId,
+    message: JSON.stringify({
+      pending: await read(pending),
       history: await read(history.messages),
     }),
   });
-  if (messages.some((m) => m.content === "wait" || m.content === "cli-wait")) {
-    const next = messages.some((m) => m.content === "cli-wait")
-      ? JSON.parse(
-          (await promisify(execFile)("stelis", ["say", "--wait"])).stdout,
-        )
-      : (await call("stelis_say", { wait: true })).message;
-    await call("stelis_say", {
-      content: JSON.stringify({ waited: await read([next]) }),
-    });
-  }
-  if (messages.some((m) => m.content === "queue")) {
+  if (contents.includes("queue")) {
     await new Promise((r) => setTimeout(r, 2000));
   }
 } finally {

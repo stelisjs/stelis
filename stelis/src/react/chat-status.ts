@@ -1,36 +1,40 @@
 import { useEffect, useState } from "react";
-import type { ChatSummary } from "../core/bots/services/chat-service.js";
-import { ReadChat } from "../core/system/commands/stelis-commands.js";
+import type { ChannelSummary } from "../core/bots/services/chat-service.js";
+import { ReadChannel } from "../core/system/commands/stelis-commands.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 
 interface Snapshot {
-  chatId: string;
-  value: boolean;
+  channelId: string;
   runId?: string;
   queued: string[];
   activity?: string;
 }
 
 export function useChatStatus(
-  chatId: string | undefined,
+  channelId: string | undefined,
   running: boolean,
   threadId?: string,
 ) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
-  const [source, setSource] = useState({ client, chatId, running, threadId });
+  const [source, setSource] = useState({
+    client,
+    channelId,
+    running,
+    threadId,
+  });
   if (
     source.client !== client ||
-    source.chatId !== chatId ||
+    source.channelId !== channelId ||
     source.running !== running ||
     source.threadId !== threadId
   ) {
-    setSource({ client, chatId, running, threadId });
+    setSource({ client, channelId, running, threadId });
     setWaiting(undefined);
   }
   useEffect(() => {
-    if (chatId === undefined || !running) {
+    if (channelId === undefined || !running) {
       return;
     }
     const controller = new AbortController();
@@ -38,15 +42,18 @@ export function useChatStatus(
     let after: string | undefined;
     const load = async () => {
       try {
-        const { chat: snapshot } = await ask<{ chat: ChatSummary }>(
+        const { channel: snapshot } = await ask<{ channel: ChannelSummary }>(
           client,
-          ReadChat.create({ chatId, after, ...(threadId ? { threadId } : {}) }),
+          ReadChannel.create({
+            channelId,
+            after,
+            ...(threadId ? { threadId } : {}),
+          }),
         );
         after = snapshot.lastMessageId;
         if (!controller.signal.aborted) {
           setWaiting({
-            chatId,
-            value: snapshot.waitingForMessage === true,
+            channelId,
             runId: snapshot.running,
             queued: snapshot.queuedMessageIds ?? [],
             activity: snapshot.activity,
@@ -65,23 +72,17 @@ export function useChatStatus(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, chatId, running, threadId]);
-  const awaitingReply =
-    running && waiting?.chatId === chatId && waiting?.value === true;
-  const waitingRunIds = new Set<string>(
-    awaitingReply && waiting?.runId ? [waiting.runId] : [],
-  );
+  }, [client, channelId, running, threadId]);
   const queued: ReadonlySet<string> = new Set(
-    running && waiting !== undefined && waiting.chatId === chatId
+    running && waiting !== undefined && waiting.channelId === channelId
       ? waiting.queued
       : [],
   );
-  const current = running && waiting !== undefined && waiting.chatId === chatId;
+  const current =
+    running && waiting !== undefined && waiting.channelId === channelId;
   return {
-    thinking: running && !awaitingReply,
+    thinking: running,
     activity: current ? waiting.activity : undefined,
-    awaitingReply,
-    waitingRunIds,
     queued,
     runningRunId: current ? waiting.runId : undefined,
   };

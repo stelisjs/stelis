@@ -6,16 +6,13 @@ import {
 } from "../../runs/definitions/reaction.js";
 import {
   ListBots,
-  ListChats,
+  ListChannels,
   ListDynamicBotTemplates,
   PreviewDynamicBot,
-  ReadChat,
+  ReadChannel,
 } from "../../system/commands/stelis-commands.js";
 
-export function chatQueryHandlers(
-  chats: () => ChatService,
-  stelisUrl: () => string,
-): QueryHandlerDef[] {
+export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
   return [
     defineHandler({
       trigger: ListBots,
@@ -39,18 +36,22 @@ export function chatQueryHandlers(
     defineHandler({
       trigger: PreviewDynamicBot,
       handler: async ({ payload }) => ({
-        ...(await chats().previewDynamicBot(payload, stelisUrl())),
+        ...chats().previewDynamicBot(payload),
       }),
     }),
     defineHandler({
-      trigger: ListChats,
-      handler: async ({ payload: { bot } }) => ({ chats: chats().list(bot) }),
+      trigger: ListChannels,
+      handler: async ({ payload: { bot } }) => ({
+        channels: chats().list(bot),
+      }),
     }),
     defineHandler({
-      trigger: ReadChat,
-      handler: async ({ payload: { chatId, threadId, after, from } }) => ({
-        chat: chats().get(chatId, threadId),
-        messages: chats().messages(chatId, after, from, threadId),
+      trigger: ReadChannel,
+      handler: async ({
+        payload: { channelId, threadId, after, authorId },
+      }) => ({
+        channel: chats().get(channelId, threadId),
+        messages: chats().messages(channelId, after, authorId, threadId),
       }),
     }),
   ];

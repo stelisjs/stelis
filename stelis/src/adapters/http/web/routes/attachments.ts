@@ -47,7 +47,7 @@ export function uploadRoutes(deps: UploadRoutesDeps): ApiRoute[] {
   return [
     {
       method: "POST",
-      path: "/api/chats/:id/messages",
+      path: "/api/channels/:id/messages",
       async handle(call) {
         await fullAccess(call);
         const params = call.url.searchParams;
@@ -88,7 +88,7 @@ export function uploadRoutes(deps: UploadRoutesDeps): ApiRoute[] {
     },
     {
       method: "GET",
-      path: "/api/chats/:id/attachments/:attachmentId",
+      path: "/api/channels/:id/attachments/:attachmentId",
       async handle(call) {
         await fullAccess(call);
         const { bytes, filename, mediaType } = await files.file(

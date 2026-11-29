@@ -218,7 +218,7 @@ export const VisualisationRequested = event(
     visualisationId: Id,
     enquiryId: Id,
     clientId: Id,
-    chatId: Id,
+    channelId: Id,
     tileId: Id,
     colours: z.array(ColourCode).min(1),
     finish: Povrsina,

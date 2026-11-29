@@ -4,7 +4,7 @@ import {
   type Attachment,
   type UploadOptions,
 } from "../core/bots/definitions/attachment.js";
-import type { ChatMessage } from "../core/bots/definitions/bot.js";
+import type { ChannelMessage } from "../core/bots/definitions/bot.js";
 import type {
   AttachmentSource,
   AttachmentStore,
@@ -75,7 +75,7 @@ export class MemoryAttachmentStore
   }
 
   async sweep(
-    chats: readonly { messages: readonly ChatMessage[] }[],
+    chats: readonly { messages: readonly ChannelMessage[] }[],
   ): Promise<void> {
     const referenced = new Set(
       chats.flatMap((chat) =>

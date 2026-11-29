@@ -37,6 +37,10 @@ import {
   type BotDef,
 } from "../../bots/definitions/bot.js";
 import {
+  isChannelDef,
+  type ChannelDef,
+} from "../../bots/definitions/channel.js";
+import {
   defineDynamicBotTemplate,
   type DynamicBotTemplateSpec,
   type DynamicBotTemplateDef,
@@ -58,17 +62,18 @@ import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
 import {
   CreateDynamicBot,
   ExecuteCliCommand,
-  OpenChat,
+  OpenChannel,
   ReadSessionTitle,
   ReadUserRole,
   ReopenRun,
-  ResetChatSession,
+  ResetChannelSession,
   RunAgentSession,
   SendBotReply,
   PostBotMessage,
   PostSystemMessage,
-  SendChatMessage,
-  StopChat,
+  SendChannelMessage,
+  SetThreadDirectory,
+  StopChannel,
   UpdateBotSettings,
   UpdateDynamicBot,
   stelisCommands,
@@ -114,7 +119,9 @@ export interface StelisConfig {
   /** Keyed by group name; `stelis start <group>` runs one group. */
   groups?: Record<string, Group>;
   bots?: BotDef[];
-  dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
+  /** Opened on start, with the bots each one subscribes. */
+  channels?: ChannelDef[];
+  dynamicBotTemplates?: DynamicBotTemplateSpec<any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
   sessionTypes?: SessionTypeDef[];
   /** Kept in memory so `getState` folds only new events; state must be plain data, as reads get a `structuredClone`. */
@@ -271,6 +278,7 @@ const configSchema = z.strictObject({
     .default([]),
   groups: z.record(z.string(), group).optional(),
   bots: z.array(z.custom<BotDef>()).default([]),
+  channels: z.array(z.custom<ChannelDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
   cacheProjections,
@@ -281,7 +289,12 @@ const configSchema = z.strictObject({
     .optional(),
 });
 
-export type HostOnlyKey = "api" | "uploads" | "sessionTypes" | "roles";
+export type HostOnlyKey =
+  | "api"
+  | "uploads"
+  | "sessionTypes"
+  | "roles"
+  | "channels";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -390,6 +403,7 @@ export function resolveConfig(
 
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
+  validateChannels(resolved, configPath);
   validateSessionTypes(resolved.sessionTypes, configPath);
   validateRoles(resolved, configPath);
   inSection("mcp", configPath, () => {
@@ -463,7 +477,7 @@ function validateGroups(groups: Record<string, ResolvedGroup>): void {
       if (isChatCommand(def.trigger.name)) {
         if (botGroup !== undefined && botGroup !== group) {
           throw new TypeError(
-            `The chat handlers are in groups "${botGroup}" and "${group}". ` +
+            `The channel handlers are in groups "${botGroup}" and "${group}". ` +
               `List them in one group: the process that runs it hosts the bots.`,
           );
         }
@@ -509,6 +523,33 @@ function validateBots(
     }
     names.add(identity);
     validateBotTools(bot, configPath, commands);
+  }
+}
+
+function validateChannels(
+  config: ResolvedStelisConfig,
+  configPath: string,
+): void {
+  const ids = new Set<string>();
+  const bots = new Set(config.bots.map((bot) => bot.id));
+  for (const channel of config.channels) {
+    if (!isChannelDef(channel)) {
+      throw new ConfigError(
+        `Invalid channel in config at "${configPath}". Each entry in \`channels\` must come from defineChannel().`,
+      );
+    }
+    if (ids.has(channel.id)) {
+      throw new ConfigError(
+        `Channel "${channel.id}" in config at "${configPath}" is defined twice.`,
+      );
+    }
+    ids.add(channel.id);
+    const unknown = channel.bots.find(({ bot }) => !bots.has(bot));
+    if (unknown !== undefined) {
+      throw new ConfigError(
+        `Channel "${channel.id}" in config at "${configPath}" subscribes bot "${unknown.bot}", which is not in \`bots\`.`,
+      );
+    }
   }
 }
 
@@ -602,16 +643,17 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [ReadSessionTitle.name]: "readSessionTitleHandler",
   [ReopenRun.name]: "reopenRunHandler",
   [RunAgentSession.name]: "runAgentSessionHandler",
-  [SendChatMessage.name]: "chatHandlers",
-  [SendBotReply.name]: "chatHandlers",
-  [PostBotMessage.name]: "chatHandlers",
-  [PostSystemMessage.name]: "chatHandlers",
-  [OpenChat.name]: "chatHandlers",
-  [StopChat.name]: "chatHandlers",
-  [ResetChatSession.name]: "chatHandlers",
-  [CreateDynamicBot.name]: "chatHandlers",
-  [UpdateDynamicBot.name]: "chatHandlers",
-  [UpdateBotSettings.name]: "chatHandlers",
+  [SendChannelMessage.name]: "channelHandlers",
+  [SendBotReply.name]: "channelHandlers",
+  [PostBotMessage.name]: "channelHandlers",
+  [PostSystemMessage.name]: "channelHandlers",
+  [OpenChannel.name]: "channelHandlers",
+  [StopChannel.name]: "channelHandlers",
+  [ResetChannelSession.name]: "channelHandlers",
+  [SetThreadDirectory.name]: "channelHandlers",
+  [CreateDynamicBot.name]: "channelHandlers",
+  [UpdateDynamicBot.name]: "channelHandlers",
+  [UpdateBotSettings.name]: "channelHandlers",
 };
 
 export function assertEveryCommandHandled(
@@ -628,7 +670,7 @@ export function assertEveryCommandHandled(
       imported === undefined
         ? `Command "${name}" has no handler.`
         : isChatCommand(name)
-          ? `Command "${name}" has no handler. Import \`chatHandlers\` from "stelisjs" and spread it into \`handlers\`.`
+          ? `Command "${name}" has no handler. Import \`channelHandlers\` from "stelisjs" and spread it into \`handlers\`.`
           : `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`,
     );
   }

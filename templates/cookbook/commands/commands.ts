@@ -67,7 +67,7 @@ export const OpenRecipe = uiCommand(
   "OpenRecipe",
   z.object({ page: z.number().int().min(0) }),
 );
-export const OpenChat = uiCommand("OpenChat", z.object({}));
+export const OpenChannel = uiCommand("OpenChannel", z.object({}));
 export const OpenPantry = uiCommand("OpenPantry", z.object({ tab: PantryTab }));
 export const ClosePanel = uiCommand("ClosePanel", z.object({}));
 export const ChoosePantryTab = uiCommand(

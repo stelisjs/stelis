@@ -34,9 +34,9 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", new Storage());
   fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const type = systemRequest(url, init)?.type;
-    return type === "stelis.SendChatMessage"
-      ? done({ chatId: "book", messageId: "sent" })
-      : type === "stelis.ResetChatSession"
+    return type === "stelis.SendChannelMessage"
+      ? done({ channelId: "book", messageId: "sent" })
+      : type === "stelis.ResetChannelSession"
         ? done({ reset: true })
         : json({ plugins: [], queuedMessageIds: [] });
   });
@@ -49,32 +49,38 @@ afterEach(async () => {
 });
 
 const history = [
-  envelope(1, "stelis.ChatOpened", { chatId: "book", bot: "stelis" }),
-  envelope(2, "stelis.ChatMessageSent", {
-    chatId: "book",
-    bot: "stelis",
+  envelope(1, "stelis.ChannelOpened", {
+    channelId: "book",
+    name: "stelis",
+    bots: [{ bot: "stelis", notify: "all" }],
+  }),
+  envelope(2, "stelis.ChannelMessageSent", {
+    channelId: "book",
+    authorId: "stelis",
     messageId: "issue-1",
     content: "Issue #1",
+    mentions: [],
   }),
-  envelope(3, "stelis.ChatMessageReceived", {
-    chatId: "book",
-    bot: "stelis",
+  envelope(3, "stelis.ChannelMessageReceived", {
+    channelId: "book",
     messageId: "ask",
     threadId: "issue-1",
     content: "Fix the title",
+    mentions: [],
   }),
-  envelope(4, "stelis.ChatMessageSent", {
-    chatId: "book",
-    bot: "stelis",
+  envelope(4, "stelis.ChannelMessageSent", {
+    channelId: "book",
+    authorId: "stelis",
     messageId: "answer",
     threadId: "issue-1",
     content: "Done",
+    mentions: [],
   }),
-  envelope(5, "stelis.ChatMessageReceived", {
-    chatId: "book",
-    bot: "stelis",
+  envelope(5, "stelis.ChannelMessageReceived", {
+    channelId: "book",
     messageId: "hello",
     content: "Hello",
+    mentions: [],
   }),
 ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
 
@@ -145,10 +151,10 @@ test("shows a thread's message and its replies, and sends into the thread", asyn
   await type(root.querySelector("textarea"), "Rename it");
   await submit(root.querySelector("form"));
 
-  expect(payloads(fetch, "stelis.SendChatMessage")).toEqual([
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
     {
       bot: "stelis",
-      chatId: "book",
+      channelId: "book",
       content: "Rename it",
       threadId: "issue-1",
     },
@@ -170,7 +176,7 @@ test("with onSend, shows no messages, offers nothing to add, and sends through o
   await submit(root.querySelector("form"));
 
   expect(onSend).toHaveBeenCalledWith("Log every call");
-  expect(payloads(fetch, "stelis.SendChatMessage")).toEqual([]);
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([]);
   expect(root.querySelector("textarea")?.value).toBe("");
   expect(root.querySelector('button[type="submit"]')?.textContent).toBe(
     "Write an issue",
@@ -210,12 +216,12 @@ test("focus puts the cursor in the composer", async () => {
 test("divides the top-level messages where a new session starts, and starts one from New session", async () => {
   const reset = [
     ...history,
-    envelope(6, "stelis.ChatSessionReset", { chatId: "book", bot: "stelis" }),
-    envelope(7, "stelis.ChatMessageReceived", {
-      chatId: "book",
-      bot: "stelis",
+    envelope(6, "stelis.ChannelSessionReset", { channelId: "book" }),
+    envelope(7, "stelis.ChannelMessageReceived", {
+      channelId: "book",
       messageId: "again",
       content: "Again",
+      mentions: [],
     }),
   ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
   const root = await render({ offerNewSession: true }, reset);
@@ -229,8 +235,8 @@ test("divides the top-level messages where a new session starts, and starts one 
   );
 
   await click((await newSession(root)) ?? null);
-  expect(payloads(fetch, "stelis.ResetChatSession")).toEqual([
-    { chatId: "book" },
+  expect(payloads(fetch, "stelis.ResetChannelSession")).toEqual([
+    { channelId: "book" },
   ]);
 });
 

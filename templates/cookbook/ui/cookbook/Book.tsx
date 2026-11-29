@@ -30,7 +30,7 @@ export function Cover({
   language: Language;
   copy: Copy;
 }) {
-  const { OpenChat, OpenRecipe } = useCommands();
+  const { OpenChannel, OpenRecipe } = useCommands();
   const latest = recipes.toReversed();
   const lead = latest[0];
   const date = coverDate(language).format(
@@ -76,7 +76,7 @@ export function Cover({
           ) : (
             <div className="cover-empty">
               <p>{copy.first}</p>
-              <button className="link" onClick={OpenChat}>
+              <button className="link" onClick={OpenChannel}>
                 {copy.add} →
               </button>
             </div>
@@ -95,7 +95,7 @@ export function Contents({
   language: Language;
   copy: Copy;
 }) {
-  const { OpenChat, TurnPage } = useCommands();
+  const { OpenChannel, TurnPage } = useCommands();
   return (
     <>
       <Page side="left" className="colophon">
@@ -104,7 +104,7 @@ export function Contents({
         <p>{copy.about}</p>
         <p>{copy.recipeHelp}</p>
         <p>{copy.ingredientHelp}</p>
-        <button className="link" onClick={OpenChat}>
+        <button className="link" onClick={OpenChannel}>
           {copy.add} →
         </button>
       </Page>

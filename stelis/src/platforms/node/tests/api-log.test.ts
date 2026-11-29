@@ -8,7 +8,7 @@ import { z } from "zod";
 import { SqliteEventStore } from "../../../adapters/sqlite/event-store.js";
 import { openLogFile } from "../../../adapters/sqlite/log-file.js";
 import { SqliteRunLogStore } from "../../../adapters/sqlite/run-log-store.js";
-import { chatHandlers } from "../../../core/bots/handlers/chat-handlers.js";
+import { channelHandlers } from "../../../core/bots/handlers/chat-handlers.js";
 import { local } from "../../../core/config/definitions/api.js";
 import { command } from "../../../core/eventsourcing/definitions/command.js";
 import { event } from "../../../core/eventsourcing/definitions/event.js";
@@ -56,7 +56,7 @@ const config = {
     },
     machine: {
       handlers: [
-        ...chatHandlers,
+        ...channelHandlers,
         executeCliCommandHandler,
         runAgentSessionHandler,
         reopenRunHandler,

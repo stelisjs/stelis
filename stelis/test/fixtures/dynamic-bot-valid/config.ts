@@ -2,19 +2,16 @@ import { z } from "zod";
 import {
   local,
   defineDynamicBotTemplate,
-  type ChatMessage,
+  type BotSession,
   type StelisConfig,
 } from "stelisjs";
 
 export const claude = defineDynamicBotTemplate({
   name: "claude",
   configurable: { model: z.enum(["sonnet-5", "opus-5"]) },
-  state: (session) => ({
-    pending: Promise.resolve(session.getPendingMessages()),
-  }),
-  newSession: (_session, state, config) => {
+  newSession: (session, config) => {
+    session satisfies BotSession;
     config.model satisfies "sonnet-5" | "opus-5";
-    state.pending satisfies ChatMessage[];
     // @ts-expect-error Only declared settings are available.
     config.missing;
     return `claude --model ${config.model}`;

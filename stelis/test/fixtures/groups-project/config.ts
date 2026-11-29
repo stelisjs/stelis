@@ -5,7 +5,7 @@ import {
   defineHandler,
   defineProcessManager,
   event,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -29,7 +29,7 @@ export default {
     defineBot({
       id: "echo",
       name: "echo",
-      newSession: ({ chatId }) => `stelis say --chat ${chatId} pong`,
+      newSession: ({ channelId }) => `stelis say --channel ${channelId} pong`,
     }),
   ],
   groups: {
@@ -52,7 +52,7 @@ export default {
         reopenRunHandler,
         runAgentSessionHandler,
         readSessionTitleHandler,
-        ...chatHandlers,
+        ...channelHandlers,
       ],
       processManagers: {
         listenForMessages: defineProcessManager({

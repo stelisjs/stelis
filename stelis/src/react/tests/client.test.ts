@@ -456,7 +456,7 @@ describe("the token", () => {
     });
 
     expect(
-      await signed.postForm("/api/chats/c1/messages", new FormData()),
+      await signed.postForm("/api/channels/c1/messages", new FormData()),
     ).toEqual({ messageId: "m1" });
     expect(seen?.get("authorization")).toBe("Bearer secret");
     expect(seen?.has("content-type")).toBe(false);

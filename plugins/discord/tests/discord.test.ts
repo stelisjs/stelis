@@ -21,7 +21,7 @@ import {
   EventLog,
   ProcessManagerSucceeded,
   ReactionRouter,
-  SendChatMessage,
+  SendChannelMessage,
   Started,
   stelisCommands,
   stelisEvents,
@@ -149,7 +149,7 @@ describe("Discord plugin", () => {
         forwardMessages: plugin.processManagers.forwardMessages!,
       },
       handlers: [
-        defineHandler({ trigger: SendChatMessage, async handler() {} }),
+        defineHandler({ trigger: SendChannelMessage, async handler() {} }),
       ],
       executor: { run: vi.fn(), kill: vi.fn() },
     });
@@ -164,7 +164,7 @@ describe("Discord plugin", () => {
       sent: async () =>
         (
           await Array.fromAsync(
-            log.read({ kinds: ["command"], types: [SendChatMessage.name] }),
+            log.read({ kinds: ["command"], types: [SendChannelMessage.name] }),
           )
         ).map((entry) => entry.payload),
       finished: async () =>
@@ -237,8 +237,8 @@ describe("Discord plugin", () => {
 
   const postedByBot = (
     id: string,
-    chatMessage: z.input<typeof MessageSent.schema>["chatMessage"],
-  ) => MessageSent.create({ ...toPayload(message(id, true)), chatMessage });
+    channelMessage: z.input<typeof MessageSent.schema>["channelMessage"],
+  ) => MessageSent.create({ ...toPayload(message(id, true)), channelMessage });
 
   test("forwards a reply to a bot post into that post's thread from any channel", async () => {
     const { router, append, sent } = await forwarding({
@@ -249,12 +249,12 @@ describe("Discord plugin", () => {
       await append(
         postedByBot("200", {
           bot: "helper",
-          chatId: "chat-1",
+          channelId: "channel-1",
           messageId: "root",
         }),
         postedByBot("201", {
           bot: "helper",
-          chatId: "chat-1",
+          channelId: "channel-1",
           messageId: "answer",
           threadId: "root",
         }),
@@ -268,7 +268,11 @@ describe("Discord plugin", () => {
         posted("103", { replyTo: "99", content: "to someone" }),
         posted("104", { content: "not a reply" }),
       );
-      const thread = { bot: "helper", chatId: "chat-1", threadId: "root" };
+      const thread = {
+        bot: "helper",
+        channelId: "channel-1",
+        threadId: "root",
+      };
       await expect.poll(sent).toEqual([
         { ...thread, content: "to the root" },
         { ...thread, content: "to the answer" },
@@ -545,9 +549,9 @@ describe("Discord plugin", () => {
           channelId: "42",
           content: "hello",
           replyTo: "99",
-          chatMessage: {
+          channelMessage: {
             bot: "helper",
-            chatId: "chat-1",
+            channelId: "channel-1",
             messageId: "answer",
             threadId: "root",
           },
@@ -570,9 +574,9 @@ describe("Discord plugin", () => {
           messageId: "100",
           channelId: "42",
           authorIsBot: true,
-          chatMessage: {
+          channelMessage: {
             bot: "helper",
-            chatId: "chat-1",
+            channelId: "channel-1",
             messageId: "answer",
             threadId: "root",
           },

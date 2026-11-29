@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDynamicBotTemplate, readLastEvent, shellQuote } from "stelisjs";
+import { defineDynamicBotTemplate, shellQuote } from "stelisjs";
 import {
   ReadCookbook,
   ScanRecipe,
@@ -9,8 +9,6 @@ import {
   PictureIngredients,
   WorkflowStatus,
 } from "../commands/commands.ts";
-import { LanguageChanged } from "../events/events.ts";
-import { initial } from "../events/projection.ts";
 
 const mcpTools = [
   WorkflowStatus,
@@ -25,12 +23,28 @@ const mcpTools = [
 const cliTools = ["Read", "WebSearch", "WebFetch"];
 const cookbookTools = mcpTools.map((tool) => tool.name);
 const toolOptions = [...cliTools, ...cookbookTools] as [string, ...string[]];
-const sessionTools = ["stelis_get_run", "stelis_say", "stelis_chat_history"];
+const sessionTools = [
+  "stelis_get_run",
+  "sendMessage",
+  "getMessage",
+  "getMessages",
+];
+
+function allowedTools(config: { allowedTools: string[] }) {
+  return [
+    ...config.allowedTools.map((tool) =>
+      cookbookTools.some((name) => name === tool)
+        ? `mcp__stelis__${tool}`
+        : tool,
+    ),
+    ...sessionTools.map((tool) => `mcp__stelis__${tool}`),
+  ];
+}
 
 export const claudeTemplate = defineDynamicBotTemplate({
   name: "claude",
-  newSessionPrompt:
-    "Manage recipes and pantry stock. Use cookbook tools to read and save changes. Reply in {{languageCode}}.\n\nRecent messages:\n{{recentMessages}}",
+  prompt:
+    "Manage recipes and pantry stock. Use cookbook tools to read and save changes. Reply in the language WorkflowStatus returns.",
   configurable: {
     model: z
       .enum([
@@ -50,29 +64,14 @@ export const claudeTemplate = defineDynamicBotTemplate({
       .default(toolOptions)
       .meta({ title: "Allowed tools" }),
   },
-  state: (session, config) => ({
-    pendingMessages: session.getPendingMessages(),
-    recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
-    languageCode: async () =>
-      (await readLastEvent(LanguageChanged, { url: session.stelisUrl }))
-        ?.payload.language ?? initial.language,
-    allowedTools: [
-      ...config.allowedTools.map((tool) =>
-        cookbookTools.some((name) => name === tool)
-          ? `mcp__stelis__${tool}`
-          : tool,
-      ),
-      ...sessionTools.map((tool) => `mcp__stelis__${tool}`),
-    ],
-  }),
-  newSession: (session, state, config) => {
+  newSession: (session, config) => {
     const conversation =
       session.resume === undefined
         ? `--session-id ${session.runId}`
         : `--resume ${session.resume}`;
-    return `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json ${conversation} ${shellQuote(session.prompt)}`;
+    return `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(allowedTools(config).join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json ${conversation} ${shellQuote(session.prompt)}`;
   },
-  reopenTerminal: (session, _state, config) =>
+  reopenTerminal: (session, config) =>
     `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
   mcpTools,
 });

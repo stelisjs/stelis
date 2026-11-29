@@ -18,50 +18,50 @@ import {
   type BotToolResult,
   type CommandRouter,
 } from "../../eventsourcing/services/send-command.js";
-import { toolName as nameOfTool } from "../definitions/bot.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import {
   BotsHostedElsewhere,
-  ChatNotReady,
-  NotAChatSession,
+  ChannelNotReady,
+  NotABotSession,
+  NotSubscribed,
   UnknownBot,
   UnknownAttachment,
-  UnknownChat,
-  UnknownChatMessage,
+  UnknownChannel,
+  UnknownMessage,
   UnknownTool,
   UploadRefused,
 } from "../errors/bot-errors.js";
 import { isTerminal, type RunState } from "../../runs/projections/run-fold.js";
 import {
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatOpened,
-  ChatSessionReset,
-  ChatSystemMessagePosted,
-  ChatToolFinished,
-  ChatToolStarted,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelOpened,
+  ChannelSessionReset,
+  ChannelSystemMessagePosted,
+  ChannelToolFinished,
+  ChannelToolStarted,
+  ThreadDirectorySet,
+  type Subscription,
 } from "../../system/events/stelis-events.js";
 import { SendBotReply } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   botOrigin,
-  type BotChatMessage,
+  parseMentions,
+  toolName as nameOfTool,
+  USER_AUTHOR,
+  type BotChannelMessage,
   type BotDef,
   type BotTool,
-  type ChatMessage,
+  type ChannelMessage,
 } from "../definitions/bot.js";
-import type { ChatBoard } from "./chat-board.js";
+import type { ChannelDef } from "../definitions/channel.js";
+import type { ChannelBoard } from "./channel-board.js";
 import {
   conversation,
-  currentSession,
-  type ChatState,
-} from "../projections/chat-fold.js";
-import {
-  readChatHistory,
-  type ChatHistoryOptions,
-  type ChatHistoryPage,
-} from "../projections/chat-history.js";
-import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
+  type ChannelState,
+} from "../projections/channel-fold.js";
+import type { RunningSession } from "./bot-session-host.js";
 import { DynamicBotError } from "../errors/bot-errors.js";
 import type {
   BotSettings,
@@ -78,25 +78,19 @@ export interface ChatRuns {
 }
 
 export interface ChatSessions {
-  received(message: ChatMessage): void;
-  nextMessage(
-    chatId: string,
-    runId: string,
-    options?: NextMessageOptions,
-  ): Promise<ChatMessage | undefined>;
-  stopSession(chatId: string, threadId?: string): boolean;
-  done(chatId: string, threadId?: string): boolean;
+  received(bot: string, message: ChannelMessage): void;
+  stopSession(channelId: string, threadId?: string): boolean;
+  done(runId: string): boolean;
   status(
-    chatId: string,
+    channelId: string,
     threadId?: string,
   ): {
     running?: string;
     queued: number;
     queuedMessageIds?: string[];
-    waitingForMessage?: boolean;
     activity?: string;
   };
-  activity(chatId: string, runId: string, text: string | undefined): boolean;
+  activity(runId: string, text: string | undefined): boolean;
   session(runId: string): RunningSession | undefined;
   onChange(listener: () => void): () => void;
 }
@@ -105,10 +99,11 @@ export interface ChatServiceOptions {
   attachments: AttachmentStore;
   attachmentUrls?: AttachmentUrls;
   log: EventLog;
-  board: ChatBoard;
+  board: ChannelBoard;
   bots: readonly BotDef[];
+  channels?: readonly ChannelDef[];
   botRegistry?: DynamicBotRegistry;
-  /** Without it, the bots run in another process and a chat's status comes from `runBoard`. */
+  /** Without it, the bots run in another process and a channel's status comes from `runBoard`. */
   sessions?: ChatSessions;
   runBoard: ChatRuns;
   router?: CommandRouter;
@@ -124,16 +119,15 @@ export interface ChatUpload {
   readonly files: AsyncIterable<AttachmentSource>;
 }
 
-export type ChatStatus = "idle" | "running";
+export type ChannelStatus = "idle" | "running";
 
-export interface ChatSummary {
-  chatId: string;
-  bot: string;
+export interface ChannelSummary {
+  channelId: string;
+  name: string;
+  bots: Subscription[];
   openedAt: string;
-  status: ChatStatus;
+  status: ChannelStatus;
   running?: string;
-  /** The running bot is listening for the next user message. */
-  waitingForMessage: boolean;
   /** What the running bot reports it is doing, such as the tool it is calling. */
   activity?: string;
   queued: number;
@@ -142,25 +136,34 @@ export interface ChatSummary {
   lastMessageId?: string;
 }
 
-export interface ChatReceiveOptions {
+export interface ChannelReceiveOptions {
   attachments?: Attachment[];
   emit?: Emit;
   threadId?: string;
 }
 
-export interface ChatWaitOptions {
+export interface ChannelWaitOptions {
   after?: string;
-  from?: ChatMessage["from"];
-  runId?: string;
-  status?: ChatStatus;
+  authorId?: string;
+  status?: ChannelStatus;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
 
-export type ChatWaitResult =
-  | { message: ChatMessage }
-  | { status: ChatStatus; running?: string }
+export type ChannelWaitResult =
+  | { message: ChannelMessage }
+  | { status: ChannelStatus; running?: string }
   | { pending: true };
+
+/** The bot session a run is, wherever it runs. */
+export interface BotSessionOf {
+  bot: string;
+  channelId: string;
+  threadId?: string;
+  lastMessageId?: string;
+}
+
+export const MAX_MESSAGES_PAGE = 100;
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
@@ -169,8 +172,9 @@ export class ChatService {
   readonly #attachmentUrls: AttachmentUrls;
   readonly #botRegistry: DynamicBotRegistry | undefined;
   readonly #log: EventLog;
-  readonly #board: ChatBoard;
+  readonly #board: ChannelBoard;
   readonly #bots = new Map<string, BotDef>();
+  readonly #channels: readonly ChannelDef[];
   readonly #sessions: ChatSessions | undefined;
   readonly #runBoard: ChatRuns;
   readonly #router: CommandRouter | undefined;
@@ -188,6 +192,7 @@ export class ChatService {
     this.#botRegistry = options.botRegistry;
     this.#log = options.log;
     this.#board = options.board;
+    this.#channels = options.channels ?? [];
     this.#sessions = options.sessions;
     this.#runBoard = options.runBoard;
     this.#router = options.router;
@@ -258,34 +263,72 @@ export class ChatService {
     return this.#botRegistry.create(input, emit);
   }
 
-  async previewDynamicBot(input: unknown, stelisUrl: string) {
+  previewDynamicBot(input: unknown) {
     if (!this.#botRegistry) {
       throw new DynamicBotError(
         "unknown_bot_template",
         "This server has no dynamic bot templates.",
       );
     }
-    return this.#botRegistry.preview(input, stelisUrl);
+    return this.#botRegistry.preview(input);
   }
 
   #bot(id: string): BotDef | undefined {
     return this.#botRegistry?.get(id) ?? this.#bots.get(id);
   }
 
-  start(): void {
+  /** Opens the configured channels the log does not hold as configured, then notifies bots of each new message. */
+  async start(): Promise<void> {
     if (this.#unsubscribe) {
       throw new Error("ChatService is already started.");
     }
     const sessions = this.#hosted();
+    for (const def of this.#channels) {
+      const open = this.#board.get(def.id);
+      if (
+        open !== undefined &&
+        open.name === def.name &&
+        sameSubscriptions(open.bots, def.bots)
+      ) {
+        continue;
+      }
+      await this.#asSystem(
+        ChannelOpened.create({
+          channelId: def.id,
+          name: def.name,
+          bots: [...def.bots],
+        }),
+        { correlationId: def.id },
+      );
+    }
     this.#unsubscribe = this.#board.onEvent((event) => {
-      if (ChatMessageReceived.is(event)) {
-        const messages = this.#board.get(event.payload.chatId)?.messages ?? [];
-        const message = messages[messages.length - 1];
-        if (message?.messageId === event.payload.messageId) {
-          sessions.received(message);
-        }
+      if (
+        !ChannelMessageReceived.is(event) &&
+        !ChannelMessageSent.is(event) &&
+        !ChannelSystemMessagePosted.is(event)
+      ) {
+        return;
+      }
+      const message = this.#board.message(event.payload.messageId);
+      if (message === undefined) {
+        return;
+      }
+      for (const bot of this.#notified(message)) {
+        sessions.received(bot, message);
       }
     });
+  }
+
+  #notified(message: ChannelMessage): string[] {
+    const channel = this.#board.get(message.channelId);
+    return (channel?.bots ?? [])
+      .filter(
+        ({ bot, notify }) =>
+          bot !== message.authorId &&
+          ((message.authorId === USER_AUTHOR && notify === "all") ||
+            message.mentions.includes(bot)),
+      )
+      .map(({ bot }) => bot);
   }
 
   #hosted(): ChatSessions {
@@ -295,16 +338,16 @@ export class ChatService {
     return this.#sessions;
   }
 
-  #status(chatId: string, threadId?: string): SessionStatus {
+  #status(channelId: string, threadId?: string): SessionStatus {
     if (this.#sessions !== undefined) {
-      return this.#sessions.status(chatId, threadId);
+      return this.#sessions.status(channelId, threadId);
     }
     const running = this.#runBoard
       .all()
       .findLast(
         (run) =>
           run.runType === BOT_SESSION_RUN_TYPE &&
-          run.tags["chatId"] === chatId &&
+          run.tags["channelId"] === channelId &&
           run.tags["threadId"] === threadId &&
           !isTerminal(run.status),
       );
@@ -327,26 +370,28 @@ export class ChatService {
     this.#pendingNotices.clear();
   }
 
-  /** Without `emit`, the chat's events are appended as the bot's own. */
-  async open(botId: string, emit?: Emit): Promise<{ chatId: string }> {
+  /** Opens a channel with the one bot subscribed on all. Without `emit`, its events are appended as the bot's own. */
+  async open(botId: string, emit?: Emit): Promise<{ channelId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) {
       throw new UnknownBot(botId);
     }
-    const chat = await this.#openChat(bot, emit);
-    return { chatId: chat.chatId };
+    const channel = await this.#openChannel(bot, emit);
+    return { channelId: channel.channelId };
   }
 
-  async #openChat(bot: BotDef, emit?: Emit): Promise<ChatState> {
-    const chatId = uuidv7();
+  async #openChannel(bot: BotDef, emit?: Emit): Promise<ChannelState> {
+    const channelId = uuidv7();
     await (emit ?? this.#asBot(bot.id))(
-      ChatOpened.create({ chatId, bot: bot.id }),
-      {
-        correlationId: chatId,
-      },
+      ChannelOpened.create({
+        channelId,
+        name: bot.name,
+        bots: [{ bot: bot.id, notify: "all" }],
+      }),
+      { correlationId: channelId },
     );
-    await this.#folded(() => this.#board.get(chatId) !== undefined);
-    return this.#board.get(chatId)!;
+    await this.#folded(() => this.#board.get(channelId) !== undefined);
+    return this.#board.get(channelId)!;
   }
 
   #asBot(bot: string): Emit {
@@ -359,128 +404,141 @@ export class ChatService {
     };
   }
 
+  #asSystem: Emit = async (pending, options) => {
+    const [envelope] = await this.#log.append(pending, {
+      origin: "stelis",
+      ...options,
+    });
+    return envelope!;
+  };
+
+  async #latestFor(botId: string, emit?: Emit): Promise<ChannelState> {
+    const bot = this.#bot(botId);
+    if (bot === undefined) {
+      throw new UnknownBot(botId);
+    }
+    return (
+      this.#board.forBot(botId).at(-1) ?? (await this.#openChannel(bot, emit))
+    );
+  }
+
   async receiveForBot(
     botId: string,
     content: string,
-    attachments?: Attachment[],
-    emit?: Emit,
-  ): Promise<{ chatId: string; messageId: string }> {
-    const bot = this.#bot(botId);
-    if (bot === undefined) {
-      throw new UnknownBot(botId);
-    }
-    const chat =
-      this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, emit));
-    const { messageId } = await this.receive(chat.chatId, content, {
+    { attachments, emit, threadId }: ChannelReceiveOptions = {},
+  ): Promise<{ channelId: string; messageId: string }> {
+    const channel = await this.#latestFor(botId, emit);
+    const { messageId } = await this.receive(channel.channelId, content, {
       attachments,
       emit,
+      threadId,
     });
-    return { chatId: chat.chatId, messageId };
+    return { channelId: channel.channelId, messageId };
   }
 
-  /** A bot message at the top level of the chat, with no session to answer it. */
+  /** A message from the bot, outside any of its sessions. */
   async post(
     botId: string,
     content: string,
-    { chatId, emit }: { chatId?: string; emit?: Emit } = {},
-  ): Promise<{ chatId: string; messageId: string }> {
-    const bot = this.#bot(botId);
-    if (bot === undefined) {
-      throw new UnknownBot(botId);
-    }
-    const chat =
-      chatId === undefined
-        ? (this.#board.forBot(botId).at(-1) ??
-          (await this.#openChat(bot, emit)))
-        : this.#chat(chatId);
-    if (chat.bot !== botId) {
-      throw new Error(
-        `Chat "${chat.chatId}" does not belong to bot "${botId}".`,
-      );
-    }
+    {
+      channelId,
+      threadId,
+      emit,
+    }: { channelId?: string; threadId?: string; emit?: Emit } = {},
+  ): Promise<{ channelId: string; messageId: string }> {
+    const channel =
+      channelId === undefined
+        ? await this.#latestFor(botId, emit)
+        : this.#channel(channelId);
+    this.#subscribed(botId, channel);
+    this.#threadRoot(channel, threadId);
     const messageId = uuidv7();
     await (emit ?? this.#asBot(botId))(
-      ChatMessageSent.create({
-        chatId: chat.chatId,
-        bot: botId,
-        messageId,
-        content,
-      }),
-      { correlationId: chat.chatId },
-    );
-    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
-    return { chatId: chat.chatId, messageId };
-  }
-
-  async postSystem(
-    chatId: string,
-    content: string,
-    {
-      threadId,
-      data,
-      emit,
-    }: { threadId?: string; data?: Record<string, unknown>; emit?: Emit } = {},
-  ): Promise<{ chatId: string; messageId: string }> {
-    const chat = this.#chat(chatId);
-    this.#threadRoot(chat, threadId);
-    const messageId = uuidv7();
-    await (emit ?? this.#asBot(chat.bot))(
-      ChatSystemMessagePosted.create({
-        chatId,
-        bot: chat.bot,
+      ChannelMessageSent.create({
+        channelId: channel.channelId,
+        authorId: botId,
         messageId,
         ...(threadId === undefined ? {} : { threadId }),
         content,
-        ...(data === undefined ? {} : { data }),
+        mentions: mentionsIn(channel, content),
       }),
-      { correlationId: chatId },
+      { correlationId: channel.channelId },
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
-    return { chatId, messageId };
+    return { channelId: channel.channelId, messageId };
   }
 
-  /** The bot's chat that holds message `messageId`. */
-  chatOf(bot: string, messageId: string): string {
-    const chat = this.#board
-      .forBot(bot)
-      .find((candidate) =>
-        candidate.messages.some((message) => message.messageId === messageId),
-      );
-    if (chat === undefined) {
-      throw new UnknownChatMessage(
-        messageId,
-        `Bot "${bot}" has no message "${messageId}".`,
-      );
+  async postSystem(
+    channelId: string,
+    content: string,
+    {
+      threadId,
+      mentions = [],
+      data,
+      emit,
+    }: {
+      threadId?: string;
+      mentions?: string[];
+      data?: Record<string, unknown>;
+      emit?: Emit;
+    } = {},
+  ): Promise<{ channelId: string; messageId: string }> {
+    const channel = this.#channel(channelId);
+    for (const bot of mentions) {
+      this.#subscribed(bot, channel);
     }
-    return chat.chatId;
+    this.#threadRoot(channel, threadId);
+    const messageId = uuidv7();
+    await (emit ?? this.#asSystem)(
+      ChannelSystemMessagePosted.create({
+        channelId,
+        messageId,
+        ...(threadId === undefined ? {} : { threadId }),
+        content,
+        mentions: [...new Set(mentions)],
+        ...(data === undefined ? {} : { data }),
+      }),
+      { correlationId: channelId },
+    );
+    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    return { channelId, messageId };
   }
 
-  list(bot?: string): ChatSummary[] {
-    const chats =
+  /** The channel that holds message `messageId`. */
+  channelOf(messageId: string): string {
+    const message = this.#board.message(messageId);
+    if (message === undefined) {
+      throw new UnknownMessage(messageId);
+    }
+    return message.channelId;
+  }
+
+  list(bot?: string): ChannelSummary[] {
+    const channels =
       bot === undefined ? this.#board.all() : this.#board.forBot(bot);
-    return chats.map((chat) => this.#summary(chat));
+    return channels.map((channel) => this.#summary(channel));
   }
 
-  get(chatId: string, threadId?: string): ChatSummary {
-    return this.#summary(this.#chat(chatId), threadId);
+  get(channelId: string, threadId?: string): ChannelSummary {
+    return this.#summary(this.#channel(channelId), threadId);
   }
 
   messages(
-    chatId: string,
+    channelId: string,
     after?: string,
-    from?: ChatMessage["from"],
+    authorId?: string,
     threadId?: string,
-  ): ChatMessage[] {
-    this.#chat(chatId);
-    return this.#board.messagesAfter(chatId, { after, from, threadId });
+  ): ChannelMessage[] {
+    this.#channel(channelId);
+    return this.#board.messagesAfter(channelId, { after, authorId, threadId });
   }
 
-  /** A file attached to one of the chat's messages, and where its bytes are kept. */
+  /** A file attached to one of the channel's messages, and where its bytes are kept. */
   attachment(
-    chatId: string,
+    channelId: string,
     attachmentId: string,
   ): Attachment & { path: string } {
-    const attachment = this.#chat(chatId)
+    const attachment = this.#channel(channelId)
       .messages.flatMap((message) => message.attachments ?? [])
       .find((file) => file.attachmentId === attachmentId);
     if (attachment === undefined) {
@@ -490,12 +548,8 @@ export class ChatService {
   }
 
   /** The message as a bot session reads it: each attachment with its local path and URL. */
-  forBot(message: ChatMessage): BotChatMessage {
+  forBot(message: ChannelMessage): BotChannelMessage {
     return this.#attachmentUrls.forBot(message);
-  }
-
-  history(chatId: string, options: ChatHistoryOptions = {}): ChatHistoryPage {
-    return readChatHistory(this.#chat(chatId).messages, options);
   }
 
   /** Stores files a later message or command can carry, without a message of their own. */
@@ -508,152 +562,261 @@ export class ChatService {
   }
 
   async receive(
-    chatId: string,
+    channelId: string,
     content: string,
-    { attachments, emit, threadId }: ChatReceiveOptions = {},
+    { attachments, emit, threadId }: ChannelReceiveOptions = {},
   ): Promise<{ messageId: string }> {
     this.#hosted();
     if (this.#unsubscribe === undefined) {
-      throw new ChatNotReady();
+      throw new ChannelNotReady();
     }
-    const chat = this.#chat(chatId);
-    if (this.#bot(chat.bot) === undefined) {
-      throw new UnknownBot(chat.bot);
-    }
-    this.#threadRoot(chat, threadId);
+    const channel = this.#channel(channelId);
+    this.#threadRoot(channel, threadId);
     if (attachments?.length) {
       await this.#attachments.fetch?.(attachments);
     }
     const messageId = uuidv7();
-    await (emit ?? this.#asBot(chat.bot))(
-      ChatMessageReceived.create({
-        chatId,
-        bot: chat.bot,
+    await (emit ?? this.#asSystem)(
+      ChannelMessageReceived.create({
+        channelId,
         messageId,
         ...(threadId === undefined ? {} : { threadId }),
         content,
+        mentions: mentionsIn(channel, content),
         ...(attachments?.length ? { attachments } : {}),
       }),
-      { correlationId: chatId },
+      { correlationId: channelId },
     );
     await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
     return { messageId };
   }
 
-  /** Makes the next top-level message start a new agent conversation, if any message came since the last reset. */
-  async resetSession(chatId: string, emit: Emit): Promise<{ reset: boolean }> {
-    const chat = this.#chat(chatId);
-    if (currentSession(chat).length === 0) {
+  /** Makes the conversation's next notification start a new session for every bot in it, if any bot has one. */
+  async resetSession(
+    channelId: string,
+    threadId: string | undefined,
+    emit: Emit,
+  ): Promise<{ reset: boolean }> {
+    const channel = this.#channel(channelId);
+    this.#threadRoot(channel, threadId);
+    const has = () =>
+      channel.bots.some(
+        ({ bot }) =>
+          this.#board.session(bot, channelId, threadId) !== undefined,
+      );
+    if (!has()) {
       return { reset: false };
     }
-    await emit(ChatSessionReset.create({ chatId, bot: chat.bot }), {
-      correlationId: chatId,
-    });
-    await this.#folded(() => this.#chat(chatId).resetAt > chat.resetAt);
+    await emit(
+      ChannelSessionReset.create({
+        channelId,
+        ...(threadId === undefined ? {} : { threadId }),
+      }),
+      { correlationId: channelId },
+    );
+    await this.#folded(() => !has());
     return { reset: true };
   }
 
-  #threadRoot(chat: ChatState, threadId: string | undefined): void {
+  async setThreadDirectory(
+    channelId: string,
+    threadId: string,
+    cwd: string,
+    emit: Emit,
+  ): Promise<void> {
+    this.#threadRoot(this.#channel(channelId), threadId);
+    await emit(ThreadDirectorySet.create({ channelId, threadId, cwd }), {
+      correlationId: channelId,
+    });
+    await this.#folded(
+      () => this.#board.get(channelId)?.directories[threadId] === cwd,
+    );
+  }
+
+  #threadRoot(channel: ChannelState, threadId: string | undefined): void {
     if (threadId === undefined) {
       return;
     }
-    const root = chat.messages.find(
+    const root = channel.messages.find(
       (message) => message.messageId === threadId,
     );
     if (root === undefined) {
-      throw new UnknownChatMessage(threadId);
+      throw new UnknownMessage(threadId);
     }
     if (root.threadId !== undefined) {
-      throw new UnknownChatMessage(
+      throw new UnknownMessage(
         threadId,
         `Message "${threadId}" is a reply in thread "${root.threadId}"; reply in that thread instead.`,
       );
     }
   }
 
-  async say(chatId: string, runId: string, content: string): Promise<void> {
-    const lineage = this.#sessionLineage(this.#chat(chatId), runId);
+  #subscribed(bot: string, channel: ChannelState): void {
+    if (!channel.bots.some((subscription) => subscription.bot === bot)) {
+      throw new NotSubscribed(bot, channel.channelId);
+    }
+  }
+
+  #target(
+    bot: string,
+    target: string,
+  ): { channel: ChannelState; threadId?: string } {
+    const channel = this.#board.get(target);
+    if (channel !== undefined) {
+      this.#subscribed(bot, channel);
+      return { channel };
+    }
+    const root = this.#board.message(target);
+    if (root === undefined) {
+      throw new UnknownMessage(
+        target,
+        `"${target}" is neither a channel nor a thread.`,
+      );
+    }
+    const inChannel = this.#channel(root.channelId);
+    this.#subscribed(bot, inChannel);
+    this.#threadRoot(inChannel, target);
+    return { channel: inChannel, threadId: target };
+  }
+
+  /** Sends `content` as the bot session `runId` to a channel id or a thread id. */
+  async sendMessage(
+    runId: string,
+    target: string,
+    content: string,
+  ): Promise<void> {
+    const session = this.sessionOf(runId);
+    const { channel, threadId } = this.#target(session.bot, target);
     await this.#log.append(
-      SendBotReply.create({ chatId, runId, content }),
-      lineage,
+      SendBotReply.create({
+        channelId: channel.channelId,
+        ...(threadId === undefined ? {} : { threadId }),
+        runId,
+        content,
+      }),
+      this.#sessionLineage(session, runId),
     );
+  }
+
+  /** Sends `content` as the bot session `runId` into its own thread or channel. */
+  async reply(runId: string, content: string): Promise<void> {
+    const { threadId, channelId } = this.sessionOf(runId);
+    await this.sendMessage(runId, threadId ?? channelId, content);
+  }
+
+  /** A message in a channel the bot session `runId` is subscribed to. */
+  getMessage(runId: string, messageId: string): BotChannelMessage {
+    const session = this.sessionOf(runId);
+    const message = this.#board.message(messageId);
+    if (message === undefined) {
+      throw new UnknownMessage(messageId);
+    }
+    this.#subscribed(session.bot, this.#channel(message.channelId));
+    return this.forBot(message);
+  }
+
+  /** Up to `size` messages, oldest first: the latest, or the ones before `before`. */
+  getMessages(
+    runId: string,
+    channelId: string,
+    {
+      threadId,
+      before,
+      size,
+    }: { threadId?: string; before?: string; size: number },
+  ): BotChannelMessage[] {
+    const session = this.sessionOf(runId);
+    const channel = this.#channel(channelId);
+    this.#subscribed(session.bot, channel);
+    this.#threadRoot(channel, threadId);
+    const messages = conversation(channel.messages, threadId);
+    const end =
+      before === undefined
+        ? messages.length
+        : messages.findIndex((message) => message.messageId === before);
+    if (end < 0) {
+      throw new UnknownMessage(before!);
+    }
+    const count = Math.min(Math.max(1, size), MAX_MESSAGES_PAGE);
+    return messages
+      .slice(Math.max(0, end - count), end)
+      .map((message) => this.forBot(message));
   }
 
   async deliverReply(
     command: Envelope<z.infer<typeof SendBotReply.schema>>,
-  ): Promise<{ chatId: string; messageId: string }> {
-    const { chatId, runId, content, notice, attachments } = command.payload;
-    const chat = this.#chat(chatId);
-    const { threadId } = this.sessionForChat(chatId, runId);
+  ): Promise<{ channelId: string; messageId: string }> {
+    const { channelId, threadId, runId, content, notice, attachments } =
+      command.payload;
+    const channel = this.#channel(channelId);
+    const session = this.sessionOf(runId);
+    this.#subscribed(session.bot, channel);
+    this.#threadRoot(channel, threadId);
     const messageId = uuidv7();
     await this.#log.append(
-      ChatMessageSent.create({
-        chatId,
-        bot: chat.bot,
+      ChannelMessageSent.create({
+        channelId,
+        authorId: session.bot,
         messageId,
         ...(threadId === undefined ? {} : { threadId }),
         content,
+        mentions: mentionsIn(channel, content),
         ...(notice ? { notice } : {}),
         ...(attachments?.length ? { attachments } : {}),
       }),
-      { ...this.#sessionLineage(chat, runId), causationId: command.id },
+      { ...this.#sessionLineage(session, runId), causationId: command.id },
     );
-    return { chatId, messageId };
+    return { channelId, messageId };
   }
 
-  /** Shows `text` as the chat's status while `runId` runs; undefined clears it. */
-  activity(
-    chatId: string,
-    runId: string,
-    text: string | undefined,
-  ): { shown: boolean } {
-    const chat = this.#chat(chatId);
-    return { shown: this.#hosted().activity(chat.chatId, runId, text) };
+  /** Shows `text` as the channel's status while `runId` runs; undefined clears it. */
+  activity(runId: string, text: string | undefined): { shown: boolean } {
+    this.sessionOf(runId);
+    return { shown: this.#hosted().activity(runId, text) };
   }
 
   async done(
-    chatId: string,
     runId: string,
     deferDone?: (finish: () => void) => void,
   ): Promise<{ done: boolean }> {
     const sessions = this.#hosted();
-    const chat = this.#chat(chatId);
-    const lineage = this.#sessionLineage(chat, runId);
-    const { threadId } = this.sessionForChat(chatId, runId);
-    const running = () => sessions.status(chatId, threadId).running === runId;
+    const session = this.sessionOf(runId);
+    const running = () => sessions.session(runId) !== undefined;
     if (!running()) {
       return { done: false };
     }
-    this.#noticeIfSilent(chatId, runId, lineage);
+    this.#noticeIfSilent(session, runId);
     if (deferDone) {
       deferDone(() => {
         if (running()) {
-          sessions.done(chatId, threadId);
+          sessions.done(runId);
         }
       });
       return { done: true };
     }
-    return { done: sessions.done(chatId, threadId) };
+    return { done: sessions.done(runId) };
   }
 
-  #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
+  #noticeIfSilent(session: BotSessionOf, runId: string): void {
     if (this.#pendingNotices.has(runId)) {
       return;
     }
+    const lineage = this.#sessionLineage(session, runId);
     const timer = setTimeout(() => {
       this.#pendingNotices.delete(runId);
       const replied = this.#board
-        .get(chatId)
-        ?.messages.some(
-          (message) => message.from === "bot" && message.runId === runId,
-        );
+        .get(session.channelId)
+        ?.messages.some((message) => message.runId === runId);
       if (replied) {
         return;
       }
       this.#log
         .append(
           SendBotReply.create({
-            chatId,
+            channelId: session.channelId,
+            ...(session.threadId === undefined
+              ? {}
+              : { threadId: session.threadId }),
             runId,
             content: "Session finished",
             notice: "session-finished",
@@ -670,42 +833,28 @@ export class ChatService {
   }
 
   /**
-   * The next message after `after` from the requested side, the chat's status
-   * once it differs from `status`, or `pending` when the wait elapses. Naming the
-   * running session as `runId` hands it the next queued user message instead.
+   * The next message after `after`, by `authorId` when given, the channel's
+   * status once it differs from `status`, or `pending` when the wait elapses.
    */
   async wait(
-    chatId: string,
-    options: ChatWaitOptions = {},
-  ): Promise<ChatWaitResult> {
-    const chat = this.#chat(chatId);
+    channelId: string,
+    options: ChannelWaitOptions = {},
+  ): Promise<ChannelWaitResult> {
+    const channel = this.#channel(channelId);
     const { signal, timeoutMs } = options;
 
-    if (options.runId !== undefined) {
-      const sessions = this.#hosted();
-      const threadId = sessions.session(options.runId)?.threadId;
-      const running = sessions.status(chatId, threadId).running;
-      if (running !== options.runId) {
-        throw new NotAChatSession(chatId, options.runId);
-      }
-      const message = await sessions.nextMessage(chatId, options.runId, {
-        signal,
-        timeoutMs,
-      });
-      return message === undefined ? { pending: true } : { message };
-    }
-
-    const check = (): ChatWaitResult | undefined => {
-      const [message] = this.#board.messagesAfter(chat.chatId, {
+    const check = (): ChannelWaitResult | undefined => {
+      const [message] = this.#board.messagesAfter(channel.channelId, {
         after: options.after,
-        from: options.from,
+        authorId: options.authorId,
       });
       if (message !== undefined) {
         return { message };
       }
       if (options.status !== undefined) {
-        const { running } = this.#status(chatId);
-        const status: ChatStatus = running === undefined ? "idle" : "running";
+        const { running } = this.#status(channelId);
+        const status: ChannelStatus =
+          running === undefined ? "idle" : "running";
         if (status !== options.status) {
           return { status, running };
         }
@@ -721,9 +870,9 @@ export class ChatService {
       return { pending: true };
     }
 
-    return new Promise<ChatWaitResult>((resolve) => {
+    return new Promise<ChannelWaitResult>((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const settle = (result: ChatWaitResult) => {
+      const settle = (result: ChannelWaitResult) => {
         unsubscribeBoard();
         unsubscribeSessions();
         if (timer !== undefined) {
@@ -748,18 +897,18 @@ export class ChatService {
     });
   }
 
-  stopChat(chatId: string, threadId?: string): { stopped: boolean } {
-    this.#chat(chatId);
-    return { stopped: this.#hosted().stopSession(chatId, threadId) };
+  stopChannel(channelId: string, threadId?: string): { stopped: boolean } {
+    this.#channel(channelId);
+    return { stopped: this.#hosted().stopSession(channelId, threadId) };
   }
 
-  toolsForChat(chatId: string): readonly BotTool[] {
-    const chat = this.#chat(chatId);
-    const bot = this.#bot(chat.bot);
-    if (bot === undefined) {
-      throw new UnknownBot(chat.bot);
+  toolsForRun(runId: string): readonly BotTool[] {
+    const { bot } = this.sessionOf(runId);
+    const def = this.#bot(bot);
+    if (def === undefined) {
+      throw new UnknownBot(bot);
     }
-    return bot.mcpTools;
+    return def.mcpTools;
   }
 
   /**
@@ -768,16 +917,15 @@ export class ChatService {
    * tool's schema rejects, with the issues.
    */
   async runTool(
-    chatId: string,
     runId: string,
     toolName: string,
     input: unknown,
     signal: AbortSignal,
   ): Promise<BotToolResult> {
-    const chat = this.#chat(chatId);
-    const bot = this.#bot(chat.bot);
+    const session = this.sessionOf(runId);
+    const bot = this.#bot(session.bot);
     if (bot === undefined) {
-      throw new UnknownBot(chat.bot);
+      throw new UnknownBot(session.bot);
     }
     const tool = bot.mcpTools.find(
       (candidate) => nameOfTool(candidate) === toolName,
@@ -785,8 +933,7 @@ export class ChatService {
     if (tool === undefined) {
       throw new UnknownTool(bot.name, toolName);
     }
-    const lineage = this.#sessionLineage(chat, runId);
-    const { threadId } = this.sessionForChat(chatId, runId);
+    const lineage = this.#sessionLineage(session, runId);
     const router = this.#router;
     if (router === undefined) {
       throw new Error("This server has no command router for bot tools.");
@@ -795,10 +942,12 @@ export class ChatService {
     const callId = uuidv7();
     const startedAt = Date.now();
     await this.#log.append(
-      ChatToolStarted.create({
-        chatId: chat.chatId,
-        bot: chat.bot,
-        ...(threadId === undefined ? {} : { threadId }),
+      ChannelToolStarted.create({
+        channelId: session.channelId,
+        bot: session.bot,
+        ...(session.threadId === undefined
+          ? {}
+          : { threadId: session.threadId }),
         callId,
         tool: toolName,
         summary: toolName,
@@ -808,9 +957,9 @@ export class ChatService {
     );
     const finished = (result: { output?: string; error?: string }) =>
       this.#log.append(
-        ChatToolFinished.create({
-          chatId: chat.chatId,
-          bot: chat.bot,
+        ChannelToolFinished.create({
+          channelId: session.channelId,
+          bot: session.bot,
           callId,
           ...result,
           durationMs: Date.now() - startedAt,
@@ -833,72 +982,63 @@ export class ChatService {
     }
   }
 
-  #chat(chatId: string): ChatState {
-    const chat = this.#board.get(chatId);
-    if (chat === undefined) {
-      throw new UnknownChat(chatId);
+  #channel(channelId: string): ChannelState {
+    const channel = this.#board.get(channelId);
+    if (channel === undefined) {
+      throw new UnknownChannel(channelId);
     }
-    return chat;
+    return channel;
   }
 
-  sessionForChat(
-    chatId: string,
-    runId: string,
-  ): { lastMessageId?: string; threadId?: string } {
-    const chat = this.#chat(chatId);
+  sessionOf(runId: string): BotSessionOf {
     const running = this.#sessions?.session(runId);
-    if (running !== undefined && running.chatId === chat.chatId) {
+    if (running !== undefined) {
       return running;
     }
     const run = this.#runBoard.get(runId);
+    const { bot, channelId, threadId, lastMessageId } = run?.tags ?? {};
     if (
-      run?.runType === BOT_SESSION_RUN_TYPE &&
-      run.tags["chatId"] === chat.chatId
+      run?.runType !== BOT_SESSION_RUN_TYPE ||
+      typeof bot !== "string" ||
+      typeof channelId !== "string"
     ) {
-      const recorded = run.tags["threadId"];
-      const threadId = typeof recorded === "string" ? recorded : undefined;
-      const lastUser = conversation(chat.messages, threadId).findLast(
-        (message) => message.from === "user",
-      );
-      return {
-        ...(threadId === undefined ? {} : { threadId }),
-        ...(lastUser === undefined
-          ? {}
-          : { lastMessageId: lastUser.messageId }),
-      };
+      throw new NotABotSession(runId);
     }
-    throw new NotAChatSession(chat.chatId, runId);
-  }
-
-  #sessionLineage(chat: ChatState, runId: string) {
-    const { lastMessageId } = this.sessionForChat(chat.chatId, runId);
     return {
-      origin: botOrigin(chat.bot),
-      runId,
-      correlationId: chat.chatId,
-      causationId:
-        lastMessageId === undefined
-          ? undefined
-          : this.#board.eventIdOf(lastMessageId),
+      bot,
+      channelId,
+      ...(typeof threadId === "string" ? { threadId } : {}),
+      ...(typeof lastMessageId === "string" ? { lastMessageId } : {}),
     };
   }
 
-  #summary(chat: ChatState, threadId?: string): ChatSummary {
+  #sessionLineage(session: BotSessionOf, runId: string): AppendOptions {
+    return {
+      origin: botOrigin(session.bot),
+      runId,
+      correlationId: session.channelId,
+      causationId:
+        session.lastMessageId === undefined
+          ? undefined
+          : this.#board.eventIdOf(session.lastMessageId),
+    };
+  }
+
+  #summary(channel: ChannelState, threadId?: string): ChannelSummary {
     const {
       running,
       queued,
       queuedMessageIds = [],
-      waitingForMessage = false,
       activity,
-    } = this.#status(chat.chatId, threadId);
-    const messages = conversation(chat.messages, threadId);
+    } = this.#status(channel.channelId, threadId);
+    const messages = conversation(channel.messages, threadId);
     return {
-      chatId: chat.chatId,
-      bot: chat.bot,
-      openedAt: chat.openedAt.toISOString(),
+      channelId: channel.channelId,
+      name: channel.name,
+      bots: [...channel.bots],
+      openedAt: channel.openedAt.toISOString(),
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
-      waitingForMessage,
       ...(activity === undefined ? {} : { activity }),
       queued,
       queuedMessageIds,
@@ -916,7 +1056,7 @@ export class ChatService {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         unsubscribe();
-        this.#warn("ChatBoard did not fold an append in time.");
+        this.#warn("ChannelBoard did not fold an append in time.");
         resolve();
       }, this.#foldTimeoutMs);
       const unsubscribe = this.#board.onEvent(() => {
@@ -929,6 +1069,26 @@ export class ChatService {
       });
     });
   }
+}
+
+function mentionsIn(channel: ChannelState, content: string): string[] {
+  return parseMentions(
+    content,
+    channel.bots.map(({ bot }) => bot),
+  );
+}
+
+function sameSubscriptions(
+  a: readonly Subscription[],
+  b: readonly Subscription[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (each, index) =>
+        each.bot === b[index]!.bot && each.notify === b[index]!.notify,
+    )
+  );
 }
 
 const TOOL_OUTPUT_LIMIT = 4_000;

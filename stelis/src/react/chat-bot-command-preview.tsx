@@ -54,18 +54,10 @@ export function useBotCommandPreview(
   const pending = body !== null && snapshot?.body !== body;
   const status = body === null ? labels.checkBotSettings : "";
   const result = snapshot?.result;
-  const configKeys =
-    input?.config && typeof input.config === "object"
-      ? Object.keys(input.config)
-      : [];
-  const stateNames = [
-    ...new Set([...configKeys, ...(result?.stateVariables ?? [])]),
-  ].filter((name) => result?.stateVariables.includes(name));
   return {
     pending,
     status,
     result,
-    stateNames,
     error: snapshot?.error,
     invalid: body === null,
   };
@@ -90,17 +82,7 @@ export function ChatBotCommandPreview({
           <span className="stelis-chat-config-error">{error}</span>
         </div>
       ) : result === undefined ? null : (
-        <>
-          <Command
-            caption={labels.newSessionCommand}
-            text={result.newSession}
-          />
-          {result.cwd && (
-            <p>
-              {labels.commandDirectory}: <code>{result.cwd}</code>
-            </p>
-          )}
-        </>
+        <Command caption={labels.newSessionCommand} text={result.newSession} />
       )}
       <p className="stelis-chat-preview-status" role="status">
         {status}

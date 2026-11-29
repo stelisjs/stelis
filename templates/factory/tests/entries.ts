@@ -4,7 +4,7 @@ import { state } from "stelisjs/testing";
 import { expect } from "vitest";
 import type { StageEntry, StageName } from "../events/schema.ts";
 import { threadOf } from "./given.ts";
-import { chatId } from "./sessions.ts";
+import { channelId } from "./sessions.ts";
 
 const entry = (
   issueNum: number,
@@ -30,7 +30,7 @@ export const ran = (
 ) => [...began(issueNum, stage), entry(issueNum, stage, outcome, ended)];
 
 export const chatEntries = (): ChatEntry[] =>
-  state(chatProjection).chats[chatId]!;
+  state(chatProjection).chats[channelId]!;
 
 export const withoutSteps = (entries: readonly ChatEntry[]) =>
   entries.filter(({ step }) => step === undefined);

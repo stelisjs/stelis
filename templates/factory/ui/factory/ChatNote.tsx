@@ -6,9 +6,9 @@ import {
 } from "stelisjs/react";
 import { Markdown } from "./Markdown.tsx";
 
-function File({ chatId, file }: { chatId: string; file: Attachment }) {
+function File({ channelId, file }: { channelId: string; file: Attachment }) {
   const client = useStelisClient();
-  const href = `${client.url}/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(file.attachmentId)}`;
+  const href = `${client.url}/api/channels/${encodeURIComponent(channelId)}/attachments/${encodeURIComponent(file.attachmentId)}`;
   if (!file.mediaType.startsWith("image/")) {
     return (
       <a
@@ -33,10 +33,10 @@ function File({ chatId, file }: { chatId: string; file: Attachment }) {
 }
 
 export function ChatNote({
-  chatId,
+  channelId,
   entry,
 }: {
-  chatId: string;
+  channelId: string;
   entry: ChatEntry;
 }) {
   const developer = entry.from === "user";
@@ -60,7 +60,7 @@ export function ChatNote({
             <Markdown text={entry.text} className="leading-normal" />
           ))}
         {entry.attachments?.map((file) => (
-          <File key={file.attachmentId} chatId={chatId} file={file} />
+          <File key={file.attachmentId} channelId={channelId} file={file} />
         ))}
       </div>
     </article>

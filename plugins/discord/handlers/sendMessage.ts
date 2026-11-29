@@ -30,7 +30,9 @@ export function createSendMessageHandler(api: API, options: DiscordOptions) {
       await emit(
         MessageSent.create({
           ...message,
-          ...(payload.chatMessage ? { chatMessage: payload.chatMessage } : {}),
+          ...(payload.channelMessage
+            ? { channelMessage: payload.channelMessage }
+            : {}),
         }),
       );
       return message;

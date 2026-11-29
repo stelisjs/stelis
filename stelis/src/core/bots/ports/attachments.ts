@@ -1,5 +1,5 @@
 import type { Attachment } from "../definitions/attachment.js";
-import type { ChatMessage } from "../definitions/bot.js";
+import type { ChannelMessage } from "../definitions/bot.js";
 
 export interface AttachmentSource {
   filename?: string;
@@ -14,7 +14,9 @@ export interface AttachmentStore {
     signal?: AbortSignal,
   ): Promise<Attachment[]>;
   remove(attachments: readonly Attachment[]): Promise<void>;
-  sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void>;
+  sweep(
+    channels: readonly { messages: readonly ChannelMessage[] }[],
+  ): Promise<void>;
   path(attachmentId: string): string;
   fetch?(attachments: readonly Attachment[]): Promise<void>;
 }

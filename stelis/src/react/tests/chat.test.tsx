@@ -53,7 +53,8 @@ const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
   );
 const sent = (call: unknown[]) =>
   systemRequest(call[0], call[1] as RequestInit | undefined);
-const status = (chat: Record<string, unknown>) => json({ chat, messages: [] });
+const status = (channel: Record<string, unknown>) =>
+  json({ channel, messages: [] });
 const isCommand = (type: string, url: unknown, init?: RequestInit) =>
   systemRequest(url, init)?.type === type;
 
@@ -82,11 +83,11 @@ test("shows a configured avatar in the bot list and conversation header", async 
 test("opens the modal, remembers read replies, and opens a session terminal", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => status({ waitingForMessage: false })),
+    vi.fn(async () => status({})),
   );
   const onWatch = vi.fn();
   const props = {
-    chatId: "one",
+    channelId: "one",
     entries: [
       { id: "u", from: "user" as const, text: "Hello" },
       { id: "b", from: "bot" as const, text: "Hi" },
@@ -123,14 +124,13 @@ test("shows what the bot is doing as the status and under the last message", asy
     "fetch",
     vi.fn(async () =>
       status({
-        waitingForMessage: false,
         running: "s1",
         activity: "Bash: npm test",
       }),
     ),
   );
   const container = await render({
-    chatId: "one",
+    channelId: "one",
     open: true,
     thinking: true,
     entries: [{ id: "u", from: "user", text: "Run the tests" }],
@@ -152,10 +152,10 @@ test("shows what the bot is doing as the status and under the last message", asy
 test("tool calls stay in the conversation as one open trace, show their output, and the running one is the status", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => status({ waitingForMessage: false, running: "s1" })),
+    vi.fn(async () => status({ running: "s1" })),
   );
   const container = await render({
-    chatId: "one",
+    channelId: "one",
     open: true,
     thinking: true,
     entries: [
@@ -212,17 +212,16 @@ test("tool calls stay in the conversation as one open trace, show their output, 
 
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.StopChat", url, init)
+    isCommand("stelis.StopChannel", url, init)
       ? done({ stopped: true })
       : status({
-          waitingForMessage: false,
           running: "s1",
           queuedMessageIds: ["u2", "u3"],
         }),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render({
-    chatId: "one",
+    channelId: "one",
     thinking: true,
     entries: [
       { id: "u1", from: "user", text: "First" },
@@ -248,16 +247,16 @@ test("marks queued messages while the bot works, and interrupt stops the running
   await vi.waitFor(() =>
     expect(chatCalls(fetch).map(sent)).toContainEqual({
       kind: "command",
-      type: "stelis.StopChat",
-      payload: { chatId: "one" },
+      type: "stelis.StopChannel",
+      payload: { channelId: "one" },
     }),
   );
 });
 
 test("opens once and reuses the returned id before the event projection catches up", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.OpenChat", url, init)
-      ? done({ chatId: "new/chat" })
+    isCommand("stelis.OpenChannel", url, init)
+      ? done({ channelId: "new/chat" })
       : done(),
   );
   vi.stubGlobal("fetch", fetch);
@@ -268,20 +267,20 @@ test("opens once and reuses the returned id before the event projection catches 
   await submit(container.querySelector("form"));
   const calls = () => chatCalls(fetch);
   expect(sent(calls()[0])).toMatchObject({
-    type: "stelis.OpenChat",
+    type: "stelis.OpenChannel",
     payload: { bot: "notes" },
   });
   expect(sent(calls()[1])).toMatchObject({
-    type: "stelis.SendChatMessage",
-    payload: { bot: "notes", chatId: "new/chat", content: "Hello" },
+    type: "stelis.SendChannelMessage",
+    payload: { bot: "notes", channelId: "new/chat", content: "Hello" },
   });
   expect(container.querySelector("textarea")?.value).toBe("");
   await typeMessage(container, "Again");
   await submit(container.querySelector("form"));
   expect(calls()).toHaveLength(3);
   expect(sent(calls()[2])).toMatchObject({
-    type: "stelis.SendChatMessage",
-    payload: { chatId: "new/chat", content: "Again" },
+    type: "stelis.SendChannelMessage",
+    payload: { channelId: "new/chat", content: "Again" },
   });
 });
 
@@ -289,7 +288,7 @@ test("preserves the draft on failure and retries against the app's shared conver
   const openChat = vi.fn().mockResolvedValue("shared");
   let refused = false;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (!isCommand("stelis.SendChatMessage", url, init) || refused) {
+    if (!isCommand("stelis.SendChannelMessage", url, init) || refused) {
       return done();
     }
     refused = true;
@@ -308,8 +307,8 @@ test("preserves the draft on failure and retries against the app's shared conver
   await submit(container.querySelector("form"));
   expect(openChat).toHaveBeenCalledOnce();
   expect(chatCalls(fetch).map((call) => sent(call)?.payload)).toEqual([
-    expect.objectContaining({ chatId: "shared", content: "Keep this" }),
-    expect.objectContaining({ chatId: "shared", content: "Keep this" }),
+    expect.objectContaining({ channelId: "shared", content: "Keep this" }),
+    expect.objectContaining({ channelId: "shared", content: "Keep this" }),
   ]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
@@ -326,12 +325,16 @@ test("blocks sends during replay and while a request is pending", async () => {
   fetch.mockImplementation(
     (url: string, init?: RequestInit) =>
       new Promise((resolve) => {
-        if (isCommand("stelis.SendChatMessage", url, init)) {
+        if (isCommand("stelis.SendChannelMessage", url, init)) {
           finish = resolve;
         }
       }),
   );
-  const container = await render({ open: true, draft: "Send", chatId: "one" });
+  const container = await render({
+    open: true,
+    draft: "Send",
+    channelId: "one",
+  });
   await submit(container.querySelector("form"));
   await submit(container.querySelector("form"));
   expect(chatCalls(fetch)).toHaveLength(1);
@@ -383,7 +386,7 @@ test("app actions and recipe suggestions update the controlled composer", async 
 test("Enter sends, while Shift+Enter and IME composition keep editing", async () => {
   const fetch = vi.fn(async () => done());
   vi.stubGlobal("fetch", fetch);
-  const container = await render({ open: true, chatId: "one" });
+  const container = await render({ open: true, channelId: "one" });
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Hello");
   const textarea = container.querySelector("textarea")!;
@@ -403,14 +406,14 @@ test("opens the first bot and only marks its conversation as read", async () => 
       {
         bot: "notes",
         title: "Notes",
-        chatId: "notes-chat",
+        channelId: "notes-chat",
         catchingUp: false,
         entries: [{ id: "n1", from: "bot", text: "Your summary is ready." }],
       },
       {
         bot: "cookbook",
         title: "Cookbook",
-        chatId: "cookbook-chat",
+        channelId: "cookbook-chat",
         catchingUp: false,
         entries: [{ id: "c1", from: "bot", text: "Try the tomato soup." }],
       },
@@ -496,8 +499,8 @@ test.each([false, true])(
 
 test("keeps each bot's draft and newly opened chat through navigation and closing", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.OpenChat", url, init)
-      ? done({ chatId: "notes-new" })
+    isCommand("stelis.OpenChannel", url, init)
+      ? done({ channelId: "notes-new" })
       : done(),
   );
   vi.stubGlobal("fetch", fetch);
@@ -507,7 +510,7 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
       { bot: "notes", catchingUp: false, entries: [] },
       {
         bot: "cookbook",
-        chatId: "cookbook-shared",
+        channelId: "cookbook-shared",
         catchingUp: false,
         entries: [],
       },
@@ -523,19 +526,19 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   expect(container.querySelector("textarea")?.value).toBe("Notes draft");
   await submit(container.querySelector("form"));
   expect(sent(calls()[0])).toMatchObject({
-    type: "stelis.OpenChat",
+    type: "stelis.OpenChannel",
     payload: { bot: "notes" },
   });
   expect(sent(calls()[1])?.payload).toMatchObject({
     bot: "notes",
-    chatId: "notes-new",
+    channelId: "notes-new",
   });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("Cookbook draft");
   await submit(container.querySelector("form"));
   expect(sent(calls()[2])?.payload).toMatchObject({
     bot: "cookbook",
-    chatId: "cookbook-shared",
+    channelId: "cookbook-shared",
   });
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Again");
@@ -546,7 +549,7 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   expect(calls()).toHaveLength(4);
   expect(sent(calls()[3])?.payload).toMatchObject({
     bot: "notes",
-    chatId: "notes-new",
+    channelId: "notes-new",
   });
 });
 
@@ -555,7 +558,7 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   const fetch = vi.fn(
     (url: string, init?: RequestInit) =>
       new Promise<Response>((resolve) => {
-        if (isCommand("stelis.SendChatMessage", url, init)) {
+        if (isCommand("stelis.SendChannelMessage", url, init)) {
           finish = resolve;
         }
       }),
@@ -564,10 +567,10 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   const container = await render({
     open: true,
     bots: [
-      { bot: "notes", chatId: "notes-chat", catchingUp: false, entries: [] },
+      { bot: "notes", channelId: "notes-chat", catchingUp: false, entries: [] },
       {
         bot: "cookbook",
-        chatId: "cookbook-chat",
+        channelId: "cookbook-chat",
         catchingUp: false,
         entries: [],
       },
@@ -863,10 +866,10 @@ test("attachment-only sends retain files after failure and clear them after succ
         ? json({ error: { message: "Upload failed" } }, 413)
         : json({ messageId: "sent" }, 202);
     }
-    if (isCommand("stelis.OpenChat", url, init)) {
-      return done({ chatId: "new" });
+    if (isCommand("stelis.OpenChannel", url, init)) {
+      return done({ channelId: "new" });
     }
-    return status({ waitingForMessage: false });
+    return status({});
   });
   vi.stubGlobal("fetch", fetch);
   const container = await render({ open: true });
@@ -909,7 +912,9 @@ test("attachment-only sends retain files after failure and clear them after succ
   await settle();
   expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
   expect(
-    chatCalls(fetch).filter((call) => sent(call)?.type === "stelis.OpenChat"),
+    chatCalls(fetch).filter(
+      (call) => sent(call)?.type === "stelis.OpenChannel",
+    ),
   ).toHaveLength(1);
 });
 
@@ -918,7 +923,6 @@ test("dropped files can be removed and queued attachment cards link to downloads
     "fetch",
     vi.fn(async () =>
       status({
-        waitingForMessage: false,
         running: "s1",
         queuedMessageIds: ["queued"],
       }),
@@ -932,7 +936,7 @@ test("dropped files can be removed and queued attachment cards link to downloads
   };
   const container = await render({
     open: true,
-    chatId: "one",
+    channelId: "one",
     thinking: true,
     entries: [
       { id: "normal", from: "user", text: "", attachments: [attachment] },
@@ -946,7 +950,7 @@ test("dropped files can be removed and queued attachment cards link to downloads
   );
   expect(links).toHaveLength(2);
   expect(links[0].href).toBe(
-    "http://stelis.test/api/chats/one/attachments/file",
+    "http://stelis.test/api/channels/one/attachments/file",
   );
   expect(links[0].download).toBe("draft.pdf");
   expect(
@@ -977,11 +981,11 @@ test.each([
   async (mediaType) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => status({ waitingForMessage: false })),
+      vi.fn(async () => status({})),
     );
     const container = await render({
       open: true,
-      chatId: "one",
+      channelId: "one",
       entries: [
         {
           id: "image",
@@ -1003,7 +1007,7 @@ test.each([
       ".stelis-chat-attachment img",
     );
     expect(thumbnail?.src).toBe(
-      "http://stelis.test/api/chats/one/attachments/picture",
+      "http://stelis.test/api/channels/one/attachments/picture",
     );
     expect(thumbnail?.alt).toBe("Photo");
     const trigger = container.querySelector("button.stelis-chat-attachment");
@@ -1022,11 +1026,11 @@ test.each([
 test("an image that cannot load falls back to a download", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => status({ waitingForMessage: false })),
+    vi.fn(async () => status({})),
   );
   const container = await render({
     open: true,
-    chatId: "one",
+    channelId: "one",
     entries: [
       {
         id: "image",
@@ -1054,7 +1058,7 @@ test("an image that cannot load falls back to a download", async () => {
   );
   expect(link?.download).toBe("Photo.heic");
   expect(link?.href).toBe(
-    "http://stelis.test/api/chats/one/attachments/picture",
+    "http://stelis.test/api/channels/one/attachments/picture",
   );
 });
 
@@ -1084,7 +1088,7 @@ test("completion metadata controls styling, previews and unread counts; blank bo
     },
     { id: "whitespace", from: "bot" as const, text: " \n " },
   ];
-  const props = { chatId: "notice-chat", entries };
+  const props = { channelId: "notice-chat", entries };
   const container = await render(props);
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("3");
   await click(container.querySelector(".stelis-chat-launcher"));
@@ -1119,13 +1123,11 @@ const repliesButton = (container: ParentNode) =>
 
 test("a thread opens beside the main chat, sends its replies into the thread, and closes", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    isCommand("stelis.SendChatMessage", url, init)
-      ? done()
-      : status({ waitingForMessage: false }),
+    isCommand("stelis.SendChannelMessage", url, init) ? done() : status({}),
   );
   vi.stubGlobal("fetch", fetch);
   const container = await render({
-    chatId: "one",
+    channelId: "one",
     open: true,
     entries: threaded,
   });
@@ -1156,10 +1158,10 @@ test("a thread opens beside the main chat, sends its replies into the thread, an
   await submit(pane!.querySelector("form"));
   expect(chatCalls(fetch).map(sent)).toContainEqual({
     kind: "command",
-    type: "stelis.SendChatMessage",
+    type: "stelis.SendChannelMessage",
     payload: {
       bot: "notes",
-      chatId: "one",
+      channelId: "one",
       content: "Friday to Sunday",
       threadId: "root",
     },
@@ -1172,10 +1174,10 @@ test("a thread opens beside the main chat, sends its replies into the thread, an
 test("a message without replies has no replies button, and Reply in thread opens its thread", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => status({ waitingForMessage: false })),
+    vi.fn(async () => status({})),
   );
   const container = await render({
-    chatId: "one",
+    channelId: "one",
     open: true,
     entries: [{ id: "plain", from: "bot", text: "Anything else?" }],
   });

@@ -4,13 +4,18 @@ import type {
   CommandDef,
   QueryDef,
 } from "../../eventsourcing/definitions/command.js";
-import type { GetState } from "../../eventsourcing/definitions/projection.js";
 
-export interface ChatMessage {
+export const USER_AUTHOR = "user";
+export const SYSTEM_AUTHOR = "system";
+
+export interface ChannelMessage {
   messageId: string;
-  chatId: string;
+  channelId: string;
   threadId?: string;
-  from: "user" | "bot" | "system";
+  /** `"user"`, `"system"` or the id of the bot that wrote it. */
+  authorId: string;
+  /** The ids of the bots the message notifies by name. */
+  mentions: string[];
   content: string;
   notice?: "session-finished";
   /** What a system message says, as data an app reads in place of the text. */
@@ -20,58 +25,28 @@ export interface ChatMessage {
   attachments?: Attachment[];
 }
 
-export type BotChatMessage = Omit<ChatMessage, "attachments"> & {
+export type BotChannelMessage = Omit<ChannelMessage, "attachments"> & {
   attachments?: BotAttachment[];
 };
 
-export interface BotSessionContext {
-  chatId: string;
-  runId: string;
-  botName: string;
-  stelisUrl: string;
-  message: BotChatMessage;
-  /** Set when the session answers a thread. */
-  thread?: BotThread;
-  /** The directory the session runs in. Absent when it runs in the project directory. */
-  cwd?: string;
-  /** The run whose agent conversation this session continues. Absent when it starts one. */
-  resume?: string;
-  history(): Promise<BotChatMessage[]>;
-  getPendingMessages(): BotChatMessage[];
-  getMessages(options: { withinMs: number }): BotChatMessage[];
-}
-
-export interface BotThread {
-  root: BotChatMessage;
-}
-
-/** What a bot's `cwd` function sees: the session before its directory and conversation are chosen. */
-export interface BotCwdContext extends Omit<
-  BotSessionContext,
-  "cwd" | "resume"
-> {
-  getState: GetState;
-}
-
-export interface BotSession extends BotSessionContext {
+export interface BotSession {
   prompt: string;
+  runId: string;
+  /** The session this one continues. Absent when it starts one. */
+  resume?: string;
+  /** The thread's directory. Absent when the session runs in the project directory. */
+  cwd?: string;
+  channelId: string;
+  threadId?: string;
 }
-
-type MaybePromise<T> = T | PromiseLike<T>;
-
-export type ResolvedBotState<State> = {
-  [Key in keyof State]: Awaited<
-    State[Key] extends () => infer Value ? Value : State[Key]
-  >;
-};
 
 export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
   ? any
   : z.output<z.ZodObject<Shape>>;
 
-export type BotCli<State = Record<string, unknown>, Config = BotConfig<{}>> =
+export type BotCli<Config = BotConfig<{}>> =
   | string
-  | ((session: BotSession, state: State, config: Config) => string);
+  | ((session: BotSession, config: Config) => string);
 
 export type BotTool = CommandDef | QueryDef;
 
@@ -103,50 +78,41 @@ export function toolDef(listed: BotTool): CommandDef | QueryDef {
 export const awaitsTool = (listed: BotTool): boolean =>
   (listed as ToolOptions).await !== false;
 
-export interface BotSpec<
-  State extends Record<string, unknown> = Record<string, unknown>,
-  Shape extends z.ZodRawShape = {},
-> {
+export const DEFAULT_MAX_TURNS = 20;
+
+export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   id: string;
   name: string;
+  /** The bot's profile, at the top of every new session's prompt. */
+  prompt?: string;
   /** Settings the chat lets users override; every field needs a default. */
   configurable?: Shape;
-  state?: (
-    session: BotSessionContext,
-    config: BotConfig<Shape>,
-  ) => MaybePromise<State>;
-  newSessionPrompt?:
-    | string
-    | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
-  /** A session continues the agent conversation of an earlier one only when both run in the same directory. */
-  cwd?:
-    | string
-    | ((
-        session: BotCwdContext,
-        config: BotConfig<Shape>,
-      ) => MaybePromise<string | undefined>);
-  newSession: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
-  reopenTerminal?: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
+  /** How many sessions continue one conversation before the next starts a new one. */
+  maxTurns?: number;
+  newSession: BotCli<BotConfig<Shape>>;
+  reopenTerminal?: BotCli<BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
-  /** Answers the top-level messages from one agent conversation, as a thread is, until `stelis.ResetChatSession`. */
-  continuesRootChat?: boolean;
 }
 
-export interface BotDef<
-  State extends Record<string, unknown> = any,
-  Shape extends z.ZodRawShape = any,
-> extends Readonly<BotSpec<State, Shape>> {
+export interface BotDef<Shape extends z.ZodRawShape = any> extends Readonly<
+  BotSpec<Shape>
+> {
   readonly configurable: Shape;
   readonly config: BotConfig<Shape>;
+  readonly maxTurns: number;
   readonly mcpTools: readonly BotTool[];
 }
 
-export function defineBot<
-  State extends Record<string, unknown> = Record<string, never>,
-  Shape extends z.ZodRawShape = {},
->(spec: BotSpec<State, Shape>): BotDef<State, Shape> {
+export function defineBot<Shape extends z.ZodRawShape = {}>(
+  spec: BotSpec<Shape>,
+): BotDef<Shape> {
   if (typeof spec.id !== "string" || spec.id.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty ID.");
+  }
+  if (spec.id === USER_AUTHOR || spec.id === SYSTEM_AUTHOR) {
+    throw new TypeError(
+      `A bot cannot have the ID "${spec.id}": it names a message's author.`,
+    );
   }
   validateBotSpec(spec);
   const configurable = spec.configurable ?? ({} as Shape);
@@ -163,15 +129,13 @@ export function defineBot<
   return {
     id: spec.id,
     name: spec.name,
+    ...(spec.prompt === undefined ? {} : { prompt: spec.prompt }),
     configurable,
     config: config.data as BotConfig<Shape>,
-    state: spec.state,
-    newSessionPrompt: spec.newSessionPrompt,
-    cwd: spec.cwd,
+    maxTurns: spec.maxTurns ?? DEFAULT_MAX_TURNS,
     newSession: spec.newSession,
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
-    continuesRootChat: spec.continuesRootChat,
   };
 }
 
@@ -201,17 +165,11 @@ export function configureBot(
   };
 }
 
-export function validateBotSpec<State extends Record<string, unknown>>(
-  spec: Omit<BotSpec<State, any>, "id">,
-): void {
+export function validateBotSpec(spec: Omit<BotSpec<any>, "id">): void {
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of [
-    "newSession",
-    "newSessionPrompt",
-    "reopenTerminal",
-  ] as const) {
+  for (const key of ["newSession", "reopenTerminal"] as const) {
     if (key !== "newSession" && spec[key] === undefined) {
       continue;
     }
@@ -221,72 +179,31 @@ export function validateBotSpec<State extends Record<string, unknown>>(
       );
     }
   }
-  if (spec.state !== undefined && typeof spec.state !== "function") {
-    throw new TypeError(`Bot "${spec.name}" state must be a function.`);
+  if (spec.prompt !== undefined && typeof spec.prompt !== "string") {
+    throw new TypeError(`Bot "${spec.name}" prompt must be a string.`);
   }
   if (
-    spec.cwd !== undefined &&
-    typeof spec.cwd !== "string" &&
-    typeof spec.cwd !== "function"
+    spec.maxTurns !== undefined &&
+    (!Number.isInteger(spec.maxTurns) || spec.maxTurns < 1)
   ) {
     throw new TypeError(
-      `Bot "${spec.name}" cwd must be a string or a function.`,
+      `Bot "${spec.name}" maxTurns must be a positive integer.`,
     );
   }
 }
 
-export async function resolveBotState<State extends Record<string, unknown>>(
-  bot: BotDef<State>,
-  session: BotSessionContext,
-): Promise<ResolvedBotState<State>> {
-  const state = (await bot.state?.(session, bot.config)) ?? {};
-  const entries = await Promise.all(
-    Object.entries(state).map(async ([key, value]) => [
-      key,
-      await (typeof value === "function" ? value() : value),
-    ]),
+/** The bots in `botIds` that `content` names as `@botId`. */
+export function parseMentions(
+  content: string,
+  botIds: Iterable<string>,
+): string[] {
+  return [...new Set(botIds)].filter((id) =>
+    new RegExp(`(^|[^\\w@])@${escapeRegExp(id)}(?![\\w-])`).test(content),
   );
-  return Object.fromEntries(entries) as ResolvedBotState<State>;
 }
 
-export function botMessages<T extends ChatMessage>(
-  messages: readonly T[],
-): T[] {
-  return Object.defineProperty([...messages], "toString", {
-    value(this: ChatMessage[]) {
-      return JSON.stringify(
-        this.map(({ messageId, from, content, attachments }) => ({
-          messageId,
-          from,
-          content,
-          attachments,
-        })),
-      );
-    },
-  });
-}
-
-export function recentBotMessages(
-  history: readonly ChatMessage[],
-  messages: readonly ChatMessage[],
-  withinMs: number,
-  sessionStartMs: number,
-): ChatMessage[] {
-  if (!Number.isFinite(withinMs) || withinMs < 0) {
-    throw new TypeError(
-      "Chat history withinMs must be a finite, non-negative number.",
-    );
-  }
-  const first = history.findIndex(
-    (message) => message.messageId === messages[0]?.messageId,
-  );
-  const earlier = (first < 0 ? history : history.slice(0, first)).filter(
-    (message) => {
-      const at = Date.parse(message.at);
-      return at >= sessionStartMs - withinMs && at <= sessionStartMs;
-    },
-  );
-  return [...earlier, ...messages];
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export const BOT_ORIGIN_PREFIX = "bot:";
@@ -309,61 +226,6 @@ export function isBotDef(value: unknown): value is BotDef {
 
 export function toolName(tool: BotTool): string {
   return tool.name;
-}
-
-/** A resumed conversation already holds the instructions, so it gets only the new messages. MCP supplies session context, descriptions and schemas. */
-export function renderBotPrompt<State extends Record<string, unknown>>(
-  bot: BotDef<State>,
-  _chatId: string,
-  _runId: string,
-  state: ResolvedBotState<State>,
-  {
-    thread,
-    resume,
-    messages = [],
-  }: Pick<BotSessionContext, "thread" | "resume"> & {
-    messages?: readonly BotChatMessage[];
-  } = {},
-): string {
-  if (resume !== undefined) {
-    return messages
-      .flatMap(({ content, attachments }) => [
-        content,
-        ...(attachments?.length
-          ? [`Attachments: ${JSON.stringify(attachments)}`]
-          : []),
-      ])
-      .filter((part) => part !== "")
-      .join("\n\n");
-  }
-  const parts: string[] = [];
-  const source = bot.newSessionPrompt;
-  const prompt =
-    typeof source === "function" ? source(state, bot.config) : source;
-  if (prompt !== undefined && prompt.trim() !== "") {
-    parts.push(prompt.trim());
-  }
-
-  parts.push(
-    [
-      `You are the bot "${bot.name}" in Stelis.`,
-      "Send all user-facing replies with `stelis_say`.",
-      "Use `stelis_chat_history` when you need more context.",
-      "Attachments include a local `path` to read with your own file tools and a `url` that serves the file; use the `url` wherever the file needs a link.",
-    ].join("\n"),
-  );
-
-  if (thread !== undefined) {
-    parts.push(
-      [
-        "You are answering in a thread. `stelis_say` replies in it.",
-        `Pass \`thread: "${thread.root.messageId}"\` to \`stelis_chat_history\` to read the thread. Without it you read the chat above the thread.`,
-        `The thread is under this message from the ${thread.root.from}:\n${thread.root.content}`,
-      ].join("\n"),
-    );
-  }
-
-  return parts.join("\n\n");
 }
 
 export function parseToolInput(

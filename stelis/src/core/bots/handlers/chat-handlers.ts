@@ -8,13 +8,14 @@ import {
 } from "../../runs/definitions/reaction.js";
 import {
   CreateDynamicBot,
-  OpenChat,
+  OpenChannel,
   PostBotMessage,
   PostSystemMessage,
-  ResetChatSession,
+  ResetChannelSession,
   SendBotReply,
-  SendChatMessage,
-  StopChat,
+  SendChannelMessage,
+  SetThreadDirectory,
+  StopChannel,
   UpdateBotSettings,
   UpdateDynamicBot,
 } from "../../system/commands/stelis-commands.js";
@@ -29,17 +30,14 @@ function chatService(ctx: HandlerContext): ChatService {
   return chats;
 }
 
-export const sendChatMessageHandler = defineHandler({
-  trigger: SendChatMessage,
+export const sendChannelMessageHandler = defineHandler({
+  trigger: SendChannelMessage,
   handler: async (command, ctx) => {
     const { bot, content, attachments, threadId } = command.payload;
     const chats = chatService(ctx);
-    const chatId =
-      command.payload.chatId ??
-      (threadId === undefined ? undefined : chats.chatOf(bot, threadId));
-    if (chatId !== undefined && chats.get(chatId).bot !== bot) {
-      throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
-    }
+    const channelId =
+      command.payload.channelId ??
+      (threadId === undefined ? undefined : chats.channelOf(threadId));
     let files;
     if (attachments !== undefined) {
       const parsed = attachmentsSchema.safeParse(attachments);
@@ -47,19 +45,27 @@ export const sendChatMessageHandler = defineHandler({
         files = parsed.data;
       } else {
         ctx.log(
-          `${SendChatMessage.name} ${command.id} has invalid attachments; delivering text only.`,
+          `${SendChannelMessage.name} ${command.id} has invalid attachments; delivering text only.`,
         );
       }
     }
-    if (chatId !== undefined) {
-      const result = await chats.receive(chatId, content, {
+    if (channelId !== undefined) {
+      const result = await chats.receive(channelId, content, {
         attachments: files,
         emit: ctx.emit,
         threadId,
       });
-      return { chatId, ...result };
+      return { channelId, ...result };
     }
-    return await chats.receiveForBot(bot, content, files, ctx.emit);
+    if (bot === undefined) {
+      throw new Error(
+        `${SendChannelMessage.name} needs a channelId, a threadId or a bot.`,
+      );
+    }
+    return await chats.receiveForBot(bot, content, {
+      attachments: files,
+      emit: ctx.emit,
+    });
   },
 });
 
@@ -70,35 +76,55 @@ export const sendBotReplyHandler = defineHandler({
 
 export const postBotMessageHandler = defineHandler({
   trigger: PostBotMessage,
-  handler: ({ payload: { bot, content, chatId } }, ctx) =>
-    chatService(ctx).post(bot, content, { chatId, emit: ctx.emit }),
+  handler: ({ payload: { bot, content, channelId, threadId } }, ctx) =>
+    chatService(ctx).post(bot, content, {
+      channelId,
+      threadId,
+      emit: ctx.emit,
+    }),
 });
 
 export const postSystemMessageHandler = defineHandler({
   trigger: PostSystemMessage,
-  handler: ({ payload: { chatId, content, threadId, data } }, ctx) =>
-    chatService(ctx).postSystem(chatId, content, {
+  handler: (
+    { payload: { channelId, content, threadId, mentions, data } },
+    ctx,
+  ) =>
+    chatService(ctx).postSystem(channelId, content, {
       threadId,
+      mentions,
       data,
       emit: ctx.emit,
     }),
 });
 
-export const openChatHandler = defineHandler({
-  trigger: OpenChat,
+export const openChannelHandler = defineHandler({
+  trigger: OpenChannel,
   handler: ({ payload: { bot } }, ctx) => chatService(ctx).open(bot, ctx.emit),
 });
 
-export const stopChatHandler = defineHandler({
-  trigger: StopChat,
-  handler: async ({ payload: { chatId, threadId } }, ctx) =>
-    chatService(ctx).stopChat(chatId, threadId),
+export const stopChannelHandler = defineHandler({
+  trigger: StopChannel,
+  handler: async ({ payload: { channelId, threadId } }, ctx) =>
+    chatService(ctx).stopChannel(channelId, threadId),
 });
 
-export const resetChatSessionHandler = defineHandler({
-  trigger: ResetChatSession,
-  handler: ({ payload: { chatId } }, ctx) =>
-    chatService(ctx).resetSession(chatId, ctx.emit),
+export const resetChannelSessionHandler = defineHandler({
+  trigger: ResetChannelSession,
+  handler: ({ payload: { channelId, threadId } }, ctx) =>
+    chatService(ctx).resetSession(channelId, threadId, ctx.emit),
+});
+
+export const setThreadDirectoryHandler = defineHandler({
+  trigger: SetThreadDirectory,
+  handler: async ({ payload: { channelId, threadId, cwd } }, ctx) => {
+    await chatService(ctx).setThreadDirectory(
+      channelId,
+      threadId,
+      cwd,
+      ctx.emit,
+    );
+  },
 });
 
 export const createDynamicBotHandler = defineHandler({
@@ -123,20 +149,21 @@ export const updateBotSettingsHandler = defineHandler({
 });
 
 /** The process that runs the group listing these hosts the bots. */
-export const chatHandlers: readonly HandlerDef[] = [
-  sendChatMessageHandler,
+export const channelHandlers: readonly HandlerDef[] = [
+  sendChannelMessageHandler,
   sendBotReplyHandler,
   postBotMessageHandler,
   postSystemMessageHandler,
-  openChatHandler,
-  stopChatHandler,
-  resetChatSessionHandler,
+  openChannelHandler,
+  stopChannelHandler,
+  resetChannelSessionHandler,
+  setThreadDirectoryHandler,
   createDynamicBotHandler,
   updateDynamicBotHandler,
   updateBotSettingsHandler,
 ];
 
-const chatCommands = new Set(chatHandlers.map((def) => def.trigger.name));
+const chatCommands = new Set(channelHandlers.map((def) => def.trigger.name));
 
 export function isChatCommand(name: string): boolean {
   return chatCommands.has(name);

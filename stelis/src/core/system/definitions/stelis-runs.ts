@@ -27,7 +27,7 @@ export const BOT_SESSION_RUN_TYPE = `${RESERVED_RUN_PREFIX}bot.session`;
 export const botSessionRun = defineRunType({
   tags: z.object({
     bot: z.string(),
-    chatId: z.string(),
+    channelId: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
   }),

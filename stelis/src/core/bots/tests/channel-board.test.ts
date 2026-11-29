@@ -1,0 +1,324 @@
+import { describe, expect, test } from "vite-plus/test";
+import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
+import { EventLog } from "../../eventsourcing/services/event-log.js";
+import {
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelOpened,
+  ChannelSessionReset,
+  ChannelSystemMessagePosted,
+  RunStarted,
+  ThreadDirectorySet,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { MemoryStore, tick } from "../../../testing/memory-store.js";
+import { ChannelBoard } from "../services/channel-board.js";
+import { foldChannel, type ChannelMap } from "../projections/channel-fold.js";
+import {
+  foldBotSessions,
+  type BotSessionMap,
+} from "../projections/bot-sessions.js";
+
+const registry = buildEventRegistry(stelisEvents);
+
+function freshLog(): EventLog {
+  return new EventLog({ store: new MemoryStore(), registry });
+}
+
+const opened = ChannelOpened.create({
+  channelId: "c1",
+  name: "Issues",
+  bots: [
+    { bot: "helper", notify: "all" },
+    { bot: "router", notify: "mentions" },
+  ],
+});
+
+const botSession = (
+  runId: string,
+  sessionId: string,
+  {
+    threadId,
+    lastMessageId = "m1",
+  }: { threadId?: string; lastMessageId?: string } = {},
+) =>
+  RunStarted.create({
+    runId,
+    runType: BOT_SESSION_RUN_TYPE,
+    tags: {
+      bot: "helper",
+      channelId: "c1",
+      ...(threadId === undefined ? {} : { threadId }),
+      sessionId,
+      lastMessageId,
+      command: "true",
+    },
+  });
+
+describe("foldChannel", () => {
+  test("opens a channel and appends user, bot and system messages with their authors and mentions", async () => {
+    const log = freshLog();
+    const [open] = await log.append(opened, { origin: "test" });
+    const [received] = await log.append(
+      ChannelMessageReceived.create({
+        channelId: "c1",
+        messageId: "m1",
+        content: "hi @router",
+        mentions: ["router"],
+      }),
+      { origin: "test" },
+    );
+    const [sent] = await log.append(
+      ChannelMessageSent.create({
+        channelId: "c1",
+        authorId: "helper",
+        messageId: "m2",
+        content: "hello",
+        mentions: [],
+      }),
+      { origin: "test", runId: "run-1" },
+    );
+    const [posted] = await log.append(
+      ChannelSystemMessagePosted.create({
+        channelId: "c1",
+        messageId: "m3",
+        threadId: "m1",
+        content: "Lint failed",
+        mentions: ["router"],
+      }),
+      { origin: "test" },
+    );
+
+    let state: ChannelMap = new Map();
+    for (const event of [open!, received!, sent!, posted!]) {
+      state = foldChannel(state, event);
+    }
+
+    const channel = state.get("c1")!;
+    expect(channel.name).toBe("Issues");
+    expect(channel.bots).toEqual(opened.payload.bots);
+    expect(channel.openedPosition).toBe(open!.position);
+    expect(channel.messages).toEqual([
+      {
+        messageId: "m1",
+        channelId: "c1",
+        authorId: "user",
+        mentions: ["router"],
+        content: "hi @router",
+        at: received!.timestamp.toISOString(),
+      },
+      {
+        messageId: "m2",
+        channelId: "c1",
+        authorId: "helper",
+        mentions: [],
+        content: "hello",
+        runId: "run-1",
+        at: sent!.timestamp.toISOString(),
+      },
+      {
+        messageId: "m3",
+        channelId: "c1",
+        threadId: "m1",
+        authorId: "system",
+        mentions: ["router"],
+        content: "Lint failed",
+        at: posted!.timestamp.toISOString(),
+      },
+    ]);
+  });
+
+  test("opening an open channel again sets its name and bots and keeps its messages", async () => {
+    const log = freshLog();
+    const events = await log.append(
+      [
+        opened,
+        ChannelMessageReceived.create({
+          channelId: "c1",
+          messageId: "m1",
+          content: "hi",
+          mentions: [],
+        }),
+        ChannelOpened.create({
+          channelId: "c1",
+          name: "Renamed",
+          bots: [{ bot: "helper", notify: "mentions" }],
+        }),
+      ],
+      { origin: "test" },
+    );
+    const channel = events
+      .reduce<ChannelMap>(
+        (state, event) => foldChannel(state, event),
+        new Map(),
+      )
+      .get("c1")!;
+    expect(channel).toMatchObject({
+      name: "Renamed",
+      bots: [{ bot: "helper", notify: "mentions" }],
+      openedPosition: events[0]!.position,
+    });
+    expect(channel.messages).toHaveLength(1);
+  });
+
+  test("records each thread's directory", async () => {
+    const log = freshLog();
+    const events = await log.append(
+      [
+        opened,
+        ThreadDirectorySet.create({
+          channelId: "c1",
+          threadId: "t1",
+          cwd: "/a",
+        }),
+        ThreadDirectorySet.create({
+          channelId: "c1",
+          threadId: "t1",
+          cwd: "/b",
+        }),
+      ],
+      { origin: "test" },
+    );
+    const channel = events
+      .reduce<ChannelMap>(
+        (state, event) => foldChannel(state, event),
+        new Map(),
+      )
+      .get("c1")!;
+    expect(channel.directories).toEqual({ t1: "/b" });
+  });
+
+  test("ignores a message for an unknown channel with a warning", async () => {
+    const log = freshLog();
+    const [stray] = await log.append(
+      ChannelMessageSent.create({
+        channelId: "nope",
+        authorId: "helper",
+        messageId: "m1",
+        content: "x",
+        mentions: [],
+      }),
+      { origin: "test" },
+    );
+    const warnings: string[] = [];
+    const state: ChannelMap = new Map();
+    expect(foldChannel(state, stray!, (m) => warnings.push(m))).toBe(state);
+    expect(warnings).toEqual([
+      'Ignoring stelis.ChannelMessageSent for unknown channel "nope".',
+    ]);
+  });
+});
+
+describe("foldBotSessions", () => {
+  async function fold(events: Parameters<EventLog["append"]>[0]) {
+    const appended = await freshLog().append(events, { origin: "test" });
+    return appended.reduce<BotSessionMap>(
+      (state, event) => foldBotSessions(state, event),
+      new Map(),
+    );
+  }
+
+  test("counts the turns of one session per bot and conversation, and restarts the count on a new session", async () => {
+    const state = await fold([
+      botSession("run-1", "run-1"),
+      botSession("run-2", "run-1", { lastMessageId: "m4" }),
+      botSession("run-3", "run-3", { threadId: "t1" }),
+      botSession("run-4", "run-4", { threadId: "t1", lastMessageId: "m9" }),
+    ]);
+    expect(state.get("c1")?.get("helper")).toEqual({
+      sessionId: "run-1",
+      turns: 2,
+      lastSeenMessageId: "m4",
+    });
+    expect(state.get("t1")?.get("helper")).toEqual({
+      sessionId: "run-4",
+      turns: 1,
+      lastSeenMessageId: "m9",
+    });
+  });
+
+  test("a reset clears the conversation it names, and a thread's directory clears the thread", async () => {
+    const state = await fold([
+      botSession("run-1", "run-1"),
+      botSession("run-2", "run-2", { threadId: "t1" }),
+      botSession("run-3", "run-3", { threadId: "t2" }),
+      ChannelSessionReset.create({ channelId: "c1" }),
+      ThreadDirectorySet.create({ channelId: "c1", threadId: "t1", cwd: "/w" }),
+    ]);
+    expect([...state.keys()]).toEqual(["t2"]);
+  });
+
+  test("ignores runs of other types and bot sessions without a session id", async () => {
+    const state = await fold([
+      RunStarted.create({
+        runId: "step",
+        runType: "stelis.step",
+        tags: { bot: "helper", channelId: "c1", sessionId: "x" },
+      }),
+      RunStarted.create({
+        runId: "unprepared",
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "helper", channelId: "c1", command: "" },
+      }),
+    ]);
+    expect(state.size).toBe(0);
+  });
+});
+
+describe("ChannelBoard", () => {
+  test("replays history, follows the live tail, and tells listeners about live events only", async () => {
+    const log = freshLog();
+    await log.append(opened, { origin: "test" });
+    await log.append(
+      ChannelMessageReceived.create({
+        channelId: "c1",
+        messageId: "m1",
+        content: "old",
+        mentions: [],
+      }),
+      { origin: "test" },
+    );
+    await log.append(botSession("run-1", "run-1"), { origin: "test" });
+
+    const board = new ChannelBoard({ log });
+    const seen: string[] = [];
+    board.onEvent((event) => seen.push(event.type));
+    await board.start();
+    expect(seen).toEqual([]);
+    expect(board.session("helper", "c1")).toEqual({
+      sessionId: "run-1",
+      turns: 1,
+      lastSeenMessageId: "m1",
+    });
+
+    const [live] = await log.append(
+      ChannelMessageSent.create({
+        channelId: "c1",
+        authorId: "helper",
+        messageId: "m2",
+        content: "new",
+        mentions: [],
+      }),
+      { origin: "test" },
+    );
+    await tick();
+    await tick();
+    expect(seen).toEqual(["stelis.ChannelMessageSent"]);
+    expect(board.eventIdOf("m2")).toBe(live!.id);
+    expect(board.message("m2")?.content).toBe("new");
+    expect(board.messagesAfter("c1").map((m) => m.messageId)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    expect(
+      board.messagesAfter("c1", { after: "m1" }).map((m) => m.messageId),
+    ).toEqual(["m2"]);
+    expect(
+      board.messagesAfter("c1", { after: "m1", authorId: "user" }),
+    ).toEqual([]);
+    expect(board.forBot("router").map((c) => c.channelId)).toEqual(["c1"]);
+    expect(board.forBot("other")).toEqual([]);
+    board.stop();
+  });
+});

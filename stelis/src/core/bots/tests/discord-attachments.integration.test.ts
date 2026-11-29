@@ -76,11 +76,11 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   await boot();
   await importMessage("100", "queue", ["90", "91"]);
   await expect.poll(async () => (await api("/api/chats")).chats.length).toBe(1);
-  const chatId: string = (await api("/api/chats")).chats[0].chatId;
+  const channelId: string = (await api("/api/chats")).chats[0].channelId;
   const reply = async (after?: string) =>
     (
       await api(
-        `/api/chats/${chatId}/wait?from=bot${after ? `&after=${after}` : ""}`,
+        `/api/channels/${channelId}/wait?from=bot${after ? `&after=${after}` : ""}`,
       )
     ).message;
   const first = await reply();
@@ -94,21 +94,23 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
     pending: [expected("92")],
   });
   await expect
-    .poll(async () => (await api(`/api/chats/${chatId}`)).status)
+    .poll(async () => (await api(`/api/channels/${channelId}`)).status)
     .toBe("idle");
   await importMessage("102", "wait", []);
   const waiting = await reply(queued.messageId);
   await expect
-    .poll(async () => (await api(`/api/chats/${chatId}`)).waitingForMessage)
+    .poll(
+      async () => (await api(`/api/channels/${channelId}`)).waitingForMessage,
+    )
     .toBe(true);
   await importMessage("103", "", ["93"]);
   expect(JSON.parse((await reply(waiting.messageId)).content)).toEqual({
     waited: [expected("93")],
   });
   await expect
-    .poll(async () => (await api(`/api/chats/${chatId}`)).status)
+    .poll(async () => (await api(`/api/channels/${channelId}`)).status)
     .toBe("idle");
-  const messages = (await api(`/api/chats/${chatId}/messages`)).messages;
+  const messages = (await api(`/api/channels/${channelId}/messages`)).messages;
   const files = messages.flatMap((message: any) => message.attachments ?? []);
   expect(files).toHaveLength(4);
   expect(files.every((file: any) => !file.path)).toBe(true);
@@ -120,12 +122,12 @@ test("Discord files reach real bot sessions, waiting MCP calls, queued messages 
   await stopCli(server!);
   server = undefined;
   await boot();
-  expect((await api(`/api/chats/${chatId}/messages`)).messages).toEqual(
+  expect((await api(`/api/channels/${channelId}/messages`)).messages).toEqual(
     messages,
   );
   expect(await readdir(dir)).toHaveLength(4);
   const response = await fetch(
-    url(`/api/chats/${chatId}/attachments/${files[0].attachmentId}`),
+    url(`/api/channels/${channelId}/attachments/${files[0].attachmentId}`),
   );
   expect(response.headers.get("content-disposition")).toContain("attachment;");
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");

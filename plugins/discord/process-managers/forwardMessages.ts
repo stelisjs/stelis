@@ -1,4 +1,4 @@
-import { defineProcessManager, SendChatMessage } from "stelisjs";
+import { defineProcessManager, SendChannelMessage } from "stelisjs";
 import { MessageReceived, MissedMessagesReceived } from "../events.js";
 import { savedRouting } from "../options.js";
 import { postedMessages } from "../posted.js";
@@ -22,7 +22,7 @@ export function createMessageForwarder() {
         return;
       }
       const outcome = await context.sendCommand(
-        SendChatMessage.create({
+        SendChannelMessage.create({
           ...target,
           content: payload.content,
           ...(payload.attachments ? { attachments: payload.attachments } : {}),

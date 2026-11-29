@@ -9,7 +9,7 @@ let stub: StubServer;
 
 beforeEach(async () => {
   stub = await startStubServer();
-  vi.stubEnv("STELIS_CHAT_ID", "");
+  vi.stubEnv("STELIS_CHANNEL_ID", "");
   vi.stubEnv("STELIS_RUN_ID", "");
 });
 
@@ -20,21 +20,21 @@ afterEach(async () => {
 });
 
 test("the hook ends its session using the host's environment", async () => {
-  vi.stubEnv("STELIS_CHAT_ID", "chat");
+  vi.stubEnv("STELIS_CHANNEL_ID", "chat");
   vi.stubEnv("STELIS_RUN_ID", "run");
   const printed = vi.spyOn(console, "log").mockImplementation(() => {});
   stub.reply({ status: 200, body: { done: true } });
   await endSession({ server: stub.url });
-  expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
+  expect(stub.requests).toEqual(["POST /api/channels/chat/done"]);
   expect(printed).not.toHaveBeenCalled();
 });
 
 test("explicit session arguments override the environment", async () => {
-  vi.stubEnv("STELIS_CHAT_ID", "other-chat");
+  vi.stubEnv("STELIS_CHANNEL_ID", "other-chat");
   vi.stubEnv("STELIS_RUN_ID", "other-run");
   stub.reply({ status: 200, body: { done: true } });
-  await endSession({ chat: "chat", run: "run", server: stub.url });
-  expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
+  await endSession({ channel: "chat", run: "run", server: stub.url });
+  expect(stub.requests).toEqual(["POST /api/channels/chat/done"]);
 });
 
 function stopHookInput(backgroundTaskTypes: string[]): string {
@@ -45,7 +45,7 @@ function stopHookInput(backgroundTaskTypes: string[]): string {
 
 test("a turn that ends with a background agent running leaves the session running", async () => {
   await endSession(
-    { chat: "chat", run: "run", server: stub.url },
+    { channel: "chat", run: "run", server: stub.url },
     stopHookInput(["subagent"]),
   );
   expect(stub.requests).toEqual([]);
@@ -59,20 +59,20 @@ test.each([
   "a turn that ends with no background agent running ends the session: %s",
   async (_name, input) => {
     stub.reply({ status: 200, body: { done: true } });
-    await endSession({ chat: "chat", run: "run", server: stub.url }, input);
-    expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
+    await endSession({ channel: "chat", run: "run", server: stub.url }, input);
+    expect(stub.requests).toEqual(["POST /api/channels/chat/done"]);
   },
 );
 
 test("missing session context is rejected before making a request", async () => {
   await expect(endSession({ server: stub.url })).rejects.toThrow(
-    /--chat and --run/,
+    /--channel and --run/,
   );
-  await expect(endSession({ chat: "chat", server: stub.url })).rejects.toThrow(
-    /--chat and --run/,
-  );
+  await expect(
+    endSession({ channel: "chat", server: stub.url }),
+  ).rejects.toThrow(/--channel and --run/);
   await expect(endSession({ run: "run", server: stub.url })).rejects.toThrow(
-    /--chat and --run/,
+    /--channel and --run/,
   );
   expect(stub.requests).toEqual([]);
 });
@@ -80,9 +80,9 @@ test("missing session context is rejected before making a request", async () => 
 test("a completion failure reaches the hook", async () => {
   stub.reply({
     status: 400,
-    body: { error: { code: "not_a_chat_session", message: "Wrong session" } },
+    body: { error: { code: "not_a_session", message: "Wrong session" } },
   });
   await expect(
-    endSession({ chat: "chat", run: "run", server: stub.url }),
+    endSession({ channel: "chat", run: "run", server: stub.url }),
   ).rejects.toThrow("Wrong session");
 });

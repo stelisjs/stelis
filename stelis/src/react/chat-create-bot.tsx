@@ -22,7 +22,6 @@ import {
   detailIssues,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
-import { ChatBotPromptHelp } from "./chat-bot-prompt-help.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import {
   ChatBotCommandPreview,
@@ -38,7 +37,7 @@ import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 type Tab = "profile" | "commands";
 
 const tabFor = (key: string): Tab =>
-  key === "name" || key === "avatar" || key === "newSessionPrompt"
+  key === "name" || key === "avatar" || key === "prompt"
     ? "profile"
     : "commands";
 
@@ -75,8 +74,8 @@ export function ChatCreateBot({
   const [values, setValues] = useState(() =>
     configFormValues(properties, required, instance?.config ?? {}),
   );
-  const [newSessionPrompt, setNewSessionPrompt] = useState(
-    instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
+  const [prompt, setPrompt] = useState(
+    instance?.prompt ?? template?.prompt ?? "",
   );
   const [tab, setTab] = useState<Tab>("profile");
   const parsedConfig = parseConfigFields(
@@ -90,7 +89,7 @@ export function ChatCreateBot({
     avatar,
     template: templateName,
     config: parsedConfig.config,
-    newSessionPrompt,
+    prompt,
   };
   const preview = useBotCommandPreview(
     Object.keys(parsedConfig.issues).length || !template ? null : settings,
@@ -110,7 +109,7 @@ export function ChatCreateBot({
   }, []);
   const choose = (next: ChatBotTemplate) => {
     setTemplateName(next.name);
-    setNewSessionPrompt(next.newSessionPrompt ?? "");
+    setPrompt(next.prompt ?? "");
     setValues(
       configDefaults(
         next.configurable.properties ?? {},
@@ -241,21 +240,12 @@ export function ChatCreateBot({
                   </div>
                 </div>
                 <div className="stelis-chat-config-field">
-                  <Label htmlFor={`${id}-new-prompt`}>
-                    {labels.newSessionPrompt}
-                  </Label>
+                  <Label htmlFor={`${id}-new-prompt`}>{labels.botPrompt}</Label>
                   <Textarea
                     id={`${id}-new-prompt`}
                     rows={14}
-                    value={newSessionPrompt}
-                    onChange={(event) =>
-                      setNewSessionPrompt(event.target.value)
-                    }
-                  />
-                  <ChatBotPromptHelp
-                    title={labels.newSessionPrompt}
-                    labels={labels}
-                    preview={preview}
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
                   />
                 </div>
               </section>

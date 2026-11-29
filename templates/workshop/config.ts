@@ -1,8 +1,8 @@
 import {
-  chatSnapshots,
+  channelSnapshots,
   local,
   type StelisConfig,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -72,7 +72,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
     createIssue,
     writeIssue,
     writeIssueTitle,
@@ -135,7 +135,7 @@ export default {
     {
       port: workshop.uiPort,
       entrypoint: "./ui/workshop",
-      snapshots: { page, ...chatSnapshots },
+      snapshots: { page, ...channelSnapshots },
       statusBar: { background: "none", border: "none", versionOpacity: 0.5 },
     },
   ],

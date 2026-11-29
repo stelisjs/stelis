@@ -1,7 +1,7 @@
 import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
 import { bots, page } from "stelisjs/testing";
-import { stelisBot } from "../../bots/stelis.ts";
+import { projectManager } from "../../bots/projectManager.ts";
 
 const TOP_EDGE = 24;
 
@@ -54,7 +54,7 @@ async function expectInOrder(marks: Locator[]) {
 }
 
 test("New session puts its marker at the top of the root chat, keeps the earlier messages above it and the later ones below, and a reload leaves it there", async () => {
-  bots({ [stelisBot.id]: (session) => session.say("Done.") });
+  bots({ [projectManager.id]: (session) => session.say("Done.") });
   await openChat();
   await say("Add a log.", 1);
 

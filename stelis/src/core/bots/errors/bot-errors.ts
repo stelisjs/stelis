@@ -10,43 +10,53 @@ export class UnknownBot extends Error {
   }
 }
 
-export class ChatNotReady extends Error {
+export class ChannelNotReady extends Error {
   constructor() {
     super(
       "Bot sessions are still starting; send the message again in a moment.",
     );
-    this.name = "ChatNotReady";
+    this.name = "ChannelNotReady";
   }
 }
 
 export class BotsHostedElsewhere extends Error {
   constructor() {
     super(
-      "This process hosts no bots; they run in the process that runs the group listing the chat handlers.",
+      "This process hosts no bots; they run in the process that runs the group listing the channel handlers.",
     );
     this.name = "BotsHostedElsewhere";
   }
 }
 
-export class UnknownChat extends Error {
-  readonly chatId: string;
+export class UnknownChannel extends Error {
+  readonly channelId: string;
 
-  constructor(chatId: string) {
-    super(`Unknown chat "${chatId}".`);
-    this.name = "UnknownChat";
-    this.chatId = chatId;
+  constructor(channelId: string) {
+    super(`Unknown channel "${channelId}".`);
+    this.name = "UnknownChannel";
+    this.channelId = channelId;
   }
 }
 
-export class NotAChatSession extends Error {
-  readonly chatId: string;
+export class NotABotSession extends Error {
   readonly runId: string;
 
-  constructor(chatId: string, runId: string) {
-    super(`Run "${runId}" is not a session of chat "${chatId}".`);
-    this.name = "NotAChatSession";
-    this.chatId = chatId;
+  constructor(runId: string) {
+    super(`Run "${runId}" is not a bot session.`);
+    this.name = "NotABotSession";
     this.runId = runId;
+  }
+}
+
+export class NotSubscribed extends Error {
+  readonly bot: string;
+  readonly channelId: string;
+
+  constructor(bot: string, channelId: string) {
+    super(`Bot "${bot}" is not subscribed to channel "${channelId}".`);
+    this.name = "NotSubscribed";
+    this.bot = bot;
+    this.channelId = channelId;
   }
 }
 
@@ -81,10 +91,10 @@ export class UnknownAttachment extends Error {
   }
 }
 
-export class ChatMessageRefused extends Error {
+export class ChannelMessageRefused extends Error {
   constructor(reason: string) {
     super(reason);
-    this.name = "ChatMessageRefused";
+    this.name = "ChannelMessageRefused";
   }
 }
 
@@ -117,12 +127,12 @@ export class DynamicBotError extends Error {
   }
 }
 
-export class UnknownChatMessage extends Error {
+export class UnknownMessage extends Error {
   constructor(
     messageId: string,
-    message = `Message "${messageId}" does not exist in this chat.`,
+    message = `Message "${messageId}" does not exist in this channel.`,
   ) {
     super(message);
-    this.name = "UnknownChatMessage";
+    this.name = "UnknownMessage";
   }
 }

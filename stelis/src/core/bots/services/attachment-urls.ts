@@ -1,4 +1,4 @@
-import type { BotChatMessage, ChatMessage } from "../definitions/bot.js";
+import type { BotChannelMessage, ChannelMessage } from "../definitions/bot.js";
 import type { AttachmentStore } from "../ports/attachments.js";
 
 export class AttachmentUrls {
@@ -13,11 +13,11 @@ export class AttachmentUrls {
     this.#baseUrl = baseUrl;
   }
 
-  url(chatId: string, attachmentId: string): string {
-    return `${this.#baseUrl}/api/chats/${encodeURIComponent(chatId)}/attachments/${attachmentId}`;
+  url(channelId: string, attachmentId: string): string {
+    return `${this.#baseUrl}/api/channels/${encodeURIComponent(channelId)}/attachments/${attachmentId}`;
   }
 
-  forBot(message: ChatMessage): BotChatMessage {
+  forBot(message: ChannelMessage): BotChannelMessage {
     const { attachments, ...rest } = message;
     return attachments === undefined
       ? rest
@@ -26,7 +26,7 @@ export class AttachmentUrls {
           attachments: attachments.map((file) => ({
             ...file,
             path: this.#store.path(file.attachmentId),
-            url: this.url(message.chatId, file.attachmentId),
+            url: this.url(message.channelId, file.attachmentId),
           })),
         };
   }

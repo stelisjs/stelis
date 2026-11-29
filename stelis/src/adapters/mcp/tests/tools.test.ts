@@ -6,16 +6,15 @@ import {
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
-import { ChatBoard } from "../../../core/bots/services/chat-board.js";
+import { ChannelBoard } from "../../../core/bots/services/channel-board.js";
+import { ChatService } from "../../../core/bots/services/chat-service.js";
+import { defineBot } from "../../../core/bots/definitions/bot.js";
+import { BOT_SESSION_RUN_TYPE } from "../../../core/system/definitions/stelis-runs.js";
+import type { RunState } from "../../../core/runs/projections/run-fold.js";
 import {
-  ChatService,
-  type ChatSessions,
-} from "../../../core/bots/services/chat-service.js";
-import type { ChatHistoryPage } from "../../../core/bots/projections/chat-history.js";
-import {
-  ChatOpened,
-  ChatMessageReceived,
-  ChatMessageSent,
+  ChannelOpened,
+  ChannelMessageReceived,
+  ChannelMessageSent,
   stelisEvents,
 } from "../../../core/system/events/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
@@ -25,7 +24,10 @@ import {
 } from "../../http/express/app.js";
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../platforms/node/start.js";
-import { NotAChatSession } from "../../../core/bots/errors/bot-errors.js";
+import {
+  NotABotSession,
+  NotSubscribed,
+} from "../../../core/bots/errors/bot-errors.js";
 import type { RunService } from "../../../core/runs/services/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
@@ -36,23 +38,38 @@ function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
 }
 
 describe("the MCP HTTP endpoint", () => {
-  test("binds chat calls to current request headers, including reopened sessions", async () => {
-    const say = vi.fn(async () => {});
-    const wait = vi.fn(async () => ({ status: "timeout" }));
-    const history = vi.fn(() => ({ messages: [] }));
+  test("binds bot session calls to the connection's run id", async () => {
+    const sendMessage = vi.fn(async () => {});
+    const getMessage = vi.fn(() => message);
+    const getMessages = vi.fn(() => [message]);
     const runTool = vi.fn(async () => ({
       commandId: "command",
       status: "done",
     }));
+    const sessionOf = vi.fn((runId: string) => {
+      if (!runId.startsWith("run-")) {
+        throw new NotABotSession(runId);
+      }
+      return { bot: "helper", channelId: "chat" };
+    });
+    const message = {
+      messageId: "m1",
+      channelId: "chat",
+      authorId: "user",
+      mentions: [],
+      content: "Hi",
+      at: "2026-01-01T00:00:00.000Z",
+    };
     const server = serveMcp({
       log: {} as EventLog,
       runService: {} as RunService,
       chats: {
-        say,
-        wait,
-        history,
+        sendMessage,
+        getMessage,
+        getMessages,
         runTool,
-        toolsForChat: () => [],
+        sessionOf,
+        toolsForRun: () => [],
       } as unknown as ChatService,
     });
     const port = await server.listen(0);
@@ -74,111 +91,67 @@ describe("the MCP HTTP endpoint", () => {
       return client;
     };
     try {
-      const first = await connect({
-        "X-Stelis-Chat-Id": "chat",
-        "X-Stelis-Run-Id": "run-1",
-      });
-      const reopened = await connect({
-        "X-Stelis-Chat-Id": "chat",
-        "X-Stelis-Run-Id": "run-2",
-      });
-      const other = await connect({
-        "X-Stelis-Chat-Id": "other",
-        "X-Stelis-Run-Id": "run-3",
-      });
+      const first = await connect({ "X-Stelis-Run-Id": "run-1" });
+      const reopened = await connect({ "X-Stelis-Run-Id": "run-2" });
       const listed = (await reopened.listTools()).tools;
-      expect(listed.map((tool) => tool.name)).not.toContain("stelis_wait");
-      expect(listed.map((tool) => tool.name)).not.toContain("stelis_ask");
-      await expect(
-        reopened.callTool({
-          name: "stelis_ask",
-          arguments: { runId: "run-2", questions: { base: "Which base?" } },
-        }),
-      ).rejects.toThrow(/not found/i);
-      await expect(
-        reopened.callTool({
-          name: "stelis_wait",
-          arguments: { runId: "run-2" },
-        }),
-      ).rejects.toThrow(/not found/i);
       for (const name of [
-        "stelis_say",
+        "sendMessage",
+        "getMessage",
+        "getMessages",
         "stelis_run_tool",
-        "stelis_chat_history",
       ]) {
         const required =
           listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
-        expect(required).not.toContain("chatId");
         expect(required).not.toContain("runId");
       }
       expect(
         listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
           .required,
       ).toContain("runId");
-      for (const [client, chatId, runId] of [
-        [first, "chat", "run-1"],
-        [reopened, "chat", "run-2"],
-        [other, "other", "run-3"],
+      for (const [client, runId] of [
+        [first, "run-1"],
+        [reopened, "run-2"],
       ] as const) {
-        say.mockClear();
-        const reply = await client.callTool({
-          name: "stelis_say",
-          arguments: { content: "Hello" },
+        sendMessage.mockClear();
+        const sent = await client.callTool({
+          name: "sendMessage",
+          arguments: { target: "chat", message: "Hello" },
         });
-        expect(say).toHaveBeenCalledTimes(1);
-        expect(reply.isError).not.toBe(true);
-        expect(reply.structuredContent).toEqual({ status: "accepted" });
-        expect(say).toHaveBeenLastCalledWith(chatId, runId, "Hello");
+        expect(sendMessage).toHaveBeenCalledTimes(1);
+        expect(sent.isError).not.toBe(true);
+        expect(sent.structuredContent).toEqual({ status: "accepted" });
+        expect(sendMessage).toHaveBeenLastCalledWith(runId, "chat", "Hello");
       }
-      const pending = await reopened.callTool({
-        name: "stelis_say",
-        arguments: { content: "progress", wait: true },
-      });
-      expect(pending.structuredContent).toEqual({ status: "pending" });
-      say.mockRejectedValueOnce(new NotAChatSession("chat", "run-2"));
+      sendMessage.mockRejectedValueOnce(new NotSubscribed("helper", "other"));
       const rejected = await reopened.callTool({
-        name: "stelis_say",
-        arguments: { content: "refused" },
+        name: "sendMessage",
+        arguments: { target: "other", message: "refused" },
       });
       expect(rejected.isError).toBe(true);
       expect(rejected.content).toEqual([
         expect.objectContaining({
-          text: expect.stringContaining("not_a_session"),
+          text: expect.stringContaining("not_subscribed"),
         }),
       ]);
-      const idsFromResumedHistory = { chatId: "old-chat", runId: "old-run" };
-      expect(
-        (
-          await reopened.callTool({
-            name: "stelis_say",
-            arguments: { ...idsFromResumedHistory, wait: true },
-          })
-        ).isError,
-      ).not.toBe(true);
-      expect(wait).toHaveBeenLastCalledWith(
-        "chat",
-        expect.objectContaining({ runId: "run-2" }),
-      );
-      expect(
-        (
-          await reopened.callTool({
-            name: "stelis_chat_history",
-            arguments: { chatId: "old-chat" },
-          })
-        ).isError,
-      ).not.toBe(true);
-      expect(history).toHaveBeenLastCalledWith("chat", expect.any(Object));
-      expect(
-        (
-          await reopened.callTool({
-            name: "stelis_chat_history",
-            arguments: {},
-          })
-        ).isError,
-      ).not.toBe(true);
-      expect(history).toHaveBeenLastCalledWith("chat", {
-        limit: 10,
-        order: "desc",
+      const fromResumedHistory = await reopened.callTool({
+        name: "sendMessage",
+        arguments: { runId: "old-run", target: "chat", message: "Hello" },
+      });
+      expect(fromResumedHistory.isError).not.toBe(true);
+      expect(sendMessage).toHaveBeenLastCalledWith("run-2", "chat", "Hello");
+      const read = await reopened.callTool({
+        name: "getMessage",
+        arguments: { messageId: "m1" },
+      });
+      expect(read.structuredContent).toEqual({ message });
+      expect(getMessage).toHaveBeenLastCalledWith("run-2", "m1");
+      const page = await reopened.callTool({
+        name: "getMessages",
+        arguments: { channelId: "chat" },
+      });
+      expect(page.structuredContent).toEqual({ messages: [message] });
+      expect(getMessages).toHaveBeenLastCalledWith("run-2", "chat", {
+        size: 10,
       });
       expect(
         (
@@ -189,7 +162,6 @@ describe("the MCP HTTP endpoint", () => {
         ).isError,
       ).not.toBe(true);
       expect(runTool).toHaveBeenLastCalledWith(
-        "chat",
         "run-2",
         "Save",
         {},
@@ -200,26 +172,26 @@ describe("the MCP HTTP endpoint", () => {
       expect(
         (
           await unbound.callTool({
-            name: "stelis_say",
-            arguments: { content: "Hello" },
+            name: "sendMessage",
+            arguments: { target: "chat", message: "Hello" },
           })
         ).isError,
       ).toBe(true);
       expect(
         (
           await unbound.callTool({
-            name: "stelis_say",
+            name: "sendMessage",
             arguments: {
-              chatId: "manual-chat",
-              runId: "manual-run",
-              content: "Hello",
+              runId: "run-manual",
+              target: "chat",
+              message: "Hello",
             },
           })
         ).isError,
       ).not.toBe(true);
-      expect(say).toHaveBeenLastCalledWith(
-        "manual-chat",
-        "manual-run",
+      expect(sendMessage).toHaveBeenLastCalledWith(
+        "run-manual",
+        "chat",
         "Hello",
       );
     } finally {
@@ -228,51 +200,80 @@ describe("the MCP HTTP endpoint", () => {
     }
   });
 
-  test("reads bounded chat and thread pages through MCP and validates cursors and limits", async () => {
+  test("reads bounded channel and thread pages through MCP and validates cursors and sizes", async () => {
     const events = buildEventRegistry(stelisEvents);
     const log = new EventLog({ store: new MemoryStore(), registry: events });
     const metadata = { origin: "test" };
-    for (const chatId of ["chat", "other"]) {
-      await log.append(ChatOpened.create({ chatId, bot: "helper" }), metadata);
+    for (const [channelId, bot] of [
+      ["chat", "helper"],
+      ["other", "stranger"],
+    ]) {
+      await log.append(
+        ChannelOpened.create({
+          channelId,
+          name: channelId,
+          bots: [{ bot, notify: "all" }],
+        }),
+        metadata,
+      );
       for (let index = 1; index <= 12; index++) {
-        const event = index % 2 ? ChatMessageReceived : ChatMessageSent;
+        const messageId = `${channelId}-${index}`;
+        const content = `Message ${index}`;
         await log.append(
-          event.create({
-            chatId,
-            bot: "helper",
-            messageId: `${chatId}-${index}`,
-            content: `Message ${index}`,
-          }),
+          index % 2
+            ? ChannelMessageReceived.create({
+                channelId,
+                messageId,
+                content,
+                mentions: [],
+              })
+            : ChannelMessageSent.create({
+                channelId,
+                authorId: bot,
+                messageId,
+                content,
+                mentions: [],
+              }),
           metadata,
         );
       }
     }
-    for (const [messageId, event] of [
-      ["reply-1", ChatMessageReceived],
-      ["reply-2", ChatMessageSent],
-    ] as const) {
-      await log.append(
-        event.create({
-          chatId: "chat",
-          bot: "helper",
-          messageId,
-          threadId: "chat-11",
-          content: "In the thread",
-        }),
-        metadata,
-      );
-    }
-    const board = new ChatBoard({ log });
+    await log.append(
+      ChannelMessageReceived.create({
+        channelId: "chat",
+        messageId: "reply-1",
+        threadId: "chat-11",
+        content: "In the thread",
+        mentions: [],
+      }),
+      metadata,
+    );
+    await log.append(
+      ChannelMessageSent.create({
+        channelId: "chat",
+        authorId: "helper",
+        messageId: "reply-2",
+        threadId: "chat-11",
+        content: "In the thread",
+        mentions: [],
+      }),
+      metadata,
+    );
+    const board = new ChannelBoard({ log });
     await board.start();
+    const session = {
+      runId: "run-1",
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: { bot: "helper", channelId: "chat" },
+    } as unknown as RunState;
     const chats = new ChatService({
       attachments: new MemoryAttachmentStore(),
       log,
       board,
-      bots: [],
-      sessions: {} as ChatSessions,
+      bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       runBoard: {
-        get: () => undefined,
-        all: () => [],
+        get: (runId) => (runId === "run-1" ? session : undefined),
+        all: () => [session],
         onChange: () => () => {},
       },
     });
@@ -286,82 +287,80 @@ describe("the MCP HTTP endpoint", () => {
       await client.connect(
         new StreamableHTTPClientTransport(
           new URL(`http://127.0.0.1:${port}/mcp`),
+          { requestInit: { headers: { "X-Stelis-Run-Id": "run-1" } } },
         ),
       );
       const read = (args: Record<string, unknown>) =>
         client.callTool({
-          name: "stelis_chat_history",
-          arguments: { chatId: "chat", ...args },
+          name: "getMessages",
+          arguments: { channelId: "chat", ...args },
         });
+      const ids = (page: Awaited<ReturnType<typeof read>>) =>
+        (
+          page.structuredContent as { messages: { messageId: string }[] }
+        ).messages.map((message) => message.messageId);
       const first = await read({});
       expect(first.isError).not.toBe(true);
-      const page = first.structuredContent as unknown as ChatHistoryPage;
-      expect(page.messages).toHaveLength(10);
-      expect(page.messages[0]).toMatchObject({
-        messageId: "chat-12",
-        from: "bot",
+      expect(ids(first)).toEqual(
+        Array.from({ length: 10 }, (_, index) => `chat-${index + 3}`),
+      );
+      expect(first.structuredContent).toMatchObject({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ messageId: "chat-11", authorId: "user" }),
+          expect.objectContaining({ messageId: "chat-12", authorId: "helper" }),
+        ]),
       });
-      expect(page.messages[1]).toMatchObject({
-        messageId: "chat-11",
-        from: "user",
-      });
-      expect(page.nextCursor).toBe("chat-3");
-      const second = await read({
-        before: page.nextCursor,
-        limit: 10,
-        order: "desc",
-      });
-      expect(second.structuredContent).toMatchObject({
-        messages: [{ messageId: "chat-2" }, { messageId: "chat-1" }],
-      });
-      expect(second.structuredContent).not.toHaveProperty("nextCursor");
-      const forward = await read({
-        after: "chat-3",
-        before: "chat-7",
-        order: "asc",
-        limit: 2,
-      });
-      expect(forward.structuredContent).toMatchObject({
-        messages: [{ messageId: "chat-4" }, { messageId: "chat-5" }],
-        nextCursor: "chat-5",
-      });
+      expect(ids(await read({ before: "chat-3", size: 10 }))).toEqual([
+        "chat-1",
+        "chat-2",
+      ]);
+      expect(ids(await read({ before: "chat-7", size: 2 }))).toEqual([
+        "chat-5",
+        "chat-6",
+      ]);
       const foreignCursor = await read({ before: "other-5" });
       expect(foreignCursor.isError).toBe(true);
       expect(foreignCursor.content).toEqual([
         {
           type: "text",
-          text: expect.stringContaining('"code": "unknown_chat_message"'),
+          text: expect.stringContaining('"code": "unknown_message"'),
         },
       ]);
-      const thread = await read({ thread: "chat-11", order: "asc" });
+      const thread = await read({ threadId: "chat-11" });
       expect(thread.structuredContent).toEqual({
         messages: [
           expect.objectContaining({ messageId: "chat-11" }),
           expect.objectContaining({
             messageId: "reply-1",
             threadId: "chat-11",
-            from: "user",
+            authorId: "user",
           }),
           expect.objectContaining({
             messageId: "reply-2",
             threadId: "chat-11",
-            from: "bot",
+            authorId: "helper",
           }),
         ],
       });
-      const foreignThread = await read({ thread: "other-11" });
+      const foreignThread = await read({ threadId: "other-11" });
       expect(foreignThread.isError).toBe(true);
       expect(foreignThread.content).toEqual([
         {
           type: "text",
-          text: expect.stringContaining('"code": "unknown_chat_message"'),
+          text: expect.stringContaining('"code": "unknown_message"'),
         },
       ]);
-      expect((await read({ chatId: "missing" })).isError).toBe(true);
-      for (const limit of [0, 101, 1.5]) {
-        expect((await read({ limit })).isError).toBe(true);
+      const unsubscribed = await read({ channelId: "other" });
+      expect(unsubscribed.content).toEqual([
+        {
+          type: "text",
+          text: expect.stringContaining('"code": "not_subscribed"'),
+        },
+      ]);
+      expect((await read({ channelId: "missing" })).isError).toBe(true);
+      for (const size of [0, 101, 1.5]) {
+        expect((await read({ size })).isError).toBe(true);
       }
-      expect((await read({ order: "invalid" })).isError).toBe(true);
       expect((await read({ before: "" })).isError).toBe(true);
     } finally {
       await client.close();

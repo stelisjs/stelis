@@ -19,7 +19,7 @@ export default {
     issues: {
       2: {
         status: "new",
-        thread: { chatId: expect.any(String), threadId: expect.any(String) },
+        thread: { channelId: expect.any(String), threadId: expect.any(String) },
       },
     },
   },

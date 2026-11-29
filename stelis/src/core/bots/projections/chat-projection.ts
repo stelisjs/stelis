@@ -16,13 +16,13 @@ import {
   RunAgentSession,
 } from "../../system/commands/stelis-commands.js";
 import {
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatOpened,
-  ChatSessionReset,
-  ChatSystemMessagePosted,
-  ChatToolFinished,
-  ChatToolStarted,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelOpened,
+  ChannelSessionReset,
+  ChannelSystemMessagePosted,
+  ChannelToolFinished,
+  ChannelToolStarted,
   CommandFailed,
   CommandHandled,
   CommandRejected,
@@ -49,8 +49,10 @@ export interface ChatToolCall {
 export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system" | "tool" | "step";
+  /** The bot that wrote a "bot" entry. */
+  authorId?: string;
   text: string;
-  /** A "new-session" entry marks where the top-level messages start a new agent conversation. */
+  /** A "new-session" entry marks where its conversation starts a new session for every bot. */
   notice?: "session-finished" | "new-session";
   /** What a system message says, as data an app reads in place of the text. */
   data?: Record<string, unknown>;
@@ -68,19 +70,20 @@ export interface ChatEntry {
 }
 
 export interface Chats {
+  /** Each channel's entries, by channel id. */
   chats: Record<string, ChatEntry[]>;
-  /** Every bot that opened a chat or was created, in the order first seen. */
+  /** Every bot subscribed to a channel or created, in the order first seen. */
   bots: string[];
-  /** Each bot's latest chat. */
+  /** Each bot's latest channel. */
   latest: Record<string, string>;
-  /** The chat of each bot session still running. */
+  /** The channel of each bot session still running. */
   running: Record<string, string>;
   /** The thread each running bot session answers, for those that answer one. */
   threadRuns: Record<string, string>;
   instances: Record<string, DynamicBotInstance>;
-  /** The sessions and step runs started under each correlation id, which a chat's id is. */
+  /** The sessions and step runs started under each correlation id, which a channel's id is. */
   sessions: Record<string, ChatSession[]>;
-  /** The chat of each running step line, by the id of its command. */
+  /** The channel of each running step line, by the id of its command. */
   steps: Record<string, string>;
 }
 
@@ -97,11 +100,12 @@ const emptyChats = (): Chats => ({
 
 function chatMessage(
   event: Envelope,
-): { chatId: string; entry: ChatEntry } | undefined {
-  if (ChatMessageReceived.is(event)) {
-    const { chatId, messageId, threadId, content, attachments } = event.payload;
+): { channelId: string; entry: ChatEntry } | undefined {
+  if (ChannelMessageReceived.is(event)) {
+    const { channelId, messageId, threadId, content, attachments } =
+      event.payload;
     return {
-      chatId,
+      channelId,
       entry: {
         id: messageId,
         from: "user",
@@ -111,14 +115,15 @@ function chatMessage(
       },
     };
   }
-  if (ChatMessageSent.is(event)) {
-    const { chatId, messageId, threadId, content, notice, attachments } =
-      event.payload;
+  if (ChannelMessageSent.is(event)) {
+    const { channelId, authorId, messageId, threadId, content } = event.payload;
+    const { notice, attachments } = event.payload;
     return {
-      chatId,
+      channelId,
       entry: {
         id: messageId,
         from: "bot",
+        authorId,
         text: content,
         ...(notice ? { notice } : {}),
         ...(attachments ? { attachments } : {}),
@@ -127,10 +132,10 @@ function chatMessage(
       },
     };
   }
-  if (ChatSystemMessagePosted.is(event)) {
-    const { chatId, messageId, threadId, content, data } = event.payload;
+  if (ChannelSystemMessagePosted.is(event)) {
+    const { channelId, messageId, threadId, content, data } = event.payload;
     return {
-      chatId,
+      channelId,
       entry: {
         id: messageId,
         from: "system",
@@ -149,21 +154,21 @@ function withBot(state: Chats, bot: string): Chats {
     : { ...state, bots: [...state.bots, bot] };
 }
 
-function appendEntry(state: Chats, chatId: string, entry: ChatEntry): Chats {
-  const entries = state.chats[chatId];
+function appendEntry(state: Chats, channelId: string, entry: ChatEntry): Chats {
+  const entries = state.chats[channelId];
   return entries
-    ? { ...state, chats: { ...state.chats, [chatId]: [...entries, entry] } }
+    ? { ...state, chats: { ...state.chats, [channelId]: [...entries, entry] } }
     : state;
 }
 
 function finishTools(
   state: Chats,
-  chatId: string,
+  channelId: string,
   callId: string | undefined,
   result: Partial<ChatToolCall>,
   threadId?: string,
 ): Chats {
-  const entries = state.chats[chatId];
+  const entries = state.chats[channelId];
   if (!entries) {
     return state;
   }
@@ -173,7 +178,7 @@ function finishTools(
       ? { ...entry, tool: { ...entry.tool, ...result } }
       : entry,
   );
-  return { ...state, chats: { ...state.chats, [chatId]: finished } };
+  return { ...state, chats: { ...state.chats, [channelId]: finished } };
 }
 
 function toolResult(
@@ -196,12 +201,12 @@ function stepTag(event: Envelope, name: string): string | undefined {
 }
 
 function startStep(state: Chats, event: Envelope, step: StepLine): Chats {
-  const chatId = stepTag(event, "chatId") ?? event.correlationId;
-  const caller = state.chats[chatId]?.findLast(
+  const channelId = stepTag(event, "channelId") ?? event.correlationId;
+  const caller = state.chats[channelId]?.findLast(
     (entry) => entry.tool?.status === "running",
   );
   const threadId = stepTag(event, "threadId") ?? caller?.threadId;
-  const appended = appendEntry(state, chatId, {
+  const appended = appendEntry(state, channelId, {
     id: step.id,
     from: "step",
     text: "",
@@ -210,15 +215,15 @@ function startStep(state: Chats, event: Envelope, step: StepLine): Chats {
   });
   return appended === state
     ? state
-    : { ...appended, steps: { ...appended.steps, [step.id]: chatId } };
+    : { ...appended, steps: { ...appended.steps, [step.id]: channelId } };
 }
 
 function endStep(state: Chats, event: Envelope, commandId: string): Chats {
-  const chatId = state.steps[commandId];
-  if (chatId === undefined) {
+  const channelId = state.steps[commandId];
+  if (channelId === undefined) {
     return state;
   }
-  const entries = state.chats[chatId];
+  const entries = state.chats[channelId];
   const entry = entries?.find(({ id, step }) => id === commandId && step);
   if (entries === undefined || entry?.step === undefined) {
     return state;
@@ -228,7 +233,7 @@ function endStep(state: Chats, event: Envelope, commandId: string): Chats {
     each === entry ? { ...entry, step } : each,
   );
   const { [commandId]: _, ...steps } = state.steps;
-  return { ...state, chats: { ...state.chats, [chatId]: ended }, steps };
+  return { ...state, chats: { ...state.chats, [channelId]: ended }, steps };
 }
 
 function withSession(state: Chats, event: Envelope): Chats {
@@ -260,15 +265,20 @@ function withSession(state: Chats, event: Envelope): Chats {
 }
 
 function reduceChat(state: Chats, event: Envelope): Chats {
-  if (ChatOpened.is(event)) {
-    const { chatId, bot } = event.payload;
-    const chats = state.chats[chatId]
-      ? state.chats
-      : { ...state.chats, [chatId]: [] };
-    return withBot(
-      { ...state, chats, latest: { ...state.latest, [bot]: chatId } },
-      bot,
-    );
+  if (ChannelOpened.is(event)) {
+    const { channelId, bots } = event.payload;
+    if (state.chats[channelId]) {
+      return bots.reduce((next, { bot }) => withBot(next, bot), state);
+    }
+    const latest = { ...state.latest };
+    for (const { bot } of bots) {
+      latest[bot] = channelId;
+    }
+    return bots.reduce((next, { bot }) => withBot(next, bot), {
+      ...state,
+      chats: { ...state.chats, [channelId]: [] },
+      latest,
+    });
   }
   if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
     const { id } = event.payload;
@@ -281,19 +291,21 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   }
   const message = chatMessage(event);
   if (message) {
-    return appendEntry(state, message.chatId, message.entry);
+    return appendEntry(state, message.channelId, message.entry);
   }
-  if (ChatSessionReset.is(event)) {
-    return appendEntry(state, event.payload.chatId, {
+  if (ChannelSessionReset.is(event)) {
+    const { channelId, threadId } = event.payload;
+    return appendEntry(state, channelId, {
       id: event.id,
       from: "system",
       text: "",
       notice: "new-session",
+      ...(threadId ? { threadId } : {}),
     });
   }
-  if (ChatToolStarted.is(event)) {
-    const { chatId, threadId, callId, tool, summary, input } = event.payload;
-    return appendEntry(state, chatId, {
+  if (ChannelToolStarted.is(event)) {
+    const { channelId, threadId, callId, tool, summary, input } = event.payload;
+    return appendEntry(state, channelId, {
       id: callId,
       from: "tool",
       text: summary,
@@ -301,9 +313,9 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       ...(threadId ? { threadId } : {}),
     });
   }
-  if (ChatToolFinished.is(event)) {
-    const { chatId, callId, output, error } = event.payload;
-    return finishTools(state, chatId, callId, toolResult(output, error));
+  if (ChannelToolFinished.is(event)) {
+    const { channelId, callId, output, error } = event.payload;
+    return finishTools(state, channelId, callId, toolResult(output, error));
   }
   const step = startedStepLine(event);
   if (step !== undefined) {
@@ -325,7 +337,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     const threadId = tags.threadId;
     return {
       ...next,
-      running: { ...next.running, [runId]: String(tags.chatId) },
+      running: { ...next.running, [runId]: String(tags.channelId) },
       ...(typeof threadId === "string"
         ? { threadRuns: { ...next.threadRuns, [runId]: threadId } }
         : {}),
@@ -333,8 +345,8 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
     const { runId } = event.payload;
-    const chatId = state.running[runId];
-    if (chatId === undefined) {
+    const channelId = state.running[runId];
+    if (channelId === undefined) {
       return state;
     }
     const threadId = state.threadRuns[runId];
@@ -342,13 +354,13 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     const { [runId]: __, ...threadRuns } = state.threadRuns;
     const finished = finishTools(
       { ...state, running, threadRuns },
-      chatId,
+      channelId,
       undefined,
       { status: "done" },
       threadId,
     );
     return RunFailed.is(event)
-      ? appendEntry(finished, chatId, {
+      ? appendEntry(finished, channelId, {
           id: event.id,
           from: "system",
           text: "",
@@ -360,16 +372,16 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   return state;
 }
 
-/** Every chat's entries, bots and sessions, as `<Chat>` shows them. */
+/** Every channel's entries, bots and sessions, as `<Chat>` shows them. */
 export const chatProjection = projection(
   [
-    ChatOpened,
-    ChatMessageReceived,
-    ChatMessageSent,
-    ChatSystemMessagePosted,
-    ChatSessionReset,
-    ChatToolStarted,
-    ChatToolFinished,
+    ChannelOpened,
+    ChannelMessageReceived,
+    ChannelMessageSent,
+    ChannelSystemMessagePosted,
+    ChannelSessionReset,
+    ChannelToolStarted,
+    ChannelToolFinished,
     DynamicBotCreated,
     DynamicBotUpdated,
     RunStarted,
@@ -384,7 +396,7 @@ export const CHAT_SNAPSHOT = "stelis.chat";
 export const RUNS_SNAPSHOT = "stelis.runs";
 
 /** What a UI that renders `<Chat>` spreads into its `snapshots` in the config. */
-export const chatSnapshots = {
+export const channelSnapshots = {
   [CHAT_SNAPSHOT]: chatProjection,
   [RUNS_SNAPSHOT]: runProjection,
 };

@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { uuidv7 } from "uuidv7";
 import { beforeEach, afterEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../attachment-store.js";
-import { ChatBoard } from "../../../core/bots/services/chat-board.js";
+import { ChannelBoard } from "../../../core/bots/services/channel-board.js";
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { stelisEvents } from "../../../core/system/events/stelis-events.js";
@@ -76,7 +76,7 @@ test.each(["delayed", "failed", "cancelled"])(
       }
       yield* [];
     });
-    const board = new ChatBoard({ log });
+    const board = new ChannelBoard({ log });
     const controller = new AbortController();
     const sweep = vi.spyOn(store, "sweep");
     const boot = board.start(controller.signal).then(() => {

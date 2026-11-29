@@ -16,7 +16,6 @@ import {
 } from "../definitions/bot-avatars.js";
 import { configureBot, type BotDef } from "../definitions/bot.js";
 import {
-  dynamicBotPromptDefaults,
   instantiateDynamicBot,
   type DynamicBotTemplateDef,
 } from "../definitions/dynamic-bot.js";
@@ -38,7 +37,7 @@ const updateDynamicBotInput = z.strictObject({
   name: z.string().trim().min(1),
   template: z.string().min(1),
   config: z.record(z.string(), z.json()).default({}),
-  newSessionPrompt: z.string().optional(),
+  prompt: z.string().optional(),
   avatar: z.enum(BOT_AVATAR_IDS).optional(),
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
@@ -298,10 +297,10 @@ export class DynamicBotRegistry {
     }
   }
 
-  async preview(input: unknown, stelisUrl: string): Promise<DynamicBotPreview> {
+  preview(input: unknown): DynamicBotPreview {
     const { bot } = this.#prepare(input);
     try {
-      return await previewDynamicBot(bot, stelisUrl);
+      return previewDynamicBot(bot);
     } catch (error) {
       throw new DynamicBotError(
         "bot_preview_failed",
@@ -442,7 +441,7 @@ function configSchema(configurable: z.ZodRawShape) {
 function templateView(template: DynamicBotTemplateDef) {
   return {
     name: template.name,
-    ...dynamicBotPromptDefaults(template),
+    prompt: template.prompt,
     configurable: configSchema(template.configurable),
   };
 }

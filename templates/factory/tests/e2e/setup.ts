@@ -7,3 +7,6 @@ import { testProject } from "../project.ts";
 Object.assign(factory, testProject());
 
 setupPage(config, { beforeAll, afterAll, beforeEach, afterEach });
+beforeEach(() => {
+  Object.assign(factory, testProject());
+});

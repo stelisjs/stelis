@@ -27,7 +27,7 @@ export function App() {
   const {
     ChooseLanguage,
     ClosePanel,
-    OpenChat,
+    OpenChannel,
     OpenPantry,
     ReadLocation,
     TurnPage,
@@ -183,7 +183,7 @@ export function App() {
           emptyMessage="Add or edit a recipe, tell me what you have, or ask what you can cook."
           sendError="Could not send. Your message is still here; try again."
           open={panel === "chat"}
-          onOpenChange={(open) => (open ? OpenChat() : ClosePanel())}
+          onOpenChange={(open) => (open ? OpenChannel() : ClosePanel())}
         />
       </div>
     </div>

@@ -65,17 +65,23 @@ function server(commands: Envelope[] = []) {
 }
 
 const history = logged([
-  envelope(1, "stelis.ChatOpened", { chatId: "book", bot: "keeper" }),
-  envelope(2, "stelis.ChatMessageReceived", {
-    chatId: "book",
-    bot: "keeper",
+  envelope(1, "stelis.ChannelOpened", {
+    channelId: "book",
+    name: "Keeper",
+    bots: [{ bot: "keeper", notify: "all" }],
+  }),
+  envelope(2, "stelis.ChannelMessageReceived", {
+    channelId: "book",
     messageId: "question",
     content: "Earlier question",
+    mentions: [],
   }),
-  envelope(3, "stelis.ChatMessageSent", {
-    chatId: "book",
+  envelope(3, "stelis.ChannelMessageSent", {
+    channelId: "book",
+    authorId: "keeper",
     messageId: "reply",
     content: "Earlier reply",
+    mentions: [],
   }),
 ]);
 
@@ -94,10 +100,12 @@ test("a stream that starts from a snapshot shows the history before it and the m
   await act(async () => {
     MockWebSocket.last.snapshot(3, states);
     MockWebSocket.last.deliver(
-      envelope(4, "stelis.ChatMessageSent", {
-        chatId: "book",
+      envelope(4, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: "keeper",
         messageId: "late",
         content: "Live reply",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -128,7 +136,7 @@ test("a snapshot without the chat's states reports how to add them", async () =>
 
   expect(reported).toHaveBeenCalledWith(
     expect.objectContaining({
-      message: expect.stringContaining("chatSnapshots"),
+      message: expect.stringContaining("channelSnapshots"),
     }),
   );
 });

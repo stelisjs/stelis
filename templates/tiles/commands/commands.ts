@@ -188,7 +188,7 @@ export const RequestVisualisation = command(
   z.object({
     enquiryId: Id,
     clientId: Id,
-    chatId: Id,
+    channelId: Id,
     tileId: Id,
     colours: z.array(ColourCode).min(1).max(6),
     finish: Povrsina,

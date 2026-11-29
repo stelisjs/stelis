@@ -1,7 +1,7 @@
 import type { ApiAttachments } from "../../adapters/api-client/attachments.js";
 import type { FileAttachmentStore } from "../../adapters/fs/attachment-store.js";
 import type { Attachment } from "../../core/bots/definitions/attachment.js";
-import type { ChatMessage } from "../../core/bots/definitions/bot.js";
+import type { ChannelMessage } from "../../core/bots/definitions/bot.js";
 import { UnknownAttachment } from "../../core/bots/errors/bot-errors.js";
 import type {
   AttachmentSource,
@@ -83,7 +83,9 @@ export class ApiBackedAttachments implements AttachmentStore, AttachmentWriter {
     return this.#local.remove(attachments);
   }
 
-  sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void> {
+  sweep(
+    chats: readonly { messages: readonly ChannelMessage[] }[],
+  ): Promise<void> {
     return this.#local.sweep(chats);
   }
 }

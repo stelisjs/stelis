@@ -1,18 +1,21 @@
 import { createInterface } from "node:readline";
-import type { ChatMessage } from "../core/bots/definitions/bot.js";
-import type { ChatSummary } from "../core/bots/services/chat-service.js";
 import {
-  ListChats,
-  OpenChat,
-  ReadChat,
-  SendChatMessage,
-  StopChat,
+  USER_AUTHOR,
+  type ChannelMessage,
+} from "../core/bots/definitions/bot.js";
+import type { ChannelSummary } from "../core/bots/services/chat-service.js";
+import {
+  ListChannels,
+  OpenChannel,
+  ReadChannel,
+  SendChannelMessage,
+  StopChannel,
 } from "../core/system/commands/stelis-commands.js";
 import { formatRows } from "./run-format.js";
 import { CliError, query, request, resolveBaseUrl, send } from "./shared.js";
 
 export interface ChatOptions {
-  chat?: string;
+  channel?: string;
   stop?: boolean;
   server?: string;
 }
@@ -22,10 +25,10 @@ export interface ChatsOptions {
   server?: string;
 }
 
-const USAGE = "stelis chat <bot> [--chat <id>] [--stop]";
+const USAGE = "stelis chat <bot> [--channel <id>] [--stop]";
 
 type WaitResult =
-  | { message: ChatMessage }
+  | { message: ChannelMessage }
   | { status: "idle" | "running"; running?: string }
   | { pending: true };
 
@@ -36,15 +39,15 @@ export async function chat(
   const baseUrl = await resolveBaseUrl(options.server);
 
   if (options.stop) {
-    if (options.chat === undefined) {
-      throw new CliError("`--stop` needs the chat: --chat <id>.");
+    if (options.channel === undefined) {
+      throw new CliError("`--stop` needs the channel: --channel <id>.");
     }
-    await stopChat(baseUrl, options.chat);
+    await stopChat(baseUrl, options.channel);
     return;
   }
 
-  const chatId = options.chat ?? (await openChat(baseUrl, bot));
-  const { chat: summary, messages } = await readChat(baseUrl, chatId);
+  const channelId = options.channel ?? (await openChat(baseUrl, bot));
+  const { channel: summary, messages } = await readChat(baseUrl, channelId);
   for (const message of messages) {
     console.log(formatMessage(message));
   }
@@ -60,7 +63,7 @@ export async function chat(
 
   const follow = followChat(
     baseUrl,
-    chatId,
+    channelId,
     { ...summary, lastMessageId: lastPrinted },
     controller.signal,
   );
@@ -73,19 +76,19 @@ export async function chat(
     }
     await send(
       baseUrl,
-      SendChatMessage.create({ bot: summary.bot, chatId, content: line }),
+      SendChannelMessage.create({ channelId, content: line }),
     );
   }
   controller.abort();
   await follow;
 }
 
-async function stopChat(baseUrl: string, chatId: string): Promise<void> {
-  const { stopped } = await send(baseUrl, StopChat.create({ chatId }));
+async function stopChat(baseUrl: string, channelId: string): Promise<void> {
+  const { stopped } = await send(baseUrl, StopChannel.create({ channelId }));
   console.log(
     stopped
-      ? `stopped the running session of ${chatId}`
-      : `${chatId} has no running session`,
+      ? `stopped the running sessions of ${channelId}`
+      : `${channelId} has no running session`,
   );
 }
 
@@ -97,29 +100,31 @@ async function openChat(
   if (name === undefined || name === "") {
     throw new CliError(`Usage: ${USAGE}`);
   }
-  const { chatId } = await send(baseUrl, OpenChat.create({ bot: name }));
+  const { channelId } = await send(baseUrl, OpenChannel.create({ bot: name }));
   console.log(
-    `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
+    `channel ${channelId} with ${name}. Continue it later with \`stelis chat ${name} --channel ${channelId}\`.`,
   );
-  return chatId;
+  return channelId;
 }
 
 async function followChat(
   baseUrl: string,
-  chatId: string,
-  summary: ChatSummary,
+  channelId: string,
+  summary: ChannelSummary,
   signal: AbortSignal,
 ): Promise<void> {
   let after = summary.lastMessageId;
   let status = summary.status;
   while (!signal.aborted) {
-    const result = await waitForChat(baseUrl, chatId, status, after, signal);
+    const result = await waitForChat(baseUrl, channelId, status, after, signal);
     if (result === undefined || "pending" in result) {
       continue;
     }
     if ("message" in result) {
       after = result.message.messageId;
-      console.log(formatMessage(result.message));
+      if (result.message.authorId !== USER_AUTHOR) {
+        console.log(formatMessage(result.message));
+      }
     } else {
       status = result.status;
       console.log(
@@ -131,19 +136,19 @@ async function followChat(
 
 async function waitForChat(
   baseUrl: string,
-  chatId: string,
+  channelId: string,
   status: string,
   after: string | undefined,
   signal: AbortSignal,
 ): Promise<WaitResult | undefined> {
-  const params = new URLSearchParams({ from: "bot", status });
+  const params = new URLSearchParams({ status });
   if (after !== undefined) {
     params.set("after", after);
   }
   try {
     return await request<WaitResult>(
       baseUrl,
-      `/api/chats/${encodeURIComponent(chatId)}/wait?${params.toString()}`,
+      `/api/channels/${encodeURIComponent(channelId)}/wait?${params.toString()}`,
       { signal },
     );
   } catch (err) {
@@ -155,13 +160,13 @@ async function waitForChat(
 }
 
 export async function chatHistory(
-  chatId: string | undefined,
+  channelId: string | undefined,
   options: { server?: string; thread?: string } = {},
 ): Promise<void> {
-  const id = chatId?.trim();
+  const id = channelId?.trim();
   if (id === undefined || id === "") {
     throw new CliError(
-      "Usage: stelis chat history <chat-id> [--thread <message-id>]",
+      "Usage: stelis chat history <channel-id> [--thread <message-id>]",
     );
   }
   const baseUrl = await resolveBaseUrl(options.server);
@@ -177,39 +182,42 @@ export async function chatHistory(
 
 async function readChat(
   baseUrl: string,
-  chatId: string,
+  channelId: string,
   threadId?: string,
-): Promise<{ chat: ChatSummary; messages: ChatMessage[] }> {
+): Promise<{ channel: ChannelSummary; messages: ChannelMessage[] }> {
   return await query(
     baseUrl,
-    ReadChat.create({ chatId, ...(threadId ? { threadId } : {}) }),
+    ReadChannel.create({ channelId, ...(threadId ? { threadId } : {}) }),
   );
 }
 
-export async function chats(options: ChatsOptions = {}): Promise<void> {
+export async function channels(options: ChatsOptions = {}): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);
-  const { chats: list } = await query<{ chats: ChatSummary[] }>(
+  const { channels: list } = await query<{ channels: ChannelSummary[] }>(
     baseUrl,
-    ListChats.create({ bot: options.bot }),
+    ListChannels.create({ bot: options.bot }),
   );
   if (list.length === 0) {
-    console.log("no chats.");
+    console.log("no channels.");
     return;
   }
   for (const line of formatRows([
-    ["CHAT", "BOT", "STATUS", "MESSAGES"],
-    ...list.map((chat) => [
-      chat.chatId,
-      chat.bot,
-      chat.queued > 0 ? `${chat.status} (${chat.queued} queued)` : chat.status,
-      String(chat.messages),
+    ["CHANNEL", "NAME", "BOTS", "STATUS", "MESSAGES"],
+    ...list.map((channel) => [
+      channel.channelId,
+      channel.name,
+      channel.bots.map(({ bot }) => bot).join(","),
+      channel.queued > 0
+        ? `${channel.status} (${channel.queued} queued)`
+        : channel.status,
+      String(channel.messages),
     ]),
   ])) {
     console.log(line);
   }
 }
 
-export function formatMessage(message: ChatMessage): string {
-  const who = message.from === "user" ? "you" : message.from;
+export function formatMessage(message: ChannelMessage): string {
+  const who = message.authorId === USER_AUTHOR ? "you" : message.authorId;
   return `${who}: ${message.content}`;
 }

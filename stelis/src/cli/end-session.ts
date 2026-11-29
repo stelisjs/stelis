@@ -1,7 +1,7 @@
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface EndSessionOptions {
-  chat?: string;
+  channel?: string;
   run?: string;
   server?: string;
 }
@@ -10,21 +10,25 @@ export async function endSession(
   options: EndSessionOptions = {},
   stopHookInput = "",
 ): Promise<void> {
-  const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
+  const channelId = fromEnv(options.channel, "STELIS_CHANNEL_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
-  if (chatId === undefined || runId === undefined) {
+  if (channelId === undefined || runId === undefined) {
     throw new CliError(
-      "`stelis end-session` needs --chat and --run, or STELIS_CHAT_ID and STELIS_RUN_ID in the environment.",
+      "`stelis end-session` needs --channel and --run, or STELIS_CHANNEL_ID and STELIS_RUN_ID in the environment.",
     );
   }
   if (runsBackgroundAgent(stopHookInput)) {
     return;
   }
   const baseUrl = await resolveBaseUrl(options.server);
-  await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/done`, {
-    method: "POST",
-    body: { runId },
-  });
+  await request(
+    baseUrl,
+    `/api/channels/${encodeURIComponent(channelId)}/done`,
+    {
+      method: "POST",
+      body: { runId },
+    },
+  );
 }
 
 function runsBackgroundAgent(stopHookInput: string): boolean {

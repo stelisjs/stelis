@@ -78,4 +78,4 @@ export type {
   Attachment,
   BotAttachment,
 } from "../core/bots/definitions/attachment.js";
-export type { BotChatMessage } from "../core/bots/definitions/bot.js";
+export type { BotChannelMessage } from "../core/bots/definitions/bot.js";

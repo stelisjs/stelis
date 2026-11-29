@@ -62,7 +62,7 @@ describe("integration: stelis runs", () => {
     });
     const sessionId = await seedRun(sqlite.events(), BOT_SESSION_RUN_TYPE, {
       bot: "helper",
-      chatId: "c-1",
+      channelId: "c-1",
       command: "claude",
     });
     await startWithServer();
@@ -95,7 +95,7 @@ describe("integration: stelis runs", () => {
     });
     const sessionId = await seedRun(sqlite.events(), BOT_SESSION_RUN_TYPE, {
       bot: "helper",
-      chatId: "c-1",
+      channelId: "c-1",
       command: "claude",
     });
     await startWithServer();

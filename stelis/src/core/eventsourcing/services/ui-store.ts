@@ -380,6 +380,7 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
           try {
             if (!started) {
               started = true;
+              position = snapshot.start?.position ?? position;
               if (spec.snapshot !== undefined && snapshot.start !== undefined) {
                 const loaded = snapshot.start.states[spec.snapshot];
                 if (loaded === undefined) {
@@ -388,7 +389,6 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
                   );
                 }
                 next = { ...next, ...(loaded as Partial<State>) };
-                position = snapshot.start.position;
               }
             }
             for (const event of snapshot.events.slice(folded)) {

@@ -8,15 +8,15 @@ export interface Render {
 
 export function rendersOf(
   visualisations: Visualisation[],
-  url: (chatId: string, attachmentId: string) => string,
+  url: (channelId: string, attachmentId: string) => string,
 ): Render[] {
   return visualisations.flatMap((visualisation) =>
     visualisation.status === "rendered"
       ? [
           {
             id: visualisation.visualisationId,
-            before: url(visualisation.chatId, visualisation.photoId),
-            after: url(visualisation.chatId, visualisation.imageId),
+            before: url(visualisation.channelId, visualisation.photoId),
+            after: url(visualisation.channelId, visualisation.imageId),
           },
         ]
       : [],

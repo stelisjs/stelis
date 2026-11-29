@@ -11,10 +11,11 @@ import {
   UnknownProcessManager,
 } from "../../core/runs/errors/run-errors.js";
 import {
-  NotAChatSession,
+  NotABotSession,
+  NotSubscribed,
   ToolInputError,
   UnknownBot,
-  UnknownChat,
+  UnknownChannel,
   UnknownTool,
 } from "../../core/bots/errors/bot-errors.js";
 import {
@@ -35,19 +36,21 @@ import type {
   StelisMcpConfig,
 } from "../../core/config/services/mcp-tools.js";
 import { inspectInputSchema } from "../../core/runs/services/schema-inspection.js";
-import { UnknownChatMessage } from "../../core/bots/errors/bot-errors.js";
+import { UnknownMessage } from "../../core/bots/errors/bot-errors.js";
 import type { RunService } from "../../core/runs/services/run-service.js";
 import {
-  chatHistoryInput,
-  chatHistoryOutput,
   completionInput,
   completionOutput,
+  getMessageInput,
+  getMessageOutput,
+  getMessagesInput,
+  getMessagesOutput,
   getRunInput,
   getRunOutput,
   runToolInput,
   runToolOutput,
-  sayInput,
-  sayOutput,
+  sendMessageInput,
+  sendMessageOutput,
   sessionIds,
 } from "./schemas.js";
 import { reason } from "../../shared/reason.js";
@@ -57,18 +60,17 @@ export const STELIS_MCP_TOOL_NAMES = [
   "stelis_get_run",
   "stelis_success",
   "stelis_fail",
-  "stelis_say",
-  "stelis_chat_history",
+  "sendMessage",
+  "getMessage",
+  "getMessages",
   "stelis_run_tool",
 ] as const;
-
-const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
 
 export interface StelisMcpToolsOptions {
   runService: RunService;
   version: string;
   mcp?: StelisMcpConfig;
-  session?: { chatId?: string; runId?: string };
+  session?: { runId?: string };
   log?: EventLog;
   router?: CommandRouter;
   queries?: Queries;
@@ -86,7 +88,7 @@ export function createStelisMcpServer(
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
     },
   );
 
@@ -146,71 +148,69 @@ export function createStelisMcpServer(
   );
 
   server.registerTool(
-    "stelis_say",
+    "sendMessage",
     {
       description:
-        "Speak into a Stelis chat as the bot session identified by runId: one whole message per call. Returns accepted once the message command is saved; the message reaches the chat shortly after. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
-      inputSchema: sayInput(ids),
-      outputSchema: sayOutput,
+        "Send one whole message as this bot session to a channel or a thread: pass a channel id to post at its top level, or a thread id to reply in that thread. You send only to channels you are subscribed to. Returns accepted once the message is saved; it reaches the channel shortly after.",
+      inputSchema: sendMessageInput(ids),
+      outputSchema: sendMessageOutput,
       annotations: {
         destructiveHint: true,
         idempotentHint: false,
         openWorldHint: false,
       },
     },
-    ({ chatId, runId, content, wait, timeoutMs }, context) =>
+    ({ runId, target, message }) =>
       runTool(warn, async () => {
-        const chats = requireChats(options.chats);
-        if (content === undefined && wait !== true) {
-          throw new ToolFailure(
-            "invalid_arguments",
-            "Give content to say, wait to listen, or both.",
-          );
-        }
-        if (content !== undefined) {
-          await chats.say(chatId, runId, content);
-        }
-        if (wait !== true) {
-          return result({ status: "accepted" as const });
-        }
-        const waited = await chats.wait(chatId, {
-          runId,
-          signal: context.mcpReq.signal,
-          timeoutMs: timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS,
-        });
-        return result(
-          "message" in waited
-            ? {
-                status: "received" as const,
-                message: chats.forBot(waited.message),
-              }
-            : { status: "pending" as const },
-        );
+        await requireChats(options.chats).sendMessage(runId, target, message);
+        return result({ status: "accepted" as const });
       }),
   );
 
   server.registerTool(
-    "stelis_chat_history",
+    "getMessage",
     {
       description:
-        "Read a bounded page of user and bot messages in log order. Hosted bot sessions supply chatId through the connection; omit it. Without thread, read the top-level messages; with thread, a message id, read that message and its replies. Defaults to limit 10 and order desc (newest first); limit must be 1-100. For context older than the recent messages in your prompt, pass their earliest messageId as before. If no recent messages are included, call with no arguments to start at the latest messages. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
-      inputSchema: chatHistoryInput(ids),
-      outputSchema: chatHistoryOutput,
+        "Read one message in full, by its id, from a channel you are subscribed to. Use it for a message your prompt marks as trimmed.",
+      inputSchema: getMessageInput(ids),
+      outputSchema: getMessageOutput,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
         openWorldHint: false,
       },
     },
-    ({ chatId, ...historyOptions }) =>
-      runTool(warn, () => {
-        const chats = requireChats(options.chats);
-        const page = chats.history(chatId, historyOptions);
-        return result({
-          ...page,
-          messages: page.messages.map((message) => chats.forBot(message)),
-        });
-      }),
+    ({ runId, messageId }) =>
+      runTool(warn, () =>
+        result({
+          message: requireChats(options.chats).getMessage(runId, messageId),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "getMessages",
+    {
+      description:
+        "Read up to size messages of a channel you are subscribed to, oldest first: its top-level messages, or with threadId the thread's root and replies. Without before, the latest; with before, the ones before that message id. For older messages, pass the first returned messageId as before.",
+      inputSchema: getMessagesInput(ids),
+      outputSchema: getMessagesOutput,
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ runId, channelId, threadId, before, size }) =>
+      runTool(warn, () =>
+        result({
+          messages: requireChats(options.chats).getMessages(runId, channelId, {
+            ...(threadId === undefined ? {} : { threadId }),
+            ...(before === undefined ? {} : { before }),
+            size,
+          }),
+        }),
+      ),
   );
 
   server.registerTool(
@@ -226,11 +226,10 @@ export function createStelisMcpServer(
         openWorldHint: false,
       },
     },
-    ({ chatId, runId, tool, input }, context) =>
+    ({ runId, tool, input }, context) =>
       runTool(warn, async () =>
         result(
           await requireChats(options.chats).runTool(
-            chatId,
             runId,
             tool,
             input,
@@ -240,10 +239,11 @@ export function createStelisMcpServer(
       ),
   );
 
+  const botRunId = botSessionRun(options);
   const allowed =
-    options.session?.chatId === undefined
+    botRunId === undefined
       ? undefined
-      : requireChats(options.chats).toolsForChat(options.session.chatId);
+      : requireChats(options.chats).toolsForRun(botRunId);
   for (const tool of options.mcp?.tools ?? []) {
     if (
       allowed !== undefined &&
@@ -267,18 +267,11 @@ export function createStelisMcpServer(
       },
       (input, context) =>
         runTool(warn, async () => {
-          const { chatId, runId } = options.session ?? {};
-          if (chatId !== undefined) {
-            if (runId === undefined) {
-              throw new ToolFailure(
-                "not_a_session",
-                "A bot MCP connection needs both X-Stelis-Chat-Id and X-Stelis-Run-Id.",
-              );
-            }
+          const runId = options.session?.runId;
+          if (botRunId !== undefined) {
             return result(
               await requireChats(options.chats).runTool(
-                chatId,
-                runId,
+                botRunId,
                 toolName(tool),
                 input,
                 context.mcpReq.signal,
@@ -312,6 +305,22 @@ export function createStelisMcpServer(
   }
 
   return server;
+}
+
+function botSessionRun(options: StelisMcpToolsOptions): string | undefined {
+  const runId = options.session?.runId;
+  if (runId === undefined || options.chats === undefined) {
+    return undefined;
+  }
+  try {
+    options.chats.sessionOf(runId);
+    return runId;
+  } catch (error) {
+    if (error instanceof NotABotSession) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 function defaultDescription(tool: McpTool): string {
@@ -378,11 +387,14 @@ function toolFailure(error: unknown): {
   if (error instanceof UnknownBot) {
     return { code: "unknown_bot", message: error.message };
   }
-  if (error instanceof UnknownChat) {
-    return { code: "unknown_chat", message: error.message };
+  if (error instanceof UnknownChannel) {
+    return { code: "unknown_channel", message: error.message };
   }
-  if (error instanceof UnknownChatMessage) {
-    return { code: "unknown_chat_message", message: error.message };
+  if (error instanceof UnknownMessage) {
+    return { code: "unknown_message", message: error.message };
+  }
+  if (error instanceof NotSubscribed) {
+    return { code: "not_subscribed", message: error.message };
   }
   if (error instanceof UnknownProcessManager) {
     return { code: "unknown_process_manager", message: error.message };
@@ -390,7 +402,7 @@ function toolFailure(error: unknown): {
   if (error instanceof UnknownTool) {
     return { code: "unknown_tool", message: error.message };
   }
-  if (error instanceof NotAChatSession) {
+  if (error instanceof NotABotSession) {
     return { code: "not_a_session", message: error.message };
   }
   if (error instanceof QueryRefused) {

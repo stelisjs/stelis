@@ -1,37 +1,29 @@
 import {
   BOT_SESSION_RUN_TYPE,
-  ChatOpened,
   projection,
   RunStarted,
-  SendChatMessage,
+  SendChannelMessage,
 } from "stelisjs/events";
-import { stelisBot, WORKTREE_INSTRUCTIONS } from "../bots/stelis.ts";
+import { projectManager } from "../bots/projectManager.ts";
+import { issuesChannel } from "../channels/issues.ts";
 import { factory } from "../factory.config.ts";
 
-export const chatId = "chat";
-
-export const chatOpened = ChatOpened.create({ chatId, bot: stelisBot.id });
+export const channelId = issuesChannel.id;
 
 export const issueWorktree = `${factory.worktreeRoot}/1-add-a-log`;
 
 export const message = (content: string, threadId?: string) =>
-  SendChatMessage.create({
-    bot: stelisBot.id,
-    chatId,
+  SendChannelMessage.create({
+    channelId,
     content,
     ...(threadId === undefined ? {} : { threadId }),
   });
-
-interface ThreadSession {
-  cwd: unknown;
-  toldOfWorktree: boolean;
-}
 
 interface Sessions {
   conversations: string[];
   root: number[];
   threads: number[];
-  threadSessions: ThreadSession[];
+  threadCwds: unknown[];
 }
 
 export const chatSessions = projection([RunStarted], {
@@ -39,12 +31,13 @@ export const chatSessions = projection([RunStarted], {
     conversations: [],
     root: [],
     threads: [],
-    threadSessions: [],
+    threadCwds: [],
   }),
   reduce: (state: Sessions, event): Sessions => {
     if (
       !RunStarted.is(event) ||
-      event.payload.runType !== BOT_SESSION_RUN_TYPE
+      event.payload.runType !== BOT_SESSION_RUN_TYPE ||
+      event.payload.tags["bot"] !== projectManager.id
     ) {
       return state;
     }
@@ -64,13 +57,7 @@ export const chatSessions = projection([RunStarted], {
       ...state,
       conversations,
       threads: [...state.threads, index],
-      threadSessions: [
-        ...state.threadSessions,
-        {
-          cwd,
-          toldOfWorktree: String(command).includes(WORKTREE_INSTRUCTIONS),
-        },
-      ],
+      threadCwds: [...state.threadCwds, cwd],
     };
   },
 });

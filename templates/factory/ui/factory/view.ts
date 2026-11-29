@@ -1,6 +1,6 @@
 import type { IssueStatus, StepStatus } from "../../events/schema.ts";
 
-export const BOT = "stelis";
+export const BOT = "project-manager";
 
 export type Shade = StepStatus | "pending";
 

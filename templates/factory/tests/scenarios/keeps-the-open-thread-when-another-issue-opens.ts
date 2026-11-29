@@ -3,14 +3,20 @@ import { CloseIssue, OpenIssue, OpenThread } from "../../commands/commands.ts";
 import { IssueCreated } from "../../events/events.ts";
 import type { State } from "../../ui/factory/state.ts";
 
-const chatId = "chat";
+const channelId = "chat";
 
 export default {
   description:
     "keeps the thread open in the factory chat while issues open and close",
   given: [
-    IssueCreated.create({ issueNum: 1, thread: { chatId, threadId: "one" } }),
-    IssueCreated.create({ issueNum: 2, thread: { chatId, threadId: "two" } }),
+    IssueCreated.create({
+      issueNum: 1,
+      thread: { channelId, threadId: "one" },
+    }),
+    IssueCreated.create({
+      issueNum: 2,
+      thread: { channelId, threadId: "two" },
+    }),
   ],
   when: [
     OpenThread.create({ messageId: "two" }),

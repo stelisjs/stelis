@@ -118,72 +118,91 @@ export const MachineStopped = systemEvent(
 
 export const machineEvents = { MachineStarted, MachineStopped } as const;
 
-export const ChatOpened = systemEvent(
-  "stelis.ChatOpened",
-  z.object({ chatId: z.string(), bot: z.string() }),
+export const Subscription = z.object({
+  bot: z.string().min(1),
+  notify: z.enum(["all", "mentions"]),
+});
+export type Subscription = z.infer<typeof Subscription>;
+
+/** Opens a channel, or sets the name and subscriptions of one already open. */
+export const ChannelOpened = systemEvent(
+  "stelis.ChannelOpened",
+  z.object({
+    channelId: z.string(),
+    name: z.string(),
+    bots: z.array(Subscription),
+  }),
 );
 
-export const ChatMessageReceived = systemEvent(
-  "stelis.ChatMessageReceived",
+const mentions = z.array(z.string());
+
+export const ChannelMessageReceived = systemEvent(
+  "stelis.ChannelMessageReceived",
   z.object({
-    chatId: z.string(),
-    bot: z.string(),
+    channelId: z.string(),
     messageId: z.string(),
     threadId: z.string().optional(),
     content: z.string(),
+    mentions,
     attachments: z.array(attachmentSchema).optional(),
   }),
 );
 
-export const ChatMessageSent = systemEvent(
-  "stelis.ChatMessageSent",
+export const ChannelMessageSent = systemEvent(
+  "stelis.ChannelMessageSent",
   z.object({
-    chatId: z.string(),
-    bot: z.string(),
+    channelId: z.string(),
+    authorId: z.string(),
     messageId: z.string(),
     threadId: z.string().optional(),
     content: z.string(),
+    mentions,
     notice: z.literal("session-finished").optional(),
     attachments: z.array(attachmentSchema).optional(),
   }),
 );
 
-/** A message neither the user nor the bot wrote, which starts no bot session. */
-export const ChatSystemMessagePosted = systemEvent(
-  "stelis.ChatSystemMessagePosted",
+export const ChannelSystemMessagePosted = systemEvent(
+  "stelis.ChannelSystemMessagePosted",
   z.object({
-    chatId: z.string(),
-    bot: z.string(),
+    channelId: z.string(),
     messageId: z.string(),
     threadId: z.string().optional(),
     content: z.string(),
+    mentions,
     data: inputObject.optional(),
   }),
 );
 
-/** The chat's next top-level message starts a new agent conversation. */
-export const ChatSessionReset = systemEvent(
-  "stelis.ChatSessionReset",
-  z.object({ chatId: z.string(), bot: z.string() }),
+/** The next notification in the conversation starts a new session for every bot in it. */
+export const ChannelSessionReset = systemEvent(
+  "stelis.ChannelSessionReset",
+  z.object({ channelId: z.string(), threadId: z.string().optional() }),
 );
 
-export const chatEvents = {
-  ChatOpened,
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatSystemMessagePosted,
-  ChatSessionReset,
+export const ThreadDirectorySet = systemEvent(
+  "stelis.ThreadDirectorySet",
+  z.object({ channelId: z.string(), threadId: z.string(), cwd: z.string() }),
+);
+
+export const channelEvents = {
+  ChannelOpened,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelSystemMessagePosted,
+  ChannelSessionReset,
+  ThreadDirectorySet,
 } as const;
 
-export const CHAT_EVENT_TYPES: readonly string[] = Object.values(
-  chatEvents,
+export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
+  channelEvents,
 ).map((def) => def.name);
 
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
-export const ChatToolStarted = systemEvent(
-  "stelis.ChatToolStarted",
+export const ChannelToolStarted = systemEvent(
+  "stelis.ChannelToolStarted",
   z.object({
-    chatId: z.string(),
+    channelId: z.string(),
     bot: z.string(),
     threadId: z.string().optional(),
     callId: z.string().min(1),
@@ -193,10 +212,10 @@ export const ChatToolStarted = systemEvent(
   }),
 );
 
-export const ChatToolFinished = systemEvent(
-  "stelis.ChatToolFinished",
+export const ChannelToolFinished = systemEvent(
+  "stelis.ChannelToolFinished",
   z.object({
-    chatId: z.string(),
+    channelId: z.string(),
     bot: z.string(),
     callId: z.string().min(1),
     output: z.string().optional(),
@@ -205,7 +224,10 @@ export const ChatToolFinished = systemEvent(
   }),
 );
 
-export const chatToolEvents = { ChatToolStarted, ChatToolFinished } as const;
+export const channelToolEvents = {
+  ChannelToolStarted,
+  ChannelToolFinished,
+} as const;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",
@@ -214,7 +236,7 @@ export const DynamicBotCreated = systemEvent(
     name: z.string().min(1),
     template: z.string().min(1),
     config: z.record(z.string(), z.json()),
-    newSessionPrompt: z.string().optional(),
+    prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
   }),
 );
@@ -320,8 +342,8 @@ export const stelisEvents = {
   TerminalKeyPressed,
   ...commandEvents,
   ...machineEvents,
-  ...chatEvents,
-  ...chatToolEvents,
+  ...channelEvents,
+  ...channelToolEvents,
   ...processManagerEvents,
   ...sessionEvents,
 } as const;

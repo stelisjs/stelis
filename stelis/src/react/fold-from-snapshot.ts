@@ -31,7 +31,7 @@ export function foldFromSnapshot<State>(
 function startState<State>(start: StreamStart, name: string): State {
   if (!Object.hasOwn(start.states, name)) {
     throw new Error(
-      `The UI's "snapshots" in the config has no "${name}": spread stelisjs's chatSnapshots into it.`,
+      `The UI's "snapshots" in the config has no "${name}": spread stelisjs's channelSnapshots into it.`,
     );
   }
   return start.states[name] as State;

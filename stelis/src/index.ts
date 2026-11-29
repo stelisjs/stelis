@@ -171,8 +171,7 @@ export type {
 export {
   defineBot,
   botOrigin,
-  renderBotPrompt,
-  resolveBotState,
+  parseMentions,
   tool,
   toolName,
   BOT_ORIGIN_PREFIX,
@@ -181,22 +180,27 @@ export type {
   BotDef,
   BotSpec,
   BotSession,
-  BotSessionContext,
-  BotThread,
   BotCli,
   BotConfig,
-  BotCwdContext,
-  ResolvedBotState,
   BotTool,
   ToolOptions,
-  ChatMessage,
+  ChannelMessage,
 } from "./core/bots/definitions/bot.js";
+export {
+  defineChannel,
+  type ChannelDef,
+  type ChannelSpec,
+} from "./core/bots/definitions/channel.js";
+export { renderBotPrompt } from "./core/bots/services/bot-prompt.js";
+export type {
+  BotPrompt,
+  BotPromptInput,
+} from "./core/bots/services/bot-prompt.js";
 export {
   defineDynamicBotTemplate,
   instantiateDynamicBot,
 } from "./core/bots/definitions/dynamic-bot.js";
 export type {
-  DynamicBotPrompts,
   DynamicBotTemplateSpec,
   DynamicBotTemplateDef,
 } from "./core/bots/definitions/dynamic-bot.js";
@@ -247,7 +251,7 @@ export {
 } from "./core/runs/projections/run-list.js";
 export {
   chatProjection,
-  chatSnapshots,
+  channelSnapshots,
 } from "./core/bots/projections/chat-projection.js";
 export type { Chats } from "./core/bots/projections/chat-projection.js";
 export type {
@@ -259,36 +263,47 @@ export type {
 export type { DynamicBotInstance } from "./core/bots/services/dynamic-bot-registry.js";
 export type { DynamicBotRefusal } from "./core/bots/errors/bot-errors.js";
 export {
-  chatHandlers,
+  channelHandlers,
   createDynamicBotHandler,
-  openChatHandler,
+  openChannelHandler,
   postBotMessageHandler,
   sendBotReplyHandler,
-  sendChatMessageHandler,
-  stopChatHandler,
+  sendChannelMessageHandler,
+  stopChannelHandler,
+  resetChannelSessionHandler,
+  setThreadDirectoryHandler,
   updateBotSettingsHandler,
   updateDynamicBotHandler,
 } from "./core/bots/handlers/chat-handlers.js";
-export { foldChat } from "./core/bots/projections/chat-fold.js";
-export { ChatBoard } from "./core/bots/services/chat-board.js";
-export type { ChatState, ChatMap } from "./core/bots/projections/chat-fold.js";
-export type { ChatBoardOptions } from "./core/bots/services/chat-board.js";
+export { foldChannel } from "./core/bots/projections/channel-fold.js";
+export { ChannelBoard } from "./core/bots/services/channel-board.js";
+export type {
+  ChannelState,
+  ChannelMap,
+} from "./core/bots/projections/channel-fold.js";
+export type {
+  BotSessionEntry,
+  BotSessionMap,
+} from "./core/bots/projections/bot-sessions.js";
+export type { ChannelBoardOptions } from "./core/bots/services/channel-board.js";
 export { BotSessionHost } from "./core/bots/services/bot-session-host.js";
 export type {
   BotSessionHostOptions,
   BotSessionLog,
+  BotSessionChannels,
   RunningSession,
 } from "./core/bots/services/bot-session-host.js";
 export { ChatService } from "./core/bots/services/chat-service.js";
 export type {
   ChatServiceOptions,
-  ChatSummary,
-  ChatStatus,
-  ChatWaitOptions,
-  ChatWaitResult,
+  ChannelSummary,
+  ChannelStatus,
+  ChannelWaitOptions,
+  ChannelWaitResult,
   ChatSessions,
   ChatRuns,
   ChatUpload,
+  BotSessionOf,
 } from "./core/bots/services/chat-service.js";
 export type { BotToolResult } from "./core/eventsourcing/services/send-command.js";
 export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui/ui-host.js";
@@ -357,9 +372,11 @@ export {
 } from "./core/runs/errors/run-errors.js";
 export {
   UnknownBot,
-  UnknownChat,
+  UnknownChannel,
   UnknownTool,
-  NotAChatSession,
+  NotABotSession,
+  NotSubscribed,
+  UnknownMessage,
   ToolInputError,
   UnknownAttachment,
   UploadRefused,
@@ -376,7 +393,7 @@ export type {
   Attachment,
   BotAttachment,
 } from "./core/bots/definitions/attachment.js";
-export type { BotChatMessage } from "./core/bots/definitions/bot.js";
+export type { BotChannelMessage } from "./core/bots/definitions/bot.js";
 
 export type { UploadOptions } from "./core/bots/definitions/attachment.js";
 

@@ -8,7 +8,7 @@ export default {
   given: [
     IssueCreated.create({
       issueNum: 1,
-      thread: { chatId: "chat", threadId: "one" },
+      thread: { channelId: "chat", threadId: "one" },
     }),
   ],
   when: [OpenIssue.create({ issueNum: 1 })],

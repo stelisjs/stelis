@@ -6,10 +6,9 @@ import {
   defineHandler,
   event,
   ExecuteCliCommand,
-  readLastEvent,
   shellQuote,
   type StelisConfig,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -31,41 +30,36 @@ const saveBranch = defineHandler({
     return { branch: payload.branch, saved: true };
   },
 });
+
+function newMessages(prompt: string): string[] {
+  const lines = prompt.split("\n");
+  const start = lines.findIndex(
+    (line) =>
+      line.startsWith("new messages in ") ||
+      line.startsWith("you have been mentioned in "),
+  );
+  const contents: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith("    ")) {
+      break;
+    }
+    const message = /^    from:\S+ (.*)$/.exec(line);
+    if (message) {
+      contents.push(message[1]!);
+    }
+  }
+  return contents;
+}
+const newest = (prompt: string) => newMessages(prompt).at(-1) ?? "";
+
 const directRunner = defineBot({
   id: "directRunner",
   name: "directRunner",
-  newSession: ({ message }) =>
-    `out=$(stelis run SaveBranch --input ${shellQuote(message.content)}) && stelis say "tool: $out"`,
+  newSession: ({ prompt }) =>
+    `out=$(stelis run SaveBranch --input ${shellQuote(newest(prompt))}) && stelis say "tool: $out"`,
   mcpTools: [SaveBranch],
 });
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
-const LanguageChanged = event(
-  "LanguageChanged",
-  z.object({ language: z.string() }),
-);
-const ChangeLanguage = command(
-  "ChangeLanguage",
-  z.object({ language: z.string() }),
-);
-const changeLanguage = defineHandler({
-  trigger: ChangeLanguage,
-  async handler({ payload }, { emit }) {
-    await emit(LanguageChanged.create(payload));
-  },
-});
-
-const localized = defineBot({
-  id: "localized",
-  name: "localized",
-  state: ({ stelisUrl }) => ({
-    language: async () =>
-      (await readLastEvent(LanguageChanged, { url: stelisUrl }))?.payload
-        .language ?? "en",
-  }),
-  newSessionPrompt: ({ language }) => language,
-  newSession: ({ chatId }, { language }) =>
-    `stelis say --chat ${chatId} ${shellQuote(language)}`,
-});
 
 const rebase = defineHandler({
   trigger: Rebase,
@@ -78,27 +72,21 @@ const rebase = defineHandler({
 const echo = defineBot({
   id: "echo",
   name: "echo",
-  newSessionPrompt: "You echo.",
-  state: ({ history }) => ({ history: history() }),
-  newSession: ({ chatId, message }, { history }) =>
-    `stelis say --chat ${chatId} ${shellQuote(`${history.length}: ${message.content}`)}`,
+  prompt: "You echo.",
+  maxTurns: 1,
+  newSession: ({ channelId, prompt }) => {
+    const seen = prompt.split("\n").filter((line) => /^    from:/.test(line));
+    return `stelis say --channel ${channelId} ${shellQuote(`${seen.length}: ${newest(prompt)}`)}`;
+  },
   mcpTools: [Rebase],
-});
-
-const waiter = defineBot({
-  id: "waiter",
-  name: "waiter",
-  newSession: ({ chatId, message }) =>
-    `next=$(stelis say --chat ${chatId} --wait ${shellQuote(`got ${message.content}`)}) && ` +
-    `stelis say --chat ${chatId} "then $next"`,
 });
 
 const runner = defineBot({
   id: "runner",
   name: "runner",
-  newSession: ({ chatId, message }) =>
-    `out=$(stelis run Rebase --input ${shellQuote(message.content)}) && ` +
-    `stelis say --chat ${chatId} "tool: $out"`,
+  newSession: ({ channelId, prompt }) =>
+    `out=$(stelis run Rebase --input ${shellQuote(newest(prompt))}) && ` +
+    `stelis say --channel ${channelId} "tool: $out"`,
   mcpTools: [Rebase],
 });
 
@@ -112,35 +100,25 @@ const sleeper = defineBot({
 const stubborn = defineBot({
   id: "stubborn",
   name: "stubborn",
-  newSession: ({ chatId, getPendingMessages }) =>
-    `trap '' TERM; stelis say --chat ${chatId} ${shellQuote(
-      `got ${getPendingMessages()
-        .map((m) => m.content)
-        .join("+")}`,
+  newSession: ({ channelId, prompt }) =>
+    `trap '' TERM; stelis say --channel ${channelId} ${shellQuote(
+      `got ${newMessages(prompt).join("+")}`,
     )}; sleep 600`,
 });
 
 const finisher = defineBot({
   id: "finisher",
   name: "finisher",
-  newSession: ({ message }) =>
-    `stelis say ${shellQuote(`bye ${message.content}`)} && stelis end-session && sleep 600`,
+  newSession: ({ prompt }) =>
+    `stelis say ${shellQuote(`bye ${newest(prompt)}`)} && stelis end-session && sleep 600`,
 });
 
 export const attachmentReader = defineBot({
   id: "attachmentReader",
   name: "Attachment reader",
-  state: (session) => ({
-    pending: session.getPendingMessages().toString(),
-    history: session.history(),
-  }),
-  newSessionPrompt: (state) => state.pending,
-  newSession: (session, state) =>
-    attachmentCommand(session.prompt, state.history),
+  newSession: ({ prompt }) =>
+    `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)}`,
 });
-function attachmentCommand(prompt: string, history: unknown) {
-  return `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)} ${shellQuote(JSON.stringify(history))}`;
-}
 
 export default {
   mcp: { tools: [SaveBranch, Rebase] },
@@ -149,26 +127,23 @@ export default {
     db: process.env.STELIS_DB,
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
-  events: { Rebased, LanguageChanged },
-  commands: { Rebase, SaveBranch, ChangeLanguage },
+  events: { Rebased },
+  commands: { Rebase, SaveBranch },
   handlers: [
     executeCliCommandHandler,
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
     saveBranch,
-    changeLanguage,
     rebase,
   ],
   bots: [
     attachmentReader,
     directRunner,
     echo,
-    waiter,
     runner,
     sleeper,
-    localized,
     finisher,
     defineBot({
       id: "silent",

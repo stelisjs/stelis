@@ -51,8 +51,8 @@ afterEach(async () => {
 });
 
 const tool = (seq: number, callId: string, summary: string) =>
-  envelope(seq, "stelis.ChatToolStarted", {
-    chatId: "book",
+  envelope(seq, "stelis.ChannelToolStarted", {
+    channelId: "book",
     bot: bot.id,
     callId,
     tool: summary.split(":")[0],
@@ -63,8 +63,8 @@ const finished = (
   callId: string,
   result: { output?: string; error?: string } = {},
 ) =>
-  envelope(seq, "stelis.ChatToolFinished", {
-    chatId: "book",
+  envelope(seq, "stelis.ChannelToolFinished", {
+    channelId: "book",
     bot: bot.id,
     callId,
     ...result,
@@ -79,16 +79,21 @@ async function openChat(...events: ReturnType<typeof envelope>[]) {
   await act(async () => {
     MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", bot),
-      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
-      envelope(3, "stelis.ChatMessageReceived", {
-        chatId: "book",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: bot.id,
+        bots: [{ bot: bot.id, notify: "all" }],
+      }),
+      envelope(3, "stelis.ChannelMessageReceived", {
+        channelId: "book",
         messageId: "request",
         content: "Add soup",
+        mentions: [],
       }),
       envelope(4, "stelis.RunStarted", {
         runId: "cook",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "book" },
+        tags: { channelId: "book" },
       }),
       ...events,
     );
@@ -106,10 +111,12 @@ async function deliver(...events: ReturnType<typeof envelope>[]) {
 }
 
 const reply = (seq: number) =>
-  envelope(seq, "stelis.ChatMessageSent", {
-    chatId: "book",
+  envelope(seq, "stelis.ChannelMessageSent", {
+    channelId: "book",
+    authorId: bot.id,
     messageId: "reply",
     content: "Soup saved",
+    mentions: [],
   });
 
 test("the tools of a turn are one open trace while one runs, and it closes on a failure summary when the turn ends", async () => {

@@ -1,10 +1,9 @@
-import { ChatMessageSent } from "stelisjs/events";
-import { stelisBot } from "../bots/stelis.ts";
+import { ChannelSystemMessagePosted } from "stelisjs/events";
 import { IssueCreated, IssueStarted, IssueWritten } from "../events/events.ts";
 import type { IssueThread } from "../events/schema.ts";
 import { factory } from "../factory.config.ts";
 import { stagesOf } from "../handlers/startIssue.ts";
-import { chatId, chatOpened } from "./sessions.ts";
+import { channelId } from "./sessions.ts";
 
 export const written = (issueNum: number, thread?: IssueThread) => [
   IssueCreated.create({
@@ -15,36 +14,40 @@ export const written = (issueNum: number, thread?: IssueThread) => [
 ];
 
 export const threadOf = (issueNum: number): IssueThread => ({
-  chatId,
+  channelId,
   threadId: `issue-${issueNum}`,
 });
 
-export const writtenWithThread = (...issueNums: number[]) => [
-  chatOpened,
-  ...issueNums.flatMap((issueNum) => [
-    ChatMessageSent.create({
-      chatId,
-      bot: stelisBot.id,
+export const writtenWithThread = (...issueNums: number[]) =>
+  issueNums.flatMap((issueNum) => [
+    ChannelSystemMessagePosted.create({
+      channelId,
       messageId: threadOf(issueNum).threadId,
       content: `Issue #${issueNum}`,
+      mentions: [],
     }),
     ...written(issueNum, threadOf(issueNum)),
-  ]),
-];
+  ]);
+
+function issueStarted(issueNum: number, id: string, worktree: string) {
+  const scenario = factory.scenarios.find((each) => each.id === id)!;
+  return IssueStarted.create({
+    issueNum,
+    ...stagesOf(scenario),
+    branch: `factory/${issueNum}-add-a-log`,
+    worktree,
+  });
+}
 
 export function started(
   issueNum: number,
   id = "implement-simplify",
   worktree = factory.target,
 ) {
-  const scenario = factory.scenarios.find((each) => each.id === id)!;
-  return [
-    ...written(issueNum),
-    IssueStarted.create({
-      issueNum,
-      ...stagesOf(scenario),
-      branch: `factory/${issueNum}-add-a-log`,
-      worktree,
-    }),
-  ];
+  return [...written(issueNum), issueStarted(issueNum, id, worktree)];
 }
+
+export const startedWithThread = (issueNum: number) => [
+  ...writtenWithThread(issueNum),
+  issueStarted(issueNum, "implement-simplify", factory.target),
+];

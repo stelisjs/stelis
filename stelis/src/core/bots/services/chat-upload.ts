@@ -3,8 +3,12 @@ import {
   sendAndAwait,
   type CommandRouter,
 } from "../../eventsourcing/services/send-command.js";
-import { SendChatMessage } from "../../system/commands/stelis-commands.js";
-import { ChatMessageRefused, UploadRefused } from "../errors/bot-errors.js";
+import { SendChannelMessage } from "../../system/commands/stelis-commands.js";
+import {
+  ChannelMessageRefused,
+  UnknownChannel,
+  UploadRefused,
+} from "../errors/bot-errors.js";
 import type { AttachmentStore } from "../ports/attachments.js";
 import type { ChatUpload } from "./chat-service.js";
 
@@ -12,7 +16,7 @@ export interface ChatUploadDeps {
   files: Pick<AttachmentStore, "write" | "remove">;
   log: EventLog;
   router?: CommandRouter;
-  botOf(chatId: string): Promise<string>;
+  isOpen(channelId: string): Promise<boolean>;
 }
 
 export type ChatUploadAnswer =
@@ -21,11 +25,13 @@ export type ChatUploadAnswer =
 
 export async function sendChatUpload(
   deps: ChatUploadDeps,
-  chatId: string,
+  channelId: string,
   upload: ChatUpload,
   options: { threadId?: string; signal: AbortSignal },
 ): Promise<ChatUploadAnswer> {
-  const bot = await deps.botOf(chatId);
+  if (!(await deps.isOpen(channelId))) {
+    throw new UnknownChannel(channelId);
+  }
   const attachments = await deps.files.write(upload.files);
   let outcome;
   try {
@@ -35,16 +41,15 @@ export async function sendChatUpload(
     outcome = await sendAndAwait(
       deps.log,
       deps.router,
-      SendChatMessage.create({
-        bot,
-        chatId,
+      SendChannelMessage.create({
+        channelId,
         content: upload.content,
         ...(options.threadId === undefined
           ? {}
           : { threadId: options.threadId }),
         attachments,
       }),
-      { origin: "api", correlationId: chatId },
+      { origin: "api", correlationId: channelId },
       options.signal,
     );
   } catch (err) {
@@ -58,10 +63,10 @@ export async function sendChatUpload(
       return { commandId: outcome.command.id, status: "pending" };
     case "rejected":
       await deps.files.remove(attachments);
-      throw new ChatMessageRefused(
+      throw new ChannelMessageRefused(
         outcome.reason ?? "The message was refused.",
       );
     case "failed":
-      throw new ChatMessageRefused(outcome.reason ?? "The message failed.");
+      throw new ChannelMessageRefused(outcome.reason ?? "The message failed.");
   }
 }

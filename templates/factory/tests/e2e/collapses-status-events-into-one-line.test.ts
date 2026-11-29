@@ -1,7 +1,6 @@
-import { ChatSystemMessagePosted } from "stelisjs/events";
+import { ChannelSystemMessagePosted } from "stelisjs/events";
 import { page, play } from "stelisjs/testing";
 import { expect, test } from "vitest";
-import { stelisBot } from "../../bots/stelis.ts";
 import { OpenIssue } from "../../commands/commands.ts";
 import { threadOf, writtenWithThread } from "../given.ts";
 
@@ -23,11 +22,11 @@ test("status events in a row show as one line, and a click on it shows all of th
     given: [
       ...writtenWithThread(issueNum),
       ...EVENTS.map((content, index) =>
-        ChatSystemMessagePosted.create({
+        ChannelSystemMessagePosted.create({
           ...threadOf(issueNum),
-          bot: stelisBot.id,
           messageId: `status-${index}`,
           content,
+          mentions: [],
         }),
       ),
     ],

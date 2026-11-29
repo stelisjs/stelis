@@ -36,30 +36,30 @@ async function chat(base: string, content: string): Promise<string[]> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      type: "stelis.SendChatMessage",
+      type: "stelis.SendChannelMessage",
       payload: { bot: "echo", content },
     }),
   });
   const outcome = (await sent.json()) as {
     status: string;
-    result: { chatId: string };
+    result: { channelId: string };
   };
   expect(outcome.status).toBe("done");
   const input = encodeURIComponent(
-    JSON.stringify({ chatId: outcome.result.chatId }),
+    JSON.stringify({ channelId: outcome.result.channelId }),
   );
   let messages: string[] = [];
   await expect
     .poll(
       async () => {
         const read = await fetch(
-          `${base}/api/queries/stelis.ReadChat?input=${input}`,
+          `${base}/api/queries/stelis.ReadChannel?input=${input}`,
         );
         const chat = (await read.json()) as {
-          messages: { from: string; content: string }[];
+          messages: { authorId: string; content: string }[];
         };
         messages = chat.messages.map(
-          (message) => `${message.from}:${message.content}`,
+          (message) => `${message.authorId}:${message.content}`,
         );
         return messages.length;
       },
@@ -218,7 +218,7 @@ describe("integration: stelis start", () => {
     expect(await stopCli(laptop)).toBe(0);
   });
 
-  test("the process that runs the group listing the chat handlers hosts the bots", async () => {
+  test("the process that runs the group listing the channel handlers hosts the bots", async () => {
     const env = splitEnv(await freePort());
     const api = spawnCli(["start", "--api", "local"], {
       cwd: groupsProject,
@@ -238,7 +238,7 @@ describe("integration: stelis start", () => {
 
     expect(await chat(`http://localhost:${port}`, "ping")).toEqual([
       "user:ping",
-      "bot:pong",
+      "echo:pong",
     ]);
 
     expect(await stopCli(api)).toBe(0);
@@ -264,7 +264,7 @@ describe("integration: stelis start", () => {
 
     expect(await chat(`http://localhost:${port}`, "ping")).toEqual([
       "user:ping",
-      "bot:pong",
+      "echo:pong",
     ]);
     const rows = log.query<{ machine: string }>(
       `select json_extract(payload, '$.machine') as machine from events

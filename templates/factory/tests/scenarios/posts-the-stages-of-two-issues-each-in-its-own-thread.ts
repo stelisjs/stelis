@@ -1,5 +1,6 @@
 import type { FakeBot, Scenario, TestStep } from "stelisjs/testing";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
+import { projectManager } from "../../bots/projectManager.ts";
 import { StartIssue } from "../../commands/commands.ts";
 import {
   began,
@@ -19,11 +20,13 @@ export const steps: Script = (step: TestStep) =>
     ? new Promise<Record<string, unknown>>(() => {})
     : { exitCode: 0, output: "" };
 
-export const bot: FakeBot = async (session) => {
+const startBoth: FakeBot = async (session) => {
   await session.tool(StartIssue, { issueNum: 1, scenario });
   await session.tool(StartIssue, { issueNum: 2, scenario });
   await session.say("Started both.");
 };
+
+export const bots = { [projectManager.id]: startBoth };
 
 export default {
   description:
@@ -37,20 +40,22 @@ const inThread = (issueNum: number) =>
     ({ threadId }) => threadId === threadOf(issueNum).threadId,
   );
 
-export function expectAnswers() {
-  expect(chatEntries().filter(({ threadId }) => !threadId)).toMatchObject([
-    { id: threadOf(1).threadId, from: "bot", text: "Issue #1" },
-    { id: threadOf(2).threadId, from: "bot", text: "Issue #2" },
-    { from: "user", text: "Start issues 1 and 2." },
-    { from: "tool", tool: { status: "done" } },
-    { from: "tool", tool: { status: "done" } },
-    { from: "bot", text: "Started both." },
-  ]);
-  for (const issueNum of [1, 2]) {
-    expect(inThread(issueNum)).toMatchObject([
-      ...ran(issueNum, "Setup", "succeeded"),
-      ...began(issueNum, "Implement"),
+export async function expectAnswers() {
+  await vi.waitFor(() => {
+    expect(chatEntries().filter(({ threadId }) => !threadId)).toMatchObject([
+      { id: threadOf(1).threadId, from: "system", text: "Issue #1" },
+      { id: threadOf(2).threadId, from: "system", text: "Issue #2" },
+      { from: "user", text: "Start issues 1 and 2." },
+      { from: "tool", tool: { status: "done" } },
+      { from: "tool", tool: { status: "done" } },
+      { from: "bot", text: "Started both." },
     ]);
-    expect(stepStatusesIn(issueNum)).toEqual(["done", "running"]);
-  }
+    for (const issueNum of [1, 2]) {
+      expect(inThread(issueNum)).toMatchObject([
+        ...ran(issueNum, "Setup", "succeeded"),
+        ...began(issueNum, "Implement"),
+      ]);
+      expect(stepStatusesIn(issueNum)).toEqual(["done", "running"]);
+    }
+  }, 20_000);
 }

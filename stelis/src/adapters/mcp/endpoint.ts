@@ -23,8 +23,6 @@ export function createStelisMcpEndpoint(
         session: {
           runId:
             requestInfo?.headers.get("X-Stelis-Run-Id")?.trim() || undefined,
-          chatId:
-            requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
         },
       });
     },

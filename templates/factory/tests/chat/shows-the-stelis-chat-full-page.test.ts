@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { bots, page } from "stelisjs/testing";
-import { stelisBot } from "../../bots/stelis.ts";
+import { projectManager } from "../../bots/projectManager.ts";
 
 test("The chat UI shows the Stelis chat filling the page with no launcher, dialog or factory, and the bot answers a message sent from it", async () => {
-  bots({ [stelisBot.id]: (session) => session.say("Done.") });
+  bots({ [projectManager.id]: (session) => session.say("Done.") });
   await page().setViewportSize({ width: 1400, height: 900 });
   const chat = page().getByRole("main");
   await chat.getByRole("navigation", { name: "Stelis" }).waitFor();

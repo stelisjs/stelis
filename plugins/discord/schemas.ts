@@ -55,9 +55,9 @@ export const receivedPayload = z.object({
   attachments: attachmentSchema.array().optional(),
 });
 
-export const chatMessageRef = z.object({
+export const channelMessageRef = z.object({
   bot: z.string(),
-  chatId: z.string(),
+  channelId: z.string(),
   messageId: z.string(),
   threadId: z.string().optional(),
 });
@@ -70,7 +70,7 @@ export const sentPayload = z.object({
   content: z.string(),
   timestamp: z.string(),
   replyTo: snowflakeId.optional(),
-  chatMessage: chatMessageRef.optional(),
+  channelMessage: channelMessageRef.optional(),
 });
 
 export const discordMessage = z.object({

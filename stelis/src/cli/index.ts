@@ -5,7 +5,7 @@ import { build, type BuildOptions } from "./build.js";
 import {
   chat,
   chatHistory,
-  chats,
+  channels,
   type ChatOptions,
   type ChatsOptions,
 } from "./chat.js";
@@ -185,11 +185,11 @@ program
 
 const chatCommand = program
   .command("chat")
-  .description("talk to a bot: stdin lines in, the bot's replies out")
-  .usage("<bot> [--chat <id>] [--stop]")
-  .argument("[bot]", "the bot to open a chat with")
-  .option("--chat <id>", "continue this chat instead of opening one")
-  .option("--stop", "kill the chat's running session and exit")
+  .description("talk to a bot: stdin lines in, the bots' replies out")
+  .usage("<bot> [--channel <id>] [--stop]")
+  .argument("[bot]", "the bot to open a channel with")
+  .option("--channel <id>", "continue this channel instead of opening one")
+  .option("--stop", "kill the channel's running sessions and exit")
   .option("--server <url>", SERVER_FLAG)
   .action(
     async (bot: string | undefined, options: ChatOptions) =>
@@ -198,9 +198,9 @@ const chatCommand = program
 
 chatCommand
   .command("history")
-  .description("print a chat, oldest first")
-  .usage("<chat-id> [--thread <message-id>]")
-  .argument("[chat-id]", "the chat to print")
+  .description("print a channel, oldest first")
+  .usage("<channel-id> [--thread <message-id>]")
+  .argument("[channel-id]", "the channel to print")
   .option(
     "--thread <message-id>",
     "print the thread under this message instead",
@@ -208,29 +208,26 @@ chatCommand
   .option("--server <url>", SERVER_FLAG)
   .action(
     async (
-      chatId: string | undefined,
+      channelId: string | undefined,
       options: { server?: string; thread?: string },
-    ) => await chatHistory(chatId, options),
+    ) => await chatHistory(channelId, options),
   );
 
 program
-  .command("chats")
-  .description("list chats and their status")
+  .command("channels")
+  .description("list channels and their status")
   .usage("[--bot <name>]")
-  .option("--bot <name>", "only this bot's chats")
+  .option("--bot <name>", "only the channels this bot is subscribed to")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (options: ChatsOptions) => await chats(options));
+  .action(async (options: ChatsOptions) => await channels(options));
 
 program
   .command("say")
-  .description(
-    "from a bot session: send a message into its chat; --wait prints the next one",
-  )
-  .usage('[--chat <id>] [--wait] "text"')
+  .description("from a bot session: send a message into its thread or channel")
+  .usage('[--channel <id>] "text"')
   .argument("[text]", "the message")
-  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
-  .option("--wait", "block until the user's next message arrives, and print it")
   .option("--server <url>", SERVER_FLAG)
   .action(
     async (text: string | undefined, options: SayOptions) =>
@@ -240,12 +237,12 @@ program
 program
   .command("activity")
   .description(
-    "from a bot session: show what it is doing as the chat's status, until cleared",
+    "from a bot session: show what it is doing as the channel's status, until cleared",
   )
-  .usage('[--chat <id>] [--clear] "text"')
+  .usage('[--channel <id>] [--clear] "text"')
   .argument("[text]", "the status")
   .option("--clear", "take the status down")
-  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(
@@ -258,8 +255,8 @@ program
   .description(
     "finish the bot session successfully; as a Claude Code Stop hook, leave it running while one of its background agents runs",
   )
-  .usage("[--chat <id>] [--run <id>]")
-  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .usage("[--channel <id>] [--run <id>]")
+  .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(
@@ -278,7 +275,7 @@ program
   .usage('<tool> --input \'{"…": "…"}\'')
   .argument("[tool]", "the command or query tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
-  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(

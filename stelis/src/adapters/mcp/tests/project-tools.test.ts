@@ -164,7 +164,7 @@ test("discovers and invokes project commands without a bot or routing arguments"
       required: ["label"],
     });
     expect(save.inputSchema.properties).not.toHaveProperty("runId");
-    expect(save.inputSchema.properties).not.toHaveProperty("chatId");
+    expect(save.inputSchema.properties).not.toHaveProperty("channelId");
     expect(save.inputSchema.properties).not.toHaveProperty("input");
 
     const saved = await client.callTool({
@@ -209,9 +209,9 @@ test("discovers and invokes project commands without a bot or routing arguments"
 
 test("rejects duplicate, reserved, invalid and non-object project tool contracts", () => {
   expect(() => validateMcpTools([Save, Save])).toThrow(/declared twice/);
-  expect(() => validateMcpTools([command("stelis_say", z.object({}))])).toThrow(
-    /cannot start with/,
-  );
+  expect(() =>
+    validateMcpTools([command("stelis_get_run", z.object({}))]),
+  ).toThrow(/cannot start with/);
   expect(() =>
     validateMcpTools([command("not a tool name", z.object({}))]),
   ).toThrow(/MCP tool name/);

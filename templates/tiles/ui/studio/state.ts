@@ -100,11 +100,11 @@ export function reduce(
       return { ...state, colour: event.payload.colour };
     case "GoogleCalendarRead":
       return { ...state, google: event.payload.calendar };
-    case "stelis.ChatOpened":
-    case "stelis.ChatMessageReceived":
-    case "stelis.ChatMessageSent":
-    case "stelis.ChatToolStarted":
-    case "stelis.ChatToolFinished":
+    case "stelis.ChannelOpened":
+    case "stelis.ChannelMessageReceived":
+    case "stelis.ChannelMessageSent":
+    case "stelis.ChannelToolStarted":
+    case "stelis.ChannelToolFinished":
     case "stelis.RunStarted":
     case "stelis.RunSucceeded":
     case "stelis.RunFailed":

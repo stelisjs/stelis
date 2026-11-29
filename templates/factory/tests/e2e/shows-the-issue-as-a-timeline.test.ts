@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { bots, dispatch, page, play, steps, uiState } from "stelisjs/testing";
-import { stelisBot } from "../../bots/stelis.ts";
+import { projectManager } from "../../bots/projectManager.ts";
 import { ListIssues, OpenIssue, StartIssue } from "../../commands/commands.ts";
 import type { State } from "../../ui/factory/state.ts";
 import { writtenWithThread } from "../given.ts";
@@ -35,30 +35,32 @@ async function say(text: string, answers: number) {
     .waitFor();
 }
 
-async function openAndAsk() {
-  bots({ [stelisBot.id]: (session) => session.say("Done.") });
+async function openIssue() {
+  bots({ [projectManager.id]: (session) => session.say("Done.") });
   await play({
     description: "opens a written issue",
     given: writtenWithThread(issueNum),
     when: [OpenIssue.create({ issueNum })],
   });
+}
+
+async function openAndAsk() {
+  await openIssue();
   await say("Start it.", 1);
 }
 
 test("an issue that ran stages shows its card, its run groups and its messages in the order they came, and is approved from the group that waits", async () => {
   steps(passing());
-  await openAndAsk();
+  await openIssue();
   await dispatch(StartIssue, { issueNum, scenario: "implement-simplify" });
   await card("Commit").getByRole("button", { name: "Approve" }).waitFor();
-  await say("Is it ready?", 2);
+  await say("Is it ready?", 1);
 
   const marks = [
     card("Issue"),
-    said("Start it."),
-    said("Done.").first(),
     ...STAGES.map((stage) => card(stage)),
     said("Is it ready?"),
-    said("Done.").last(),
+    said("Done."),
   ];
   const tops = [];
   for (const mark of marks) {
@@ -131,7 +133,7 @@ test("a developer's message is a bubble on the right of the thread, the bot's an
 
 test("the tool line of a bot's answer sits on the right of the thread and opens in place to its tool lines on the right", async () => {
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(ListIssues, {});
       await session.say("Done.");
     },
@@ -159,10 +161,11 @@ test("the tool line of a bot's answer sits on the right of the thread and opens 
 
 test("the bot's answer starts at the same x as the text of the stage updates", async () => {
   steps(passing());
-  await openAndAsk();
+  await openIssue();
   await dispatch(StartIssue, { issueNum, scenario: "implement-simplify" });
   const update = card("Setup").locator('[data-slot="trace-title"]').first();
   await update.waitFor();
+  await say("Is it ready?", 1);
 
   const answer = (await said("Done.").boundingBox())!;
   expect(answer.x).toBeCloseTo((await update.boundingBox())!.x, 0);

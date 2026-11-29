@@ -82,7 +82,6 @@ describe("stelis create", () => {
       url: "${STELIS_URL:-http://localhost:1234}/mcp",
       headers: {
         "X-Stelis-Run-Id": "${STELIS_RUN_ID:-}",
-        "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}",
         Authorization: "Bearer ${STELIS_TOKEN:-}",
       },
     });

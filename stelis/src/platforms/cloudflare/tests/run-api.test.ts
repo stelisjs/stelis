@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { chatHandlers } from "../../../core/bots/handlers/chat-handlers.js";
+import { channelHandlers } from "../../../core/bots/handlers/chat-handlers.js";
 import { local } from "../../../core/config/definitions/api.js";
 import type { StelisConfig } from "../../../core/config/services/config.js";
 import { command } from "../../../core/eventsourcing/definitions/command.js";
@@ -26,7 +26,7 @@ const SampleRequested = event(
 );
 
 const machineHandlers = [
-  ...chatHandlers,
+  ...channelHandlers,
   executeCliCommandHandler,
   runAgentSessionHandler,
   reopenRunHandler,
@@ -83,7 +83,7 @@ test("runApi refuses a group with a handler that starts runs or hosts the bots, 
   };
 
   expect(() => runApi(moved, ["server"])).toThrow(
-    'Handler for "stelis.SendChatMessage" in group "server" hosts the bots, which the Cloudflare Worker cannot run. List it in a group that a machine runs.',
+    'Handler for "stelis.SendChannelMessage" in group "server" hosts the bots, which the Cloudflare Worker cannot run. List it in a group that a machine runs.',
   );
   const cli = {
     ...base,

@@ -597,7 +597,6 @@ function ActivityDetails({
         <ChatTerminalModal
           session={item.session}
           running={live}
-          waiting={false}
           labels={labels}
           returnFocus={trigger}
           onClose={() => setWatching(false)}

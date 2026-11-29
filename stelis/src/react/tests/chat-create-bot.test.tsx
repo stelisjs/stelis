@@ -43,7 +43,7 @@ const is = (type: string, url: unknown, options?: RequestInit) =>
 const templates = [
   {
     name: "claude",
-    newSessionPrompt: "Help with {{pendingMessages}}",
+    prompt: "Help with the research",
     configurable: {
       type: "object",
       properties: {
@@ -67,7 +67,7 @@ const templates = [
   },
   {
     name: "plain",
-    newSessionPrompt: "Help",
+    prompt: "Help",
     configurable: {
       type: "object",
       properties: { instructions: { type: "string", default: "Help" } },
@@ -120,21 +120,7 @@ async function render() {
 }
 
 function preview(input: { template: string; config: { model?: string } }) {
-  const command = {
-    newSession: `claude --model ${input.config.model} {{newSessionPrompt}}`,
-  };
-  if (input.template === "plain") {
-    return { ...command, stateVariables: [], stateValues: {} };
-  }
-  return {
-    ...command,
-    stateVariables: ["model", "pendingMessages", "recentMessages"],
-    stateValues: {
-      model: { value: input.config.model },
-      pendingMessages: { source: "pendingMessages" },
-      recentMessages: { source: "recentMessages", withinMs: 300000 },
-    },
-  };
+  return { newSession: `claude --model ${input.config.model} {{prompt}}` };
 }
 
 function mockApi(names: string[] = []) {
@@ -154,8 +140,8 @@ function mockApi(names: string[] = []) {
         return json({
           bots: names.map((name) => ({ id: `bot-${name}`, name })),
         });
-      case "stelis.OpenChat":
-        return done({ chatId: "chat" });
+      case "stelis.OpenChannel":
+        return done({ channelId: "chat" });
     }
     return request?.kind === "command" ? done() : json({});
   });
@@ -225,7 +211,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toEqual({
     name: "Researcher",
     avatar: "cobalt",
-    newSessionPrompt: "Help with {{pendingMessages}}",
+    prompt: "Help with the research",
     template: "claude",
     config: {
       model: "opus",
@@ -244,7 +230,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
     "Hello",
   );
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
-  expect(payloads(fetch, "stelis.OpenChat")).toEqual([
+  expect(payloads(fetch, "stelis.OpenChannel")).toEqual([
     { bot: "bot-Researcher" },
   ]);
   await act(async () => {
@@ -255,19 +241,23 @@ test("creates a bot with schema defaults and edited typed settings, then receive
         template: "claude",
         config: {},
       }),
-      envelope(2, "stelis.ChatOpened", {
-        chatId: "chat",
-        bot: "bot-Researcher",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "chat",
+        name: "bot-Researcher",
+        bots: [{ bot: "bot-Researcher", notify: "all" }],
       }),
-      envelope(3, "stelis.ChatMessageReceived", {
-        chatId: "chat",
+      envelope(3, "stelis.ChannelMessageReceived", {
+        channelId: "chat",
         messageId: "m1",
         content: "Hello",
+        mentions: [],
       }),
-      envelope(4, "stelis.ChatMessageSent", {
-        chatId: "chat",
+      envelope(4, "stelis.ChannelMessageSent", {
+        channelId: "chat",
+        authorId: "bot-Researcher",
         messageId: "m2",
         content: "Ready to help",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -296,14 +286,17 @@ test("restores existing bots and conversations from replay without showing unava
         template: "removed",
         config: {},
       }),
-      envelope(3, "stelis.ChatOpened", {
-        chatId: "saved-chat",
-        bot: "bot-Saved",
+      envelope(3, "stelis.ChannelOpened", {
+        channelId: "saved-chat",
+        name: "bot-Saved",
+        bots: [{ bot: "bot-Saved", notify: "all" }],
       }),
-      envelope(4, "stelis.ChatMessageSent", {
-        chatId: "saved-chat",
+      envelope(4, "stelis.ChannelMessageSent", {
+        channelId: "saved-chat",
+        authorId: "bot-Saved",
         messageId: "reply",
         content: "Saved reply",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -430,7 +423,7 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
       (node) => node.textContent === "opus",
     )!,
   );
-  await typeInput(inputFor("New session prompt")!, "Be concise.");
+  await typeInput(inputFor("Profile prompt")!, "Be concise.");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
@@ -440,7 +433,7 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
     commands.contains(command("CLI command executed on new session")),
   ).toBe(true);
   expect(command("CLI command executed on new session")?.textContent).toBe(
-    "claude --model opus {{newSessionPrompt}}",
+    "claude --model opus {{prompt}}",
   );
   const toggle = command("CLI command executed on new session")!.closest(
     "button",
@@ -448,20 +441,8 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  for (const prompt of ["New session prompt"]) {
-    const trigger = form()!.querySelector(
-      `button[aria-label="Variables: ${prompt}"]`,
-    )!;
-    await act(async () => (trigger as HTMLElement).focus());
-    const tooltip = chatRoot().querySelector('[role="tooltip"]')!;
-    expect(
-      [...tooltip.querySelectorAll("li")].map((node) => node.textContent),
-    ).toEqual(["{{model}}", "{{pendingMessages}}", "{{recentMessages}}"]);
-    await press(trigger, "Escape");
-    expect(chatRoot().querySelector('[role="tooltip"]')).toBeNull();
-  }
   expect(payloads(fetch, "stelis.PreviewDynamicBot").at(-1)).toMatchObject({
-    newSessionPrompt: "Be concise.",
+    prompt: "Be concise.",
   });
   await act(async () => {
     first!(json({ newSession: "stale" }));
@@ -471,7 +452,7 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   ).not.toContain("stale");
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
-    newSessionPrompt: "Be concise.",
+    prompt: "Be concise.",
   });
 });
 
@@ -482,7 +463,7 @@ test("a preview validation failure clears old commands and recovers on valid inp
     const request = systemRequest(url, options);
     if (
       request?.type === "stelis.PreviewDynamicBot" &&
-      request.payload.newSessionPrompt === "fail"
+      request.payload.prompt === "fail"
     ) {
       return json({ error: { message: "Preview unavailable" } }, 400);
     }
@@ -490,7 +471,7 @@ test("a preview validation failure clears old commands and recovers on valid inp
   });
   await render();
   await click(buttons("New bot"));
-  await typeInput(inputFor("New session prompt")!, "fail");
+  await typeInput(inputFor("Profile prompt")!, "fail");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
@@ -503,19 +484,6 @@ test("a preview validation failure clears old commands and recovers on valid inp
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   expect(command("CLI command executed on new session")).not.toBeNull();
-  await act(async () =>
-    form()!
-      .querySelector<HTMLElement>(
-        'button[aria-label="Variables: New session prompt"]',
-      )!
-      .focus(),
-  );
-  expect(chatRoot().querySelector('[role="tooltip"]')?.textContent).toContain(
-    "This template does not define state variables.",
-  );
-  expect(
-    chatRoot().querySelector('[role="tooltip"]')?.textContent,
-  ).not.toContain("pendingMessages");
 });
 
 test("the side menu shows one panel at a time and opens the panel with the first issue", async () => {
@@ -615,7 +583,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       allowedTools: ["WebSearch"],
       extra: { tone: "detailed" },
     },
-    newSessionPrompt: "Saved prompt",
+    prompt: "Saved prompt",
   };
   let fail = true;
   fetch.mockImplementation(async (url, options) => {
@@ -641,14 +609,17 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   await act(async () => {
     MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", saved),
-      envelope(2, "stelis.ChatOpened", {
-        chatId: "existing",
-        bot: "bot-Saved",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "existing",
+        name: "bot-Saved",
+        bots: [{ bot: "bot-Saved", notify: "all" }],
       }),
-      envelope(3, "stelis.ChatMessageSent", {
-        chatId: "existing",
+      envelope(3, "stelis.ChannelMessageSent", {
+        channelId: "existing",
+        authorId: "bot-Saved",
         messageId: "reply",
         content: "Existing reply",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -670,7 +641,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   ).toBe("true");
   expect((nameInput() as HTMLInputElement).readOnly).toBe(false);
   await typeInput(nameInput(), "Renamed");
-  expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe(
+  expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "Saved prompt",
   );
   expect((inputFor("Extra") as HTMLTextAreaElement).value).toContain(
@@ -689,12 +660,12 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       '.stelis-chat-avatar-options button[value="nova"]',
     ),
   );
-  await typeInput(inputFor("New session prompt")!, "Edited prompt");
+  await typeInput(inputFor("Profile prompt")!, "Edited prompt");
   await submit(editForm());
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe(
     "Save failed",
   );
-  expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe(
+  expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "Edited prompt",
   );
   fail = false;
@@ -708,7 +679,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     id: "bot-Saved",
     name: "Renamed",
     avatar: "nova",
-    newSessionPrompt: "Edited prompt",
+    prompt: "Edited prompt",
   });
   expect(saved.config.extra).toEqual({ tone: "detailed" });
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
@@ -725,15 +696,15 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
   ).toBe(botAvatarUrl("nova"));
   await click(botSettings());
-  await typeInput(inputFor("New session prompt")!, "Discard this");
+  await typeInput(inputFor("Profile prompt")!, "Discard this");
   await click(buttons("Cancel"));
-  expect(saved.newSessionPrompt).toBe("Edited prompt");
+  expect(saved.prompt).toBe("Edited prompt");
   saved = {
     ...saved,
     name: "Remote name",
     version: 3,
     avatar: "cloud",
-    newSessionPrompt: "Remote edit",
+    prompt: "Remote edit",
   };
   await act(async () => {
     MockWebSocket.last.deliver({
@@ -750,7 +721,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
   ).toBe(botAvatarUrl("cloud"));
   await click(botSettings());
-  expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe(
+  expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "Remote edit",
   );
 });
@@ -780,7 +751,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
     "Hello",
   );
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
-  expect(payloads(fetch, "stelis.OpenChat")).toHaveLength(0);
+  expect(payloads(fetch, "stelis.OpenChannel")).toHaveLength(0);
   await act(async () => {
     MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", {
@@ -789,23 +760,24 @@ test("waits for history replay before sending to an API-discovered bot", async (
         template: "claude",
         config: {},
       }),
-      envelope(2, "stelis.ChatOpened", {
-        chatId: "existing",
-        bot: "bot-Saved",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "existing",
+        name: "bot-Saved",
+        bots: [{ bot: "bot-Saved", notify: "all" }],
       }),
     );
     MockWebSocket.last.caughtUp();
   });
   await settle();
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
-  expect(payloads(fetch, "stelis.SendChatMessage")).toEqual([
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
     expect.objectContaining({
       bot: "bot-Saved",
-      chatId: "existing",
+      channelId: "existing",
       content: "Hello",
     }),
   ]);
-  expect(payloads(fetch, "stelis.OpenChat")).toHaveLength(0);
+  expect(payloads(fetch, "stelis.OpenChannel")).toHaveLength(0);
 });
 
 test("saves the editor's original version and preserves input on a stale-save conflict", async () => {
@@ -848,7 +820,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   await settle();
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   await click(botSettings());
-  await typeInput(inputFor("New session prompt")!, "My unsaved prompt");
+  await typeInput(inputFor("Profile prompt")!, "My unsaved prompt");
   saved = { ...saved, avatar: "cloud", version: 2 };
   await act(async () => {
     MockWebSocket.last.deliver({
@@ -861,7 +833,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
     "Settings changed",
   );
-  expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe(
+  expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "My unsaved prompt",
   );
   expect(saved).toMatchObject({ avatar: "cloud", version: 2 });
@@ -908,14 +880,17 @@ test("saved events supply the bot and conversation while app suggestions prepare
   await act(async () => {
     MockWebSocket.last.deliver(
       { ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 },
-      envelope(2, "stelis.ChatOpened", {
-        chatId: "book",
-        bot: saved.id,
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: saved.id,
+        bots: [{ bot: saved.id, notify: "all" }],
       }),
-      envelope(3, "stelis.ChatMessageSent", {
-        chatId: "book",
+      envelope(3, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: saved.id,
         messageId: "reply",
         content: "Recipe saved",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();
@@ -941,10 +916,10 @@ test("saved events supply the bot and conversation while app suggestions prepare
     ).value,
   ).toBe("Check my pantry");
   await submit(chatRoot().querySelector(".stelis-chat-compose"));
-  expect(payloads(fetch, "stelis.SendChatMessage")).toContainEqual(
-    expect.objectContaining({ chatId: "book", content: "Check my pantry" }),
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toContainEqual(
+    expect.objectContaining({ channelId: "book", content: "Check my pantry" }),
   );
-  expect(payloads(fetch, "stelis.OpenChat")).toHaveLength(0);
+  expect(payloads(fetch, "stelis.OpenChannel")).toHaveLength(0);
   await click(botSettings());
   expect((nameInput() as HTMLInputElement).value).toBe("My chef");
   await click(buttons("Cancel"));

@@ -11,16 +11,20 @@ import {
   SessionOptions,
 } from "../../sessions/definitions/session-type.js";
 
-export const SendChatMessage = systemCommand(
-  "stelis.SendChatMessage",
+export const SendChannelMessage = systemCommand(
+  "stelis.SendChannelMessage",
   z.object({
-    bot: z.string().min(1),
-    content: z.string(),
-    chatId: z
+    channelId: z
       .string()
       .min(1)
       .optional()
-      .describe("Defaults to the bot's latest chat."),
+      .describe("Defaults to the bot's latest channel."),
+    bot: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The bot whose latest channel gets the message."),
+    content: z.string(),
     threadId: z
       .string()
       .min(1)
@@ -33,7 +37,8 @@ export const SendChatMessage = systemCommand(
 export const SendBotReply = systemCommand(
   "stelis.SendBotReply",
   z.object({
-    chatId: z.string().min(1),
+    channelId: z.string().min(1),
+    threadId: z.string().min(1).optional(),
     runId: z.string().min(1),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
@@ -46,25 +51,34 @@ export const PostBotMessage = systemCommand(
   z.object({
     bot: z.string().min(1),
     content: z.string().min(1),
-    chatId: z
+    channelId: z
       .string()
       .min(1)
       .optional()
-      .describe("Defaults to the bot's latest chat."),
+      .describe("Defaults to the bot's latest channel."),
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The message whose thread this is posted in."),
   }),
-  { result: z.object({ chatId: z.string(), messageId: z.string() }) },
+  { result: z.object({ channelId: z.string(), messageId: z.string() }) },
 );
 
 export const PostSystemMessage = systemCommand(
   "stelis.PostSystemMessage",
   z.object({
-    chatId: z.string().min(1),
+    channelId: z.string().min(1),
     content: z.string().min(1),
     threadId: z
       .string()
       .min(1)
       .optional()
       .describe("The message whose thread this is posted in."),
+    mentions: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("The bots the message notifies."),
     data: z
       .record(z.string(), z.unknown())
       .optional()
@@ -72,7 +86,7 @@ export const PostSystemMessage = systemCommand(
         "What the message says, as data an app reads in place of the text.",
       ),
   }),
-  { result: z.object({ chatId: z.string(), messageId: z.string() }) },
+  { result: z.object({ channelId: z.string(), messageId: z.string() }) },
 );
 
 /** What a CLI command's process did: its exit code and the end of what it wrote, as text. */
@@ -152,7 +166,7 @@ export const CreateDynamicBot = systemCommand(
     name: z.string().trim().min(1),
     template: z.string().min(1),
     config: z.record(z.string(), z.json()).default({}),
-    newSessionPrompt: z.string().optional(),
+    prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
   }),
 );
@@ -164,7 +178,7 @@ export const UpdateDynamicBot = systemCommand(
     name: z.string().trim().min(1),
     template: z.string().min(1),
     config: z.record(z.string(), z.json()).default({}),
-    newSessionPrompt: z.string().optional(),
+    prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
     version: z.number().int().positive(),
   }),
@@ -179,27 +193,39 @@ export const UpdateBotSettings = systemCommand(
   }),
 );
 
-export const OpenChat = systemCommand(
-  "stelis.OpenChat",
+export const OpenChannel = systemCommand(
+  "stelis.OpenChannel",
   z.object({ bot: z.string().min(1) }),
   {
-    result: z.object({ chatId: z.string() }),
+    result: z.object({ channelId: z.string() }),
   },
 );
 
-export const StopChat = systemCommand(
-  "stelis.StopChat",
+export const StopChannel = systemCommand(
+  "stelis.StopChannel",
   z.object({
-    chatId: z.string().min(1),
+    channelId: z.string().min(1),
     threadId: z.string().min(1).optional(),
   }),
   { result: z.object({ stopped: z.boolean() }) },
 );
 
-export const ResetChatSession = systemCommand(
-  "stelis.ResetChatSession",
-  z.object({ chatId: z.string().min(1) }),
+export const ResetChannelSession = systemCommand(
+  "stelis.ResetChannelSession",
+  z.object({
+    channelId: z.string().min(1),
+    threadId: z.string().min(1).optional(),
+  }),
   { result: z.object({ reset: z.boolean() }) },
+);
+
+export const SetThreadDirectory = systemCommand(
+  "stelis.SetThreadDirectory",
+  z.object({
+    channelId: z.string().min(1),
+    threadId: z.string().min(1),
+    cwd: z.string().min(1),
+  }),
 );
 
 export const ReopenRun = systemCommand(
@@ -239,7 +265,7 @@ export const ShowChat = uiCommand("stelis.ShowChat", ChatView);
 export const CloseChat = uiCommand("stelis.CloseChat", z.object({}));
 
 export const stelisCommands = {
-  SendChatMessage,
+  SendChannelMessage,
   SendBotReply,
   PostBotMessage,
   PostSystemMessage,
@@ -248,9 +274,10 @@ export const stelisCommands = {
   CreateDynamicBot,
   UpdateDynamicBot,
   UpdateBotSettings,
-  OpenChat,
-  StopChat,
-  ResetChatSession,
+  OpenChannel,
+  StopChannel,
+  ResetChannelSession,
+  SetThreadDirectory,
   ReopenRun,
   ReadSessionTitle,
 } as const;
@@ -268,15 +295,15 @@ export const PreviewDynamicBot = systemQuery(
   CreateDynamicBot.schema,
 );
 
-export const ListChats = systemQuery(
-  "stelis.ListChats",
+export const ListChannels = systemQuery(
+  "stelis.ListChannels",
   z.object({ bot: z.string().min(1).optional() }),
 );
 
-export const ReadChat = systemQuery(
-  "stelis.ReadChat",
+export const ReadChannel = systemQuery(
+  "stelis.ReadChannel",
   z.object({
-    chatId: z.string().min(1),
+    channelId: z.string().min(1),
     threadId: z
       .string()
       .min(1)
@@ -287,7 +314,11 @@ export const ReadChat = systemQuery(
       .min(1)
       .optional()
       .describe("Only messages after this message id."),
-    from: z.enum(["user", "bot"]).optional(),
+    authorId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('Only messages by this author: "user", "system" or a bot id.'),
   }),
 );
 
@@ -364,8 +395,8 @@ export const stelisQueries = {
   ListBots,
   ListDynamicBotTemplates,
   PreviewDynamicBot,
-  ListChats,
-  ReadChat,
+  ListChannels,
+  ReadChannel,
   ListRuns,
   ReadRun,
   ReadRunLogs,

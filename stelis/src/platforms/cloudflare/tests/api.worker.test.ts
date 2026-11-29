@@ -15,13 +15,13 @@ import {
 import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { logClaims } from "../../../core/runs/services/command-claims.js";
 import {
-  ChatOpened,
+  ChannelOpened,
   CommandHandled,
   MachineStarted,
   stelisEvents,
 } from "../../../core/system/events/stelis-events.js";
 import {
-  SendChatMessage,
+  SendChannelMessage,
   stelisCommands,
 } from "../../../core/system/commands/stelis-commands.js";
 import { ApiAttachments } from "../../../adapters/api-client/attachments.js";
@@ -416,9 +416,13 @@ test("a run's output that outgrows the database's tail moves to the bucket and r
   expect(listed.objects).toHaveLength(1);
 });
 
-test("a message with files keeps them in the bucket and becomes a SendChatMessage that a machine reads them back for", async () => {
+test("a message with files keeps them in the bucket and becomes a SendChannelMessage that a machine reads them back for", async () => {
   await machineLog().append(
-    ChatOpened.create({ chatId: "chat-files", bot: "reader" }),
+    ChannelOpened.create({
+      channelId: "chat-files",
+      name: "Reader",
+      bots: [{ bot: "reader", notify: "all" }],
+    }),
     { origin: "test", correlationId: "chat-files" },
   );
   const form = new FormData();
@@ -429,18 +433,20 @@ test("a message with files keeps them in the bucket and becomes a SendChatMessag
     "spec ✓.txt",
   );
 
-  const response = await call("/api/chats/chat-files/messages?timeoutMs=50", {
-    method: "POST",
-    headers: BEARER,
-    body: form,
-  });
+  const response = await call(
+    "/api/channels/chat-files/messages?timeoutMs=50",
+    {
+      method: "POST",
+      headers: BEARER,
+      body: form,
+    },
+  );
 
   expect(response.status).toBe(202);
   expect(await response.json()).toMatchObject({ status: "pending" });
-  const [sent] = await readAll(machineLog(), SendChatMessage.name);
+  const [sent] = await readAll(machineLog(), SendChannelMessage.name);
   expect(sent!.payload).toMatchObject({
-    bot: "reader",
-    chatId: "chat-files",
+    channelId: "chat-files",
     content: "see attached",
   });
   const [file] = (sent!.payload as { attachments: Attachment[] }).attachments;
@@ -456,7 +462,7 @@ test("a message with files keeps them in the bucket and becomes a SendChatMessag
     "tile spec",
   );
   const download = await call(
-    `/api/chats/chat-files/attachments/${file!.attachmentId}`,
+    `/api/channels/chat-files/attachments/${file!.attachmentId}`,
     { headers: BEARER },
   );
   expect(download.headers.get("content-disposition")).toContain(
@@ -476,10 +482,10 @@ test("a message with files keeps them in the bucket and becomes a SendChatMessag
   ).toBe("reply");
 });
 
-test("a message for a chat the log does not know is refused before any file is kept", async () => {
+test("a message for a channel the log does not know is refused before any file is kept", async () => {
   const form = new FormData();
   form.append("files", new Blob(["x"]), "x.txt");
-  const response = await call("/api/chats/nowhere/messages", {
+  const response = await call("/api/channels/nowhere/messages", {
     method: "POST",
     headers: BEARER,
     body: form,

@@ -59,9 +59,8 @@ import {
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { storedFolds } from "../core/eventsourcing/services/stored-folds.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
-import { UnknownChat } from "../core/bots/errors/bot-errors.js";
 import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
-import { chatBots } from "../core/bots/projections/chat-bots.js";
+import { openChannels } from "../core/bots/projections/open-channels.js";
 import { BucketAttachments } from "../core/bots/services/bucket-attachments.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import {
@@ -283,13 +282,8 @@ export function checkApi(
           files,
           log,
           router: reactions,
-          botOf: async (chatId) => {
-            const bot = (await getState(chatBots))[chatId];
-            if (bot === undefined) {
-              throw new UnknownChat(chatId);
-            }
-            return bot;
-          },
+          isOpen: async (channelId) =>
+            (await getState(openChannels))[channelId] === true,
         }),
         ...prefixed(
           "/api",

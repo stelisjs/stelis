@@ -14,9 +14,9 @@ import { chatSessions, message } from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 const issueNum = 1;
-const { chatId, threadId } = threadOf(issueNum);
+const { channelId, threadId } = threadOf(issueNum);
 
-export const steps = passing([/^pnpm lint$/, "unused import"]);
+export const steps = passing([/vp check/, "unused import"]);
 
 export default {
   description:
@@ -31,7 +31,7 @@ export default {
 
 export async function expectAnswers() {
   expect(withoutSteps(chatEntries())).toMatchObject([
-    { id: threadId, from: "bot", text: "Issue #1" },
+    { id: threadId, from: "system", text: "Issue #1" },
     { from: "user", text: "Start it.", threadId },
     { from: "bot", text: "Done.", threadId },
     ...ran(issueNum, "Setup", "succeeded"),
@@ -49,12 +49,12 @@ export async function expectAnswers() {
     "done",
     "failed",
   ]);
-  const entries = state(chatProjection).chats[chatId]!.flatMap(({ data }) =>
+  const entries = state(chatProjection).chats[channelId]!.flatMap(({ data }) =>
     data === undefined ? [] : [StageEntry.parse(data)],
   );
   const issue = await dispatch(GetIssue, { issueNum });
   expect(entries.map(({ stepId }) => stepId)).toEqual(
     issue.steps.flatMap(({ id }) => [id, id]),
   );
-  expectProjection(chatSessions, { root: [], threads: [0, 0] });
+  expectProjection(chatSessions, { root: [], threads: [0, 1] });
 }

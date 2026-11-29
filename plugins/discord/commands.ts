@@ -2,7 +2,7 @@ import { command } from "stelisjs/events";
 import { z } from "zod";
 import {
   channelId,
-  chatMessageRef,
+  channelMessageRef,
   importPayload,
   snowflakeId,
 } from "./schemas.js";
@@ -15,7 +15,7 @@ export const SendMessage = command(
     channelId,
     content: z.string().min(1).max(2000),
     replyTo: snowflakeId.optional(),
-    chatMessage: chatMessageRef.optional(),
+    channelMessage: channelMessageRef.optional(),
   }),
 );
 

@@ -181,9 +181,9 @@ describe.each(Object.entries(stores))("seed data on %s", (_, open) => {
       },
       metadata: { origin: "seedData" },
     });
-    expect(
-      (rows[0]!.payload as { newSessionPrompt: string }).newSessionPrompt,
-    ).toContain("expectedRevision");
+    expect((rows[0]!.payload as { prompt: string }).prompt).toContain(
+      "expectedRevision",
+    );
     expect(config.bots).toEqual([]);
     expect(Object.keys(config.processManagers ?? {})).toEqual([
       "discord.listenForMessages",

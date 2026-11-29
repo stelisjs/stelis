@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { hostname } from "node:os";
+import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import { FileAttachmentStore } from "../../adapters/fs/attachment-store.js";
 import { AttachmentUrls } from "../../core/bots/services/attachment-urls.js";
@@ -38,7 +40,7 @@ import {
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import type { ServedUi } from "../../adapters/http/ui/ui-host.js";
 import { BotSessionHost } from "../../core/bots/services/bot-session-host.js";
-import { ChatBoard } from "../../core/bots/services/chat-board.js";
+import { ChannelBoard } from "../../core/bots/services/channel-board.js";
 import { ChatService } from "../../core/bots/services/chat-service.js";
 import { isChatCommand } from "../../core/bots/handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../../core/bots/handlers/chat-queries.js";
@@ -199,10 +201,7 @@ export async function start(
       : undefined;
     const handlers = [
       ...config.handlers,
-      ...chatQueryHandlers(
-        (): ChatService => chats,
-        () => `http://localhost:${port}`,
-      ),
+      ...chatQueryHandlers((): ChatService => chats),
       ...runHandlers({
         runs: runService,
         runLogs,
@@ -255,7 +254,7 @@ export async function start(
     });
     await botRegistry.start();
     base.defer(() => botRegistry.stop());
-    const chatBoard = new ChatBoard({ log, warn });
+    const chatBoard = new ChannelBoard({ log, warn });
     await chatBoard.start(signal);
     base.defer(() => chatBoard.stop());
 
@@ -272,9 +271,9 @@ export async function start(
           }),
           bots: config.bots,
           botRegistry,
-          chats: chatBoard,
+          channels: chatBoard,
           runBoard,
-          getState,
+          directoryExists: (path) => existsSync(resolve(cwd, path)),
           sessionLog: {
             started: async ({ runId, tags }, lineage) => {
               await log.append(
@@ -310,6 +309,7 @@ export async function start(
       log,
       board: chatBoard,
       bots: config.bots,
+      channels: config.channels,
       botRegistry,
       ...(botHost === undefined ? {} : { sessions: botHost }),
       runBoard,
@@ -420,7 +420,7 @@ export async function start(
     if (botHost !== undefined) {
       await botHost.start(url, token);
       base.defer(async () => await botHost.stop());
-      chats.start();
+      await chats.start();
       base.defer(() => chats.stop());
     }
 

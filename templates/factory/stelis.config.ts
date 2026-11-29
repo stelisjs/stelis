@@ -1,6 +1,6 @@
 import {
-  chatHandlers,
-  chatSnapshots,
+  channelHandlers,
+  channelSnapshots,
   executeCliCommandHandler,
   local,
   readSessionTitleHandler,
@@ -8,7 +8,12 @@ import {
   runAgentSessionHandler,
   type StelisConfig,
 } from "stelisjs";
-import { STELIS_TOOLS, stelisBot } from "./bots/stelis.ts";
+import { ISSUE_ROUTER_TOOLS, issueRouter } from "./bots/issueRouter.ts";
+import {
+  PROJECT_MANAGER_TOOLS,
+  projectManager,
+} from "./bots/projectManager.ts";
+import { issuesChannel } from "./channels/issues.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import createIssue from "./handlers/createIssue.ts";
@@ -38,6 +43,7 @@ import {
   postStageEntries,
   runFirstStage,
   runNextStage,
+  setIssueDirectory,
 } from "./process-managers/stages.ts";
 import { issues } from "./projections/issues.ts";
 
@@ -53,7 +59,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
     createIssue,
     writeIssue,
     tagIssue,
@@ -78,20 +84,31 @@ export default {
     listIssues,
     listTags,
   ],
-  processManagers: { runFirstStage, runNextStage, postStageEntries },
+  processManagers: {
+    runFirstStage,
+    runNextStage,
+    postStageEntries,
+    setIssueDirectory,
+  },
   cacheProjections: [issues],
-  bots: [stelisBot],
-  mcp: { tools: [...STELIS_TOOLS, commands.UpsertPlan] },
+  bots: [projectManager, issueRouter],
+  channels: [issuesChannel],
+  mcp: {
+    tools: [
+      ...new Set([...PROJECT_MANAGER_TOOLS, ...ISSUE_ROUTER_TOOLS]),
+      commands.UpsertPlan,
+    ],
+  },
   ui: [
     {
       port: Number(process.env.FACTORY_UI_PORT ?? 4246),
       entrypoint: "./ui/factory",
-      snapshots: { page: issues, ...chatSnapshots },
+      snapshots: { page: issues, ...channelSnapshots },
     },
     {
       port: Number(process.env.FACTORY_CHAT_UI_PORT ?? 4248),
       entrypoint: "./ui/chat",
-      snapshots: chatSnapshots,
+      snapshots: channelSnapshots,
     },
   ],
 } satisfies StelisConfig;

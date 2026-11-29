@@ -3,9 +3,7 @@ import {
   defineBot,
   shellQuote,
   type BotConfig,
-  type BotCwdContext,
   type BotSession,
-  type BotSessionContext,
   type BotTool,
 } from "stelisjs";
 import { SessionEffort, SessionModel } from "stelisjs/events";
@@ -17,42 +15,10 @@ interface ClaudeBot {
   effort: SessionEffort;
   tools: readonly BotTool[];
   instructions: string;
-  worktreeOf: (session: BotCwdContext) => Promise<string | undefined>;
-  worktreeInstructions: string;
 }
 
 const projectFile = (path: string) =>
   shellQuote(resolve(import.meta.dirname, "..", path));
-
-function chatState(session: BotSessionContext) {
-  const pending = session.getPendingMessages();
-  const recent = session.getMessages({ withinMs: 10 * 60_000 });
-  return {
-    inWorktree: session.cwd !== undefined,
-    threadRoot: session.thread?.root.content,
-    earlier: recent.slice(0, recent.length - pending.length),
-    messages: pending.map((message) => message.content),
-  };
-}
-
-type State = ReturnType<typeof chatState>;
-
-function promptBlocks({ threadRoot, earlier, messages }: State) {
-  const conversation = earlier
-    .map(({ from, content }) => `${from}: ${content}`)
-    .join("\n\n");
-  return [
-    ...(threadRoot === undefined
-      ? []
-      : [
-          `## Thread\n\nThis conversation is the thread under the message:\n\n${threadRoot}`,
-        ]),
-    ...(earlier.length === 0
-      ? []
-      : [`## Earlier in this chat, for context\n\n${conversation}`]),
-    ...messages.map((text) => `## Message\n\n${text}`),
-  ];
-}
 
 function resumeOrStart({ resume, runId }: BotSession) {
   return resume === undefined ? `--session-id ${runId}` : `--resume ${resume}`;
@@ -65,8 +31,6 @@ export function defineClaudeBot({
   effort,
   tools,
   instructions,
-  worktreeOf,
-  worktreeInstructions,
 }: ClaudeBot) {
   const settings = {
     model: SessionModel.default(model).meta({ title: "Model" }),
@@ -77,8 +41,9 @@ export function defineClaudeBot({
     "WebFetch",
     "WebSearch",
     "Bash(curl:*)",
-    "mcp__stelis__stelis_say",
-    "mcp__stelis__stelis_chat_history",
+    "mcp__stelis__sendMessage",
+    "mcp__stelis__getMessage",
+    "mcp__stelis__getMessages",
     ...tools.map((tool) => `mcp__stelis__${tool.name}`),
   ];
   const allowedIn = ({ cwd }: BotSession) =>
@@ -93,22 +58,14 @@ export function defineClaudeBot({
       shellQuote(session.prompt),
     ].join(" ");
 
-  return defineBot<State, typeof settings>({
+  return defineBot({
     id,
     name,
+    prompt: instructions,
     configurable: settings,
-    cwd: worktreeOf,
-    state: chatState,
-    newSessionPrompt: (state) =>
-      [
-        instructions,
-        ...(state.inWorktree ? [worktreeInstructions] : []),
-        ...promptBlocks(state),
-      ].join("\n\n"),
-    newSession: (session, _state, config) => claude(session, config),
-    reopenTerminal: (session, _state, config) =>
+    newSession: claude,
+    reopenTerminal: (session, config) =>
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
     mcpTools: tools,
-    continuesRootChat: true,
   });
 }

@@ -57,16 +57,16 @@ test("a project with only dynamic templates creates and runs a persisted bot aft
   expect(botId).not.toBe(competing[1].body.id);
   const opened = await request(`/api/bots/${botId}/chats`, {});
   expect(opened.status).toBe(201);
-  const chatId = opened.body.chatId;
-  const first = await request(`/api/chats/${chatId}/messages`, {
+  const channelId = opened.body.channelId;
+  const first = await request(`/api/channels/${channelId}/messages`, {
     content: "first",
   });
   const reply = await request(
-    `/api/chats/${chatId}/wait?from=bot&after=${first.body.messageId}`,
+    `/api/channels/${channelId}/wait?from=bot&after=${first.body.messageId}`,
   );
   expect(reply.body.message.content).toBe("Hi: first!");
   await expect
-    .poll(async () => (await request(`/api/chats/${chatId}`)).body.status)
+    .poll(async () => (await request(`/api/channels/${channelId}`)).body.status)
     .toBe("idle");
   expect(
     await request(
@@ -92,11 +92,11 @@ test("a project with only dynamic templates creates and runs a persisted bot aft
       expect.objectContaining({ id: competing[1].body.id, name: "helper" }),
     ]),
   );
-  const second = await request(`/api/chats/${chatId}/messages`, {
+  const second = await request(`/api/channels/${channelId}/messages`, {
     content: "second",
   });
   const secondReply = await request(
-    `/api/chats/${chatId}/wait?from=bot&after=${second.body.messageId}`,
+    `/api/channels/${channelId}/wait?from=bot&after=${second.body.messageId}`,
   );
   expect(secondReply.body.message.content).toBe("Hi: second!");
   expect(
@@ -138,16 +138,18 @@ test("startup initializes an editable bot before serving the API and preserves i
     ).toMatchObject({ status: 200, body: { version: 2 } });
     const opened = await request("/api/bots/seeded/chats", {});
     expect(opened.status).toBe(201);
-    const chatId = opened.body.chatId;
-    const sent = await request(`/api/chats/${chatId}/messages`, {
+    const channelId = opened.body.channelId;
+    const sent = await request(`/api/channels/${channelId}/messages`, {
       content: "ready",
     });
     const reply = await request(
-      `/api/chats/${chatId}/wait?from=bot&after=${sent.body.messageId}`,
+      `/api/channels/${channelId}/wait?from=bot&after=${sent.body.messageId}`,
     );
     expect(reply.body.message.content).toBe("Hi: ready!");
     await expect
-      .poll(async () => (await request(`/api/chats/${chatId}`)).body.status)
+      .poll(
+        async () => (await request(`/api/channels/${channelId}`)).body.status,
+      )
       .toBe("idle");
     await stopCli(server);
     server = undefined;

@@ -1,4 +1,8 @@
-import { defineProcessManager, PostSystemMessage } from "stelisjs";
+import {
+  defineProcessManager,
+  PostSystemMessage,
+  SetThreadDirectory,
+} from "stelisjs";
 import {
   CommandFailed,
   CommandHandled,
@@ -13,7 +17,13 @@ import {
   type StageEntry,
   type StageOutcome,
 } from "../events/schema.ts";
-import { canAutoExecute, issues, nextStage } from "../projections/issues.ts";
+import { issueRouter } from "../bots/issueRouter.ts";
+import {
+  canAutoExecute,
+  issues,
+  nextStage,
+  type Issue,
+} from "../projections/issues.ts";
 import { entryText } from "../projections/status.ts";
 
 export const runFirstStage = defineProcessManager({
@@ -51,6 +61,31 @@ export const runNextStage = defineProcessManager({
   },
 });
 
+export const setIssueDirectory = defineProcessManager({
+  trigger: CommandHandled,
+  where: ({ payload }) => payload.command === commands.Setup.name,
+  handler: async ({ payload }, { getState, sendCommand }) => {
+    const state = await getState(issues);
+    const issue = issueOfStep(state.issues, payload.commandId);
+    if (issue?.thread !== undefined && issue.worktree !== undefined) {
+      await sendCommand(
+        SetThreadDirectory.create({ ...issue.thread, cwd: issue.worktree }),
+      );
+    }
+  },
+});
+
+const ROUTED_FAILURES = 3;
+
+function issueOfStep(
+  all: Record<number, Issue>,
+  stepId: string | undefined,
+): Issue | undefined {
+  return Object.values(all).find(({ steps }) =>
+    steps.some((step) => step.stepId === stepId),
+  );
+}
+
 function stepIdOf(event: Envelope): string | undefined {
   if (RunStarted.is(event)) {
     return StepRef.safeParse(event.payload.tags).data?.stepId;
@@ -68,9 +103,7 @@ export const postStageEntries = defineProcessManager({
   handler: async (event, { getState }) => {
     const stepId = stepIdOf(event);
     const state = await getState(issues);
-    const issue = Object.values(state.issues).find(({ steps }) =>
-      steps.some((each) => each.stepId === stepId),
-    );
+    const issue = issueOfStep(state.issues, stepId);
     const step = issue?.steps.find((each) => each.stepId === stepId);
     if (issue?.thread === undefined || step === undefined) {
       return;
@@ -92,6 +125,12 @@ export const postStageEntries = defineProcessManager({
       ...(!ended || step.runId === undefined ? ["started" as const] : []),
       ...(ended ? [outcome] : []),
     ];
+    const failures = issue.steps.filter(
+      (each) => each.stage === step.stage && each.status === "failed",
+    );
+    const routed =
+      failures.findIndex((each) => each.stepId === step.stepId) <
+      ROUTED_FAILURES;
     for (const status of statuses) {
       const entry = {
         issueNum,
@@ -102,6 +141,9 @@ export const postStageEntries = defineProcessManager({
       await PostSystemMessage.send({
         ...thread,
         content: entryText(entry),
+        ...(status === "failed" && routed
+          ? { mentions: [issueRouter.id] }
+          : {}),
         data: entry,
       });
     }

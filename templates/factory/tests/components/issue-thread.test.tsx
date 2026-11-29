@@ -5,8 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { sh } from "stelisjs";
 import { StelisProvider } from "stelisjs/react";
 import { app, bots, dispatch, steps } from "stelisjs/testing";
-import { afterEach, expect, test } from "vitest";
-import { stelisBot } from "../../bots/stelis.ts";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { projectManager } from "../../bots/projectManager.ts";
 import { factory } from "../../factory.config.ts";
 import {
   CreateIssue,
@@ -19,11 +19,15 @@ import {
 import { App } from "../../ui/factory/App.tsx";
 import { StoreProvider } from "../../ui/factory/store.ts";
 import { setupFactory } from "../app.ts";
+import { testProject } from "../project.ts";
 import { exiting, passing, type Script } from "../steps.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 setupFactory();
+beforeEach(() => {
+  Object.assign(factory, testProject());
+});
 
 let root: Root | undefined;
 let container: HTMLElement;
@@ -268,7 +272,11 @@ const replied = () => {
 };
 
 const textInputs = (within: Element) =>
-  within.querySelectorAll("textarea, input[placeholder], input[aria-label]");
+  [
+    ...within.querySelectorAll(
+      "textarea, input[placeholder], input[aria-label]",
+    ),
+  ].filter((input) => input.closest('[aria-label="Tags"]') === null);
 
 const sendButton = () =>
   chatOf(issueThread())?.querySelector('button[type="submit"]')?.textContent;
@@ -351,7 +359,7 @@ test("one click on the plus icon opens a draft with no number, and closing it le
 test("the first message of a draft creates the issue with the next number, sends the message into its thread and shows the number from then on", async () => {
   const { issueNum: first } = await dispatch(CreateIssue, {});
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(WriteIssue, {
         issueNum: first + 1,
         title: "Add a log",
@@ -410,7 +418,7 @@ test("the issue card looks the same before and after start, with the start row b
 test("once the issue starts, the messages that wrote it leave the timeline", async () => {
   const { issueNum } = await dispatch(CreateIssue, {});
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(WriteIssue, {
         issueNum,
         title: "Add a log",
@@ -435,7 +443,7 @@ test("once the issue starts, the messages that wrote it leave the timeline", asy
 test("an empty issue shows the placeholder and no input for its title or text, and shows the title and text once the bot writes it from the issue chat", async () => {
   const { issueNum } = await dispatch(CreateIssue, {});
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(WriteIssue, {
         issueNum,
         title: "Add a log",
@@ -488,7 +496,7 @@ test("a started issue shows its text as markdown in the issue card, and the stag
   await waitFor(() => cardLines("Setup").length === 1);
   expect(timeline()).toEqual(["Issue", "Setup"]);
   const issue = card("Issue")!;
-  expect(issue.querySelector("input")).toBeNull();
+  expect(textInputs(issue)).toHaveLength(0);
   expect(statusInList(issueNum)).toContain("running Setup");
   expect(
     [...issue.querySelectorAll("h3")].map((heading) => heading.textContent),
@@ -502,7 +510,11 @@ test("a started issue shows its text as markdown in the issue card, and the stag
   const setup = card("Setup")!;
   expect(setup.textContent).toBe("Setup: pnpm install && pnpm build");
   expect(setup.querySelector("h3")).toBeNull();
-  expect(setup.querySelector("button")).toBeNull();
+  expect(
+    [...setup.querySelectorAll("button")].filter(
+      (button) => button.dataset.slot !== "trace-collapsible-trigger",
+    ),
+  ).toEqual([]);
 });
 
 test("run groups and messages show in the order they came, the stage that waits is approved from its group, and a run that ran nothing leaves no group", async () => {
@@ -510,16 +522,15 @@ test("run groups and messages show in the order they came, the stage that waits 
   const issueNum = await writeIssue();
   await openPage();
   await openIssue(issueNum);
-  await send(issueThread, "Start it.");
-  await waitFor(() => logOf(issueThread()).includes("Done."));
   await act(() =>
     dispatch(StartIssue, { issueNum, scenario: "implement-simplify" }),
   );
+  await waitFor(() => card("Commit"));
+  await send(issueThread, "Is it ready?");
+  await waitFor(() => logOf(issueThread()).includes("Done."));
 
   const ran = [
     "Issue",
-    "Start it.",
-    "Done.",
     "Setup",
     "Implement",
     "Simplify",
@@ -527,6 +538,8 @@ test("run groups and messages show in the order they came, the stage that waits 
     "Lint",
     "Test",
     "Commit",
+    "Is it ready?",
+    "Done.",
   ];
   await waitFor(() => timeline().join() === ran.join());
   const actions = [...card("Commit")!.querySelectorAll("button")].map(
@@ -542,7 +555,11 @@ test("run groups and messages show in the order they came, the stage that waits 
   expect(buttonStarting("Open in VS Code")).toBeDefined();
   await openTab("Timeline");
 
-  await click(await waitFor(replied));
+  await click(
+    await waitFor(() =>
+      chatOf(factoryChat())?.querySelector(".stelis-chat-replies"),
+    ),
+  );
   await waitFor(() => logOf(factoryChat()).includes("Commit started"));
   expect(factoryChat()!.querySelector("section")).toBeNull();
 
@@ -766,7 +783,7 @@ test("the factory chat opens a thread only from its replies link", async () => {
 
 test("the tools of a bot turn show as one summary row in the factory chat that opens to a line per tool, and a failed tool marks both", async () => {
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(ListIssues, {});
       await session.tool(GetIssue, { issueNum: 99 }).catch(() => undefined);
       await session.say("Done.");
@@ -807,7 +824,7 @@ test("the tools of a bot turn show as one summary row in the factory chat that o
 
 test("in the issue chat the developer's message is a bubble at the right, the bot's answer plain text at the left, no message shows a time, and the tools are one line at the right that opens to a flat list", async () => {
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(ListIssues, {});
       await session.tool(GetIssue, { issueNum: 99 }).catch(() => undefined);
       await session.say("Done.");
@@ -891,7 +908,7 @@ test("in the issue chat the bot's answer shows its markdown formatted, its links
     "",
     "See [the docs](https://example.com/docs). <script>alert(1)</script> <img src=x>",
   ].join("\n");
-  bots({ [stelisBot.id]: (session) => session.say(answer) });
+  bots({ [projectManager.id]: (session) => session.say(answer) });
   const issueNum = await writeIssue();
   await openPage();
   await openIssue(issueNum);
@@ -1026,7 +1043,7 @@ test("the steps of work started from the factory chat are lines in the issue's t
   );
   const issueNum = await writeIssue();
   bots({
-    [stelisBot.id]: async (session) => {
+    [projectManager.id]: async (session) => {
       await session.tool(StartIssue, {
         issueNum,
         scenario: "implement-simplify",

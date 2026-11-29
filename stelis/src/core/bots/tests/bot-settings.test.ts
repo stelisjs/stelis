@@ -22,22 +22,17 @@ import {
 } from "../../system/events/stelis-events.js";
 import {
   ListBots,
-  OpenChat,
-  SendChatMessage,
+  OpenChannel,
+  SendChannelMessage,
   stelisCommands,
   stelisQueries,
   UpdateBotSettings,
 } from "../../system/commands/stelis-commands.js";
 import { AttachmentUrls } from "../services/attachment-urls.js";
-import {
-  defineBot,
-  renderBotPrompt,
-  resolveBotState,
-  type BotSessionContext,
-} from "../definitions/bot.js";
+import { defineBot } from "../definitions/bot.js";
 import { BotSessionHost } from "../services/bot-session-host.js";
-import { ChatBoard } from "../services/chat-board.js";
-import { chatHandlers } from "../handlers/chat-handlers.js";
+import { ChannelBoard } from "../services/channel-board.js";
+import { channelHandlers } from "../handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../handlers/chat-queries.js";
 import { ChatService } from "../services/chat-service.js";
 import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
@@ -50,11 +45,9 @@ const settings = {
 const reviewer = defineBot({
   id: "reviewer",
   name: "Reviewer",
+  prompt: "Review the change.",
   configurable: settings,
-  state: (_session, config) => ({ model: config.model }),
-  newSessionPrompt: (state, config) =>
-    `Review with ${state.model} at ${config.effort}.`,
-  newSession: (session, _state, config) => {
+  newSession: (session, config) => {
     expectTypeOf(config.model).toEqualTypeOf<"opus" | "sonnet">();
     return `new ${config.model} ${config.effort} ${session.prompt}`;
   },
@@ -99,17 +92,13 @@ const emitTo =
 const registry = (log: EventLog, warn?: (message: string) => void) =>
   new DynamicBotRegistry({ log, bots: [reviewer, plain], templates: [], warn });
 
-const context = {
-  getPendingMessages: () => [],
-  getMessages: () => [],
-} as unknown as BotSessionContext;
-
-test("passes a defined bot's default settings to its state and prompt", async () => {
+test("passes a defined bot's default settings to its command", () => {
   expect(reviewer.config).toEqual({ model: "opus", effort: "low" });
-  const state = await resolveBotState(reviewer, context);
-  expect(renderBotPrompt(reviewer, "chat", "run", state)).toContain(
-    "Review with opus at low.",
-  );
+  const { newSession } = reviewer;
+  expect(
+    typeof newSession === "function" &&
+      newSession({ prompt: "p", runId: "r", channelId: "c" }, reviewer.config),
+  ).toBe("new opus low p");
 });
 
 test("rejects configurable fields without defaults", () => {
@@ -222,16 +211,15 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
   const log = makeLog();
   const bots = registry(log);
   await bots.start();
-  const board = new ChatBoard({ log });
+  const board = new ChannelBoard({ log });
   await board.start();
   const host = new BotSessionHost({
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
     bots: [reviewer, plain],
     botRegistry: bots,
-    chats: board,
+    channels: board,
     runBoard: { get: () => undefined, all: () => [] },
-    getState: createLogGetState(log),
     sessionLog: {
       started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),
@@ -247,13 +235,7 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
     sessions: host,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
-  const handlers = [
-    ...chatHandlers,
-    ...chatQueryHandlers(
-      () => chats,
-      () => "http://stelis.test",
-    ),
-  ];
+  const handlers = [...channelHandlers, ...chatQueryHandlers(() => chats)];
   const router = new ReactionRouter({
     log,
     handlers,
@@ -270,7 +252,7 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
     getState: createLogGetState(log),
   });
   await host.start("http://stelis.test");
-  chats.start();
+  await chats.start();
   const send = async (pending: PendingCommand) => {
     const [command] = await log.append(pending, { origin: "test" });
     return router.awaitCommand(command!, AbortSignal.timeout(5_000));
@@ -305,16 +287,18 @@ test("starts the next session with settings saved through stelis.UpdateBotSettin
       reason: 'Bot "plain" has no settings.',
     });
 
-    const opened = await send(OpenChat.create({ bot: "reviewer" }));
-    const { chatId } = opened.result as { chatId: string };
+    const opened = await send(OpenChannel.create({ bot: "reviewer" }));
+    const { channelId } = opened.result as { channelId: string };
     await send(
-      SendChatMessage.create({ bot: "reviewer", chatId, content: "hello" }),
+      SendChannelMessage.create({
+        bot: "reviewer",
+        channelId,
+        content: "hello",
+      }),
     );
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
     expect(processes.specs[0]!.command).toContain("new sonnet high");
-    expect(processes.specs[0]!.command).toContain(
-      "Review with sonnet at high.",
-    );
+    expect(processes.specs[0]!.command).toContain("Review the change.");
   } finally {
     chats.stop();
     await router.stop();

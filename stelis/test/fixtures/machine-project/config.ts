@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  chatHandlers,
+  channelHandlers,
   command,
   defineHandler,
   event,
@@ -26,7 +26,7 @@ export default {
         reopenRunHandler,
         runAgentSessionHandler,
         readSessionTitleHandler,
-        ...chatHandlers,
+        ...channelHandlers,
         defineHandler({
           trigger: Note,
           handler: async (sent, { emit }) => {

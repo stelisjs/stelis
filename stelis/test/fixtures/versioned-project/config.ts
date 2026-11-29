@@ -4,7 +4,7 @@ import {
   event,
   type StelisConfig,
   type Upcaster,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -34,6 +34,6 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
   ],
 } satisfies StelisConfig;

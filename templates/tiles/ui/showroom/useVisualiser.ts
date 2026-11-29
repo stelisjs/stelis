@@ -33,8 +33,8 @@ export function useVisualiser(enquiryId: string): Visualiser {
   const asked = ofEnquiry(all, enquiryId);
   const latest = asked.at(-1);
   const pending = latest?.status === "pending" ? latest : undefined;
-  const url = (chatId: string, attachmentId: string) =>
-    `${client.url}/api/chats/${chatId}/attachments/${attachmentId}`;
+  const url = (channelId: string, attachmentId: string) =>
+    `${client.url}/api/channels/${channelId}/attachments/${attachmentId}`;
   const renders = rendersOf(asked, url);
   const fresh = !!photo.file && !photo.sent;
   const render =
@@ -63,13 +63,13 @@ export function useVisualiser(enquiryId: string): Visualiser {
     setError(undefined);
     setSelected(undefined);
     try {
-      const chatId = latest?.chatId ?? (await openRoom(client));
+      const channelId = latest?.channelId ?? (await openRoom(client));
       const uploading = fresh || renders.length === 0;
       const { status, reason: why } = await client.send(
         RequestVisualisation.create({
           enquiryId,
           clientId: clientId(),
-          chatId,
+          channelId,
           tileId: choice.tile.plocicaId,
           colours: choice.colours,
           finish: choice.finish,

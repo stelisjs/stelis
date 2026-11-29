@@ -67,7 +67,7 @@ export const SettingsChanged = event(
       .meta({
         title: "Reply channel",
         description:
-          "Every message the bot sends in its chat is posted to this channel. Messages over 2000 characters are not posted.",
+          "Every message the bot sends in its channels is posted to this channel. Messages over 2000 characters are not posted.",
         "x-stelis-options": channelOptions,
       })
       .optional(),

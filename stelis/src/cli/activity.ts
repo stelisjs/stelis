@@ -1,23 +1,23 @@
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface ActivityOptions {
-  chat?: string;
+  channel?: string;
   run?: string;
   clear?: boolean;
   server?: string;
 }
 
-const USAGE = 'stelis activity [--chat <id>] [--clear] "text"';
+const USAGE = 'stelis activity [--channel <id>] [--clear] "text"';
 
 export async function activity(
   text: string | undefined,
   options: ActivityOptions = {},
 ): Promise<void> {
-  const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
+  const channelId = fromEnv(options.channel, "STELIS_CHANNEL_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
-  if (chatId === undefined || runId === undefined) {
+  if (channelId === undefined || runId === undefined) {
     throw new CliError(
-      `\`stelis activity\` reports for a session: --chat and --run, or STELIS_CHAT_ID and STELIS_RUN_ID in the environment. Usage: ${USAGE}`,
+      `\`stelis activity\` reports for a session: --channel and --run, or STELIS_CHANNEL_ID and STELIS_RUN_ID in the environment. Usage: ${USAGE}`,
     );
   }
   let status: string | undefined;
@@ -31,8 +31,12 @@ export async function activity(
     status = text.trim();
   }
   const baseUrl = await resolveBaseUrl(options.server);
-  await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/activity`, {
-    method: "POST",
-    body: { runId, ...(status === undefined ? {} : { text: status }) },
-  });
+  await request(
+    baseUrl,
+    `/api/channels/${encodeURIComponent(channelId)}/activity`,
+    {
+      method: "POST",
+      body: { runId, ...(status === undefined ? {} : { text: status }) },
+    },
+  );
 }

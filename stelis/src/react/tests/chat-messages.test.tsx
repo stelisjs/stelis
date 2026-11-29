@@ -20,9 +20,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", new Storage());
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () =>
-      json({ chat: { waitingForMessage: false }, messages: [] }),
-    ),
+    vi.fn(async () => json({ channel: {}, messages: [] })),
   );
 });
 afterEach(async () => {
@@ -37,7 +35,7 @@ async function render(entries: ChatEntry[], thinking = false) {
     <StelisProvider url="http://stelis.test">
       <Chat
         bot="notes"
-        chatId="one"
+        channelId="one"
         entries={entries}
         catchingUp={false}
         thinking={thinking}

@@ -1,16 +1,16 @@
 import type { Scenario } from "stelisjs/testing";
-import { ChatOpened } from "stelisjs/events";
+import { ChannelOpened } from "stelisjs/events";
 import { RequestVisualisation } from "../../../commands/commands.ts";
 import { VisualisationRequested } from "../../../events/events.ts";
 import { VISUALISER } from "../../../events/schema.ts";
 import { arabesqueId } from "../../../seedData.ts";
 import { at } from "../../history.ts";
 
-const chatId = crypto.randomUUID();
+const channelId = crypto.randomUUID();
 const asked = {
   enquiryId: crypto.randomUUID(),
   clientId: crypto.randomUUID(),
-  chatId,
+  channelId,
   tileId: arabesqueId,
   colours: ["004", "017"],
   finish: "sjaj" as const,
@@ -20,7 +20,11 @@ const asked = {
 export default {
   description: "takes one visualisation at a time in a chat",
   given: [
-    ChatOpened.create({ chatId, bot: VISUALISER }),
+    ChannelOpened.create({
+      channelId,
+      name: "Chat",
+      bots: [{ bot: VISUALISER, notify: "all" }],
+    }),
     VisualisationRequested.create({
       visualisationId: crypto.randomUUID(),
       ...asked,

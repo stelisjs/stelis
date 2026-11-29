@@ -118,11 +118,11 @@ import type {
   ChatToolCall,
 } from "../core/bots/projections/chat-projection.js";
 import {
-  OpenChat,
+  OpenChannel,
   ReopenRun,
-  ResetChatSession,
-  SendChatMessage,
-  StopChat,
+  ResetChannelSession,
+  SendChannelMessage,
+  StopChannel,
 } from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { servedUi } from "../shared/served-ui.js";
@@ -153,18 +153,10 @@ export interface ChatLabels
   saveBot: string;
   savingBot: string;
   editBotFailed: string;
-  newSessionPrompt: string;
-  botPromptHelp: string;
-  stateVariables: string;
-  stateVariablesHelp: string;
-  pendingMessagesPreview: string;
-  recentMessagesPreview: string;
-  historyPreview: string;
-  noStateVariables: string;
+  botPrompt: string;
   commandPreview: string;
   commandPreviewFailed: string;
   newSessionCommand: string;
-  commandDirectory: string;
 
   newBot: string;
   createBot: string;
@@ -193,8 +185,6 @@ export interface ChatLabels
   botSession: string;
   step: string;
   running: string;
-  waiting: string;
-  awaitingReply: string;
   queued: string;
   interrupt: string;
   toolRunning: string;
@@ -258,21 +248,10 @@ const defaultLabels: ChatLabels = {
   saveBot: "Save changes",
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
-  newSessionPrompt: "New session prompt",
-
-  botPromptHelp:
-    "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
-  stateVariables: "Variables",
-  stateVariablesHelp:
-    "Use {{variableName}} in the prompt to insert one of the variables below. Values are resolved when a session starts.",
-  pendingMessagesPreview: "<user messages waiting for this session>",
-  recentMessagesPreview: "<chat messages from the last {window}>",
-  historyPreview: "<chat history>",
-  noStateVariables: "This template does not define state variables.",
+  botPrompt: "Profile prompt",
   commandPreview: "Commands",
   commandPreviewFailed: "Could not generate commands.",
   newSessionCommand: "CLI command executed on new session",
-  commandDirectory: "Working directory",
 
   newBot: "New bot",
   createBot: "Create bot",
@@ -306,14 +285,12 @@ const defaultLabels: ChatLabels = {
   botSession: "Bot session",
   step: "step",
   running: "running",
-  waiting: "waiting",
   exited: "exited",
   sessionDetails: "Session details",
   sessionOptions: "Session options",
   watchSession: "Watch session",
   attachSession: "Attach to session",
   reopenTerminal: "Reopen session",
-  awaitingReply: "Waiting for your reply",
   queued: "queued until the bot finishes",
   interrupt: "interrupt",
   toolRunning: "Running {tool}",
@@ -349,7 +326,7 @@ const defaultLabels: ChatLabels = {
 
 export interface ChatBot {
   bot: string;
-  chatId?: string;
+  channelId?: string;
   entries: readonly ChatEntry[];
   catchingUp: boolean;
   thinking?: boolean;
@@ -1021,12 +998,12 @@ function subscribeToReads(listener: () => void) {
   };
 }
 
-function useOpenedChat(projectedChatId: string | undefined) {
+function useOpenedChat(projectedChannelId: string | undefined) {
   const [opened, setOpened] = useState<string>();
-  if (opened !== undefined && projectedChatId === opened) {
+  if (opened !== undefined && projectedChannelId === opened) {
     setOpened(undefined);
   }
-  return [opened ?? projectedChatId, setOpened] as const;
+  return [opened ?? projectedChannelId, setOpened] as const;
 }
 
 function useReadCount(
@@ -1051,7 +1028,7 @@ function useReadCount(
 
 function BotChat({
   bot,
-  chatId: projectedChatId,
+  channelId: projectedChannelId,
   entries: projectedEntries,
   catchingUp,
   thinking: running = false,
@@ -1081,7 +1058,7 @@ function BotChat({
   const topLevel = entries.filter((entry) => entry.threadId === undefined);
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
-  const [chatId, setOpened] = useOpenedChat(projectedChatId);
+  const [channelId, setOpened] = useOpenedChat(projectedChannelId);
   const [openThread, setOpenThread] = useState<string>();
   const [localDraft, setLocalDraft] = useState("");
   const [threadDrafts, setThreadDrafts] = useState<
@@ -1090,14 +1067,14 @@ function BotChat({
   const root = topLevel.find((entry) => entry.id === openThread);
   const threadRunId = root === undefined ? undefined : threadRuns?.[root.id];
 
-  const status = useChatStatus(chatId, running);
+  const status = useChatStatus(channelId, running);
   const threadStatus = useChatStatus(
-    chatId,
+    channelId,
     threadRunId !== undefined,
     root?.id,
   );
   const { sessions, runs, watch, terminal } = usePaneSupport({
-    chatId,
+    channelId,
     visible,
     entries,
     statuses: [status, threadStatus],
@@ -1115,7 +1092,7 @@ function BotChat({
   const replies = replyCounts(entries);
 
   const read = useReadCount(
-    chatId === undefined ? undefined : `${readStoragePrefix}:${chatId}`,
+    channelId === undefined ? undefined : `${readStoragePrefix}:${channelId}`,
     visible,
     arrived,
   );
@@ -1127,7 +1104,7 @@ function BotChat({
   const openChat = async () => {
     const id = createChat
       ? await createChat()
-      : (await sendForResult(client, OpenChat.create({ bot }))).chatId;
+      : (await sendForResult(client, OpenChannel.create({ bot }))).channelId;
     setOpened(id);
     return id;
   };
@@ -1135,7 +1112,6 @@ function BotChat({
   const statusText = chatStatusText(
     labels,
     catchingUp,
-    status.awaitingReply,
     status.thinking,
     status.activity ?? runningTool?.text,
   );
@@ -1206,7 +1182,7 @@ function BotChat({
           </header>
           <ChatPane
             {...pane}
-            chatId={chatId}
+            channelId={channelId}
             entries={topLevel}
             status={status}
             workingRunId={terminalRunId ?? status.runningRunId}
@@ -1223,7 +1199,7 @@ function BotChat({
             replies={replies}
             onOpenThread={setOpenThread}
           />
-          {root !== undefined && chatId !== undefined ? (
+          {root !== undefined && channelId !== undefined ? (
             <aside className="stelis-chat-thread" aria-label={labels.thread}>
               <header className="stelis-chat-header stelis-chat-toolbar">
                 <div className="stelis-chat-title">
@@ -1237,7 +1213,7 @@ function BotChat({
               <ChatPane
                 {...pane}
                 key={root.id}
-                chatId={chatId}
+                channelId={channelId}
                 threadId={root.id}
                 entries={[
                   root,
@@ -1277,7 +1253,10 @@ function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
 function replyCounts(entries: readonly ChatEntry[]): Map<string, number> {
   const replies = new Map<string, number>();
   for (const { threadId, from } of entries) {
-    if (threadId !== undefined && (from === "user" || from === "bot")) {
+    if (
+      threadId !== undefined &&
+      (from === "user" || from === "bot" || from === "system")
+    ) {
       replies.set(threadId, (replies.get(threadId) ?? 0) + 1);
     }
   }
@@ -1285,19 +1264,19 @@ function replyCounts(entries: readonly ChatEntry[]): Map<string, number> {
 }
 
 function usePaneSupport({
-  chatId,
+  channelId,
   visible,
   entries,
   statuses,
   labels,
 }: {
-  chatId: string | undefined;
+  channelId: string | undefined;
   visible: boolean;
   entries: readonly ChatEntry[];
   statuses: readonly ReturnType<typeof useChatStatus>[];
   labels: ChatLabels;
 }) {
-  const sessions = useChatSessions(chatId);
+  const sessions = useChatSessions(channelId);
   const [watching, setWatching] = useState<{
     runId: string;
     trigger: HTMLElement;
@@ -1316,10 +1295,6 @@ function usePaneSupport({
       <ChatTerminalModal
         session={sessions.get(watching.runId) ?? { runId: watching.runId }}
         running={live(watching.runId)}
-        waiting={
-          live(watching.runId) &&
-          statuses.some((status) => status.waitingRunIds.has(watching.runId))
-        }
         labels={labels}
         returnFocus={watching.trigger}
         onClose={() => setWatching(undefined)}
@@ -1384,7 +1359,7 @@ function EmbeddedConversation({
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
   const projected = useChatBot(bot, threadId);
-  const [chatId, setOpened] = useOpenedChat(projected.chatId);
+  const [channelId, setOpened] = useOpenedChat(projected.channelId);
   const [draft, setDraft] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => ({
@@ -1405,7 +1380,7 @@ function EmbeddedConversation({
   const threadRunId =
     threadId === undefined ? undefined : projected.threadRuns?.[threadId];
   const status = useChatStatus(
-    chatId,
+    channelId,
     onSend === undefined &&
       (threadId === undefined
         ? projected.thinking === true
@@ -1413,14 +1388,15 @@ function EmbeddedConversation({
     threadId,
   );
   const { sessions, runs, watch, terminal } = usePaneSupport({
-    chatId,
+    channelId,
     visible: true,
     entries,
     statuses: [status],
     labels,
   });
   const openChat = async () => {
-    const id = (await sendForResult(client, OpenChat.create({ bot }))).chatId;
+    const id = (await sendForResult(client, OpenChannel.create({ bot })))
+      .channelId;
     setOpened(id);
     return id;
   };
@@ -1428,7 +1404,7 @@ function EmbeddedConversation({
     <div ref={box} className="stelis-chat-embedded">
       <ChatPane
         bot={bot}
-        chatId={chatId}
+        channelId={channelId}
         threadId={threadId}
         entries={entries}
         status={status}
@@ -1467,7 +1443,7 @@ const ASIDE_SLOT = "stelis-chat-aside";
 
 interface ChatPaneProps {
   bot: string;
-  chatId?: string;
+  channelId?: string;
   threadId?: string;
   entries: readonly ChatEntry[];
   status: ReturnType<typeof useChatStatus>;
@@ -1495,7 +1471,7 @@ interface ChatPaneProps {
 
 function ChatPane({
   bot,
-  chatId,
+  channelId,
   threadId,
   entries,
   status: { thinking, activity, queued },
@@ -1569,7 +1545,7 @@ function ChatPane({
         key={file.attachmentId}
         file={file}
         client={client}
-        path={`/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
+        path={`/api/channels/${encodeURIComponent(channelId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
         size={fileSize(file.size)}
         labels={labels}
       />
@@ -1588,20 +1564,25 @@ function ChatPane({
       if (onSend !== undefined) {
         await onSend(content);
       } else {
-        const id = chatId ?? (await openChat!());
+        const id = channelId ?? (await openChat!());
         if (files.length > 0) {
           const query =
             threadId === undefined
               ? ""
               : `?threadId=${encodeURIComponent(threadId)}`;
           await client.postForm(
-            `/api/chats/${encodeURIComponent(id)}/messages${query}`,
+            `/api/channels/${encodeURIComponent(id)}/messages${query}`,
             messageForm(content, files),
           );
         } else {
           await sendForResult(
             client,
-            SendChatMessage.create({ bot, chatId: id, content, ...thread }),
+            SendChannelMessage.create({
+              bot,
+              channelId: id,
+              content,
+              ...thread,
+            }),
           );
         }
       }
@@ -1617,11 +1598,11 @@ function ChatPane({
   };
 
   const interrupt = async () => {
-    if (chatId === undefined) {
+    if (channelId === undefined) {
       return;
     }
     try {
-      await sendForResult(client, StopChat.create({ chatId, ...thread }));
+      await sendForResult(client, StopChannel.create({ channelId, ...thread }));
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -1629,11 +1610,11 @@ function ChatPane({
   };
 
   const resetSession = async () => {
-    if (chatId === undefined) {
+    if (channelId === undefined) {
       return;
     }
     try {
-      await sendForResult(client, ResetChatSession.create({ chatId }));
+      await sendForResult(client, ResetChannelSession.create({ channelId }));
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -1726,6 +1707,13 @@ function ChatPane({
     ) : (
       <div key={entry.id} className={`stelis-chat-text ${entry.from}`}>
         {entryText(labels, entry)}
+        {entry.from === "system" ? (
+          <RepliesLink
+            replies={replies?.get(entry.id) ?? 0}
+            labels={labels}
+            onOpenThread={onOpenThread && (() => onOpenThread(entry.id))}
+          />
+        ) : null}
       </div>
     );
 
@@ -1948,17 +1936,13 @@ function ChatMessage({
   session?: ReactNode;
   onOpenThread?(): void;
 }) {
-  const thread =
-    replies > 0 && onOpenThread !== undefined ? (
-      <Button
-        variant="ghost"
-        type="button"
-        className="stelis-chat-replies"
-        onClick={onOpenThread}
-      >
-        {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
-      </Button>
-    ) : null;
+  const thread = (
+    <RepliesLink
+      replies={replies}
+      labels={labels}
+      onOpenThread={onOpenThread}
+    />
+  );
   const actions = (
     <div className="stelis-chat-message-actions">
       {text.trim() === "" ? null : (
@@ -1990,6 +1974,27 @@ function ChatMessage({
       </div>
     </div>
   );
+}
+
+function RepliesLink({
+  replies,
+  labels,
+  onOpenThread,
+}: {
+  replies: number;
+  labels: ChatLabels;
+  onOpenThread?(): void;
+}) {
+  return replies > 0 && onOpenThread !== undefined ? (
+    <Button
+      variant="ghost"
+      type="button"
+      className="stelis-chat-replies"
+      onClick={onOpenThread}
+    >
+      {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
+    </Button>
+  ) : null;
 }
 
 function ChatMessageAction({
@@ -2089,15 +2094,11 @@ function entryText(labels: ChatLabels, entry?: ChatEntry) {
 function chatStatusText(
   labels: ChatLabels,
   catchingUp: boolean,
-  awaitingReply: boolean,
   thinking: boolean,
   activity: string | undefined,
 ): string | undefined {
   if (catchingUp) {
     return labels.loading;
-  }
-  if (awaitingReply) {
-    return labels.awaitingReply;
   }
   if (!thinking) {
     return undefined;

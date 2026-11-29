@@ -18,7 +18,7 @@ export default {
     chatSessions,
     {
       threads: [0],
-      threadSessions: [{ cwd: undefined, toldOfWorktree: false }],
+      threadCwds: [undefined],
     },
   ],
 } satisfies Scenario;

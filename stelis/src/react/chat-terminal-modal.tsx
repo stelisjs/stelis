@@ -8,14 +8,12 @@ import { SessionTerminal } from "./terminal.js";
 export function ChatTerminalModal({
   session,
   running,
-  waiting,
   labels,
   onClose,
   returnFocus,
 }: {
   session: ChatSession;
   running: boolean;
-  waiting: boolean;
   labels: ChatLabels;
   onClose(): void;
   returnFocus: HTMLElement | null;
@@ -46,11 +44,7 @@ export function ChatTerminalModal({
           <DialogTitle>{labels.terminal}</DialogTitle>
           <span className="stelis-chat-terminal-session">
             {describeSession(session, labels)} ·{" "}
-            {waiting
-              ? labels.waiting
-              : running
-                ? labels.running
-                : labels.exited}
+            {running ? labels.running : labels.exited}
           </span>
           <Button
             variant="ghost"

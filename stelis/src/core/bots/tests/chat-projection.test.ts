@@ -8,11 +8,11 @@ import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatOpened,
-  ChatToolFinished,
-  ChatToolStarted,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelOpened,
+  ChannelToolFinished,
+  ChannelToolStarted,
   CommandHandled,
   RunFailed,
   RunStarted,
@@ -36,10 +36,14 @@ async function folded(events: { type: string; payload: unknown }[]) {
   return state;
 }
 
-const opened = ChatOpened.create({ chatId: "c1", bot: "helper" });
-const root = ChatMessageReceived.create({
-  chatId: "c1",
-  bot: "helper",
+const opened = ChannelOpened.create({
+  channelId: "c1",
+  name: "Helper",
+  bots: [{ bot: "helper", notify: "all" }],
+});
+const root = ChannelMessageReceived.create({
+  channelId: "c1",
+  mentions: [],
   messageId: "root",
   content: "Plan the trip",
 });
@@ -48,24 +52,25 @@ test("thread replies and their tool calls carry the thread's root message id", a
   const state = await folded([
     opened,
     root,
-    ChatMessageReceived.create({
-      chatId: "c1",
-      bot: "helper",
+    ChannelMessageReceived.create({
+      channelId: "c1",
+      mentions: [],
       messageId: "ask",
       threadId: "root",
       content: "Which dates?",
     }),
-    ChatToolStarted.create({
-      chatId: "c1",
+    ChannelToolStarted.create({
+      channelId: "c1",
       bot: "helper",
       threadId: "root",
       callId: "call",
       tool: "Read",
       summary: "Read: calendar",
     }),
-    ChatMessageSent.create({
-      chatId: "c1",
-      bot: "helper",
+    ChannelMessageSent.create({
+      channelId: "c1",
+      authorId: "helper",
+      mentions: [],
       messageId: "answer",
       threadId: "root",
       content: "Next week",
@@ -89,22 +94,22 @@ test("a failed thread run adds its failure to the thread and finishes only that 
     RunStarted.create({
       runId: "main",
       runType: BOT_SESSION_RUN_TYPE,
-      tags: { chatId: "c1" },
+      tags: { channelId: "c1" },
     }),
     RunStarted.create({
       runId: "thread",
       runType: BOT_SESSION_RUN_TYPE,
-      tags: { chatId: "c1", threadId: "root" },
+      tags: { channelId: "c1", threadId: "root" },
     }),
-    ChatToolStarted.create({
-      chatId: "c1",
+    ChannelToolStarted.create({
+      channelId: "c1",
       bot: "helper",
       callId: "main-call",
       tool: "Bash",
       summary: "Bash: npm test",
     }),
-    ChatToolStarted.create({
-      chatId: "c1",
+    ChannelToolStarted.create({
+      channelId: "c1",
       bot: "helper",
       threadId: "root",
       callId: "thread-call",
@@ -180,8 +185,8 @@ test("a step started while a thread's tool call runs is in that thread, and one 
   const calling = await folded([
     opened,
     root,
-    ChatToolStarted.create({
-      chatId: "c1",
+    ChannelToolStarted.create({
+      channelId: "c1",
       bot: "helper",
       threadId: "root",
       callId: "call",
@@ -194,7 +199,11 @@ test("a step started while a thread's tool call runs is in that thread, and one 
     inChat("during", lint),
     inChat(
       "ended",
-      ChatToolFinished.create({ chatId: "c1", bot: "helper", callId: "call" }),
+      ChannelToolFinished.create({
+        channelId: "c1",
+        bot: "helper",
+        callId: "call",
+      }),
     ),
     inChat("after", lint),
   ].reduce(chatProjection.reduce, calling);
@@ -231,15 +240,15 @@ test("a step whose command tags a chat and a thread is in that thread, whatever 
   const calling = await folded([
     opened,
     root,
-    ChatToolStarted.create({
-      chatId: "c1",
+    ChannelToolStarted.create({
+      channelId: "c1",
       bot: "helper",
       callId: "call",
       tool: "Start",
       summary: "Start",
     }),
   ]);
-  const tags = { chatId: "c1", threadId: "root" };
+  const tags = { channelId: "c1", threadId: "root" };
   const lint = ExecuteCliCommand.create({ command: "pnpm lint", tags });
   const elsewhere = (id: string, pending: Parameters<typeof inChat>[1]) => ({
     ...inChat(id, pending),

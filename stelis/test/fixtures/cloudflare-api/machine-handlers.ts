@@ -1,4 +1,4 @@
-import { chatHandlers } from "../../../src/core/bots/handlers/chat-handlers.ts";
+import { channelHandlers } from "../../../src/core/bots/handlers/chat-handlers.ts";
 import { executeCliCommandHandler } from "../../../src/core/runs/handlers/execute-cli-command.ts";
 import { reopenRunHandler } from "../../../src/core/runs/handlers/reopen-run.ts";
 import {
@@ -7,7 +7,7 @@ import {
 } from "../../../src/core/sessions/handlers/session-handlers.ts";
 
 export const machineHandlers = [
-  ...chatHandlers,
+  ...channelHandlers,
   executeCliCommandHandler,
   runAgentSessionHandler,
   reopenRunHandler,

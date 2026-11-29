@@ -3,7 +3,7 @@ import { MessageSent } from "./events.js";
 
 export interface Thread {
   bot: string;
-  chatId: string;
+  channelId: string;
   threadId: string;
 }
 
@@ -13,15 +13,15 @@ export const postedMessages = projection([MessageSent], {
     threadOf: new Map<string, Thread>(),
   }),
   reduce: (posted, event) => {
-    if (!MessageSent.is(event) || event.payload.chatMessage === undefined) {
+    if (!MessageSent.is(event) || event.payload.channelMessage === undefined) {
       return posted;
     }
-    const { chatMessage, messageId } = event.payload;
-    posted.postOf.set(chatMessage.messageId, messageId);
+    const { channelMessage, messageId } = event.payload;
+    posted.postOf.set(channelMessage.messageId, messageId);
     posted.threadOf.set(messageId, {
-      bot: chatMessage.bot,
-      chatId: chatMessage.chatId,
-      threadId: chatMessage.threadId ?? chatMessage.messageId,
+      bot: channelMessage.bot,
+      channelId: channelMessage.channelId,
+      threadId: channelMessage.threadId ?? channelMessage.messageId,
     });
     return posted;
   },

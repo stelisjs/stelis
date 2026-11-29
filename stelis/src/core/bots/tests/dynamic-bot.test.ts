@@ -20,24 +20,19 @@ import {
   CreateDynamicBot,
   ListBots,
   ListDynamicBotTemplates,
-  OpenChat,
+  OpenChannel,
   PreviewDynamicBot,
-  SendChatMessage,
+  SendChannelMessage,
   stelisCommands,
   stelisQueries,
   UpdateDynamicBot,
 } from "../../system/commands/stelis-commands.js";
 import { stelisEvents } from "../../system/events/stelis-events.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import {
-  defineBot,
-  renderBotPrompt,
-  resolveBotState,
-  type BotSessionContext,
-} from "../definitions/bot.js";
+import { defineBot, type BotDef } from "../definitions/bot.js";
 import { BotSessionHost } from "../services/bot-session-host.js";
-import { ChatBoard } from "../services/chat-board.js";
-import { chatHandlers } from "../handlers/chat-handlers.js";
+import { ChannelBoard } from "../services/channel-board.js";
+import { channelHandlers } from "../handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../handlers/chat-queries.js";
 import { ChatService } from "../services/chat-service.js";
 import {
@@ -51,32 +46,25 @@ afterEach(() => vi.restoreAllMocks());
 
 const template = defineDynamicBotTemplate({
   name: "claude",
+  prompt: "Take notes.",
   configurable: {
     model: z.enum(["fable-5.1", "sonnet-5", "opus-5"]).default("sonnet-5"),
     allowedTools: z.array(z.enum(["Read", "WebSearch"])).default(["Read"]),
     limit: z.string().transform(Number).default(2),
   },
-  state: (session, config) => {
-    expectTypeOf(config.model).toEqualTypeOf<
-      "fable-5.1" | "sonnet-5" | "opus-5"
-    >();
+  newSession: (session, config) => {
     expectTypeOf(config.limit).toEqualTypeOf<number>();
-    return {
-      pendingMessages: session.getPendingMessages(),
-      recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
-      limit: Promise.resolve(config.limit),
-    };
-  },
-  newSessionPrompt: (state, config) => {
-    expectTypeOf(state.limit).toEqualTypeOf<number>();
-    return `${config.model} ${state.recentMessages}`;
-  },
-  newSession: (session, state, config) => {
-    expectTypeOf(state.limit).toEqualTypeOf<number>();
     expectTypeOf(config.allowedTools).toEqualTypeOf<("Read" | "WebSearch")[]>();
-    return `new ${config.model} ${config.allowedTools.join(",")} ${state.limit} ${session.prompt}`;
+    return `new ${config.model} ${config.allowedTools.join(",")} ${config.limit} ${session.prompt}`;
   },
 });
+
+function commandOf(bot: BotDef): string {
+  const { newSession } = bot;
+  return typeof newSession === "function"
+    ? newSession({ prompt: "p", runId: "r", channelId: "c" }, bot.config)
+    : newSession;
+}
 
 class VersionedStore extends MemoryStore {
   override append(batch: AppendToStream) {
@@ -124,24 +112,15 @@ function registry(
   });
 }
 
-test("binds independently validated settings and resolves state for each instance", async () => {
-  const context = {
-    getPendingMessages: () => [],
-    getMessages: () => [],
-  } as unknown as BotSessionContext;
+test("binds independently validated settings for each instance", () => {
   const first = instantiateDynamicBot(template, "first", "first", {
     model: "opus-5",
     limit: "7",
   });
   const second = instantiateDynamicBot(template, "second", "second", {});
-  const firstState = await resolveBotState(first, context);
-  const secondState = await resolveBotState(second, context);
-  expect(firstState.limit).toBe(7);
-  expect(secondState.limit).toBe(2);
-  expect(renderBotPrompt(first, "chat", "run", firstState)).toContain("opus-5");
-  expect(renderBotPrompt(second, "chat", "run", secondState)).toContain(
-    "sonnet-5",
-  );
+  expect(commandOf(first)).toBe("new opus-5 Read 7 p");
+  expect(commandOf(second)).toBe("new sonnet-5 Read 2 p");
+  expect(first.prompt).toBe("Take notes.");
   expect(() =>
     instantiateDynamicBot(template, "bad", "bad", {
       model: "invalid",
@@ -191,13 +170,7 @@ test("generates distinct IDs for bots with the same name and restores them from 
   const restarted = registry(log);
   await restarted.start();
   try {
-    const bot = restarted.get(first.id)!;
-    const state = await resolveBotState(bot, {
-      getPendingMessages: () => [],
-      getMessages: () => [],
-    } as unknown as BotSessionContext);
-    expect(state.limit).toBe(9);
-    expect(renderBotPrompt(bot, "chat", "run", state)).toContain("opus-5");
+    expect(commandOf(restarted.get(first.id)!)).toBe("new opus-5 Read 9 p");
     expect(restarted.instance(second.id)).toMatchObject({
       id: second.id,
       name: "writer",
@@ -243,7 +216,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
         ...created,
         avatar: "orbit",
         config: { model: "opus-5", limit: "8" },
-        newSessionPrompt: "Write {{limit}} notes",
+        prompt: "Write notes",
       },
       emitTo(log),
     );
@@ -285,13 +258,8 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       config: { model: "opus-5", limit: "8" },
     });
     const bot = restored.get(created.id)!;
-    const state = await resolveBotState(bot, {
-      getPendingMessages: () => [],
-      getMessages: () => [],
-    } as unknown as BotSessionContext);
-    expect(renderBotPrompt(bot, "chat", "run", state)).toContain(
-      "Write 8 notes",
-    );
+    expect(bot.prompt).toBe("Write notes");
+    expect(commandOf(bot)).toBe("new opus-5 Read 8 p");
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
       restored.update(created.id, { ...current, avatar: "cloud" }, emitTo(log)),
@@ -315,16 +283,15 @@ test("creates bots through commands and starts a new session with their settings
   const log = makeLog();
   const bots = registry(log);
   await bots.start();
-  const board = new ChatBoard({ log });
+  const board = new ChannelBoard({ log });
   await board.start();
   const host = new BotSessionHost({
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
     bots: [],
     botRegistry: bots,
-    chats: board,
+    channels: board,
     runBoard: { get: () => undefined, all: () => [] },
-    getState: createLogGetState(log),
     sessionLog: {
       started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),
@@ -340,13 +307,7 @@ test("creates bots through commands and starts a new session with their settings
     sessions: host,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
-  const handlers = [
-    ...chatHandlers,
-    ...chatQueryHandlers(
-      () => chats,
-      () => "http://stelis.test",
-    ),
-  ];
+  const handlers = [...channelHandlers, ...chatQueryHandlers(() => chats)];
   const router = new ReactionRouter({
     log,
     handlers,
@@ -363,7 +324,7 @@ test("creates bots through commands and starts a new session with their settings
     getState: createLogGetState(log),
   });
   await host.start("http://stelis.test");
-  chats.start();
+  await chats.start();
   const send = async (pending: PendingCommand) => {
     const [command] = await log.append(pending, { origin: "test" });
     return router.awaitCommand(command!, AbortSignal.timeout(5_000));
@@ -380,18 +341,10 @@ test("creates bots through commands and starts a new session with their settings
         name: "writer",
         template: "claude",
         config: { model: "opus-5" },
-        newSessionPrompt: "Write {{limit}} notes.",
+        prompt: "Write notes.",
       }),
     );
-    expect(preview).toMatchObject({
-      newSession: "new opus-5 Read 2 {{newSessionPrompt}}",
-      stateVariables: ["limit", "pendingMessages", "recentMessages"],
-      stateValues: {
-        limit: { value: "2" },
-        pendingMessages: { source: "pendingMessages" },
-        recentMessages: { source: "recentMessages", withinMs: 300000 },
-      },
-    });
+    expect(preview).toEqual({ newSession: "new opus-5 Read 2 {{prompt}}" });
     expect(processes.specs).toHaveLength(0);
     expect(bots.all()).toEqual([]);
     const discovery = (await queries.query(
@@ -451,30 +404,34 @@ test("creates bots through commands and starts a new session with their settings
       }),
     ]);
     expect(await listed()).toMatchObject([{ id: botId, name: "writer" }]);
-    const opened = await send(OpenChat.create({ bot: botId }));
+    const opened = await send(OpenChannel.create({ bot: botId }));
     expect(opened.status).toBe("done");
-    const { chatId } = opened.result as { chatId: string };
+    const { channelId } = opened.result as { channelId: string };
     await send(
-      SendChatMessage.create({ bot: botId, chatId, content: "hello" }),
+      SendChannelMessage.create({ bot: botId, channelId, content: "hello" }),
     );
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
-    await vi.waitFor(() => expect(host.status(chatId).running).toBeUndefined());
+    await vi.waitFor(() =>
+      expect(host.status(channelId).running).toBeUndefined(),
+    );
     expect(processes.specs[0]!.command).toContain("new opus-5 WebSearch 2");
     expect(processes.specs[0]!.command).toContain("hello");
     await send(
-      SendChatMessage.create({ bot: botId, chatId, content: "again" }),
+      SendChannelMessage.create({ bot: botId, channelId, content: "again" }),
     );
     await vi.waitFor(() => expect(processes.specs).toHaveLength(2));
     expect(processes.specs[1]!.command).toContain("new opus-5 WebSearch 2");
     expect(processes.specs[1]!.command).toContain("again");
-    await vi.waitFor(() => expect(host.status(chatId).running).toBeUndefined());
+    await vi.waitFor(() =>
+      expect(host.status(channelId).running).toBeUndefined(),
+    );
     const changed = {
       name: "renamed",
       template: "claude",
       version: 1,
       avatar: "fern",
       config: { model: "sonnet-5" },
-      newSessionPrompt: "Updated prompt",
+      prompt: "Updated prompt",
     } as const;
     expect(
       await send(UpdateDynamicBot.create({ id: botId, ...changed })),
@@ -490,7 +447,11 @@ test("creates bots through commands and starts a new session with their settings
       reason: "Bot settings changed. Reopen the editor and try again.",
     });
     await send(
-      SendChatMessage.create({ bot: botId, chatId, content: "after edit" }),
+      SendChannelMessage.create({
+        bot: botId,
+        channelId,
+        content: "after edit",
+      }),
     );
     await vi.waitFor(() => expect(processes.specs).toHaveLength(3));
     expect(processes.specs[2]!.command).toContain("new sonnet-5 Read 2");
@@ -504,14 +465,14 @@ test("creates bots through commands and starts a new session with their settings
   }
 });
 
-test("saves prompt overrides and replays interpolation against each session's fresh state", async () => {
+test("saves a prompt override and replays it", async () => {
   const log = makeLog();
   const bots = registry(log);
   const input = {
     name: "prompts",
     template: "claude",
     config: { limit: "7" },
-    newSessionPrompt: "Write {{limit}} notes for {{pendingMessages}}.",
+    prompt: "Write notes for the owner.",
   };
   const created = await bots.create(input, emitTo(log));
   const saved = [];
@@ -523,17 +484,10 @@ test("saves prompt overrides and replays interpolation against each session's fr
   const restored = registry(log);
   await restored.start();
   try {
-    const bot = restored.get(created.id)!;
-    const state = await resolveBotState(bot, {
-      getPendingMessages: () => ["fresh"],
-      getMessages: () => [],
-    } as unknown as BotSessionContext);
-    expect(renderBotPrompt(bot, "c", "t", state)).toContain(
-      'Write 7 notes for ["fresh"].',
-    );
+    expect(restored.get(created.id)!.prompt).toBe("Write notes for the owner.");
     await expect(
       restored.create(
-        { name: "invalid", template: "claude", newSessionPrompt: 3 },
+        { name: "invalid", template: "claude", prompt: 3 },
         emitTo(log),
       ),
     ).rejects.toMatchObject({ code: "invalid_bot_config" });
@@ -551,55 +505,37 @@ test("previews validate settings and do not append events", async () => {
   });
   const bots = registry(log, { templates: [simple] });
   const definitions = bots.templates();
-  expect(definitions[0].newSessionPrompt).toBe(
-    "Help the user with their requests.",
-  );
+  expect(definitions[0].prompt).toBe("Help the user with their requests.");
   expect(
-    await bots.preview(
-      { name: "example", template: "simple", newSessionPrompt: "" },
-      "http://localhost:1234",
-    ),
-  ).toMatchObject({
-    newSession: "echo {{newSessionPrompt}}",
-    stateVariables: [],
-  });
+    bots.preview({ name: "example", template: "simple", prompt: "" }),
+  ).toEqual({ newSession: "echo {{prompt}}" });
   const events = [];
   for await (const event of log.read()) {
     events.push(event);
   }
   expect(events).toHaveLength(0);
-  await expect(
-    bots.preview(
-      { name: "x", template: "simple", config: { unknown: true } },
-      "http://localhost:1234",
-    ),
-  ).rejects.toMatchObject({ code: "invalid_bot_config" });
+  expect(() =>
+    bots.preview({ name: "x", template: "simple", config: { unknown: true } }),
+  ).toThrow(expect.objectContaining({ code: "invalid_bot_config" }));
 });
 
-test("preview lists state fields and passes symbolic prompts to builders", async () => {
+test("preview passes the symbolic prompt and the settings to the command", () => {
   const log = makeLog();
   const variableTemplate = defineDynamicBotTemplate({
     name: "variable",
     configurable: { model: z.enum(["small", "large"]) },
-    state: () => ({ initial: true }),
-    newSession: (session, _state, config) =>
+    newSession: (session, config) =>
       `tool --model ${config.model} ${JSON.stringify(session.prompt)}`,
   });
   const bots = registry(log, { templates: [variableTemplate] });
-  const preview = await bots.preview(
-    {
+  expect(
+    bots.preview({
       name: "test",
       template: "variable",
       config: { model: "large" },
-      newSessionPrompt: "A very long custom prompt",
-    },
-    "http://localhost:1234",
-  );
-  expect(preview).toEqual({
-    newSession: 'tool --model large "{{newSessionPrompt}}"',
-    stateVariables: ["initial"],
-    stateValues: { initial: { value: "true" } },
-  });
+      prompt: "A very long custom prompt",
+    }),
+  ).toEqual({ newSession: 'tool --model large "{{prompt}}"' });
 });
 
 test("rejects a stale editor save without overwriting intervening settings", async () => {
@@ -643,11 +579,11 @@ test("rejects a stale editor save without overwriting intervening settings", asy
   }
 });
 
-test("renames a bot by stable ID and replays its existing chat history", async () => {
+test("renames a bot by stable ID and keeps its channel's history", async () => {
   const log = makeLog();
   const bots = registry(log);
   await bots.start();
-  const board = new ChatBoard({ log });
+  const board = new ChannelBoard({ log });
   await board.start();
   const chats = new ChatService({
     attachments: new MemoryAttachmentStore(),
@@ -658,7 +594,7 @@ test("renames a bot by stable ID and replays its existing chat history", async (
     sessions: { received: vi.fn() } as any,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
-  chats.start();
+  await chats.start();
   try {
     const created = await bots.create(
       { name: "Original", template: "claude" },
@@ -666,8 +602,8 @@ test("renames a bot by stable ID and replays its existing chat history", async (
     );
     expect(created).toHaveProperty("id", expect.any(String));
     expect(created.id).not.toBe(created.name);
-    const { chatId } = await chats.open(created.id);
-    await chats.receive(chatId, "Keep this message");
+    const { channelId } = await chats.open(created.id);
+    await chats.receive(channelId, "Keep this message");
     const updated = await bots.update(
       created.id,
       { ...created, name: "Renamed" },
@@ -678,8 +614,8 @@ test("renames a bot by stable ID and replays its existing chat history", async (
       name: "Renamed",
       version: 2,
     });
-    expect(board.get(chatId)).toMatchObject({
-      bot: created.id,
+    expect(board.get(channelId)).toMatchObject({
+      bots: [{ bot: created.id, notify: "all" }],
       messages: [{ content: "Keep this message" }],
     });
     expect(bots.get(created.id)?.name).toBe("Renamed");

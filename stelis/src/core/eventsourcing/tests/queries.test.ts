@@ -5,12 +5,12 @@ import type { StelisConfig } from "../../config/services/config.js";
 import { ConfigError } from "../../config/errors/config-errors.js";
 import { resolveConfig } from "../../config/services/config.js";
 import {
-  ChatToolFinished,
-  ChatToolStarted,
+  ChannelToolFinished,
+  ChannelToolStarted,
 } from "../../system/events/stelis-events.js";
 import {
   ReadRegistry,
-  SendChatMessage,
+  SendChannelMessage,
 } from "../../system/commands/stelis-commands.js";
 import {
   defineHandler,
@@ -204,20 +204,20 @@ describe("a query", () => {
     await app.send(AddNote.create({ text: "buy clay" }));
 
     await app.send(
-      SendChatMessage.create({ bot: "scribe", content: "what do I need?" }),
+      SendChannelMessage.create({ bot: "scribe", content: "what do I need?" }),
     );
     await app.settled();
 
     expect(answer).toEqual({ result: { notes: ["buy clay"] } });
     expect(app.log.filter((entry) => entry.type === "ReadNotes")).toEqual([]);
     expect(
-      app.log.find((entry) => ChatToolStarted.is(entry))?.payload,
+      app.log.find((entry) => ChannelToolStarted.is(entry))?.payload,
     ).toMatchObject({
       tool: "ReadNotes",
       input: { containing: "clay" },
     });
     expect(
-      app.log.find((entry) => ChatToolFinished.is(entry))?.payload,
+      app.log.find((entry) => ChannelToolFinished.is(entry))?.payload,
     ).toMatchObject({
       output: expect.stringContaining("buy clay"),
     });

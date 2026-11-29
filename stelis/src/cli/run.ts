@@ -11,12 +11,12 @@ import {
 
 export interface RunOptions {
   input?: string;
-  chat?: string;
+  channel?: string;
   run?: string;
   server?: string;
 }
 
-const USAGE = "stelis run <tool> --input '{...}' [--chat <id>]";
+const USAGE = "stelis run <tool> --input '{...}' [--channel <id>]";
 
 export async function run(
   toolName: string | undefined,
@@ -26,12 +26,12 @@ export async function run(
   if (tool === undefined || tool === "") {
     throw new CliError(`Usage: ${USAGE}`);
   }
-  const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
+  const channelId = fromEnv(options.channel, "STELIS_CHANNEL_ID");
   const runId = fromEnv(options.run, "STELIS_RUN_ID");
-  if (chatId === undefined || runId === undefined) {
+  if (channelId === undefined || runId === undefined) {
     throw new CliError(
-      "`stelis run` starts a tool from a bot session: it needs --chat <id> and --run <id>, " +
-        "or STELIS_CHAT_ID and STELIS_RUN_ID in the environment.",
+      "`stelis run` starts a tool from a bot session: it needs --channel <id> and --run <id>, " +
+        "or STELIS_CHANNEL_ID and STELIS_RUN_ID in the environment.",
     );
   }
   const input = parseData(options.input);
@@ -41,7 +41,7 @@ export async function run(
   try {
     started = await request(
       baseUrl,
-      `/api/chats/${encodeURIComponent(chatId)}/tools`,
+      `/api/channels/${encodeURIComponent(channelId)}/tools`,
       {
         method: "POST",
         body: { runId, tool, input },

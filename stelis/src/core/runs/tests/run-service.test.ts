@@ -81,7 +81,7 @@ describe("RunService", () => {
       await start("t-1");
       await start("t-2", {
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "b", chatId: "c" },
+        tags: { bot: "b", channelId: "c" },
       });
       await start("t-3");
       await board.start();
@@ -238,11 +238,11 @@ describe("RunService", () => {
     test("a bot session completes with one event, and its failure's stopped must be a boolean", async () => {
       await start("s-1", {
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "b", chatId: "c" },
+        tags: { bot: "b", channelId: "c" },
       });
       await start("s-2", {
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "b", chatId: "c" },
+        tags: { bot: "b", channelId: "c" },
       });
       await tick();
 
@@ -271,7 +271,7 @@ describe("RunService", () => {
     test("complete records the outcome of a step whose command is running, and of a run no command started", async () => {
       await start("t-2", {
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "b", chatId: "c" },
+        tags: { bot: "b", channelId: "c" },
       });
       await tick();
 

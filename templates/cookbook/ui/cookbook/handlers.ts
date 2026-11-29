@@ -9,7 +9,7 @@ import {
   ChoosePantryTab,
   ClosePanel,
   MarkImageBroken,
-  OpenChat,
+  OpenChannel,
   OpenPantry,
   OpenRecipe,
   ReadLocation,
@@ -73,7 +73,7 @@ export const openRecipe = defineUiHandler({
 });
 
 export const openChat = defineUiHandler({
-  trigger: OpenChat,
+  trigger: OpenChannel,
   handler: async (_, { emit }) => {
     await emit(ChatShown.create({}));
   },

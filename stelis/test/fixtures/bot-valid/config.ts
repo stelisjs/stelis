@@ -21,9 +21,8 @@ const rebase = defineHandler({
 export const helper = defineBot({
   id: "helper",
   name: "helper",
-  newSessionPrompt: "You are the release helper.",
-  newSession: ({ prompt, message }) =>
-    `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
+  prompt: "You are the release helper.",
+  newSession: ({ prompt }) => `echo ${JSON.stringify(prompt)}`,
   mcpTools: [Rebase],
 });
 

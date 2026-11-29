@@ -6,7 +6,7 @@ export const IssueNum = z.number().int().positive();
 export const IssueRef = z.object({ issueNum: IssueNum });
 
 export const IssueThread = z.object({
-  chatId: z.string(),
+  channelId: z.string(),
   threadId: z.string(),
 });
 export type IssueThread = z.infer<typeof IssueThread>;

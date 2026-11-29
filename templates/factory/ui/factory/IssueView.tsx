@@ -175,7 +175,7 @@ function drawn(
     );
   }
   return entry.from === "user" || entry.from === "bot" ? (
-    <ChatNote chatId={thread.chatId} entry={entry} />
+    <ChatNote channelId={thread.channelId} entry={entry} />
   ) : undefined;
 }
 

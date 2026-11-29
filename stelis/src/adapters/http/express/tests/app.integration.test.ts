@@ -818,7 +818,7 @@ describe("stelis.ListRuns", () => {
       RunStarted.create({
         runId: "session",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { bot: "helper", chatId: "c-1", command: "true" },
+        tags: { bot: "helper", channelId: "c-1", command: "true" },
       }),
       { origin: "bot:helper", runId: "session" },
     );

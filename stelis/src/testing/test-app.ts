@@ -6,12 +6,15 @@ import {
   buildSnapshots,
 } from "../core/eventsourcing/services/snapshots.js";
 import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
-import { toolName, type BotChatMessage } from "../core/bots/definitions/bot.js";
+import {
+  toolName,
+  type BotChannelMessage,
+} from "../core/bots/definitions/bot.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
-import { ChatBoard } from "../core/bots/services/chat-board.js";
+import { ChannelBoard } from "../core/bots/services/channel-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
-import { chatHandlers } from "../core/bots/handlers/chat-handlers.js";
+import { channelHandlers } from "../core/bots/handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
@@ -98,15 +101,22 @@ export interface TestStep {
 /** A bot session as a {@link FakeBot} drives it, in place of the agent its command would run. */
 export interface FakeBotSession {
   runId: string;
-  chatId: string;
+  bot: string;
+  channelId: string;
+  threadId?: string;
+  /** The prompt the bot's command was given. */
+  prompt: string;
   /** The messages the session was started to answer. */
-  messages: readonly BotChatMessage[];
+  messages: readonly BotChannelMessage[];
   /** Calls one of the bot's tools, as the agent would over MCP. */
   tool<Schema extends z.ZodType>(
     tool: CommandDef<string, Schema> | QueryDef<string, Schema>,
     input: z.input<Schema>,
   ): Promise<BotToolResult>;
+  /** Replies in the session's thread, or its channel outside a thread. */
   say(content: string): Promise<void>;
+  /** Sends to a channel id or a thread id, as the agent's `sendMessage` would. */
+  sendMessage(target: string, content: string): Promise<void>;
 }
 
 /** Plays a bot's session: it exits 0 once this resolves, and 1 if it throws. */
@@ -292,33 +302,37 @@ export async function testApp(
   });
   await botRegistry.start();
   started.push(() => botRegistry.stop());
-  const chatBoard = new ChatBoard({ log });
+  const chatBoard = new ChannelBoard({ log });
   await chatBoard.start();
   started.push(() => chatBoard.stop());
 
   const sessions = new FakeProcessHost(() => undefined);
   const play = (process: FakeProcess, { vars }: ProcessSpec) => {
     const runId = vars["STELIS_RUN_ID"]!;
-    const chatId = vars["STELIS_CHAT_ID"]!;
-    const bot = options.bots?.[chatBoard.get(chatId)?.bot ?? ""];
-    if (bot === undefined) {
+    const running = botHost.session(runId);
+    const bot = options.bots?.[running?.bot ?? ""];
+    if (running === undefined || bot === undefined) {
       return;
     }
     const session: FakeBotSession = {
       runId,
-      chatId,
+      bot: running.bot,
+      channelId: running.channelId,
+      ...(running.threadId === undefined ? {} : { threadId: running.threadId }),
+      prompt: botHost.prompt(runId) ?? "",
       messages: botHost
         .startedWith(runId)
         .map((message) => attachmentUrls.forBot(message)),
       tool: (tool, input) =>
         chats.runTool(
-          chatId,
           runId,
           toolName(tool),
           input,
           AbortSignal.timeout(10_000),
         ),
-      say: (content) => chats.say(chatId, runId, content),
+      say: (content) => chats.reply(runId, content),
+      sendMessage: (target, content) =>
+        chats.sendMessage(runId, target, content),
     };
     void Promise.resolve()
       .then(() => bot(session))
@@ -342,9 +356,8 @@ export async function testApp(
     processes,
     bots: resolved.bots,
     botRegistry,
-    chats: chatBoard,
+    channels: chatBoard,
     runBoard,
-    getState,
     sessionLog: {
       started: async ({ runId, tags }, lineage) => {
         await log.append(
@@ -389,11 +402,8 @@ export async function testApp(
   });
   const handlers = [
     ...resolved.handlers,
-    ...chatHandlers.filter((def) => !resolved.handlers.includes(def)),
-    ...chatQueryHandlers(
-      (): ChatService => chats,
-      () => STELIS_URL,
-    ),
+    ...channelHandlers.filter((def) => !resolved.handlers.includes(def)),
+    ...chatQueryHandlers((): ChatService => chats),
     ...runHandlers({
       runs: runService,
       reactions: (): ReactionRouter => router,
@@ -419,6 +429,7 @@ export async function testApp(
     log,
     board: chatBoard,
     bots: resolved.bots,
+    channels: resolved.channels,
     botRegistry,
     sessions: botHost,
     runBoard,
@@ -432,7 +443,7 @@ export async function testApp(
   started.push(() => router.stop());
   await botHost.start(STELIS_URL);
   started.push(() => botHost.stop());
-  chats.start();
+  await chats.start();
   started.push(() => chats.stop());
 
   const read = async () => {

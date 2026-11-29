@@ -15,7 +15,7 @@ import { Queries } from "../../../../core/eventsourcing/services/queries.js";
 import { registryHandler } from "../../../../core/eventsourcing/handlers/registry-handler.js";
 import {
   ReadRegistry,
-  SendChatMessage,
+  SendChannelMessage,
   stelisCommands,
   stelisQueries,
 } from "../../../../core/system/commands/stelis-commands.js";
@@ -87,8 +87,8 @@ test("stelis.ReadRegistry lists project definitions before system ones, with inp
       Object.values(stelisCommands).map((def) => def.name),
     );
     expect(body.commands).toContainEqual({
-      name: SendChatMessage.name,
-      schema: expect.objectContaining({ required: ["bot", "content"] }),
+      name: SendChannelMessage.name,
+      schema: expect.objectContaining({ required: ["content"] }),
     });
     expect(body.queries[0]).toMatchObject({
       name: "ReadRecipes",

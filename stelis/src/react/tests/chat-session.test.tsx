@@ -59,10 +59,7 @@ interface Run {
 
 let terminals: Run[] = [];
 
-function server(
-  runs: Run[],
-  chat: { running?: string; waitingForMessage?: boolean } = {},
-) {
+function server(runs: Run[], chat: { running?: string } = {}) {
   terminals = runs;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const request = systemRequest(url, init);
@@ -74,8 +71,8 @@ function server(
       run.status = "running";
       return done();
     }
-    if (request?.type === "stelis.ReadChat") {
-      return json({ chat: { queuedMessageIds: [], ...chat }, messages: [] });
+    if (request?.type === "stelis.ReadChannel") {
+      return json({ channel: { queuedMessageIds: [], ...chat }, messages: [] });
     }
     return json({});
   });
@@ -115,7 +112,7 @@ async function render(props: {
     <StelisProvider url="http://stelis.test">
       <Chat
         bot="notes"
-        chatId="chat"
+        channelId="chat"
         entries={props.entries ?? []}
         catchingUp={false}
         thinking={props.thinking}
@@ -206,7 +203,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
           runId: "done",
           runType: BOT_SESSION_RUN_TYPE,
           tags: {
-            chatId: "chat",
+            channelId: "chat",
             command: "claude",
             reopenTerminal: "claude --resume done",
           },
@@ -217,7 +214,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
         ...envelope(2, "stelis.RunStarted", {
           runId: "pruned",
           runType: BOT_SESSION_RUN_TYPE,
-          tags: { chatId: "chat", command: "claude" },
+          tags: { channelId: "chat", command: "claude" },
         }),
         correlationId: "chat",
       },
@@ -318,17 +315,24 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   await act(async () => {
     MockWebSocket.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", bot),
-      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
-      envelope(3, "stelis.ChatMessageReceived", {
-        chatId: "book",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: bot.id,
+        bots: [{ bot: bot.id, notify: "all" }],
+      }),
+      envelope(3, "stelis.ChannelMessageReceived", {
+        channelId: "book",
         messageId: "q",
         content: "Hi",
+        mentions: [],
       }),
       {
-        ...envelope(4, "stelis.ChatMessageSent", {
-          chatId: "book",
+        ...envelope(4, "stelis.ChannelMessageSent", {
+          channelId: "book",
+          authorId: bot.id,
           messageId: "a",
           content: "Yo",
+          mentions: [],
         }),
         runId: "session",
       },
@@ -365,16 +369,23 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
   );
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.ChatOpened", { chatId: "book", bot: "keeper" }),
-      envelope(2, "stelis.ChatMessageReceived", {
-        chatId: "book",
+      envelope(1, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: "keeper",
+        bots: [{ bot: "keeper", notify: "all" }],
+      }),
+      envelope(2, "stelis.ChannelMessageReceived", {
+        channelId: "book",
         messageId: "q",
         content: "Hi",
+        mentions: [],
       }),
-      envelope(3, "stelis.ChatMessageSent", {
-        chatId: "book",
+      envelope(3, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: "keeper",
         messageId: "a",
         content: "Yo",
+        mentions: [],
       }),
     );
     MockWebSocket.last.caughtUp();

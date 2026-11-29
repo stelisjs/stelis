@@ -1,15 +1,12 @@
 import { z } from "zod";
 import { botAttachmentSchema } from "../../core/bots/definitions/attachment.js";
-import {
-  DEFAULT_CHAT_HISTORY_LIMIT,
-  MAX_CHAT_HISTORY_LIMIT,
-} from "../../core/bots/projections/chat-history.js";
+import { MAX_MESSAGES_PAGE } from "../../core/bots/services/chat-service.js";
 
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());
 
-export function sessionIds(session: { chatId?: string; runId?: string } = {}) {
-  return { chatId: sessionId(session.chatId), runId: sessionId(session.runId) };
+export function sessionIds(session: { runId?: string } = {}) {
+  return { runId: sessionId(session.runId) };
 }
 
 function sessionId(id: string | undefined) {
@@ -54,21 +51,30 @@ export const completionOutput = z.strictObject({
   status: z.enum(["succeeded", "failed"]),
 });
 
-export function sayInput(ids: SessionIds) {
+export function sendMessageInput(ids: SessionIds) {
   return z.strictObject({
-    chatId: ids.chatId,
     runId: ids.runId,
-    content: z.string().optional(),
-    wait: z.boolean().optional(),
-    timeoutMs: z.number().int().min(0).max(25_000).optional(),
+    target: nonempty.describe(
+      "A channel id to post at its top level, or a thread id to reply in that thread.",
+    ),
+    message: z.string(),
   });
 }
 
-const chatMessage = z.strictObject({
+export const sendMessageOutput = z.strictObject({
+  status: z.literal("accepted"),
+});
+
+export function getMessageInput(ids: SessionIds) {
+  return z.strictObject({ runId: ids.runId, messageId: nonempty });
+}
+
+const channelMessage = z.strictObject({
   messageId: z.string(),
-  chatId: z.string(),
+  channelId: z.string(),
   threadId: z.string().optional(),
-  from: z.enum(["user", "bot", "system"]),
+  authorId: z.string(),
+  mentions: z.array(z.string()),
   content: z.string(),
   notice: z.literal("session-finished").optional(),
   data: z.record(z.string(), z.unknown()).optional(),
@@ -77,35 +83,28 @@ const chatMessage = z.strictObject({
   attachments: z.array(botAttachmentSchema).optional(),
 });
 
-export const sayOutput = z.strictObject({
-  status: z.enum(["accepted", "received", "pending"]),
-  message: chatMessage.optional(),
-});
+export const getMessageOutput = z.strictObject({ message: channelMessage });
 
-export function chatHistoryInput(ids: SessionIds) {
+export function getMessagesInput(ids: SessionIds) {
   return z.strictObject({
-    chatId: ids.chatId,
-    thread: z.string().trim().min(1).optional(),
-    before: z.string().trim().min(1).optional(),
-    after: z.string().trim().min(1).optional(),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_CHAT_HISTORY_LIMIT)
-      .default(DEFAULT_CHAT_HISTORY_LIMIT),
-    order: z.enum(["asc", "desc"]).default("desc"),
+    runId: ids.runId,
+    channelId: nonempty,
+    threadId: nonempty
+      .optional()
+      .describe("Read this thread instead of the top-level messages."),
+    before: nonempty
+      .optional()
+      .describe("Only messages before this message id."),
+    size: z.number().int().min(1).max(MAX_MESSAGES_PAGE).default(10),
   });
 }
 
-export const chatHistoryOutput = z.strictObject({
-  messages: z.array(chatMessage),
-  nextCursor: z.string().optional(),
+export const getMessagesOutput = z.strictObject({
+  messages: z.array(channelMessage),
 });
 
 export function runToolInput(ids: SessionIds) {
   return z.strictObject({
-    chatId: ids.chatId,
     runId: ids.runId,
     tool: nonempty,
     input: z.unknown(),

@@ -22,15 +22,15 @@ import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/definitions/session-type.js";
 import { CommandHandled } from "../../system/events/stelis-events.js";
 import {
-  OpenChat,
+  OpenChannel,
   ReadRegistry,
   ReadSessionTitle,
   ReadUserRole,
   stelisCommands,
 } from "../../system/commands/stelis-commands.js";
 import {
-  chatHandlers,
-  openChatHandler,
+  channelHandlers,
+  openChannelHandler,
 } from "../../bots/handlers/chat-handlers.js";
 import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
 import { reopenRunHandler } from "../../runs/handlers/reopen-run.js";
@@ -675,20 +675,20 @@ describe("groups", () => {
     ).toThrow(/groups.local: Unrecognized key/);
   });
 
-  test("the chat handlers are listed in one group", () => {
-    const [sendChatMessage, ...rest] = chatHandlers;
+  test("the channel handlers are listed in one group", () => {
+    const [sendChatMessage, ...rest] = channelHandlers;
     expect(
       resolveConfig(
         {
           ...base,
           groups: {
             local: { handlers: [note, build] },
-            myMac: { handlers: chatHandlers },
+            myMac: { handlers: channelHandlers },
           },
         },
         "config.ts",
       ).config.groups["myMac"]!.handlers,
-    ).toEqual(chatHandlers);
+    ).toEqual(channelHandlers);
     expect(() =>
       resolveConfig(
         {
@@ -701,7 +701,7 @@ describe("groups", () => {
         "config.ts",
       ),
     ).toThrow(
-      /The chat handlers are in groups "local" and "myMac". List them in one group/,
+      /The channel handlers are in groups "local" and "myMac". List them in one group/,
     );
   });
 });
@@ -716,7 +716,7 @@ test("every stelis command whose handler is an import names the import when it h
           reopenRunHandler,
           runAgentSessionHandler,
           readSessionTitleHandler,
-          ...chatHandlers,
+          ...channelHandlers,
         ].some((handler) => handler.trigger === def),
     )
     .map((trigger) => defineHandler({ trigger, handler: async () => {} }));
@@ -724,7 +724,7 @@ test("every stelis command whose handler is an import names the import when it h
     executeCliCommandHandler,
     reopenRunHandler,
     runAgentSessionHandler,
-    ...chatHandlers,
+    ...channelHandlers,
   ];
 
   expect(() =>
@@ -742,10 +742,10 @@ test("every stelis command whose handler is an import names the import when it h
   expect(() =>
     assertEveryCommandHandled(commands, [
       ...others,
-      ...imported.filter((def) => def !== openChatHandler),
+      ...imported.filter((def) => def !== openChannelHandler),
       readSessionTitleHandler,
     ]),
   ).toThrow(
-    `Command "${OpenChat.name}" has no handler. Import \`chatHandlers\` from "stelisjs" and spread it into \`handlers\`.`,
+    `Command "${OpenChannel.name}" has no handler. Import \`channelHandlers\` from "stelisjs" and spread it into \`handlers\`.`,
   );
 });

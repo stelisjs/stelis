@@ -5,17 +5,17 @@ import type { RunService } from "../../../../core/runs/services/run-service.js";
 import { createStelisServer } from "../app.js";
 
 test("say answers 202 once the reply command is saved", async () => {
-  const say = vi.fn<ChatService["say"]>(async () => {});
+  const reply = vi.fn<ChatService["reply"]>(async () => {});
   const done = vi.fn();
   const server = createStelisServer({
     log: {} as EventLog,
     runService: {} as RunService,
-    chats: { say, done } as unknown as ChatService,
+    chats: { reply, done } as unknown as ChatService,
   });
   const port = await server.listen(0);
   try {
     const response = await fetch(
-      `http://127.0.0.1:${port}/api/chats/chat/say`,
+      `http://127.0.0.1:${port}/api/channels/channel/say`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -24,7 +24,7 @@ test("say answers 202 once the reply command is saved", async () => {
     );
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({});
-    expect(say).toHaveBeenCalledWith("chat", "run", "Hello");
+    expect(reply).toHaveBeenCalledWith("run", "Hello");
     expect(done).not.toHaveBeenCalled();
   } finally {
     await server.close();
@@ -40,7 +40,7 @@ test("activity passes the session's status along, and an empty text takes it dow
   });
   const port = await server.listen(0);
   const post = (body: unknown) =>
-    fetch(`http://127.0.0.1:${port}/api/chats/chat/activity`, {
+    fetch(`http://127.0.0.1:${port}/api/channels/channel/activity`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -49,11 +49,11 @@ test("activity passes the session's status along, and an empty text takes it dow
     const response = await post({ runId: "run", text: "Bash: npm test" });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ shown: true });
-    expect(activity).toHaveBeenLastCalledWith("chat", "run", "Bash: npm test");
+    expect(activity).toHaveBeenLastCalledWith("run", "Bash: npm test");
     await post({ runId: "run" });
-    expect(activity).toHaveBeenLastCalledWith("chat", "run", undefined);
+    expect(activity).toHaveBeenLastCalledWith("run", undefined);
     await post({ runId: "run", text: "" });
-    expect(activity).toHaveBeenLastCalledWith("chat", "run", undefined);
+    expect(activity).toHaveBeenLastCalledWith("run", undefined);
     expect((await post({ text: "Bash: ls" })).status).toBe(400);
     expect(activity).toHaveBeenCalledTimes(3);
   } finally {
@@ -69,7 +69,7 @@ test("the done endpoint defers termination until after acknowledging completion"
     returnedBeforeTermination = doneReturned;
     terminated.resolve();
   });
-  const done = vi.fn<ChatService["done"]>(async (_chat, _run, deferDone) => {
+  const done = vi.fn<ChatService["done"]>(async (_run, deferDone) => {
     deferDone!(terminate);
     doneReturned = true;
     return { done: true };
@@ -82,7 +82,7 @@ test("the done endpoint defers termination until after acknowledging completion"
   const port = await server.listen(0);
   try {
     const response = await fetch(
-      `http://127.0.0.1:${port}/api/chats/chat/done`,
+      `http://127.0.0.1:${port}/api/channels/channel/done`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -91,7 +91,7 @@ test("the done endpoint defers termination until after acknowledging completion"
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ done: true });
-    expect(done).toHaveBeenCalledWith("chat", "run", expect.any(Function));
+    expect(done).toHaveBeenCalledWith("run", expect.any(Function));
     await terminated.promise;
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(returnedBeforeTermination).toBe(true);

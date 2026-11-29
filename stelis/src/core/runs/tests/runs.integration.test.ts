@@ -303,7 +303,7 @@ describe("GET /api/runs", () => {
     const step = await started();
     await started({
       runType: BOT_SESSION_RUN_TYPE,
-      tags: { bot: "b", chatId: "c" },
+      tags: { bot: "b", channelId: "c" },
     });
 
     expect((await list(`?type=${STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([

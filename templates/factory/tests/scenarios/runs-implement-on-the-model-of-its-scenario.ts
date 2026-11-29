@@ -48,6 +48,6 @@ const implementModelOf = (issueNum: number) => {
 };
 
 export async function expectAnswers() {
-  expect(implementModelOf(1)).toBe("claude-opus-5-5");
-  expect(implementModelOf(2)).toBe("claude-fable-5-2");
+  expect(implementModelOf(1)).toBe("opus");
+  expect(implementModelOf(2)).toBe("fable");
 }

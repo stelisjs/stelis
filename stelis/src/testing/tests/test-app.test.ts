@@ -6,7 +6,7 @@ import { defineBot } from "../../core/bots/definitions/bot.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
 import {
   ExecuteCliCommand,
-  SendChatMessage,
+  SendChannelMessage,
 } from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
@@ -49,7 +49,10 @@ const config = {
           throw new Error("Ask something.");
         }
         await sendCommand(
-          SendChatMessage.create({ bot: "helper", content: payload.question }),
+          SendChannelMessage.create({
+            bot: "helper",
+            content: payload.question,
+          }),
         );
       },
     }),
@@ -161,7 +164,10 @@ test("a fake bot answers with the bot's tools, as its session, and exits when do
     text: "re: why?",
   });
   expect(await types()).toEqual(
-    expect.arrayContaining(["stelis.ChatMessageSent", "stelis.RunSucceeded"]),
+    expect.arrayContaining([
+      "stelis.ChannelMessageSent",
+      "stelis.RunSucceeded",
+    ]),
   );
 });
 

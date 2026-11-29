@@ -4,19 +4,38 @@ import {
   defineDynamicBotTemplate,
   shellQuote,
   type StelisConfig,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
   runAgentSessionHandler,
 } from "stelisjs";
 
+function newMessages(prompt: string): string[] {
+  const lines = prompt.split("\n");
+  const start = lines.findIndex(
+    (line) =>
+      line.startsWith("new messages in ") ||
+      line.startsWith("you have been mentioned in "),
+  );
+  const contents: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith("    ")) {
+      break;
+    }
+    const message = /^    from:\S+ (.*)$/.exec(line);
+    if (message) {
+      contents.push(message[1]!);
+    }
+  }
+  return contents;
+}
+
 const echoTemplate = defineDynamicBotTemplate({
   name: "echo",
   configurable: { prefix: z.string().min(1), suffix: z.string().default("!") },
-  state: (session) => ({ pending: session.getPendingMessages() }),
-  newSession: (_session, state, config) =>
-    `stelis say ${shellQuote(`${config.prefix}: ${state.pending.map((m) => m.content).join(",")}${config.suffix}`)}`,
+  newSession: ({ prompt }, config) =>
+    `stelis say ${shellQuote(`${config.prefix}: ${newMessages(prompt).join(",")}${config.suffix}`)}`,
 });
 
 export default {
@@ -31,6 +50,6 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
   ],
 } satisfies StelisConfig;

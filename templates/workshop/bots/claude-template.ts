@@ -20,7 +20,12 @@ const toolOptions = ["Read", "Grep", "Glob", ...workshopTools] as [
   string,
   ...string[],
 ];
-const sessionTools = ["stelis_get_run", "stelis_say", "stelis_chat_history"];
+const sessionTools = [
+  "stelis_get_run",
+  "sendMessage",
+  "getMessage",
+  "getMessages",
+];
 
 const configurable = {
   model: Model.default("sonnet").meta({ title: "Model" }),
@@ -60,14 +65,10 @@ function claude(config: Settings, session: BotSession, ...args: string[]) {
 
 export const claudeTemplate = defineDynamicBotTemplate({
   name: "claude",
-  newSessionPrompt:
-    "You help a developer plan work in a workshop that hands issues to coding agents. Create and describe issues with the workshop tools, and reply in the chat with `stelis_say`.\n\nRecent messages:\n{{recentMessages}}",
+  prompt:
+    "You help a developer plan work in a workshop that hands issues to coding agents. Create and describe issues with the workshop tools, and reply with `sendMessage`.",
   configurable,
-  state: (session) => ({
-    pendingMessages: session.getPendingMessages(),
-    recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
-  }),
-  newSession: (session, _state, config) =>
+  newSession: (session, config) =>
     claude(
       config,
       session,
@@ -75,7 +76,7 @@ export const claudeTemplate = defineDynamicBotTemplate({
         ? `--session-id ${session.runId}`
         : `--resume ${session.resume}`,
     ),
-  reopenTerminal: (session, _state, { model, effort }) =>
+  reopenTerminal: (session, { model, effort }) =>
     `claude --model ${model} --effort ${effort} --resume ${session.resume ?? session.runId}`,
   mcpTools: TOOLS,
 });

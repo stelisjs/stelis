@@ -1,10 +1,10 @@
 import {
   BOT_SESSION_RUN_TYPE,
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatOpened,
-  ChatToolFinished,
-  ChatToolStarted,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelOpened,
+  ChannelToolFinished,
+  ChannelToolStarted,
   eventUnion,
   RunFailed,
   RunStarted,
@@ -21,11 +21,11 @@ import type { z } from "zod";
 import { ASSISTANT } from "../../events/schema.ts";
 
 export const ChatEvent = eventUnion(
-  ChatOpened,
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatToolStarted,
-  ChatToolFinished,
+  ChannelOpened,
+  ChannelMessageReceived,
+  ChannelMessageSent,
+  ChannelToolStarted,
+  ChannelToolFinished,
   RunStarted,
   RunSucceeded,
   RunFailed,
@@ -33,7 +33,7 @@ export const ChatEvent = eventUnion(
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
 export interface Chat {
-  chatId?: string;
+  channelId?: string;
   entries: ChatEntry[];
   running: string[];
   threadRuns: Record<string, string>;
@@ -64,10 +64,14 @@ export function reduceChat(
   event: ChatEvent,
   envelope?: Envelope,
 ): Chat {
-  if ("chatId" in event.payload && event.payload.chatId !== chat.chatId) {
-    return event.type === "stelis.ChatOpened" && event.payload.bot === ASSISTANT
+  if (
+    "channelId" in event.payload &&
+    event.payload.channelId !== chat.channelId
+  ) {
+    return event.type === "stelis.ChannelOpened" &&
+      event.payload.bots.some(({ bot }) => bot === ASSISTANT)
       ? {
-          chatId: event.payload.chatId,
+          channelId: event.payload.channelId,
           entries: [],
           running: chat.running,
           threadRuns: chat.threadRuns,
@@ -79,7 +83,7 @@ export function reduceChat(
     entries: [...chat.entries, entry],
   });
   switch (event.type) {
-    case "stelis.ChatMessageReceived": {
+    case "stelis.ChannelMessageReceived": {
       const { messageId, threadId, content, attachments } = event.payload;
       return append({
         id: messageId,
@@ -89,7 +93,7 @@ export function reduceChat(
         threadId,
       });
     }
-    case "stelis.ChatMessageSent": {
+    case "stelis.ChannelMessageSent": {
       const { messageId, threadId, content, notice } = event.payload;
       return append({
         id: messageId,
@@ -100,7 +104,7 @@ export function reduceChat(
         threadId,
       });
     }
-    case "stelis.ChatToolStarted": {
+    case "stelis.ChannelToolStarted": {
       const { callId, threadId, tool, summary, input } = event.payload;
       return append({
         id: callId,
@@ -110,7 +114,7 @@ export function reduceChat(
         threadId,
       });
     }
-    case "stelis.ChatToolFinished": {
+    case "stelis.ChannelToolFinished": {
       const { callId, output, error } = event.payload;
       return finishTools(
         chat,
@@ -122,7 +126,10 @@ export function reduceChat(
     }
     case "stelis.RunStarted": {
       const { runType, runId, tags } = event.payload;
-      if (runType !== BOT_SESSION_RUN_TYPE || tags["chatId"] !== chat.chatId) {
+      if (
+        runType !== BOT_SESSION_RUN_TYPE ||
+        tags["channelId"] !== chat.channelId
+      ) {
         return chat;
       }
       const threadId = tags["threadId"];
@@ -179,7 +186,7 @@ export function assistantBot(chat: Chat): Omit<ChatBot, "catchingUp"> {
   return {
     bot: ASSISTANT,
     title: "Asistent",
-    chatId: chat.chatId,
+    channelId: chat.channelId,
     entries: chat.entries,
     thinking: main.length > 0,
     terminalRunId: main.at(-1),
@@ -207,7 +214,6 @@ export const CHAT_LABELS: Partial<ChatLabels> = {
   close: "zatvori razgovor",
   open: "otvori razgovor",
   unread: "nepročitano",
-  awaitingReply: "Čeka vaš odgovor",
   queued: "na čekanju dok asistent ne završi",
   interrupt: "prekini",
   toolRunning: "Pokreće {tool}",

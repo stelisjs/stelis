@@ -14,7 +14,7 @@ import { request } from "node:http";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../../../fs/attachment-store.js";
 import { AttachmentUrls } from "../../../../core/bots/services/attachment-urls.js";
-import { ChatBoard } from "../../../../core/bots/services/chat-board.js";
+import { ChannelBoard } from "../../../../core/bots/services/channel-board.js";
 import {
   ChatService,
   type ChatSessions,
@@ -25,23 +25,23 @@ import { EventLog } from "../../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../../core/eventsourcing/definitions/event.js";
 import { buildCommandRegistry } from "../../../../core/eventsourcing/definitions/command.js";
 import {
-  SendChatMessage,
+  SendChannelMessage,
   stelisCommands,
 } from "../../../../core/system/commands/stelis-commands.js";
 import { stelisEvents } from "../../../../core/system/events/stelis-events.js";
 import type { RunService } from "../../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../../testing/memory-store.js";
-import { sendChatMessageHandler } from "../../../../core/bots/handlers/chat-handlers.js";
+import { sendChannelMessageHandler } from "../../../../core/bots/handlers/chat-handlers.js";
 import { ReactionRouter } from "../../../../core/runs/services/reaction-router.js";
 import { noSteps } from "../../../../main/no-steps.js";
 import { createStelisServer, type StelisServer } from "../app.js";
 
 let dir: string;
-let board: ChatBoard;
+let board: ChannelBoard;
 let chats: ChatService;
 let server: StelisServer;
 let base: string;
-let chatId: string;
+let channelId: string;
 let attachments: FileAttachmentStore;
 let attachmentUrls: AttachmentUrls;
 let log: EventLog;
@@ -50,7 +50,7 @@ let reactions: ReactionRouter;
 const received = vi.fn();
 
 async function boot(maxFileSize = 8, uploadDir = "uploads") {
-  board = new ChatBoard({ log });
+  board = new ChannelBoard({ log });
   await board.start();
   attachments = new FileAttachmentStore(dir, {
     dir: uploadDir,
@@ -74,7 +74,7 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
   chats.start();
   reactions = new ReactionRouter({
     log,
-    handlers: [sendChatMessageHandler],
+    handlers: [sendChannelMessageHandler],
     executor: noSteps,
     host: { chats },
     attachments,
@@ -102,7 +102,7 @@ beforeEach(async () => {
     commands: buildCommandRegistry(stelisCommands),
   });
   await boot();
-  chatId = (await chats.open("reader")).chatId;
+  channelId = (await chats.open("reader")).channelId;
 });
 afterEach(async () => {
   await server?.close();
@@ -121,13 +121,13 @@ function form(names = ["note.txt"], bytes = "hello") {
   return body;
 }
 const upload = (body: BodyInit, headers?: HeadersInit) =>
-  fetch(`${base}/api/chats/${chatId}/messages`, {
+  fetch(`${base}/api/channels/${channelId}/messages`, {
     method: "POST",
     body,
     headers,
   });
-const download = (id: string, chat = chatId) =>
-  fetch(`${base}/api/chats/${chat}/attachments/${id}`);
+const download = (id: string, chat = channelId) =>
+  fetch(`${base}/api/channels/${chat}/attachments/${id}`);
 
 test("downloads files from the default hidden upload directory", async () => {
   await server.close();
@@ -136,7 +136,7 @@ test("downloads files from the default hidden upload directory", async () => {
   board.stop();
   await boot(8, ".stelis/uploads");
   expect((await upload(form())).status).toBe(202);
-  const file = chats.messages(chatId)[0].attachments![0];
+  const file = chats.messages(channelId)[0].attachments![0];
   const response = await download(file.attachmentId);
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("hello");
@@ -150,10 +150,10 @@ test("a JSON body is refused and attachment-only messages survive replay with id
   expect(((await json.json()) as { error: { code: string } }).error.code).toBe(
     "invalid_body",
   );
-  expect(chats.messages(chatId)).toEqual([]);
+  expect(chats.messages(channelId)).toEqual([]);
   const response = await upload(form());
   expect(response.status).toBe(202);
-  const message = chats.messages(chatId).at(-1)!;
+  const message = chats.messages(channelId).at(-1)!;
   expect(message.content).toBe("");
   const file = message.attachments![0];
   expect(file).toMatchObject({
@@ -161,7 +161,7 @@ test("a JSON body is refused and attachment-only messages survive replay with id
     size: 5,
     mediaType: "text/plain",
   });
-  expect(received.mock.calls.at(-1)?.[0]).toEqual(message);
+  expect(received.mock.calls.at(-1)).toEqual(["reader", message]);
   expect(JSON.stringify(store.committed)).not.toContain(dir);
   expect(
     await readFile(attachmentUrls.forBot(message).attachments![0].path, "utf8"),
@@ -181,7 +181,7 @@ test("a JSON body is refused and attachment-only messages survive replay with id
   chats.stop();
   board.stop();
   await boot();
-  expect(chats.messages(chatId).at(-1)).toEqual(message);
+  expect(chats.messages(channelId).at(-1)).toEqual(message);
   expect(await (await download(file.attachmentId)).text()).toBe("hello");
   expect((await readdir(attachments.dir)).sort()).toEqual(
     [file.attachmentId, directoryId, symlinkId, "unrelated.txt"].sort(),
@@ -197,7 +197,7 @@ test.each([
     expect(await readdir(attachments.dir)).toEqual([]),
   );
   expect(await readdir(attachments.dir)).toEqual([]);
-  expect(chats.messages(chatId)).toEqual([]);
+  expect(chats.messages(channelId)).toEqual([]);
 });
 
 test("accepts exactly the file and byte limits", async () => {
@@ -223,9 +223,9 @@ test("cleans files if the bots' process rejects the message", async () => {
 
 test("downloads only attachments owned by the requested chat", async () => {
   await upload(form());
-  const id = chats.messages(chatId)[0].attachments![0].attachmentId;
+  const id = chats.messages(channelId)[0].attachments![0].attachmentId;
   expect((await download("missing")).status).toBe(404);
-  const other = (await chats.open("reader")).chatId;
+  const other = (await chats.open("reader")).channelId;
   expect((await download(id, other)).status).toBe(404);
 });
 
@@ -240,7 +240,7 @@ test.each(["text/html", "image/svg+xml"])(
       `../../${name}`,
     );
     expect((await upload(body)).status).toBe(202);
-    const file = chats.messages(chatId)[0].attachments![0];
+    const file = chats.messages(channelId)[0].attachments![0];
     expect(file.filename).toBe(name);
     expect(await readdir(attachments.dir)).toEqual([file.attachmentId]);
     const response = await download(file.attachmentId);
@@ -256,7 +256,7 @@ test.each(["text/html", "image/svg+xml"])(
 );
 
 test("an interrupted streaming request removes partially written files", async () => {
-  const req = request(`${base}/api/chats/${chatId}/messages`, {
+  const req = request(`${base}/api/channels/${channelId}/messages`, {
     method: "POST",
     headers: { "content-type": "multipart/form-data; boundary=test" },
   });
@@ -271,7 +271,7 @@ test("an interrupted streaming request removes partially written files", async (
   await vi.waitFor(async () =>
     expect(await readdir(attachments.dir)).toEqual([]),
   );
-  expect(chats.messages(chatId)).toEqual([]);
+  expect(chats.messages(channelId)).toEqual([]);
 });
 
 test("malformed multipart is refused and cleaned", async () => {
@@ -297,7 +297,7 @@ test("sanitizes invalid media types and Windows paths from raw part headers", as
       })
     ).status,
   ).toBe(202);
-  expect(chats.messages(chatId)[0].attachments![0]).toMatchObject({
+  expect(chats.messages(channelId)[0].attachments![0]).toMatchObject({
     filename: "safe.txt",
     mediaType: "application/octet-stream",
     size: 3,
@@ -312,14 +312,14 @@ test("multipart files are streamed beyond the JSON body limit", async () => {
   await boot(2 * 1024 * 1024);
   const bytes = "x".repeat(1024 * 1024 + 1);
   expect((await upload(form(["large.txt"], bytes))).status).toBe(202);
-  const attachment = chats.messages(chatId)[0].attachments![0];
+  const attachment = chats.messages(channelId)[0].attachments![0];
   expect(attachment.size).toBe(bytes.length);
   expect(await (await download(attachment.attachmentId)).text()).toBe(bytes);
 });
 
 test("caps long names and accepts empty files", async () => {
   expect((await upload(form(["x".repeat(300)], ""))).status).toBe(202);
-  const attachment = chats.messages(chatId)[0].attachments![0];
+  const attachment = chats.messages(channelId)[0].attachments![0];
   expect(attachment.filename).toHaveLength(255);
   expect(attachment.size).toBe(0);
   expect(await (await download(attachment.attachmentId)).text()).toBe("");
@@ -335,7 +335,9 @@ test("binary file parts without filenames receive a safe default name", async ()
       })
     ).status,
   ).toBe(202);
-  expect(chats.messages(chatId)[0].attachments![0].filename).toBe("attachment");
+  expect(chats.messages(channelId)[0].attachments![0].filename).toBe(
+    "attachment",
+  );
 });
 
 test.each([
@@ -357,7 +359,7 @@ test.each([
   "stops an unfinished upload as soon as it exceeds the %s limit",
   async (_limit, body) => {
     let result: number | string | undefined;
-    const req = request(`${base}/api/chats/${chatId}/messages`, {
+    const req = request(`${base}/api/channels/${channelId}/messages`, {
       method: "POST",
       headers: { "content-type": "multipart/form-data; boundary=cap" },
     });
@@ -375,7 +377,7 @@ test.each([
       await vi.waitFor(async () =>
         expect(await readdir(attachments.dir)).toEqual([]),
       );
-      expect(chats.messages(chatId)).toEqual([]);
+      expect(chats.messages(channelId)).toEqual([]);
     } finally {
       req.destroy();
       await vi.waitFor(async () =>
@@ -385,25 +387,23 @@ test.each([
   },
 );
 
-test("HTTP waits add paths and URLs only for bot sessions", async () => {
+test("HTTP waits leave out paths and URLs, which only the bot's form of a message adds", async () => {
   await upload(form());
-  const message = chats.messages(chatId)[0];
+  const message = chats.messages(channelId)[0];
   vi.spyOn(chats, "wait").mockResolvedValue({ message });
-  const path = `${base}/api/chats/${chatId}/wait`;
-  const ordinary = await (await fetch(path)).json();
-  const session = await (await fetch(`${path}?runId=run`)).json();
-  expect(ordinary.message).toEqual(message);
-  expect(ordinary.message.attachments[0]).not.toHaveProperty("path");
-  expect(ordinary.message.attachments[0]).not.toHaveProperty("url");
-  const localPath = session.message.attachments[0].path;
-  expect(localPath).toBe(
+  const waited = await (
+    await fetch(`${base}/api/channels/${channelId}/wait`)
+  ).json();
+  expect(waited.message).toEqual(message);
+  expect(waited.message.attachments[0]).not.toHaveProperty("path");
+  expect(waited.message.attachments[0]).not.toHaveProperty("url");
+  const forBot = chats.forBot(message).attachments![0];
+  expect(forBot.path).toBe(
     attachments.path(message.attachments![0].attachmentId),
   );
-  expect(await readFile(localPath, "utf8")).toBe("hello");
-  expect(await (await fetch(session.message.attachments[0].url)).text()).toBe(
-    "hello",
-  );
-  expect(chats.messages(chatId)[0]).toEqual(ordinary.message);
+  expect(await readFile(forBot.path, "utf8")).toBe("hello");
+  expect(await (await fetch(forBot.url!)).text()).toBe("hello");
+  expect(chats.messages(channelId)[0]).toEqual(waited.message);
 });
 
 const uploadAlone = (body: BodyInit) =>
@@ -420,10 +420,10 @@ test("stores files for a later message without a message of their own", async ()
     size: 5,
     mediaType: "text/plain",
   });
-  expect(chats.messages(chatId)).toEqual([]);
+  expect(chats.messages(channelId)).toEqual([]);
   expect(received).not.toHaveBeenCalled();
 
-  await chats.receive(chatId, "here it is", { attachments: [file!] });
+  await chats.receive(channelId, "here it is", { attachments: [file!] });
   expect(await (await download(file!.attachmentId)).text()).toBe("hello");
 });
 
@@ -457,17 +457,17 @@ test("a process that hosts no bots keeps the files and sends the message for the
   });
   try {
     const url = `http://127.0.0.1:${await api.listen(0)}`;
-    const response = await fetch(`${url}/api/chats/${chatId}/messages`, {
+    const response = await fetch(`${url}/api/channels/${channelId}/messages`, {
       method: "POST",
       body: form(),
     });
     expect(response.status).toBe(202);
     expect(await response.json()).toMatchObject({ status: "pending" });
     const sent = store.committed.find(
-      (row) => row.type === SendChatMessage.name,
+      (row) => row.type === SendChannelMessage.name,
     )!;
     const [file] = (sent.payload as { attachments: Attachment[] }).attachments;
-    expect(sent.payload).toMatchObject({ bot: "reader", chatId, content: "" });
+    expect(sent.payload).toMatchObject({ channelId, content: "" });
     const fetched = await fetch(`${url}/api/attachments/${file!.attachmentId}`);
     expect(await fetched.text()).toBe("hello");
   } finally {

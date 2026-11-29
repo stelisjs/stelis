@@ -55,16 +55,21 @@ test.each([false, true])(
   async (replay) => {
     const history = [
       envelope(1, "stelis.DynamicBotCreated", bot),
-      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
-      envelope(3, "stelis.ChatMessageReceived", {
-        chatId: "book",
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: bot.id,
+        bots: [{ bot: bot.id, notify: "all" }],
+      }),
+      envelope(3, "stelis.ChannelMessageReceived", {
+        channelId: "book",
         messageId: "request",
         content: "Add soup",
+        mentions: [],
       }),
       envelope(4, "stelis.RunStarted", {
         runId: "failed-run",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "book" },
+        tags: { channelId: "book" },
       }),
     ];
     const failure = envelope(5, "stelis.RunFailed", {
@@ -72,37 +77,41 @@ test.each([false, true])(
       data: { reason: "Claude unavailable" },
     });
     const later = [
-      envelope(6, "stelis.ChatMessageReceived", {
-        chatId: "book",
+      envelope(6, "stelis.ChannelMessageReceived", {
+        channelId: "book",
         messageId: "retry",
         content: "Try again",
+        mentions: [],
       }),
       envelope(7, "stelis.RunStarted", {
         runId: "success",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "book" },
+        tags: { channelId: "book" },
       }),
-      envelope(8, "stelis.ChatMessageSent", {
-        chatId: "book",
+      envelope(8, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: bot.id,
         messageId: "reply",
         content: "Soup saved",
+        mentions: [],
       }),
       envelope(9, "stelis.RunSucceeded", { runId: "success", data: {} }),
-      envelope(10, "stelis.ChatOpened", {
-        chatId: "another-chat",
-        bot: "another-bot",
+      envelope(10, "stelis.ChannelOpened", {
+        channelId: "another-chat",
+        name: "another-bot",
+        bots: [{ bot: "another-bot", notify: "all" }],
       }),
       envelope(11, "stelis.RunStarted", {
         runId: "other-chat",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "another-chat" },
+        tags: { channelId: "another-chat" },
       }),
       envelope(12, "stelis.RunFailed", { runId: "other-chat", data: {} }),
       {
         ...envelope(13, "stelis.RunStarted", {
           runId: "handler-step",
           runType: "stelis.step",
-          tags: { chatId: "book" },
+          tags: { channelId: "book" },
         }),
         correlationId: "book",
       },
@@ -180,30 +189,38 @@ test.each([false, true])(
     );
     const history = [
       envelope(1, "stelis.DynamicBotCreated", bot),
-      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
+      envelope(2, "stelis.ChannelOpened", {
+        channelId: "book",
+        name: bot.id,
+        bots: [{ bot: bot.id, notify: "all" }],
+      }),
       envelope(3, "stelis.RunStarted", {
         runId: "old",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "book" },
+        tags: { channelId: "book" },
       }),
-      envelope(4, "stelis.ChatMessageSent", {
-        chatId: "book",
+      envelope(4, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: bot.id,
         messageId: "reply",
         content: "Final answer",
+        mentions: [],
       }),
       envelope(5, "stelis.RunSucceeded", { runId: "old", data: {} }),
       envelope(6, "stelis.RunStarted", {
         runId: "new",
         runType: BOT_SESSION_RUN_TYPE,
-        tags: { chatId: "book" },
+        tags: { channelId: "book" },
       }),
     ];
     const completion = {
-      ...envelope(7, "stelis.ChatMessageSent", {
-        chatId: "book",
+      ...envelope(7, "stelis.ChannelMessageSent", {
+        channelId: "book",
+        authorId: bot.id,
         messageId: "notice",
         content: "Session finished",
         notice: "session-finished",
+        mentions: [],
       }),
       runId: "old",
     };

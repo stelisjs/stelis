@@ -18,7 +18,7 @@ interface Requested {
   visualisationId: string;
   enquiryId: string;
   clientId: string;
-  chatId: string;
+  channelId: string;
   tileId: string;
   colours: string[];
   finish: Povrsina;
@@ -95,9 +95,10 @@ export const ofEnquiry = (
 
 export const pendingIn = (
   state: Visualisations,
-  chatId: string,
+  channelId: string,
 ): Visualisation | undefined =>
   Object.values(state).find(
     (visualisation) =>
-      visualisation.chatId === chatId && visualisation.status === "pending",
+      visualisation.channelId === channelId &&
+      visualisation.status === "pending",
   );

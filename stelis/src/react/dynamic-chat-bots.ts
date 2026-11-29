@@ -40,7 +40,7 @@ export interface BotConfigSchema {
 }
 
 export interface ChatBotTemplate {
-  newSessionPrompt: string;
+  prompt: string;
   name: string;
   configurable: BotConfigSchema;
 }
@@ -48,11 +48,11 @@ export interface ChatBotTemplate {
 function projectChat(
   { chats, running, threadRuns }: Chats,
   bot: string,
-  chatId: string | undefined,
+  channelId: string | undefined,
   catchingUp: boolean,
 ): ChatBot {
   const inChat = Object.keys(running).filter(
-    (runId) => running[runId] === chatId,
+    (runId) => running[runId] === channelId,
   );
   const active = inChat.filter((runId) => threadRuns[runId] === undefined);
   const threads = Object.fromEntries(
@@ -63,8 +63,8 @@ function projectChat(
   );
   return {
     bot,
-    chatId,
-    entries: chatId ? (chats[chatId] ?? []) : [],
+    channelId,
+    entries: channelId ? (chats[channelId] ?? []) : [],
     catchingUp,
     thinking: active.length > 0,
     terminalRunId: active.at(-1),
@@ -100,8 +100,8 @@ export function useChatBot(bot: string, threadId?: string): ChatBot {
   const holder =
     threadId === undefined
       ? undefined
-      : Object.keys(state.chats).find((chatId) =>
-          state.chats[chatId]!.some((entry) => entry.id === threadId),
+      : Object.keys(state.chats).find((channelId) =>
+          state.chats[channelId]!.some((entry) => entry.id === threadId),
         );
   return projectChat(state, bot, holder ?? state.latest[bot], catchingUp);
 }

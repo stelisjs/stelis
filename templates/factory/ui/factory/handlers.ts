@@ -1,4 +1,4 @@
-import { defineUiHandler, SendChatMessage } from "stelisjs/events";
+import { defineUiHandler, SendChannelMessage } from "stelisjs/events";
 import {
   CloseIssue,
   CreateIssue,
@@ -45,9 +45,9 @@ export const writeDraft = defineUiHandler({
     await emit(IssueOpened.create({ issueNum }));
     if (thread !== undefined) {
       await sendCommand(
-        SendChatMessage.create({
+        SendChannelMessage.create({
           bot: BOT,
-          chatId: thread.chatId,
+          channelId: thread.channelId,
           threadId: thread.threadId,
           content: payload.text,
         }),

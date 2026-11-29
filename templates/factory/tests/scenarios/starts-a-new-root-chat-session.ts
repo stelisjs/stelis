@@ -1,14 +1,13 @@
-import { ResetChatSession } from "stelisjs/events";
+import { ResetChannelSession } from "stelisjs/events";
 import type { Scenario } from "stelisjs/testing";
-import { chatId, chatOpened, chatSessions, message } from "../sessions.ts";
+import { channelId, chatSessions, message } from "../sessions.ts";
 
 export default {
   description:
     "starts a new root chat session after New session and continues it",
-  given: [chatOpened],
   when: [
     message("Add a log."),
-    ResetChatSession.create({ chatId }),
+    ResetChannelSession.create({ channelId }),
     message("Add a test."),
     message("Make it two tests."),
   ],

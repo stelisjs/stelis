@@ -43,7 +43,7 @@ export default {
             {
               stage: "Lint",
               status: "failed",
-              output: `${error}\n\nFound 254 warnings and 1 error.`,
+              output: `${error.trimStart()}\n\nFound 254 warnings and 1 error.`,
               runId: expect.any(String),
             },
           ],

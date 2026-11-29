@@ -2,7 +2,7 @@ import { MemoryStore } from "stelisjs/testing";
 import { expect, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../stelis/src/testing/memory-attachment-store.js";
 import { defineBot } from "../../../stelis/src/core/bots/definitions/bot.js";
-import { ChatBoard } from "../../../stelis/src/core/bots/services/chat-board.js";
+import { ChannelBoard } from "../../../stelis/src/core/bots/services/channel-board.js";
 import {
   ChatService,
   type ChatSessions,
@@ -12,12 +12,14 @@ import { buildCommandRegistry } from "../../../stelis/src/core/eventsourcing/def
 import { buildEventRegistry } from "../../../stelis/src/core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../stelis/src/core/eventsourcing/services/event-log.js";
 import {
-  ChatMessageSent,
+  ChannelMessageSent,
   ProcessManagerSucceeded,
   stelisEvents,
 } from "../../../stelis/src/core/system/events/stelis-events.js";
 import { stelisCommands } from "../../../stelis/src/core/system/commands/stelis-commands.js";
 import { ReactionRouter } from "../../../stelis/src/core/runs/services/reaction-router.js";
+import { BOT_SESSION_RUN_TYPE } from "../../../stelis/src/core/system/definitions/stelis-runs.js";
+import type { RunState } from "../../../stelis/src/core/runs/projections/run-fold.js";
 import { createDiscordPlugin, SettingsChanged } from "../config.js";
 
 test.each([
@@ -25,7 +27,7 @@ test.each([
   { reply: "Here is the answer", posted: "Here is the answer" },
   { reply: "x".repeat(2001), posted: undefined },
 ])(
-  "ending a session sends the bot's chat message to the reply channel: %o",
+  "ending a session sends the bot's channel message to the reply channel: %o",
   async ({ reply, posted }) => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
@@ -52,12 +54,11 @@ test.each([
       },
       { origin: "seedData" },
     );
-    const board = new ChatBoard({ log });
+    const board = new ChannelBoard({ log });
     let running: string | undefined = "session";
-    let chatId: string;
+    let channelId: string;
     const sessions: ChatSessions = {
       received: vi.fn(),
-      nextMessage: async () => undefined,
       stopSession: () => false,
       done: () => {
         running = undefined;
@@ -65,12 +66,10 @@ test.each([
       },
       status: () => ({ running, queued: 0 }),
       activity: () => false,
-      session: () => ({
-        runId: "session",
-        chatId,
-        bot: "helper",
-        lastMessageId: "",
-      }),
+      session: () =>
+        running === undefined
+          ? undefined
+          : { runId: "session", channelId, bot: "helper", lastMessageId: "" },
       onChange: () => () => {},
     };
     const router = new ReactionRouter({
@@ -95,7 +94,12 @@ test.each([
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       sessions,
       runBoard: {
-        get: () => undefined,
+        get: (runId) =>
+          ({
+            runId,
+            runType: BOT_SESSION_RUN_TYPE,
+            tags: { bot: "helper", channelId },
+          }) as unknown as RunState,
         all: () => [],
         onChange: () => () => {},
       },
@@ -107,13 +111,13 @@ test.each([
       await board.start();
       await router.start();
       service.start();
-      ({ chatId } = await service.open("helper"));
+      ({ channelId } = await service.open("helper"));
       if (reply) {
-        await service.say(chatId, "session", reply);
-        await expect.poll(() => service.messages(chatId)).toHaveLength(1);
+        await service.reply("session", reply);
+        await expect.poll(() => service.messages(channelId)).toHaveLength(1);
       }
-      expect(await service.done(chatId, "session")).toEqual({ done: true });
-      expect(await service.done(chatId, "session")).toEqual({ done: false });
+      expect(await service.done("session")).toEqual({ done: true });
+      expect(await service.done("session")).toEqual({ done: false });
       if (posted === undefined) {
         await expect
           .poll(
@@ -135,7 +139,7 @@ test.each([
           content: posted,
         });
       }
-      expect(service.messages(chatId)).toHaveLength(1);
+      expect(service.messages(channelId)).toHaveLength(1);
       expect(sessions.received).not.toHaveBeenCalled();
     } finally {
       service.stop();
@@ -188,11 +192,12 @@ test.each([
       executor: { run: vi.fn(), kill: vi.fn() },
     });
     const sent = (messageId: string, content: string, threadId?: string) =>
-      ChatMessageSent.create({
-        chatId: "chat",
-        bot: "helper",
+      ChannelMessageSent.create({
+        channelId: "channel",
+        authorId: "helper",
         messageId,
         content,
+        mentions: [],
         ...(threadId ? { threadId } : {}),
       });
     try {

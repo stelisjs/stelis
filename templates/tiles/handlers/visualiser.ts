@@ -5,13 +5,13 @@ import { defineHandler, type GetState, type HandlerSpec } from "stelisjs";
 import { GenerateImage as RenderImage } from "stelisjs/plugins/openrouter/commands";
 import {
   BOT_SESSION_RUN_TYPE,
-  ChatMessageReceived,
-  ChatOpened,
-  ChatToolStarted,
+  ChannelMessageReceived,
+  ChannelOpened,
+  ChannelToolStarted,
   projection,
   RunStarted,
   SendBotReply,
-  SendChatMessage,
+  SendChannelMessage,
   type Attachment,
 } from "stelisjs/events";
 import {
@@ -35,24 +35,27 @@ const MODEL = "meta/muse-image";
 export const samplePath = (file: string) =>
   fileURLToPath(new URL(`../ui/showroom/images/${file}`, import.meta.url));
 
-const uploads = projection([ChatMessageReceived], {
+const uploads = projection([ChannelMessageReceived], {
   initial: () => new Map<string, Attachment>(),
   reduce: (files, event) => {
-    if (!ChatMessageReceived.is(event)) {
+    if (!ChannelMessageReceived.is(event)) {
       return files;
     }
     for (const file of event.payload.attachments ?? []) {
-      files.set(`${event.payload.chatId}/${file.attachmentId}`, file);
+      files.set(`${event.payload.channelId}/${file.attachmentId}`, file);
     }
     return files;
   },
 });
 
-const visualiserChats = projection([ChatOpened], {
+const visualiserChats = projection([ChannelOpened], {
   initial: () => new Set<string>(),
   reduce: (chats, event) => {
-    if (ChatOpened.is(event) && event.payload.bot === VISUALISER) {
-      chats.add(event.payload.chatId);
+    if (
+      ChannelOpened.is(event) &&
+      event.payload.bots.some(({ bot }) => bot === VISUALISER)
+    ) {
+      chats.add(event.payload.channelId);
     }
     return chats;
   },
@@ -69,7 +72,7 @@ const attempts = projection(
     VisualisationRendered,
     VisualisationFailed,
     RunStarted,
-    ChatToolStarted,
+    ChannelToolStarted,
   ],
   {
     initial: () => ({
@@ -78,7 +81,7 @@ const attempts = projection(
     }),
     reduce: (state, event) => {
       if (VisualisationRequested.is(event)) {
-        state.chats.set(event.payload.chatId, event.payload.visualisationId);
+        state.chats.set(event.payload.channelId, event.payload.visualisationId);
         state.pending.set(event.payload.visualisationId, {
           runs: [],
           generating: false,
@@ -92,18 +95,20 @@ const attempts = projection(
         RunStarted.is(event) &&
         event.payload.runType === BOT_SESSION_RUN_TYPE
       ) {
-        const chatId = event.payload.tags["chatId"];
+        const channelId = event.payload.tags["channelId"];
         const visualisationId =
-          typeof chatId === "string" ? state.chats.get(chatId) : undefined;
+          typeof channelId === "string"
+            ? state.chats.get(channelId)
+            : undefined;
         state.pending
           .get(visualisationId ?? "")
           ?.runs.push(event.payload.runId);
       } else if (
-        ChatToolStarted.is(event) &&
+        ChannelToolStarted.is(event) &&
         event.payload.tool === GenerateImage.name
       ) {
         const attempt = state.pending.get(
-          state.chats.get(event.payload.chatId) ?? "",
+          state.chats.get(event.payload.channelId) ?? "",
         );
         if (attempt) {
           attempt.generating = true;
@@ -138,10 +143,10 @@ export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
   handler: async ({ payload }, { getState, emit }) => {
     const { message, photo, ...asked } = payload;
-    if (!(await getState(visualiserChats)).has(asked.chatId)) {
+    if (!(await getState(visualiserChats)).has(asked.channelId)) {
       throw new Error("This chat is not with the visualiser.");
     }
-    if (pendingIn(await getState(visualisations), asked.chatId)) {
+    if (pendingIn(await getState(visualisations), asked.channelId)) {
       throw new Error("The previous picture is still being made.");
     }
     const tile = (await getState(catalogue)).plocice[asked.tileId];
@@ -153,10 +158,9 @@ export const requestVisualisation = defineHandler({
     }
     const visualisation = { visualisationId: randomUUID(), ...asked };
     await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
-    const delivered = await SendChatMessage.send({
-      bot: VISUALISER,
-      chatId: asked.chatId,
-      content: message,
+    const delivered = await SendChannelMessage.send({
+      channelId: asked.channelId,
+      content: [message, ...samplesOf(asked.tileId)].join("\n\n"),
       attachments: photo && [photo],
     });
     if (delivered.status !== "done") {
@@ -184,6 +188,21 @@ export const endVisualiserSession = defineHandler({
   },
 });
 
+const samplesOf = (tileId: string) => {
+  const samples = SAMPLES[tileId] ?? [];
+  return samples.length === 0
+    ? []
+    : [
+        [
+          `Samples of tile ${tileId}, each with the glaze it shows:`,
+          ...samples.map(
+            ({ file, glaze, layout }) =>
+              `- \`${file}\`, at ${samplePath(file)}: ${glaze}${layout ? `; Slaganje: ${layout}` : ""}`,
+          ),
+        ].join("\n"),
+      ];
+};
+
 class Refusal extends Error {}
 
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;
@@ -192,10 +211,12 @@ const shown = ({ glaze }: Sample, index: number) =>
   `image ${index + 2} in ${glaze}`;
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
-  { payload, runId, correlationId: chatId },
+  { payload, runId, correlationId: channelId },
   { getState, attachments, log, emit, signal },
 ) => {
-  const upload = (await getState(uploads)).get(`${chatId}/${payload.photoId}`);
+  const upload = (await getState(uploads)).get(
+    `${channelId}/${payload.photoId}`,
+  );
   if (runId === undefined || !upload) {
     throw new Error("That photo was not sent in this chat.");
   }
@@ -247,7 +268,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   const pictures = [upload, ...references];
   log(
     [
-      `${MODEL} request for chat ${chatId}`,
+      `${MODEL} request for chat ${channelId}`,
       ...pictures.map(
         ({ filename, mediaType, size }, index) =>
           `image ${index + 1}: ${filename} (${mediaType}, ${size} bytes)`,
@@ -270,7 +291,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   try {
     await SendBotReply.send(
       {
-        chatId,
+        channelId,
         runId,
         content: `${tile.naziv}, boje ${payload.colours.join(", ")}`,
         attachments: [file],
@@ -281,7 +302,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     await attachments.remove([file]);
     throw error;
   }
-  const visualisation = pendingIn(await getState(visualisations), chatId);
+  const visualisation = pendingIn(await getState(visualisations), channelId);
   if (visualisation) {
     const { visualisationId, enquiryId, clientId } = visualisation;
     await emit(
@@ -304,19 +325,19 @@ export const generateImage = defineHandler({
     try {
       return await generate(command, context);
     } catch (error) {
-      const { runId, correlationId: chatId } = command;
+      const { runId, correlationId: channelId } = command;
       const reason =
         error instanceof Refusal ? error.message : VISUALISATION_FAILED;
       const visualisation = pendingIn(
         await context.getState(visualisations),
-        chatId,
+        channelId,
       );
       if (visualisation) {
         await context.emit(failed(visualisation, reason));
       }
       if (runId !== undefined && !context.signal.aborted) {
         await SendBotReply.send(
-          { chatId, runId, content: reason },
+          { channelId, runId, content: reason },
           { await: false },
         );
       }

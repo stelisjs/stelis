@@ -16,7 +16,7 @@ let stub: StubServer;
 
 beforeEach(async () => {
   stub = await startStubServer();
-  vi.stubEnv("STELIS_CHAT_ID", "c1");
+  vi.stubEnv("STELIS_CHANNEL_ID", "c1");
   vi.stubEnv("STELIS_RUN_ID", "s1");
   stub.reply({ status: 200, body: { shown: true } });
 });
@@ -31,20 +31,24 @@ describe("stelis activity", () => {
     await activity("  Searching the web ", { server: stub.url });
     await activity(undefined, { clear: true, server: stub.url });
     expect(stub.requests).toEqual([
-      "POST /api/chats/c1/activity",
-      "POST /api/chats/c1/activity",
+      "POST /api/channels/c1/activity",
+      "POST /api/channels/c1/activity",
     ]);
   });
 
   test("explicit session arguments override the environment", async () => {
-    await activity("Reading", { chat: "other", run: "s2", server: stub.url });
-    expect(stub.requests).toEqual(["POST /api/chats/other/activity"]);
+    await activity("Reading", {
+      channel: "other",
+      run: "s2",
+      server: stub.url,
+    });
+    expect(stub.requests).toEqual(["POST /api/channels/other/activity"]);
   });
 
   test("refuses to run without a session, without text, or with text to clear", async () => {
     vi.stubEnv("STELIS_RUN_ID", "");
     await expect(activity("Reading", { server: stub.url })).rejects.toThrow(
-      /--chat and --run/,
+      /--channel and --run/,
     );
     vi.stubEnv("STELIS_RUN_ID", "s1");
     await expect(activity(undefined, { server: stub.url })).rejects.toThrow(
@@ -62,10 +66,10 @@ describe("stelis activity", () => {
   test("a refused status reaches the caller", async () => {
     stub.reply({
       status: 404,
-      body: { error: { code: "unknown_chat", message: "No chat c1" } },
+      body: { error: { code: "unknown_channel", message: "No channel c1" } },
     });
     await expect(activity("Reading", { server: stub.url })).rejects.toThrow(
-      "No chat c1",
+      "No channel c1",
     );
   });
 });

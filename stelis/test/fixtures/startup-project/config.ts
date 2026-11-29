@@ -7,7 +7,7 @@ import {
   event,
   Started,
   type StelisConfig,
-  chatHandlers,
+  channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
   reopenRunHandler,
@@ -31,7 +31,7 @@ export default {
     reopenRunHandler,
     runAgentSessionHandler,
     readSessionTitleHandler,
-    ...chatHandlers,
+    ...channelHandlers,
     defineHandler({
       trigger: Listen,
       async handler(_, { signal, emit }) {

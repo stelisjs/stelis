@@ -20,7 +20,7 @@ import {
   type Attachment,
   type UploadOptions,
 } from "../../core/bots/definitions/attachment.js";
-import type { ChatMessage } from "../../core/bots/definitions/bot.js";
+import type { ChannelMessage } from "../../core/bots/definitions/bot.js";
 import type {
   AttachmentSource,
   AttachmentStore,
@@ -85,7 +85,7 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   }
 
   async sweep(
-    chats: readonly { messages: readonly ChatMessage[] }[],
+    chats: readonly { messages: readonly ChannelMessage[] }[],
   ): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     const referenced = new Set(
