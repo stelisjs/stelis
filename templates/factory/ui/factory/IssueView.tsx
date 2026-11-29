@@ -11,14 +11,10 @@ import { activeStep, linesOf } from "../../projections/status.ts";
 import { DeleteButton } from "./actions.tsx";
 import { ChatNote } from "./ChatNote.tsx";
 import { Button } from "./components/ui/button.tsx";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "./components/ui/tabs.tsx";
+import { Tabs, TabsContent, TabsTrigger } from "./components/ui/tabs.tsx";
 import { Files } from "./Files.tsx";
 import { IssueCard, StartRow, type ScenarioChoice } from "./IssueCard.tsx";
+import { PanelHeader } from "./PanelHeader.tsx";
 import { RunGroup } from "./RunGroup.tsx";
 import { StatusLine, type Mark, type StatusEvent } from "./StatusLine.tsx";
 import { StepsBox } from "./StepsBox.tsx";
@@ -29,13 +25,15 @@ import { BOT } from "./view.ts";
 export function Header({
   title,
   issueNum,
+  tabs,
 }: {
   title: string;
   issueNum?: number;
+  tabs?: ReactNode;
 }) {
   const { CloseIssue } = useCommands();
   return (
-    <header className="flex items-center gap-3 px-5 pt-2.5 pb-1">
+    <PanelHeader tabs={tabs}>
       <h2 className="flex min-w-0 flex-1 gap-1.5 text-base leading-7 font-semibold">
         <span className="truncate">{title}</span>
         {issueNum !== undefined && (
@@ -58,7 +56,7 @@ export function Header({
           <XIcon />
         </Button>
       </div>
-    </header>
+    </PanelHeader>
   );
 }
 
@@ -243,12 +241,17 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const card = <IssueHead issue={issue} choice={choice} />;
   return (
     <Tabs defaultValue="timeline" className="h-full">
-      <Header title={issue.title || "Untitled"} issueNum={issue.issueNum} />
-      <TabsList className="px-5">
-        <TabsTrigger value="timeline">Timeline</TabsTrigger>
-        <TabsTrigger value="files">Files</TabsTrigger>
-        <TabsTrigger value="preview">Preview</TabsTrigger>
-      </TabsList>
+      <Header
+        title={issue.title || "Untitled"}
+        issueNum={issue.issueNum}
+        tabs={
+          <>
+            <TabsTrigger value="timeline">Timeline</TabsTrigger>
+            <TabsTrigger value="files">Files</TabsTrigger>
+            <TabsTrigger value="preview">Preview</TabsTrigger>
+          </>
+        }
+      />
       <TabsContent value="timeline" keepMounted className="min-h-0 flex-1">
         <section
           aria-label="Issue thread"

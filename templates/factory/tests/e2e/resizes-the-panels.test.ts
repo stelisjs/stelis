@@ -106,6 +106,29 @@ test("the issue list stays beside an empty state when no issue is opened", async
   expect(issue.x + issue.width).toBe(1600 - EDGE);
 });
 
+async function expectHeadersInLine() {
+  const sidebar = panel(ISSUES);
+  const main = page().getByRole("main");
+  const [list, issue, listTabs, issueTabs] = await Promise.all([
+    boxOf(sidebar.locator("header").first()),
+    boxOf(main.locator("header").first()),
+    boxOf(sidebar.getByRole("tablist")),
+    boxOf(main.getByRole("tablist")),
+  ]);
+  expect(issue.y).toBe(list.y);
+  expect(issue.height).toBe(list.height);
+  expect(issueTabs.y).toBe(listTabs.y);
+  expect(issueTabs.height).toBe(listTabs.height);
+}
+
+test("the headers of the issue list and the opened issue have one top and one height, with their tab rows in line, before and after a resize", async () => {
+  await expectHeadersInLine();
+  await drag(ISSUES, -88);
+  await expectHeadersInLine();
+  await page().setViewportSize({ width: 800, height: 800 });
+  await expectHeadersInLine();
+});
+
 test("dragging its handle resizes the issue list between its limits", async () => {
   expect(await widthOf(ISSUES)).toBe(288);
   await drag(ISSUES, 60);

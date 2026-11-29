@@ -284,11 +284,8 @@ test("an issue that has not started shows its header, the tabs, then the issue c
   const shown = thread.parentElement!;
   const column = shown.parentElement!;
   const header = column.querySelector("header")!;
-  expect([...column.children]).toEqual([
-    header,
-    column.querySelector('[role="tablist"]'),
-    shown,
-  ]);
+  expect([...column.children]).toEqual([header, shown]);
+  expect(header.querySelector('[role="tablist"]')).not.toBeNull();
   expect(timeline()).toEqual(["Issue"]);
   const issue = card("Issue")!;
   expect(issue.querySelector("header")).toBeNull();
