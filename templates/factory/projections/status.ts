@@ -80,4 +80,3 @@ export const TABS = [
   name: string;
   groups: { name: string; statuses: IssueStatus[] }[];
 }[];
-
