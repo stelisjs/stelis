@@ -14,7 +14,7 @@ export const CHANNEL_HISTORY_IN_THREAD_CAP = 2 * 1024;
 export const TRIM_AT = 500;
 
 export interface BotPromptInput {
-  bot: Pick<BotDef, "id" | "prompt">;
+  bot: Pick<BotDef, "id" | "instructions">;
   channel: ChannelState;
   threadId?: string;
   /** The messages that notified the bot, oldest first. */
@@ -111,10 +111,10 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
     threadId === undefined
       ? `getMessages("${channel.channelId}", { before: messageId, size: 10 })`
       : `getMessages("${channel.channelId}", { threadId: "${threadId}", before: messageId, size: 10 })`;
-  const profile = bot.prompt?.trim();
+  const instructions = bot.instructions?.trim();
   return {
     prompt: [
-      ...(profile ? [profile] : []),
+      ...(instructions ? [instructions] : []),
       newMessages,
       ...histories,
       block(

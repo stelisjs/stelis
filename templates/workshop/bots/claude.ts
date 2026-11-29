@@ -51,7 +51,7 @@ export function defineClaudeBot({
   return defineBot({
     id,
     name,
-    prompt: instructions,
+    instructions,
     configurable: settings,
     newSession: claude,
     reopenTerminal: (session, config) =>

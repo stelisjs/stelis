@@ -62,7 +62,10 @@ const template = defineDynamicBotTemplate({
 function commandOf(bot: BotDef): string {
   const { newSession } = bot;
   return typeof newSession === "function"
-    ? newSession({ prompt: "p", runId: "r", channelId: "c" }, bot.config)
+    ? newSession(
+        { prompt: "p", runId: "r", channelId: "c", mcpTools: [] },
+        bot.config,
+      )
     : newSession;
 }
 
@@ -120,7 +123,7 @@ test("binds independently validated settings for each instance", () => {
   const second = instantiateDynamicBot(template, "second", "second", {});
   expect(commandOf(first)).toBe("new opus-5 Read 7 p");
   expect(commandOf(second)).toBe("new sonnet-5 Read 2 p");
-  expect(first.prompt).toBe("Take notes.");
+  expect(first.instructions).toBe("Take notes.");
   expect(() =>
     instantiateDynamicBot(template, "bad", "bad", {
       model: "invalid",
@@ -258,7 +261,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       config: { model: "opus-5", limit: "8" },
     });
     const bot = restored.get(created.id)!;
-    expect(bot.prompt).toBe("Write notes");
+    expect(bot.instructions).toBe("Write notes");
     expect(commandOf(bot)).toBe("new opus-5 Read 8 p");
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
@@ -484,7 +487,9 @@ test("saves a prompt override and replays it", async () => {
   const restored = registry(log);
   await restored.start();
   try {
-    expect(restored.get(created.id)!.prompt).toBe("Write notes for the owner.");
+    expect(restored.get(created.id)!.instructions).toBe(
+      "Write notes for the owner.",
+    );
     await expect(
       restored.create(
         { name: "invalid", template: "claude", prompt: 3 },

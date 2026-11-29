@@ -51,7 +51,7 @@ function render(
   input: Partial<BotPromptInput> & Pick<BotPromptInput, "channel" | "messages">,
 ) {
   return renderBotPrompt({
-    bot: { id: "project-manager", prompt: "You keep the issues." },
+    bot: { id: "project-manager", instructions: "You keep the issues." },
     subscribed: [input.channel],
     now: NOW,
     forBot: (each) => each as BotChannelMessage,
@@ -60,7 +60,7 @@ function render(
 }
 
 describe("renderBotPrompt", () => {
-  test("a new session in a channel: profile, new messages, history, subscriptions and the tools", () => {
+  test("a new session in a channel: instructions, new messages, history, subscriptions and the tools", () => {
     const earlier = [
       message("m1", "user", "add dark mode"),
       message("m2", "project-manager", "Wrote issue #3."),
@@ -146,7 +146,7 @@ describe("renderBotPrompt", () => {
     });
 
     const { prompt, lastSeenMessageId } = render({
-      bot: { id: "issue-router", prompt: "Never shown again." },
+      bot: { id: "issue-router", instructions: "Never shown again." },
       channel: channel([root, seen, own, other, failed]),
       threadId: "root",
       messages: [failed],

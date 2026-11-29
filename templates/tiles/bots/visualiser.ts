@@ -62,7 +62,7 @@ function claude(session: BotSession, { model, effort }: Settings) {
 export const visualiser = defineBot({
   id: VISUALISER,
   name: "Vizualizator",
-  prompt: instructions,
+  instructions,
   configurable: settings,
   newSession: claude,
   reopenTerminal: (session, { model }) =>

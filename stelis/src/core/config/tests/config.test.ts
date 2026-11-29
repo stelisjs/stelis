@@ -39,6 +39,8 @@ import {
   runAgentSessionHandler,
 } from "../../sessions/handlers/session-handlers.js";
 import { local } from "../definitions/api.js";
+import { defineBot } from "../../bots/definitions/bot.js";
+import { defineChannel } from "../../bots/definitions/channel.js";
 
 const fixtures = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -438,6 +440,54 @@ test("session types need their own ids and tools listed in mcp.tools", () => {
   expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(
     /letters, digits/,
   );
+});
+
+test("a channel overrides a bot's settings only with ones it has, and its tools only with listed commands", () => {
+  const Read = command("Read", z.object({}));
+  const Write = command("Write", z.object({}));
+  const helper = defineBot({
+    id: "helper",
+    name: "Helper",
+    configurable: { model: z.enum(["opus", "sonnet"]).default("sonnet") },
+    newSession: "true",
+  });
+  const config = {
+    api: local({ db: "unused" }),
+    events: {},
+    commands: { Read, Write },
+    handlers: [
+      defineHandler({ trigger: Read, handler: async () => {} }),
+      defineHandler({ trigger: Write, handler: async () => {} }),
+    ],
+    bots: [helper],
+    mcp: { tools: [Read] },
+  };
+  const withEntry = (entry: object) => ({
+    ...config,
+    channels: [
+      defineChannel({
+        id: "issues",
+        name: "Issues",
+        bots: [{ bot: helper, notify: "all", ...entry }],
+      }),
+    ],
+  });
+
+  expect(
+    resolveConfig(
+      withEntry({ config: { model: "opus" }, mcpTools: [Read] }),
+      "config.ts",
+    ).config.channels,
+  ).toHaveLength(1);
+  expect(() =>
+    resolveConfig(withEntry({ config: { model: "gpt" } }), "config.ts"),
+  ).toThrow(/Channel "issues" bot "helper" .* has an invalid config/);
+  expect(() =>
+    resolveConfig(withEntry({ config: { effort: "high" } }), "config.ts"),
+  ).toThrow(/has an invalid config/);
+  expect(() =>
+    resolveConfig(withEntry({ mcpTools: [Write] }), "config.ts"),
+  ).toThrow(/Channel "issues" tool "Write" for bot "helper" must be listed/);
 });
 
 test("cacheProjections takes only projections", () => {

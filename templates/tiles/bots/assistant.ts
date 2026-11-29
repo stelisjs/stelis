@@ -115,7 +115,7 @@ function claude(session: BotSession, { model, effort }: Settings) {
 export const assistant = defineBot({
   id: ASSISTANT,
   name: "Assistant",
-  prompt: instructions,
+  instructions,
   configurable: settings,
   newSession: claude,
   reopenTerminal: (session, { model }) =>

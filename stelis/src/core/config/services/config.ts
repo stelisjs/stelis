@@ -433,6 +433,21 @@ export function resolveConfig(
         }
       }
     }
+    for (const channel of resolved.channels) {
+      for (const entry of channel.bots) {
+        for (const tool of entry.mcpTools ?? []) {
+          if (
+            !resolved.mcp.tools.some(
+              (listed) => toolDef(listed) === toolDef(tool),
+            )
+          ) {
+            throw new TypeError(
+              `Channel "${channel.id}" tool "${toolName(tool)}" for bot "${entry.bot}" must be listed in mcp.tools.`,
+            );
+          }
+        }
+      }
+    }
     for (const type of resolved.sessionTypes) {
       for (const tool of type.tools) {
         if (
@@ -502,13 +517,7 @@ function validateBots(
   collection: "bots" | "dynamicBotTemplates" = "bots",
 ): void {
   const names = new Set<string>();
-  const commands = new Set<CommandDef | QueryDef>([
-    ...Object.values(config.commands).filter(
-      (def) => isCommandDef(def) || isQueryDef(def),
-    ),
-    ...Object.values(stelisCommands),
-    ...Object.values(stelisQueries),
-  ]);
+  const commands = toolCommands(config);
   for (const bot of config[collection]) {
     if (collection === "bots" && !isBotDef(bot)) {
       throw new ConfigError(
@@ -526,12 +535,25 @@ function validateBots(
   }
 }
 
+function toolCommands(
+  config: ResolvedStelisConfig,
+): Set<CommandDef | QueryDef> {
+  return new Set<CommandDef | QueryDef>([
+    ...Object.values(config.commands).filter(
+      (def) => isCommandDef(def) || isQueryDef(def),
+    ),
+    ...Object.values(stelisCommands),
+    ...Object.values(stelisQueries),
+  ]);
+}
+
 function validateChannels(
   config: ResolvedStelisConfig,
   configPath: string,
 ): void {
   const ids = new Set<string>();
-  const bots = new Set(config.bots.map((bot) => bot.id));
+  const bots = new Map(config.bots.map((bot) => [bot.id, bot]));
+  const commands = toolCommands(config);
   for (const channel of config.channels) {
     if (!isChannelDef(channel)) {
       throw new ConfigError(
@@ -549,6 +571,29 @@ function validateChannels(
       throw new ConfigError(
         `Channel "${channel.id}" in config at "${configPath}" subscribes bot "${unknown.bot}", which is not in \`bots\`.`,
       );
+    }
+    for (const entry of channel.bots) {
+      const bot = bots.get(entry.bot)!;
+      const where = `Channel "${channel.id}" bot "${bot.id}"`;
+      if (entry.config !== undefined) {
+        const settings = z
+          .strictObject(bot.configurable)
+          .partial()
+          .safeParse(entry.config);
+        if (!settings.success) {
+          throw new ConfigError(
+            `${where} in config at "${configPath}" has an invalid config:\n${z.prettifyError(settings.error)}`,
+          );
+        }
+      }
+      if (entry.mcpTools !== undefined) {
+        validateBotTools(
+          { ...bot, mcpTools: entry.mcpTools },
+          configPath,
+          commands,
+          where,
+        );
+      }
     }
   }
 }
@@ -615,24 +660,25 @@ function validateBotTools(
   bot: BotDef | DynamicBotTemplateDef,
   configPath: string,
   commands: Set<CommandDef | QueryDef>,
+  where = `Bot "${bot.name}"`,
 ): void {
   const toolNames = new Set<string>();
   for (const tool of bot.mcpTools) {
     if (!isCommandDef(tool) && !isQueryDef(tool)) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" lists a tool that is not a command or a query.`,
+        `${where} in config at "${configPath}" lists a tool that is not a command or a query.`,
       );
     }
     const name = toolName(tool);
     if (toolNames.has(name)) {
       throw new ConfigError(
-        `Bot "${bot.name}" lists tool name "${name}" twice. Tool names must be unique.`,
+        `${where} lists tool name "${name}" twice. Tool names must be unique.`,
       );
     }
     toolNames.add(name);
     if (!commands.has(toolDef(tool))) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" lists tool "${name}", which is not in \`commands\`.`,
+        `${where} in config at "${configPath}" lists tool "${name}", which is not in \`commands\`.`,
       );
     }
   }

@@ -55,7 +55,7 @@ import {
   type BotTool,
   type ChannelMessage,
 } from "../definitions/bot.js";
-import type { ChannelDef } from "../definitions/channel.js";
+import { botInChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelBoard } from "./channel-board.js";
 import {
   conversation,
@@ -277,6 +277,16 @@ export class ChatService {
     return this.#botRegistry?.get(id) ?? this.#bots.get(id);
   }
 
+  #botIn(id: string, channelId: string): BotDef | undefined {
+    const bot = this.#bot(id);
+    return bot === undefined
+      ? undefined
+      : botInChannel(
+          bot,
+          this.#channels.find((def) => def.id === channelId),
+        );
+  }
+
   /** Opens the configured channels the log does not hold as configured, then notifies bots of each new message. */
   async start(): Promise<void> {
     if (this.#unsubscribe) {
@@ -296,7 +306,7 @@ export class ChatService {
         ChannelOpened.create({
           channelId: def.id,
           name: def.name,
-          bots: [...def.bots],
+          bots: def.bots.map(({ bot, notify }) => ({ bot, notify })),
         }),
         { correlationId: def.id },
       );
@@ -905,8 +915,8 @@ export class ChatService {
   }
 
   toolsForRun(runId: string): readonly BotTool[] {
-    const { bot } = this.sessionOf(runId);
-    const def = this.#bot(bot);
+    const { bot, channelId } = this.sessionOf(runId);
+    const def = this.#botIn(bot, channelId);
     if (def === undefined) {
       throw new UnknownBot(bot);
     }
@@ -925,7 +935,7 @@ export class ChatService {
     signal: AbortSignal,
   ): Promise<BotToolResult> {
     const session = this.sessionOf(runId);
-    const bot = this.#bot(session.bot);
+    const bot = this.#botIn(session.bot, session.channelId);
     if (bot === undefined) {
       throw new UnknownBot(session.bot);
     }

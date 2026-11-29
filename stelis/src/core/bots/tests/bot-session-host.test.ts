@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   afterEach,
   beforeEach,
@@ -18,11 +19,13 @@ import {
   type BotSession,
   type ChannelMessage,
 } from "../definitions/bot.js";
+import { defineChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
+import { command } from "../../eventsourcing/definitions/command.js";
 
 const hosts: BotSessionHost[] = [];
 let processes: FakeProcessHost;
@@ -56,10 +59,12 @@ async function start(
     runs = [],
     directories = {},
     directoryExists,
+    channelDefs,
   }: {
     runs?: RunState[];
     directories?: Record<string, string>;
     directoryExists?: (path: string) => boolean;
+    channelDefs?: ChannelDef[];
   } = {},
 ) {
   const channel: ChannelState = {
@@ -110,6 +115,7 @@ async function start(
       all: () => runs,
     },
     ...(directoryExists === undefined ? {} : { directoryExists }),
+    ...(channelDefs === undefined ? {} : { channelDefs }),
     sessionLog,
   });
   hosts.push(host);
@@ -138,7 +144,7 @@ function recording(spec: Partial<Parameters<typeof defineBot>[0]> = {}) {
   const bot = defineBot({
     id: "helper",
     name: "Helper",
-    prompt: "Be brief.",
+    instructions: "Be brief.",
     newSession: (session) => {
       sessions.push(session);
       return `new ${session.runId}`;
@@ -149,6 +155,41 @@ function recording(spec: Partial<Parameters<typeof defineBot>[0]> = {}) {
 }
 
 describe("a session per batch of notifications", () => {
+  test("a channel's instructions and tools replace the bot's own in its sessions", async () => {
+    const tools = [command("Route", z.object({}))];
+    const helper = recording();
+    const router = recording({ id: "router", name: "Router" });
+    const { host, receive } = await start([helper.bot, router.bot], {
+      channelDefs: [
+        defineChannel({
+          id: "chat",
+          name: "Chat",
+          bots: [
+            {
+              bot: helper.bot,
+              notify: "all",
+              instructions: "Threads are issues.",
+              mcpTools: tools,
+            },
+            { bot: router.bot, notify: "all" },
+          ],
+        }),
+      ],
+    });
+    receive(message("hi"), "helper");
+    receive(message("hi"), "router");
+    await vi.waitFor(() => expect(processes.processes).toHaveLength(2));
+    processes.processes.forEach((each) => each.exit(0));
+    await idle(host);
+
+    expect(helper.sessions[0]!.prompt).toMatch(
+      /^Threads are issues\.\n\nnew messages/,
+    );
+    expect(helper.sessions[0]!.mcpTools).toBe(tools);
+    expect(router.sessions[0]!.prompt).toMatch(/^Be brief\.\n\nnew messages/);
+    expect(router.sessions[0]!.mcpTools).toEqual([]);
+  });
+
   test("messages that arrive while a session runs go to the next session as one batch", async () => {
     const { bot, sessions } = recording();
     const { host, receive } = await start([bot]);

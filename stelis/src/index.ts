@@ -188,7 +188,9 @@ export type {
 } from "./core/bots/definitions/bot.js";
 export {
   defineChannel,
+  type ChannelBot,
   type ChannelDef,
+  type ChannelOverrides,
   type ChannelSpec,
 } from "./core/bots/definitions/channel.js";
 export { renderBotPrompt } from "./core/bots/services/bot-prompt.js";

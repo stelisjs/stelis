@@ -272,6 +272,7 @@ export async function start(
           bots: config.bots,
           botRegistry,
           channels: chatBoard,
+          channelDefs: config.channels,
           runBoard,
           directoryExists: (path) => existsSync(resolve(cwd, path)),
           sessionLog: {

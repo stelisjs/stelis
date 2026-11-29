@@ -9,6 +9,7 @@ export function previewDynamicBot(bot: BotDef): DynamicBotPreview {
     prompt: "{{prompt}}",
     runId: "{{runId}}",
     channelId: "{{channelId}}",
+    mcpTools: bot.mcpTools,
   };
   const cli = bot.newSession;
   const newSession = typeof cli === "function" ? cli(session, bot.config) : cli;

@@ -1,33 +1,72 @@
-import type { Subscription } from "../../system/events/stelis-events.js";
-import type { BotDef } from "./bot.js";
+import { z } from "zod";
+import { Subscription } from "../../system/events/stelis-events.js";
+import { configureBot, type BotDef, type BotTool } from "./bot.js";
+
+/** What a bot does differently in one channel; each field replaces the bot's own. */
+export interface ChannelOverrides {
+  instructions?: string;
+  mcpTools?: readonly BotTool[];
+  /** Settings from the bot's `configurable`, such as its model. */
+  config?: Record<string, unknown>;
+}
 
 export interface ChannelSpec {
   id: string;
   name: string;
-  bots: readonly { bot: BotDef | string; notify: Subscription["notify"] }[];
+  bots: readonly ({
+    bot: BotDef | string;
+    notify: Subscription["notify"];
+  } & ChannelOverrides)[];
 }
+
+export interface ChannelBot extends Subscription, Readonly<ChannelOverrides> {}
 
 export interface ChannelDef {
   readonly id: string;
   readonly name: string;
-  readonly bots: readonly Subscription[];
+  readonly bots: readonly ChannelBot[];
 }
 
+const nonEmpty = z.string().refine((value) => value.trim().length > 0, {
+  error: "must not be empty",
+});
+
+const ChannelSpecSchema = z.object({
+  id: nonEmpty,
+  name: nonEmpty,
+  bots: z.array(
+    z.object({
+      bot: z.union([
+        nonEmpty,
+        z.custom<BotDef>(
+          (value) => typeof (value as BotDef | null)?.id === "string",
+          { error: "must be a bot or a bot id" },
+        ),
+      ]),
+      notify: Subscription.shape.notify,
+      instructions: z.string().optional(),
+      mcpTools: z.array(z.custom<BotTool>()).optional(),
+      config: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
+});
+
 export function defineChannel(spec: ChannelSpec): ChannelDef {
-  if (typeof spec.id !== "string" || spec.id.trim().length === 0) {
-    throw new TypeError("A channel needs a non-empty ID.");
+  const parsed = ChannelSpecSchema.safeParse(spec);
+  if (!parsed.success) {
+    throw new TypeError(
+      `Channel "${String(spec?.id)}" is invalid:\n${z.prettifyError(parsed.error)}`,
+    );
   }
-  if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
-    throw new TypeError(`Channel "${spec.id}" needs a non-empty name.`);
-  }
-  const bots = spec.bots.map(({ bot, notify }) => {
-    if (notify !== "all" && notify !== "mentions") {
-      throw new TypeError(
-        `Channel "${spec.id}" subscribes a bot with notify "${String(notify)}"; use "all" or "mentions".`,
-      );
-    }
-    return { bot: typeof bot === "string" ? bot : bot.id, notify };
-  });
+  const bots = spec.bots.map(
+    ({ bot, notify, instructions, mcpTools, config }): ChannelBot => ({
+      bot: typeof bot === "string" ? bot : bot.id,
+      notify,
+      ...(instructions === undefined ? {} : { instructions }),
+      ...(mcpTools === undefined ? {} : { mcpTools }),
+      ...(config === undefined ? {} : { config }),
+    }),
+  );
   const ids = bots.map(({ bot }) => bot);
   const twice = ids.find((id, index) => ids.indexOf(id) !== index);
   if (twice !== undefined) {
@@ -36,6 +75,27 @@ export function defineChannel(spec: ChannelSpec): ChannelDef {
     );
   }
   return { id: spec.id, name: spec.name, bots };
+}
+
+export function botInChannel(
+  bot: BotDef,
+  channel: ChannelDef | undefined,
+): BotDef {
+  const entry = channel?.bots.find((each) => each.bot === bot.id);
+  if (entry === undefined) {
+    return bot;
+  }
+  const configured =
+    entry.config === undefined
+      ? bot
+      : configureBot(bot, { config: { ...bot.config, ...entry.config } });
+  return {
+    ...configured,
+    ...(entry.instructions === undefined
+      ? {}
+      : { instructions: entry.instructions }),
+    ...(entry.mcpTools === undefined ? {} : { mcpTools: entry.mcpTools }),
+  };
 }
 
 export function isChannelDef(value: unknown): value is ChannelDef {

@@ -357,6 +357,7 @@ export async function testApp(
     bots: resolved.bots,
     botRegistry,
     channels: chatBoard,
+    channelDefs: resolved.channels,
     runBoard,
     sessionLog: {
       started: async ({ runId, tags }, lineage) => {

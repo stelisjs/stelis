@@ -36,7 +36,7 @@ export function defineClaudeBot({
     model: SessionModel.default(model).meta({ title: "Model" }),
     effort: SessionEffort.default(effort).meta({ title: "Effort" }),
   };
-  const allowedTools = [
+  const allowedIn = ({ cwd, mcpTools }: BotSession) => [
     "Agent(web-fetch)",
     "WebFetch",
     "WebSearch",
@@ -44,10 +44,9 @@ export function defineClaudeBot({
     "mcp__stelis__sendMessage",
     "mcp__stelis__getMessage",
     "mcp__stelis__getMessages",
-    ...tools.map((tool) => `mcp__stelis__${tool.name}`),
+    ...mcpTools.map((tool) => `mcp__stelis__${tool.name}`),
+    ...(cwd === undefined ? [] : ["Bash(git:*)"]),
   ];
-  const allowedIn = ({ cwd }: BotSession) =>
-    cwd === undefined ? allowedTools : [...allowedTools, "Bash(git:*)"];
   const claude = (session: BotSession, config: BotConfig<typeof settings>) =>
     [
       `claude --model ${config.model} --effort ${config.effort}`,
@@ -61,7 +60,7 @@ export function defineClaudeBot({
   return defineBot({
     id,
     name,
-    prompt: instructions,
+    instructions,
     configurable: settings,
     newSession: claude,
     reopenTerminal: (session, config) =>

@@ -16,6 +16,7 @@ import {
   type BotSession,
   type ChannelMessage,
 } from "../definitions/bot.js";
+import { botInChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
@@ -65,6 +66,7 @@ export interface BotSessionHostOptions {
   bots: readonly BotDef[];
   botRegistry?: { get(name: string): BotDef | undefined };
   channels: BotSessionChannels;
+  channelDefs?: readonly ChannelDef[];
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
   /** Without it, a thread's directory is taken to exist. */
@@ -386,9 +388,10 @@ export class BotSessionHost {
     }
 
     if (run === undefined) {
-      const botId = String(state.tags["bot"]);
-      const bot =
-        this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
+      const bot = this.#botIn(
+        String(state.tags["bot"]),
+        String(state.tags["channelId"]),
+      );
       if (bot === undefined) {
         return "unavailable";
       }
@@ -486,6 +489,17 @@ export class BotSessionHost {
     return run;
   }
 
+  #botIn(botId: string, channelId: string): BotDef | undefined {
+    const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
+    if (bot === undefined) {
+      return undefined;
+    }
+    return botInChannel(
+      bot,
+      this.#options.channelDefs?.find((def) => def.id === channelId),
+    );
+  }
+
   #conversation(
     bot: string,
     channelId: string,
@@ -532,9 +546,7 @@ export class BotSessionHost {
       );
       return;
     }
-    const bot =
-      this.#options.botRegistry?.get(conversation.bot) ??
-      this.#bots.get(conversation.bot);
+    const bot = this.#botIn(conversation.bot, conversation.channelId);
     if (bot === undefined) {
       this.#warn(
         `Channel "${conversation.channelId}": no bot "${conversation.bot}" is configured to answer message ${message.messageId}.`,
@@ -629,6 +641,7 @@ export class BotSessionHost {
         ...(cwd === undefined ? {} : { cwd }),
         channelId,
         ...(threadId === undefined ? {} : { threadId }),
+        mcpTools: bot.mcpTools,
       };
       command = renderCli(bot, "newSession", botSession) ?? "";
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);

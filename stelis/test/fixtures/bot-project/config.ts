@@ -72,7 +72,7 @@ const rebase = defineHandler({
 const echo = defineBot({
   id: "echo",
   name: "echo",
-  prompt: "You echo.",
+  instructions: "You echo.",
   maxTurns: 1,
   newSession: ({ channelId, prompt }) => {
     const seen = prompt.split("\n").filter((line) => /^    from:/.test(line));

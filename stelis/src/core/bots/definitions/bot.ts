@@ -38,6 +38,8 @@ export interface BotSession {
   cwd?: string;
   channelId: string;
   threadId?: string;
+  /** The tools the session can call: the bot's, or the channel's in their place. */
+  mcpTools: readonly BotTool[];
 }
 
 export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
@@ -83,8 +85,8 @@ export const DEFAULT_MAX_TURNS = 20;
 export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   id: string;
   name: string;
-  /** The bot's profile, at the top of every new session's prompt. */
-  prompt?: string;
+  /** At the top of every new session's prompt, unless a channel replaces them. */
+  instructions?: string;
   /** Settings the chat lets users override; every field needs a default. */
   configurable?: Shape;
   /** How many sessions continue one conversation before the next starts a new one. */
@@ -129,7 +131,9 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
   return {
     id: spec.id,
     name: spec.name,
-    ...(spec.prompt === undefined ? {} : { prompt: spec.prompt }),
+    ...(spec.instructions === undefined
+      ? {}
+      : { instructions: spec.instructions }),
     configurable,
     config: config.data as BotConfig<Shape>,
     maxTurns: spec.maxTurns ?? DEFAULT_MAX_TURNS,
@@ -179,8 +183,11 @@ export function validateBotSpec(spec: Omit<BotSpec<any>, "id">): void {
       );
     }
   }
-  if (spec.prompt !== undefined && typeof spec.prompt !== "string") {
-    throw new TypeError(`Bot "${spec.name}" prompt must be a string.`);
+  if (
+    spec.instructions !== undefined &&
+    typeof spec.instructions !== "string"
+  ) {
+    throw new TypeError(`Bot "${spec.name}" instructions must be a string.`);
   }
   if (
     spec.maxTurns !== undefined &&

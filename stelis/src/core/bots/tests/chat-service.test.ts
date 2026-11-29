@@ -1136,7 +1136,11 @@ describe("ChatService in a channel with several bots", () => {
     id: "issues",
     name: "Issues",
     bots: [
-      { bot: "project-manager", notify: "all" },
+      {
+        bot: "project-manager",
+        notify: "all",
+        instructions: "Threads are issues.",
+      },
       { bot: "issue-router", notify: "mentions" },
     ],
   });
@@ -1212,7 +1216,7 @@ describe("ChatService in a channel with several bots", () => {
     await vi.waitFor(() => expect(runBoard.get(runId)).toBeDefined());
   }
 
-  test("opens the configured channel once, and again only when its bots change", async () => {
+  test("opens the configured channel once without its instructions, and again only when its bots change", async () => {
     const opened = async () => {
       const out: Envelope[] = [];
       for await (const e of log.read({ types: [ChannelOpened.name] })) {
@@ -1221,7 +1225,14 @@ describe("ChatService in a channel with several bots", () => {
       return out;
     };
     expect((await opened()).map((e) => e.payload)).toEqual([
-      { channelId: "issues", name: "Issues", bots: issues.bots },
+      {
+        channelId: "issues",
+        name: "Issues",
+        bots: [
+          { bot: "project-manager", notify: "all" },
+          { bot: "issue-router", notify: "mentions" },
+        ],
+      },
     ]);
     service.stop();
     await service.start();

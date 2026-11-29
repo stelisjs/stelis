@@ -45,7 +45,7 @@ const settings = {
 const reviewer = defineBot({
   id: "reviewer",
   name: "Reviewer",
-  prompt: "Review the change.",
+  instructions: "Review the change.",
   configurable: settings,
   newSession: (session, config) => {
     expectTypeOf(config.model).toEqualTypeOf<"opus" | "sonnet">();
@@ -97,7 +97,10 @@ test("passes a defined bot's default settings to its command", () => {
   const { newSession } = reviewer;
   expect(
     typeof newSession === "function" &&
-      newSession({ prompt: "p", runId: "r", channelId: "c" }, reviewer.config),
+      newSession(
+        { prompt: "p", runId: "r", channelId: "c", mcpTools: [] },
+        reviewer.config,
+      ),
   ).toBe("new opus low p");
 });
 

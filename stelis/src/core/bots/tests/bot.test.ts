@@ -8,7 +8,7 @@ import {
   parseMentions,
   parseToolInput,
 } from "../definitions/bot.js";
-import { defineChannel } from "../definitions/channel.js";
+import { botInChannel, defineChannel } from "../definitions/channel.js";
 
 const Rebase = command(
   "Rebase",
@@ -20,13 +20,13 @@ describe("defineBot", () => {
     const bot = defineBot({
       id: "helper",
       name: "helper",
-      prompt: "Be brief.",
+      instructions: "Be brief.",
       newSession: "true",
     });
     expect(bot).toEqual({
       id: "helper",
       name: "helper",
-      prompt: "Be brief.",
+      instructions: "Be brief.",
       configurable: {},
       config: {},
       maxTurns: 20,
@@ -69,15 +69,15 @@ describe("defineBot", () => {
     ).toThrow(/needs a `newSession`/);
   });
 
-  test("refuses a prompt that is not a string and turns that are not a positive integer", () => {
+  test("refuses instructions that are not strings and turns that are not a positive integer", () => {
     expect(() =>
       defineBot({
         id: "helper",
         name: "helper",
         newSession: "true",
-        prompt: 3 as unknown as string,
+        instructions: 3 as unknown as string,
       }),
-    ).toThrow("prompt must be a string");
+    ).toThrow("instructions must be a string");
     for (const maxTurns of [0, 1.5]) {
       expect(() =>
         defineBot({
@@ -130,13 +130,17 @@ describe("defineChannel", () => {
     newSession: "true",
   });
 
-  test("subscribes bots by definition or id", () => {
+  test("subscribes bots by definition or id, each with its own instructions", () => {
     expect(
       defineChannel({
         id: "issues",
         name: "Issues",
         bots: [
-          { bot: helper, notify: "all" },
+          {
+            bot: helper,
+            notify: "all",
+            instructions: "Each thread is an issue.",
+          },
           { bot: "router", notify: "mentions" },
         ],
       }),
@@ -144,26 +148,46 @@ describe("defineChannel", () => {
       id: "issues",
       name: "Issues",
       bots: [
-        { bot: "helper", notify: "all" },
+        {
+          bot: "helper",
+          notify: "all",
+          instructions: "Each thread is an issue.",
+        },
         { bot: "router", notify: "mentions" },
       ],
     });
   });
 
-  test("refuses an empty id or name, an unknown notify and a bot twice", () => {
+  test("refuses an empty id or name, a bad notify, instructions or config, and a bot twice", () => {
     expect(() => defineChannel({ id: " ", name: "Issues", bots: [] })).toThrow(
-      /non-empty ID/,
+      /must not be empty\n  → at id/,
     );
     expect(() => defineChannel({ id: "issues", name: "", bots: [] })).toThrow(
-      /non-empty name/,
+      /must not be empty\n  → at name/,
     );
+    expect(() =>
+      defineChannel({
+        id: "issues",
+        name: "Issues",
+        bots: [
+          { bot: helper, notify: "all", instructions: 3 as unknown as string },
+        ],
+      }),
+    ).toThrow(/at bots\[0\]\.instructions/);
+    expect(() =>
+      defineChannel({
+        id: "issues",
+        name: "Issues",
+        bots: [{ bot: helper, notify: "all", config: [] as never }],
+      }),
+    ).toThrow(/at bots\[0\]\.config/);
     expect(() =>
       defineChannel({
         id: "issues",
         name: "Issues",
         bots: [{ bot: helper, notify: "some" as "all" }],
       }),
-    ).toThrow(/use "all" or "mentions"/);
+    ).toThrow(/at bots\[0\]\.notify/);
     expect(() =>
       defineChannel({
         id: "issues",
@@ -174,6 +198,55 @@ describe("defineChannel", () => {
         ],
       }),
     ).toThrow(/subscribes bot "helper" twice/);
+  });
+});
+
+describe("botInChannel", () => {
+  const helper = defineBot({
+    id: "helper",
+    name: "Helper",
+    instructions: "Be brief.",
+    configurable: {
+      model: z.enum(["opus", "sonnet"]).default("sonnet"),
+      effort: z.enum(["low", "high"]).default("low"),
+    },
+    newSession: "true",
+    mcpTools: [Rebase],
+  });
+
+  test("replaces the bot's instructions, tools and the settings the channel names", () => {
+    const channel = defineChannel({
+      id: "issues",
+      name: "Issues",
+      bots: [
+        {
+          bot: helper,
+          notify: "all",
+          instructions: "Each thread is an issue.",
+          mcpTools: [],
+          config: { model: "opus" },
+        },
+      ],
+    });
+
+    expect(botInChannel(helper, channel)).toMatchObject({
+      instructions: "Each thread is an issue.",
+      mcpTools: [],
+      config: { model: "opus", effort: "low" },
+    });
+  });
+
+  test("leaves a bot the channel does not override, or does not subscribe, as it is", () => {
+    const plain = defineChannel({
+      id: "issues",
+      name: "Issues",
+      bots: [{ bot: helper, notify: "all" }],
+    });
+    const other = defineChannel({ id: "ops", name: "Ops", bots: [] });
+
+    expect(botInChannel(helper, plain)).toEqual(helper);
+    expect(botInChannel(helper, other)).toBe(helper);
+    expect(botInChannel(helper, undefined)).toBe(helper);
   });
 });
 

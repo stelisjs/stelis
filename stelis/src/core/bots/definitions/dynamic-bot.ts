@@ -12,8 +12,10 @@ export const DEFAULT_DYNAMIC_BOT_PROMPT = "Help the user with their requests.";
 
 export interface DynamicBotTemplateSpec<
   Shape extends z.ZodRawShape = z.ZodRawShape,
-> extends Omit<BotSpec<Shape>, "id" | "configurable"> {
+> extends Omit<BotSpec<Shape>, "id" | "configurable" | "instructions"> {
   configurable: Shape;
+  /** The instructions of every bot made from this template, until the user edits them. */
+  prompt?: string;
 }
 
 export interface DynamicBotTemplateDef<
@@ -27,6 +29,9 @@ export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
   spec: DynamicBotTemplateSpec<Shape>,
 ): DynamicBotTemplateDef<Shape> {
   validateBotSpec(spec);
+  if (spec.prompt !== undefined && typeof spec.prompt !== "string") {
+    throw new TypeError(`Bot "${spec.name}" prompt must be a string.`);
+  }
   validateConfigurable(spec.name, spec.configurable);
   return {
     ...spec,
@@ -49,7 +54,7 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
     ...defineBot<Shape>({
       id,
       name,
-      prompt: options.prompt ?? template.prompt,
+      instructions: options.prompt ?? template.prompt,
       ...(template.maxTurns === undefined
         ? {}
         : { maxTurns: template.maxTurns }),
