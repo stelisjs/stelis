@@ -44,7 +44,7 @@ export function ChatNote({
     <article
       className={cn(
         "my-1 grid font-sans text-sm leading-normal text-foreground",
-        developer ? "justify-items-end" : "justify-items-start pl-3",
+        developer ? "justify-items-end" : "justify-items-start",
       )}
     >
       <div

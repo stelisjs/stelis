@@ -104,7 +104,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "HelloHithinking…",
+    "HelloNOnotesHithinking…",
   );
   expect(container.querySelector('[role="status"]')?.textContent).toBe(
     "thinking…",
@@ -425,7 +425,7 @@ test("opens the first bot and only marks its conversation as read", async () => 
     container.querySelector('[role="dialog"]')?.getAttribute("aria-label"),
   ).toBe("Notes");
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "Your summary is ready.",
+    "NONotesYour summary is ready.",
   );
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
@@ -480,10 +480,10 @@ test.each([false, true])(
 
       messages().scrollTop = 0;
       await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
-      expect(messages().textContent).toBe("Latest cookbook message");
+      expect(messages().textContent).toBe("COcookbookLatest cookbook message");
       expect(messages().scrollTop).toBe(1200);
       await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
-      expect(messages().textContent).toBe("Latest notes message");
+      expect(messages().textContent).toBe("NOnotesLatest notes message");
       expect(messages().scrollTop).toBe(1200);
 
       if (!initiallyOpen) {
@@ -618,7 +618,7 @@ test("keeps the bot list visible while switching conversations directly", async 
   ).toBe("notes");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "Cookbook reply",
+    "COcookbookCookbook reply",
   );
   expect(container.querySelector("textarea")?.value).toBe("");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
@@ -1147,7 +1147,7 @@ test("a thread opens beside the main chat, sends its replies into the thread, an
     pane?.parentElement?.querySelector(":scope > .stelis-chat-conversation"),
   ).not.toBeNull();
   expect(pane?.querySelector('[role="log"]')?.textContent).toBe(
-    "Plan the tripWhich dates?Next week",
+    "Plan the tripNOnotesWhich dates?Next week",
   );
 
   const reply = pane!.querySelector<HTMLTextAreaElement>(
@@ -1186,7 +1186,7 @@ test("a message without replies has no replies button, and Reply in thread opens
 
   await click(container.querySelector('[aria-label="Reply in thread"]'));
   expect(thread(container)?.querySelector('[role="log"]')?.textContent).toBe(
-    "Anything else?",
+    "NOnotesAnything else?",
   );
   expect(
     thread(container)?.querySelector('[aria-label="Reply…"]'),

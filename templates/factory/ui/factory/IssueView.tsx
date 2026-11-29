@@ -154,11 +154,14 @@ function statusRun(
   return events;
 }
 
+const sameTurn = (one: ChatEntry, other: ChatEntry) =>
+  one.authorId === other.authorId && one.runId === other.runId;
+
 function toolRun(entries: readonly ChatEntry[], from: number) {
-  const end = entries.findIndex(
-    (entry, index) => index >= from && entry.tool === undefined,
-  );
-  return entries.slice(from, end === -1 ? undefined : end);
+  const first = entries[from]!;
+  const turn = entries.slice(from).filter((entry) => sameTurn(entry, first));
+  const end = turn.findIndex((entry) => entry.tool === undefined);
+  return turn.slice(0, end === -1 ? undefined : end);
 }
 
 function drawn(
@@ -186,7 +189,10 @@ function drawn(
     return null;
   }
   if (entry.tool !== undefined) {
-    return entries[index - 1]?.tool !== undefined ? null : (
+    const previous = entries
+      .slice(0, index)
+      .findLast((each) => sameTurn(each, entry));
+    return previous?.tool !== undefined ? null : (
       <ToolRun tools={toolRun(entries, index)} />
     );
   }

@@ -118,7 +118,7 @@ const issueRow = (issueNum: number) =>
   );
 
 const openedIssue = () =>
-  container.querySelector("main header")?.textContent ?? "";
+  container.querySelector("main header h2")?.textContent ?? "";
 
 const groups = (label: string) => [
   ...(issueThread()?.querySelectorAll(`section[aria-label="${label}"]`) ?? []),
@@ -165,7 +165,12 @@ const statusInList = (issueNum: number) =>
 function timeline() {
   const chat = issueThread()!.querySelector("stelis-chat")!;
   const log = chat.shadowRoot!.querySelector('[role="log"]')!;
-  return [...log.children].map((entry) => {
+  const rows = [...log.children].flatMap((row) =>
+    row.classList.contains("stelis-chat-turn")
+      ? [...row.querySelector(".stelis-chat-turn-body")!.children]
+      : [row],
+  );
+  return rows.map((entry) => {
     if (entry.localName !== "slot") {
       return entry.textContent;
     }
@@ -814,7 +819,7 @@ test("the tools of a bot turn show as one summary row in the project manager's d
   ]);
 });
 
-test("in the issue chat the developer's message is a bubble at the right, the bot's answer plain text at the left, no message shows a time, and the tools are one line at the right that opens to a flat list", async () => {
+test("in the issue chat the developer's message is a bubble at the right, the bot's answer plain text at the left, no message shows a time, and the tools are one line that opens to a flat list", async () => {
   bots({
     [projectManager.id]: async (session) => {
       await session.tool(ListIssues, {});
@@ -848,7 +853,6 @@ test("in the issue chat the developer's message is a bubble at the right, the bo
 
   expect(chatOf(issueThread())!.querySelector(".stelis-chat-tools")).toBeNull();
   const tools = issueThread()!.querySelector('section[aria-label="Tools"]')!;
-  expect(tools.classList.contains("justify-end")).toBe(true);
   const trigger = tools.querySelector(
     '[data-slot="trace-collapsible-trigger"]',
   )!;
@@ -881,6 +885,43 @@ test("in the issue chat the developer's message is a bubble at the right, the bo
     ["Ran ListIssues", undefined],
     ["Failed to run GetIssue", "error"],
   ]);
+});
+
+test("in the issue chat a bot turn is one bubble with the bot's avatar and name that holds its tools and then its answer, and the developer's message stays outside it", async () => {
+  bots({
+    [projectManager.id]: async (session) => {
+      await session.tool(ListIssues, {});
+      await session.say("Done.");
+    },
+  });
+  const issueNum = await writeIssue();
+  await openPage();
+  await openIssue(issueNum);
+  await send(issueThread, "What is open?");
+  await waitFor(() => logOf(issueThread()).includes("Done."));
+
+  const chat = issueThread()!.querySelector("stelis-chat")!;
+  const log = chat.shadowRoot!.querySelector('[role="log"]')!;
+  const drawn = (slot: Element) =>
+    chat.querySelector(`[slot="${slot.getAttribute("name")}"]`);
+  const shownAs = (slot: Element) =>
+    drawn(slot)?.querySelector("section")?.getAttribute("aria-label") ??
+    drawn(slot)?.textContent;
+
+  const bubbles = [...log.querySelectorAll(".stelis-chat-turn")];
+  expect(bubbles).toHaveLength(1);
+  const [bubble] = bubbles;
+  expect(bubble!.getAttribute("aria-label")).toBe(projectManager.id);
+  expect(
+    bubble!.querySelector(".stelis-chat-author .stelis-chat-avatar")
+      ?.textContent,
+  ).toBe("PM");
+  expect(
+    [...bubble!.querySelectorAll(".stelis-chat-turn-body > slot")].map(shownAs),
+  ).toEqual(["Tools", "Done."]);
+  expect(
+    [...log.children].filter((row) => row.localName === "slot").map(shownAs),
+  ).toContain("What is open?");
 });
 
 test("in the issue chat the bot's answer shows its markdown formatted, its links open in a new tab, and its HTML as text", async () => {

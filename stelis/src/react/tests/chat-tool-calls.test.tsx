@@ -229,3 +229,30 @@ test("the trace stays open between the tools of a running turn until the reader 
     },
   ]);
 });
+
+test("a running turn with a tool call and no message yet shows the tool call in a bubble with the bot's avatar", async () => {
+  await openChat({ ...tool(5, "toolu_1", "Read: recipes.md"), runId: "cook" });
+
+  const bubbles = [
+    ...chatRoot().querySelectorAll('[role="log"] .stelis-chat-turn'),
+  ];
+  expect(bubbles).toHaveLength(1);
+  const [bubble] = bubbles;
+  expect(bubble!.getAttribute("aria-label")).toBe("Chef");
+  const avatar = (root: ParentNode) =>
+    root.querySelector(".stelis-chat-avatar img")?.getAttribute("src");
+  expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBeTruthy();
+  expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBe(
+    avatar(chatRoot().querySelector(".stelis-chat-toolbar")!),
+  );
+  expect(bubble!.querySelectorAll(".stelis-chat-tools")).toHaveLength(1);
+  expect(toolTraces(chatRoot())).toEqual([
+    {
+      title: "Running 1 tool",
+      status: "running",
+      open: true,
+      lines: [{ title: "Running Read: recipes.md", status: "running" }],
+    },
+  ]);
+  expect(bubble!.querySelector(".stelis-chat-message")).toBeNull();
+});

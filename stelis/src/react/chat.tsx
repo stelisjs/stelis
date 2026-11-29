@@ -1194,6 +1194,7 @@ function BotChat({
       {...conversation}
       unreadKey={`bot:${bot}`}
       bot={bot}
+      authors={[{ bot, title, avatar }]}
       title={title}
       icon={<ChatAvatar avatar={avatar} title={title} />}
       emptyMessage={emptyMessage}
@@ -1834,8 +1835,6 @@ function ChatPane({
       ? undefined
       : sessionCommand(sessions.get(workingRunId));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
-  const authorHeaders =
-    authors === undefined ? undefined : firstOfAuthorRuns(entries, authors);
   const thread = threadId === undefined ? {} : { threadId };
   const sessionStart = entries.findLastIndex(
     (entry) => entry.notice === "new-session",
@@ -2008,7 +2007,6 @@ function ChatPane({
       <ChatMessage
         key={entry.id}
         from={entry.from}
-        author={authorHeaders?.get(entry.id)}
         text={entryText(labels, entry) ?? ""}
         completion={entry.notice === "session-finished"}
         attachments={attachmentCards(entry)}
@@ -2034,21 +2032,41 @@ function ChatPane({
       </div>
     );
 
-  const rows = (list: readonly ChatEntry[]) =>
-    chatRows(list, answers).map((row) =>
-      Array.isArray(row) ? (
-        <ChatTools
-          key={row[0]!.id}
-          tools={row}
-          running={
-            row.some(({ tool }) => tool.status === "running") ||
-            (thinking && row.at(-1) === entries.at(-1))
+  const entryRow = (row: EntryRow) =>
+    Array.isArray(row) ? (
+      <ChatTools
+        key={row[0]!.id}
+        tools={row}
+        running={
+          row.some(({ tool }) => tool.status === "running") ||
+          (thinking && row.at(-1) === entries.at(-1))
+        }
+        labels={labels}
+      />
+    ) : (
+      message(row)
+    );
+
+  const turnBubble = (turn: ChatTurn) =>
+    turn.rows.every(
+      (row) => !Array.isArray(row) && answers.get(row.id) === null,
+    ) ? null : (
+      <ChatTurnBubble
+        key={turn.id}
+        author={
+          authors?.find((member) => member.bot === turn.author) ?? {
+            bot: turn.author,
+            title: turn.author,
           }
-          labels={labels}
-        />
-      ) : (
-        message(row)
-      ),
+        }
+      >
+        {turn.rows.map(entryRow)}
+      </ChatTurnBubble>
+    );
+
+  const rows = (list: readonly ChatEntry[]) =>
+    chatRows(list, answers, bot).map((row) =>
+      isTurn(row) ? turnBubble(row) : entryRow(row),
     );
 
   const earlier = Math.max(sessionStart, 0);
@@ -2236,7 +2254,6 @@ function ChatPane({
 
 function ChatMessage({
   from,
-  author,
   text,
   completion,
   attachments,
@@ -2246,7 +2263,6 @@ function ChatMessage({
   onOpenThread,
 }: {
   from: "user" | "bot";
-  author?: Pick<ChannelMember, "bot" | "title">;
   text: string;
   completion: boolean;
   attachments: ReactNode;
@@ -2277,12 +2293,6 @@ function ChatMessage({
   );
   return (
     <div className={`stelis-chat-message ${from}`}>
-      {author !== undefined ? (
-        <div className="stelis-chat-author">
-          <ChatAvatar bot={author.bot} title={author.title} />
-          <strong>{author.title}</strong>
-        </div>
-      ) : null}
       <div
         className={
           from === "user"
@@ -2479,53 +2489,105 @@ function botHue(bot: string): number {
   return hash % 360;
 }
 
-function firstOfAuthorRuns(
-  entries: readonly ChatEntry[],
-  members: readonly ChannelMember[],
-): Map<string, ChannelMember> {
-  const firsts = new Map<string, ChannelMember>();
-  let previous: string | undefined;
-  for (const entry of entries) {
-    if (entry.from === "tool" || entry.from === "step") {
-      continue;
-    }
-    const author = entry.from === "bot" ? entry.authorId : undefined;
-    if (author !== undefined && author !== previous) {
-      firsts.set(
-        entry.id,
-        members.find((member) => member.bot === author) ?? {
-          bot: author,
-          title: author,
-        },
-      );
-    }
-    previous = author;
-  }
-  return firsts;
-}
-
 type ToolEntry = ChatEntry & { tool: ChatToolCall };
 
 function isToolEntry(entry: ChatEntry): entry is ToolEntry {
   return entry.tool !== undefined;
 }
 
+type EntryRow = ChatEntry | ToolEntry[];
+
+interface ChatTurn {
+  id: string;
+  author: string;
+  runId?: string;
+  rows: EntryRow[];
+}
+
+function isTurn(row: EntryRow | ChatTurn): row is ChatTurn {
+  return !Array.isArray(row) && "rows" in row;
+}
+
+function pushRow(
+  rows: (EntryRow | ChatTurn)[],
+  entry: ChatEntry,
+  answers: ReadonlyMap<string, ReactNode>,
+) {
+  const last = rows.at(-1);
+  if (!isToolEntry(entry) || answers.has(entry.id)) {
+    rows.push(entry);
+  } else if (Array.isArray(last)) {
+    last.push(entry);
+  } else {
+    rows.push([entry]);
+  }
+}
+
 function chatRows(
   entries: readonly ChatEntry[],
   answers: ReadonlyMap<string, ReactNode>,
-): (ChatEntry | ToolEntry[])[] {
-  const rows: (ChatEntry | ToolEntry[])[] = [];
+  bot?: string,
+): (EntryRow | ChatTurn)[] {
+  const rows: (EntryRow | ChatTurn)[] = [];
+  const turns = new Map<string, ChatTurn>();
   for (const entry of entries) {
-    const last = rows.at(-1);
-    if (!isToolEntry(entry) || answers.has(entry.id)) {
-      rows.push(entry);
-    } else if (Array.isArray(last)) {
-      last.push(entry);
-    } else {
-      rows.push([entry]);
+    const author =
+      entry.from === "bot" || entry.from === "tool"
+        ? (entry.authorId ?? bot)
+        : undefined;
+    if (author === undefined) {
+      pushRow(rows, entry, answers);
+      continue;
     }
+    const last = rows.at(-1);
+    const turn =
+      entry.runId === undefined
+        ? last !== undefined &&
+          isTurn(last) &&
+          last.runId === undefined &&
+          last.author === author
+          ? last
+          : undefined
+        : turns.get(entry.runId);
+    if (turn !== undefined) {
+      pushRow(turn.rows, entry, answers);
+      continue;
+    }
+    const started: ChatTurn = {
+      id: entry.id,
+      author,
+      ...(entry.runId === undefined ? {} : { runId: entry.runId }),
+      rows: [],
+    };
+    pushRow(started.rows, entry, answers);
+    if (entry.runId !== undefined) {
+      turns.set(entry.runId, started);
+    }
+    rows.push(started);
   }
   return rows;
+}
+
+function ChatTurnBubble({
+  author,
+  children,
+}: {
+  author: Pick<ChannelMember, "bot" | "title" | "avatar">;
+  children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={author.title} className="stelis-chat-turn">
+      <div className="stelis-chat-author">
+        <ChatAvatar
+          bot={author.bot}
+          avatar={author.avatar}
+          title={author.title}
+        />
+        <strong>{author.title}</strong>
+      </div>
+      <div className="stelis-chat-turn-body">{children}</div>
+    </div>
+  );
 }
 
 function ChatTools({

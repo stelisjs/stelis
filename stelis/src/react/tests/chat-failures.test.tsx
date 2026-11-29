@@ -202,13 +202,16 @@ test.each([false, true])(
         runType: BOT_SESSION_RUN_TYPE,
         tags: { channelId: "book" },
       }),
-      envelope(4, "stelis.ChannelMessageSent", {
-        channelId: "book",
-        authorId: bot.id,
-        messageId: "reply",
-        content: "Final answer",
-        mentions: [],
-      }),
+      {
+        ...envelope(4, "stelis.ChannelMessageSent", {
+          channelId: "book",
+          authorId: bot.id,
+          messageId: "reply",
+          content: "Final answer",
+          mentions: [],
+        }),
+        runId: "old",
+      },
       envelope(5, "stelis.RunSucceeded", { runId: "old", data: {} }),
       envelope(6, "stelis.RunStarted", {
         runId: "new",
@@ -245,7 +248,10 @@ test.each([false, true])(
     ).toBe("Session finished");
     expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
     expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
-      "Final answerSession finished",
+      "ChefFinal answerSession finished",
     );
+    expect(
+      chatRoot().querySelectorAll('[role="log"] .stelis-chat-turn'),
+    ).toHaveLength(1);
   },
 );

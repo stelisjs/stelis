@@ -50,7 +50,7 @@ export interface ChatToolCall {
 export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system" | "tool" | "step";
-  /** The bot that wrote a "bot" entry. */
+  /** The bot that wrote a "bot" entry or ran a "tool" one. */
   authorId?: string;
   text: string;
   /** A "new-session" entry marks where its conversation starts a new session for every bot. */
@@ -60,7 +60,7 @@ export interface ChatEntry {
   attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
-  /** The bot session that sent this message, offered for attaching or reopening. */
+  /** The bot session that wrote this entry; a bot message offers it for attaching or reopening. */
   runId?: string;
   /** The call a "tool" entry records; `text` is its one-line summary. */
   tool?: ChatToolCall;
@@ -327,12 +327,15 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     });
   }
   if (ChannelToolStarted.is(event)) {
-    const { channelId, threadId, callId, tool, summary, input } = event.payload;
+    const { channelId, bot, threadId, callId, tool, summary, input } =
+      event.payload;
     return appendEntry(state, channelId, {
       id: callId,
       from: "tool",
+      authorId: bot,
       text: summary,
       tool: { name: tool, status: "running", ...(input ? { input } : {}) },
+      ...(event.runId !== undefined ? { runId: event.runId } : {}),
       ...(threadId ? { threadId } : {}),
     });
   }

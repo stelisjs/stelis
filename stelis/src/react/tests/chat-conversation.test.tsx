@@ -173,7 +173,7 @@ test("offers no thread link without onOpenThread", async () => {
 test("shows a thread's message and its replies, and sends into the thread", async () => {
   const root = await render({ threadId: "issue-1" });
 
-  expect(log(root)).toBe("Issue #1Fix the titleDone");
+  expect(log(root)).toBe("STstelisIssue #1Fix the titleSTstelisDone");
   expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
   await type(root.querySelector("textarea"), "Rename it");
   await submit(root.querySelector("form"));
@@ -253,7 +253,7 @@ test("divides the top-level messages where a new session starts, and starts one 
   ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
   const root = await render({ offerNewSession: true }, reset);
 
-  expect(log(root)).toBe("Issue #1HelloNew session from hereAgain");
+  expect(log(root)).toBe("STstelisIssue #1HelloNew session from hereAgain");
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
@@ -279,7 +279,7 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
       entry.id === "ask" ? <article>{entry.text} card</article> : undefined,
   });
 
-  expect(log(root)).toBe("Issue #1Done");
+  expect(log(root)).toBe("STstelisIssue #1STstelisDone");
   expect(root.querySelector(".stelis-chat-scroller")).toBeNull();
   const [, second] = root.querySelector('[role="log"]')!.children;
   expect(second!.matches('slot[name="ask"]')).toBe(true);
@@ -322,7 +322,7 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
     },
   });
 
-  expect(log(root)).toBe("Issue #1");
+  expect(log(root)).toBe("STstelisIssue #1STstelis");
   expect(root.querySelector('slot[name="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(

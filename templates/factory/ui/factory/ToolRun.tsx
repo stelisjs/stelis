@@ -43,9 +43,9 @@ export function ToolRun({ tools }: { tools: readonly ChatEntry[] }) {
   return (
     <section
       aria-label="Tools"
-      className="my-1 flex justify-end font-sans text-sm text-foreground"
+      className="my-1 flex font-sans text-sm text-foreground"
     >
-      <TraceCollapsible className="w-fit max-w-full items-end">
+      <TraceCollapsible className="w-fit max-w-full">
         <TraceCollapsibleTrigger>
           <TraceLine
             status={
@@ -65,7 +65,7 @@ export function ToolRun({ tools }: { tools: readonly ChatEntry[] }) {
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="mx-0 border-l-0 px-0">
-          <ul className="grid justify-items-end gap-2">
+          <ul className="grid gap-2">
             {tools.map(({ id, text }, index) => {
               const status = statuses[index]!;
               return (

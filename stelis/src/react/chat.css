@@ -622,11 +622,25 @@
 .stelis-chat-message.user {
   align-items: flex-end;
 }
+.stelis-chat-turn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 4px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 18px;
+}
+.stelis-chat-turn-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .stelis-chat-author {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
   font-size: 13px;
 }
 .stelis-chat-author .stelis-chat-avatar {
