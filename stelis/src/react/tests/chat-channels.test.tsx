@@ -229,3 +229,70 @@ test("keeps the open channel or direct message across reloads", async () => {
     header()?.querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("Issues");
 });
+
+async function botMessages(
+  ...messages: { authorId: string; messageId: string; content: string }[]
+) {
+  await act(async () => {
+    MockWebSocket.last.deliver(
+      ...messages.map((message, index) =>
+        envelope(5 + index, "stelis.ChannelMessageSent", {
+          channelId: "issues",
+          mentions: [],
+          ...message,
+        }),
+      ),
+    );
+  });
+  await settle();
+}
+
+const authorsOnMessages = () =>
+  [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-message.bot')].map(
+    (message) => [
+      message.querySelector(".stelis-chat-author strong")?.textContent,
+      message.querySelector(".stelis-chat-author .stelis-chat-avatar")
+        ?.textContent,
+      message.querySelector(".stelis-chat-text")?.textContent,
+    ],
+  );
+
+test("shows each bot's name and avatar on its own messages in a channel", async () => {
+  server();
+  await render();
+  await click(row("Channels", "Issues"));
+  await botMessages(
+    { authorId: "project-manager", messageId: "pm-1", content: "Planned" },
+    { authorId: "issue-router", messageId: "router-1", content: "Routed" },
+  );
+
+  expect(authorsOnMessages()).toEqual([
+    ["project-manager", "PM", "Planned"],
+    ["issue-router", "IR", "Routed"],
+  ]);
+  const [manager, router] = [
+    ...chatRoot().querySelectorAll(
+      '[role="log"] .stelis-chat-author .stelis-chat-avatar',
+    ),
+  ].map((avatar) => avatar.getAttribute("style"));
+  expect(manager).toContain("background-color");
+  expect(manager).not.toBe(router);
+});
+
+test("shows a bot's avatar once on messages that follow each other from it", async () => {
+  server();
+  await render();
+  await click(row("Channels", "Issues"));
+  await botMessages(
+    { authorId: "issue-router", messageId: "router-1", content: "Routing" },
+    { authorId: "issue-router", messageId: "router-2", content: "Routed" },
+  );
+
+  expect(authorsOnMessages()).toEqual([
+    ["issue-router", "IR", "Routing"],
+    [undefined, undefined, "Routed"],
+  ]);
+  expect(
+    chatRoot().querySelectorAll('[role="log"] .stelis-chat-avatar'),
+  ).toHaveLength(1);
+});

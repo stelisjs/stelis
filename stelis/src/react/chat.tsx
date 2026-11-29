@@ -1243,6 +1243,7 @@ function ChannelChat({
       {...conversation}
       unreadKey={`channel:${channelId}`}
       channelId={channelId}
+      authors={members}
       title={name}
       icon={
         <span className="stelis-chat-avatar stelis-chat-channel-icon">
@@ -1271,12 +1272,12 @@ function ChannelChat({
                 title={labels.editBot}
                 onClick={onEdit}
               >
-                <ChatAvatar avatar={avatar} title={title} />
+                <ChatAvatar bot={bot} avatar={avatar} title={title} />
                 {title}
               </Button>
             ) : (
               <span key={bot} className="stelis-chat-channel-bot">
-                <ChatAvatar avatar={avatar} title={title} />
+                <ChatAvatar bot={bot} avatar={avatar} title={title} />
                 {title}
               </span>
             ),
@@ -1291,6 +1292,7 @@ interface ConversationProps {
   unreadKey: string;
   bot?: string;
   channelId?: string;
+  authors?: readonly ChannelMember[];
   entries: readonly ChatEntry[];
   catchingUp: boolean;
   thinking?: boolean;
@@ -1323,6 +1325,7 @@ function Conversation({
   unreadKey,
   bot,
   channelId: projectedChannelId,
+  authors,
   entries: projectedEntries,
   catchingUp,
   thinking: running = false,
@@ -1451,7 +1454,16 @@ function Conversation({
     return row;
   }
 
-  const pane = { bot, catchingUp, labels, sendError, sessions, runs, watch };
+  const pane = {
+    bot,
+    authors,
+    catchingUp,
+    labels,
+    sendError,
+    sessions,
+    runs,
+    watch,
+  };
   return (
     <>
       {row}
@@ -1743,6 +1755,7 @@ const ASIDE_SLOT = "stelis-chat-aside";
 
 interface ChatPaneProps {
   bot?: string;
+  authors?: readonly ChannelMember[];
   channelId?: string;
   threadId?: string;
   entries: readonly ChatEntry[];
@@ -1771,6 +1784,7 @@ interface ChatPaneProps {
 
 function ChatPane({
   bot,
+  authors,
   channelId,
   threadId,
   entries,
@@ -1820,6 +1834,8 @@ function ChatPane({
       ? undefined
       : sessionCommand(sessions.get(workingRunId));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
+  const authorHeaders =
+    authors === undefined ? undefined : firstOfAuthorRuns(entries, authors);
   const thread = threadId === undefined ? {} : { threadId };
   const sessionStart = entries.findLastIndex(
     (entry) => entry.notice === "new-session",
@@ -1992,6 +2008,7 @@ function ChatPane({
       <ChatMessage
         key={entry.id}
         from={entry.from}
+        author={authorHeaders?.get(entry.id)}
         text={entryText(labels, entry) ?? ""}
         completion={entry.notice === "session-finished"}
         attachments={attachmentCards(entry)}
@@ -2219,6 +2236,7 @@ function ChatPane({
 
 function ChatMessage({
   from,
+  author,
   text,
   completion,
   attachments,
@@ -2228,6 +2246,7 @@ function ChatMessage({
   onOpenThread,
 }: {
   from: "user" | "bot";
+  author?: Pick<ChannelMember, "bot" | "title">;
   text: string;
   completion: boolean;
   attachments: ReactNode;
@@ -2258,6 +2277,12 @@ function ChatMessage({
   );
   return (
     <div className={`stelis-chat-message ${from}`}>
+      {author !== undefined ? (
+        <div className="stelis-chat-author">
+          <ChatAvatar bot={author.bot} title={author.title} />
+          <strong>{author.title}</strong>
+        </div>
+      ) : null}
       <div
         className={
           from === "user"
@@ -2410,16 +2435,73 @@ function sessionCommand(session?: { command?: string }): string | undefined {
   return session?.command?.replace(/\s+/g, " ").trim() || undefined;
 }
 
-function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
+function ChatAvatar({
+  bot,
+  avatar,
+  title,
+}: {
+  bot?: string;
+  avatar?: string;
+  title: string;
+}) {
   return (
-    <span className="stelis-chat-avatar" aria-hidden="true">
-      {avatar ? (
-        <img src={avatar} alt="" />
-      ) : (
-        title.trim().slice(0, 2).toLocaleUpperCase()
-      )}
+    <span
+      className="stelis-chat-avatar"
+      aria-hidden="true"
+      style={
+        avatar || bot === undefined
+          ? undefined
+          : {
+              backgroundColor: `hsl(${botHue(bot)}, 55%, 42%)`,
+              color: "#fff",
+            }
+      }
+    >
+      {avatar ? <img src={avatar} alt="" /> : initials(title)}
     </span>
   );
+}
+
+function initials(title: string): string {
+  const words = title.trim().split(/[\s_-]+/);
+  const letters =
+    words.length > 1
+      ? words.map((word) => word.charAt(0)).join("")
+      : title.trim();
+  return letters.slice(0, 2).toLocaleUpperCase();
+}
+
+function botHue(bot: string): number {
+  let hash = 0;
+  for (const char of bot) {
+    hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  }
+  return hash % 360;
+}
+
+function firstOfAuthorRuns(
+  entries: readonly ChatEntry[],
+  members: readonly ChannelMember[],
+): Map<string, ChannelMember> {
+  const firsts = new Map<string, ChannelMember>();
+  let previous: string | undefined;
+  for (const entry of entries) {
+    if (entry.from === "tool" || entry.from === "step") {
+      continue;
+    }
+    const author = entry.from === "bot" ? entry.authorId : undefined;
+    if (author !== undefined && author !== previous) {
+      firsts.set(
+        entry.id,
+        members.find((member) => member.bot === author) ?? {
+          bot: author,
+          title: author,
+        },
+      );
+    }
+    previous = author;
+  }
+  return firsts;
 }
 
 type ToolEntry = ChatEntry & { tool: ChatToolCall };
