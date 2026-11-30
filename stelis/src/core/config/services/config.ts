@@ -49,6 +49,10 @@ import {
   isProjection,
   type Projection,
 } from "../../eventsourcing/definitions/projection.js";
+import {
+  isReadModel,
+  type ReadModelRecord,
+} from "../../eventsourcing/definitions/read-model.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
 import {
   isSessionTypeDef,
@@ -99,11 +103,13 @@ export type HandlerList = (HandlerDef | QueryHandlerDef)[];
 export interface Group {
   handlers?: HandlerList;
   processManagers?: ProcessManagerRecord;
+  readModels?: ReadModelRecord;
 }
 
 export interface ResolvedGroup {
   handlers: HandlerList;
   processManagers: ProcessManagerRecord;
+  readModels: ReadModelRecord;
 }
 
 export interface StelisConfig {
@@ -118,6 +124,8 @@ export interface StelisConfig {
   handlers?: HandlerList;
   /** Keyed by group name; `stelis start <group>` runs one group. */
   groups?: Record<string, Group>;
+  /** Kept up to date from the log on the API process; one in a group runs on the process that runs the group. */
+  readModels?: ReadModelRecord;
   bots?: BotDef[];
   /** Opened on start, with the bots each one subscribes. */
   channels?: ChannelDef[];
@@ -142,6 +150,8 @@ export type ResolvedStelisConfig = Omit<
     handlers: HandlerList;
     /** Every process manager, from every group and plugin. */
     processManagers: ProcessManagerRecord;
+    /** Every read model, from the top level and every group. */
+    readModels: ReadModelRecord;
     /** Empty when the config names no group. */
     groups: Record<string, ResolvedGroup>;
     uploads: Required<UploadOptions>;
@@ -225,9 +235,20 @@ const processManagerRecord = z.record(
   z.custom<ProcessManagerDef>(),
 );
 
+const readModelRecord = z
+  .record(
+    z.string(),
+    z.custom<ReadModelRecord[string]>(isReadModel, {
+      error:
+        'each entry in "readModels" must be a read model from `defineReadModel`.',
+    }),
+  )
+  .default({});
+
 const group = z.strictObject({
   handlers: handlerList.default([]),
   processManagers: processManagerRecord.default({}),
+  readModels: readModelRecord,
 });
 
 const GROUP_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -277,6 +298,7 @@ const configSchema = z.strictObject({
     })
     .default([]),
   groups: z.record(z.string(), group).optional(),
+  readModels: readModelRecord,
   bots: z.array(z.custom<BotDef>()).default([]),
   channels: z.array(z.custom<ChannelDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
@@ -291,6 +313,7 @@ const configSchema = z.strictObject({
 
 export type HostOnlyKey =
   | "api"
+  | "readModels"
   | "uploads"
   | "sessionTypes"
   | "roles"
@@ -822,15 +845,44 @@ function parseConfig(
         `With \`groups\`, every handler and process manager belongs in a group.`,
     );
   }
+  const readModels = inSection("readModels", configPath, () =>
+    gatherReadModels(rest.readModels, groups),
+  );
   const members = Object.values(groups);
   return {
     ...rest,
+    readModels,
     handlers: members.flatMap((member) => member.handlers),
     processManagers: Object.fromEntries(
       members.flatMap((member) => Object.entries(member.processManagers)),
     ),
     groups,
   };
+}
+
+function gatherReadModels(
+  topLevel: ReadModelRecord,
+  groups: Record<string, ResolvedGroup>,
+): ReadModelRecord {
+  const placedIn = new Map<string, string>(
+    Object.keys(topLevel).map((name) => [name, "the top level"]),
+  );
+  for (const [group, { readModels }] of Object.entries(groups)) {
+    for (const name of Object.keys(readModels)) {
+      const other = placedIn.get(name);
+      if (other !== undefined) {
+        throw new TypeError(
+          `Read model "${name}" is in ${other} and in group "${group}". A read model name is in one place only.`,
+        );
+      }
+      placedIn.set(name, `group "${group}"`);
+    }
+  }
+  return Object.assign(
+    {},
+    topLevel,
+    ...Object.values(groups).map((group) => group.readModels),
+  ) as ReadModelRecord;
 }
 
 function inSection<T>(section: string, configPath: string, build: () => T): T {

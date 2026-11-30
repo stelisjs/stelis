@@ -8,11 +8,14 @@ import {
 } from "../../runs/definitions/reaction.js";
 import type { PendingQuery, QueryRegistry } from "../definitions/command.js";
 import type { GetState } from "../definitions/projection.js";
+import type { ReadModelReader } from "../definitions/read-model.js";
+import { UnknownReadModel } from "../errors/read-model-errors.js";
 
 export interface QueriesOptions {
   queries: QueryRegistry;
   handlers: readonly (HandlerDef | QueryHandlerDef)[];
   getState: GetState;
+  readModel?: ReadModelReader;
   warn?(message: string): void;
 }
 
@@ -21,11 +24,14 @@ export class Queries {
   readonly #queries: QueryRegistry;
   readonly #handlers = new Map<string, QueryHandlerDef>();
   readonly #getState: GetState;
+  readonly #readModel: ReadModelReader;
   readonly #warn: (message: string) => void;
 
   constructor(options: QueriesOptions) {
     this.#queries = options.queries;
     this.#getState = options.getState;
+    this.#readModel =
+      options.readModel ?? (() => Promise.reject(new UnknownReadModel()));
     this.#warn = options.warn ?? (() => {});
     for (const def of options.handlers) {
       if (!isQueryHandler(def)) {
@@ -71,7 +77,11 @@ export class Queries {
     let returned: unknown;
     try {
       returned = await abortable(
-        handler.handler(asked, { getState: this.#getState, signal }),
+        handler.handler(asked, {
+          getState: this.#getState,
+          readModel: this.#readModel,
+          signal,
+        }),
         signal,
       );
     } catch (err) {

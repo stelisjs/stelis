@@ -83,13 +83,15 @@ export function assertGroupsFree(
   groups: readonly string[],
 ): void {
   for (const group of groups) {
-    const { handlers, processManagers } = config.groups[group]!;
+    const { handlers, processManagers, readModels } = config.groups[group]!;
     const holds =
       Object.keys(processManagers).length > 0
         ? "holds process managers"
-        : handlers.some((def) => isChatCommand(def.trigger.name))
-          ? "hosts the bots"
-          : undefined;
+        : Object.keys(readModels).length > 0
+          ? "holds read models"
+          : handlers.some((def) => isChatCommand(def.trigger.name))
+            ? "hosts the bots"
+            : undefined;
     if (holds === undefined) {
       continue;
     }

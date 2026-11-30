@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { command } from "../../core/eventsourcing/definitions/command.js";
+import {
+  command,
+  query,
+} from "../../core/eventsourcing/definitions/command.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
 import { defineBot } from "../../core/bots/definitions/bot.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
@@ -12,6 +15,7 @@ import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import { testApp, type TestApp } from "../test-app.js";
 import { local } from "../../core/config/definitions/api.js";
+import { defineReadModel } from "../../read-model/sqlite.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Ask = command("Ask", z.object({ question: z.string() }));
@@ -182,4 +186,48 @@ test("a fake bot that throws fails its session", async () => {
   await app.send(Ask.create({ question: "why?" }));
   await app.settled();
   expect(await types()).toContain("stelis.RunFailed");
+});
+
+test("a query handler reads a read model kept in memory, with the rows of every event appended before the query", async () => {
+  const ListAnswers = query("ListAnswers", z.object({}), {
+    result: z.object({ texts: z.array(z.string()) }),
+  });
+  const answers = defineReadModel({
+    file: "data/answers.db",
+    events: [Answered],
+    schema: "create table answers (position integer primary key, text text)",
+    apply(event, db) {
+      if (Answered.is(event)) {
+        db.query("insert into answers (position, text) values (?, ?)", [
+          event.position,
+          event.payload.text,
+        ]);
+      }
+    },
+  });
+  app = await testApp({
+    api: local({ db: "postgres://unused" }),
+    events: { Answered },
+    commands: { ListAnswers },
+    readModels: { answers },
+    handlers: [
+      defineHandler({
+        trigger: ListAnswers,
+        handler: async (_query, { readModel }) => {
+          const db = await readModel(answers);
+          const rows = db.query<{ text: string }>(
+            "select text from answers order by position",
+          );
+          return { texts: rows.map((row) => row.text) };
+        },
+      }),
+    ],
+  });
+
+  await app.emit(Answered.create({ text: "one" }));
+  await app.emit(Answered.create({ text: "two" }));
+
+  expect(await app.query(ListAnswers.create({}))).toEqual({
+    texts: ["one", "two"],
+  });
 });

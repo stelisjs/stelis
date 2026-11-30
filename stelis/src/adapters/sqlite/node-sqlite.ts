@@ -28,6 +28,14 @@ export class NodeSqlite implements SqliteDriver {
     }
   }
 
+  exec(sql: string): void {
+    try {
+      this.#db.exec(sql);
+    } catch (err) {
+      throw busy(err) ? new SqliteBusy({ cause: err }) : err;
+    }
+  }
+
   transaction<T>(work: () => T): T {
     if (this.#db.isTransaction) {
       const name = `s${++this.#savepoints}`;

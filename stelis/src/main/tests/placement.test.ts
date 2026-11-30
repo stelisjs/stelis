@@ -21,8 +21,16 @@ const manager = defineProcessManager({
 });
 const grouped = {
   groups: {
-    local: { handlers: [note], processManagers: { startNext: manager } },
-    macOs: { handlers: [build], processManagers: { listen: manager } },
+    local: {
+      handlers: [note],
+      processManagers: { startNext: manager },
+      readModels: {},
+    },
+    macOs: {
+      handlers: [build],
+      processManagers: { listen: manager },
+      readModels: {},
+    },
   },
 };
 

@@ -15,6 +15,7 @@ stelis/src/
 ├── client/       Node SDK over HTTP
 ├── react/        React components over HTTP
 ├── testing/      fakes published as `stelisjs/testing`
+├── read-model/   `defineReadModel` for each database, published as `stelisjs/read-model/<database>`
 ├── index.ts      `stelisjs`
 ├── events.ts     `stelisjs/events`
 └── postgres.ts   `stelisjs/postgres`

@@ -5,6 +5,7 @@ export interface SqliteDriver {
     sql: string,
     params?: readonly SqlValue[],
   ): T[];
+  exec(sql: string): void;
   transaction<T>(work: () => T): T;
   close(): void;
 }

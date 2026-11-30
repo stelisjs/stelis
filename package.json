@@ -64,6 +64,10 @@
       "types": "./stelis/dist/postgres.d.ts",
       "import": "./stelis/dist/postgres.js"
     },
+    "./read-model/sqlite": {
+      "types": "./stelis/dist/read-model/sqlite.d.ts",
+      "import": "./stelis/dist/read-model/sqlite.js"
+    },
     "./react": {
       "types": "./stelis/dist/react/index.d.ts",
       "import": "./stelis/dist/react/index.js"

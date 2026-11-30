@@ -9,6 +9,7 @@ import type {
 } from "../../eventsourcing/definitions/event.js";
 import type { AppendOptions } from "../../eventsourcing/services/event-log.js";
 import type { GetState } from "../../eventsourcing/definitions/projection.js";
+import type { ReadModel } from "../../eventsourcing/definitions/read-model.js";
 import type {
   CommandDef,
   CommandOutcome,
@@ -389,7 +390,13 @@ export function defineRunHandler<Trigger extends CommandDef>(
   };
 }
 
-export type QueryContext = Pick<HandlerContext, "getState" | "signal">;
+export interface QueryContext extends Pick<
+  HandlerContext,
+  "getState" | "signal"
+> {
+  /** The read model's database, read-only, with the events applied so far; throws when this process does not run it. */
+  readModel<Db>(def: ReadModel<Db>): Promise<Db>;
+}
 
 export interface QueryHandlerSpec<Trigger extends QueryDef> {
   trigger: Trigger;

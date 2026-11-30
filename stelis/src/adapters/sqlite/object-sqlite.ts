@@ -21,6 +21,10 @@ export class ObjectSqlite implements SqliteDriver {
     return this.#storage.sql.exec(sql, ...params).toArray() as T[];
   }
 
+  exec(sql: string): void {
+    this.#storage.sql.exec(sql);
+  }
+
   transaction<T>(work: () => T): T {
     return this.#storage.transactionSync(work);
   }

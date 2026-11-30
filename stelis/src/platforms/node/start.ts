@@ -67,6 +67,7 @@ import { ClaudeTranscripts } from "../../adapters/fs/claude-transcripts.js";
 import { reason } from "../../shared/reason.js";
 import { PluginOptions } from "../../core/plugins/services/plugin-options.js";
 import { openBase } from "./base.js";
+import { startReadModels } from "./read-models.js";
 import { ApiBackedAttachments } from "./api-attachments.js";
 import {
   announceMachine,
@@ -239,10 +240,12 @@ export async function start(
     });
     base.reactions = reactions;
 
+    const readModels = await startReadModels(base);
     const queries = new Queries({
       queries: base.queries,
       handlers,
       getState,
+      readModel: (def) => readModels.read(def),
       warn,
     });
 

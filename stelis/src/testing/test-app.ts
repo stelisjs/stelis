@@ -43,6 +43,12 @@ import {
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
+import { ReadModels } from "../core/eventsourcing/services/read-models.js";
+import { NodeSqlite } from "../adapters/sqlite/node-sqlite.js";
+import {
+  isSqliteReadModel,
+  SqliteReadModelDatabase,
+} from "../adapters/sqlite/read-model-database.js";
 import {
   kindsOf,
   typeNames,
@@ -164,7 +170,10 @@ export interface TestApp {
   idle(commandId: string): Promise<void>;
   /** Ends the turn of a session's run as Claude's Stop hook does, with its last message. */
   endTurn(runId: string, message?: string): Promise<void>;
-  /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
+  /**
+   * Resolves with the query's answer, asked once every read model has applied the
+   * log; a throw rejects with its reason. Nothing is appended.
+   */
   query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
   /**
@@ -423,7 +432,26 @@ export async function testApp(
     executor: steps,
     runs: runService,
   });
-  const queries = new Queries({ queries: queryRegistry, handlers, getState });
+  const readModels = new ReadModels({
+    log,
+    readModels: resolved.readModels,
+    open: (def, name) => {
+      if (!isSqliteReadModel(def)) {
+        throw new TypeError(
+          `Read model "${name}" is a ${def.database} read model; testApp runs SQLite read models only.`,
+        );
+      }
+      return new SqliteReadModelDatabase(new NodeSqlite(":memory:"));
+    },
+  });
+  started.push(() => readModels.stop());
+  await readModels.start();
+  const queries = new Queries({
+    queries: queryRegistry,
+    handlers,
+    getState,
+    readModel: (def) => readModels.read(def),
+  });
   const chats = new ChatService({
     attachments,
     attachmentUrls,
@@ -520,6 +548,7 @@ export async function testApp(
       }
     },
     async query(pending) {
+      await readModels.settled();
       return await queries.query(pending, AbortSignal.timeout(10_000));
     },
     async emit(event) {

@@ -41,6 +41,7 @@ import {
 import { local } from "../definitions/api.js";
 import { defineBot } from "../../bots/definitions/bot.js";
 import { defineChannel } from "../../bots/definitions/channel.js";
+import { defineReadModel } from "../../../read-model/sqlite.js";
 
 const fixtures = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -602,10 +603,15 @@ describe("groups", () => {
     );
 
     expect(config.groups).toEqual({
-      local: { handlers: [note], processManagers: { startNext } },
+      local: {
+        handlers: [note],
+        processManagers: { startNext },
+        readModels: {},
+      },
       macOs: {
         handlers: [build, executeCliCommandHandler],
         processManagers: { listen },
+        readModels: {},
       },
     });
     expect(config.handlers).toEqual([note, build, executeCliCommandHandler]);
@@ -625,8 +631,8 @@ describe("groups", () => {
     );
 
     expect(config.groups).toEqual({
-      local: { handlers: [note, build], processManagers: {} },
-      discord: { handlers: [], processManagers: { listen } },
+      local: { handlers: [note, build], processManagers: {}, readModels: {} },
+      discord: { handlers: [], processManagers: { listen }, readModels: {} },
     });
   });
 
@@ -798,4 +804,64 @@ test("every stelis command whose handler is an import names the import when it h
   ).toThrow(
     `Command "${OpenChannel.name}" has no handler. Import \`channelHandlers\` from "stelisjs" and spread it into \`handlers\`.`,
   );
+});
+
+describe("readModels", () => {
+  const Ended = event("Ended", z.object({}));
+  const Build = command("Build", z.object({}));
+  const build = defineHandler({ trigger: Build, handler: async () => {} });
+  const readModelIn = (file: string) =>
+    defineReadModel({
+      file,
+      events: [Ended],
+      schema: "create table ended (id integer)",
+      apply: () => {},
+    });
+  const base = {
+    api: local({ db: "unused" }),
+    events: { Ended },
+    commands: { Build },
+  };
+
+  test("the config holds the top-level read models and those of every group, and each group keeps its own", () => {
+    const totals = readModelIn("data/totals.db");
+    const builds = readModelIn("data/builds.db");
+    const { config } = resolveConfig(
+      {
+        ...base,
+        readModels: { totals },
+        groups: { macOs: { handlers: [build], readModels: { builds } } },
+      },
+      "config.ts",
+    );
+
+    expect(config.readModels).toEqual({ totals, builds });
+    expect(config.groups.macOs!.readModels).toEqual({ builds });
+  });
+
+  test("a read model name is in one place only", () => {
+    const totals = readModelIn("data/totals.db");
+
+    expect(() =>
+      resolveConfig(
+        {
+          ...base,
+          readModels: { totals },
+          groups: { macOs: { handlers: [build], readModels: { totals } } },
+        },
+        "config.ts",
+      ),
+    ).toThrow(
+      'Read model "totals" is in the top level and in group "macOs". A read model name is in one place only.',
+    );
+  });
+
+  test("readModels takes only read models", () => {
+    expect(() =>
+      resolveConfig(
+        { ...base, handlers: [build], readModels: { totals: {} } },
+        "config.ts",
+      ),
+    ).toThrow('each entry in "readModels" must be a read model');
+  });
 });

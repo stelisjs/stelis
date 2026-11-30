@@ -13,8 +13,8 @@ const listen = defineProcessManager({
 });
 const config = {
   groups: {
-    local: { handlers: [], processManagers: {} },
-    myMac: { handlers: [], processManagers: { listen } },
+    local: { handlers: [], processManagers: {}, readModels: {} },
+    myMac: { handlers: [], processManagers: { listen }, readModels: {} },
   },
 };
 
@@ -33,7 +33,11 @@ test("the group that hosts the bots cannot start in a second process", () => {
   const withBots = {
     groups: {
       ...config.groups,
-      bots: { handlers: [...channelHandlers], processManagers: {} },
+      bots: {
+        handlers: [...channelHandlers],
+        processManagers: {},
+        readModels: {},
+      },
     },
   };
 

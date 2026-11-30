@@ -16,6 +16,7 @@ export interface Placement {
   split: boolean;
   runsHandler(def: HandlerDef | QueryHandlerDef): boolean;
   runsProcessManager(name: string): boolean;
+  runsReadModel(name: string): boolean;
 }
 
 export function placeProcess(
@@ -48,6 +49,9 @@ export function placeProcess(
     runsHandler: runs((group) => config.groups[group]!.handlers),
     runsProcessManager: runs((group) =>
       Object.keys(config.groups[group]!.processManagers),
+    ),
+    runsReadModel: runs((group) =>
+      Object.keys(config.groups[group]!.readModels),
     ),
   };
 }

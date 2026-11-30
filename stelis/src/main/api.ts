@@ -59,6 +59,7 @@ import {
 import { EventLog } from "../core/eventsourcing/services/event-log.js";
 import { storedFolds } from "../core/eventsourcing/services/stored-folds.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
+import { readModelsElsewhere } from "../core/eventsourcing/services/read-models.js";
 import { isChatCommand } from "../core/bots/handlers/chat-handlers.js";
 import { openChannels } from "../core/bots/projections/open-channels.js";
 import { BucketAttachments } from "../core/bots/services/bucket-attachments.js";
@@ -88,7 +89,7 @@ import { reason } from "../shared/reason.js";
 import { appNameOf } from "../shared/served-ui.js";
 import { migrateLog } from "./migrate-log.js";
 import { noSteps } from "./no-steps.js";
-import { placeProcess } from "./placement.js";
+import { placeProcess, type Placement } from "./placement.js";
 import { withStelisEntries } from "./registries.js";
 import { seedProject } from "./seed.js";
 import { servedStore } from "./served-store.js";
@@ -131,7 +132,7 @@ export function checkApi(
   const loaded = resolveConfig(config, "config.ts");
   const resolved = loaded.config;
   const placement = placeProcess(resolved, { api: true, groups });
-  refuseWhatTheWorkerCannotRun(resolved, groups);
+  refuseWhatTheWorkerCannotRun(resolved, groups, placement);
   if (resolved.roles === undefined) {
     console.warn(
       "The config has no `roles`, so this API answers only requests that carry STELIS_TOKEN.",
@@ -247,6 +248,7 @@ export function checkApi(
         queries: queryRegistry,
         handlers,
         getState,
+        readModel: readModelsElsewhere(resolved.readModels),
         warn,
       });
       const roles = resolved.roles;
@@ -441,6 +443,7 @@ export function checkApi(
 function refuseWhatTheWorkerCannotRun(
   config: ResolvedStelisConfig,
   groups: readonly string[],
+  placement: Placement,
 ): void {
   const grouped = new Set(
     Object.values(config.groups).flatMap((group) => group.handlers),
@@ -452,6 +455,15 @@ function refuseWhatTheWorkerCannotRun(
     ]),
     ["in no group", config.handlers.filter((def) => !grouped.has(def))],
   ];
+  const readModel = Object.keys(config.readModels).find(
+    placement.runsReadModel,
+  );
+  if (readModel !== undefined) {
+    throw new ConfigError(
+      `Read model "${readModel}" would run on the Cloudflare Worker, which cannot run read models. ` +
+        `List it in a group that a machine runs.`,
+    );
+  }
   for (const [where, handlers] of places) {
     for (const def of handlers) {
       if (isQueryHandler(def)) {

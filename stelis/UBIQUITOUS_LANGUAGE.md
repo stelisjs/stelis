@@ -14,7 +14,8 @@
 | **Schema version**    | The shape version a stored payload was written in; a row without one is at 1            | Event version               |
 | **Upcaster**          | A function that moves a payload from one Schema version to the next                     | Migration, converter        |
 | **Bus**               | Live, in-memory delivery of newly appended Events                                       | Broker                      |
-| **Projection**        | State derived by folding Events through a pure reducer                                  | View model, read model      |
+| **Projection**        | State derived by folding Events through a pure reducer                                  | View model                  |
+| **Read model**        | A database kept up to date from Events, which Query handlers read                       | Projection, view            |
 | **Cached projection** | A Projection the server keeps in memory so a read folds only the newer Events           | Snapshot                    |
 | **UI snapshot**       | A Projection whose state a UI's stream starts with, folded once when the server starts  | Cached projection           |
 | **Kept state**        | A Projection's state at a position, which a Platform stores between sleeps              | Snapshot, cache             |
@@ -32,7 +33,7 @@
 | **Handler**         | Short for Command handler; a Query's Handler only reads                                                             | Listener                                |
 | **Process manager** | A reaction to Events or a cron schedule that sends Commands and never appends Events itself                         | Saga, watcher                           |
 | **Trigger**         | What starts a reaction: a Command for a Command handler, Events or a cron for a Process manager                     | Subscription, rule                      |
-| **getState**        | Reading a Projection's current state from inside the server                                                         | Read model                              |
+| **getState**        | Reading a Projection's current state from inside the server                                                         |                                         |
 | **Group**           | A named set of Handlers and Process managers in config; a `stelis start` process runs the Groups it is given        | Handler group, role, pool, worker group |
 | **API process**     | The `stelis start` process that serves UIs and runs every Handler and Process manager outside a Group               | Web process, main process               |
 | **Machine**         | A `stelis start` process without the API that runs its Groups and claims their Commands                             | Worker, agent host                      |
