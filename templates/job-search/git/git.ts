@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -34,12 +34,16 @@ async function succeeds(cwd: string, args: string[]): Promise<boolean> {
   }
 }
 
+const gitSync = (cwd: string, args: string[], input = "") =>
+  execFileSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    input,
+    stdio: ["pipe", "pipe", "pipe"],
+  }).trim();
+
 export function repositoryRoot(path: string): string {
   try {
-    return execFileSync("git", ["-C", path, "rev-parse", "--show-toplevel"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+    return gitSync(path, ["rev-parse", "--show-toplevel"]);
   } catch {
     throw new Error(`${path} is not a git repository.`);
   }
@@ -47,17 +51,28 @@ export function repositoryRoot(path: string): string {
 
 export function hasCommit(cwd: string, ref: string): boolean {
   try {
-    execFileSync(
-      "git",
-      ["-C", cwd, "rev-parse", "--verify", `${ref}^{commit}`],
-      {
-        stdio: "ignore",
-      },
-    );
+    gitSync(cwd, ["rev-parse", "--verify", `${ref}^{commit}`]);
     return true;
   } catch {
     return false;
   }
+}
+
+export function startRepository(path: string, branch: string): string {
+  try {
+    repositoryRoot(path);
+  } catch {
+    mkdirSync(path, { recursive: true });
+    gitSync(path, ["init", "--quiet", `--initial-branch=${branch}`]);
+  }
+  const root = repositoryRoot(path);
+  if (gitSync(root, ["rev-list", "-n", "1", "--all"]) === "") {
+    const tree = gitSync(root, ["mktree"]);
+    const commit = gitSync(root, ["commit-tree", tree], "Start the job search");
+    gitSync(root, ["update-ref", `refs/heads/${branch}`, commit]);
+    gitSync(root, ["symbolic-ref", "HEAD", `refs/heads/${branch}`]);
+  }
+  return root;
 }
 
 export const checkedOutBranch = async (cwd: string) =>
