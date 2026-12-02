@@ -158,6 +158,8 @@ export const StartWorkflow = command(
   z.object({ jobNum: JobNum, scenarios: z.array(z.string()).min(1) }),
 );
 
+export const StopWorkflow = command("StopWorkflow", JobRef);
+
 export const ListJobFiles = query("ListJobFiles", JobRef, {
   result: z.object({ files: z.array(JobFile) }),
 });

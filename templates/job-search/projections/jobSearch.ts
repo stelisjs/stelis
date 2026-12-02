@@ -91,7 +91,7 @@ export function statusOf(
   if (run === undefined) {
     return "new";
   }
-  return run.status === "succeeded" ? "idle" : run.status;
+  return run.status === "succeeded" || run.stopped ? "idle" : run.status;
 }
 
 export const jobOfThread = (

@@ -586,6 +586,53 @@ test("the breakdown lists the stages of Tailor CV with their states", () => {
   ]);
 });
 
+test("while the workflow runs, Stop sits beside the running icon and sends StopWorkflow", async () => {
+  renderPage({
+    jobs: { 42: job() },
+    workflows: workflows({
+      status: "running",
+      steps: [step("tailor-cv", "WriteCv", { status: "running" })],
+    }),
+  });
+
+  expect(named("Start")).toBeUndefined();
+  await act(async () => named("Stop").click());
+
+  expect(sent).toContainEqual(["StopWorkflow", { jobNum: 42 }]);
+});
+
+test("a stopped workflow reads Tailor CV stopped, shows the stopped stage as not run and offers Continue", () => {
+  const container = renderPage({
+    jobs: { 42: job() },
+    workflows: workflows({
+      status: "failed",
+      stopped: true,
+      done: ["research-job"],
+      steps: [
+        step("tailor-cv", "WriteCv"),
+        step("tailor-cv", "Compile", { status: "failed", stopped: true }),
+      ],
+    }),
+  });
+
+  expect(workflowStatus()).toBe("Tailor CV stopped");
+  expect(named("Stop")).toBeUndefined();
+  expect(named("Continue")).toBeDefined();
+  act(() =>
+    (
+      document.querySelector(
+        '[aria-controls="workflow-breakdown"]',
+      ) as HTMLElement
+    ).click(),
+  );
+  const stages = container.querySelector('[aria-label="Stages of Tailor CV"]')!;
+  expect(
+    [...stages.querySelectorAll('[role="img"]')].map((each) =>
+      each.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Done", "Not run", "Not run"]);
+});
+
 test("› opens the next listed job and is disabled on the last one", async () => {
   renderPage({
     listed: { ...initial.listed, rows: [row(41), row(42), row(44)] },

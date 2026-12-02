@@ -8,6 +8,7 @@ import {
   LoaderCircleIcon,
   PencilIcon,
   PlayIcon,
+  SquareIcon,
 } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
@@ -110,15 +111,19 @@ function StateIcon({
   }
 }
 
-const stateOf = ({ status }: ThreadStep): State =>
-  status === "succeeded" ? "done" : status;
+const stateOf = ({ status, stopped }: ThreadStep): State =>
+  stopped ? "pending" : status === "succeeded" ? "done" : status;
 
 function scenarioStateOf(
   run: ThreadWorkflowRun | undefined,
   id: string,
 ): State {
   const current = currentThreadStep(run);
-  if (current?.workflow === id && current.status === "failed") {
+  if (
+    current?.workflow === id &&
+    current.status === "failed" &&
+    !current.stopped
+  ) {
     return "failed";
   }
   if (run?.done.includes(id)) {
@@ -247,9 +252,16 @@ function statusText(
   unanswered: number,
 ): { icon?: ReactNode; text: ReactNode } {
   const current = currentThreadStep(run);
+  const nameOf = (id: string) =>
+    scenarios.find((scenario) => scenario.id === id)?.info.name ?? id;
+  if (run?.stopped) {
+    const stopped = current?.stopped
+      ? current.workflow
+      : (run.stages[run.steps.length]?.workflow ?? run.workflow);
+    return { text: `${nameOf(stopped)} stopped` };
+  }
   if (current?.status === "failed") {
-    const name = scenarios.find(({ id }) => id === current.workflow)?.info.name;
-    return { text: `${name ?? current.workflow} failed` };
+    return { text: `${nameOf(current.workflow)} failed` };
   }
   const done = scenarios.filter(({ id }) => run?.done.includes(id)).length;
   if (done === 0) {
@@ -281,7 +293,7 @@ export function Workflow({
 }) {
   const scenarios = useStore((state) => state.scenarios);
   const skipped = useStore((state) => state.skipped[jobNum]) ?? [];
-  const { StartWorkflow } = useCommands();
+  const { StartWorkflow, StopWorkflow } = useCommands();
   const running = run?.status === "running";
   const [open, setOpen] = useState(running);
   const [editing, setEditing] = useState(false);
@@ -326,7 +338,18 @@ export function Workflow({
           )}
         </button>
         {running ? (
-          <StateIcon state="running" />
+          <div className="flex shrink-0 items-center gap-1">
+            <StateIcon state="running" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Stop"
+              title="Stop"
+              onClick={() => StopWorkflow({ jobNum })}
+            >
+              <SquareIcon className="size-4" />
+            </Button>
+          </div>
         ) : (
           <div className="flex shrink-0 items-center gap-1">
             <Button

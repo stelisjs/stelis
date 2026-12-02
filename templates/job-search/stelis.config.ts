@@ -31,6 +31,7 @@ import setJobAdStatus from "./handlers/setJobAdStatus.ts";
 import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
 import startWorkflow from "./handlers/startWorkflow.ts";
+import stopWorkflow from "./handlers/stopWorkflow.ts";
 import { bots } from "./job-search.config.ts";
 import {
   deduplicateAfterSearch,
@@ -71,6 +72,7 @@ export default {
     openJobThread,
     listScenarios,
     startWorkflow,
+    stopWorkflow,
     listJobFiles,
     readJobFile,
     compileHandler,
