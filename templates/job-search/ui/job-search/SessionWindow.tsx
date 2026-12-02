@@ -1,11 +1,16 @@
 import { SessionTerminal } from "stelisjs/react";
+import { workflowOf } from "../../projections/jobSearch.ts";
 import { useStore } from "./store.ts";
 
 export function SessionWindow({ runId }: { runId: string }) {
   const step = useStore((state) =>
     Object.values(state.jobs)
-      .flatMap(({ jobNum, steps }) =>
-        steps.map((each) => ({ jobNum, bot: each.bot, runId: each.runId })),
+      .flatMap((job) =>
+        (workflowOf(state, job)?.steps ?? []).map(({ bot, runId }) => ({
+          jobNum: job.jobNum,
+          bot,
+          runId,
+        })),
       )
       .find((each) => each.runId === runId),
   );

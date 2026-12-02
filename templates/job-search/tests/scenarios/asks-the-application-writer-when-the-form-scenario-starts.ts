@@ -1,18 +1,18 @@
 import { join } from "node:path";
 import { state, type Scenario } from "stelisjs/testing";
 import { expect, vi } from "vitest";
-import { StartScenario } from "../../commands/commands.ts";
+import { StartWorkflow } from "../../commands/commands.ts";
 import { APPLICATION_WRITER } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection } from "../../projections/jobSearch.ts";
 import { ad } from "../given.ts";
-import { sessionsOf, systemMessages } from "../sessions.ts";
+import { sessionsOf, systemMessages, workflowOfJob } from "../sessions.ts";
 
 export default {
   description:
     "asks the application writer in the job's worktree when the form scenario starts",
   given: [ad(1)],
-  when: [StartScenario.create({ jobNum: 1, scenario: "answer-form" })],
+  when: [StartWorkflow.create({ jobNum: 1, scenarios: ["answer-form"] })],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -30,9 +30,9 @@ export async function expectAnswers() {
     ),
   ).toMatchObject({
     content: "@application-writer answer the application form",
-    data: { jobNum: 1, stage: "AnswerForm", status: "started" },
+    data: { workflow: "answer-form", stage: "AnswerForm", status: "started" },
   });
-  expect(job.steps).toMatchObject([
+  expect(workflowOfJob(1)?.steps).toMatchObject([
     { stage: "AnswerForm", status: "running", bot: APPLICATION_WRITER },
   ]);
 }

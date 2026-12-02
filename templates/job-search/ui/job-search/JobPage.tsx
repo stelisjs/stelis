@@ -31,7 +31,8 @@ import {
   type JobStatus,
   type JobTab,
 } from "../../events/schema.ts";
-import { currentStep, type Job } from "../../projections/jobSearch.ts";
+import { currentThreadStep, type ThreadWorkflowRun } from "stelisjs/events";
+import { workflowOf, type Job } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -223,12 +224,12 @@ const EMPTY_THREAD = (
 function Activity({
   jobNum,
   job,
-  files,
+  run,
   unanswered,
 }: {
   jobNum: number;
   job: Job | undefined;
-  files: ReadonlySet<string>;
+  run: ThreadWorkflowRun | undefined;
   unanswered: number;
 }) {
   const scenarios = useStore((state) => state.scenarios);
@@ -260,14 +261,9 @@ function Activity({
             : { threadId: thread.threadId })}
           emptyMessage={EMPTY_THREAD}
           labels={{ threadMessage: "Ask about this job" }}
-          renderEntry={entryRenderer(job, scenarios)}
+          renderEntry={entryRenderer(run, scenarios)}
           footer={
-            <Workflow
-              jobNum={jobNum}
-              job={job}
-              files={files}
-              unanswered={unanswered}
-            />
+            <Workflow jobNum={jobNum} run={run} unanswered={unanswered} />
           }
         />
       </div>
@@ -275,16 +271,16 @@ function Activity({
   );
 }
 
-const stepsKey = (job: Job | undefined) =>
-  job?.steps.map(({ stepId, status }) => `${stepId}:${status}`).join("|") ?? "";
+const stepsKey = (run: ThreadWorkflowRun | undefined) =>
+  run?.steps.map(({ stepId, status }) => `${stepId}:${status}`).join("|") ?? "";
 
-function useJobFiles(jobNum: number, job: Job | undefined) {
+function useJobFiles(jobNum: number, run: ThreadWorkflowRun | undefined) {
   const files = useStore((state) => state.files[jobNum]) ?? [];
   const contents = useStore((state) => state.contents[jobNum]);
   const route = useStore((state) => state.file);
   const heard = useStore((state) => state.botMessages[jobNum] ?? 0);
   const { LoadJobFiles, LoadJobFile } = useCommands();
-  const steps = stepsKey(job);
+  const steps = stepsKey(run);
   useEffect(() => {
     LoadJobFiles({ jobNum });
   }, [LoadJobFiles, jobNum, steps, heard]);
@@ -312,11 +308,11 @@ function useJobFiles(jobNum: number, job: Job | undefined) {
 }
 
 function decorationsOf(
-  job: Job | undefined,
+  run: ThreadWorkflowRun | undefined,
   files: JobFile[],
   unanswered: number,
 ): Record<string, string> {
-  const running = job && currentStep(job);
+  const running = currentThreadStep(run);
   const since = running?.status === "running" ? running.startedAt : undefined;
   return Object.fromEntries(
     files.flatMap(({ path, modifiedAt }) => {
@@ -333,17 +329,18 @@ function decorationsOf(
 export function JobPage({ jobNum }: { jobNum: number }) {
   const ad = useStore((state) => state.ads[jobNum]);
   const job = useStore((state) => state.jobs[jobNum]);
+  const run = useStore((state) => workflowOf(state, state.jobs[jobNum]));
   const changes = useStore((state) => state.changes);
   const tab = useStore((state) => state.tab) ?? "overview";
   const selected = useStore((state) => state.file);
   const opened = useStore((state) => state.opened[jobNum]);
   const answers = useStore((state) => state.contents[jobNum]?.[ANSWERS]);
   const { LoadJob, OpenJobTab } = useCommands();
-  const steps = job?.steps.length ?? 0;
+  const steps = run?.steps.length ?? 0;
   useEffect(() => {
     LoadJob({ jobNum });
   }, [LoadJob, jobNum, changes, steps]);
-  const files = useJobFiles(jobNum, job);
+  const files = useJobFiles(jobNum, run);
   if (ad === undefined) {
     return <p className="p-5 text-muted-foreground">Loading job #{jobNum}…</p>;
   }
@@ -353,7 +350,6 @@ export function JobPage({ jobNum }: { jobNum: number }) {
   const fresh = files
     .filter(({ path, modifiedAt }) => opened?.[path] !== modifiedAt)
     .map(({ path }) => path);
-  const paths = new Set(files.map(({ path }) => path));
   return (
     <div className="flex h-full min-h-0">
       <div className="min-w-0 flex-1 overflow-y-auto">
@@ -412,19 +408,14 @@ export function JobPage({ jobNum }: { jobNum: number }) {
                 jobNum={jobNum}
                 files={files}
                 fresh={fresh}
-                decorations={decorationsOf(job, files, unanswered)}
+                decorations={decorationsOf(run, files, unanswered)}
                 selected={selected}
               />
             </Tabs.Panel>
           </Tabs.Root>
         </div>
       </div>
-      <Activity
-        jobNum={jobNum}
-        job={job}
-        files={paths}
-        unanswered={unanswered}
-      />
+      <Activity jobNum={jobNum} job={job} run={run} unanswered={unanswered} />
     </div>
   );
 }

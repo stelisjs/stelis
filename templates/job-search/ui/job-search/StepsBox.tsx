@@ -1,19 +1,18 @@
 import { CircleCheckIcon, CircleXIcon } from "lucide-react";
-import type { StepStatus } from "../../events/schema.ts";
-import type { Step } from "../../projections/jobSearch.ts";
+import type { ThreadStep } from "stelisjs/events";
 import { labelOf } from "../../projections/status.ts";
 import { cn } from "./lib/utils.ts";
 
-type Shade = StepStatus | "pending";
+type Shade = ThreadStep["status"] | "pending";
 
 const MARK: Record<Shade, string> = {
   pending: "not run",
   running: "running",
-  done: "done",
+  succeeded: "done",
   failed: "failed",
 };
 
-function marksOf(stages: string[], steps: Step[]): Shade[] {
+function marksOf(stages: string[], steps: ThreadStep[]): Shade[] {
   const current = steps.at(-1);
   const reached = current === undefined ? -1 : stages.indexOf(current.stage);
   return stages.map((stage, at) => {
@@ -25,11 +24,11 @@ function marksOf(stages: string[], steps: Step[]): Shade[] {
 }
 
 function Mark({ mark, number }: { mark: Shade; number: number }) {
-  if (mark === "done") {
+  if (mark === "succeeded") {
     return (
       <CircleCheckIcon
         role="img"
-        aria-label={MARK.done}
+        aria-label={MARK.succeeded}
         className="size-4 shrink-0 text-done"
       />
     );
@@ -64,7 +63,7 @@ export function StepsBox({
   steps,
 }: {
   stages: string[];
-  steps: Step[];
+  steps: ThreadStep[];
 }) {
   if (stages.length === 0) {
     return null;

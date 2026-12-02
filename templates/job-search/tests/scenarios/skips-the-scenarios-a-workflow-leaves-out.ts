@@ -8,7 +8,7 @@ import {
 } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad } from "../given.ts";
-import { sessionsOf } from "../sessions.ts";
+import { sessionsOf, workflowOfJob } from "../sessions.ts";
 
 export const bots: Record<string, FakeBot> = {
   [JOB_RESEARCHER]: (session) =>
@@ -31,11 +31,9 @@ export default {
 
 export async function expectAnswers() {
   await vi.waitFor(() =>
-    expect(state(jobSearchProjection).jobs[1]!.done).toEqual([
-      "research-job",
-      "answer-form",
-    ]),
+    expect(workflowOfJob(1)?.done).toEqual(["research-job", "answer-form"]),
   );
-  expect(statusOf(state(jobSearchProjection).jobs[1]!)).toBe("idle");
+  const search = state(jobSearchProjection);
+  expect(statusOf(search, search.jobs[1])).toBe("idle");
   expect(sessionsOf(CV_TAILOR)).toEqual([]);
 }

@@ -1,21 +1,13 @@
-import { defineHandler } from "stelisjs";
+import { defineHandler, describeThreadWorkflow } from "stelisjs";
+import { jobWorkflow } from "../bots/workflows.ts";
 import { ListScenarios } from "../commands/commands.ts";
-import { isBotStage, jobSearch, stageName } from "../job-search.config.ts";
+import { ScenarioInfo } from "../events/schema.ts";
 
 export default defineHandler({
   trigger: ListScenarios,
   handler: async () => ({
-    scenarios: jobSearch.scenarios.map(
-      ({ id, name, description, file, stages }) => ({
-        id,
-        name,
-        description,
-        stages: stages.map(stageName),
-        file,
-        doing: Object.fromEntries(
-          stages.filter(isBotStage).map(({ name, doing }) => [name, doing]),
-        ),
-      }),
+    scenarios: describeThreadWorkflow(jobWorkflow).nested.map((scenario) =>
+      ScenarioInfo.parse(scenario),
     ),
   }),
 });

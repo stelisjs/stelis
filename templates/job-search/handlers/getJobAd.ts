@@ -2,7 +2,7 @@ import { defineHandler } from "stelisjs";
 import { GetJobAd } from "../commands/commands.ts";
 import { jobSearchProjection } from "../projections/jobSearch.ts";
 import { jobs, rowOf, type JobAdRecord } from "../read-models/jobs.ts";
-import { jobDirectoryOf } from "../utils/jobs.ts";
+import { jobDirectoryOf } from "./utils.ts";
 
 export default defineHandler({
   trigger: GetJobAd,

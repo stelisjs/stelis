@@ -10,12 +10,12 @@ import {
   PlayIcon,
 } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
-import type { ScenarioInfo } from "../../events/schema.ts";
 import {
-  currentStep,
-  statusOf,
-  type Job,
-} from "../../projections/jobSearch.ts";
+  currentThreadStep,
+  type ThreadStep,
+  type ThreadWorkflowRun,
+} from "stelisjs/events";
+import type { ScenarioInfo } from "../../events/schema.ts";
 import { labelOf } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
@@ -110,64 +110,72 @@ function StateIcon({
   }
 }
 
-function scenarioStateOf(job: Job | undefined, id: string): State {
-  if (job?.scenario === id && currentStep(job)?.status === "failed") {
+const stateOf = ({ status }: ThreadStep): State =>
+  status === "succeeded" ? "done" : status;
+
+function scenarioStateOf(
+  run: ThreadWorkflowRun | undefined,
+  id: string,
+): State {
+  const current = currentThreadStep(run);
+  if (current?.workflow === id && current.status === "failed") {
     return "failed";
   }
-  if (job?.done.includes(id)) {
+  if (run?.done.includes(id)) {
     return "done";
   }
-  return job?.scenario === id && statusOf(job) === "running"
+  return current?.workflow === id && run?.status === "running"
     ? "running"
     : "pending";
 }
 
 function stageStatesOf(
-  job: Job | undefined,
+  run: ThreadWorkflowRun | undefined,
   { id, stages }: ScenarioInfo,
 ): State[] {
-  if (job?.scenario !== id) {
-    return stages.map(() => (job?.done.includes(id) ? "done" : "pending"));
+  if (currentThreadStep(run)?.workflow !== id) {
+    return stages.map(() => (run?.done.includes(id) ? "done" : "pending"));
   }
-  const reached = stages.indexOf(currentStep(job)?.stage ?? "");
-  return stages.map((stage, at) => {
-    const latest = job.steps.findLast((step) => step.stage === stage);
-    return latest === undefined || (reached !== -1 && at > reached)
-      ? "pending"
-      : latest.status;
+  return stages.map(({ workflow, stage }) => {
+    const step = run?.steps.findLast(
+      (each) => each.workflow === workflow && each.stage === stage,
+    );
+    return step === undefined ? "pending" : stateOf(step);
   });
 }
 
 function Breakdown({
   jobNum,
-  job,
+  run,
   scenarios,
-  files,
   unanswered,
   editing,
   skipped,
 }: {
   jobNum: number;
-  job: Job | undefined;
+  run: ThreadWorkflowRun | undefined;
   scenarios: ScenarioInfo[];
-  files: ReadonlySet<string>;
   unanswered: number;
   editing: boolean;
   skipped: readonly string[];
 }) {
-  const { OpenJobFile, ToggleScenario } = useCommands();
+  const { ToggleScenario } = useCommands();
   return (
     <ol id="workflow-breakdown" className="grid gap-1 pr-3 pb-3 pl-9">
       {scenarios.map((scenario, at) => {
-        const { id, name, file, stages } = scenario;
-        const ran = scenarioStateOf(job, id);
+        const {
+          id,
+          info: { name },
+          stages,
+        } = scenario;
+        const ran = scenarioStateOf(run, id);
         const state =
           ran === "done" && id === FORM_SCENARIO && unanswered > 0
             ? "attention"
             : ran;
         const idle = ran === "pending";
         const skip = skipped.includes(id);
-        const states = stageStatesOf(job, scenario);
+        const states = stageStatesOf(run, scenario);
         return (
           <li key={id}>
             <div className="flex h-7 items-center gap-3">
@@ -179,25 +187,14 @@ function Breakdown({
               >
                 {at + 1}
               </span>
-              {files.has(file) ? (
-                <button
-                  type="button"
-                  title={`Open ${file.slice(file.lastIndexOf("/") + 1)}`}
-                  onClick={() => OpenJobFile({ jobNum, path: file })}
-                  className="min-w-0 flex-1 truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  {name}
-                </button>
-              ) : (
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate",
-                    idle && "text-muted-foreground",
-                  )}
-                >
-                  {name}
-                </span>
-              )}
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  idle && "text-muted-foreground",
+                )}
+              >
+                {name}
+              </span>
               {editing ? (
                 <span className="grid size-7 shrink-0 place-items-center">
                   <Checkbox
@@ -221,7 +218,7 @@ function Breakdown({
                 aria-label={`Stages of ${name}`}
                 className="mb-1 ml-2 grid border-l pl-5"
               >
-                {stages.map((stage, index) => (
+                {stages.map(({ stage }, index) => (
                   <li
                     key={stage}
                     className="flex h-6 items-center gap-3 text-muted-foreground"
@@ -245,15 +242,16 @@ function Breakdown({
 }
 
 function statusText(
-  job: Job | undefined,
+  run: ThreadWorkflowRun | undefined,
   scenarios: ScenarioInfo[],
   unanswered: number,
 ): { icon?: ReactNode; text: ReactNode } {
-  if (job !== undefined && currentStep(job)?.status === "failed") {
-    const name = scenarios.find(({ id }) => id === job.scenario)?.name;
-    return { text: `${name ?? job.scenario} failed` };
+  const current = currentThreadStep(run);
+  if (current?.status === "failed") {
+    const name = scenarios.find(({ id }) => id === current.workflow)?.info.name;
+    return { text: `${name ?? current.workflow} failed` };
   }
-  const done = scenarios.filter(({ id }) => job?.done.includes(id)).length;
+  const done = scenarios.filter(({ id }) => run?.done.includes(id)).length;
   if (done === 0) {
     return { text: "Not started" };
   }
@@ -274,28 +272,26 @@ const startLabel = (done: number, ticked: number) =>
 
 export function Workflow({
   jobNum,
-  job,
-  files,
+  run,
   unanswered,
 }: {
   jobNum: number;
-  job: Job | undefined;
-  files: ReadonlySet<string>;
+  run: ThreadWorkflowRun | undefined;
   unanswered: number;
 }) {
   const scenarios = useStore((state) => state.scenarios);
   const skipped = useStore((state) => state.skipped[jobNum]) ?? [];
   const { StartWorkflow } = useCommands();
-  const running = statusOf(job) === "running";
+  const running = run?.status === "running";
   const [open, setOpen] = useState(running);
   const [editing, setEditing] = useState(false);
   const ticked = scenarios
     .map(({ id }) => id)
     .filter((id) => !skipped.includes(id));
-  const left = ticked.filter((id) => !job?.done.includes(id));
+  const left = ticked.filter((id) => !run?.done.includes(id));
   const start = startLabel(ticked.length - left.length, ticked.length);
   const expanded = open || editing;
-  const status = running ? undefined : statusText(job, scenarios, unanswered);
+  const status = running ? undefined : statusText(run, scenarios, unanswered);
   return (
     <section
       aria-label="Workflow"
@@ -367,9 +363,8 @@ export function Workflow({
       {expanded && (
         <Breakdown
           jobNum={jobNum}
-          job={job}
+          run={run}
           scenarios={scenarios}
-          files={files}
           unanswered={unanswered}
           editing={editing}
           skipped={skipped}

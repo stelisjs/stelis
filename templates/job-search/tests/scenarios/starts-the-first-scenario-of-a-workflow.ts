@@ -6,7 +6,7 @@ import { JOB_RESEARCHER } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad } from "../given.ts";
-import { sessionsOf, systemMessages } from "../sessions.ts";
+import { sessionsOf, systemMessages, workflowOfJob } from "../sessions.ts";
 
 export default {
   description:
@@ -22,14 +22,20 @@ export default {
 
 export async function expectAnswers() {
   await vi.waitFor(() => expect(sessionsOf(JOB_RESEARCHER)).toHaveLength(1));
-  const job = state(jobSearchProjection).jobs[1]!;
-  expect(job).toMatchObject({
-    workflow: ["research-job", "tailor-cv"],
-    scenario: "research-job",
+  const search = state(jobSearchProjection);
+  const job = search.jobs[1]!;
+  expect(workflowOfJob(1)).toMatchObject({
+    workflow: "job",
+    stages: [
+      { workflow: "research-job", stage: "Research" },
+      { workflow: "tailor-cv", stage: "WriteCv" },
+      { workflow: "tailor-cv", stage: "Compile" },
+      { workflow: "tailor-cv", stage: "Commit" },
+    ],
     done: [],
     steps: [{ stage: "Research", status: "running", bot: JOB_RESEARCHER }],
   });
-  expect(statusOf(job)).toBe("running");
+  expect(statusOf(search, job)).toBe("running");
   expect(sessionsOf(JOB_RESEARCHER)[0]).toMatchObject({
     threadId: job.thread.threadId,
     cwd: join(jobSearch.worktreeRoot, "1-acme-senior-engineer"),
@@ -38,6 +44,6 @@ export async function expectAnswers() {
     systemMessages().find(({ mentions }) => mentions.includes(JOB_RESEARCHER)),
   ).toMatchObject({
     content: "@job-researcher research this job",
-    data: { jobNum: 1, stage: "Research", status: "started" },
+    data: { workflow: "research-job", stage: "Research", status: "started" },
   });
 }

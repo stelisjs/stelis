@@ -4,7 +4,13 @@ import {
   ChannelSystemMessagePosted,
   RunStarted,
 } from "stelisjs/events";
-import { app } from "stelisjs/testing";
+import { app, state } from "stelisjs/testing";
+import { jobSearchProjection, workflowOf } from "../projections/jobSearch.ts";
+
+export function workflowOfJob(jobNum: number) {
+  const search = state(jobSearchProjection);
+  return workflowOf(search, search.jobs[jobNum]);
+}
 
 export const sessionsOf = (bot: string) =>
   app()

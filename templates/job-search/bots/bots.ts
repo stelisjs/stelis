@@ -12,7 +12,6 @@ import {
 
 export interface BotSettings {
   target: string;
-  allowedTools: readonly string[];
 }
 
 const ENDING = [
@@ -36,19 +35,25 @@ function targetMcp(target: string) {
   };
 }
 
-export function defineBots({ target, allowedTools }: BotSettings) {
-  const { mcpConfig, tools } = targetMcp(target);
-  const claude = {
+export function defineBots({ target }: BotSettings) {
+  const { mcpConfig, tools: targetTools } = targetMcp(target);
+
+  const researcher = defineBot({
+    id: RESEARCHER,
+    name: "Researcher",
     model: "opus",
     effort: "medium",
     mcpConfig,
-    allowedTools: [...allowedTools, ...tools],
-  } as const;
-
-  const researcher = defineBot({
-    ...claude,
-    id: RESEARCHER,
-    name: "Researcher",
+    allowedTools: [
+      "Skill",
+      "WebSearch",
+      "WebFetch",
+      "Agent(web-fetch)",
+      "Read",
+      "Glob",
+      "Grep",
+      ...targetTools,
+    ],
     cwd: target,
     tools: [commands.AddJobAd, commands.SearchJobAds, commands.GetSearch],
     instructions: instructionsOf(
@@ -61,9 +66,12 @@ export function defineBots({ target, allowedTools }: BotSettings) {
   });
 
   const deduplicator = defineBot({
-    ...claude,
     id: DEDUPLICATOR,
     name: "Deduplicator",
+    model: "opus",
+    effort: "medium",
+    mcpConfig,
+    allowedTools: targetTools,
     cwd: target,
     tools: [
       commands.ListUncheckedJobAds,
@@ -79,9 +87,23 @@ export function defineBots({ target, allowedTools }: BotSettings) {
   });
 
   const jobResearcher = defineBot({
-    ...claude,
     id: JOB_RESEARCHER,
     name: "Job researcher",
+    model: "opus",
+    effort: "medium",
+    mcpConfig,
+    allowedTools: [
+      "Skill",
+      "WebSearch",
+      "WebFetch",
+      "Agent(web-fetch)",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      ...targetTools,
+    ],
     tools: [commands.GetJobAd, commands.SearchJobAds],
     instructions: instructionsOf(
       "You research jobs for a candidate. The thread under a message `Job #n` in the `jobs` channel is job n: read it with `GetJobAd`, and read `about.md` for the candidate when it is there. Every file you write goes in the job's `directory`.",
@@ -92,9 +114,20 @@ export function defineBots({ target, allowedTools }: BotSettings) {
   });
 
   const cvTailor = defineBot({
-    ...claude,
     id: CV_TAILOR,
     name: "CV tailor",
+    model: "opus",
+    effort: "medium",
+    mcpConfig,
+    allowedTools: [
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Bash(typst:*)",
+      ...targetTools,
+    ],
     tools: [commands.GetJobAd],
     instructions: instructionsOf(
       "You write a CV for one job. The thread under a message `Job #n` in the `jobs` channel is job n: read it with `GetJobAd`, and read `about.md`, `cv.typ` and the job's `research` files when they are there.",
@@ -105,9 +138,22 @@ export function defineBots({ target, allowedTools }: BotSettings) {
   });
 
   const applicationWriter = defineBot({
-    ...claude,
     id: APPLICATION_WRITER,
     name: "Application writer",
+    model: "opus",
+    effort: "medium",
+    mcpConfig,
+    allowedTools: [
+      "WebSearch",
+      "WebFetch",
+      "Agent(web-fetch)",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      ...targetTools,
+    ],
     tools: [commands.GetJobAd],
     instructions: instructionsOf(
       "You answer the application form of one job. The thread under a message `Job #n` in the `jobs` channel is job n. Read it with `GetJobAd`, and read `about.md`, the job's `research` files and `cv/cv.typ` when they are there.",

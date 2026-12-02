@@ -4,7 +4,7 @@ import { StartWorkflow } from "../../commands/commands.ts";
 import { CV_TAILOR, JOB_RESEARCHER } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad } from "../given.ts";
-import { sessionsOf } from "../sessions.ts";
+import { sessionsOf, workflowOfJob } from "../sessions.ts";
 
 export const bots: Record<string, FakeBot> = {
   [JOB_RESEARCHER]: (session) =>
@@ -25,11 +25,18 @@ export default {
 
 export async function expectAnswers() {
   await vi.waitFor(() => expect(sessionsOf(CV_TAILOR)).toHaveLength(1));
-  const job = state(jobSearchProjection).jobs[1]!;
-  expect(job).toMatchObject({
-    scenario: "tailor-cv",
+  expect(workflowOfJob(1)).toMatchObject({
     done: ["research-job"],
-    steps: [{ stage: "WriteCv", status: "running", bot: CV_TAILOR }],
+    steps: [
+      { workflow: "research-job", stage: "Research", status: "succeeded" },
+      {
+        workflow: "tailor-cv",
+        stage: "WriteCv",
+        status: "running",
+        bot: CV_TAILOR,
+      },
+    ],
   });
-  expect(statusOf(job)).toBe("running");
+  const search = state(jobSearchProjection);
+  expect(statusOf(search, search.jobs[1])).toBe("running");
 }

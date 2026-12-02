@@ -37,7 +37,7 @@ import {
   type ReactNode,
 } from "react";
 import type { JobStatus } from "../../../events/schema.ts";
-import type { Step } from "../../../projections/jobSearch.ts";
+import type { ThreadStep } from "stelisjs/events";
 import { labelOf } from "../../../projections/status.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -56,6 +56,10 @@ import { StepsBox } from "../StepsBox.tsx";
 import { StepTrace } from "../StepTrace.tsx";
 import { STATUS_LABEL } from "../view.ts";
 import "../job-search.css";
+
+type Step = Omit<ThreadStep, "workflow" | "status"> & {
+  status: "running" | "done" | "failed";
+};
 
 export const BOT: Record<string, { title: string; avatar: string }> = {
   "job-researcher": {
@@ -514,7 +518,14 @@ function EmptyTab({
 function RunStages({ run, onApprove }: { run: Run; onApprove: () => void }) {
   return (
     <section aria-label="Stages" className="grid gap-3">
-      <StepsBox stages={run.stages} steps={run.steps} />
+      <StepsBox
+        stages={run.stages}
+        steps={run.steps.map((each) => ({
+          ...each,
+          workflow: "tailor-cv",
+          status: each.status === "done" ? "succeeded" : each.status,
+        }))}
+      />
       {run.steps.map((each) => {
         const label = labelOf(each.stage);
         const lines =

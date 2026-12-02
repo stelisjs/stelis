@@ -25,7 +25,6 @@ export async function expectAnswers() {
         title: "Senior engineer",
         company: "Acme",
         thread,
-        steps: [],
       }),
     { timeout: 10_000 },
   );

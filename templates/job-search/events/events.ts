@@ -56,20 +56,6 @@ export const JobThreadOpened = event(
   }),
 );
 
-export const WorkflowStarted = event(
-  "WorkflowStarted",
-  z.object({ jobNum: JobNum, scenarios: z.array(z.string()).min(1) }),
-);
-
-export const ScenarioStarted = event(
-  "ScenarioStarted",
-  z.object({
-    jobNum: JobNum,
-    scenario: z.string(),
-    stages: z.array(z.string()).min(1),
-  }),
-);
-
 export const PageOpened = uiEvent(
   "PageOpened",
   z.object({

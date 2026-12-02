@@ -1,5 +1,6 @@
 import { act, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { ThreadStep, ThreadWorkflowRun } from "stelisjs/events";
 import type { ChatConversationProps, ChatEntry } from "stelisjs/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
@@ -9,7 +10,7 @@ import type {
   JobFileContent,
   ScenarioInfo,
 } from "../../events/schema.ts";
-import type { Job, Step } from "../../projections/jobSearch.ts";
+import type { Job } from "../../projections/jobSearch.ts";
 import { JobPage } from "../../ui/job-search/JobPage.tsx";
 import { initial, type State } from "../../ui/job-search/state.ts";
 import { avatarOf } from "../../ui/job-search/Thread.tsx";
@@ -64,31 +65,32 @@ vi.mock("stelisjs/react", async (original) => ({
 
 const ANSWERS = "application/answers.md";
 
+const scenario = (
+  id: string,
+  name: string,
+  stages: [stage: string, doing?: string][],
+): ScenarioInfo => ({
+  id,
+  info: { name, description: `${name}.` },
+  stages: stages.map(([stage, doing]) => ({
+    workflow: id,
+    stage,
+    ...(doing === undefined ? {} : { info: { doing } }),
+  })),
+});
+
 const scenarios: ScenarioInfo[] = [
-  {
-    id: "research-job",
-    name: "Deep research",
-    description: "Research.",
-    stages: ["Research"],
-    file: "research/company.md",
-    doing: { Research: "is getting more details on the job" },
-  },
-  {
-    id: "tailor-cv",
-    name: "Tailor CV",
-    description: "A CV.",
-    stages: ["WriteCv", "Compile", "Commit"],
-    file: "cv/cv.pdf",
-    doing: { WriteCv: "is writing a CV for this job" },
-  },
-  {
-    id: "answer-form",
-    name: "Answer form questions",
-    description: "The form.",
-    stages: ["AnswerForm"],
-    file: ANSWERS,
-    doing: { AnswerForm: "is answering the application form" },
-  },
+  scenario("research-job", "Deep research", [
+    ["Research", "is getting more details on the job"],
+  ]),
+  scenario("tailor-cv", "Tailor CV", [
+    ["WriteCv", "is writing a CV for this job"],
+    ["Compile"],
+    ["Commit"],
+  ]),
+  scenario("answer-form", "Answer form questions", [
+    ["AnswerForm", "is answering the application form"],
+  ]),
 ];
 
 const ad: JobAd = {
@@ -126,16 +128,21 @@ const ad: JobAd = {
   ],
 };
 
-const step = (stage: string, fields: Partial<Step> = {}): Step => ({
+const step = (
+  workflow: string,
+  stage: string,
+  fields: Partial<ThreadStep> = {},
+): ThreadStep => ({
   stepId: stage,
+  workflow,
   stage,
-  status: "done",
+  status: "succeeded",
   startedAt: "2026-12-01T10:00:00.000Z",
   lines: [],
   ...fields,
 });
 
-const job = (fields: Partial<Job> = {}): Job => ({
+const job = (): Job => ({
   jobNum: 42,
   title: ad.title,
   company: ad.company,
@@ -143,11 +150,21 @@ const job = (fields: Partial<Job> = {}): Job => ({
   directory: "42-acme-senior-frontend-engineer",
   branch: "jobs/42-acme-senior-frontend-engineer",
   worktree: "/worktrees/42-acme-senior-frontend-engineer",
-  workflow: ["research-job", "tailor-cv", "answer-form"],
-  done: [],
-  stages: [],
-  steps: [],
-  ...fields,
+});
+
+const workflows = (fields: Partial<ThreadWorkflowRun>) => ({
+  "job-42": {
+    channelId: "jobs",
+    threadId: "job-42",
+    workflow: "job",
+    status: "succeeded",
+    stages: [],
+    input: { jobNum: 42 },
+    steps: [],
+    done: [],
+    pending: { messages: {}, sessions: {} },
+    ...fields,
+  } satisfies ThreadWorkflowRun,
 });
 
 const file = (path: string, modifiedAt = "2026-12-01T11:00:00.000Z") => ({
@@ -391,27 +408,29 @@ test("a job without a thread has the Activity panel with the empty message", () 
 test("the start of a bot stage reads @job-researcher is getting more details on the job with the session link", () => {
   const container = renderPage(
     {
-      jobs: {
-        42: job({
-          scenario: "research-job",
-          stages: ["Research"],
-          steps: [
-            step("Research", {
-              stepId: "start",
-              status: "running",
-              bot: "job-researcher",
-              runId: "run-1",
-            }),
-          ],
-        }),
-      },
+      jobs: { 42: job() },
+      workflows: workflows({
+        status: "running",
+        steps: [
+          step("research-job", "Research", {
+            stepId: "start",
+            status: "running",
+            bot: "job-researcher",
+            runId: "run-1",
+          }),
+        ],
+      }),
     },
     [
       {
         id: "start",
         from: "system",
         text: "@job-researcher research this job",
-        data: { jobNum: 42, stage: "Research", status: "started" },
+        data: {
+          workflow: "research-job",
+          stage: "Research",
+          status: "started",
+        },
       },
       { id: "compile", from: "system", text: "Compile started" },
     ],
@@ -476,26 +495,18 @@ test("the Workflow row reads Not started, 1 of 3 done, 1 to answer and Done as t
   expect(workflowStatus()).toBe("Not started");
 
   rerender({
-    jobs: {
-      42: job({
-        scenario: "research-job",
-        stages: ["Research"],
-        done: ["research-job"],
-        workflow: ["research-job"],
-        steps: [step("Research")],
-      }),
-    },
+    workflows: workflows({
+      done: ["research-job"],
+      steps: [step("research-job", "Research")],
+    }),
   });
   expect(workflowStatus()).toBe("1 of 3 done");
 
-  const finished = job({
-    scenario: "answer-form",
-    stages: ["AnswerForm"],
-    done: ["research-job", "tailor-cv", "answer-form"],
-    steps: [step("AnswerForm")],
-  });
   rerender({
-    jobs: { 42: finished },
+    workflows: workflows({
+      done: ["research-job", "tailor-cv", "answer-form"],
+      steps: [step("answer-form", "AnswerForm")],
+    }),
     contents: { 42: { [ANSWERS]: content(ANSWERS, ANSWERED) } },
   });
   expect(workflowStatus()).toBe("1 to answer");
@@ -542,23 +553,20 @@ test("▷ sends StartWorkflow without the unticked scenarios", async () => {
   ]);
 });
 
-test("the breakdown lists the stages of Tailor CV with their states, and its name opens cv/cv.pdf", async () => {
+test("the breakdown lists the stages of Tailor CV with their states", () => {
   const container = renderPage({
-    jobs: {
-      42: job({
-        scenario: "tailor-cv",
-        stages: ["WriteCv", "Compile", "Commit"],
-        done: ["research-job"],
-        steps: [
-          step("WriteCv"),
-          step("Compile", {
-            status: "running",
-            startedAt: "2026-12-01T12:00:00.000Z",
-          }),
-        ],
-      }),
-    },
-    files: { 42: [file("cv/cv.pdf"), file("cv/cv.typ")] },
+    jobs: { 42: job() },
+    workflows: workflows({
+      status: "running",
+      done: ["research-job"],
+      steps: [
+        step("tailor-cv", "WriteCv"),
+        step("tailor-cv", "Compile", {
+          status: "running",
+          startedAt: "2026-12-01T12:00:00.000Z",
+        }),
+      ],
+    }),
   });
 
   expect(workflowStatus()).toBeUndefined();
@@ -575,12 +583,6 @@ test("the breakdown lists the stages of Tailor CV with their states, and its nam
     ["Write cv", "Done"],
     ["Compile", "Running"],
     ["Commit", "Not run"],
-  ]);
-  await act(async () => named("Tailor CV").click());
-
-  expect(sent).toContainEqual([
-    "OpenJobFile",
-    { jobNum: 42, path: "cv/cv.pdf" },
   ]);
 });
 

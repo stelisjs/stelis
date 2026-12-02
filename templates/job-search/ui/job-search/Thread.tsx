@@ -11,15 +11,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { ThreadStageMessage, type ThreadWorkflowRun } from "stelisjs/events";
 import type { ChatEntry } from "stelisjs/react";
 import {
   APPLICATION_WRITER,
-  BotStageStart,
   CV_TAILOR,
   JOB_RESEARCHER,
   type ScenarioInfo,
 } from "../../events/schema.ts";
-import type { Job } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -323,7 +322,7 @@ function follows(entries: readonly ChatEntry[], index: number): boolean {
 const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function entryRenderer(
-  job: Job | undefined,
+  run: ThreadWorkflowRun | undefined,
   scenarios: readonly ScenarioInfo[],
 ) {
   return (entry: ChatEntry, index: number, entries: readonly ChatEntry[]) => {
@@ -347,13 +346,14 @@ export function entryRenderer(
       case "tool":
         return null;
       case "system": {
-        const start = BotStageStart.safeParse(entry.data);
-        const step = job?.steps.find(({ stepId }) => stepId === entry.id);
+        const message = ThreadStageMessage.safeParse(entry.data);
+        const step = run?.steps.find(({ stepId }) => stepId === entry.id);
         const doing =
-          start.success &&
-          scenarios.find(({ doing }) => doing[start.data.stage])?.doing[
-            start.data.stage
-          ];
+          message.success &&
+          scenarios
+            .find(({ id }) => id === message.data.workflow)
+            ?.stages.find(({ stage }) => stage === message.data.stage)?.info
+            ?.doing;
         if (step?.bot === undefined || !doing) {
           return <p className={SYSTEM_NOTE}>{lowered(entry.text)}</p>;
         }

@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import { SetJobAdStatus } from "../commands/commands.ts";
 import { JobAdStatusSet } from "../events/events.ts";
-import { readAd } from "../utils/jobs.ts";
+import { readAd } from "./utils.ts";
 
 export default defineHandler({
   trigger: SetJobAdStatus,

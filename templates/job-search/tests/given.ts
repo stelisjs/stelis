@@ -1,11 +1,11 @@
-import { ChannelSystemMessagePosted } from "stelisjs/events";
 import {
-  JobAdFound,
-  JobThreadOpened,
-  ScenarioStarted,
-  SearchSaved,
-} from "../events/events.ts";
+  ChannelSystemMessagePosted,
+  ThreadStageStarted,
+  ThreadWorkflowStarted,
+} from "stelisjs/events";
+import { JobAdFound, JobThreadOpened, SearchSaved } from "../events/events.ts";
 import {
+  JOB_RESEARCHER,
   JOBS_CHANNEL,
   SEARCHES_CHANNEL,
   type JobAdFields,
@@ -80,17 +80,26 @@ export const opened = (jobNum: number) => [
   }),
 ];
 
+const research = { workflow: "research-job", stage: "Research" };
+
 export const researching = (jobNum: number) => [
-  ScenarioStarted.create({
-    jobNum,
-    scenario: "research-job",
-    stages: ["Research"],
+  ThreadWorkflowStarted.create({
+    ...jobThread(jobNum),
+    workflow: "job",
+    stages: [{ ...research, bot: JOB_RESEARCHER }],
+    input: { jobNum },
   }),
   ChannelSystemMessagePosted.create({
     ...jobThread(jobNum),
     messageId: `research-${jobNum}`,
     content: "@job-researcher research this job",
-    mentions: ["job-researcher"],
-    data: { jobNum, stage: "Research", status: "started" },
+    mentions: [JOB_RESEARCHER],
+    data: { ...research, status: "started" },
+  }),
+  ThreadStageStarted.create({
+    ...jobThread(jobNum),
+    ...research,
+    stepId: `research-${jobNum}`,
+    bot: JOB_RESEARCHER,
   }),
 ];

@@ -6,9 +6,11 @@ import {
   readSessionTitleHandler,
   reopenRunHandler,
   runAgentSessionHandler,
+  threadWorkflows,
   type StelisConfig,
 } from "stelisjs";
-import { jobsChannel, searchesChannel } from "./channels/channels.ts";
+import { jobsChannel, searchesChannel } from "./bots/channels.ts";
+import { jobWorkflow } from "./bots/workflows.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import addJobAd from "./handlers/addJobAd.ts";
@@ -26,9 +28,8 @@ import runSearch from "./handlers/runSearch.ts";
 import saveSearch from "./handlers/saveSearch.ts";
 import searchJobAds from "./handlers/searchJobAds.ts";
 import setJobAdStatus from "./handlers/setJobAdStatus.ts";
-import commitHandler from "./handlers/stages/commit.ts";
-import compileHandler from "./handlers/stages/compile.ts";
-import startScenario from "./handlers/startScenario.ts";
+import commitHandler from "./handlers/commit.ts";
+import compileHandler from "./handlers/compile.ts";
 import startWorkflow from "./handlers/startWorkflow.ts";
 import { bots } from "./job-search.config.ts";
 import {
@@ -36,16 +37,11 @@ import {
   openThreadOnShortlist,
   runSchedule,
 } from "./process-managers/searches.ts";
-import {
-  postStageEntries,
-  returnFailure,
-  runFirstStage,
-  runNextStage,
-  runWorkflow,
-} from "./process-managers/stages.ts";
 import { jobAds } from "./projections/jobAds.ts";
 import { jobSearchProjection } from "./projections/jobSearch.ts";
 import { jobs } from "./read-models/jobs.ts";
+
+const workflows = threadWorkflows([jobWorkflow]);
 
 export default {
   api: local({
@@ -60,6 +56,7 @@ export default {
     runAgentSessionHandler,
     readSessionTitleHandler,
     ...channelHandlers,
+    ...workflows.handlers,
     addJobAd,
     checkJobAd,
     setJobAdStatus,
@@ -73,7 +70,6 @@ export default {
     deduplicate,
     openJobThread,
     listScenarios,
-    startScenario,
     startWorkflow,
     listJobFiles,
     readJobFile,
@@ -84,11 +80,7 @@ export default {
     runSchedule,
     deduplicateAfterSearch,
     openThreadOnShortlist,
-    runWorkflow,
-    runFirstStage,
-    runNextStage,
-    returnFailure,
-    postStageEntries,
+    ...workflows.processManagers,
   },
   readModels: { jobs },
   cacheProjections: [jobSearchProjection, jobAds],

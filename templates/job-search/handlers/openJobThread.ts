@@ -5,7 +5,25 @@ import { JobThreadOpened } from "../events/events.ts";
 import { JOBS_CHANNEL } from "../events/schema.ts";
 import { addWorktree } from "../git/git.ts";
 import { jobSearch } from "../job-search.config.ts";
-import { directoryOf, readAd, readJob } from "../utils/jobs.ts";
+import type { Ad } from "../projections/jobAds.ts";
+import { readAd, readJob } from "./utils.ts";
+
+function directoryOf(
+  jobNum: number,
+  { company, title }: Pick<Ad, "company" | "title">,
+): string {
+  const slug = `${company} ${title}`
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .join("-")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return slug ? `${jobNum}-${slug}` : `${jobNum}`;
+}
 
 export default defineHandler({
   trigger: OpenJobThread,

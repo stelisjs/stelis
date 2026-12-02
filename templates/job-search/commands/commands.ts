@@ -153,11 +153,6 @@ export const ListScenarios = query("ListScenarios", z.object({}), {
   result: z.object({ scenarios: z.array(ScenarioInfo) }),
 });
 
-export const StartScenario = command(
-  "StartScenario",
-  z.object({ jobNum: JobNum, scenario: z.string().min(1) }),
-);
-
 export const StartWorkflow = command(
   "StartWorkflow",
   z.object({ jobNum: JobNum, scenarios: z.array(z.string()).min(1) }),

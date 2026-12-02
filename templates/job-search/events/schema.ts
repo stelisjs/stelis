@@ -164,40 +164,18 @@ export const JobAdFoundPayload = z.object({
 export const JobAdFields = JobAdFoundPayload.omit({ jobNum: true });
 export type JobAdFields = z.infer<typeof JobAdFields>;
 
-export const CliStageName = z.enum(["Compile", "Commit"]);
-export type CliStageName = z.infer<typeof CliStageName>;
-
-export const isCliStage = (stage: string): stage is CliStageName =>
-  CliStageName.safeParse(stage).success;
-
-export const StepStatus = z.enum(["running", "done", "failed"]);
-export type StepStatus = z.infer<typeof StepStatus>;
-
-export const StageOutcome = z.enum(["succeeded", "failed"]);
-export type StageOutcome = z.infer<typeof StageOutcome>;
-
-export const StageEntry = z.object({
-  jobNum: JobNum,
-  stepId: z.string(),
-  stage: CliStageName,
-  status: z.enum(["started", ...StageOutcome.options]),
-});
-export type StageEntry = z.infer<typeof StageEntry>;
-
-export const BotStageStart = z.strictObject({
-  jobNum: JobNum,
+export const ScenarioStage = z.object({
+  workflow: z.string(),
   stage: z.string(),
-  status: z.literal("started"),
+  bot: z.string().optional(),
+  info: z.object({ doing: z.string() }).optional(),
 });
-export type BotStageStart = z.infer<typeof BotStageStart>;
+export type ScenarioStage = z.infer<typeof ScenarioStage>;
 
 export const ScenarioInfo = z.object({
   id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  stages: z.array(z.string()),
-  file: z.string(),
-  doing: z.record(z.string(), z.string()),
+  info: z.object({ name: z.string(), description: z.string() }),
+  stages: z.array(ScenarioStage),
 });
 export type ScenarioInfo = z.infer<typeof ScenarioInfo>;
 
