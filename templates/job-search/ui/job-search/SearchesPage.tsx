@@ -1,12 +1,11 @@
-import { CopyCheckIcon, PlayIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { ChatConversation } from "stelisjs/react";
-import { RESEARCHER, SEARCHES_CHANNEL } from "../../events/schema.ts";
 import type { Search } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { cn } from "./lib/utils.ts";
+import { SearchActivity } from "./SearchActivity.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function SearchForm({ search }: { search?: Search }) {
@@ -64,8 +63,8 @@ function SearchRow({
   search: Search;
   selected: boolean;
 }) {
-  const { OpenSearches, SaveSearch, RunSearch } = useCommands();
-  const { searchNum, name, criteria, active, running, lastRunAt } = search;
+  const { OpenSearches, SaveSearch } = useCommands();
+  const { searchNum, name, criteria, active } = search;
   return (
     <li
       aria-current={selected ? "true" : undefined}
@@ -89,23 +88,10 @@ function SearchRow({
         <span className="truncate font-medium">
           {name} <span className="text-muted-foreground">#{searchNum}</span>
         </span>
-        <span className="text-xs text-muted-foreground">
-          {running
-            ? "Running"
-            : lastRunAt === undefined
-              ? "Not run yet"
-              : `Last run ${new Date(lastRunAt).toLocaleString()}`}
+        <span className="truncate text-xs text-muted-foreground">
+          {criteria}
         </span>
       </button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={running}
-        onClick={() => RunSearch({ searchNum })}
-      >
-        <PlayIcon />
-        Run now
-      </Button>
     </li>
   );
 }
@@ -113,8 +99,7 @@ function SearchRow({
 export function SearchesPage() {
   const searches = Object.values(useStore((state) => state.searches));
   const selected = useStore((state) => state.searchNum);
-  const unchecked = useStore((state) => state.unchecked);
-  const { Deduplicate, OpenSearches } = useCommands();
+  const { OpenSearches } = useCommands();
   const search = searches.find(({ searchNum }) => searchNum === selected);
   return (
     <div className="flex h-full min-h-0">
@@ -131,15 +116,6 @@ export function SearchesPage() {
               New search
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={unchecked === 0 || Deduplicate.isInFlight}
-            onClick={() => Deduplicate()}
-          >
-            <CopyCheckIcon />
-            Deduplicate ({unchecked})
-          </Button>
         </header>
         {searches.length === 0 ? (
           <p className="text-sm text-muted-foreground">No searches yet.</p>
@@ -156,19 +132,7 @@ export function SearchesPage() {
         )}
         <SearchForm key={search?.searchNum ?? "new"} search={search} />
       </div>
-      {search !== undefined && (
-        <section
-          aria-label="Search thread"
-          className="w-[28rem] shrink-0 border-l bg-timeline"
-        >
-          <ChatConversation
-            bot={RESEARCHER}
-            channelId={SEARCHES_CHANNEL}
-            threadId={search.thread.threadId}
-            emptyMessage="Tell the researcher what to change."
-          />
-        </section>
-      )}
+      <SearchActivity />
     </div>
   );
 }

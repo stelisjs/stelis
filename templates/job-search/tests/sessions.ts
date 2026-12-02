@@ -5,7 +5,11 @@ import {
   RunStarted,
 } from "stelisjs/events";
 import { app, state } from "stelisjs/testing";
-import { jobSearchProjection, workflowOf } from "../projections/jobSearch.ts";
+import {
+  jobSearchProjection,
+  searchRunOf,
+  workflowOf,
+} from "../projections/jobSearch.ts";
 
 export function workflowOfJob(jobNum: number) {
   const search = state(jobSearchProjection);
@@ -37,3 +41,5 @@ export const botMessages = (bot: string) =>
     )
     .map((entry) => (ChannelMessageSent.is(entry) ? entry.payload : undefined))
     .filter((payload) => payload !== undefined);
+
+export const searchRun = () => searchRunOf(state(jobSearchProjection));

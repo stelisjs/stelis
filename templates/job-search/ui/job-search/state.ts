@@ -63,6 +63,7 @@ export interface State extends JobSearchState, Route {
   hiddenColumns: string[];
   ads: Record<number, JobAd>;
   scenarios: ScenarioInfo[];
+  searchScenarios: ScenarioInfo[];
   notices: Notice[];
   files: Record<number, JobFile[]>;
   contents: Record<number, Record<string, JobFileContent>>;
@@ -98,6 +99,7 @@ export const initial: State = {
   hiddenColumns: ["employment", "applyBy", "source", "searchNum"],
   ads: {},
   scenarios: [],
+  searchScenarios: [],
   notices: [],
   files: {},
   contents: {},
@@ -185,7 +187,7 @@ export function reduce(
       return { ...state, ads: { ...state.ads, [job.jobNum]: job } };
     }
     case "ScenariosRead":
-      return { ...state, scenarios: event.payload.scenarios };
+      return { ...state, ...event.payload };
     case "CommandFailed": {
       const { id, reason } = event.payload;
       const message = reason.trim().split("\n")[0] ?? "";

@@ -1,12 +1,13 @@
 import {
   ChannelSystemMessagePosted,
-  ThreadStageStarted,
-  ThreadWorkflowStarted,
+  StageStarted,
+  WorkflowStarted,
 } from "stelisjs/events";
 import { JobAdFound, JobThreadOpened, SearchSaved } from "../events/events.ts";
 import {
   JOB_RESEARCHER,
   JOBS_CHANNEL,
+  RESEARCHER,
   SEARCHES_CHANNEL,
   type JobAdFields,
   type Thread,
@@ -30,26 +31,13 @@ export const ad = (jobNum: number, fields: Partial<JobAdFields> = {}) =>
     ...fields,
   });
 
-export const searchThread = (searchNum: number): Thread => ({
-  channelId: SEARCHES_CHANNEL,
-  threadId: `search-${searchNum}`,
-});
-
-export const saved = (searchNum: number, active = true) => [
-  ChannelSystemMessagePosted.create({
-    channelId: SEARCHES_CHANNEL,
-    messageId: searchThread(searchNum).threadId,
-    content: `Search #${searchNum}`,
-    mentions: [],
-  }),
+export const saved = (searchNum: number, active = true) =>
   SearchSaved.create({
     searchNum,
     name: `Search ${searchNum}`,
     criteria: "Senior TypeScript, remote in the EU",
     active,
-    thread: searchThread(searchNum),
-  }),
-];
+  });
 
 export const jobThreadMessage = (jobNum: number) => ({
   channelId: JOBS_CHANNEL,
@@ -83,7 +71,8 @@ export const opened = (jobNum: number) => [
 const research = { workflow: "research-job", stage: "Research" };
 
 export const researching = (jobNum: number) => [
-  ThreadWorkflowStarted.create({
+  WorkflowStarted.create({
+    workflowRunId: `job-${jobNum}`,
     ...jobThread(jobNum),
     workflow: "job",
     stages: [{ ...research, bot: JOB_RESEARCHER }],
@@ -96,10 +85,35 @@ export const researching = (jobNum: number) => [
     mentions: [JOB_RESEARCHER],
     data: { ...research, status: "started" },
   }),
-  ThreadStageStarted.create({
-    ...jobThread(jobNum),
+  StageStarted.create({
+    workflowRunId: `job-${jobNum}`,
     ...research,
     stepId: `research-${jobNum}`,
     bot: JOB_RESEARCHER,
+  }),
+];
+
+const findAds = { workflow: "find-ads", stage: "FindAds" };
+
+export const searching = [
+  WorkflowStarted.create({
+    workflowRunId: "search",
+    channelId: SEARCHES_CHANNEL,
+    workflow: "search",
+    stages: [{ ...findAds, bot: RESEARCHER }],
+    input: {},
+  }),
+  ChannelSystemMessagePosted.create({
+    channelId: SEARCHES_CHANNEL,
+    messageId: "find-ads",
+    content: "@researcher run the active searches",
+    mentions: [RESEARCHER],
+    data: { ...findAds, status: "started" },
+  }),
+  StageStarted.create({
+    workflowRunId: "search",
+    ...findAds,
+    stepId: "find-ads",
+    bot: RESEARCHER,
   }),
 ];

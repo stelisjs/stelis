@@ -22,13 +22,7 @@ export const SearchSaved = event(
     name: z.string(),
     criteria: z.string(),
     active: z.boolean(),
-    thread: Thread,
   }),
-);
-
-export const SearchRunStarted = event(
-  "SearchRunStarted",
-  z.object({ searchNum: SearchNum }),
 );
 
 export const JobAdFound = event("JobAdFound", JobAdFoundPayload);
@@ -89,7 +83,10 @@ export const JobRead = uiEvent("JobRead", z.object({ job: JobAd }));
 
 export const ScenariosRead = uiEvent(
   "ScenariosRead",
-  z.object({ scenarios: z.array(ScenarioInfo) }),
+  z.object({
+    scenarios: z.array(ScenarioInfo),
+    searchScenarios: z.array(ScenarioInfo),
+  }),
 );
 
 export const CommandFailed = uiEvent(

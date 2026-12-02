@@ -16,9 +16,7 @@ test("the Jobs page lists the seeded ads newest first, with their count and one 
     when: [OpenJobs.create({})],
   });
 
-  const rows = page().locator(
-    'tbody tr:not(:has([aria-label^="Summary of job"]))',
-  );
+  const rows = page().locator("tbody tr");
   await rows.nth(2).waitFor();
   const shown = await rows.evaluateAll((each) =>
     each.map((row) => row.querySelector("td")?.textContent),

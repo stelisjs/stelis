@@ -37,7 +37,7 @@ import {
   type ReactNode,
 } from "react";
 import type { JobStatus } from "../../../events/schema.ts";
-import type { ThreadStep } from "stelisjs/events";
+import type { WorkflowStep } from "stelisjs/events";
 import { labelOf } from "../../../projections/status.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -57,7 +57,7 @@ import { StepTrace } from "../StepTrace.tsx";
 import { STATUS_LABEL } from "../view.ts";
 import "../job-search.css";
 
-type Step = Omit<ThreadStep, "workflow" | "status"> & {
+type Step = Omit<WorkflowStep, "workflow" | "status"> & {
   status: "running" | "done" | "failed";
 };
 

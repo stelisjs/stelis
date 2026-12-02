@@ -31,7 +31,7 @@ export default {
       description: "Build the checkout.",
     }),
   ],
-  expectProjection: [jobSearchProjection, { changes: 1, unchecked: 1 }],
+  expectProjection: [jobSearchProjection, { changes: 1 }],
 } satisfies Scenario;
 
 export async function expectAnswers() {

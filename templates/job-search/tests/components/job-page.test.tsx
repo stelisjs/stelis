@@ -1,6 +1,6 @@
 import { act, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { ThreadStep, ThreadWorkflowRun } from "stelisjs/events";
+import type { WorkflowStep, WorkflowRun } from "stelisjs/events";
 import type { ChatConversationProps, ChatEntry } from "stelisjs/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
@@ -131,8 +131,8 @@ const ad: JobAd = {
 const step = (
   workflow: string,
   stage: string,
-  fields: Partial<ThreadStep> = {},
-): ThreadStep => ({
+  fields: Partial<WorkflowStep> = {},
+): WorkflowStep => ({
   stepId: stage,
   workflow,
   stage,
@@ -152,8 +152,9 @@ const job = (): Job => ({
   worktree: "/worktrees/42-acme-senior-frontend-engineer",
 });
 
-const workflows = (fields: Partial<ThreadWorkflowRun>) => ({
-  "job-42": {
+const workflows = (fields: Partial<WorkflowRun>) => ({
+  "run-1": {
+    workflowRunId: "run-1",
     channelId: "jobs",
     threadId: "job-42",
     workflow: "job",
@@ -164,7 +165,7 @@ const workflows = (fields: Partial<ThreadWorkflowRun>) => ({
     done: [],
     pending: { messages: {}, sessions: {} },
     ...fields,
-  } satisfies ThreadWorkflowRun,
+  } satisfies WorkflowRun,
 });
 
 const file = (path: string, modifiedAt = "2026-12-01T11:00:00.000Z") => ({

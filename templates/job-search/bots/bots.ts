@@ -55,9 +55,9 @@ export function defineBots({ target }: BotSettings) {
       ...targetTools,
     ],
     cwd: target,
-    tools: [commands.AddJobAd, commands.SearchJobAds, commands.GetSearch],
+    tools: [commands.AddJobAd, commands.SearchJobAds, commands.ListSearches],
     instructions: instructionsOf(
-      "You look for job ads on the web. The thread under a message `Search #n` in the `searches` channel is search n: read its name and criteria with `GetSearch`, and pass its `searchNum` to every ad you add.",
+      'You look for job ads on the web. For "run the active searches", read the searches with `ListSearches` and look for the ads that fit each one. Pass the `searchNum` of the search an ad fits to `AddJobAd`.',
       "Search the web, with the skills of the directory you are in when it has any.",
       "Before you add an ad, ask `SearchJobAds` for its URL and skip one that is there. Add each ad with `AddJobAd`, with the whole ad as markdown in `description` and what the job is in two or three sentences in `summary`.",
       "Leave out a field the ad does not state. Give a salary that another site estimates with `estimated`.",

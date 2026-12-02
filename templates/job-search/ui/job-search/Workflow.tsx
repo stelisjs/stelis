@@ -12,16 +12,15 @@ import {
 } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
-  currentThreadStep,
-  type ThreadStep,
-  type ThreadWorkflowRun,
+  currentStep,
+  type WorkflowStep,
+  type WorkflowRun,
 } from "stelisjs/events";
 import type { ScenarioInfo } from "../../events/schema.ts";
 import { labelOf } from "../../projections/status.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { cn } from "./lib/utils.ts";
-import { useCommands, useStore } from "./store.ts";
 
 export const ANSWERS = "application/answers.md";
 const FORM_SCENARIO = "answer-form";
@@ -111,14 +110,11 @@ function StateIcon({
   }
 }
 
-const stateOf = ({ status, stopped }: ThreadStep): State =>
+const stateOf = ({ status, stopped }: WorkflowStep): State =>
   stopped ? "pending" : status === "succeeded" ? "done" : status;
 
-function scenarioStateOf(
-  run: ThreadWorkflowRun | undefined,
-  id: string,
-): State {
-  const current = currentThreadStep(run);
+function scenarioStateOf(run: WorkflowRun | undefined, id: string): State {
+  const current = currentStep(run);
   if (
     current?.workflow === id &&
     current.status === "failed" &&
@@ -135,10 +131,10 @@ function scenarioStateOf(
 }
 
 function stageStatesOf(
-  run: ThreadWorkflowRun | undefined,
+  run: WorkflowRun | undefined,
   { id, stages }: ScenarioInfo,
 ): State[] {
-  if (currentThreadStep(run)?.workflow !== id) {
+  if (currentStep(run)?.workflow !== id) {
     return stages.map(() => (run?.done.includes(id) ? "done" : "pending"));
   }
   return stages.map(({ workflow, stage }) => {
@@ -150,21 +146,20 @@ function stageStatesOf(
 }
 
 function Breakdown({
-  jobNum,
   run,
   scenarios,
   unanswered,
   editing,
   skipped,
+  onToggle,
 }: {
-  jobNum: number;
-  run: ThreadWorkflowRun | undefined;
+  run: WorkflowRun | undefined;
   scenarios: ScenarioInfo[];
   unanswered: number;
   editing: boolean;
   skipped: readonly string[];
+  onToggle: ((scenario: string) => void) | undefined;
 }) {
-  const { ToggleScenario } = useCommands();
   return (
     <ol id="workflow-breakdown" className="grid gap-1 pr-3 pb-3 pl-9">
       {scenarios.map((scenario, at) => {
@@ -205,9 +200,7 @@ function Breakdown({
                   <Checkbox
                     aria-label={`Run ${name}`}
                     checked={!skip}
-                    onCheckedChange={() =>
-                      ToggleScenario({ jobNum, scenario: id })
-                    }
+                    onCheckedChange={() => onToggle?.(id)}
                   />
                 </span>
               ) : skip && idle ? (
@@ -247,11 +240,11 @@ function Breakdown({
 }
 
 function statusText(
-  run: ThreadWorkflowRun | undefined,
+  run: WorkflowRun | undefined,
   scenarios: ScenarioInfo[],
   unanswered: number,
 ): { icon?: ReactNode; text: ReactNode } {
-  const current = currentThreadStep(run);
+  const current = currentStep(run);
   const nameOf = (id: string) =>
     scenarios.find((scenario) => scenario.id === id)?.info.name ?? id;
   if (run?.stopped) {
@@ -283,17 +276,22 @@ const startLabel = (done: number, ticked: number) =>
   done === 0 ? "Start" : done < ticked ? "Continue" : "Start again";
 
 export function Workflow({
-  jobNum,
   run,
-  unanswered,
+  scenarios,
+  skipped = [],
+  unanswered = 0,
+  onStart,
+  onStop,
+  onToggle,
 }: {
-  jobNum: number;
-  run: ThreadWorkflowRun | undefined;
-  unanswered: number;
+  run: WorkflowRun | undefined;
+  scenarios: ScenarioInfo[];
+  skipped?: readonly string[];
+  unanswered?: number;
+  onStart: (scenarios: string[]) => void;
+  onStop: () => void;
+  onToggle?: (scenario: string) => void;
 }) {
-  const scenarios = useStore((state) => state.scenarios);
-  const skipped = useStore((state) => state.skipped[jobNum]) ?? [];
-  const { StartWorkflow, StopWorkflow } = useCommands();
   const running = run?.status === "running";
   const [open, setOpen] = useState(running);
   const [editing, setEditing] = useState(false);
@@ -345,38 +343,35 @@ export function Workflow({
               size="icon"
               aria-label="Stop"
               title="Stop"
-              onClick={() => StopWorkflow({ jobNum })}
+              onClick={onStop}
             >
               <SquareIcon className="size-4" />
             </Button>
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-1">
-            <Button
-              variant={editing ? "secondary" : "ghost"}
-              size="icon"
-              aria-label={
-                editing ? "Done editing the workflow" : "Edit the workflow"
-              }
-              title={
-                editing ? "Done editing the workflow" : "Edit the workflow"
-              }
-              onClick={() => setEditing(!editing)}
-            >
-              {editing ? <CheckIcon /> : <PencilIcon />}
-            </Button>
+            {onToggle !== undefined && (
+              <Button
+                variant={editing ? "secondary" : "ghost"}
+                size="icon"
+                aria-label={
+                  editing ? "Done editing the workflow" : "Edit the workflow"
+                }
+                title={
+                  editing ? "Done editing the workflow" : "Edit the workflow"
+                }
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? <CheckIcon /> : <PencilIcon />}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
               aria-label={start}
               title={start}
               disabled={editing || ticked.length === 0}
-              onClick={() =>
-                StartWorkflow({
-                  jobNum,
-                  scenarios: left.length > 0 ? left : ticked,
-                })
-              }
+              onClick={() => onStart(left.length > 0 ? left : ticked)}
             >
               <PlayIcon className="size-4" />
             </Button>
@@ -385,12 +380,12 @@ export function Workflow({
       </div>
       {expanded && (
         <Breakdown
-          jobNum={jobNum}
           run={run}
           scenarios={scenarios}
           unanswered={unanswered}
           editing={editing}
           skipped={skipped}
+          onToggle={onToggle}
         />
       )}
     </section>

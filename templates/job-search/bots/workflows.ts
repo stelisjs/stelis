@@ -1,15 +1,56 @@
-import { defineThreadWorkflow } from "stelisjs";
+import { defineWorkflow } from "stelisjs";
 import { Commit, Compile } from "../commands/commands.ts";
 import { JobRef } from "../events/schema.ts";
 import { bots } from "../job-search.config.ts";
 
-const { jobResearcher, cvTailor, applicationWriter } = bots;
+const { researcher, deduplicator, jobResearcher, cvTailor, applicationWriter } =
+  bots;
 
-export const jobWorkflow = defineThreadWorkflow({
+export const searchWorkflow = defineWorkflow({
+  id: "search",
+  info: { name: "Search" },
+  stages: [
+    defineWorkflow({
+      id: "find-ads",
+      info: {
+        name: "Find job ads",
+        description:
+          "The researcher looks for job ads that fit the active searches.",
+      },
+      stages: [
+        {
+          name: "FindAds",
+          bot: researcher,
+          message: "run the active searches",
+          info: { doing: "is looking for job ads" },
+        },
+      ],
+    }),
+    defineWorkflow({
+      id: "deduplicate",
+      info: {
+        name: "Deduplicate",
+        description:
+          "The deduplicator hides the new ads that repeat an older one.",
+      },
+      stages: [
+        {
+          name: "Deduplicate",
+          bot: deduplicator,
+          message: "check the new ads",
+          info: { doing: "is checking the new ads for duplicates" },
+        },
+      ],
+    }),
+  ],
+});
+
+export const jobWorkflow = defineWorkflow({
   id: "job",
+  info: { name: "Application" },
   input: JobRef,
   stages: [
-    defineThreadWorkflow({
+    defineWorkflow({
       id: "research-job",
       info: {
         name: "Deep research",
@@ -25,7 +66,7 @@ export const jobWorkflow = defineThreadWorkflow({
         },
       ],
     }),
-    defineThreadWorkflow({
+    defineWorkflow({
       id: "tailor-cv",
       info: {
         name: "Tailor CV",
@@ -43,7 +84,7 @@ export const jobWorkflow = defineThreadWorkflow({
         Commit,
       ],
     }),
-    defineThreadWorkflow({
+    defineWorkflow({
       id: "answer-form",
       info: {
         name: "Answer form questions",

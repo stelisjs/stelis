@@ -31,7 +31,7 @@ import {
   type JobStatus,
   type JobTab,
 } from "../../events/schema.ts";
-import { currentThreadStep, type ThreadWorkflowRun } from "stelisjs/events";
+import { currentStep, type WorkflowRun } from "stelisjs/events";
 import { workflowOf, type Job } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -43,7 +43,7 @@ import {
 import { Files } from "./Files.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { entryRenderer, Members } from "./Thread.tsx";
+import { entryRenderer, JOB_BOTS, Members } from "./Thread.tsx";
 import {
   factsOf,
   STATUS_LABEL,
@@ -229,10 +229,12 @@ function Activity({
 }: {
   jobNum: number;
   job: Job | undefined;
-  run: ThreadWorkflowRun | undefined;
+  run: WorkflowRun | undefined;
   unanswered: number;
 }) {
   const scenarios = useStore((state) => state.scenarios);
+  const skipped = useStore((state) => state.skipped[jobNum]);
+  const { StartWorkflow, StopWorkflow, ToggleScenario } = useCommands();
   const client = useStelisClient();
   const thread = job?.thread;
   const openThread = async (content: string) => {
@@ -250,7 +252,11 @@ function Activity({
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b pr-3 pl-4">
         <h3 className="text-sm font-semibold">Activity</h3>
-        <Members />
+        <Members
+          title="In this thread"
+          bots={JOB_BOTS}
+          hint="Mention a bot to ask it about this job."
+        />
       </header>
       <div className="min-h-0 flex-1">
         <ChatConversation
@@ -263,7 +269,15 @@ function Activity({
           labels={{ threadMessage: "Ask about this job" }}
           renderEntry={entryRenderer(run, scenarios)}
           footer={
-            <Workflow jobNum={jobNum} run={run} unanswered={unanswered} />
+            <Workflow
+              run={run}
+              scenarios={scenarios}
+              skipped={skipped}
+              unanswered={unanswered}
+              onStart={(only) => StartWorkflow({ jobNum, scenarios: only })}
+              onStop={() => StopWorkflow({ jobNum })}
+              onToggle={(scenario) => ToggleScenario({ jobNum, scenario })}
+            />
           }
         />
       </div>
@@ -271,10 +285,10 @@ function Activity({
   );
 }
 
-const stepsKey = (run: ThreadWorkflowRun | undefined) =>
+const stepsKey = (run: WorkflowRun | undefined) =>
   run?.steps.map(({ stepId, status }) => `${stepId}:${status}`).join("|") ?? "";
 
-function useJobFiles(jobNum: number, run: ThreadWorkflowRun | undefined) {
+function useJobFiles(jobNum: number, run: WorkflowRun | undefined) {
   const files = useStore((state) => state.files[jobNum]) ?? [];
   const contents = useStore((state) => state.contents[jobNum]);
   const route = useStore((state) => state.file);
@@ -308,11 +322,11 @@ function useJobFiles(jobNum: number, run: ThreadWorkflowRun | undefined) {
 }
 
 function decorationsOf(
-  run: ThreadWorkflowRun | undefined,
+  run: WorkflowRun | undefined,
   files: JobFile[],
   unanswered: number,
 ): Record<string, string> {
-  const running = currentThreadStep(run);
+  const running = currentStep(run);
   const since = running?.status === "running" ? running.startedAt : undefined;
   return Object.fromEntries(
     files.flatMap(({ path, modifiedAt }) => {

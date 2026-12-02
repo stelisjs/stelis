@@ -110,17 +110,14 @@ const buttonNamed = (name: string) =>
     (button) => button.getAttribute("aria-label") === name,
   )!;
 
-const SUMMARY = '[aria-label^="Summary of job"]';
-
-const adRows = (container: HTMLElement) =>
-  [...container.querySelectorAll("tbody tr")].filter(
-    (each) => each.querySelector(SUMMARY) === null,
-  );
+const adRows = (container: HTMLElement) => [
+  ...container.querySelectorAll("tbody tr"),
+];
 
 const cellsOf = (each: Element) =>
   [...each.querySelectorAll("td")].map((cell) => cell.textContent);
 
-test("the table shows a row per job ad and the page count of all of them", () => {
+test("the table shows one row of columns per job ad and the page count of all of them", () => {
   const container = renderTable();
 
   const rows = adRows(container).map((each) => cellsOf(each).slice(0, 2));
@@ -128,6 +125,7 @@ test("the table shows a row per job ad and the page count of all of them", () =>
     ["Staff engineer", "Globex"],
     ["Senior engineer", "Acme"],
   ]);
+  expect(container.textContent).not.toContain("What job #2 is.");
   expect(container.textContent).toContain("5 job ads");
   expect(container.querySelector('[aria-label="Page"]')?.textContent).toBe(
     "Page 1 of 3",
@@ -179,17 +177,6 @@ test("a row shows the country's name, the seniority label, the years of experien
       (badge) => badge.textContent,
     ),
   ).toEqual(["TypeScript", "Node.js", "New"]);
-});
-
-test("the summary line under a row opens the job on a click", () => {
-  const container = renderTable();
-
-  const summary = container.querySelector(
-    '[aria-label="Summary of job #2"]',
-  ) as HTMLElement;
-  expect(summary.textContent).toBe("What job #2 is.");
-  act(() => summary.click());
-  expect(sent).toEqual([["OpenJob", { jobNum: 2 }]]);
 });
 
 test("the Country filter sends ChangeJobAdsView with the chosen codes", async () => {

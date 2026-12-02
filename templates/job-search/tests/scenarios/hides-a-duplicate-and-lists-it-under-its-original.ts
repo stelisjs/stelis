@@ -6,7 +6,6 @@ import {
   ListJobAds,
   ListUncheckedJobAds,
 } from "../../commands/commands.ts";
-import { jobSearchProjection } from "../../projections/jobSearch.ts";
 import { initialView } from "../../ui/job-search/state.ts";
 import { ad } from "../given.ts";
 
@@ -18,7 +17,6 @@ export default {
     CheckJobAd.create({ jobNum: 1 }),
     CheckJobAd.create({ jobNum: 2, duplicateOf: 1 }),
   ],
-  expectProjection: [jobSearchProjection, { unchecked: 0 }],
 } satisfies Scenario;
 
 export async function expectAnswers() {

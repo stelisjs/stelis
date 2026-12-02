@@ -1,11 +1,13 @@
-import { chatProjection } from "stelisjs";
-import { state, type FakeBot, type Scenario } from "stelisjs/testing";
+import type { FakeBot, Scenario } from "stelisjs/testing";
 import { expect, vi } from "vitest";
-import { AddJobAd, RunSearch } from "../../commands/commands.ts";
-import { DEDUPLICATOR, RESEARCHER } from "../../events/schema.ts";
-import { jobSearchProjection } from "../../projections/jobSearch.ts";
+import { AddJobAd, RunSearches } from "../../commands/commands.ts";
+import {
+  DEDUPLICATOR,
+  RESEARCHER,
+  SEARCHES_CHANNEL,
+} from "../../events/schema.ts";
 import { saved } from "../given.ts";
-import { sessionsOf } from "../sessions.ts";
+import { searchRun, sessionsOf, systemMessages } from "../sessions.ts";
 
 export const bots: Record<string, FakeBot> = {
   [RESEARCHER]: async (session) => {
@@ -29,21 +31,31 @@ export const bots: Record<string, FakeBot> = {
 
 export default {
   description:
-    "asks the deduplicator in its direct message once the researcher is done",
-  given: saved(1),
-  when: [RunSearch.create({ searchNum: 1 })],
+    "asks the deduplicator at the top of the searches channel once the researcher is done",
+  given: [saved(1)],
+  when: [RunSearches.create({})],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await vi.waitFor(() => expect(sessionsOf(DEDUPLICATOR)).toHaveLength(1));
-  const chats = state(chatProjection);
-  const direct = chats.direct[DEDUPLICATOR]!;
-  expect(chats.chats[direct]).toEqual([
-    expect.objectContaining({ from: "system", text: "check the new ads" }),
-  ]);
-  expect(sessionsOf(DEDUPLICATOR)[0]).toMatchObject({ channelId: direct });
-  expect(state(jobSearchProjection).searches[1]).toMatchObject({
-    running: false,
-    lastRunAt: expect.any(String),
+  expect(sessionsOf(DEDUPLICATOR)[0]).toMatchObject({
+    channelId: SEARCHES_CHANNEL,
+  });
+  expect(sessionsOf(DEDUPLICATOR)[0]).not.toHaveProperty("threadId");
+  expect(
+    systemMessages().find(({ mentions }) => mentions.includes(DEDUPLICATOR)),
+  ).toMatchObject({
+    channelId: SEARCHES_CHANNEL,
+    content: "@deduplicator check the new ads",
+    data: { workflow: "deduplicate", stage: "Deduplicate", status: "started" },
+  });
+  expect(searchRun()).toMatchObject({
+    workflow: "search",
+    status: "running",
+    done: ["find-ads"],
+    steps: [
+      { stage: "FindAds", status: "succeeded", bot: RESEARCHER },
+      { stage: "Deduplicate", status: "running", bot: DEDUPLICATOR },
+    ],
   });
 }

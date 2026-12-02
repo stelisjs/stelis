@@ -106,16 +106,20 @@ export const GetJobAd = query(
   { result: JobAd },
 );
 
-export const GetSearch = query(
-  "GetSearch",
+export const ListSearches = query(
+  "ListSearches",
   z
-    .object({ searchNum: SearchNum })
-    .describe("Read the name, the criteria and whether a search is active."),
+    .object({})
+    .describe("List the active searches with their names and criteria."),
   {
     result: z.object({
-      name: z.string(),
-      criteria: z.string(),
-      active: z.boolean(),
+      searches: z.array(
+        z.object({
+          searchNum: SearchNum,
+          name: z.string(),
+          criteria: z.string(),
+        }),
+      ),
     }),
   },
 );
@@ -131,14 +135,12 @@ export const SaveSearch = command(
   { result: z.object({ searchNum: SearchNum }) },
 );
 
-export const RunSearch = command(
-  "RunSearch",
-  z.object({ searchNum: SearchNum }),
+export const RunSearches = command(
+  "RunSearches",
+  z.object({ scenarios: z.array(z.string()).min(1).optional() }),
 );
 
-export const Deduplicate = command("Deduplicate", z.object({}), {
-  result: z.object({ asked: z.boolean() }),
-});
+export const StopSearches = command("StopSearches", z.object({}));
 
 export const SetJobAdStatus = command(
   "SetJobAdStatus",
@@ -150,7 +152,10 @@ export const OpenJobThread = command("OpenJobThread", JobRef, {
 });
 
 export const ListScenarios = query("ListScenarios", z.object({}), {
-  result: z.object({ scenarios: z.array(ScenarioInfo) }),
+  result: z.object({
+    scenarios: z.array(ScenarioInfo),
+    searchScenarios: z.array(ScenarioInfo),
+  }),
 });
 
 export const StartWorkflow = command(

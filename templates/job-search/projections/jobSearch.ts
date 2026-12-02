@@ -1,14 +1,14 @@
 import {
-  currentThreadStep,
+  currentStep as currentStepOf,
   eventUnion,
-  foldThreadWorkflows,
+  foldWorkflows,
   projection,
-  threadWorkflowEntries,
-  threadWorkflowOf,
+  workflowEntries,
+  workflowIn,
   type Envelope,
-  type ThreadStep,
-  type ThreadWorkflowRun,
-  type ThreadWorkflows,
+  type WorkflowStep,
+  type WorkflowRun,
+  type WorkflowRuns,
 } from "stelisjs/events";
 import type { z } from "zod";
 import {
@@ -16,19 +16,17 @@ import {
   JobAdFound,
   JobAdStatusSet,
   JobThreadOpened,
-  SearchRunStarted,
   SearchSaved,
 } from "../events/events.ts";
-import { RESEARCHER, type Thread } from "../events/schema.ts";
+import { SEARCHES_CHANNEL, type Thread } from "../events/schema.ts";
 
 export const JobSearchEvent = eventUnion(
   SearchSaved,
-  SearchRunStarted,
   JobAdFound,
   JobAdChecked,
   JobAdStatusSet,
   JobThreadOpened,
-  ...threadWorkflowEntries,
+  ...workflowEntries,
 );
 export type JobSearchEvent = z.infer<typeof JobSearchEvent>;
 
@@ -37,9 +35,6 @@ export interface Search {
   name: string;
   criteria: string;
   active: boolean;
-  thread: Thread;
-  running: boolean;
-  lastRunAt?: string;
 }
 
 export interface Job {
@@ -57,9 +52,8 @@ export type JobRunStatus = "new" | "running" | "failed" | "idle";
 export interface JobSearchState {
   searches: Record<number, Search>;
   jobs: Record<number, Job>;
-  workflows: ThreadWorkflows;
+  workflows: WorkflowRuns;
   changes: number;
-  unchecked: number;
 }
 
 export const initialJobSearch = (): JobSearchState => ({
@@ -67,7 +61,6 @@ export const initialJobSearch = (): JobSearchState => ({
   jobs: {},
   workflows: {},
   changes: 0,
-  unchecked: 0,
 });
 
 type Workflows = Pick<JobSearchState, "workflows">;
@@ -75,13 +68,15 @@ type Workflows = Pick<JobSearchState, "workflows">;
 export const workflowOf = (
   state: Workflows,
   job: Pick<Job, "thread"> | undefined,
-): ThreadWorkflowRun | undefined =>
-  threadWorkflowOf(state.workflows, job?.thread.threadId);
+): WorkflowRun | undefined => workflowIn(state.workflows, job?.thread);
+
+export const searchRunOf = (state: Workflows): WorkflowRun | undefined =>
+  workflowIn(state.workflows, { channelId: SEARCHES_CHANNEL });
 
 export const currentStep = (
   state: Workflows,
   job: Pick<Job, "thread"> | undefined,
-): ThreadStep | undefined => currentThreadStep(workflowOf(state, job));
+): WorkflowStep | undefined => currentStepOf(workflowOf(state, job));
 
 export function statusOf(
   state: Workflows,
@@ -100,9 +95,7 @@ export const jobOfThread = (
 ): Job | undefined =>
   Object.values(state.jobs).find(({ thread }) => thread.threadId === threadId);
 
-const workflowEntries = new Set<string>(
-  threadWorkflowEntries.map(({ name }) => name),
-);
+const workflowTypes = new Set<string>(workflowEntries.map(({ name }) => name));
 
 const counted = new Set<string>([
   JobAdFound.name,
@@ -118,47 +111,28 @@ export function reduceJobSearch(
   const changed = counted.has(event.type)
     ? { ...state, changes: state.changes + 1 }
     : state;
-  const folded = workflowEntries.has(event.type)
+  const folded = workflowTypes.has(event.type)
     ? {
         ...changed,
-        workflows: foldThreadWorkflows(changed.workflows, envelope),
+        workflows: foldWorkflows(changed.workflows, envelope),
       }
     : changed;
-  return reduceEvent(folded, event, envelope);
+  return reduceEvent(folded, event);
 }
 
 function reduceEvent(
   state: JobSearchState,
   event: JobSearchEvent,
-  envelope: Envelope,
 ): JobSearchState {
-  const time = envelope.timestamp.toISOString();
   switch (event.type) {
-    case "SearchSaved": {
-      const { searchNum, ...saved } = event.payload;
-      const search = state.searches[searchNum];
+    case "SearchSaved":
       return {
         ...state,
         searches: {
           ...state.searches,
-          [searchNum]: { running: false, ...search, ...saved, searchNum },
+          [event.payload.searchNum]: event.payload,
         },
       };
-    }
-    case "SearchRunStarted": {
-      const { searchNum } = event.payload;
-      return updateSearch(state, searchNum, (search) => ({
-        ...search,
-        running: true,
-        lastRunAt: time,
-      }));
-    }
-    case "JobAdFound":
-      return { ...state, unchecked: state.unchecked + 1 };
-    case "JobAdChecked":
-      return { ...state, unchecked: Math.max(0, state.unchecked - 1) };
-    case "JobAdStatusSet":
-      return state;
     case "JobThreadOpened": {
       const { jobNum, ...opened } = event.payload;
       return {
@@ -169,35 +143,9 @@ function reduceEvent(
         },
       };
     }
-    case "stelis.ChannelMessageSent": {
-      const { authorId, threadId, done } = event.payload;
-      const search = Object.values(state.searches).find(
-        ({ thread }) => thread.threadId === threadId,
-      );
-      return done && search !== undefined && authorId === RESEARCHER
-        ? updateSearch(state, search.searchNum, (each) => ({
-            ...each,
-            running: false,
-          }))
-        : state;
-    }
     default:
       return state;
   }
-}
-
-function updateSearch(
-  state: JobSearchState,
-  searchNum: number,
-  change: (search: Search) => Search,
-): JobSearchState {
-  const search = state.searches[searchNum];
-  return search === undefined
-    ? state
-    : {
-        ...state,
-        searches: { ...state.searches, [searchNum]: change(search) },
-      };
 }
 
 export const jobSearchProjection = projection(JobSearchEvent, {

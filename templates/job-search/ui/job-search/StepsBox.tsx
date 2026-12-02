@@ -1,9 +1,9 @@
 import { CircleCheckIcon, CircleXIcon } from "lucide-react";
-import type { ThreadStep } from "stelisjs/events";
+import type { WorkflowStep } from "stelisjs/events";
 import { labelOf } from "../../projections/status.ts";
 import { cn } from "./lib/utils.ts";
 
-type Shade = ThreadStep["status"] | "pending";
+type Shade = WorkflowStep["status"] | "pending";
 
 const MARK: Record<Shade, string> = {
   pending: "not run",
@@ -12,7 +12,7 @@ const MARK: Record<Shade, string> = {
   failed: "failed",
 };
 
-function marksOf(stages: string[], steps: ThreadStep[]): Shade[] {
+function marksOf(stages: string[], steps: WorkflowStep[]): Shade[] {
   const current = steps.at(-1);
   const reached = current === undefined ? -1 : stages.indexOf(current.stage);
   return stages.map((stage, at) => {
@@ -63,7 +63,7 @@ export function StepsBox({
   steps,
 }: {
   stages: string[];
-  steps: ThreadStep[];
+  steps: WorkflowStep[];
 }) {
   if (stages.length === 0) {
     return null;

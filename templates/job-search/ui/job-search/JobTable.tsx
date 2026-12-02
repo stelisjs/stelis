@@ -1,6 +1,6 @@
 import type { OnChangeFn, SortingState, Updater } from "@tanstack/react-table";
 import { Search } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   JobStatus,
   Remote,
@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "./components/ui/table.tsx";
 import { createAppColumnHelper, useAppTable } from "./hooks/table.ts";
+import { SearchActivity } from "./SearchActivity.tsx";
 import { useCommands, useStore } from "./store.ts";
 import {
   countryOf,
@@ -408,40 +409,23 @@ export function JobTable() {
                   </TableCell>
                 </TableRow>
               ) : (
-                table.getRowModel().rows.map((row) => {
-                  const { jobNum, summary } = row.original;
-                  const open = () => OpenJob({ jobNum });
-                  return (
-                    <Fragment key={row.id}>
-                      <TableRow
-                        className="flex cursor-pointer border-b-0 [&:has(+tr:hover)]:bg-muted/50"
-                        onClick={open}
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <table.AppCell cell={cell} key={cell.id}>
-                            {(shown) => (
-                              <TableCell className="flex flex-1 items-center truncate [contain:inline-size]">
-                                <shown.FlexRender />
-                              </TableCell>
-                            )}
-                          </table.AppCell>
-                        ))}
-                      </TableRow>
-                      <TableRow
-                        className="flex cursor-pointer [tr:hover+&]:bg-muted/50"
-                        onClick={open}
-                      >
-                        <TableCell
-                          colSpan={row.getVisibleCells().length}
-                          aria-label={`Summary of job #${jobNum}`}
-                          className="block flex-1 truncate pt-0 text-muted-foreground [contain:inline-size]"
-                        >
-                          {summary}
-                        </TableCell>
-                      </TableRow>
-                    </Fragment>
-                  );
-                })
+                table.getRowModel().rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    className="flex cursor-pointer"
+                    onClick={() => OpenJob({ jobNum: row.original.jobNum })}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <table.AppCell cell={cell} key={cell.id}>
+                        {(shown) => (
+                          <TableCell className="flex flex-1 items-center truncate [contain:inline-size]">
+                            <shown.FlexRender />
+                          </TableCell>
+                        )}
+                      </table.AppCell>
+                    ))}
+                  </TableRow>
+                ))
               )}
             </TableBody>
           </Table>
@@ -460,9 +444,12 @@ export function JobsPage() {
     LoadJobAds(view);
   }, [LoadJobAds, view, changes]);
   return (
-    <div className="flex h-full flex-col gap-3 p-4">
-      <h2 className="text-base leading-7 font-semibold">Jobs</h2>
-      <JobTable />
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+        <h2 className="text-base leading-7 font-semibold">Jobs</h2>
+        <JobTable />
+      </div>
+      <SearchActivity />
     </div>
   );
 }

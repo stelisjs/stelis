@@ -11,12 +11,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { ThreadStageMessage, type ThreadWorkflowRun } from "stelisjs/events";
+import { StageMessage, type WorkflowRun } from "stelisjs/events";
 import type { ChatEntry } from "stelisjs/react";
 import {
   APPLICATION_WRITER,
   CV_TAILOR,
+  DEDUPLICATOR,
   JOB_RESEARCHER,
+  RESEARCHER,
   type ScenarioInfo,
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
@@ -32,7 +34,22 @@ import { Markdown } from "./Markdown.tsx";
 export const avatarOf = (bot: string) =>
   new URL(`./avatars/${bot}.svg`, import.meta.url).href;
 
-export const JOB_BOTS = [
+export interface Member {
+  id: string;
+  name: string;
+  does: string;
+}
+
+export const SEARCH_BOTS: Member[] = [
+  { id: RESEARCHER, name: "Researcher", does: "Looks for job ads on the web" },
+  {
+    id: DEDUPLICATOR,
+    name: "Deduplicator",
+    does: "Hides the ads that repeat an older one",
+  },
+];
+
+export const JOB_BOTS: Member[] = [
   {
     id: JOB_RESEARCHER,
     name: "Job researcher",
@@ -47,7 +64,7 @@ export const JOB_BOTS = [
 ];
 
 const nameOf = (bot: string) =>
-  JOB_BOTS.find(({ id }) => id === bot)?.name ?? bot;
+  [...SEARCH_BOTS, ...JOB_BOTS].find(({ id }) => id === bot)?.name ?? bot;
 
 export function BotAvatar({
   bot,
@@ -71,14 +88,22 @@ export const sessionPath = (runId: string) =>
 export const openSession = (runId: string) =>
   window.open(sessionPath(runId), "_blank", "popup,width=960,height=640");
 
-export function Members() {
+export function Members({
+  title,
+  bots,
+  hint,
+}: {
+  title: string;
+  bots: Member[];
+  hint: string;
+}) {
   return (
     <Dialog.Root>
       <Dialog.Trigger
-        aria-label={`In this thread: ${JOB_BOTS.map(({ name }) => name).join(", ")}`}
+        aria-label={`${title}: ${bots.map(({ name }) => name).join(", ")}`}
         className="flex cursor-pointer items-center rounded-full p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        {JOB_BOTS.map(({ id }) => (
+        {bots.map(({ id }) => (
           <BotAvatar
             key={id}
             bot={id}
@@ -91,11 +116,9 @@ export function Members() {
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[26rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl bg-card p-5 text-sm shadow-lg ring-1 ring-foreground/10 outline-none">
           <header className="flex items-start gap-3">
             <div className="grid flex-1 gap-1">
-              <Dialog.Title className="font-semibold">
-                In this thread
-              </Dialog.Title>
+              <Dialog.Title className="font-semibold">{title}</Dialog.Title>
               <Dialog.Description className="text-muted-foreground">
-                Mention a bot to ask it about this job.
+                {hint}
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -112,7 +135,7 @@ export function Members() {
             </Dialog.Close>
           </header>
           <ul className="grid gap-4">
-            {JOB_BOTS.map(({ id, name, does }) => (
+            {bots.map(({ id, name, does }) => (
               <li key={id} className="flex items-start gap-3">
                 <BotAvatar bot={id} className="size-9" />
                 <span className="grid gap-0.5 leading-relaxed">
@@ -322,7 +345,7 @@ function follows(entries: readonly ChatEntry[], index: number): boolean {
 const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function entryRenderer(
-  run: ThreadWorkflowRun | undefined,
+  run: WorkflowRun | undefined,
   scenarios: readonly ScenarioInfo[],
 ) {
   return (entry: ChatEntry, index: number, entries: readonly ChatEntry[]) => {
@@ -346,7 +369,7 @@ export function entryRenderer(
       case "tool":
         return null;
       case "system": {
-        const message = ThreadStageMessage.safeParse(entry.data);
+        const message = StageMessage.safeParse(entry.data);
         const failed =
           message.success && !message.data.stopped
             ? message.data.reason
