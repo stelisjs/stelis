@@ -633,6 +633,59 @@ test("a stopped workflow reads Tailor CV stopped, shows the stopped stage as not
   ).toEqual(["Done", "Not run", "Not run"]);
 });
 
+test("a failed bot stage reads Tailor CV failed, posts its reason in the thread and offers Start", () => {
+  const container = renderPage(
+    {
+      jobs: { 42: job() },
+      workflows: workflows({
+        status: "failed",
+        steps: [
+          step("tailor-cv", "WriteCv", {
+            stepId: "start",
+            status: "failed",
+            bot: "cv-tailor",
+            output: "The session exited with code 1.",
+          }),
+        ],
+      }),
+    },
+    [
+      {
+        id: "failed",
+        from: "system",
+        text: "Write cv failed",
+        data: {
+          workflow: "tailor-cv",
+          stage: "WriteCv",
+          stepId: "start",
+          status: "failed",
+          reason: "The session exited with code 1.",
+        },
+      },
+    ],
+  );
+
+  expect(workflowStatus()).toBe("Tailor CV failed");
+  expect(named("Stop")).toBeUndefined();
+  expect(named("Start")).toBeDefined();
+  expect(container.querySelector('[role="log"] > p')?.textContent).toBe(
+    "write cv failed: The session exited with code 1.",
+  );
+  act(() =>
+    (
+      document.querySelector(
+        '[aria-controls="workflow-breakdown"]',
+      ) as HTMLElement
+    ).click(),
+  );
+  const stages = container.querySelector('[aria-label="Stages of Tailor CV"]')!;
+  expect(
+    [...stages.querySelectorAll('[role="img"]')].map((each) =>
+      each.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Failed", "Not run", "Not run"]);
+});
+
 test("› opens the next listed job and is disabled on the last one", async () => {
   renderPage({
     listed: { ...initial.listed, rows: [row(41), row(42), row(44)] },

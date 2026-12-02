@@ -347,6 +347,18 @@ export function entryRenderer(
         return null;
       case "system": {
         const message = ThreadStageMessage.safeParse(entry.data);
+        const failed =
+          message.success && !message.data.stopped
+            ? message.data.reason
+            : undefined;
+        if (failed !== undefined) {
+          return (
+            <p className={SYSTEM_NOTE}>
+              {lowered(entry.text)}:{" "}
+              <span className="whitespace-pre-wrap">{failed}</span>
+            </p>
+          );
+        }
         const step = run?.steps.find(({ stepId }) => stepId === entry.id);
         const doing =
           message.success &&
