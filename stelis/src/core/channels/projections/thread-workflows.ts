@@ -39,6 +39,7 @@ export interface ThreadStep {
   /** Why a stage failed. */
   output?: string;
   runId?: string;
+  stopped?: true;
   lines: StepLine[];
 }
 
@@ -47,6 +48,7 @@ export interface ThreadWorkflowRun {
   threadId: string;
   workflow: string;
   status: "running" | "succeeded" | "failed";
+  stopped?: true;
   stages: ThreadStage[];
   input: Record<string, unknown>;
   steps: ThreadStep[];
@@ -129,7 +131,8 @@ export function foldThreadWorkflows(
     });
   }
   if (ThreadStageEnded.is(entry)) {
-    const { threadId, stepId, status, reason, messageId } = entry.payload;
+    const { threadId, stepId, status, reason, messageId, stopped } =
+      entry.payload;
     return updateRun(state, threadId, (run) => {
       const { [messageId ?? ""]: message, ...messages } = run.pending.messages;
       const ended = updateStep(
@@ -142,14 +145,19 @@ export function foldThreadWorkflows(
           ...(reason === undefined ? {} : { output: reason }),
           ...(messageId === undefined ? {} : { messageId }),
           ...(message === undefined ? {} : { message }),
+          ...(stopped === undefined ? {} : { stopped }),
         }),
       );
       return status === "succeeded" ? withDone(ended, stepId) : ended;
     });
   }
   if (ThreadWorkflowEnded.is(entry)) {
-    const { threadId, status } = entry.payload;
-    return updateRun(state, threadId, (run) => ({ ...run, status }));
+    const { threadId, status, stopped } = entry.payload;
+    return updateRun(state, threadId, (run) => ({
+      ...run,
+      status,
+      ...(stopped === undefined ? {} : { stopped }),
+    }));
   }
   if (ChannelSystemMessagePosted.is(entry)) {
     const { threadId, messageId, content, mentions, data } = entry.payload;

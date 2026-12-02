@@ -266,6 +266,15 @@ export const StartThreadWorkflow = systemCommand(
   }),
 );
 
+export const StopThreadWorkflow = systemCommand(
+  "stelis.StopThreadWorkflow",
+  z.object({
+    channelId: z.string().min(1),
+    threadId: z.string().min(1),
+  }),
+  { result: z.object({ stopped: z.boolean() }) },
+);
+
 export const AdvanceThreadWorkflow = systemCommand(
   "stelis.AdvanceThreadWorkflow",
   z.discriminatedUnion("cause", [
@@ -282,7 +291,9 @@ export const AdvanceThreadWorkflow = systemCommand(
       authorId: z.string().min(1),
       messageId: z.string().min(1),
     }),
+    z.object({ cause: z.literal("stop"), threadId: z.string().min(1) }),
   ]),
+  { result: z.object({ stopped: z.boolean() }) },
 );
 
 export const ChatView = z.discriminatedUnion("screen", [
@@ -329,6 +340,7 @@ export const stelisCommands = {
   ReopenRun,
   ReadSessionTitle,
   StartThreadWorkflow,
+  StopThreadWorkflow,
   AdvanceThreadWorkflow,
 } as const;
 

@@ -9,6 +9,8 @@ import {
   AdvanceThreadWorkflow,
   PostSystemMessage,
   StartThreadWorkflow,
+  StopChannel,
+  StopThreadWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
   ThreadStageEnded,
@@ -105,6 +107,14 @@ function inputOf(
   return parsed.data as Record<string, unknown>;
 }
 
+export function stopThreadWorkflowHandler(): HandlerDef {
+  return defineHandler({
+    trigger: StopThreadWorkflow,
+    handler: async ({ payload: { threadId } }) =>
+      await AdvanceThreadWorkflow.call({ cause: "stop", threadId }),
+  });
+}
+
 type Advance = z.infer<typeof AdvanceThreadWorkflow.schema>;
 
 interface Ending {
@@ -123,22 +133,27 @@ export function advanceThreadWorkflowHandler(workflows: Workflows): HandlerDef {
           ? threadWorkflowAtStep(state, payload.commandId)
           : state[payload.threadId];
       if (run?.status !== "running") {
-        return;
+        return { stopped: false };
       }
       const stages = workflowOf(workflows, run.workflow).stages;
       const advance = new ThreadAdvance(ctx, run, stages);
+      if (payload.cause === "stop") {
+        await advance.stop(currentThreadStep(run));
+        return { stopped: true };
+      }
       if (payload.cause === "started") {
         if (run.steps.length === 0) {
           await advance.next();
         }
-        return;
+        return { stopped: false };
       }
       const step = currentThreadStep(run);
       const ending = step === undefined ? undefined : endingOf(step, payload);
       if (step === undefined || ending === undefined) {
-        return;
+        return { stopped: false };
       }
       await advance.end(step, ending);
+      return { stopped: false };
     },
   });
 }
@@ -207,6 +222,37 @@ class ThreadAdvance {
     await this.next();
   }
 
+  async stop(step: ThreadStep | undefined): Promise<void> {
+    const running = step?.status === "running" ? step : undefined;
+    if (running !== undefined) {
+      const { workflow, stage, stepId } = running;
+      await this.#ctx.emit(
+        ThreadStageEnded.create({
+          ...this.#thread,
+          workflow,
+          stage,
+          stepId,
+          status: "failed",
+          stopped: true,
+          reason: "The workflow was stopped.",
+        }),
+      );
+      await this.#post(`${stageLabel(stage)} stopped`, {
+        workflow,
+        stage,
+        stepId,
+        status: "failed",
+        stopped: true,
+      });
+    }
+    await this.#finish("failed", true);
+    if (running?.bot !== undefined) {
+      await StopChannel.call(this.#thread);
+    } else if (running?.runId !== undefined) {
+      await this.#ctx.kill(running.runId);
+    }
+  }
+
   async next(): Promise<void> {
     const next = this.#run.stages[this.#run.steps.length];
     if (next === undefined) {
@@ -268,12 +314,13 @@ class ThreadAdvance {
     });
   }
 
-  async #finish(status: ThreadStageStatus): Promise<void> {
+  async #finish(status: ThreadStageStatus, stopped?: true): Promise<void> {
     await this.#ctx.emit(
       ThreadWorkflowEnded.create({
         ...this.#thread,
         workflow: this.#run.workflow,
         status,
+        ...(stopped === undefined ? {} : { stopped }),
       }),
     );
   }

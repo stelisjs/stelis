@@ -8,6 +8,7 @@ import { StartThreadWorkflow } from "../../system/commands/stelis-commands.js";
 import {
   advanceThreadWorkflowHandler,
   startThreadWorkflowHandler,
+  stopThreadWorkflowHandler,
 } from "../handlers/thread-workflow-handlers.js";
 import { threadWorkflowReactions } from "../process-managers/thread-workflow-reactions.js";
 import type { BotDef } from "../../bots/definitions/bot.js";
@@ -218,6 +219,7 @@ export function threadWorkflows(workflows: readonly ThreadWorkflowDef<any>[]): {
   return {
     handlers: [
       startThreadWorkflowHandler(byId),
+      stopThreadWorkflowHandler(),
       advanceThreadWorkflowHandler(byId),
     ],
     processManagers: threadWorkflowReactions(commands),

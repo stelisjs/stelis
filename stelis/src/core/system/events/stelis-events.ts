@@ -244,6 +244,7 @@ export const ThreadStageEnded = systemEvent(
     status: ThreadStageStatus,
     reason: z.string().optional(),
     messageId: z.string().optional(),
+    stopped: z.literal(true).optional(),
   }),
 );
 
@@ -254,6 +255,7 @@ export const ThreadWorkflowEnded = systemEvent(
     threadId: z.string(),
     workflow: z.string(),
     status: ThreadStageStatus,
+    stopped: z.literal(true).optional(),
   }),
 );
 
@@ -270,6 +272,7 @@ export const ThreadStageMessage = z.strictObject({
   stage: z.string(),
   stepId: z.string().optional(),
   status: z.enum(["started", ...ThreadStageStatus.options]),
+  stopped: z.literal(true).optional(),
 });
 export type ThreadStageMessage = z.infer<typeof ThreadStageMessage>;
 

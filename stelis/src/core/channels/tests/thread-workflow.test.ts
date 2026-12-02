@@ -4,13 +4,20 @@ import { command } from "../../eventsourcing/definitions/command.js";
 import { event } from "../../eventsourcing/definitions/event.js";
 import { local } from "../../config/definitions/api.js";
 import { defineHandler } from "../../runs/definitions/reaction.js";
+import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
 import {
+  ExecuteCliCommand,
   PostSystemMessage,
   StartThreadWorkflow,
+  StopThreadWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
+  ChannelMessageSent,
   ChannelSystemMessagePosted,
+  CommandFailed,
+  RunFailed,
   RunStarted,
+  StepExited,
   ThreadStageEnded,
   ThreadStageStarted,
   ThreadWorkflowEnded,
@@ -24,6 +31,7 @@ import {
   expectProjection,
   expectRejected,
   setupApp,
+  steps,
   type FakeBot,
 } from "../../../testing/index.js";
 import { defineBot } from "../../bots/definitions/bot.js";
@@ -93,7 +101,7 @@ const compileOnly = defineThreadWorkflow({
   stages: [Compile],
 });
 
-let compile: () => Promise<void> = async () => {};
+let compile: (stepId: string) => Promise<void> = async () => {};
 
 const workflows = threadWorkflows([job, compileOnly]);
 
@@ -105,7 +113,8 @@ setupApp(
     handlers: [
       ...channelHandlers,
       ...workflows.handlers,
-      defineHandler({ trigger: Compile, handler: () => compile() }),
+      executeCliCommandHandler,
+      defineHandler({ trigger: Compile, handler: ({ id }) => compile(id) }),
       defineHandler({
         trigger: Commit,
         handler: async ({ payload }, { emit }) => {
@@ -521,4 +530,163 @@ test("after a second start in the thread, the steps hold the new run and done ke
   expect(app().state(threadWorkflowProjection)[threadId]?.steps).toHaveLength(
     1,
   );
+});
+
+const sessionOf = (bot: string): string | undefined =>
+  app()
+    .log.flatMap((entry) =>
+      RunStarted.is(entry) && entry.payload.tags["bot"] === bot
+        ? [entry.payload.runId]
+        : [],
+    )
+    .at(-1);
+
+test("a stop during a bot stage ends the stage and the workflow as stopped and stops the bot's session", async () => {
+  await dispatch(StartJob, { jobNum: 1, threadId });
+  const session = sessionOf("writer");
+  expect(session).toBeDefined();
+
+  expect(
+    await dispatch(StopThreadWorkflow, { channelId: "work", threadId }),
+  ).toEqual({ stopped: true });
+
+  const [, stopped] = threadMessages();
+  expect(stopped).toEqual({
+    content: "Write cv stopped",
+    data: {
+      workflow: "write",
+      stage: "WriteCv",
+      stepId: expect.any(String),
+      status: "failed",
+      stopped: true,
+    },
+  });
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      stopped: true,
+      reason: "The workflow was stopped.",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [
+    { workflow: "job", status: "failed", stopped: true },
+  ]);
+  expectEvents(RunFailed, [{ runId: session, data: { stopped: true } }]);
+  expectProjection(threadWorkflowProjection, {
+    [threadId]: {
+      status: "failed",
+      stopped: true,
+      steps: [{ stage: "WriteCv", status: "failed", stopped: true }],
+    },
+  });
+});
+
+test("a stop during a command stage kills its process, and the command failing afterwards ends no stage", async () => {
+  bots(answering);
+  steps(() => new Promise(() => {}));
+  compile = async (stepId) => {
+    await ExecuteCliCommand.call({
+      command: "typst compile cv.typ",
+      tags: { stepId },
+      throws: true,
+    });
+  };
+  await dispatch(StartJob, { jobNum: 1, threadId });
+  const step = app().state(threadWorkflowProjection)[threadId]?.steps[1];
+  expect(step).toMatchObject({ stage: "Compile", status: "running" });
+  expect(step?.runId).toBeDefined();
+
+  expect(
+    await dispatch(StopThreadWorkflow, { channelId: "work", threadId }),
+  ).toEqual({ stopped: true });
+
+  expectEvents(StepExited, [{ runId: step?.runId, exitCode: 143 }]);
+  await expect
+    .poll(() =>
+      app().log.filter(
+        (entry) =>
+          CommandFailed.is(entry) && entry.payload.command === "Compile",
+      ),
+    )
+    .toHaveLength(1);
+  expectEvents(ThreadStageEnded, [
+    { stage: "WriteCv", status: "succeeded" },
+    {
+      stage: "Compile",
+      status: "failed",
+      stopped: true,
+      reason: "The workflow was stopped.",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [{ status: "failed", stopped: true }]);
+  expectEvents(Committed, []);
+  expect(threadMessages().map(({ content }) => content)).toEqual([
+    "@writer write a cv",
+    "Compile started",
+    "Compile stopped",
+  ]);
+});
+
+test("a done message from the bot after the stop ends no stage", async () => {
+  let finish = () => {};
+  const finishing = new Promise<void>((resolve) => (finish = resolve));
+  bots({
+    writer: async (session) => {
+      await finishing;
+      await session.say("cv.typ is written", { done: true });
+    },
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await dispatch(StopThreadWorkflow, { channelId: "work", threadId });
+  finish();
+
+  await expect
+    .poll(() =>
+      app().log.filter(
+        (entry) => ChannelMessageSent.is(entry) && entry.payload.done === true,
+      ),
+    )
+    .toHaveLength(1);
+  expectEvents(ThreadStageEnded, [{ stage: "WriteCv", stopped: true }]);
+  expectEvents(ThreadStageStarted, [{ stage: "WriteCv" }]);
+});
+
+test("a stop in a thread without a running workflow answers that it stopped nothing and appends nothing", async () => {
+  const before = app().log.length;
+
+  expect(
+    await dispatch(StopThreadWorkflow, { channelId: "work", threadId }),
+  ).toEqual({ stopped: false });
+
+  expect(
+    app()
+      .log.slice(before)
+      .filter(
+        ({ kind, type }) =>
+          kind !== "command" && !type.startsWith("stelis.Command"),
+      ),
+  ).toEqual([]);
+});
+
+test("after a stop, the thread starts a workflow again and done keeps the workflows that succeeded before", async () => {
+  bots({ writer: writes });
+  await dispatch(StartJob, { jobNum: 1, threadId, only: ["write"] });
+  bots({});
+  await dispatch(StartJob, { jobNum: 1, threadId, only: ["review"] });
+
+  await dispatch(StopThreadWorkflow, { channelId: "work", threadId });
+
+  expectProjection(threadWorkflowProjection, {
+    [threadId]: { status: "failed", stopped: true, done: ["write"] },
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId, only: ["review"] });
+  expectProjection(threadWorkflowProjection, {
+    [threadId]: {
+      status: "running",
+      done: ["write"],
+      steps: [{ stage: "Review", status: "running" }],
+    },
+  });
 });

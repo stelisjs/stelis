@@ -80,6 +80,7 @@ import {
   SetThreadDirectory,
   StartThreadWorkflow,
   StopChannel,
+  StopThreadWorkflow,
   UpdateBotSettings,
   UpdateDynamicBot,
   stelisCommands,
@@ -726,11 +727,13 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [UpdateDynamicBot.name]: "channelHandlers",
   [UpdateBotSettings.name]: "channelHandlers",
   [StartThreadWorkflow.name]: "threadWorkflows",
+  [StopThreadWorkflow.name]: "threadWorkflows",
   [AdvanceThreadWorkflow.name]: "threadWorkflows",
 };
 
 const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
   StartThreadWorkflow.name,
+  StopThreadWorkflow.name,
   AdvanceThreadWorkflow.name,
 ]);
 
