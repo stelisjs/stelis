@@ -64,6 +64,7 @@ import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
 import {
+  AdvanceThreadWorkflow,
   CreateDynamicBot,
   ExecuteCliCommand,
   OpenChannel,
@@ -77,6 +78,7 @@ import {
   PostSystemMessage,
   SendChannelMessage,
   SetThreadDirectory,
+  StartThreadWorkflow,
   StopChannel,
   UpdateBotSettings,
   UpdateDynamicBot,
@@ -723,7 +725,14 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [CreateDynamicBot.name]: "channelHandlers",
   [UpdateDynamicBot.name]: "channelHandlers",
   [UpdateBotSettings.name]: "channelHandlers",
+  [StartThreadWorkflow.name]: "threadWorkflows",
+  [AdvanceThreadWorkflow.name]: "threadWorkflows",
 };
+
+const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
+  StartThreadWorkflow.name,
+  AdvanceThreadWorkflow.name,
+]);
 
 export function assertEveryCommandHandled(
   commands: CommandRegistry,
@@ -731,7 +740,7 @@ export function assertEveryCommandHandled(
 ): void {
   const handled = new Set(handlers.map((def) => def.trigger.name));
   for (const name of commands.keys()) {
-    if (handled.has(name)) {
+    if (handled.has(name) || OPTIONAL_HANDLERS.has(name)) {
       continue;
     }
     const imported = IMPORTED_HANDLERS[name];

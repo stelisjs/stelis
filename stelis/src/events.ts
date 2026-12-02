@@ -36,3 +36,15 @@ export {
   stepLineEntries,
 } from "./core/runs/projections/step-line.js";
 export type { StepLine } from "./core/runs/projections/step-line.js";
+export {
+  currentThreadStep,
+  foldThreadWorkflows,
+  threadWorkflowAtStep,
+  threadWorkflowEntries,
+  threadWorkflowOf,
+} from "./core/channels/projections/thread-workflows.js";
+export type {
+  ThreadStep,
+  ThreadWorkflowRun,
+  ThreadWorkflows,
+} from "./core/channels/projections/thread-workflows.js";

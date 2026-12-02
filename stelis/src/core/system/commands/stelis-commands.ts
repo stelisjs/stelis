@@ -6,6 +6,7 @@ import {
   uiCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
+import { ThreadStageStatus } from "../events/stelis-events.js";
 import {
   SessionEnd,
   SessionOptions,
@@ -248,6 +249,42 @@ export const ReadSessionTitle = systemCommand(
   { result: z.object({ title: z.string().optional() }) },
 );
 
+export const StartThreadWorkflow = systemCommand(
+  "stelis.StartThreadWorkflow",
+  z.object({
+    channelId: z.string().min(1),
+    threadId: z.string().min(1),
+    workflow: z.string().min(1),
+    input: z.record(z.string(), z.unknown()).default({}),
+    only: z
+      .array(z.string().min(1))
+      .min(1)
+      .optional()
+      .describe(
+        "The workflows listed in this one to run, in place of every stage.",
+      ),
+  }),
+);
+
+export const AdvanceThreadWorkflow = systemCommand(
+  "stelis.AdvanceThreadWorkflow",
+  z.discriminatedUnion("cause", [
+    z.object({ cause: z.literal("started"), threadId: z.string().min(1) }),
+    z.object({
+      cause: z.literal("command"),
+      commandId: z.string().min(1),
+      status: ThreadStageStatus,
+      reason: z.string().optional(),
+    }),
+    z.object({
+      cause: z.literal("message"),
+      threadId: z.string().min(1),
+      authorId: z.string().min(1),
+      messageId: z.string().min(1),
+    }),
+  ]),
+);
+
 export const ChatView = z.discriminatedUnion("screen", [
   z.object({
     screen: z.literal("chat"),
@@ -291,6 +328,8 @@ export const stelisCommands = {
   SetThreadDirectory,
   ReopenRun,
   ReadSessionTitle,
+  StartThreadWorkflow,
+  AdvanceThreadWorkflow,
 } as const;
 
 export const ListBots = systemQuery("stelis.ListBots", z.object({}));

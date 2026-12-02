@@ -200,6 +200,79 @@ export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
   channelEvents,
 ).map((def) => def.name);
 
+export const ThreadStage = z.object({
+  workflow: z.string(),
+  stage: z.string(),
+  bot: z.string().optional(),
+});
+export type ThreadStage = z.infer<typeof ThreadStage>;
+
+export const ThreadStageStatus = z.enum(["succeeded", "failed"]);
+export type ThreadStageStatus = z.infer<typeof ThreadStageStatus>;
+
+export const ThreadWorkflowStarted = systemEvent(
+  "stelis.ThreadWorkflowStarted",
+  z.object({
+    channelId: z.string(),
+    threadId: z.string(),
+    workflow: z.string(),
+    stages: z.array(ThreadStage).min(1),
+    input: inputObject,
+  }),
+);
+
+export const ThreadStageStarted = systemEvent(
+  "stelis.ThreadStageStarted",
+  z.object({
+    channelId: z.string(),
+    threadId: z.string(),
+    workflow: z.string(),
+    stage: z.string(),
+    stepId: z.string(),
+    bot: z.string().optional(),
+  }),
+);
+
+export const ThreadStageEnded = systemEvent(
+  "stelis.ThreadStageEnded",
+  z.object({
+    channelId: z.string(),
+    threadId: z.string(),
+    workflow: z.string(),
+    stage: z.string(),
+    stepId: z.string(),
+    status: ThreadStageStatus,
+    reason: z.string().optional(),
+    messageId: z.string().optional(),
+  }),
+);
+
+export const ThreadWorkflowEnded = systemEvent(
+  "stelis.ThreadWorkflowEnded",
+  z.object({
+    channelId: z.string(),
+    threadId: z.string(),
+    workflow: z.string(),
+    status: ThreadStageStatus,
+  }),
+);
+
+export const threadWorkflowEvents = {
+  ThreadWorkflowStarted,
+  ThreadStageStarted,
+  ThreadStageEnded,
+  ThreadWorkflowEnded,
+} as const;
+
+/** The `data` of a stage's system message; the message that starts a bot stage has no `stepId`, as its own id is the step's. */
+export const ThreadStageMessage = z.strictObject({
+  workflow: z.string(),
+  stage: z.string(),
+  stepId: z.string().optional(),
+  status: z.enum(["started", ...ThreadStageStatus.options]),
+});
+export type ThreadStageMessage = z.infer<typeof ThreadStageMessage>;
+
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChannelToolStarted = systemEvent(
   "stelis.ChannelToolStarted",
@@ -346,6 +419,7 @@ export const stelisEvents = {
   ...machineEvents,
   ...channelEvents,
   ...channelToolEvents,
+  ...threadWorkflowEvents,
   ...processManagerEvents,
   ...sessionEvents,
 } as const;

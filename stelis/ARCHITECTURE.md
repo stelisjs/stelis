@@ -32,7 +32,7 @@ bots/      one folder per bot built on `defineBot`, published as `stelisjs/bots/
 
 ## Inside core/
 
-`core/` is split into modules: `eventsourcing` (the event log, definitions and projections everything else is built on), `bots`, `config`, `plugins`, `runs`, `sessions` and `system` (the events, commands and UI store stelis defines for itself). A module holds only these folders, and only the ones it has content for:
+`core/` is split into modules: `eventsourcing` (the event log, definitions and projections everything else is built on), `bots`, `channels`, `config`, `plugins`, `runs`, `sessions` and `system` (the events, commands and UI store stelis defines for itself). A module holds only these folders, and only the ones it has content for:
 
 ```
 <module>/
