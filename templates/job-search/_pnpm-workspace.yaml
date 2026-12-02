@@ -1,0 +1,7 @@
+packages:
+  - "."
+# pnpm runs an install script only for a dependency named here: `node-pty` is the
+# PTY a handler step runs in, `esbuild` is what vitest transforms a test with.
+allowBuilds:
+  esbuild: true
+  node-pty: true

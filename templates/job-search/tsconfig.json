@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "noUncheckedSideEffectImports": false
+  },
+  "include": [
+    "stelis.config.ts",
+    "job-search.config.ts",
+    "events",
+    "commands",
+    "projections",
+    "read-models",
+    "handlers",
+    "utils",
+    "process-managers",
+    "bots",
+    "channels",
+    "git",
+    "scripts",
+    "ui",
+    "tests"
+  ]
+}

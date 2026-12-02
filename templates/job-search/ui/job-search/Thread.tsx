@@ -1,0 +1,373 @@
+import { Dialog } from "@base-ui/react/dialog";
+import {
+  CheckIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  CopyIcon,
+  EllipsisIcon,
+  LoaderCircleIcon,
+  SquareTerminalIcon,
+  WrenchIcon,
+  XIcon,
+} from "lucide-react";
+import { useState } from "react";
+import type { ChatEntry } from "stelisjs/react";
+import {
+  APPLICATION_WRITER,
+  BotStageStart,
+  CV_TAILOR,
+  JOB_RESEARCHER,
+  type ScenarioInfo,
+} from "../../events/schema.ts";
+import type { Job } from "../../projections/jobSearch.ts";
+import { Button } from "./components/ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu.tsx";
+import { cn } from "./lib/utils.ts";
+import { Markdown } from "./Markdown.tsx";
+
+export const avatarOf = (bot: string) =>
+  new URL(`./avatars/${bot}.svg`, import.meta.url).href;
+
+export const JOB_BOTS = [
+  {
+    id: JOB_RESEARCHER,
+    name: "Job researcher",
+    does: "Finds out about the company, team and pay",
+  },
+  { id: CV_TAILOR, name: "CV tailor", does: "Writes a CV for this job" },
+  {
+    id: APPLICATION_WRITER,
+    name: "Application writer",
+    does: "Answers the application form",
+  },
+];
+
+const nameOf = (bot: string) =>
+  JOB_BOTS.find(({ id }) => id === bot)?.name ?? bot;
+
+export function BotAvatar({
+  bot,
+  className,
+}: {
+  bot: string;
+  className?: string;
+}) {
+  return (
+    <img
+      src={avatarOf(bot)}
+      alt=""
+      className={cn("shrink-0 rounded-full", className ?? "size-6")}
+    />
+  );
+}
+
+export const sessionPath = (runId: string) =>
+  `/sessions/${encodeURIComponent(runId)}`;
+
+export const openSession = (runId: string) =>
+  window.open(sessionPath(runId), "_blank", "popup,width=960,height=640");
+
+export function Members() {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger
+        aria-label={`In this thread: ${JOB_BOTS.map(({ name }) => name).join(", ")}`}
+        className="flex cursor-pointer items-center rounded-full p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        {JOB_BOTS.map(({ id }) => (
+          <BotAvatar
+            key={id}
+            bot={id}
+            className="-ml-1.5 size-6 ring-2 ring-timeline first:ml-0"
+          />
+        ))}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/30" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[26rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl bg-card p-5 text-sm shadow-lg ring-1 ring-foreground/10 outline-none">
+          <header className="flex items-start gap-3">
+            <div className="grid flex-1 gap-1">
+              <Dialog.Title className="font-semibold">
+                In this thread
+              </Dialog.Title>
+              <Dialog.Description className="text-muted-foreground">
+                Mention a bot to ask it about this job.
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close"
+                  className="-mt-1 -mr-1"
+                />
+              }
+            >
+              <XIcon />
+            </Dialog.Close>
+          </header>
+          <ul className="grid gap-4">
+            {JOB_BOTS.map(({ id, name, does }) => (
+              <li key={id} className="flex items-start gap-3">
+                <BotAvatar bot={id} className="size-9" />
+                <span className="grid gap-0.5 leading-relaxed">
+                  <span>
+                    {name} <span className="text-muted-foreground">@{id}</span>
+                  </span>
+                  <span className="text-muted-foreground">{does}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+const ROW = "grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2.5";
+const SYSTEM_NOTE =
+  "pl-[2.875rem] font-sans text-[0.8125rem] text-muted-foreground opacity-75";
+
+function SessionLink({ runId }: { runId: string }) {
+  return (
+    <a
+      href={sessionPath(runId)}
+      target="_blank"
+      rel="noreferrer"
+      className="ml-1 whitespace-nowrap underline-offset-2 hover:text-foreground hover:underline"
+      onClick={(event) => {
+        event.preventDefault();
+        openSession(runId);
+      }}
+    >
+      <SquareTerminalIcon className="mr-1 inline size-3.5 align-[-0.15em]" />
+      claude session
+    </a>
+  );
+}
+
+function StartNote({
+  bot,
+  doing,
+  runId,
+  live,
+}: {
+  bot: string;
+  doing: string;
+  runId?: string;
+  live: boolean;
+}) {
+  return (
+    <p className={SYSTEM_NOTE}>
+      <span className="font-medium">@{bot}</span>{" "}
+      <span className={cn(live && "shimmer")}>{doing}</span>{" "}
+      {runId !== undefined && <SessionLink runId={runId} />}
+    </p>
+  );
+}
+
+const TOOL_ICON = {
+  running: LoaderCircleIcon,
+  done: CircleCheckIcon,
+  failed: CircleXIcon,
+};
+
+function UsedTools({ tools }: { tools: ChatEntry[] }) {
+  return (
+    <ul aria-label="Used tools" className="mt-2 grid gap-1.5 border-l pl-3">
+      {tools.map(({ id, text, tool }) => {
+        const status = tool?.status ?? "done";
+        const Icon = TOOL_ICON[status];
+        return (
+          <li
+            key={id}
+            className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted-foreground"
+          >
+            <Icon
+              role="img"
+              aria-label={status}
+              className={cn(
+                "size-3.5 shrink-0",
+                status === "running" && "animate-spin",
+                status === "failed" && "text-destructive",
+              )}
+            />
+            <span className="shrink-0 text-foreground">{tool?.name}</span>
+            <span className="truncate">{text}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function BotNote({
+  entry,
+  tools,
+  follows,
+}: {
+  entry: ChatEntry;
+  tools: ChatEntry[];
+  follows: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const bot = entry.authorId ?? "";
+  const name = nameOf(bot);
+  const { runId } = entry;
+  return (
+    <article
+      aria-label={name}
+      className={cn(
+        ROW,
+        "group/note relative font-sans text-sm text-foreground",
+        follows && "-mt-2",
+      )}
+    >
+      {follows ? <span /> : <BotAvatar bot={bot} className="size-9" />}
+      <div className="grid min-w-0 justify-items-start gap-1">
+        {!follows && (
+          <strong className="text-[0.8125rem] leading-4 font-semibold">
+            {name}
+          </strong>
+        )}
+        <div className="max-w-full rounded-2xl rounded-tl-md border bg-card px-3.5 py-2">
+          <Markdown text={entry.text} className="leading-normal" />
+          {shown && <UsedTools tools={tools} />}
+        </div>
+      </div>
+      <div className="absolute -top-2 right-0 flex gap-0.5 rounded-lg border bg-card p-0.5 opacity-0 shadow-xs transition-opacity group-hover/note:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Copy message"
+          title={copied ? "Copied" : "Copy message"}
+          onClick={() => {
+            void navigator.clipboard?.writeText(entry.text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+        {(tools.length > 0 || runId !== undefined) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Message options"
+                  title="Message options"
+                />
+              }
+            >
+              <EllipsisIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-40">
+              {tools.length > 0 && (
+                <DropdownMenuItem onClick={() => setShown(!shown)}>
+                  <WrenchIcon />
+                  {shown ? "Hide used tools" : "Used tools"}
+                </DropdownMenuItem>
+              )}
+              {runId !== undefined && (
+                <DropdownMenuItem onClick={() => openSession(runId)}>
+                  <SquareTerminalIcon />
+                  Open claude session
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function toolsOf(entries: readonly ChatEntry[], index: number): ChatEntry[] {
+  const { runId } = entries[index]!;
+  if (runId === undefined) {
+    return [];
+  }
+  const tools: ChatEntry[] = [];
+  for (const each of entries.slice(0, index).reverse()) {
+    if (each.runId !== runId) {
+      continue;
+    }
+    if (each.from === "bot") {
+      break;
+    }
+    if (each.tool !== undefined) {
+      tools.unshift(each);
+    }
+  }
+  return tools;
+}
+
+function follows(entries: readonly ChatEntry[], index: number): boolean {
+  const entry = entries[index]!;
+  const previous = entries
+    .slice(0, index)
+    .findLast(({ from }) => from !== "tool");
+  return previous?.from === "bot" && previous.authorId === entry.authorId;
+}
+
+const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+export function entryRenderer(
+  job: Job | undefined,
+  scenarios: readonly ScenarioInfo[],
+) {
+  return (entry: ChatEntry, index: number, entries: readonly ChatEntry[]) => {
+    switch (entry.from) {
+      case "user":
+        return (
+          <div className="flex justify-end font-sans text-sm">
+            <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 wrap-anywhere whitespace-pre-wrap text-primary-foreground">
+              {entry.text}
+            </p>
+          </div>
+        );
+      case "bot":
+        return (
+          <BotNote
+            entry={entry}
+            tools={toolsOf(entries, index)}
+            follows={follows(entries, index)}
+          />
+        );
+      case "tool":
+        return null;
+      case "system": {
+        const start = BotStageStart.safeParse(entry.data);
+        const step = job?.steps.find(({ stepId }) => stepId === entry.id);
+        const doing =
+          start.success &&
+          scenarios.find(({ doing }) => doing[start.data.stage])?.doing[
+            start.data.stage
+          ];
+        if (step?.bot === undefined || !doing) {
+          return <p className={SYSTEM_NOTE}>{lowered(entry.text)}</p>;
+        }
+        return (
+          <StartNote
+            bot={step.bot}
+            doing={doing}
+            live={step.status === "running"}
+            {...(step.runId === undefined ? {} : { runId: step.runId })}
+          />
+        );
+      }
+      default:
+        return undefined;
+    }
+  };
+}

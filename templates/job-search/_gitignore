@@ -1,0 +1,4 @@
+node_modules/
+.stelis/
+data/
+.DS_Store
