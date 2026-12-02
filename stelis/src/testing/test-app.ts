@@ -202,6 +202,8 @@ export interface TestApp {
   getState: GetState;
   /** The bot session processes: `sessions.processes[0].exit(0)` ends the first session. */
   sessions: FakeProcessHost;
+  /** Fails the bot sessions still running, as the next `stelis start` does when it boots. */
+  sweepSessions(): Promise<void>;
   /** Where chat uploads and files handlers write are kept. */
   attachments: MemoryAttachmentStore;
   /** Resolves once the log has stopped growing. */
@@ -598,6 +600,7 @@ export async function testApp(
     },
     getState,
     sessions,
+    sweepSessions: () => botHost.sweep(),
     attachments,
     settled,
     async flushDebounced() {

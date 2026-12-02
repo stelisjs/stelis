@@ -292,6 +292,13 @@ export const AdvanceThreadWorkflow = systemCommand(
       messageId: z.string().min(1),
     }),
     z.object({ cause: z.literal("stop"), threadId: z.string().min(1) }),
+    z.object({
+      cause: z.literal("session"),
+      threadId: z.string().min(1),
+      runId: z.string().min(1),
+      reason: z.string(),
+      stopped: z.literal(true).optional(),
+    }),
   ]),
   { result: z.object({ stopped: z.boolean() }) },
 );

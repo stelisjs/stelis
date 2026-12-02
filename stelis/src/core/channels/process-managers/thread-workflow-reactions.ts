@@ -8,8 +8,13 @@ import {
   CommandFailed,
   CommandHandled,
   CommandRejected,
+  RunFailed,
   ThreadWorkflowStarted,
 } from "../../system/events/stelis-events.js";
+import {
+  threadWorkflowOfSession,
+  threadWorkflowProjection,
+} from "../projections/thread-workflows.js";
 
 export function threadWorkflowReactions(
   commands: ReadonlySet<string>,
@@ -53,5 +58,35 @@ export function threadWorkflowReactions(
         );
       },
     }),
+    endThreadBotStageOnFailure: defineProcessManager({
+      trigger: RunFailed,
+      handler: async ({ payload: { runId, data } }, { getState }) => {
+        const state = await getState(threadWorkflowProjection);
+        const run = threadWorkflowOfSession(state, runId);
+        if (run === undefined) {
+          return;
+        }
+        await AdvanceThreadWorkflow.send(
+          {
+            cause: "session",
+            threadId: run.threadId,
+            runId,
+            reason: failureOf(data),
+            ...(data["stopped"] === true ? { stopped: true as const } : {}),
+          },
+          { await: false },
+        );
+      },
+    }),
   };
+}
+
+function failureOf(data: Record<string, unknown>): string {
+  const { reason, exitCode } = data;
+  if (typeof reason === "string") {
+    return reason;
+  }
+  return typeof exitCode === "number"
+    ? `The session exited with code ${exitCode}.`
+    : "The session failed.";
 }

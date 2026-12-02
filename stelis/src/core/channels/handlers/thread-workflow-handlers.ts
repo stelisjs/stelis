@@ -121,6 +121,7 @@ interface Ending {
   status: ThreadStageStatus;
   reason?: string;
   messageId?: string;
+  stopped?: true;
 }
 
 export function advanceThreadWorkflowHandler(workflows: Workflows): HandlerDef {
@@ -173,6 +174,12 @@ function endingOf(step: ThreadStep, payload: Advance): Ending | undefined {
       ? { status: "succeeded", messageId: payload.messageId }
       : undefined;
   }
+  if (payload.cause === "session") {
+    const { runId, reason, stopped } = payload;
+    return step.bot !== undefined && step.runId === runId
+      ? { status: "failed", reason, ...(stopped ? { stopped } : {}) }
+      : undefined;
+  }
   return undefined;
 }
 
@@ -207,16 +214,19 @@ class ThreadAdvance {
         ...ending,
       }),
     );
-    if (step.bot === undefined) {
-      await this.#post(`${stageLabel(stage)} ${ending.status}`, {
+    const { status, stopped, reason } = ending;
+    if (step.bot === undefined || status === "failed") {
+      await this.#post(`${stageLabel(stage)} ${stopped ? "stopped" : status}`, {
         workflow,
         stage,
         stepId,
-        status: ending.status,
+        status,
+        ...(stopped ? { stopped } : {}),
+        ...(reason === undefined ? {} : { reason }),
       });
     }
-    if (ending.status === "failed") {
-      await this.#finish("failed");
+    if (status === "failed") {
+      await this.#finish("failed", stopped);
       return;
     }
     await this.next();

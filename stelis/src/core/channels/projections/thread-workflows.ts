@@ -240,6 +240,22 @@ export const threadWorkflowAtStep = (
     return step?.stepId === stepId && step.status === "running";
   });
 
+export const threadWorkflowOfSession = (
+  state: ThreadWorkflows,
+  runId: string,
+): ThreadWorkflowRun | undefined =>
+  Object.values(state).find((run) => {
+    if (run.status !== "running") {
+      return false;
+    }
+    const step = currentThreadStep(run);
+    if (step?.status === "running") {
+      return step.bot !== undefined && step.runId === runId;
+    }
+    const bot = run.stages[run.steps.length]?.bot;
+    return bot !== undefined && run.pending.sessions[bot] === runId;
+  });
+
 export const threadWorkflowProjection = projection(threadWorkflowEntries, {
   initial: (): ThreadWorkflows => ({}),
   reduce: foldThreadWorkflows,

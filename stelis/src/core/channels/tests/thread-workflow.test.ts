@@ -6,9 +6,12 @@ import { local } from "../../config/definitions/api.js";
 import { defineHandler } from "../../runs/definitions/reaction.js";
 import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
 import {
+  AdvanceThreadWorkflow,
   ExecuteCliCommand,
   PostSystemMessage,
+  SendChannelMessage,
   StartThreadWorkflow,
+  StopChannel,
   StopThreadWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
@@ -17,6 +20,7 @@ import {
   CommandFailed,
   RunFailed,
   RunStarted,
+  RunSucceeded,
   StepExited,
   ThreadStageEnded,
   ThreadStageStarted,
@@ -58,10 +62,12 @@ const StartJob = command(
 );
 const Committed = event("Committed", JobRef);
 
+let prepare: () => string = () => "writer";
+
 const writer = defineBot({
   id: "writer",
   name: "Writer",
-  newSession: () => "writer",
+  newSession: () => prepare(),
 });
 const reviewer = defineBot({
   id: "reviewer",
@@ -153,6 +159,7 @@ let threadId: string;
 
 beforeEach(async () => {
   compile = async () => {};
+  prepare = () => "writer";
   ({ messageId: threadId } = await dispatch(PostSystemMessage, {
     channelId: "work",
     content: "Job #1",
@@ -358,7 +365,7 @@ test("runs a bot stage and two command stages in order, then the next workflow, 
   );
 });
 
-test("a bot message without done leaves its stage running", async () => {
+test("a bot message without done leaves its stage running when the session succeeds", async () => {
   bots({
     writer: async (session) => {
       await session.say("Which template should I use?");
@@ -366,6 +373,11 @@ test("a bot message without done leaves its stage running", async () => {
   });
 
   await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await expect
+    .poll(() => app().log.filter((entry) => RunSucceeded.is(entry)))
+    .toHaveLength(1);
+  await app().settled();
 
   expectEvents(ThreadStageStarted, [{ stage: "WriteCv" }]);
   expectEvents(ThreadStageEnded, []);
@@ -689,4 +701,255 @@ test("after a stop, the thread starts a workflow again and done keeps the workfl
       steps: [{ stage: "Review", status: "running" }],
     },
   });
+});
+
+const sessionAdvances = () =>
+  app().log.filter(
+    (entry) =>
+      AdvanceThreadWorkflow.is(entry) && entry.payload.cause === "session",
+  );
+
+const positionOf = (type: { is(entry: unknown): boolean }): number => {
+  const entry = app().log.find((each) => type.is(each));
+  if (entry === undefined) {
+    throw new Error("The log holds no such entry.");
+  }
+  return entry.position;
+};
+
+test("a bot session that fails ends its stage and the workflow as failed with the session's reason", async () => {
+  bots({
+    writer: () => {
+      throw new Error("out of tokens");
+    },
+  });
+
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      reason: "The session exited with code 1.",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [{ workflow: "job", status: "failed" }]);
+  expectEvents(ThreadStageStarted, [{ stage: "WriteCv" }]);
+  expectEvents(Committed, []);
+  const [, failed] = threadMessages();
+  expect(failed).toEqual({
+    content: "Write cv failed",
+    data: {
+      workflow: "write",
+      stage: "WriteCv",
+      stepId: expect.any(String),
+      status: "failed",
+      reason: "The session exited with code 1.",
+    },
+  });
+  expectProjection(threadWorkflowProjection, {
+    [threadId]: {
+      status: "failed",
+      done: [],
+      steps: [
+        {
+          stage: "WriteCv",
+          status: "failed",
+          output: "The session exited with code 1.",
+        },
+      ],
+    },
+  });
+});
+
+test("a bot session stopped from the chat ends its stage and the workflow as stopped", async () => {
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await dispatch(StopChannel, { channelId: "work", threadId });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      stopped: true,
+      reason: "The session was stopped.",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [
+    { workflow: "job", status: "failed", stopped: true },
+  ]);
+  const [, stopped] = threadMessages();
+  expect(stopped).toEqual({
+    content: "Write cv stopped",
+    data: {
+      workflow: "write",
+      stage: "WriteCv",
+      stepId: expect.any(String),
+      status: "failed",
+      stopped: true,
+      reason: "The session was stopped.",
+    },
+  });
+  expect(app().log.filter((entry) => StopChannel.is(entry))).toHaveLength(1);
+});
+
+test("a bot session that cannot be prepared ends its stage, though it fails before the stage's start is on the log", async () => {
+  prepare = () => {
+    throw new Error("no template");
+  };
+
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expect(positionOf(RunFailed)).toBeLessThan(positionOf(ThreadStageStarted));
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      reason: "The session could not be prepared: no template",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [{ status: "failed" }]);
+});
+
+test("when the bot asks a question, the failure of the session that answers it ends the stage", async () => {
+  let started = 0;
+  bots({
+    writer: async (session) => {
+      started += 1;
+      if (started === 1) {
+        await session.say("Which template should I use?");
+        return;
+      }
+      throw new Error("out of tokens");
+    },
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await dispatch(SendChannelMessage, {
+    channelId: "work",
+    threadId,
+    content: "@writer the classic one",
+  });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expect(started).toBe(2);
+  expect(app().state(threadWorkflowProjection)[threadId]?.steps[0]?.runId).toBe(
+    sessionOf("writer"),
+  );
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      reason: "The session exited with code 1.",
+    },
+  ]);
+});
+
+test("a failed session of another bot in the thread ends no stage", async () => {
+  bots({
+    reviewer: () => {
+      throw new Error("out of tokens");
+    },
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await dispatch(SendChannelMessage, {
+    channelId: "work",
+    threadId,
+    content: "@reviewer have a look",
+  });
+
+  await expect
+    .poll(() => app().log.filter((entry) => RunFailed.is(entry)))
+    .toHaveLength(1);
+  await app().settled();
+  expect(sessionAdvances()).toEqual([]);
+  expectEvents(ThreadStageEnded, []);
+  expectProjection(threadWorkflowProjection, {
+    [threadId]: {
+      status: "running",
+      steps: [{ stage: "WriteCv", status: "running" }],
+    },
+  });
+});
+
+test("a failed process of a command stage ends its stage through the command alone", async () => {
+  bots(answering);
+  steps(() => {
+    throw new Error("typst crashed");
+  });
+  compile = async (stepId) => {
+    await ExecuteCliCommand.call({
+      command: "typst compile cv.typ",
+      tags: { stepId },
+      throws: true,
+    });
+  };
+
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expect(
+    app().log.some(
+      (entry) =>
+        RunFailed.is(entry) &&
+        entry.payload.runId ===
+          app().state(threadWorkflowProjection)[threadId]?.steps[1]?.runId,
+    ),
+  ).toBe(true);
+  expect(sessionAdvances()).toEqual([]);
+  expectEvents(ThreadStageEnded, [
+    { stage: "WriteCv", status: "succeeded" },
+    { stage: "Compile", status: "failed" },
+  ]);
+});
+
+test("after a failed bot stage, the thread starts a workflow again", async () => {
+  bots({
+    writer: () => {
+      throw new Error("out of tokens");
+    },
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId });
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  bots(answering);
+
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("succeeded");
+});
+
+test("a bot session the boot sweep fails ends its stage", async () => {
+  await dispatch(StartJob, { jobNum: 1, threadId });
+
+  await app().sweepSessions();
+
+  await expect
+    .poll(() => app().state(threadWorkflowProjection)[threadId]?.status)
+    .toBe("failed");
+  expectEvents(ThreadStageEnded, [
+    {
+      stage: "WriteCv",
+      status: "failed",
+      reason: "The session did not survive the last `stelis start`.",
+    },
+  ]);
+  expectEvents(ThreadWorkflowEnded, [{ status: "failed" }]);
 });

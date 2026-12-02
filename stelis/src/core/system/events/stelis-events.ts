@@ -273,6 +273,7 @@ export const ThreadStageMessage = z.strictObject({
   stepId: z.string().optional(),
   status: z.enum(["started", ...ThreadStageStatus.options]),
   stopped: z.literal(true).optional(),
+  reason: z.string().optional(),
 });
 export type ThreadStageMessage = z.infer<typeof ThreadStageMessage>;
 
