@@ -120,7 +120,12 @@ describe("the MCP HTTP endpoint", () => {
         expect(sendMessage).toHaveBeenCalledTimes(1);
         expect(sent.isError).not.toBe(true);
         expect(sent.structuredContent).toEqual({ status: "accepted" });
-        expect(sendMessage).toHaveBeenLastCalledWith(runId, "chat", "Hello");
+        expect(sendMessage).toHaveBeenLastCalledWith(
+          runId,
+          "chat",
+          "Hello",
+          undefined,
+        );
       }
       sendMessage.mockRejectedValueOnce(new NotSubscribed("helper", "other"));
       const rejected = await reopened.callTool({
@@ -138,7 +143,23 @@ describe("the MCP HTTP endpoint", () => {
         arguments: { runId: "old-run", target: "chat", message: "Hello" },
       });
       expect(fromResumedHistory.isError).not.toBe(true);
-      expect(sendMessage).toHaveBeenLastCalledWith("run-2", "chat", "Hello");
+      expect(sendMessage).toHaveBeenLastCalledWith(
+        "run-2",
+        "chat",
+        "Hello",
+        undefined,
+      );
+      const finished = await reopened.callTool({
+        name: "sendMessage",
+        arguments: { target: "chat", message: "Added 3 ads.", done: true },
+      });
+      expect(finished.isError).not.toBe(true);
+      expect(sendMessage).toHaveBeenLastCalledWith(
+        "run-2",
+        "chat",
+        "Added 3 ads.",
+        true,
+      );
       const read = await reopened.callTool({
         name: "getMessage",
         arguments: { messageId: "m1" },
@@ -193,6 +214,7 @@ describe("the MCP HTTP endpoint", () => {
         "run-manual",
         "chat",
         "Hello",
+        undefined,
       );
     } finally {
       await Promise.all(clients.map((client) => client.close()));

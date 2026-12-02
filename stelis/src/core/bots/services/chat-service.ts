@@ -516,6 +516,16 @@ export class ChatService {
     return { channelId, messageId };
   }
 
+  /** A system message in the bot's direct message, which is opened when the bot has none. */
+  async postSystemForBot(
+    botId: string,
+    content: string,
+    options: Parameters<ChatService["postSystem"]>[2] = {},
+  ): Promise<{ channelId: string; messageId: string }> {
+    const channel = await this.#directFor(botId, options.emit);
+    return await this.postSystem(channel.channelId, content, options);
+  }
+
   /** The channel that holds message `messageId`. */
   channelOf(messageId: string): string {
     const message = this.#board.message(messageId);
@@ -696,6 +706,7 @@ export class ChatService {
     runId: string,
     target: string,
     content: string,
+    done?: true,
   ): Promise<void> {
     const session = this.sessionOf(runId);
     const { channel, threadId } = this.#target(session.bot, target);
@@ -705,15 +716,16 @@ export class ChatService {
         ...(threadId === undefined ? {} : { threadId }),
         runId,
         content,
+        ...(done ? { done } : {}),
       }),
       this.#sessionLineage(session, runId),
     );
   }
 
   /** Sends `content` as the bot session `runId` into its own thread or channel. */
-  async reply(runId: string, content: string): Promise<void> {
+  async reply(runId: string, content: string, done?: true): Promise<void> {
     const { threadId, channelId } = this.sessionOf(runId);
-    await this.sendMessage(runId, threadId ?? channelId, content);
+    await this.sendMessage(runId, threadId ?? channelId, content, done);
   }
 
   /** A message in a channel the bot session `runId` is subscribed to. */
@@ -758,7 +770,7 @@ export class ChatService {
   async deliverReply(
     command: Envelope<z.infer<typeof SendBotReply.schema>>,
   ): Promise<{ channelId: string; messageId: string }> {
-    const { channelId, threadId, runId, content, notice, attachments } =
+    const { channelId, threadId, runId, content, notice, attachments, done } =
       command.payload;
     const channel = this.#channel(channelId);
     const session = this.sessionOf(runId);
@@ -775,6 +787,7 @@ export class ChatService {
         mentions: mentionsIn(channel, content),
         ...(notice ? { notice } : {}),
         ...(attachments?.length ? { attachments } : {}),
+        ...(done ? { done } : {}),
       }),
       { ...this.#sessionLineage(session, runId), causationId: command.id },
     );

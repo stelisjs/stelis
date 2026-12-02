@@ -1343,6 +1343,37 @@ describe("ChatService in a channel with several bots", () => {
     );
   });
 
+  test("a message sent as done is recorded and read with done: true, and one sent without it has no done", async () => {
+    const { messageId: root } = await service.postSystem("issues", "Issue #12");
+    await session("r1", "issue-router", root);
+    await service.sendMessage("r1", root, "Which branch?");
+    await service.reply("r1", "Routed it.", true);
+    await vi.waitFor(() =>
+      expect(
+        service.messages("issues", undefined, "issue-router", root),
+      ).toHaveLength(2),
+    );
+
+    const sent: unknown[] = [];
+    for await (const e of log.read({ types: [ChannelMessageSent.name] })) {
+      sent.push(e.payload);
+    }
+    expect(sent).toEqual([
+      expect.not.objectContaining({ done: expect.anything() }),
+      expect.objectContaining({ content: "Routed it.", done: true }),
+    ]);
+    const [asked, finished] = service
+      .getMessages("r1", "issues", {
+        threadId: root,
+        size: 10,
+      })
+      .slice(1);
+    expect(asked).toMatchObject({ content: "Which branch?" });
+    expect(asked).not.toHaveProperty("done");
+    expect(finished).toMatchObject({ content: "Routed it.", done: true });
+    expect(service.getMessage("r1", finished!.messageId).done).toBe(true);
+  });
+
   test("getMessage and getMessages read only channels the bot is subscribed to", async () => {
     const { messageId: root } = await service.postSystem("issues", "Issue #12");
     for (const content of ["one", "two", "three"]) {

@@ -43,6 +43,7 @@ export const SendBotReply = systemCommand(
     content: z.string(),
     notice: z.literal("session-finished").optional(),
     attachments: z.array(attachmentSchema).optional(),
+    done: z.literal(true).optional(),
   }),
 );
 
@@ -68,7 +69,14 @@ export const PostBotMessage = systemCommand(
 export const PostSystemMessage = systemCommand(
   "stelis.PostSystemMessage",
   z.object({
-    channelId: z.string().min(1),
+    channelId: z.string().min(1).optional(),
+    bot: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "The bot whose direct message gets the message, in place of `channelId`.",
+      ),
     content: z.string().min(1),
     threadId: z
       .string()

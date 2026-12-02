@@ -10,6 +10,7 @@ import {
   ListDynamicBotTemplates,
 } from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
+import type { Subscription } from "../core/system/events/stelis-events.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
@@ -49,6 +50,7 @@ export interface ChatChannelView {
   channelId: string;
   name: string;
   bots: readonly string[];
+  subscriptions?: readonly Subscription[];
   entries: ChatBot["entries"];
   catchingUp: boolean;
   thinking?: boolean;
@@ -57,10 +59,13 @@ export interface ChatChannelView {
 }
 
 function projectConversation(
-  { chats, running, threadRuns }: Chats,
+  { chats, running, threadRuns, channels }: Chats,
   channelId: string | undefined,
   catchingUp: boolean,
 ) {
+  const subscriptions = channels.find(
+    (channel) => channel.channelId === channelId,
+  )?.bots;
   const inChat = Object.keys(running).filter(
     (runId) => running[runId] === channelId,
   );
@@ -77,6 +82,7 @@ function projectConversation(
     thinking: active.length > 0,
     terminalRunId: active.at(-1),
     threadRuns: threads,
+    ...(subscriptions === undefined ? {} : { subscriptions }),
   };
 }
 

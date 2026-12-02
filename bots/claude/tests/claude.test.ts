@@ -59,3 +59,35 @@ test("a resumed session continues the earlier one with the extra tools of its th
     ].join(" "),
   );
 });
+
+test("every MCP config goes to --mcp-config, a relative one from the app's root and an absolute one as it is", () => {
+  const several = defineBot({
+    id: "notes",
+    name: "Notes",
+    model: "sonnet",
+    effort: "low",
+    tools: [],
+    instructions: "You keep the notes.",
+    mcpConfig: [".mcp.json", "/home/me/notes/.mcp.json"],
+  });
+  const command = (
+    several.newSession as Exclude<typeof several.newSession, string>
+  )(session, several.config);
+  expect(command).toContain(
+    `--mcp-config ${appFile(".mcp.json")} /home/me/notes/.mcp.json --strict-mcp-config`,
+  );
+});
+
+test("a bot with a cwd hands it to its sessions", () => {
+  const inTarget = defineBot({
+    id: "notes",
+    name: "Notes",
+    model: "sonnet",
+    effort: "low",
+    tools: [],
+    instructions: "You keep the notes.",
+    cwd: "/home/me/notes",
+  });
+  expect(inTarget.cwd).toBe("/home/me/notes");
+  expect(notes.cwd).toBeUndefined();
+});

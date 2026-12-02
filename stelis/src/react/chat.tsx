@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -123,6 +124,7 @@ import type {
   ChatEntry,
   ChatToolCall,
 } from "../core/bots/projections/chat-projection.js";
+import type { Subscription } from "../core/system/events/stelis-events.js";
 import {
   OpenChannel,
   ReopenRun,
@@ -238,6 +240,9 @@ export interface ChatLabels
   threadMessage: string;
   newSession: string;
   newSessionDivider: string;
+  /** `{bots}` is replaced with the channel's bots, as `@a, @b or @c`. */
+  nobodyNotified: string;
+  or: string;
 }
 
 const defaultLabels: ChatLabels = {
@@ -338,6 +343,8 @@ const defaultLabels: ChatLabels = {
   threadMessage: "Reply…",
   newSession: "New session",
   newSessionDivider: "New session from here",
+  nobodyNotified: "Nobody was notified. Mention {bots}.",
+  or: "or",
 };
 
 export interface ChatBot {
@@ -358,6 +365,8 @@ export interface ChatBot {
   terminalRunId?: string;
   /** The running run of each thread, keyed by the thread's root message id. */
   threadRuns?: Readonly<Record<string, string>>;
+  /** The bots of the channel shown, when it is not a direct message. */
+  subscriptions?: readonly Subscription[];
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -1309,6 +1318,7 @@ interface ConversationProps {
   onWatch?(): void;
   terminalRunId?: string;
   threadRuns?: Readonly<Record<string, string>>;
+  subscriptions?: readonly Subscription[];
   draft?: string;
   onDraftChange?(draft: string): void;
   suggestions?: ChatBot["suggestions"];
@@ -1342,6 +1352,7 @@ function Conversation({
   onWatch,
   terminalRunId,
   threadRuns,
+  subscriptions,
   draft: controlledDraft,
   onDraftChange,
   suggestions = [],
@@ -1464,6 +1475,7 @@ function Conversation({
     sessions,
     runs,
     watch,
+    subscriptions,
   };
   return (
     <>
@@ -1638,7 +1650,10 @@ export interface ChatConversationProps {
   renderEntry?: RenderChatEntry;
   /** Drawn in the page's own styles at the right of the messages, inside the area that scrolls, where it stays at the top while the messages scroll. */
   aside?: ReactNode;
-  emptyMessage?: string;
+  /** Drawn in the page's own styles between the messages and the composer. */
+  footer?: ReactNode;
+  /** A string is drawn in the chat's styles, any other node in the page's own. */
+  emptyMessage?: ReactNode;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
   /** Sends each message through this in place of the bot's chat, which the conversation then leaves out: for a thread that does not exist yet. */
@@ -1664,6 +1679,7 @@ function EmbeddedConversation({
   offerNewSession,
   renderEntry,
   aside,
+  footer,
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
@@ -1745,7 +1761,9 @@ function EmbeddedConversation({
         offerNewSession={threadId === undefined && offerNewSession}
         renderEntry={renderEntry}
         aside={aside}
+        footer={footer}
         onSend={onSend}
+        subscriptions={projected.subscriptions}
       />
       {terminal}
     </div>
@@ -1753,6 +1771,8 @@ function EmbeddedConversation({
 }
 
 const ASIDE_SLOT = "stelis-chat-aside";
+const FOOTER_SLOT = "stelis-chat-footer";
+const EMPTY_SLOT = "stelis-chat-empty";
 
 interface ChatPaneProps {
   bot?: string;
@@ -1764,7 +1784,7 @@ interface ChatPaneProps {
   workingRunId?: string;
   catchingUp: boolean;
   title: string;
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   placeholder: string;
   labels: ChatLabels;
   sendError?: string;
@@ -1780,7 +1800,9 @@ interface ChatPaneProps {
   offerNewSession?: boolean;
   renderEntry?: RenderChatEntry;
   aside?: ReactNode;
+  footer?: ReactNode;
   onSend?(content: string): Promise<void>;
+  subscriptions?: readonly Subscription[];
 }
 
 function ChatPane({
@@ -1809,7 +1831,9 @@ function ChatPane({
   offerNewSession,
   renderEntry,
   aside,
+  footer,
   onSend,
+  subscriptions,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
@@ -1846,6 +1870,11 @@ function ChatPane({
   useEffect(() => {
     messages.current?.scrollTo({ top: messages.current.scrollHeight });
   }, [entries.length, thinking]);
+
+  const drawsEmpty =
+    emptyMessage !== undefined &&
+    emptyMessage !== null &&
+    typeof emptyMessage !== "string";
 
   const sendsAside = onSend !== undefined;
   useEffect(() => {
@@ -1970,9 +1999,27 @@ function ChatPane({
     />
   );
 
+  const unheard = (entry: ChatEntry) => {
+    const bots = unnotified(entry, subscriptions);
+    return bots === undefined ? undefined : (
+      <p className="stelis-chat-unnotified" role="note">
+        {labels.nobodyNotified.replace("{bots}", () =>
+          mentionList(bots, labels.or),
+        )}
+      </p>
+    );
+  };
+
   const message = (entry: ChatEntry) =>
     answers.get(entry.id) === null ? null : answers.has(entry.id) ? (
-      <slot key={entry.id} name={entry.id} />
+      unheard(entry) === undefined ? (
+        <slot key={entry.id} name={entry.id} />
+      ) : (
+        <div key={entry.id} className="stelis-chat-message user">
+          <slot name={entry.id} />
+          {unheard(entry)}
+        </div>
+      )
     ) : entry.notice === "new-session" ? (
       <div
         key={entry.id}
@@ -2017,6 +2064,7 @@ function ChatPane({
             ? sessionMenu(entry.runId)
             : undefined
         }
+        notice={unheard(entry)}
         onOpenThread={onOpenThread && (() => onOpenThread(entry.id))}
       />
     ) : (
@@ -2050,7 +2098,12 @@ function ChatPane({
   const turnBubble = (turn: ChatTurn) =>
     turn.rows.every(
       (row) => !Array.isArray(row) && answers.get(row.id) === null,
-    ) ? null : (
+    ) ? null : turn.rows.some(
+        (row) =>
+          !Array.isArray(row) && row.from === "bot" && answers.has(row.id),
+      ) ? (
+      <Fragment key={turn.id}>{turn.rows.map(entryRow)}</Fragment>
+    ) : (
       <ChatTurnBubble
         key={turn.id}
         author={
@@ -2094,7 +2147,9 @@ function ChatPane({
       ref={aside === undefined ? messages : undefined}
     >
       {entries.length === 0 ? (
-        <p className="stelis-chat-empty">{emptyMessage}</p>
+        <p className="stelis-chat-empty">
+          {drawsEmpty ? <slot name={EMPTY_SLOT} /> : emptyMessage}
+        </p>
       ) : null}
       {rows(entries.slice(0, earlier))}
       {sessionStart === -1 ? (
@@ -2130,6 +2185,8 @@ function ChatPane({
           </div>
         </div>
       )}
+
+      {footer === undefined ? null : <slot name={FOOTER_SLOT} />}
 
       {error !== undefined ? (
         <p className="stelis-chat-error" role="alert">
@@ -2245,6 +2302,10 @@ function ChatPane({
               ),
           )}
           {aside === undefined ? null : <div slot={ASIDE_SLOT}>{aside}</div>}
+          {footer === undefined ? null : <div slot={FOOTER_SLOT}>{footer}</div>}
+          {drawsEmpty && entries.length === 0 ? (
+            <div slot={EMPTY_SLOT}>{emptyMessage}</div>
+          ) : null}
         </ChatPortalContext.Provider>,
         host,
       )}
@@ -2260,6 +2321,7 @@ function ChatMessage({
   replies,
   labels,
   session,
+  notice,
   onOpenThread,
 }: {
   from: "user" | "bot";
@@ -2269,6 +2331,7 @@ function ChatMessage({
   replies: number;
   labels: ChatLabels;
   session?: ReactNode;
+  notice?: ReactNode;
   onOpenThread?(): void;
 }) {
   const thread = (
@@ -2307,8 +2370,31 @@ function ChatMessage({
         {from === "user" ? actions : thread}
         {from === "user" ? thread : actions}
       </div>
+      {notice}
     </div>
   );
+}
+
+function unnotified(
+  entry: ChatEntry,
+  subscriptions: readonly Subscription[] | undefined,
+): string[] | undefined {
+  if (
+    entry.from !== "user" ||
+    entry.mentions !== undefined ||
+    subscriptions === undefined ||
+    subscriptions.length === 0 ||
+    subscriptions.some(({ notify }) => notify === "all")
+  ) {
+    return undefined;
+  }
+  return subscriptions.map(({ bot }) => bot);
+}
+
+function mentionList(bots: readonly string[], or: string): string {
+  const named = bots.map((bot) => `@${bot}`);
+  const last = named.pop()!;
+  return named.length === 0 ? last : `${named.join(", ")} ${or} ${last}`;
 }
 
 function RepliesLink({

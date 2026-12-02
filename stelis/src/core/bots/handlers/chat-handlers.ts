@@ -86,16 +86,20 @@ export const postBotMessageHandler = defineHandler({
 
 export const postSystemMessageHandler = defineHandler({
   trigger: PostSystemMessage,
-  handler: (
-    { payload: { channelId, content, threadId, mentions, data } },
+  handler: async (
+    { payload: { channelId, bot, content, threadId, mentions, data } },
     ctx,
-  ) =>
-    chatService(ctx).postSystem(channelId, content, {
-      threadId,
-      mentions,
-      data,
-      emit: ctx.emit,
-    }),
+  ) => {
+    const chats = chatService(ctx);
+    const options = { threadId, mentions, data, emit: ctx.emit };
+    if (channelId !== undefined) {
+      return await chats.postSystem(channelId, content, options);
+    }
+    if (bot === undefined) {
+      throw new Error(`${PostSystemMessage.name} needs a channelId or a bot.`);
+    }
+    return await chats.postSystemForBot(bot, content, options);
+  },
 });
 
 export const openChannelHandler = defineHandler({

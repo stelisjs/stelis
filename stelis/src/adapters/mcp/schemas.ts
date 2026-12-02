@@ -58,6 +58,12 @@ export function sendMessageInput(ids: SessionIds) {
       "A channel id to post at its top level, or a thread id to reply in that thread.",
     ),
     message: z.string(),
+    done: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Set it on the message that reports the work you were asked for is finished; leave it out of a question.",
+      ),
   });
 }
 
@@ -77,6 +83,7 @@ const channelMessage = z.strictObject({
   mentions: z.array(z.string()),
   content: z.string(),
   notice: z.literal("session-finished").optional(),
+  done: z.literal(true).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
   runId: z.string().optional(),
   at: z.string(),

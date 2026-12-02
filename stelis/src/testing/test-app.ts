@@ -119,10 +119,14 @@ export interface FakeBotSession {
     tool: CommandDef<string, Schema> | QueryDef<string, Schema>,
     input: z.input<Schema>,
   ): Promise<BotToolResult>;
-  /** Replies in the session's thread, or its channel outside a thread. */
-  say(content: string): Promise<void>;
+  /** Replies in the session's thread, or its channel outside a thread; `done` marks the work finished. */
+  say(content: string, options?: { done?: true }): Promise<void>;
   /** Sends to a channel id or a thread id, as the agent's `sendMessage` would. */
-  sendMessage(target: string, content: string): Promise<void>;
+  sendMessage(
+    target: string,
+    content: string,
+    options?: { done?: true },
+  ): Promise<void>;
 }
 
 /** Plays a bot's session: it exits 0 once this resolves, and 1 if it throws. */
@@ -339,9 +343,9 @@ export async function testApp(
           input,
           AbortSignal.timeout(10_000),
         ),
-      say: (content) => chats.reply(runId, content),
-      sendMessage: (target, content) =>
-        chats.sendMessage(runId, target, content),
+      say: (content, { done } = {}) => chats.reply(runId, content, done),
+      sendMessage: (target, content, { done } = {}) =>
+        chats.sendMessage(runId, target, content, done),
     };
     void Promise.resolve()
       .then(() => bot(session))

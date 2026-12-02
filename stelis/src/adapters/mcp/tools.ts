@@ -160,9 +160,14 @@ export function createStelisMcpServer(
         openWorldHint: false,
       },
     },
-    ({ runId, target, message }) =>
+    ({ runId, target, message, done }) =>
       runTool(warn, async () => {
-        await requireChats(options.chats).sendMessage(runId, target, message);
+        await requireChats(options.chats).sendMessage(
+          runId,
+          target,
+          message,
+          done,
+        );
         return result({ status: "accepted" as const });
       }),
   );

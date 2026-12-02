@@ -617,7 +617,8 @@ export class BotSessionHost {
         throw new Error(`Channel "${channelId}" is not open.`);
       }
       const cwd =
-        threadId === undefined ? undefined : channel.directories[threadId];
+        bot.cwd ??
+        (threadId === undefined ? undefined : channel.directories[threadId]);
       session.cwd = cwd;
       const entry = channels.session(bot.id, channelId, threadId);
       const resumed =
@@ -646,7 +647,9 @@ export class BotSessionHost {
       command = renderCli(bot, "newSession", botSession) ?? "";
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
-        throw new Error(`The thread's directory "${cwd}" does not exist.`);
+        throw new Error(
+          `The ${bot.cwd === undefined ? "thread's" : "bot's"} directory "${cwd}" does not exist.`,
+        );
       }
       sessionId = resumed?.sessionId ?? runId;
     } catch (err) {

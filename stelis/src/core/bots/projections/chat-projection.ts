@@ -57,6 +57,8 @@ export interface ChatEntry {
   notice?: "session-finished" | "new-session";
   /** What a system message says, as data an app reads in place of the text. */
   data?: Record<string, unknown>;
+  /** The bots a "user" entry mentions by name; absent when it mentions none. */
+  mentions?: string[];
   attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
@@ -112,7 +114,7 @@ function chatMessage(
   event: Envelope,
 ): { channelId: string; entry: ChatEntry } | undefined {
   if (ChannelMessageReceived.is(event)) {
-    const { channelId, messageId, threadId, content, attachments } =
+    const { channelId, messageId, threadId, content, mentions, attachments } =
       event.payload;
     return {
       channelId,
@@ -120,6 +122,7 @@ function chatMessage(
         id: messageId,
         from: "user",
         text: content,
+        ...(mentions.length > 0 ? { mentions } : {}),
         ...(attachments ? { attachments } : {}),
         ...(threadId ? { threadId } : {}),
       },

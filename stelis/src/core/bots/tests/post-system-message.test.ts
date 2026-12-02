@@ -177,3 +177,31 @@ test("refuses a system message that mentions a bot not subscribed to the channel
   );
   expect(app.sessions.specs).toEqual([]);
 });
+
+test("a system message for a bot that mentions it starts the bot's session in its direct message", async () => {
+  const outcome = await app.send(
+    PostSystemMessage.create({
+      bot: "reviewer",
+      content: "Check the new ads",
+      mentions: ["reviewer"],
+    }),
+  );
+  await app.settled();
+
+  expect(outcome.status).toBe("done");
+  const { channelId: direct } = outcome.result as { channelId: string };
+  expect(direct).not.toBe(channelId);
+  expect(app.state(chatProjection).direct["reviewer"]).toBe(direct);
+  const started = app.log.find((entry) => RunStarted.is(entry));
+  expect(started?.payload.tags).toMatchObject({
+    bot: "reviewer",
+    channelId: direct,
+  });
+  expect(started?.payload.tags).not.toHaveProperty("threadId");
+});
+
+test("refuses a system message with neither a channel nor a bot", async () => {
+  expect(
+    await app.send(PostSystemMessage.create({ content: "Hello" })),
+  ).toMatchObject({ status: "rejected" });
+});

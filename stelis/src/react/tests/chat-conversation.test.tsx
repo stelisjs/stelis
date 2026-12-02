@@ -322,10 +322,66 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
     },
   });
 
-  expect(log(root)).toBe("STstelisIssue #1STstelis");
+  expect(log(root)).toBe("STstelisIssue #1");
   expect(root.querySelector('slot[name="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
     "3 of 3, after ask",
   );
+});
+
+test("draws a bot message renderEntry answers for without the bubble of its turn, which the page draws itself", async () => {
+  const root = await render({
+    threadId: "issue-1",
+    renderEntry: (entry) =>
+      entry.id === "answer" ? (
+        <article>{entry.text} by stelis</article>
+      ) : undefined,
+  });
+
+  const turns = [...root.querySelectorAll(".stelis-chat-turn")];
+  expect(turns.map((turn) => turn.textContent)).toEqual(["STstelisIssue #1"]);
+  expect(
+    root
+      .querySelector('[role="log"]')!
+      .lastElementChild?.matches('slot[name="answer"]'),
+  ).toBe(true);
+  expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
+    "Done by stelis",
+  );
+});
+
+test("draws footer in the page, between the messages and the composer", async () => {
+  const root = await render({
+    threadId: "issue-1",
+    footer: <section>Workflow</section>,
+  });
+
+  const conversation = root.querySelector(".stelis-chat-conversation")!;
+  const children = [...conversation.children];
+  const slot = conversation.querySelector(":scope > slot")!;
+  expect(children.indexOf(slot)).toBe(
+    children.indexOf(root.querySelector('[role="log"]')!) + 1,
+  );
+  expect(children.indexOf(slot)).toBe(
+    children.indexOf(root.querySelector("form")!) - 1,
+  );
+  expect(
+    root.host.querySelector(`[slot="${slot.getAttribute("name")}"] section`)
+      ?.textContent,
+  ).toBe("Workflow");
+  expect(log(root)).not.toContain("Workflow");
+});
+
+test("draws an empty message that is not a string in the page", async () => {
+  const root = await render({
+    onSend: async () => {},
+    emptyMessage: <h4>Nothing here yet</h4>,
+  });
+
+  const slot = root.querySelector(".stelis-chat-empty slot")!;
+  expect(
+    root.host.querySelector(`[slot="${slot.getAttribute("name")}"] h4`)
+      ?.textContent,
+  ).toBe("Nothing here yet");
 });

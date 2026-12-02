@@ -18,6 +18,8 @@ export interface ChannelMessage {
   mentions: string[];
   content: string;
   notice?: "session-finished";
+  /** A bot's message that reports the work it was asked for as finished. */
+  done?: true;
   /** What a system message says, as data an app reads in place of the text. */
   data?: Record<string, unknown>;
   runId?: string;
@@ -94,6 +96,8 @@ export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   newSession: BotCli<BotConfig<Shape>>;
   reopenTerminal?: BotCli<BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
+  /** Where every session of the bot runs, in place of its thread's directory. */
+  cwd?: string;
 }
 
 export interface BotDef<Shape extends z.ZodRawShape = any> extends Readonly<
@@ -140,6 +144,7 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
     newSession: spec.newSession,
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
+    ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
   };
 }
 
@@ -182,6 +187,12 @@ export function validateBotSpec(spec: Omit<BotSpec<any>, "id">): void {
         `Bot "${spec.name}" needs a \`${key}\`: a string or a function.`,
       );
     }
+  }
+  if (
+    spec.cwd !== undefined &&
+    (typeof spec.cwd !== "string" || spec.cwd.trim().length === 0)
+  ) {
+    throw new TypeError(`Bot "${spec.name}" cwd must be a non-empty path.`);
   }
   if (
     spec.instructions !== undefined &&
