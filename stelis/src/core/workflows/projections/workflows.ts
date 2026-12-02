@@ -15,15 +15,15 @@ import {
   CommandHandled,
   CommandRejected,
   RunStarted,
-  ThreadStageEnded,
-  ThreadStageMessage,
-  ThreadStageStarted,
-  ThreadWorkflowEnded,
-  ThreadWorkflowStarted,
-  type ThreadStage,
+  StageEnded,
+  StageMessage,
+  StageStarted,
+  WorkflowEnded,
+  WorkflowStarted,
+  type PlannedStage,
 } from "../../system/events/stelis-events.js";
 
-export interface ThreadStep {
+export interface WorkflowStep {
   stepId: string;
   workflow: string;
   stage: string;
@@ -43,16 +43,29 @@ export interface ThreadStep {
   lines: StepLine[];
 }
 
-export interface ThreadWorkflowRun {
+/** Where a workflow runs: a thread of a channel, or the channel itself. */
+export interface WorkflowPlace {
   channelId: string;
-  threadId: string;
+  threadId?: string | undefined;
+}
+
+export interface WorkflowSlot {
+  channelId?: string | undefined;
+  threadId?: string | undefined;
+  workflow: string;
+}
+
+export interface WorkflowRun {
+  workflowRunId: string;
+  channelId?: string;
+  threadId?: string;
   workflow: string;
   status: "running" | "succeeded" | "failed";
   stopped?: true;
-  stages: ThreadStage[];
+  stages: PlannedStage[];
   input: Record<string, unknown>;
-  steps: ThreadStep[];
-  /** The nested workflows whose latest run in the thread succeeded. */
+  steps: WorkflowStep[];
+  /** The nested workflows whose latest run in this place, or outside channels, succeeded. */
   done: string[];
   /** Messages by id and bot sessions by bot that a stage event names, which can come before it. */
   pending: {
@@ -61,14 +74,15 @@ export interface ThreadWorkflowRun {
   };
 }
 
-export type ThreadWorkflows = Readonly<Record<string, ThreadWorkflowRun>>;
+/** By workflow run id: the latest run in each channel and thread, and of each workflow run without a channel. */
+export type WorkflowRuns = Readonly<Record<string, WorkflowRun>>;
 
-/** What a projection reads to fold thread workflows. */
-export const threadWorkflowEntries = [
-  ThreadWorkflowStarted,
-  ThreadStageStarted,
-  ThreadStageEnded,
-  ThreadWorkflowEnded,
+/** What a projection reads to fold workflow runs. */
+export const workflowEntries = [
+  WorkflowStarted,
+  StageStarted,
+  StageEnded,
+  WorkflowEnded,
   ChannelSystemMessagePosted,
   ChannelMessageSent,
   RunStarted,
@@ -81,20 +95,23 @@ const lineEnds = new Set<string>([
   CommandRejected.name,
 ]);
 
-export function foldThreadWorkflows(
-  state: ThreadWorkflows,
+export function foldWorkflows(
+  state: WorkflowRuns,
   entry: Envelope,
-): ThreadWorkflows {
+): WorkflowRuns {
   const at = entry.timestamp.toISOString();
-  if (ThreadWorkflowStarted.is(entry)) {
-    const { channelId, threadId, workflow, stages, input } = entry.payload;
+  if (WorkflowStarted.is(entry)) {
+    const { workflowRunId, channelId, threadId, workflow, stages, input } =
+      entry.payload;
+    const previous = latestRun(state, entry.payload);
     const rerun = new Set(stages.map((stage) => stage.workflow));
-    const done = (state[threadId]?.done ?? []).filter((id) => !rerun.has(id));
+    const done = (previous?.done ?? []).filter((id) => !rerun.has(id));
     return {
-      ...state,
-      [threadId]: {
-        channelId,
-        threadId,
+      ...without(state, previous),
+      [workflowRunId]: {
+        workflowRunId,
+        ...(channelId === undefined ? {} : { channelId }),
+        ...(threadId === undefined ? {} : { threadId }),
         workflow,
         status: "running",
         stages,
@@ -105,9 +122,9 @@ export function foldThreadWorkflows(
       },
     };
   }
-  if (ThreadStageStarted.is(entry)) {
-    const { threadId, workflow, stage, stepId, bot } = entry.payload;
-    return updateRun(state, threadId, (run) => {
+  if (StageStarted.is(entry)) {
+    const { workflowRunId, workflow, stage, stepId, bot } = entry.payload;
+    return updateRun(state, workflowRunId, (run) => {
       const { [stepId]: prompt, ...messages } = run.pending.messages;
       const { [bot ?? ""]: runId, ...sessions } = run.pending.sessions;
       return {
@@ -130,10 +147,10 @@ export function foldThreadWorkflows(
       };
     });
   }
-  if (ThreadStageEnded.is(entry)) {
-    const { threadId, stepId, status, reason, messageId, stopped } =
+  if (StageEnded.is(entry)) {
+    const { workflowRunId, stepId, status, reason, messageId, stopped } =
       entry.payload;
-    return updateRun(state, threadId, (run) => {
+    return updateRun(state, workflowRunId, (run) => {
       const { [messageId ?? ""]: message, ...messages } = run.pending.messages;
       const ended = updateStep(
         { ...run, pending: { ...run.pending, messages } },
@@ -151,21 +168,21 @@ export function foldThreadWorkflows(
       return status === "succeeded" ? withDone(ended, stepId) : ended;
     });
   }
-  if (ThreadWorkflowEnded.is(entry)) {
-    const { threadId, status, stopped } = entry.payload;
-    return updateRun(state, threadId, (run) => ({
+  if (WorkflowEnded.is(entry)) {
+    const { workflowRunId, status, stopped } = entry.payload;
+    return updateRun(state, workflowRunId, (run) => ({
       ...run,
       status,
       ...(stopped === undefined ? {} : { stopped }),
     }));
   }
   if (ChannelSystemMessagePosted.is(entry)) {
-    const { threadId, messageId, content, mentions, data } = entry.payload;
-    const message = ThreadStageMessage.safeParse(data);
+    const { messageId, content, mentions, data } = entry.payload;
+    const message = StageMessage.safeParse(data);
     if (!message.success || message.data.stepId !== undefined) {
       return state;
     }
-    return updatePending(state, threadId, ({ messages, sessions }) => ({
+    return updatePending(state, entry.payload, ({ messages, sessions }) => ({
       messages: { ...messages, [messageId]: content },
       sessions: Object.fromEntries(
         Object.entries(sessions).filter(([bot]) => !mentions.includes(bot)),
@@ -173,9 +190,9 @@ export function foldThreadWorkflows(
     }));
   }
   if (ChannelMessageSent.is(entry)) {
-    const { threadId, messageId, content, done } = entry.payload;
+    const { messageId, content, done } = entry.payload;
     return done
-      ? updatePending(state, threadId, (pending) => ({
+      ? updatePending(state, entry.payload, (pending) => ({
           ...pending,
           messages: { ...pending.messages, [messageId]: content },
         }))
@@ -183,21 +200,30 @@ export function foldThreadWorkflows(
   }
   if (RunStarted.is(entry)) {
     const { runId, runType, tags } = entry.payload;
-    const { stepId, threadId, bot } = tags;
+    const { stepId, channelId, threadId, bot } = tags;
     if (typeof stepId === "string") {
       return updateStepOf(state, stepId, (step) => ({ ...step, runId }));
     }
-    if (runType !== BOT_SESSION_RUN_TYPE || typeof threadId !== "string") {
+    if (runType !== BOT_SESSION_RUN_TYPE || typeof channelId !== "string") {
       return state;
     }
-    const step = runningStep(state, threadId);
-    if (step !== undefined && step.bot === bot) {
-      return updateRun(state, threadId, (run) =>
-        updateStep(run, step.stepId, (each) => ({ ...each, runId })),
+    const place = {
+      channelId,
+      threadId: typeof threadId === "string" ? threadId : undefined,
+    };
+    const run = workflowIn(state, place);
+    const step = currentStep(run);
+    if (
+      run?.status === "running" &&
+      step?.status === "running" &&
+      step.bot === bot
+    ) {
+      return updateRun(state, run.workflowRunId, (each) =>
+        updateStep(each, step.stepId, (current) => ({ ...current, runId })),
       );
     }
     return typeof bot === "string"
-      ? updatePending(state, threadId, (pending) => ({
+      ? updatePending(state, place, (pending) => ({
           ...pending,
           sessions: { ...pending.sessions, [bot]: runId },
         }))
@@ -219,36 +245,57 @@ export function foldThreadWorkflows(
   return state;
 }
 
-/** The thread's workflow run, the latest one started there. */
-export const threadWorkflowOf = (
-  state: ThreadWorkflows,
-  threadId: string | undefined,
-): ThreadWorkflowRun | undefined =>
-  threadId === undefined ? undefined : state[threadId];
+/** The latest workflow run started in the place. */
+export const workflowIn = (
+  state: WorkflowRuns,
+  place: WorkflowPlace | undefined,
+): WorkflowRun | undefined =>
+  place === undefined
+    ? undefined
+    : Object.values(state).find(
+        (run) =>
+          run.channelId === place.channelId && run.threadId === place.threadId,
+      );
 
-export const currentThreadStep = (
-  run: ThreadWorkflowRun | undefined,
-): ThreadStep | undefined => run?.steps.at(-1);
+export const latestRun = (
+  state: WorkflowRuns,
+  slot: WorkflowSlot,
+): WorkflowRun | undefined =>
+  slot.channelId === undefined
+    ? Object.values(state).find(
+        (run) => run.channelId === undefined && run.workflow === slot.workflow,
+      )
+    : workflowIn(state, { channelId: slot.channelId, threadId: slot.threadId });
+
+export const stageLabel = (stage: string): string =>
+  stage.replace(
+    /([a-z])([A-Z])/g,
+    (_, end: string, start: string) => `${end} ${start.toLowerCase()}`,
+  );
+
+export const currentStep = (
+  run: WorkflowRun | undefined,
+): WorkflowStep | undefined => run?.steps.at(-1);
 
 /** The run whose current step is `stepId`, while that step runs. */
-export const threadWorkflowAtStep = (
-  state: ThreadWorkflows,
+export const workflowAtStep = (
+  state: WorkflowRuns,
   stepId: string,
-): ThreadWorkflowRun | undefined =>
+): WorkflowRun | undefined =>
   Object.values(state).find((run) => {
-    const step = currentThreadStep(run);
+    const step = currentStep(run);
     return step?.stepId === stepId && step.status === "running";
   });
 
-export const threadWorkflowOfSession = (
-  state: ThreadWorkflows,
+export const workflowOfSession = (
+  state: WorkflowRuns,
   runId: string,
-): ThreadWorkflowRun | undefined =>
+): WorkflowRun | undefined =>
   Object.values(state).find((run) => {
     if (run.status !== "running") {
       return false;
     }
-    const step = currentThreadStep(run);
+    const step = currentStep(run);
     if (step?.status === "running") {
       return step.bot !== undefined && step.runId === runId;
     }
@@ -256,23 +303,23 @@ export const threadWorkflowOfSession = (
     return bot !== undefined && run.pending.sessions[bot] === runId;
   });
 
-export const threadWorkflowProjection = projection(threadWorkflowEntries, {
-  initial: (): ThreadWorkflows => ({}),
-  reduce: foldThreadWorkflows,
+export const workflowProjection = projection(workflowEntries, {
+  initial: (): WorkflowRuns => ({}),
+  reduce: foldWorkflows,
 });
 
-function runningStep(
-  state: ThreadWorkflows,
-  threadId: string,
-): ThreadStep | undefined {
-  const run = state[threadId];
-  const step = currentThreadStep(run);
-  return run?.status === "running" && step?.status === "running"
-    ? step
-    : undefined;
+function without(
+  state: WorkflowRuns,
+  run: WorkflowRun | undefined,
+): WorkflowRuns {
+  if (run === undefined) {
+    return state;
+  }
+  const { [run.workflowRunId]: _, ...rest } = state;
+  return rest;
 }
 
-function withDone(run: ThreadWorkflowRun, stepId: string): ThreadWorkflowRun {
+function withDone(run: WorkflowRun, stepId: string): WorkflowRun {
   const step = run.steps.find((each) => each.stepId === stepId);
   if (step === undefined || run.done.includes(step.workflow)) {
     return run;
@@ -288,12 +335,12 @@ function withDone(run: ThreadWorkflowRun, stepId: string): ThreadWorkflowRun {
     : { ...run, done: [...run.done, step.workflow] };
 }
 
-function endLine(state: ThreadWorkflows, outcome: Envelope): ThreadWorkflows {
+function endLine(state: WorkflowRuns, outcome: Envelope): WorkflowRuns {
   for (const run of Object.values(state)) {
     for (const { stepId, lines } of run.steps) {
       const ended = lines.map((line) => endedStepLine(line, outcome));
       if (ended.some((line, at) => line !== lines[at])) {
-        return updateRun(state, run.threadId, (each) =>
+        return updateRun(state, run.workflowRunId, (each) =>
           updateStep(each, stepId, (step) => ({ ...step, lines: ended })),
         );
       }
@@ -303,24 +350,22 @@ function endLine(state: ThreadWorkflows, outcome: Envelope): ThreadWorkflows {
 }
 
 function updateRun(
-  state: ThreadWorkflows,
-  threadId: string,
-  change: (run: ThreadWorkflowRun) => ThreadWorkflowRun,
-): ThreadWorkflows {
-  const run = state[threadId];
-  return run === undefined ? state : { ...state, [threadId]: change(run) };
+  state: WorkflowRuns,
+  workflowRunId: string,
+  change: (run: WorkflowRun) => WorkflowRun,
+): WorkflowRuns {
+  const run = state[workflowRunId];
+  return run === undefined ? state : { ...state, [workflowRunId]: change(run) };
 }
 
 function updatePending(
-  state: ThreadWorkflows,
-  threadId: string | undefined,
-  change: (
-    pending: ThreadWorkflowRun["pending"],
-  ) => ThreadWorkflowRun["pending"],
-): ThreadWorkflows {
-  const run = threadId === undefined ? undefined : state[threadId];
+  state: WorkflowRuns,
+  place: WorkflowPlace,
+  change: (pending: WorkflowRun["pending"]) => WorkflowRun["pending"],
+): WorkflowRuns {
+  const run = workflowIn(state, place);
   return run?.status === "running"
-    ? updateRun(state, run.threadId, (each) => ({
+    ? updateRun(state, run.workflowRunId, (each) => ({
         ...each,
         pending: change(each.pending),
       }))
@@ -328,10 +373,10 @@ function updatePending(
 }
 
 function updateStep(
-  run: ThreadWorkflowRun,
+  run: WorkflowRun,
   stepId: string,
-  change: (step: ThreadStep) => ThreadStep,
-): ThreadWorkflowRun {
+  change: (step: WorkflowStep) => WorkflowStep,
+): WorkflowRun {
   return {
     ...run,
     steps: run.steps.map((step) =>
@@ -341,16 +386,16 @@ function updateStep(
 }
 
 function updateStepOf(
-  state: ThreadWorkflows,
+  state: WorkflowRuns,
   stepId: string,
-  change: (step: ThreadStep) => ThreadStep,
-): ThreadWorkflows {
+  change: (step: WorkflowStep) => WorkflowStep,
+): WorkflowRuns {
   const run = Object.values(state).find(({ steps }) =>
     steps.some((step) => step.stepId === stepId),
   );
   return run === undefined
     ? state
-    : updateRun(state, run.threadId, (each) =>
+    : updateRun(state, run.workflowRunId, (each) =>
         updateStep(each, stepId, change),
       );
 }

@@ -9,6 +9,7 @@ import {
   parseToolInput,
 } from "../definitions/bot.js";
 import { botInChannel, defineChannel } from "../definitions/channel.js";
+import { defineWorkflow } from "../../workflows/definitions/workflow.js";
 
 const Rebase = command(
   "Rebase",
@@ -155,7 +156,25 @@ describe("defineChannel", () => {
         },
         { bot: "router", notify: "mentions" },
       ],
+      workflows: [],
     });
+  });
+
+  test("lists workflows, and refuses one twice or one that is no workflow", () => {
+    const greet = defineWorkflow({
+      id: "greet",
+      stages: [{ name: "Greet", bot: helper, message: "say hello" }],
+    });
+    const channel = { id: "issues", name: "Issues", bots: [] };
+    expect(defineChannel({ ...channel, workflows: [greet] }).workflows).toEqual(
+      [greet],
+    );
+    expect(() =>
+      defineChannel({ ...channel, workflows: [greet, greet] }),
+    ).toThrow('Channel "issues" lists workflow "greet" twice.');
+    expect(() =>
+      defineChannel({ ...channel, workflows: [{ id: "greet" } as never] }),
+    ).toThrow(/must come from defineWorkflow\(\)\n  → at workflows\[0\]/);
   });
 
   test("refuses an empty id or name, a bad notify, instructions or config, and a bot twice", () => {

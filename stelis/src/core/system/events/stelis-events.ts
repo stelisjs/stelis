@@ -124,7 +124,27 @@ export const Subscription = z.object({
 });
 export type Subscription = z.infer<typeof Subscription>;
 
-/** Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the user's direct message with its one bot. */
+/** A workflow, its stages and its nested workflows as plain data, with the `info` each was given. */
+export const WorkflowDescription = z.object({
+  id: z.string(),
+  info: inputObject.optional(),
+  /** Set when the workflow or one of its commands refuses an empty input. */
+  needsInput: z.literal(true).optional(),
+  stages: z.array(
+    z.object({
+      workflow: z.string(),
+      stage: z.string(),
+      bot: z.string().optional(),
+      info: inputObject.optional(),
+    }),
+  ),
+  get nested() {
+    return z.array(WorkflowDescription);
+  },
+});
+export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
+
+/** Opens a channel, or sets the name, subscriptions and workflows of one already open. A `direct` channel is the user's direct message with its one bot. */
 export const ChannelOpened = systemEvent(
   "stelis.ChannelOpened",
   z.object({
@@ -132,6 +152,7 @@ export const ChannelOpened = systemEvent(
     name: z.string(),
     bots: z.array(Subscription),
     direct: z.literal(true).optional(),
+    workflows: z.array(WorkflowDescription).optional(),
   }),
 );
 
@@ -200,32 +221,32 @@ export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
   channelEvents,
 ).map((def) => def.name);
 
-export const ThreadStage = z.object({
+export const PlannedStage = z.object({
   workflow: z.string(),
   stage: z.string(),
   bot: z.string().optional(),
 });
-export type ThreadStage = z.infer<typeof ThreadStage>;
+export type PlannedStage = z.infer<typeof PlannedStage>;
 
-export const ThreadStageStatus = z.enum(["succeeded", "failed"]);
-export type ThreadStageStatus = z.infer<typeof ThreadStageStatus>;
+export const StageStatus = z.enum(["succeeded", "failed"]);
+export type StageStatus = z.infer<typeof StageStatus>;
 
-export const ThreadWorkflowStarted = systemEvent(
-  "stelis.ThreadWorkflowStarted",
+export const WorkflowStarted = systemEvent(
+  "stelis.WorkflowStarted",
   z.object({
-    channelId: z.string(),
-    threadId: z.string(),
+    workflowRunId: z.string(),
+    channelId: z.string().optional(),
+    threadId: z.string().optional(),
     workflow: z.string(),
-    stages: z.array(ThreadStage).min(1),
+    stages: z.array(PlannedStage).min(1),
     input: inputObject,
   }),
 );
 
-export const ThreadStageStarted = systemEvent(
-  "stelis.ThreadStageStarted",
+export const StageStarted = systemEvent(
+  "stelis.StageStarted",
   z.object({
-    channelId: z.string(),
-    threadId: z.string(),
+    workflowRunId: z.string(),
     workflow: z.string(),
     stage: z.string(),
     stepId: z.string(),
@@ -233,49 +254,47 @@ export const ThreadStageStarted = systemEvent(
   }),
 );
 
-export const ThreadStageEnded = systemEvent(
-  "stelis.ThreadStageEnded",
+export const StageEnded = systemEvent(
+  "stelis.StageEnded",
   z.object({
-    channelId: z.string(),
-    threadId: z.string(),
+    workflowRunId: z.string(),
     workflow: z.string(),
     stage: z.string(),
     stepId: z.string(),
-    status: ThreadStageStatus,
+    status: StageStatus,
     reason: z.string().optional(),
     messageId: z.string().optional(),
     stopped: z.literal(true).optional(),
   }),
 );
 
-export const ThreadWorkflowEnded = systemEvent(
-  "stelis.ThreadWorkflowEnded",
+export const WorkflowEnded = systemEvent(
+  "stelis.WorkflowEnded",
   z.object({
-    channelId: z.string(),
-    threadId: z.string(),
+    workflowRunId: z.string(),
     workflow: z.string(),
-    status: ThreadStageStatus,
+    status: StageStatus,
     stopped: z.literal(true).optional(),
   }),
 );
 
-export const threadWorkflowEvents = {
-  ThreadWorkflowStarted,
-  ThreadStageStarted,
-  ThreadStageEnded,
-  ThreadWorkflowEnded,
+export const workflowEvents = {
+  WorkflowStarted,
+  StageStarted,
+  StageEnded,
+  WorkflowEnded,
 } as const;
 
 /** The `data` of a stage's system message; the message that starts a bot stage has no `stepId`, as its own id is the step's. */
-export const ThreadStageMessage = z.strictObject({
+export const StageMessage = z.strictObject({
   workflow: z.string(),
   stage: z.string(),
   stepId: z.string().optional(),
-  status: z.enum(["started", ...ThreadStageStatus.options]),
+  status: z.enum(["started", ...StageStatus.options]),
   stopped: z.literal(true).optional(),
   reason: z.string().optional(),
 });
-export type ThreadStageMessage = z.infer<typeof ThreadStageMessage>;
+export type StageMessage = z.infer<typeof StageMessage>;
 
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChannelToolStarted = systemEvent(
@@ -423,7 +442,7 @@ export const stelisEvents = {
   ...machineEvents,
   ...channelEvents,
   ...channelToolEvents,
-  ...threadWorkflowEvents,
+  ...workflowEvents,
   ...processManagerEvents,
   ...sessionEvents,
 } as const;

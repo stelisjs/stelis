@@ -278,20 +278,19 @@ export {
   updateDynamicBotHandler,
 } from "./core/bots/handlers/chat-handlers.js";
 export {
-  defineThreadWorkflow,
-  describeThreadWorkflow,
-  threadWorkflows,
-} from "./core/channels/definitions/thread-workflow.js";
+  defineWorkflow,
+  describeWorkflow,
+} from "./core/workflows/definitions/workflow.js";
 export type {
   BotStageSpec,
   StageSpec,
-  StartThreadWorkflowOptions,
-  ThreadWorkflowDef,
-  ThreadWorkflowDescription,
-  ThreadWorkflowInfo,
-  ThreadWorkflowSpec,
-  ThreadWorkflowStage,
-} from "./core/channels/definitions/thread-workflow.js";
+  StartWorkflowOptions,
+  WorkflowDef,
+  WorkflowDescription,
+  WorkflowInfo,
+  WorkflowSpec,
+  WorkflowStage,
+} from "./core/workflows/definitions/workflow.js";
 export { foldChannel } from "./core/bots/projections/channel-fold.js";
 export { ChannelBoard } from "./core/bots/services/channel-board.js";
 export type {

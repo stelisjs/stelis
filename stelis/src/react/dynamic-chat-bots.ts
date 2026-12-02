@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   CHAT_SNAPSHOT,
   chatProjection,
+  type ChatChannel,
   type Chats,
 } from "../core/bots/projections/chat-projection.js";
 import {
@@ -50,6 +51,7 @@ export interface ChatChannelView {
   channelId: string;
   name: string;
   bots: readonly string[];
+  workflows: ChatChannel["workflows"];
   subscriptions?: readonly Subscription[];
   entries: ChatBot["entries"];
   catchingUp: boolean;
@@ -106,10 +108,11 @@ function projectBots(state: Chats, catchingUp: boolean) {
 }
 
 function projectChannels(state: Chats, catchingUp: boolean): ChatChannelView[] {
-  return state.channels.map(({ channelId, name, bots }) => ({
+  return state.channels.map(({ channelId, name, bots, workflows }) => ({
     channelId,
     name,
     bots: bots.map(({ bot }) => bot),
+    workflows,
     ...projectConversation(state, channelId, catchingUp),
   }));
 }

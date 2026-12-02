@@ -71,6 +71,7 @@ async function start(
     channelId: "chat",
     name: "Chat",
     bots: bots.map(({ id }) => ({ bot: id, notify: "all" as const })),
+    workflows: [],
     direct: false,
     openedAt: new Date(),
     openedPosition: 1,

@@ -37,14 +37,15 @@ export {
 } from "./core/runs/projections/step-line.js";
 export type { StepLine } from "./core/runs/projections/step-line.js";
 export {
-  currentThreadStep,
-  foldThreadWorkflows,
-  threadWorkflowAtStep,
-  threadWorkflowEntries,
-  threadWorkflowOf,
-} from "./core/channels/projections/thread-workflows.js";
+  currentStep,
+  foldWorkflows,
+  workflowAtStep,
+  workflowEntries,
+  workflowIn,
+} from "./core/workflows/projections/workflows.js";
 export type {
-  ThreadStep,
-  ThreadWorkflowRun,
-  ThreadWorkflows,
-} from "./core/channels/projections/thread-workflows.js";
+  WorkflowStep,
+  WorkflowRun,
+  WorkflowRuns,
+  WorkflowPlace,
+} from "./core/workflows/projections/workflows.js";

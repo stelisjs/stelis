@@ -6,6 +6,7 @@ import {
   assertEveryCommandHandled,
   assertOneHandlerPerCommand,
   resolveConfig,
+  type HandlerList,
 } from "../services/config.js";
 import {
   buildCommandRegistry,
@@ -22,10 +23,13 @@ import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 import { defineSessionType } from "../../sessions/definitions/session-type.js";
 import { CommandHandled } from "../../system/events/stelis-events.js";
 import {
+  AdvanceWorkflow,
   OpenChannel,
   ReadRegistry,
   ReadSessionTitle,
   ReadUserRole,
+  StartWorkflow,
+  StopWorkflow,
   stelisCommands,
 } from "../../system/commands/stelis-commands.js";
 import {
@@ -41,6 +45,11 @@ import {
 import { local } from "../definitions/api.js";
 import { defineBot } from "../../bots/definitions/bot.js";
 import { defineChannel } from "../../bots/definitions/channel.js";
+import {
+  defineWorkflow,
+  type StageSpec,
+  type WorkflowDef,
+} from "../../workflows/definitions/workflow.js";
 import { defineReadModel } from "../../../read-model/sqlite.js";
 
 const fixtures = resolve(
@@ -489,6 +498,168 @@ test("a channel overrides a bot's settings only with ones it has, and its tools 
   expect(() =>
     resolveConfig(withEntry({ mcpTools: [Write] }), "config.ts"),
   ).toThrow(/Channel "issues" tool "Write" for bot "helper" must be listed/);
+});
+
+test("runs the workflows a channel lists, in the group of the channel handlers", () => {
+  const Compile = command("Compile", z.object({}));
+  const Publish = command("Publish", z.object({}));
+  const helper = defineBot({
+    id: "helper",
+    name: "Helper",
+    newSession: "true",
+  });
+  const outsider = defineBot({
+    id: "outsider",
+    name: "Outsider",
+    newSession: "true",
+  });
+  const compile = defineHandler({ trigger: Compile, handler: async () => {} });
+  const channel = (stage: StageSpec) =>
+    defineChannel({
+      id: "issues",
+      name: "Issues",
+      bots: [{ bot: helper, notify: "mentions" }],
+      workflows: [defineWorkflow({ id: "build", stages: [stage] })],
+    });
+  const config = {
+    api: local({ db: "unused" }),
+    events: {},
+    commands: { Compile },
+    bots: [helper, outsider],
+  };
+  const workflowCommands = [
+    StartWorkflow.name,
+    StopWorkflow.name,
+    AdvanceWorkflow.name,
+  ];
+  const triggers = (handlers: HandlerList) =>
+    handlers.map((def) => def.trigger.name);
+
+  const plain = resolveConfig(
+    { ...config, handlers: [compile], channels: [channel(Compile)] },
+    "config.ts",
+  ).config;
+  expect(triggers(plain.handlers)).toEqual(["Compile", ...workflowCommands]);
+  expect(Object.keys(plain.processManagers)).toContain("endWorkflowBotStage");
+  expect(
+    triggers(
+      resolveConfig({ ...config, handlers: [compile] }, "config.ts").config
+        .handlers,
+    ),
+  ).toEqual(["Compile"]);
+
+  const grouped = resolveConfig(
+    {
+      ...config,
+      groups: {
+        work: { handlers: [compile] },
+        chat: { handlers: [...channelHandlers] },
+      },
+      channels: [channel(Compile)],
+    },
+    "config.ts",
+  ).config.groups;
+  expect(triggers(grouped["chat"]!.handlers)).toEqual(
+    expect.arrayContaining(workflowCommands),
+  );
+  expect(Object.keys(grouped["chat"]!.processManagers)).toContain(
+    "endWorkflowBotStage",
+  );
+  expect(triggers(grouped["work"]!.handlers)).toEqual(["Compile"]);
+
+  const withStage = (stage: StageSpec) => ({
+    ...config,
+    handlers: [compile],
+    channels: [channel(stage)],
+  });
+  expect(() =>
+    resolveConfig(
+      withStage({ name: "Ask", bot: outsider, message: "help" }),
+      "config.ts",
+    ),
+  ).toThrow(
+    /Channel "issues" workflow "build" stage "Ask" .* asks bot "outsider", which the channel does not subscribe/,
+  );
+  expect(() => resolveConfig(withStage(Publish), "config.ts")).toThrow(
+    /Channel "issues" workflow "build" stage "Publish" .* sends "Publish", which is not in `commands`/,
+  );
+  expect(() =>
+    resolveConfig(
+      {
+        ...withStage(Compile),
+        processManagers: {
+          endWorkflowBotStage: defineProcessManager({
+            trigger: CommandHandled,
+            handler: async () => {},
+          }),
+        },
+      },
+      "config.ts",
+    ),
+  ).toThrow(
+    /Process manager "endWorkflowBotStage" has the name of one that runs the workflows/,
+  );
+});
+
+test("runs the workflows the config lists, which have no bot stages", () => {
+  const Compile = command("Compile", z.object({}));
+  const Publish = command("Publish", z.object({}));
+  const helper = defineBot({
+    id: "helper",
+    name: "Helper",
+    newSession: "true",
+  });
+  const compile = defineHandler({ trigger: Compile, handler: async () => {} });
+  const build = defineWorkflow({ id: "build", stages: [Compile] });
+  const config = (workflows: WorkflowDef<any>[]) => ({
+    api: local({ db: "unused" }),
+    events: {},
+    commands: { Compile },
+    bots: [helper],
+    handlers: [compile],
+    workflows,
+  });
+
+  expect(
+    resolveConfig(config([build]), "config.ts").config.handlers.map(
+      (def) => def.trigger.name,
+    ),
+  ).toEqual([
+    "Compile",
+    StartWorkflow.name,
+    StopWorkflow.name,
+    AdvanceWorkflow.name,
+  ]);
+  expect(() =>
+    resolveConfig(
+      config([
+        defineWorkflow({
+          id: "ask",
+          stages: [{ name: "Ask", bot: helper, message: "help" }],
+        }),
+      ]),
+      "config.ts",
+    ),
+  ).toThrow(
+    /Workflow "ask" stage "Ask" .* asks bot "helper", which needs a channel: list the workflow in the channel's `workflows`/,
+  );
+  expect(() =>
+    resolveConfig(
+      config([defineWorkflow({ id: "publish", stages: [Publish] })]),
+      "config.ts",
+    ),
+  ).toThrow(
+    /Workflow "publish" stage "Publish" .* sends "Publish", which is not in `commands`/,
+  );
+  expect(() => resolveConfig(config([build, build]), "config.ts")).toThrow(
+    /Workflow "build" .* is listed twice in `workflows`/,
+  );
+  expect(() =>
+    resolveConfig(
+      config([{ id: "fake" } as unknown as WorkflowDef<any>]),
+      "config.ts",
+    ),
+  ).toThrow(/Each entry in `workflows` must come from defineWorkflow\(\)/);
 });
 
 test("cacheProjections takes only projections", () => {

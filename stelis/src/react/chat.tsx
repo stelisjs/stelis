@@ -93,6 +93,12 @@ import {
   type ChatChannelView,
 } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import {
+  ChatWorkflows,
+  useWorkflows,
+  workflowLabels,
+  type WorkflowLabels,
+} from "./chat-workflows.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import {
   ChatRuns,
@@ -148,7 +154,8 @@ export interface ChatLabels
     MonitoringLabels,
     RunLabels,
     SessionTypeLabels,
-    StepLineLabels {
+    StepLineLabels,
+    WorkflowLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -254,6 +261,7 @@ const defaultLabels: ChatLabels = {
   ...runLabels,
   ...sessionTypeLabels,
   ...stepLineLabels,
+  ...workflowLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
@@ -1303,6 +1311,7 @@ interface ConversationProps {
   bot?: string;
   channelId?: string;
   authors?: readonly ChannelMember[];
+  workflows?: ChatChannelView["workflows"];
   entries: readonly ChatEntry[];
   catchingUp: boolean;
   thinking?: boolean;
@@ -1337,6 +1346,7 @@ function Conversation({
   bot,
   channelId: projectedChannelId,
   authors,
+  workflows = [],
   entries: projectedEntries,
   catchingUp,
   thinking: running = false,
@@ -1376,6 +1386,18 @@ function Conversation({
   >({});
   const root = topLevel.find((entry) => entry.id === openThread);
   const threadRunId = root === undefined ? undefined : threadRuns?.[root.id];
+
+  const workflowRuns = useWorkflows(workflows.length > 0);
+  const workflowsIn = (threadId?: string) =>
+    channelId === undefined ? undefined : (
+      <ChatWorkflows
+        place={{ channelId, threadId }}
+        workflows={workflows}
+        runs={workflowRuns}
+        disabled={catchingUp}
+        labels={labels}
+      />
+    );
 
   const status = useChatStatus(channelId, running);
   const threadStatus = useChatStatus(
@@ -1520,6 +1542,7 @@ function Conversation({
             openChat={openChat}
             replies={replies}
             onOpenThread={setOpenThread}
+            workflows={workflowsIn()}
           />
           {root !== undefined && channelId !== undefined ? (
             <aside className="stelis-chat-thread" aria-label={labels.thread}>
@@ -1552,6 +1575,7 @@ function Conversation({
                     [root.id]: value,
                   }))
                 }
+                workflows={workflowsIn(root.id)}
               />
             </aside>
           ) : null}
@@ -1801,6 +1825,7 @@ interface ChatPaneProps {
   renderEntry?: RenderChatEntry;
   aside?: ReactNode;
   footer?: ReactNode;
+  workflows?: ReactNode;
   onSend?(content: string): Promise<void>;
   subscriptions?: readonly Subscription[];
 }
@@ -1832,6 +1857,7 @@ function ChatPane({
   renderEntry,
   aside,
   footer,
+  workflows,
   onSend,
   subscriptions,
 }: ChatPaneProps) {
@@ -2186,6 +2212,7 @@ function ChatPane({
         </div>
       )}
 
+      {workflows}
       {footer === undefined ? null : <slot name={FOOTER_SLOT} />}
 
       {error !== undefined ? (

@@ -6,6 +6,7 @@ import {
   ChannelOpened,
   ChannelSystemMessagePosted,
   ThreadDirectorySet,
+  type WorkflowDescription,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -18,6 +19,7 @@ export interface ChannelState {
   channelId: string;
   name: string;
   bots: readonly Subscription[];
+  workflows: readonly WorkflowDescription[];
   direct: boolean;
   openedAt: Date;
   openedPosition: number;
@@ -36,7 +38,7 @@ export function foldChannel(
   warn: WarningHook = noop,
 ): ChannelMap {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots, direct } = event.payload;
+    const { channelId, name, bots, direct, workflows = [] } = event.payload;
     const open = state.get(channelId);
     return replace(
       state,
@@ -45,13 +47,14 @@ export function foldChannel(
             channelId,
             name,
             bots,
+            workflows,
             direct: direct === true,
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],
             directories: {},
           }
-        : { ...open, name, bots },
+        : { ...open, name, bots, workflows },
     );
   }
 

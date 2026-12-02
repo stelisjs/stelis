@@ -64,7 +64,12 @@ import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
 import type { StatusBarStyle } from "../../../shared/served-ui.js";
 import { isChatCommand } from "../../bots/handlers/chat-handlers.js";
 import {
-  AdvanceThreadWorkflow,
+  isWorkflowDef,
+  workflowHandlers,
+  type WorkflowDef,
+} from "../../workflows/definitions/workflow.js";
+import {
+  AdvanceWorkflow,
   CreateDynamicBot,
   ExecuteCliCommand,
   OpenChannel,
@@ -78,9 +83,9 @@ import {
   PostSystemMessage,
   SendChannelMessage,
   SetThreadDirectory,
-  StartThreadWorkflow,
+  StartWorkflow,
   StopChannel,
-  StopThreadWorkflow,
+  StopWorkflow,
   UpdateBotSettings,
   UpdateDynamicBot,
   stelisCommands,
@@ -132,6 +137,8 @@ export interface StelisConfig {
   bots?: BotDef[];
   /** Opened on start, with the bots each one subscribes. */
   channels?: ChannelDef[];
+  /** Started without a channel, with `workflow.start()` or `stelis.StartWorkflow`; they cannot have bot stages. */
+  workflows?: WorkflowDef<any>[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
   sessionTypes?: SessionTypeDef[];
@@ -304,6 +311,7 @@ const configSchema = z.strictObject({
   readModels: readModelRecord,
   bots: z.array(z.custom<BotDef>()).default([]),
   channels: z.array(z.custom<ChannelDef>()).default([]),
+  workflows: z.array(z.custom<WorkflowDef<any>>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
   cacheProjections,
@@ -320,7 +328,8 @@ export type HostOnlyKey =
   | "uploads"
   | "sessionTypes"
   | "roles"
-  | "channels";
+  | "channels"
+  | "workflows";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -430,6 +439,8 @@ export function resolveConfig(
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
   validateChannels(resolved, configPath);
+  validateWorkflows(resolved, configPath);
+  inSection("workflows", configPath, () => runWorkflows(resolved));
   validateSessionTypes(resolved.sessionTypes, configPath);
   validateRoles(resolved, configPath);
   inSection("mcp", configPath, () => {
@@ -598,6 +609,18 @@ function validateChannels(
         `Channel "${channel.id}" in config at "${configPath}" subscribes bot "${unknown.bot}", which is not in \`bots\`.`,
       );
     }
+    for (const workflow of channel.workflows) {
+      validateStages(
+        workflow,
+        `Channel "${channel.id}" workflow "${workflow.id}"`,
+        configPath,
+        commands,
+        (bot) =>
+          channel.bots.some((entry) => entry.bot === bot)
+            ? undefined
+            : "which the channel does not subscribe",
+      );
+    }
     for (const entry of channel.bots) {
       const bot = bots.get(entry.bot)!;
       const where = `Channel "${channel.id}" bot "${bot.id}"`;
@@ -620,6 +643,56 @@ function validateChannels(
           where,
         );
       }
+    }
+  }
+}
+
+function validateWorkflows(
+  config: ResolvedStelisConfig,
+  configPath: string,
+): void {
+  const ids = new Set<string>();
+  const commands = toolCommands(config);
+  for (const workflow of config.workflows) {
+    if (!isWorkflowDef(workflow)) {
+      throw new ConfigError(
+        `Invalid workflow in config at "${configPath}". Each entry in \`workflows\` must come from defineWorkflow().`,
+      );
+    }
+    if (ids.has(workflow.id)) {
+      throw new ConfigError(
+        `Workflow "${workflow.id}" in config at "${configPath}" is listed twice in \`workflows\`.`,
+      );
+    }
+    ids.add(workflow.id);
+    validateStages(
+      workflow,
+      `Workflow "${workflow.id}"`,
+      configPath,
+      commands,
+      () =>
+        "which needs a channel: list the workflow in the channel's `workflows`",
+    );
+  }
+}
+
+function validateStages(
+  workflow: WorkflowDef<any>,
+  owner: string,
+  configPath: string,
+  commands: Set<CommandDef | QueryDef>,
+  refuseBot: (bot: string) => string | undefined,
+): void {
+  for (const stage of workflow.stages) {
+    const where = `${owner} stage "${stage.name}" in config at "${configPath}"`;
+    const refused = stage.kind === "bot" ? refuseBot(stage.bot.id) : undefined;
+    if (stage.kind === "bot" && refused !== undefined) {
+      throw new ConfigError(`${where} asks bot "${stage.bot.id}", ${refused}.`);
+    }
+    if (stage.kind === "command" && !commands.has(stage.command)) {
+      throw new ConfigError(
+        `${where} sends "${stage.command.name}", which is not in \`commands\`.`,
+      );
     }
   }
 }
@@ -710,6 +783,33 @@ function validateBotTools(
   }
 }
 
+function runWorkflows(config: ResolvedStelisConfig): void {
+  if (
+    config.workflows.length === 0 &&
+    !config.channels.some(({ workflows }) => workflows.length > 0)
+  ) {
+    return;
+  }
+  const { handlers, processManagers } = workflowHandlers(config);
+  const taken = Object.keys(processManagers).find((name) =>
+    Object.hasOwn(config.processManagers, name),
+  );
+  if (taken !== undefined) {
+    throw new TypeError(
+      `Process manager "${taken}" has the name of one that runs the workflows.`,
+    );
+  }
+  const chatGroup = Object.values(config.groups).find((group) =>
+    group.handlers.some((def) => isChatCommand(def.trigger.name)),
+  );
+  for (const place of chatGroup === undefined
+    ? [config]
+    : [config, chatGroup]) {
+    place.handlers.push(...handlers);
+    Object.assign(place.processManagers, processManagers);
+  }
+}
+
 const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [ExecuteCliCommand.name]: "executeCliCommandHandler",
   [ReadSessionTitle.name]: "readSessionTitleHandler",
@@ -726,15 +826,12 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [CreateDynamicBot.name]: "channelHandlers",
   [UpdateDynamicBot.name]: "channelHandlers",
   [UpdateBotSettings.name]: "channelHandlers",
-  [StartThreadWorkflow.name]: "threadWorkflows",
-  [StopThreadWorkflow.name]: "threadWorkflows",
-  [AdvanceThreadWorkflow.name]: "threadWorkflows",
 };
 
 const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
-  StartThreadWorkflow.name,
-  StopThreadWorkflow.name,
-  AdvanceThreadWorkflow.name,
+  StartWorkflow.name,
+  StopWorkflow.name,
+  AdvanceWorkflow.name,
 ]);
 
 export function assertEveryCommandHandled(

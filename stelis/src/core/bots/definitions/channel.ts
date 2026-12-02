@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { WorkflowDef } from "../../workflows/definitions/workflow.js";
 import { Subscription } from "../../system/events/stelis-events.js";
 import { configureBot, type BotDef, type BotTool } from "./bot.js";
 
@@ -17,6 +18,8 @@ export interface ChannelSpec {
     bot: BotDef | string;
     notify: Subscription["notify"];
   } & ChannelOverrides)[];
+  /** Started and stopped in this channel and its threads, from the chat or with `stelis.StartWorkflow`. */
+  workflows?: readonly WorkflowDef<any>[];
 }
 
 export interface ChannelBot extends Subscription, Readonly<ChannelOverrides> {}
@@ -25,6 +28,7 @@ export interface ChannelDef {
   readonly id: string;
   readonly name: string;
   readonly bots: readonly ChannelBot[];
+  readonly workflows: readonly WorkflowDef<any>[];
 }
 
 const nonEmpty = z.string().refine((value) => value.trim().length > 0, {
@@ -49,6 +53,14 @@ const ChannelSpecSchema = z.object({
       config: z.record(z.string(), z.unknown()).optional(),
     }),
   ),
+  workflows: z
+    .array(
+      z.custom<WorkflowDef<any>>(
+        (value) => (value as WorkflowDef<any> | null)?.kind === "workflow",
+        { error: "must come from defineWorkflow()" },
+      ),
+    )
+    .optional(),
 });
 
 export function defineChannel(spec: ChannelSpec): ChannelDef {
@@ -74,7 +86,17 @@ export function defineChannel(spec: ChannelSpec): ChannelDef {
       `Channel "${spec.id}" subscribes bot "${twice}" twice.`,
     );
   }
-  return { id: spec.id, name: spec.name, bots };
+  const workflows = spec.workflows ?? [];
+  const workflowIds = workflows.map((workflow) => workflow.id);
+  const listedTwice = workflowIds.find(
+    (id, index) => workflowIds.indexOf(id) !== index,
+  );
+  if (listedTwice !== undefined) {
+    throw new TypeError(
+      `Channel "${spec.id}" lists workflow "${listedTwice}" twice.`,
+    );
+  }
+  return { id: spec.id, name: spec.name, bots, workflows };
 }
 
 export function botInChannel(
@@ -103,6 +125,7 @@ export function isChannelDef(value: unknown): value is ChannelDef {
   return (
     typeof def?.id === "string" &&
     typeof def.name === "string" &&
-    Array.isArray(def.bots)
+    Array.isArray(def.bots) &&
+    Array.isArray(def.workflows)
   );
 }

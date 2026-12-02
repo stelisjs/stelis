@@ -56,6 +56,7 @@ import {
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { defineBot, type ChannelMessage } from "../definitions/bot.js";
 import { defineChannel } from "../definitions/channel.js";
+import { defineWorkflow } from "../../workflows/definitions/workflow.js";
 import { ChannelBoard } from "../services/channel-board.js";
 import type { RunningSession } from "../services/bot-session-host.js";
 import { ChatService, type ChatSessions } from "../services/chat-service.js";
@@ -1262,6 +1263,82 @@ describe("ChatService in a channel with several bots", () => {
         { bot: "project-manager", notify: "all" },
       ]),
     );
+  });
+
+  test("opens the configured channel again with its workflows when they change", async () => {
+    const opened = async () => {
+      const out: unknown[] = [];
+      for await (const e of log.read({ types: [ChannelOpened.name] })) {
+        out.push((e.payload as { workflows?: unknown }).workflows);
+      }
+      return out;
+    };
+    const listing = () =>
+      new ChatService({
+        attachments: new MemoryAttachmentStore(),
+        log,
+        board,
+        bots: [bot("project-manager"), bot("issue-router")],
+        channels: [
+          {
+            ...issues,
+            workflows: [
+              defineWorkflow({
+                id: "triage",
+                info: { name: "Triage", note: undefined },
+                stages: [
+                  {
+                    name: "Route",
+                    bot: bot("issue-router"),
+                    message: "route it",
+                  },
+                  defineWorkflow({
+                    id: "plan",
+                    stages: [
+                      {
+                        name: "Plan",
+                        bot: bot("project-manager"),
+                        message: "plan it",
+                      },
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          },
+        ],
+        sessions,
+        runBoard,
+      });
+    const plan = {
+      id: "plan",
+      stages: [{ workflow: "plan", stage: "Plan", bot: "project-manager" }],
+      nested: [],
+    };
+    const described = [
+      {
+        id: "triage",
+        info: { name: "Triage" },
+        stages: [
+          { workflow: "triage", stage: "Route", bot: "issue-router" },
+          ...plan.stages,
+        ],
+        nested: [plan],
+      },
+    ];
+    service.stop();
+
+    for (const each of [listing(), listing()]) {
+      await each.start();
+      each.stop();
+    }
+    expect(await opened()).toEqual([undefined, described]);
+    await vi.waitFor(() =>
+      expect(board.get("issues")?.workflows).toEqual(described),
+    );
+
+    await service.start();
+    expect(await opened()).toEqual([undefined, described, undefined]);
   });
 
   test("a message for a bot goes to its direct message, not a channel it is subscribed to, and notifies it", async () => {

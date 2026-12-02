@@ -2,41 +2,42 @@ import {
   defineProcessManager,
   type ProcessManagerRecord,
 } from "../../runs/definitions/reaction.js";
-import { AdvanceThreadWorkflow } from "../../system/commands/stelis-commands.js";
+import { AdvanceWorkflow } from "../../system/commands/stelis-commands.js";
 import {
   ChannelMessageSent,
   CommandFailed,
   CommandHandled,
   CommandRejected,
   RunFailed,
-  ThreadWorkflowStarted,
+  WorkflowStarted,
 } from "../../system/events/stelis-events.js";
 import {
-  threadWorkflowOfSession,
-  threadWorkflowProjection,
-} from "../projections/thread-workflows.js";
+  workflowIn,
+  workflowOfSession,
+  workflowProjection,
+} from "../projections/workflows.js";
 
-export function threadWorkflowReactions(
+export function workflowReactions(
   commands: ReadonlySet<string>,
 ): ProcessManagerRecord {
   return {
-    startThreadWorkflowStage: defineProcessManager({
-      trigger: ThreadWorkflowStarted,
-      handler: async ({ payload: { threadId } }) => {
-        await AdvanceThreadWorkflow.send(
-          { cause: "started", threadId },
+    startWorkflowStage: defineProcessManager({
+      trigger: WorkflowStarted,
+      handler: async ({ payload: { workflowRunId } }) => {
+        await AdvanceWorkflow.send(
+          { cause: "started", workflowRunId },
           { await: false },
         );
       },
     }),
-    endThreadCommandStage: defineProcessManager({
+    endWorkflowCommandStage: defineProcessManager({
       trigger: [CommandHandled, CommandFailed, CommandRejected],
       where: ({ payload }) => commands.has(payload.command),
       handler: async (event) => {
         const { commandId } = event.payload;
         const reason =
           "reason" in event.payload ? event.payload.reason : undefined;
-        await AdvanceThreadWorkflow.send(
+        await AdvanceWorkflow.send(
           {
             cause: "command",
             commandId,
@@ -47,29 +48,39 @@ export function threadWorkflowReactions(
         );
       },
     }),
-    endThreadBotStage: defineProcessManager({
+    endWorkflowBotStage: defineProcessManager({
       trigger: ChannelMessageSent,
-      where: ({ payload }) =>
-        payload.done === true && payload.threadId !== undefined,
-      handler: async ({ payload: { threadId, authorId, messageId } }) => {
-        await AdvanceThreadWorkflow.send(
-          { cause: "message", threadId: threadId!, authorId, messageId },
+      where: ({ payload }) => payload.done === true,
+      handler: async ({ payload }, { getState }) => {
+        const state = await getState(workflowProjection);
+        const run = workflowIn(state, payload);
+        if (run?.status !== "running") {
+          return;
+        }
+        const { authorId, messageId } = payload;
+        await AdvanceWorkflow.send(
+          {
+            cause: "message",
+            workflowRunId: run.workflowRunId,
+            authorId,
+            messageId,
+          },
           { await: false },
         );
       },
     }),
-    endThreadBotStageOnFailure: defineProcessManager({
+    endWorkflowBotStageOnFailure: defineProcessManager({
       trigger: RunFailed,
       handler: async ({ payload: { runId, data } }, { getState }) => {
-        const state = await getState(threadWorkflowProjection);
-        const run = threadWorkflowOfSession(state, runId);
+        const state = await getState(workflowProjection);
+        const run = workflowOfSession(state, runId);
         if (run === undefined) {
           return;
         }
-        await AdvanceThreadWorkflow.send(
+        await AdvanceWorkflow.send(
           {
             cause: "session",
-            threadId: run.threadId,
+            workflowRunId: run.workflowRunId,
             runId,
             reason: failureOf(data),
             ...(data["stopped"] === true ? { stopped: true as const } : {}),

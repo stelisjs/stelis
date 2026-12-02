@@ -6,7 +6,7 @@ import {
   uiCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
-import { ThreadStageStatus } from "../events/stelis-events.js";
+import { StageStatus } from "../events/stelis-events.js";
 import {
   SessionEnd,
   SessionOptions,
@@ -249,12 +249,24 @@ export const ReadSessionTitle = systemCommand(
   { result: z.object({ title: z.string().optional() }) },
 );
 
-export const StartThreadWorkflow = systemCommand(
-  "stelis.StartThreadWorkflow",
+const workflowRunId = z.string().min(1);
+
+export const StartWorkflow = systemCommand(
+  "stelis.StartWorkflow",
   z.object({
-    channelId: z.string().min(1),
-    threadId: z.string().min(1),
     workflow: z.string().min(1),
+    channelId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "The channel the workflow runs in; without it, a workflow from the config's `workflows`.",
+      ),
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The thread of the channel the workflow runs in."),
     input: z.record(z.string(), z.unknown()).default({}),
     only: z
       .array(z.string().min(1))
@@ -264,37 +276,35 @@ export const StartThreadWorkflow = systemCommand(
         "The workflows listed in this one to run, in place of every stage.",
       ),
   }),
+  { result: z.object({ workflowRunId }) },
 );
 
-export const StopThreadWorkflow = systemCommand(
-  "stelis.StopThreadWorkflow",
-  z.object({
-    channelId: z.string().min(1),
-    threadId: z.string().min(1),
-  }),
+export const StopWorkflow = systemCommand(
+  "stelis.StopWorkflow",
+  z.object({ workflowRunId }),
   { result: z.object({ stopped: z.boolean() }) },
 );
 
-export const AdvanceThreadWorkflow = systemCommand(
-  "stelis.AdvanceThreadWorkflow",
+export const AdvanceWorkflow = systemCommand(
+  "stelis.AdvanceWorkflow",
   z.discriminatedUnion("cause", [
-    z.object({ cause: z.literal("started"), threadId: z.string().min(1) }),
+    z.object({ cause: z.literal("started"), workflowRunId }),
     z.object({
       cause: z.literal("command"),
       commandId: z.string().min(1),
-      status: ThreadStageStatus,
+      status: StageStatus,
       reason: z.string().optional(),
     }),
     z.object({
       cause: z.literal("message"),
-      threadId: z.string().min(1),
+      workflowRunId,
       authorId: z.string().min(1),
       messageId: z.string().min(1),
     }),
-    z.object({ cause: z.literal("stop"), threadId: z.string().min(1) }),
+    z.object({ cause: z.literal("stop"), workflowRunId }),
     z.object({
       cause: z.literal("session"),
-      threadId: z.string().min(1),
+      workflowRunId,
       runId: z.string().min(1),
       reason: z.string(),
       stopped: z.literal(true).optional(),
@@ -346,9 +356,9 @@ export const stelisCommands = {
   SetThreadDirectory,
   ReopenRun,
   ReadSessionTitle,
-  StartThreadWorkflow,
-  StopThreadWorkflow,
-  AdvanceThreadWorkflow,
+  StartWorkflow,
+  StopWorkflow,
+  AdvanceWorkflow,
 } as const;
 
 export const ListBots = systemQuery("stelis.ListBots", z.object({}));
