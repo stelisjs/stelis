@@ -30,6 +30,7 @@ export { Chat, ChatConversation } from "./chat.js";
 export type {
   ChatConversationHandle,
   ChatConversationProps,
+  ChatWork,
   ChatProps,
   ChatBot,
   ChatWidgetProps,

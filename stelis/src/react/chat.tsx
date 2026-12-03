@@ -1655,6 +1655,14 @@ type RenderChatEntry = (
   entries: readonly ChatEntry[],
 ) => ReactNode;
 
+export interface ChatWork {
+  /** Known once the bot's session has started. */
+  bot?: string;
+  /** What the bot reports it is doing, such as the tool it is calling. */
+  activity?: string;
+  runId?: string;
+}
+
 export interface ChatConversationHandle {
   /** Puts the cursor in the composer. */
   focus(): void;
@@ -1672,6 +1680,8 @@ export interface ChatConversationProps {
   offerNewSession?: boolean;
   /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns `undefined` for stays a message, as a queued message does unasked, and one it returns `null` for is left out. */
   renderEntry?: RenderChatEntry;
+  /** Draws the line shown while a bot works in the page's own styles, in place of the thinking dots. */
+  renderStatus?: (work: ChatWork) => ReactNode;
   /** Drawn in the page's own styles at the right of the messages, inside the area that scrolls, where it stays at the top while the messages scroll. */
   aside?: ReactNode;
   /** Drawn in the page's own styles between the messages and the composer. */
@@ -1702,6 +1712,7 @@ function EmbeddedConversation({
   onOpenThread,
   offerNewSession,
   renderEntry,
+  renderStatus,
   aside,
   footer,
   emptyMessage = "Message the bot to start a conversation.",
@@ -1784,6 +1795,7 @@ function EmbeddedConversation({
           : {})}
         offerNewSession={threadId === undefined && offerNewSession}
         renderEntry={renderEntry}
+        renderStatus={renderStatus}
         aside={aside}
         footer={footer}
         onSend={onSend}
@@ -1796,6 +1808,7 @@ function EmbeddedConversation({
 
 const ASIDE_SLOT = "stelis-chat-aside";
 const FOOTER_SLOT = "stelis-chat-footer";
+const STATUS_SLOT = "stelis-chat-status";
 const EMPTY_SLOT = "stelis-chat-empty";
 
 interface ChatPaneProps {
@@ -1823,6 +1836,7 @@ interface ChatPaneProps {
   onOpenThread?(threadId: string): void;
   offerNewSession?: boolean;
   renderEntry?: RenderChatEntry;
+  renderStatus?: (work: ChatWork) => ReactNode;
   aside?: ReactNode;
   footer?: ReactNode;
   workflows?: ReactNode;
@@ -1855,6 +1869,7 @@ function ChatPane({
   onOpenThread,
   offerNewSession,
   renderEntry,
+  renderStatus,
   aside,
   footer,
   workflows,
@@ -1884,6 +1899,16 @@ function ChatPane({
     workingRunId === undefined
       ? undefined
       : sessionCommand(sessions.get(workingRunId));
+  const workingBot =
+    workingRunId === undefined ? undefined : sessions.get(workingRunId)?.bot;
+  const working =
+    thinking && renderStatus !== undefined
+      ? renderStatus({
+          ...(workingRunId === undefined ? {} : { runId: workingRunId }),
+          ...(workingBot === undefined ? {} : { bot: workingBot }),
+          ...(activity === undefined ? {} : { activity }),
+        })
+      : undefined;
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   const thread = threadId === undefined ? {} : { threadId };
   const sessionStart = entries.findLastIndex(
@@ -2152,7 +2177,9 @@ function ChatPane({
   const session = (
     <>
       {rows(entries.slice(earlier))}
-      {thinking ? (
+      {working !== undefined ? (
+        <slot name={STATUS_SLOT} />
+      ) : thinking ? (
         <ChatTyping
           labels={labels}
           activity={activity}
@@ -2330,6 +2357,9 @@ function ChatPane({
           )}
           {aside === undefined ? null : <div slot={ASIDE_SLOT}>{aside}</div>}
           {footer === undefined ? null : <div slot={FOOTER_SLOT}>{footer}</div>}
+          {working === undefined ? null : (
+            <div slot={STATUS_SLOT}>{working}</div>
+          )}
           {drawsEmpty && entries.length === 0 ? (
             <div slot={EMPTY_SLOT}>{emptyMessage}</div>
           ) : null}

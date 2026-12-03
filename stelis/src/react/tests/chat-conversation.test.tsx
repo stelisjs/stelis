@@ -19,6 +19,7 @@ import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
 import { runProjection } from "../../core/runs/projections/run-list.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   ChatConversation,
   StelisProvider,
@@ -349,6 +350,38 @@ test("draws a bot message renderEntry answers for without the bubble of its turn
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
     "Done by stelis",
   );
+});
+
+test("draws the line renderStatus answers for in the page while the bot works, with the bot of its session", async () => {
+  const root = await render(
+    {
+      renderStatus: ({ bot, runId }) => (
+        <p>
+          @{bot} is working in {runId}
+        </p>
+      ),
+    },
+    [
+      ...history,
+      reviveEnvelope({
+        ...envelope(6, "stelis.RunStarted", {
+          runId: "run-1",
+          runType: BOT_SESSION_RUN_TYPE,
+          tags: { channelId: "book", bot: "stelis" },
+        }),
+        correlationId: "book",
+      } as Envelope),
+    ],
+  );
+
+  const messages = root.querySelector('[role="log"]')!;
+  const slot = messages.lastElementChild!;
+  expect(slot.matches("slot")).toBe(true);
+  expect(
+    root.host.querySelector(`[slot="${slot.getAttribute("name")}"] p`)
+      ?.textContent,
+  ).toBe("@stelis is working in run-1");
+  expect(log(root)).not.toContain("thinking…");
 });
 
 test("draws footer in the page, between the messages and the composer", async () => {
