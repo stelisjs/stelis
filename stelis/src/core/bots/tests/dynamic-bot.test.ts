@@ -217,13 +217,17 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       created.id,
       {
         ...created,
-        avatar: "orbit",
+        avatar: "amazed-pebble",
         config: { model: "opus-5", limit: "8" },
         prompt: "Write notes",
       },
       emitTo(log),
     );
-    await bots.update(created.id, { ...updated, avatar: "mint" }, emitTo(log));
+    await bots.update(
+      created.id,
+      { ...updated, avatar: "excited-flower" },
+      emitTo(log),
+    );
     for (const invalid of [
       { avatar: "missing" },
       { id: "different" },
@@ -257,7 +261,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   await restored.start();
   try {
     expect(restored.instance(created.id)).toMatchObject({
-      avatar: "mint",
+      avatar: "excited-flower",
       config: { model: "opus-5", limit: "8" },
     });
     const bot = restored.get(created.id)!;
@@ -265,8 +269,16 @@ test("updates persisted settings and avatars, validates edits, and replays the l
     expect(commandOf(bot)).toBe("new opus-5 Read 8 p");
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
-      restored.update(created.id, { ...current, avatar: "cloud" }, emitTo(log)),
-      restored.update(created.id, { ...current, avatar: "ember" }, emitTo(log)),
+      restored.update(
+        created.id,
+        { ...current, avatar: "suspicious-drop" },
+        emitTo(log),
+      ),
+      restored.update(
+        created.id,
+        { ...current, avatar: "scared-circle" },
+        emitTo(log),
+      ),
     ]);
     expect(
       results.filter((result) => result.status === "fulfilled"),
@@ -432,7 +444,7 @@ test("creates bots through commands and starts a new session with their settings
       name: "renamed",
       template: "claude",
       version: 1,
-      avatar: "fern",
+      avatar: "loving-monkey",
       config: { model: "sonnet-5" },
       prompt: "Updated prompt",
     } as const;
@@ -564,7 +576,11 @@ test("rejects a stale editor save without overwriting intervening settings", asy
       emitTo(log),
     );
     await expect(
-      bots.update(created.id, { ...editorB, avatar: "cloud" }, emitTo(log)),
+      bots.update(
+        created.id,
+        { ...editorB, avatar: "suspicious-drop" },
+        emitTo(log),
+      ),
     ).rejects.toMatchObject({
       code: "bot_update_conflict",
     });

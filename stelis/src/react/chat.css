@@ -430,6 +430,17 @@
   border-radius: inherit;
   object-fit: cover;
 }
+.stelis-chat-avatar:has(> .stelis-chat-squishmoji) {
+  border-radius: 0;
+  background: none;
+}
+.stelis-chat-squishmoji {
+  width: 100%;
+}
+.stelis-chat-squishmoji svg {
+  width: 100%;
+  height: auto;
+}
 .stelis-chat-bot-identity {
   --stelis-chat-bot-control-height: 44px;
   position: relative;
@@ -649,9 +660,9 @@
   font-size: 13px;
 }
 .stelis-chat-author .stelis-chat-avatar {
-  width: 28px;
-  height: 28px;
-  font-size: 11px;
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
 }
 .stelis-chat-bubble,
 .stelis-chat-text {
@@ -1955,6 +1966,11 @@
   }
 }
 
+.stelis-chat-avatar-options svg,
+.stelis-chat-avatar-trigger svg {
+  width: 32px;
+  height: 32px;
+}
 .stelis-chat-avatar-options {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1962,13 +1978,6 @@
   width: min(328px, calc(100vw - 32px));
   max-height: 280px;
   overflow-y: auto;
-}
-.stelis-chat-avatar-options img,
-.stelis-chat-avatar-trigger img {
-  display: block;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
 }
 
 .stelis-chat-pending-files {

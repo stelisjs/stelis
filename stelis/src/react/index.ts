@@ -26,7 +26,12 @@ export type {
   StoreClient,
 } from "../core/eventsourcing/ports/store-client.js";
 
+export { Squishmoji } from "./squishmoji/squishmoji.js";
+export type { SquishmojiProps } from "./squishmoji/squishmoji.js";
+export type { SquishExpression, SquishShape } from "./squishmoji/catalog.js";
+
 export { Chat, ChatConversation } from "./chat.js";
+export type { ChatSquishmoji } from "./chat-bot-avatars.js";
 export type {
   ChatConversationHandle,
   ChatConversationProps,

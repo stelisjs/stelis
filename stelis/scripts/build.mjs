@@ -111,7 +111,7 @@ writeFileSync(
 );
 emitted.add(compatibilityCss);
 
-for (const dir of ["ui", "zustand"]) {
+for (const dir of ["squishmoji", "ui", "zustand"]) {
   const license = join(root, `stelis/dist/react/${dir}/LICENSE.md`);
   copyFileSync(join(root, `stelis/src/react/${dir}/LICENSE.md`), license);
   emitted.add(license);

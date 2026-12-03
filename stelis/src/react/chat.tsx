@@ -99,7 +99,9 @@ import {
   workflowLabels,
   type WorkflowLabels,
 } from "./chat-workflows.js";
+import type { ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
+import { Squishmoji } from "./squishmoji/squishmoji.js";
 import {
   ChatRuns,
   runLabels,
@@ -362,8 +364,8 @@ export interface ChatBot {
   catchingUp: boolean;
   thinking?: boolean;
   title?: string;
-  /** Image URL for the bot list and conversation header. Defaults to initials. */
-  avatar?: string;
+  /** An image URL, or the squishmoji to draw, for the bot list and conversation header. Defaults to initials. */
+  avatar?: string | ChatSquishmoji;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   /** Override chat creation for apps that reuse a shared conversation. */
@@ -1232,7 +1234,7 @@ function BotChat({
 interface ChannelMember {
   bot: string;
   title: string;
-  avatar?: string;
+  avatar?: string | ChatSquishmoji;
   onEdit?(): void;
 }
 
@@ -2594,7 +2596,7 @@ function ChatAvatar({
   title,
 }: {
   bot?: string;
-  avatar?: string;
+  avatar?: string | ChatSquishmoji;
   title: string;
 }) {
   return (
@@ -2610,7 +2612,18 @@ function ChatAvatar({
             }
       }
     >
-      {avatar ? <img src={avatar} alt="" /> : initials(title)}
+      {typeof avatar === "string" ? (
+        <img src={avatar} alt="" />
+      ) : avatar ? (
+        <Squishmoji
+          {...avatar}
+          size="100%"
+          className="stelis-chat-squishmoji"
+          animOnHover
+        />
+      ) : (
+        initials(title)
+      )}
     </span>
   );
 }

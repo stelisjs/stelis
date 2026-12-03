@@ -176,7 +176,7 @@ describe.each(Object.entries(stores))("seed data on %s", (_, open) => {
         id: "cookbook",
         name: "Guesteau",
         template: "claude",
-        avatar: "orbit",
+        avatar: "amazed-pebble",
         config: { model: "claude-sonnet-5" },
       },
       metadata: { origin: "seedData" },

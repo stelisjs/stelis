@@ -271,9 +271,8 @@ const bubbles = () => [
 ];
 
 const avatarOf = (bubble: Element) =>
-  bubble
-    .querySelector(".stelis-chat-author .stelis-chat-avatar img")
-    ?.getAttribute("src");
+  bubble.querySelector(".stelis-chat-author .stelis-chat-avatar svg path")
+    ?.outerHTML;
 
 const headerAvatar = (title: string) =>
   [
@@ -282,8 +281,7 @@ const headerAvatar = (title: string) =>
     ),
   ]
     .find((bot) => bot.textContent === title)
-    ?.querySelector(".stelis-chat-avatar img")
-    ?.getAttribute("src");
+    ?.querySelector(".stelis-chat-avatar svg path")?.outerHTML;
 
 const authorsOnBubbles = () =>
   bubbles().map((bubble) => [

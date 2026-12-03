@@ -18,7 +18,8 @@ import {
   type Mounted,
 } from "../../../test/helpers/react.js";
 import { Chat, StelisProvider } from "../index.js";
-import { CHAT_BOT_AVATARS, botAvatarUrl } from "../chat-bot-avatars.js";
+import { CHAT_BOT_AVATARS } from "../chat-bot-avatars.js";
+import { bodyColor } from "../squishmoji/color.js";
 import {
   done,
   json,
@@ -75,6 +76,13 @@ const templates = [
   },
 ];
 
+const avatarIn = (selector: string) => {
+  const color = chatRoot()
+    .querySelector(`${selector} svg path`)
+    ?.getAttribute("fill");
+  return CHAT_BOT_AVATARS.find(({ face }) => bodyColor(face.seed) === color)
+    ?.id;
+};
 const buttons = (text: string) =>
   [...chatRoot().querySelectorAll("button")].find(
     (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
@@ -158,7 +166,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   expect(chatRoot().activeElement).toBe(nameInput());
   expect(chatRoot().querySelector(".stelis-chat-avatar-options")).toBeNull();
   expect(
-    chatRoot().querySelectorAll(".stelis-chat-avatar-trigger img"),
+    chatRoot().querySelectorAll(".stelis-chat-avatar-trigger svg"),
   ).toHaveLength(1);
   await click(chatRoot().querySelector(".stelis-chat-avatar-trigger"));
   const avatars = chatRoot().querySelectorAll(
@@ -170,16 +178,12 @@ test("creates a bot with schema defaults and edited typed settings, then receive
       '.stelis-chat-avatar-options [aria-pressed="true"]',
     ),
   ).toHaveLength(1);
-  expect(new Set(CHAT_BOT_AVATARS.map((entry) => entry.src)).size).toBe(
-    CHAT_BOT_AVATARS.length,
-  );
+  expect(
+    new Set(CHAT_BOT_AVATARS.map(({ face }) => bodyColor(face.seed))).size,
+  ).toBe(CHAT_BOT_AVATARS.length);
   await click(avatars[19]!);
   expect(chatRoot().querySelector(".stelis-chat-avatar-options")).toBeNull();
-  expect(
-    chatRoot()
-      .querySelector(".stelis-chat-avatar-trigger img")
-      ?.getAttribute("src"),
-  ).toBe(botAvatarUrl("cobalt"));
+  expect(avatarIn(".stelis-chat-avatar-trigger")).toBe("curious-lion");
   await typeInput(nameInput(), "Researcher");
   await click(inputFor("Model"));
   await click(
@@ -210,7 +214,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toEqual({
     name: "Researcher",
-    avatar: "cobalt",
+    avatar: "curious-lion",
     prompt: "Help with the research",
     template: "claude",
     config: {
@@ -549,11 +553,11 @@ test("assigns a random avatar once per new form and preserves it while changing 
   await click(trigger);
   await click(
     chatRoot().querySelector(
-      '.stelis-chat-avatar-options button[value="orbit"]',
+      '.stelis-chat-avatar-options button[value="amazed-pebble"]',
     ),
   );
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  expect(selected()).toBe("orbit");
+  expect(selected()).toBe("amazed-pebble");
   await click(trigger);
   await click(
     chatRoot().querySelector(
@@ -566,7 +570,7 @@ test("assigns a random avatar once per new form and preserves it while changing 
   expect(selected()).toBe(CHAT_BOT_AVATARS.at(-1)!.id);
   await click(buttons("Cancel"));
   await click(buttons("New bot"));
-  expect(selected()).toBe("orbit");
+  expect(selected()).toBe("amazed-pebble");
 });
 
 test("edits the current bot with saved settings, retains drafts, and applies remote updates", async () => {
@@ -577,7 +581,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     name: "Saved",
     template: "claude",
     version: 1,
-    avatar: "mint",
+    avatar: "excited-flower",
     config: {
       model: "opus",
       count: 7,
@@ -656,11 +660,11 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
         ".stelis-chat-avatar-trigger",
       ) as HTMLButtonElement
     ).value,
-  ).toBe("mint");
+  ).toBe("excited-flower");
   await click(chatRoot().querySelector(".stelis-chat-avatar-trigger"));
   await click(
     chatRoot().querySelector(
-      '.stelis-chat-avatar-options button[value="nova"]',
+      '.stelis-chat-avatar-options button[value="proud-square"]',
     ),
   );
   await typeInput(inputFor("Profile prompt")!, "Edited prompt");
@@ -681,7 +685,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect(saved).toMatchObject({
     id: "bot-Saved",
     name: "Renamed",
-    avatar: "nova",
+    avatar: "proud-square",
     prompt: "Edited prompt",
   });
   expect(saved.config.extra).toEqual({ tone: "detailed" });
@@ -695,9 +699,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       ) as HTMLTextAreaElement
     ).value,
   ).toBe("Unsent draft");
-  expect(
-    chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
-  ).toBe(botAvatarUrl("nova"));
+  expect(avatarIn(".stelis-chat-toolbar")).toBe("proud-square");
   await click(botSettings());
   await typeInput(inputFor("Profile prompt")!, "Discard this");
   await click(buttons("Cancel"));
@@ -706,7 +708,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     ...saved,
     name: "Remote name",
     version: 3,
-    avatar: "cloud",
+    avatar: "suspicious-drop",
     prompt: "Remote edit",
   };
   await act(async () => {
@@ -720,9 +722,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("Remote name");
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  expect(
-    chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
-  ).toBe(botAvatarUrl("cloud"));
+  expect(avatarIn(".stelis-chat-toolbar")).toBe("suspicious-drop");
   await click(botSettings());
   expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "Remote edit",
@@ -792,7 +792,7 @@ test("saves the editor's original version and preserves input on a stale-save co
     name: "Saved",
     template: "claude",
     config: {},
-    avatar: "mint",
+    avatar: "excited-flower",
     version: 1,
   };
   fetch.mockImplementation(async (url, options) => {
@@ -825,7 +825,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   await click(botSettings());
   await typeInput(inputFor("Profile prompt")!, "My unsaved prompt");
-  saved = { ...saved, avatar: "cloud", version: 2 };
+  saved = { ...saved, avatar: "suspicious-drop", version: 2 };
   await act(async () => {
     MockWebSocket.last.deliver({
       ...envelope(2, "stelis.DynamicBotUpdated", saved),
@@ -840,13 +840,13 @@ test("saves the editor's original version and preserves input on a stale-save co
   expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "My unsaved prompt",
   );
-  expect(saved).toMatchObject({ avatar: "cloud", version: 2 });
+  expect(saved).toMatchObject({ avatar: "suspicious-drop", version: 2 });
   await click(buttons("Cancel"));
   await click(botSettings());
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
   const saves = payloads(fetch, "stelis.UpdateDynamicBot");
   expect(saves.map((payload) => payload.version)).toEqual([1, 2]);
-  expect(saved).toMatchObject({ avatar: "cloud", version: 3 });
+  expect(saved).toMatchObject({ avatar: "suspicious-drop", version: 3 });
   for (const payload of payloads(fetch, "stelis.PreviewDynamicBot")) {
     expect(payload).not.toHaveProperty("version");
   }
@@ -860,7 +860,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
     name: "My chef",
     template: "claude",
     config: {},
-    avatar: "orbit",
+    avatar: "amazed-pebble",
     version: 1,
   };
   let persisted = false;
@@ -906,9 +906,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(
     chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("My chef");
-  expect(
-    chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
-  ).toBe(botAvatarUrl("orbit"));
+  expect(avatarIn(".stelis-chat-toolbar")).toBe("amazed-pebble");
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
     "Recipe saved",
   );
@@ -928,7 +926,12 @@ test("saved events supply the bot and conversation while app suggestions prepare
   await click(botSettings());
   expect((nameInput() as HTMLInputElement).value).toBe("My chef");
   await click(buttons("Cancel"));
-  saved = { ...saved, name: "Renamed chef", avatar: "nova", version: 2 };
+  saved = {
+    ...saved,
+    name: "Renamed chef",
+    avatar: "proud-square",
+    version: 2,
+  };
   await act(async () => {
     MockWebSocket.last.deliver({
       ...envelope(4, "stelis.DynamicBotUpdated", saved),
@@ -940,9 +943,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(
     chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("Renamed chef");
-  expect(
-    chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src"),
-  ).toBe(botAvatarUrl("nova"));
+  expect(avatarIn(".stelis-chat-toolbar")).toBe("proud-square");
 });
 
 test("a bot saved after the editor was closed still joins the list", async () => {

@@ -3,6 +3,7 @@ import type { BotAvatarId } from "../core/bots/definitions/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { Button } from "./ui/button.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.js";
+import { Squishmoji } from "./squishmoji/squishmoji.js";
 
 export function ChatBotAvatarPicker({
   value,
@@ -33,7 +34,7 @@ export function ChatBotAvatarPicker({
           />
         }
       >
-        <img src={avatar.src} alt="" />
+        <Squishmoji {...avatar.face} size={32} animOnHover />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -54,7 +55,7 @@ export function ChatBotAvatarPicker({
               setOpen(false);
             }}
           >
-            <img src={entry.src} alt="" />
+            <Squishmoji {...entry.face} size={32} animate={false} animOnHover />
           </Button>
         ))}
       </PopoverContent>

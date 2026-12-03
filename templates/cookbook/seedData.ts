@@ -8,7 +8,7 @@ export const seedData = [
       id: "cookbook",
       name: "Guesteau",
       template: claudeTemplate.name,
-      avatar: "orbit",
+      avatar: "amazed-pebble",
       config: {
         model: "claude-sonnet-5",
         allowedTools: [

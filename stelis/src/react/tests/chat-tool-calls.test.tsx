@@ -240,7 +240,7 @@ test("a running turn with a tool call and no message yet shows the tool call in 
   const [bubble] = bubbles;
   expect(bubble!.getAttribute("aria-label")).toBe("Chef");
   const avatar = (root: ParentNode) =>
-    root.querySelector(".stelis-chat-avatar img")?.getAttribute("src");
+    root.querySelector(".stelis-chat-avatar svg path")?.outerHTML;
   expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBeTruthy();
   expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBe(
     avatar(chatRoot().querySelector(".stelis-chat-toolbar")!),

@@ -17,7 +17,7 @@ import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
 import { defaultBotAvatar } from "../core/bots/definitions/bot-avatars.js";
-import { botAvatarUrl } from "./chat-bot-avatars.js";
+import { botAvatar } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {
   "x-stelis-options"?: FieldOptionsSource;
@@ -305,7 +305,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       ? [...bots.values()].map((bot) => ({
           ...bot,
           title: instances[bot.bot]?.name ?? available[bot.bot] ?? bot.bot,
-          avatar: botAvatarUrl(
+          avatar: botAvatar(
             instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot),
           ),
         }))
