@@ -99,6 +99,13 @@ export const NoticeDismissed = uiEvent(
   z.object({ id: z.string() }),
 );
 
+export const SessionWatched = uiEvent(
+  "SessionWatched",
+  z.object({ runId: z.string() }),
+);
+
+export const SessionClosed = uiEvent("SessionClosed", z.object({}));
+
 export const JobFilesRead = uiEvent(
   "JobFilesRead",
   z.object({ jobNum: JobNum, files: z.array(JobFile) }),

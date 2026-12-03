@@ -6,7 +6,7 @@ import { JobsPage } from "./JobTable.tsx";
 import { NavRail } from "./NavRail.tsx";
 import { pathOf } from "./route.ts";
 import { SearchesPage } from "./SearchesPage.tsx";
-import { SessionWindow } from "./SessionWindow.tsx";
+import { SessionDialog, SessionWindow } from "./SessionWindow.tsx";
 import { useCommands, useStore } from "./store.ts";
 import "./job-search.css";
 
@@ -90,6 +90,7 @@ export function App() {
         <Page />
       </main>
       <Notices />
+      <SessionDialog />
     </div>
   );
 }

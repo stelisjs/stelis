@@ -241,3 +241,10 @@ export const DismissNotice = uiCommand(
   "DismissNotice",
   z.object({ id: z.string() }),
 );
+
+export const WatchSession = uiCommand(
+  "WatchSession",
+  z.object({ runId: z.string() }),
+);
+
+export const CloseSession = uiCommand("CloseSession", z.object({}));

@@ -1,7 +1,11 @@
 import { act, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { WorkflowStep, WorkflowRun } from "stelisjs/events";
-import type { ChatConversationProps, ChatEntry } from "stelisjs/react";
+import type {
+  ChatConversationProps,
+  ChatEntry,
+  ChatWork,
+} from "stelisjs/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   JobAd,
@@ -22,6 +26,7 @@ const sent = vi.hoisted(() => [] as [string, unknown][]);
 const chat = vi.hoisted(() => ({
   entries: [] as ChatEntry[],
   props: undefined as ChatConversationProps | undefined,
+  work: undefined as ChatWork | undefined,
 }));
 
 vi.mock("../../ui/job-search/store.ts", () => ({
@@ -57,6 +62,7 @@ vi.mock("stelisjs/react", async (original) => ({
                 {props.renderEntry?.(entry, index, entries)}
               </Fragment>
             ))}
+        {chat.work && props.renderStatus?.(chat.work)}
         {props.footer}
       </div>
     );
@@ -68,28 +74,28 @@ const ANSWERS = "application/answers.md";
 const scenario = (
   id: string,
   name: string,
-  stages: [stage: string, doing?: string][],
+  stages: [stage: string, started?: string][],
 ): ScenarioInfo => ({
   id,
   info: { name, description: `${name}.` },
-  stages: stages.map(([stage, doing]) => ({
+  stages: stages.map(([stage, started]) => ({
     workflow: id,
     stage,
-    ...(doing === undefined ? {} : { info: { doing } }),
+    ...(started === undefined ? {} : { info: { started } }),
   })),
 });
 
 const scenarios: ScenarioInfo[] = [
   scenario("research-job", "Deep research", [
-    ["Research", "is getting more details on the job"],
+    ["Research", "has started getting more details on the job"],
   ]),
   scenario("tailor-cv", "Tailor CV", [
-    ["WriteCv", "is writing a CV for this job"],
+    ["WriteCv", "has started writing a CV for this job"],
     ["Compile"],
     ["Commit"],
   ]),
   scenario("answer-form", "Answer form questions", [
-    ["AnswerForm", "is answering the application form"],
+    ["AnswerForm", "has started answering the application form"],
   ]),
 ];
 
@@ -211,6 +217,7 @@ afterEach(() => {
   sent.length = 0;
   chat.entries = [];
   chat.props = undefined;
+  chat.work = undefined;
   document.body.innerHTML = "";
   vi.useRealTimers();
 });
@@ -406,7 +413,8 @@ test("a job without a thread has the Activity panel with the empty message", () 
   expect(workflowStatus()).toBe("Not started");
 });
 
-test("the start of a bot stage reads @job-researcher is getting more details on the job with the session link", () => {
+test("the start of a bot stage reads @job-researcher has started getting more details on the job, and below it reads @job-researcher: claude session in progress…, whose link opens the session in a dialog", () => {
+  chat.work = { bot: "job-researcher", runId: "run-1" };
   const container = renderPage(
     {
       jobs: { 42: job() },
@@ -437,15 +445,20 @@ test("the start of a bot stage reads @job-researcher is getting more details on 
     ],
   );
 
-  const [start, compile] = container.querySelectorAll('[role="log"] > p');
+  const [start, compile, working] =
+    container.querySelectorAll('[role="log"] > p');
   expect(start?.textContent).toBe(
-    "@job-researcher is getting more details on the job claude session",
+    "@job-researcher has started getting more details on the job",
   );
-  expect(start?.querySelector(".shimmer")).not.toBeNull();
-  expect(start?.querySelector("a")?.getAttribute("href")).toBe(
-    "/sessions/run-1",
-  );
+  expect(start?.querySelector(".shimmer")).toBeNull();
   expect(compile?.textContent).toBe("compile started");
+  expect(working?.textContent).toBe(
+    "@job-researcher: claude session in progress…",
+  );
+  const link = working?.querySelector("a");
+  expect(link?.getAttribute("href")).toBe("/sessions/run-1");
+  act(() => link?.click());
+  expect(sent).toContainEqual(["WatchSession", { runId: "run-1" }]);
 });
 
 test("a bot message shows its avatar and name, and Used tools lists its tool calls", async () => {

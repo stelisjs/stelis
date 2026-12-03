@@ -168,7 +168,7 @@ export const ScenarioStage = z.object({
   workflow: z.string(),
   stage: z.string(),
   bot: z.string().optional(),
-  info: z.object({ doing: z.string() }).optional(),
+  info: z.object({ started: z.string() }).optional(),
 });
 export type ScenarioStage = z.infer<typeof ScenarioStage>;
 

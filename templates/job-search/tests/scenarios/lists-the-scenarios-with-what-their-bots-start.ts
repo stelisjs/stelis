@@ -4,7 +4,7 @@ import { ListScenarios } from "../../commands/commands.ts";
 
 export default {
   description:
-    "lists the scenarios of a job and of a search in their order, with their stages and what their bots are doing",
+    "lists the scenarios of a job and of a search in their order, with their stages and what their bots start",
   when: [],
 } satisfies Scenario;
 
@@ -21,7 +21,7 @@ export async function expectAnswers() {
           workflow: "find-ads",
           stage: "FindAds",
           bot: "researcher",
-          info: { doing: "is looking for job ads" },
+          info: { started: "has started looking for job ads" },
         },
       ],
     },
@@ -33,7 +33,7 @@ export async function expectAnswers() {
           workflow: "deduplicate",
           stage: "Deduplicate",
           bot: "deduplicator",
-          info: { doing: "is checking the new ads for duplicates" },
+          info: { started: "has started checking the new ads for duplicates" },
         },
       ],
     },
@@ -47,7 +47,7 @@ export async function expectAnswers() {
           workflow: "research-job",
           stage: "Research",
           bot: "job-researcher",
-          info: { doing: "is getting more details on the job" },
+          info: { started: "has started getting more details on the job" },
         },
       ],
     },
@@ -59,7 +59,7 @@ export async function expectAnswers() {
           workflow: "tailor-cv",
           stage: "WriteCv",
           bot: "cv-tailor",
-          info: { doing: "is writing a CV for this job" },
+          info: { started: "has started writing a CV for this job" },
         },
         { workflow: "tailor-cv", stage: "Compile" },
         { workflow: "tailor-cv", stage: "Commit" },
@@ -73,7 +73,7 @@ export async function expectAnswers() {
           workflow: "answer-form",
           stage: "AnswerForm",
           bot: "application-writer",
-          info: { doing: "is answering the application form" },
+          info: { started: "has started answering the application form" },
         },
       ],
     },

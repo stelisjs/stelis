@@ -43,7 +43,7 @@ import {
 import { Files } from "./Files.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { entryRenderer, JOB_BOTS, Members } from "./Thread.tsx";
+import { entryRenderer, JOB_BOTS, Members, statusRenderer } from "./Thread.tsx";
 import {
   factsOf,
   STATUS_LABEL,
@@ -268,6 +268,7 @@ function Activity({
           emptyMessage={EMPTY_THREAD}
           labels={{ threadMessage: "Ask about this job" }}
           renderEntry={entryRenderer(run, scenarios)}
+          renderStatus={statusRenderer(JOB_RESEARCHER)}
           footer={
             <Workflow
               run={run}

@@ -1,6 +1,7 @@
 import { defineUiHandler } from "stelisjs/events";
 import {
   ChangeColumnVisibility,
+  CloseSession,
   ChangeJobAdsView,
   DismissNotice,
   FollowPath,
@@ -21,6 +22,7 @@ import {
   ReadJobFile,
   ResizeFileTree,
   ToggleScenario,
+  WatchSession,
 } from "../../commands/commands.ts";
 import {
   ColumnVisibilityChanged,
@@ -35,6 +37,8 @@ import {
   PageOpened,
   ScenarioToggled,
   ScenariosRead,
+  SessionClosed,
+  SessionWatched,
 } from "../../events/events.ts";
 import { routeOf } from "./route.ts";
 
@@ -157,5 +161,19 @@ export const dismissNotice = defineUiHandler({
   trigger: DismissNotice,
   handler: async ({ payload }, { emit }) => {
     await emit(NoticeDismissed.create(payload));
+  },
+});
+
+export const watchSession = defineUiHandler({
+  trigger: WatchSession,
+  handler: async ({ payload }, { emit }) => {
+    await emit(SessionWatched.create(payload));
+  },
+});
+
+export const closeSession = defineUiHandler({
+  trigger: CloseSession,
+  handler: async (_, { emit }) => {
+    await emit(SessionClosed.create({}));
   },
 });

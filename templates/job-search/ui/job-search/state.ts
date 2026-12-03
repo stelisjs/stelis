@@ -15,6 +15,8 @@ import {
   PageOpened,
   ScenarioToggled,
   ScenariosRead,
+  SessionClosed,
+  SessionWatched,
 } from "../../events/events.ts";
 import {
   TREE_WIDTH,
@@ -49,6 +51,8 @@ export const StoreEvent = eventUnion(
   JobFileOpened,
   ScenarioToggled,
   FileTreeResized,
+  SessionWatched,
+  SessionClosed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -71,6 +75,7 @@ export interface State extends JobSearchState, Route {
   skipped: Record<number, string[]>;
   treeWidth: number;
   botMessages: Record<number, number>;
+  watching?: string;
 }
 
 export const initialView: JobAdsView = {
@@ -192,6 +197,12 @@ export function reduce(
       const { id, reason } = event.payload;
       const message = reason.trim().split("\n")[0] ?? "";
       return { ...state, notices: [...state.notices, { id, message }] };
+    }
+    case "SessionWatched":
+      return { ...state, watching: event.payload.runId };
+    case "SessionClosed": {
+      const { watching: _, ...closed } = state;
+      return closed;
     }
     case "NoticeDismissed":
       return {

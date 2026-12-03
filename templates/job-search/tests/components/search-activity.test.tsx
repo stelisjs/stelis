@@ -1,7 +1,11 @@
 import { act, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { WorkflowStep, WorkflowRun } from "stelisjs/events";
-import type { ChatConversationProps, ChatEntry } from "stelisjs/react";
+import type {
+  ChatConversationProps,
+  ChatEntry,
+  ChatWork,
+} from "stelisjs/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ScenarioInfo } from "../../events/schema.ts";
 import type { Search } from "../../projections/jobSearch.ts";
@@ -16,6 +20,7 @@ const sent = vi.hoisted(() => [] as [string, unknown][]);
 const chat = vi.hoisted(() => ({
   entries: [] as ChatEntry[],
   props: undefined as ChatConversationProps | undefined,
+  work: undefined as ChatWork | undefined,
 }));
 
 vi.mock("../../ui/job-search/store.ts", () => ({
@@ -50,6 +55,7 @@ vi.mock("stelisjs/react", async (original) => ({
                 {props.renderEntry?.(entry, index, entries)}
               </Fragment>
             ))}
+        {chat.work && props.renderStatus?.(chat.work)}
         {props.footer}
       </div>
     );
@@ -60,20 +66,25 @@ const scenario = (
   id: string,
   name: string,
   stage: string,
-  doing: string,
+  started: string,
 ): ScenarioInfo => ({
   id,
   info: { name, description: `${name}.` },
-  stages: [{ workflow: id, stage, info: { doing } }],
+  stages: [{ workflow: id, stage, info: { started } }],
 });
 
 const searchScenarios = [
-  scenario("find-ads", "Find job ads", "FindAds", "is looking for job ads"),
+  scenario(
+    "find-ads",
+    "Find job ads",
+    "FindAds",
+    "has started looking for job ads",
+  ),
   scenario(
     "deduplicate",
     "Deduplicate",
     "Deduplicate",
-    "is checking the new ads for duplicates",
+    "has started checking the new ads for duplicates",
   ),
 ];
 
@@ -124,6 +135,7 @@ afterEach(() => {
   sent.length = 0;
   chat.entries = [];
   chat.props = undefined;
+  chat.work = undefined;
   document.body.innerHTML = "";
 });
 
@@ -194,7 +206,8 @@ test("▷ sends RunSearches with both scenarios, and Continue with the one that 
   expect(sent).toContainEqual(["RunSearches", { scenarios: ["deduplicate"] }]);
 });
 
-test("while the searches run, the panel reads @researcher is looking for job ads and Stop sends StopSearches", async () => {
+test("while the searches run, the panel reads @researcher has started looking for job ads above @researcher: claude session in progress…, and Stop sends StopSearches", async () => {
+  chat.work = { bot: "researcher", runId: "run-1" };
   const activity = renderPage(
     {
       searches: { 1: search(1) },
@@ -220,11 +233,18 @@ test("while the searches run, the panel reads @researcher is looking for job ads
     ],
   );
 
-  const [start] = activity.querySelectorAll('[role="log"] > p');
+  const [start, thinking] = activity.querySelectorAll('[role="log"] > p');
   expect(start?.textContent).toBe(
-    "@researcher is looking for job ads claude session",
+    "@researcher has started looking for job ads",
   );
-  expect(start?.querySelector(".shimmer")).not.toBeNull();
+  expect(start?.querySelector(".shimmer")).toBeNull();
+  expect(start?.querySelector("a")).toBeNull();
+  expect(thinking?.textContent).toBe(
+    "@researcher: claude session in progress…",
+  );
+  expect(thinking?.querySelector("a")?.getAttribute("href")).toBe(
+    "/sessions/run-1",
+  );
   expect(
     [
       ...activity.querySelectorAll(

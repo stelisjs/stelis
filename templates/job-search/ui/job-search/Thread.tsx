@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { StageMessage, type WorkflowRun } from "stelisjs/events";
-import type { ChatEntry } from "stelisjs/react";
+import type { ChatEntry, ChatWork } from "stelisjs/react";
 import {
   APPLICATION_WRITER,
   CV_TAILOR,
@@ -30,6 +30,7 @@ import {
 } from "./components/ui/dropdown-menu.tsx";
 import { cn } from "./lib/utils.ts";
 import { Markdown } from "./Markdown.tsx";
+import { useCommands } from "./store.ts";
 
 export const avatarOf = (bot: string) =>
   new URL(`./avatars/${bot}.svg`, import.meta.url).href;
@@ -84,9 +85,6 @@ export function BotAvatar({
 
 export const sessionPath = (runId: string) =>
   `/sessions/${encodeURIComponent(runId)}`;
-
-export const openSession = (runId: string) =>
-  window.open(sessionPath(runId), "_blank", "popup,width=960,height=640");
 
 export function Members({
   title,
@@ -154,19 +152,19 @@ export function Members({
 }
 
 const ROW = "grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2.5";
-const SYSTEM_NOTE =
+const STATUS_NOTE =
   "pl-[2.875rem] font-sans text-[0.8125rem] text-muted-foreground opacity-75";
+const SYSTEM_NOTE = `${STATUS_NOTE} my-2`;
 
 function SessionLink({ runId }: { runId: string }) {
+  const { WatchSession } = useCommands();
   return (
     <a
       href={sessionPath(runId)}
-      target="_blank"
-      rel="noreferrer"
-      className="ml-1 whitespace-nowrap underline-offset-2 hover:text-foreground hover:underline"
+      className="whitespace-nowrap underline-offset-2 hover:text-foreground hover:underline"
       onClick={(event) => {
         event.preventDefault();
-        openSession(runId);
+        WatchSession({ runId });
       }}
     >
       <SquareTerminalIcon className="mr-1 inline size-3.5 align-[-0.15em]" />
@@ -175,22 +173,26 @@ function SessionLink({ runId }: { runId: string }) {
   );
 }
 
-function StartNote({
-  bot,
-  doing,
-  runId,
-  live,
-}: {
-  bot: string;
-  doing: string;
-  runId?: string;
-  live: boolean;
-}) {
+function StartNote({ bot, started }: { bot: string; started: string }) {
   return (
     <p className={SYSTEM_NOTE}>
-      <span className="font-medium">@{bot}</span>{" "}
-      <span className={cn(live && "shimmer")}>{doing}</span>{" "}
-      {runId !== undefined && <SessionLink runId={runId} />}
+      <span className="font-medium">@{bot}</span> {started}
+    </p>
+  );
+}
+
+export function statusRenderer(bot: string) {
+  return ({ runId, bot: working = bot }: ChatWork) => (
+    <p className={STATUS_NOTE}>
+      <span className="shimmer">
+        <span className="font-medium">@{working}</span>:
+      </span>{" "}
+      {runId === undefined ? (
+        <span className="shimmer">claude session</span>
+      ) : (
+        <SessionLink runId={runId} />
+      )}{" "}
+      <span className="shimmer">in progress…</span>
     </p>
   );
 }
@@ -241,6 +243,7 @@ function BotNote({
 }) {
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
+  const { WatchSession } = useCommands();
   const bot = entry.authorId ?? "";
   const name = nameOf(bot);
   const { runId } = entry;
@@ -301,7 +304,7 @@ function BotNote({
                 </DropdownMenuItem>
               )}
               {runId !== undefined && (
-                <DropdownMenuItem onClick={() => openSession(runId)}>
+                <DropdownMenuItem onClick={() => WatchSession({ runId })}>
                   <SquareTerminalIcon />
                   Open claude session
                 </DropdownMenuItem>
@@ -334,12 +337,14 @@ function toolsOf(entries: readonly ChatEntry[], index: number): ChatEntry[] {
   return tools;
 }
 
+const before = (entries: readonly ChatEntry[], index: number) =>
+  entries.slice(0, index).findLast(({ from }) => from !== "tool");
+
 function follows(entries: readonly ChatEntry[], index: number): boolean {
-  const entry = entries[index]!;
-  const previous = entries
-    .slice(0, index)
-    .findLast(({ from }) => from !== "tool");
-  return previous?.from === "bot" && previous.authorId === entry.authorId;
+  const previous = before(entries, index);
+  return (
+    previous?.from === "bot" && previous.authorId === entries[index]!.authorId
+  );
 }
 
 const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -352,7 +357,12 @@ export function entryRenderer(
     switch (entry.from) {
       case "user":
         return (
-          <div className="flex justify-end font-sans text-sm">
+          <div
+            className={cn(
+              "flex justify-end font-sans text-sm",
+              before(entries, index)?.from === "bot" && "mt-5",
+            )}
+          >
             <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 wrap-anywhere whitespace-pre-wrap text-primary-foreground">
               {entry.text}
             </p>
@@ -383,23 +393,16 @@ export function entryRenderer(
           );
         }
         const step = run?.steps.find(({ stepId }) => stepId === entry.id);
-        const doing =
+        const started =
           message.success &&
           scenarios
             .find(({ id }) => id === message.data.workflow)
             ?.stages.find(({ stage }) => stage === message.data.stage)?.info
-            ?.doing;
-        if (step?.bot === undefined || !doing) {
+            ?.started;
+        if (step?.bot === undefined || !started) {
           return <p className={SYSTEM_NOTE}>{lowered(entry.text)}</p>;
         }
-        return (
-          <StartNote
-            bot={step.bot}
-            doing={doing}
-            live={step.status === "running"}
-            {...(step.runId === undefined ? {} : { runId: step.runId })}
-          />
-        );
+        return <StartNote bot={step.bot} started={started} />;
       }
       default:
         return undefined;

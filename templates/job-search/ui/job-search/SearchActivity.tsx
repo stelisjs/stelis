@@ -3,7 +3,12 @@ import { ChatConversation } from "stelisjs/react";
 import { RESEARCHER, SEARCHES_CHANNEL } from "../../events/schema.ts";
 import { searchRunOf } from "../../projections/jobSearch.ts";
 import { useCommands, useStore } from "./store.ts";
-import { entryRenderer, Members, SEARCH_BOTS } from "./Thread.tsx";
+import {
+  entryRenderer,
+  Members,
+  SEARCH_BOTS,
+  statusRenderer,
+} from "./Thread.tsx";
 import { Workflow } from "./Workflow.tsx";
 
 const EMPTY_CHANNEL = (
@@ -45,6 +50,7 @@ export function SearchActivity() {
           emptyMessage={EMPTY_CHANNEL}
           labels={{ message: "Message the researcher" }}
           renderEntry={entryRenderer(run, scenarios)}
+          renderStatus={statusRenderer(RESEARCHER)}
           footer={
             <Workflow
               run={run}
