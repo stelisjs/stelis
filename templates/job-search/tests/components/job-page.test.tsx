@@ -17,7 +17,6 @@ import type {
 import type { Job } from "../../projections/jobSearch.ts";
 import { JobPage } from "../../ui/job-search/JobPage.tsx";
 import { initial, type State } from "../../ui/job-search/state.ts";
-import { avatarOf } from "../../ui/job-search/Thread.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -483,9 +482,7 @@ test("a bot message shows its avatar and name, and Used tools lists its tool cal
   const message = container.querySelector(
     'article[aria-label="Job researcher"]',
   )!;
-  expect(message.querySelector("img")?.getAttribute("src")).toBe(
-    avatarOf("job-researcher"),
-  );
+  expect(message.querySelector("svg path")).toBeTruthy();
   expect(message.querySelector("strong")?.textContent).toBe("Job researcher");
   expect(message.textContent).not.toContain("WebSearch");
 

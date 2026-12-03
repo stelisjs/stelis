@@ -53,6 +53,7 @@ import { Markdown } from "../Markdown.tsx";
 import { NavRail } from "../NavRail.tsx";
 import { Output } from "../Output.tsx";
 import { StepsBox } from "../StepsBox.tsx";
+import { BotAvatar } from "../Thread.tsx";
 import { StepTrace } from "../StepTrace.tsx";
 import { STATUS_LABEL } from "../view.ts";
 import "../job-search.css";
@@ -61,36 +62,11 @@ type Step = Omit<WorkflowStep, "workflow" | "status"> & {
   status: "running" | "done" | "failed";
 };
 
-export const BOT: Record<string, { title: string; avatar: string }> = {
-  "job-researcher": {
-    title: "Job researcher",
-    avatar: new URL("./avatars/musician.svg", import.meta.url).href,
-  },
-  "cv-tailor": {
-    title: "CV tailor",
-    avatar: new URL("./avatars/mechanic.svg", import.meta.url).href,
-  },
-  "application-writer": {
-    title: "Application writer",
-    avatar: new URL("./avatars/writer.svg", import.meta.url).href,
-  },
+export const BOT: Record<string, { title: string }> = {
+  "job-researcher": { title: "Job researcher" },
+  "cv-tailor": { title: "CV tailor" },
+  "application-writer": { title: "Application writer" },
 };
-
-export function BotAvatar({
-  bot,
-  className,
-}: {
-  bot: string;
-  className?: string;
-}) {
-  return (
-    <img
-      src={BOT[bot]?.avatar}
-      alt=""
-      className={`shrink-0 rounded-full ${className ?? "size-6"}`}
-    />
-  );
-}
 
 export const CV_PDF = new URL("./cv.pdf", import.meta.url).href;
 const CV_PATH = "cv/acme-senior-frontend-engineer.pdf";

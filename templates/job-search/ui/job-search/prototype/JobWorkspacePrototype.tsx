@@ -52,7 +52,6 @@ import {
   AD_URL,
   BOT,
   BOTS,
-  BotAvatar,
   CV_PDF,
   DESCRIPTION,
   DUPLICATES,
@@ -72,6 +71,7 @@ import {
   type Produces,
   type Progress,
 } from "./JobPagePrototype.tsx";
+import { BotAvatar } from "../Thread.tsx";
 import "../job-search.css";
 
 type MainTab = "overview" | "files";
@@ -820,14 +820,10 @@ function Members() {
     <Dialog.Root>
       <Dialog.Trigger
         aria-label={`In this thread: ${BOTS.map(({ name }) => BOT[name]?.title).join(", ")}`}
-        className="flex cursor-pointer items-center rounded-full p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex cursor-pointer items-center gap-1 rounded-md p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         {BOTS.map(({ name }) => (
-          <BotAvatar
-            key={name}
-            bot={name}
-            className="-ml-1.5 size-6 ring-2 ring-timeline first:ml-0"
-          />
+          <BotAvatar key={name} bot={name} />
         ))}
       </Dialog.Trigger>
       <Dialog.Portal>

@@ -12,7 +12,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { StageMessage, type WorkflowRun } from "stelisjs/events";
-import type { ChatEntry, ChatWork } from "stelisjs/react";
+import {
+  Squishmoji,
+  type ChatEntry,
+  type ChatSquishmoji,
+  type ChatWork,
+} from "stelisjs/react";
 import {
   APPLICATION_WRITER,
   CV_TAILOR,
@@ -32,8 +37,13 @@ import { cn } from "./lib/utils.ts";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands } from "./store.ts";
 
-export const avatarOf = (bot: string) =>
-  new URL(`./avatars/${bot}.svg`, import.meta.url).href;
+const FACES: Record<string, ChatSquishmoji> = {
+  [RESEARCHER]: { seed: "search", shape: "lion", expression: "curious" },
+  [DEDUPLICATOR]: { seed: "filter", shape: "star", expression: "suspicious" },
+  [JOB_RESEARCHER]: { seed: "find", shape: "hexagon", expression: "attentive" },
+  [CV_TAILOR]: { seed: "cut", shape: "triangle", expression: "determined" },
+  [APPLICATION_WRITER]: { seed: "sage", shape: "octagon", expression: "happy" },
+};
 
 export interface Member {
   id: string;
@@ -75,10 +85,11 @@ export function BotAvatar({
   className?: string;
 }) {
   return (
-    <img
-      src={avatarOf(bot)}
-      alt=""
-      className={cn("shrink-0 rounded-full", className ?? "size-6")}
+    <Squishmoji
+      {...(FACES[bot] ?? { seed: bot, shape: "all", expression: "all" })}
+      size="100%"
+      className={cn("shrink-0", className ?? "size-6")}
+      animOnHover
     />
   );
 }
@@ -99,14 +110,10 @@ export function Members({
     <Dialog.Root>
       <Dialog.Trigger
         aria-label={`${title}: ${bots.map(({ name }) => name).join(", ")}`}
-        className="flex cursor-pointer items-center rounded-full p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex cursor-pointer items-center gap-1 rounded-md p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         {bots.map(({ id }) => (
-          <BotAvatar
-            key={id}
-            bot={id}
-            className="-ml-1.5 size-6 ring-2 ring-timeline first:ml-0"
-          />
+          <BotAvatar key={id} bot={id} />
         ))}
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -151,9 +158,9 @@ export function Members({
   );
 }
 
-const ROW = "grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2.5";
+const ROW = "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2.5";
 const STATUS_NOTE =
-  "pl-[2.875rem] font-sans text-[0.8125rem] text-muted-foreground opacity-75";
+  "pl-[2.625rem] font-sans text-[0.8125rem] text-muted-foreground opacity-75";
 const SYSTEM_NOTE = `${STATUS_NOTE} my-2`;
 
 function SessionLink({ runId }: { runId: string }) {
@@ -256,7 +263,7 @@ function BotNote({
         follows && "-mt-2",
       )}
     >
-      {follows ? <span /> : <BotAvatar bot={bot} className="size-9" />}
+      {follows ? <span /> : <BotAvatar bot={bot} className="size-8" />}
       <div className="grid min-w-0 justify-items-start gap-1">
         {!follows && (
           <strong className="text-[0.8125rem] leading-4 font-semibold">
