@@ -106,7 +106,7 @@
     "test:integration": "vp test run --project integration",
     "test:cloudflare": "vp test run --project cloudflare --project cloudflare-no-roles",
     "pretest:e2e": "pnpm build",
-    "test:e2e": "pnpm --filter todos --filter tiles --filter cookbook --filter workshop --filter factory test:e2e",
+    "test:e2e": "pnpm --filter todos test:e2e",
     "prepare": "vp config"
   },
   "dependencies": {

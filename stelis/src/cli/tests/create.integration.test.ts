@@ -26,7 +26,7 @@ const staleOutput = join(repoRoot, "stelis", "dist", "removed-long-ago.js");
 const templateCache = join(
   repoRoot,
   "templates",
-  "cookbook",
+  "todos",
   "node_modules",
   ".vite",
 );
@@ -54,7 +54,7 @@ test("the tarball holds the build of the current sources and nothing installed u
   const entries = listed.output.trim().split("\n");
 
   expect(entries).toContain("package/stelis/dist/cli/index.js");
-  expect(entries).toContain("package/templates/cookbook/package.json");
+  expect(entries).toContain("package/templates/todos/package.json");
   expect(entries).not.toContain("package/stelis/dist/removed-long-ago.js");
   expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual(
     [],
@@ -90,18 +90,14 @@ test(
 
     const project = join(host, "demo");
     expect((await readdir(project)).sort()).toEqual([
-      ".claude",
       ".gitignore",
-      ".mcp.json",
       "README.md",
-      "bots",
       "commands",
       "config.ts",
       "events",
       "handlers",
       "package.json",
       "pnpm-workspace.yaml",
-      "seedData.ts",
       "tests",
       "tsconfig.json",
       "ui",
@@ -131,7 +127,7 @@ test(
 
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
-    expect(tested.output).toContain("turns-to-a-recipe.ts");
+    expect(tested.output).toContain("adds-a-todo.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
     const stubDir = fileURLToPath(
@@ -147,12 +143,12 @@ test(
     });
     const summary = await waitForOutput(
       server,
-      /stelis server\s+http:\/\/localhost:(\d+)\s+.*\nevent log\s+\.stelis\/log\.db\n[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
+      /stelis server\s+http:\/\/localhost:(\d+)\s+.*\nevent log\s+\.stelis\/log\.db\n[\s\S]*?todos\s+http:\/\/localhost:(\d+)/,
     );
-    const [, apiPort, cookbookPort] = summary;
+    const [, apiPort, uiPort] = summary;
     expect(await readdir(join(project, ".stelis"))).toContain("log.db");
 
-    const page = await get(`http://localhost:${cookbookPort}/`);
+    const page = await get(`http://localhost:${uiPort}/`);
     expect(await page.text()).toContain(`<div id="root">`);
 
     const api = `http://localhost:${apiPort}`;

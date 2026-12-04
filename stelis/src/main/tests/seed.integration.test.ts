@@ -1,6 +1,4 @@
-import { fileURLToPath } from "node:url";
 import { type StelisConfig } from "../../core/config/services/config.js";
-import { loadConfig } from "../../adapters/fs/load-config.js";
 import { Pool } from "pg";
 import {
   afterAll,
@@ -155,41 +153,5 @@ describe.each(Object.entries(stores))("seed data on %s", (_, open) => {
       run([...seed, { type: "Unknown", payload: {} }]),
     ).rejects.toThrow('Unknown event type: "Unknown"');
     expect(await read()).toEqual([]);
-  });
-
-  test("the cookbook initial events record Guesteau using its registered Claude template", async () => {
-    const { config, events: projectEvents } = await loadConfig(
-      fileURLToPath(new URL("../../../../templates/cookbook", import.meta.url)),
-    );
-    await seedProject({
-      store,
-      events: new Map([...events, ...projectEvents]),
-      seedData: config.seedData,
-    });
-    const rows = await read();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      streamId: "dynamic-bot:cookbook",
-      version: 1,
-      type: DynamicBotCreated.name,
-      payload: {
-        id: "cookbook",
-        name: "Guesteau",
-        template: "claude",
-        avatar: "amazed-pebble",
-        config: { model: "claude-sonnet-5" },
-      },
-      metadata: { origin: "seedData" },
-    });
-    expect((rows[0]!.payload as { prompt: string }).prompt).toContain(
-      "expectedRevision",
-    );
-    expect(config.bots).toEqual([]);
-    expect(Object.keys(config.processManagers ?? {})).toEqual([
-      "discord.listenForMessages",
-      "discord.fetchMissedMessages",
-      "discord.forwardMessages",
-      "discord.sendReplies",
-    ]);
   });
 });

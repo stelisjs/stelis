@@ -37,13 +37,11 @@ const LAYOUT = [
   "package.json",
   "README.md",
   ".gitignore",
-  ".mcp.json",
   "pnpm-workspace.yaml",
   "events/events.ts",
   "commands/commands.ts",
-  "handlers/recipes.ts",
-  "bots/claude-template.ts",
-  join("ui", "cookbook", "index.html"),
+  "handlers/todos.ts",
+  join("ui", "todos", "index.html"),
 ];
 
 async function read(project: string, file: string): Promise<string> {
@@ -72,14 +70,14 @@ describe("stelis create", () => {
   });
 
   test("configures Claude to reach the stelis MCP endpoint", async () => {
-    await create("demo", {}, cwd);
+    await create("demo", { template: "job-search" }, cwd);
 
     const mcp = JSON.parse(await read("demo", ".mcp.json")) as {
       mcpServers: Record<string, { type: string; url: string }>;
     };
     expect(mcp.mcpServers.stelis).toEqual({
       type: "http",
-      url: "${STELIS_URL:-http://localhost:1234}/mcp",
+      url: "${STELIS_URL:-http://localhost:4254}/mcp",
       headers: {
         "X-Stelis-Run-Id": "${STELIS_RUN_ID:-}",
         Authorization: "Bearer ${STELIS_TOKEN:-}",
@@ -144,78 +142,6 @@ describe("stelis create", () => {
     await expect(create("demo", { template: "nope" }, cwd)).rejects.toThrow(
       new RegExp(`no "nope" template.*${DEFAULT_TEMPLATE}`),
     );
-  });
-
-  test("scaffolds the cookbook with an initial recipe assistant and the book UI", async () => {
-    await create("my-cookbook", { template: "cookbook" }, cwd);
-    expect(await templates()).toContain("cookbook");
-    const pkg = JSON.parse(await read("my-cookbook", "package.json"));
-    expect(pkg.name).toBe("my-cookbook");
-    expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
-    for (const file of [
-      "config.ts",
-      "events/events.ts",
-      "events/schema.ts",
-      "events/projection.ts",
-      "commands/commands.ts",
-      "handlers/tools.ts",
-      "handlers/recipes.ts",
-      "handlers/ingredients.ts",
-      "handlers/status.ts",
-      "seedData.ts",
-      "bots/claude-template.ts",
-      "ui/cookbook/App.tsx",
-      "ui/cookbook/index.html",
-      "ui/cookbook/i18n.ts",
-      "tests/scenarios/turns-to-a-recipe.ts",
-      ".mcp.json",
-      ".gitignore",
-    ]) {
-      await expect(read("my-cookbook", file)).resolves.toBeTypeOf("string");
-    }
-    expect(await read("my-cookbook", "config.ts")).toContain(
-      "dynamicBotTemplates: [claudeTemplate]",
-    );
-    expect(await read("my-cookbook", "config.ts")).toContain("  seedData,");
-    expect(await read("my-cookbook", "seedData.ts")).toContain(
-      "DynamicBotCreated.create({",
-    );
-    expect(await read("my-cookbook", "README.md")).toContain("# my-cookbook");
-    await expect(
-      read("my-cookbook", "workflows/recipeAgent.ts"),
-    ).rejects.toThrow();
-    await expect(
-      read("my-cookbook", "workflows/ingredientAgent.ts"),
-    ).rejects.toThrow();
-    await expect(read("my-cookbook", "ui/desk/App.tsx")).rejects.toThrow();
-    await expect(
-      read("my-cookbook", "node_modules/stelisjs/package.json"),
-    ).rejects.toThrow();
-  });
-
-  test("scaffolds the tile workshop with its showroom and studio UIs", async () => {
-    await create("my-workshop", { template: "tiles" }, cwd);
-    expect(await templates()).toContain("tiles");
-    const pkg = JSON.parse(await read("my-workshop", "package.json"));
-    expect(pkg.name).toBe("my-workshop");
-    expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
-    for (const file of [
-      "seedData.ts",
-      "events/events.ts",
-      "ui/showroom/index.html",
-      "ui/studio/index.html",
-      "bots/assistant.ts",
-      "bots/visualiser.ts",
-      ".mcp.json",
-      ".claude/bot-hooks.json",
-      ".gitignore",
-    ]) {
-      await expect(read("my-workshop", file)).resolves.toBeTypeOf("string");
-    }
-    expect(await read("my-workshop", "README.md")).toContain("# my-workshop");
-    await expect(
-      read("my-workshop", "node_modules/stelisjs/package.json"),
-    ).rejects.toThrow();
   });
 
   test("ships the default template", async () => {
