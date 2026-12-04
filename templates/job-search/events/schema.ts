@@ -329,4 +329,9 @@ export type JobFileContent = z.infer<typeof JobFileContent>;
 export const JobTab = z.enum(["overview", "files"]);
 export type JobTab = z.infer<typeof JobTab>;
 
+export const Chat = z.union([z.literal("searches"), JobNum]);
+export type Chat = z.infer<typeof Chat>;
+
+export const ChatRef = z.object({ chat: Chat });
+
 export const TREE_WIDTH = { min: 160, max: 480, step: 16, initial: 224 };

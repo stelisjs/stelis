@@ -6,6 +6,9 @@ import type {
   Salary,
   Seniority,
 } from "../../events/schema.ts";
+import type { State } from "./state.ts";
+
+export const ANSWERS = "application/answers.md";
 
 export const STATUS_LABEL: Record<JobStatus, string> = {
   new: "New",
@@ -228,3 +231,14 @@ export const bytesOf = (base64: string) =>
 
 export const textOf = (base64: string) =>
   new TextDecoder().decode(bytesOf(base64));
+
+export function unansweredIn(
+  state: Pick<State, "files" | "contents">,
+  jobNum: number,
+) {
+  if (!state.files[jobNum]?.some(({ path }) => path === ANSWERS)) {
+    return 0;
+  }
+  const answers = state.contents[jobNum]?.[ANSWERS];
+  return unansweredOf(answers && textOf(answers.content));
+}

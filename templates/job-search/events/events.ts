@@ -1,6 +1,7 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
+  ChatRef,
   Facets,
   JobAd,
   JobAdFoundPayload,
@@ -105,6 +106,12 @@ export const SessionWatched = uiEvent(
 );
 
 export const SessionClosed = uiEvent("SessionClosed", z.object({}));
+
+export const ChatOpened = uiEvent("ChatOpened", ChatRef);
+
+export const ChatMinimized = uiEvent("ChatMinimized", ChatRef);
+
+export const ChatClosed = uiEvent("ChatClosed", ChatRef);
 
 export const JobFilesRead = uiEvent(
   "JobFilesRead",

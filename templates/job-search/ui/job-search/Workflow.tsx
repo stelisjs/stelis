@@ -22,7 +22,6 @@ import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { cn } from "./lib/utils.ts";
 
-export const ANSWERS = "application/answers.md";
 const FORM_SCENARIO = "answer-form";
 
 type State = "pending" | "running" | "done" | "failed" | "attention";

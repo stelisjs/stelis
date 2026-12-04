@@ -11,7 +11,7 @@ import { Button } from "./components/ui/button.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { bytesOf, questionsOf, textOf } from "./view.ts";
-import { ANSWERS } from "./Workflow.tsx";
+import { ANSWERS } from "./view.ts";
 
 const TREE_STYLE = {
   "--trees-bg-override": "transparent",

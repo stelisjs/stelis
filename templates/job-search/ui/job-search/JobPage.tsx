@@ -14,25 +14,17 @@ import {
   FlagIcon,
   LinkIcon,
   MapPinIcon,
-  PlayIcon,
+  MessageCircleIcon,
 } from "lucide-react";
 import { useEffect, type ComponentType } from "react";
 import {
-  ChatConversation,
-  SendChannelMessage,
-  useStelisClient,
-} from "stelisjs/react";
-import { OpenJobThread } from "../../commands/commands.ts";
-import {
-  JOB_RESEARCHER,
-  JOBS_CHANNEL,
   type JobAd,
   type JobFile,
   type JobStatus,
   type JobTab,
 } from "../../events/schema.ts";
 import { currentStep, type WorkflowRun } from "stelisjs/events";
-import { workflowOf, type Job } from "../../projections/jobSearch.ts";
+import { workflowOf } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -43,15 +35,13 @@ import {
 import { Files } from "./Files.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { entryRenderer, JOB_BOTS, Members, statusRenderer } from "./Thread.tsx";
 import {
   factsOf,
   STATUS_LABEL,
-  textOf,
-  unansweredOf,
+  ANSWERS,
+  unansweredIn,
   type Fact,
 } from "./view.ts";
-import { ANSWERS, Workflow } from "./Workflow.tsx";
 
 const FACT_ICON: Record<
   Fact["label"],
@@ -206,86 +196,6 @@ function JobNav({ jobNum }: { jobNum: number }) {
 const MAIN_TAB =
   "flex h-9 items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[active]:font-medium data-[active]:text-foreground";
 
-const EMPTY_THREAD = (
-  <span className="grid gap-1 pt-6 text-center font-sans text-sm text-foreground">
-    <span className="font-medium">Nothing here yet</span>
-    <span className="text-muted-foreground">
-      Ask about this job, or press{" "}
-      <PlayIcon
-        role="img"
-        aria-label="play"
-        className="inline size-3.5 align-[-0.15em] text-foreground"
-      />{" "}
-      to start the workflow.
-    </span>
-  </span>
-);
-
-function Activity({
-  jobNum,
-  job,
-  run,
-  unanswered,
-}: {
-  jobNum: number;
-  job: Job | undefined;
-  run: WorkflowRun | undefined;
-  unanswered: number;
-}) {
-  const scenarios = useStore((state) => state.scenarios);
-  const skipped = useStore((state) => state.skipped[jobNum]);
-  const { StartWorkflow, StopWorkflow, ToggleScenario } = useCommands();
-  const client = useStelisClient();
-  const thread = job?.thread;
-  const openThread = async (content: string) => {
-    const outcome = await client.send(OpenJobThread.create({ jobNum }));
-    if (outcome.status !== "done") {
-      throw new Error(outcome.reason ?? `Job #${jobNum} has no thread.`);
-    }
-    const opened = outcome.result as { channelId: string; threadId: string };
-    await client.send(SendChannelMessage.create({ ...opened, content }));
-  };
-  return (
-    <aside
-      aria-label="Activity"
-      className="flex w-[28rem] shrink-0 flex-col border-l bg-timeline"
-    >
-      <header className="flex h-12 shrink-0 items-center justify-between border-b pr-3 pl-4">
-        <h3 className="text-sm font-semibold">Activity</h3>
-        <Members
-          title="In this thread"
-          bots={JOB_BOTS}
-          hint="Mention a bot to ask it about this job."
-        />
-      </header>
-      <div className="min-h-0 flex-1">
-        <ChatConversation
-          bot={JOB_RESEARCHER}
-          channelId={JOBS_CHANNEL}
-          {...(thread === undefined
-            ? { onSend: openThread }
-            : { threadId: thread.threadId })}
-          emptyMessage={EMPTY_THREAD}
-          labels={{ threadMessage: "Ask about this job" }}
-          renderEntry={entryRenderer(run, scenarios)}
-          renderStatus={statusRenderer(JOB_RESEARCHER)}
-          footer={
-            <Workflow
-              run={run}
-              scenarios={scenarios}
-              skipped={skipped}
-              unanswered={unanswered}
-              onStart={(only) => StartWorkflow({ jobNum, scenarios: only })}
-              onStop={() => StopWorkflow({ jobNum })}
-              onToggle={(scenario) => ToggleScenario({ jobNum, scenario })}
-            />
-          }
-        />
-      </div>
-    </aside>
-  );
-}
-
 const stepsKey = (run: WorkflowRun | undefined) =>
   run?.steps.map(({ stepId, status }) => `${stepId}:${status}`).join("|") ?? "";
 
@@ -343,14 +253,13 @@ function decorationsOf(
 
 export function JobPage({ jobNum }: { jobNum: number }) {
   const ad = useStore((state) => state.ads[jobNum]);
-  const job = useStore((state) => state.jobs[jobNum]);
   const run = useStore((state) => workflowOf(state, state.jobs[jobNum]));
   const changes = useStore((state) => state.changes);
   const tab = useStore((state) => state.tab) ?? "overview";
   const selected = useStore((state) => state.file);
   const opened = useStore((state) => state.opened[jobNum]);
-  const answers = useStore((state) => state.contents[jobNum]?.[ANSWERS]);
-  const { LoadJob, OpenJobTab } = useCommands();
+  const unanswered = useStore((state) => unansweredIn(state, jobNum));
+  const { LoadJob, OpenJobTab, OpenChat } = useCommands();
   const steps = run?.steps.length ?? 0;
   useEffect(() => {
     LoadJob({ jobNum });
@@ -359,9 +268,6 @@ export function JobPage({ jobNum }: { jobNum: number }) {
   if (ad === undefined) {
     return <p className="p-5 text-muted-foreground">Loading job #{jobNum}…</p>;
   }
-  const listed = files.find(({ path }) => path === ANSWERS);
-  const unanswered =
-    listed === undefined ? 0 : unansweredOf(answers && textOf(answers.content));
   const fresh = files
     .filter(({ path, modifiedAt }) => opened?.[path] !== modifiedAt)
     .map(({ path }) => path);
@@ -370,12 +276,21 @@ export function JobPage({ jobNum }: { jobNum: number }) {
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-[52rem] content-start gap-5 px-6 pt-4 pb-24">
           <JobNav jobNum={jobNum} />
-          <h2 className="text-xl leading-7 font-semibold tracking-tight">
-            {ad.title}{" "}
-            <span className="font-normal text-muted-foreground">
-              #{ad.jobNum}
-            </span>
-          </h2>
+          <div className="flex items-start gap-3">
+            <h2 className="flex-1 text-xl leading-7 font-semibold tracking-tight">
+              {ad.title}{" "}
+              <span className="font-normal text-muted-foreground">
+                #{ad.jobNum}
+              </span>
+            </h2>
+            <Button
+              variant="outline"
+              onClick={() => OpenChat({ chat: jobNum })}
+            >
+              <MessageCircleIcon />
+              Chat
+            </Button>
+          </div>
           <Tabs.Root
             value={tab}
             onValueChange={(value) =>
@@ -430,7 +345,6 @@ export function JobPage({ jobNum }: { jobNum: number }) {
           </Tabs.Root>
         </div>
       </div>
-      <Activity jobNum={jobNum} job={job} run={run} unanswered={unanswered} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { OnChangeFn, SortingState, Updater } from "@tanstack/react-table";
-import { Search } from "lucide-react";
+import { MessageCircleIcon, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   JobStatus,
@@ -33,7 +33,6 @@ import {
   TableRow,
 } from "./components/ui/table.tsx";
 import { createAppColumnHelper, useAppTable } from "./hooks/table.ts";
-import { SearchActivity } from "./SearchActivity.tsx";
 import { useCommands, useStore } from "./store.ts";
 import {
   countryOf,
@@ -439,17 +438,23 @@ export function JobTable() {
 export function JobsPage() {
   const view = useStore((state) => state.view);
   const changes = useStore((state) => state.changes);
-  const { LoadJobAds } = useCommands();
+  const { LoadJobAds, OpenChat } = useCommands();
   useEffect(() => {
     LoadJobAds(view);
   }, [LoadJobAds, view, changes]);
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
-        <h2 className="text-base leading-7 font-semibold">Jobs</h2>
-        <JobTable />
-      </div>
-      <SearchActivity />
+    <div className="flex h-full min-w-0 flex-col gap-3 p-4">
+      <header className="flex items-center gap-3">
+        <h2 className="flex-1 text-base leading-7 font-semibold">Jobs</h2>
+        <Button
+          variant="outline"
+          onClick={() => OpenChat({ chat: "searches" })}
+        >
+          <MessageCircleIcon />
+          Chat
+        </Button>
+      </header>
+      <JobTable />
     </div>
   );
 }

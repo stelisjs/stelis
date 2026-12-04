@@ -15,6 +15,7 @@ import type {
   ScenarioInfo,
 } from "../../events/schema.ts";
 import type { Job } from "../../projections/jobSearch.ts";
+import { Chats } from "../../ui/job-search/Chats.tsx";
 import { JobPage } from "../../ui/job-search/JobPage.tsx";
 import { initial, type State } from "../../ui/job-search/state.ts";
 
@@ -232,19 +233,27 @@ function renderPage(
     tab: "overview",
     ads: { 42: ad },
     scenarios,
+    chats: [{ chat: 42, minimized: false }],
     ...fields,
   };
   chat.entries = entries;
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(<JobPage jobNum={42} />));
+  act(() => root!.render(<Page />));
   return container;
 }
 
+const Page = () => (
+  <>
+    <JobPage jobNum={42} />
+    <Chats />
+  </>
+);
+
 const rerender = (fields: Partial<State>) => {
   state.current = { ...state.current, ...fields };
-  act(() => root!.render(<JobPage jobNum={42} />));
+  act(() => root!.render(<Page />));
 };
 
 const named = (name: string) =>
@@ -397,11 +406,20 @@ test("Copy writes the answer to the clipboard", async () => {
   vi.unstubAllGlobals();
 });
 
-test("a job without a thread has the Activity panel with the empty message", () => {
-  const container = renderPage();
+test("Chat opens the chat of the job, whose header names the job and its company, and a job without a thread shows the empty message in it", async () => {
+  const container = renderPage({ chats: [] });
 
-  const activity = container.querySelector('[aria-label="Activity"]')!;
-  expect(activity.querySelector("h3")?.textContent).toBe("Activity");
+  expect(container.querySelector('[aria-label^="Chat: "]')).toBeNull();
+  await act(async () => named("Chat").click());
+  expect(sent).toContainEqual(["OpenChat", { chat: 42 }]);
+
+  rerender({ chats: [{ chat: 42, minimized: false }] });
+  const activity = container.querySelector(
+    '[aria-label="Chat: Senior Frontend Engineer"]',
+  )!;
+  expect(activity.querySelector("header")?.textContent).toContain(
+    "Senior Frontend EngineerAcme",
+  );
   expect(activity.textContent).toContain("Nothing here yet");
   expect(activity.textContent).toContain(
     "Ask about this job, or press  to start the workflow.",

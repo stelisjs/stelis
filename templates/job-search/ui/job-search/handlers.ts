@@ -1,6 +1,7 @@
 import { defineUiHandler } from "stelisjs/events";
 import {
   ChangeColumnVisibility,
+  CloseChat,
   CloseSession,
   ChangeJobAdsView,
   DismissNotice,
@@ -14,6 +15,8 @@ import {
   LoadJobFile,
   LoadJobFiles,
   LoadScenarios,
+  MinimizeChat,
+  OpenChat,
   OpenJob,
   OpenJobFile,
   OpenJobs,
@@ -25,6 +28,9 @@ import {
   WatchSession,
 } from "../../commands/commands.ts";
 import {
+  ChatClosed,
+  ChatMinimized,
+  ChatOpened,
   ColumnVisibilityChanged,
   FileTreeResized,
   JobAdsRead,
@@ -175,5 +181,26 @@ export const closeSession = defineUiHandler({
   trigger: CloseSession,
   handler: async (_, { emit }) => {
     await emit(SessionClosed.create({}));
+  },
+});
+
+export const openChat = defineUiHandler({
+  trigger: OpenChat,
+  handler: async ({ payload }, { emit }) => {
+    await emit(ChatOpened.create(payload));
+  },
+});
+
+export const minimizeChat = defineUiHandler({
+  trigger: MinimizeChat,
+  handler: async ({ payload }, { emit }) => {
+    await emit(ChatMinimized.create(payload));
+  },
+});
+
+export const closeChat = defineUiHandler({
+  trigger: CloseChat,
+  handler: async ({ payload }, { emit }) => {
+    await emit(ChatClosed.create(payload));
   },
 });

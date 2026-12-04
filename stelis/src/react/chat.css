@@ -633,6 +633,9 @@
 .stelis-chat-message.user {
   align-items: flex-end;
 }
+.stelis-chat-message.user ::slotted(*) {
+  align-self: stretch;
+}
 .stelis-chat-unnotified {
   margin: 0;
   color: #6b7280;

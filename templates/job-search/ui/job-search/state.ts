@@ -2,6 +2,9 @@ import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import { ChannelMessageSent } from "stelisjs/events";
 import {
+  ChatClosed,
+  ChatMinimized,
+  ChatOpened,
   ColumnVisibilityChanged,
   CommandFailed,
   FileTreeResized,
@@ -20,6 +23,7 @@ import {
 } from "../../events/events.ts";
 import {
   TREE_WIDTH,
+  type Chat,
   type JobAd,
   type JobAdsPage,
   type JobAdsView,
@@ -53,6 +57,9 @@ export const StoreEvent = eventUnion(
   FileTreeResized,
   SessionWatched,
   SessionClosed,
+  ChatOpened,
+  ChatMinimized,
+  ChatClosed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -60,6 +67,13 @@ export interface Notice {
   id: string;
   message: string;
 }
+
+export interface ChatWindow {
+  chat: Chat;
+  minimized: boolean;
+}
+
+export const MAX_OPEN_CHATS = 3;
 
 export interface State extends JobSearchState, Route {
   view: JobAdsView;
@@ -76,6 +90,7 @@ export interface State extends JobSearchState, Route {
   treeWidth: number;
   botMessages: Record<number, number>;
   watching?: string;
+  chats: ChatWindow[];
 }
 
 export const initialView: JobAdsView = {
@@ -112,7 +127,14 @@ export const initial: State = {
   skipped: {},
   treeWidth: TREE_WIDTH.initial,
   botMessages: {},
+  chats: [],
 };
+
+export const initialAt = (route: Route): State => ({
+  ...initial,
+  ...route,
+  chats: route.page === "jobs" ? [{ chat: "searches", minimized: true }] : [],
+});
 
 const PROJECTED = new Set(JobSearchEvent.events.map((def) => def.name));
 
@@ -204,6 +226,24 @@ export function reduce(
       const { watching: _, ...closed } = state;
       return closed;
     }
+    case "ChatOpened":
+      return { ...state, chats: opened(state.chats, event.payload.chat) };
+    case "ChatMinimized": {
+      const { chat } = event.payload;
+      return {
+        ...state,
+        chats: state.chats.map((each) =>
+          each.chat === chat ? { chat, minimized: true } : each,
+        ),
+      };
+    }
+    case "ChatClosed": {
+      const { chat } = event.payload;
+      return {
+        ...state,
+        chats: state.chats.filter((each) => each.chat !== chat),
+      };
+    }
     case "NoticeDismissed":
       return {
         ...state,
@@ -212,6 +252,22 @@ export function reduce(
     default:
       return state;
   }
+}
+
+function opened(chats: ChatWindow[], chat: Chat): ChatWindow[] {
+  const others = chats.filter((each) => each.chat !== chat);
+  const open = others.filter(({ minimized }) => !minimized);
+  const crowded = new Set(
+    open
+      .slice(0, Math.max(0, open.length - MAX_OPEN_CHATS + 1))
+      .map((each) => each.chat),
+  );
+  return [
+    ...others.map((each) =>
+      crowded.has(each.chat) ? { ...each, minimized: true } : each,
+    ),
+    { chat, minimized: false },
+  ];
 }
 
 function heard(state: State, event: StoreEvent): State {

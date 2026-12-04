@@ -1,5 +1,6 @@
 import { XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { Chats } from "./Chats.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { JobPage } from "./JobPage.tsx";
 import { JobsPage } from "./JobTable.tsx";
@@ -41,7 +42,7 @@ function Notices() {
   const notices = useStore((state) => state.notices);
   const { DismissNotice } = useCommands();
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex w-96 flex-col gap-2">
+    <div className="fixed top-4 right-4 z-50 flex w-96 flex-col gap-2">
       {notices.map(({ id, message }) => (
         <div
           key={id}
@@ -84,11 +85,12 @@ export function App() {
     return <SessionWindow runId={runId} />;
   }
   return (
-    <div className="flex h-dvh overflow-hidden py-2 pr-2">
+    <div className="flex h-dvh overflow-hidden py-2 pr-16">
       <NavRail />
       <main className="min-w-90 flex-1 overflow-hidden rounded-xl bg-card">
         <Page />
       </main>
+      <Chats />
       <Notices />
       <SessionDialog />
     </div>

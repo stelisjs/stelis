@@ -1,11 +1,10 @@
-import { PlusIcon } from "lucide-react";
+import { MessageCircleIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import type { Search } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { cn } from "./lib/utils.ts";
-import { SearchActivity } from "./SearchActivity.tsx";
 import { useCommands, useStore } from "./store.ts";
 
 function SearchForm({ search }: { search?: Search }) {
@@ -99,40 +98,41 @@ function SearchRow({
 export function SearchesPage() {
   const searches = Object.values(useStore((state) => state.searches));
   const selected = useStore((state) => state.searchNum);
-  const { OpenSearches } = useCommands();
+  const { OpenSearches, OpenChat } = useCommands();
   const search = searches.find(({ searchNum }) => searchNum === selected);
   return (
-    <div className="flex h-full min-h-0">
-      <div className="grid min-w-0 flex-1 content-start gap-5 overflow-y-auto p-5">
-        <header className="flex items-center gap-3">
-          <h2 className="flex-1 text-base leading-7 font-semibold">Searches</h2>
-          {search !== undefined && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => OpenSearches({})}
-            >
-              <PlusIcon />
-              New search
-            </Button>
-          )}
-        </header>
-        {searches.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No searches yet.</p>
-        ) : (
-          <ul aria-label="Searches" className="grid gap-1">
-            {searches.map((each) => (
-              <SearchRow
-                key={each.searchNum}
-                search={each}
-                selected={each.searchNum === selected}
-              />
-            ))}
-          </ul>
+    <div className="grid h-full min-w-0 content-start gap-5 overflow-y-auto p-5">
+      <header className="flex items-center gap-3">
+        <h2 className="flex-1 text-base leading-7 font-semibold">Searches</h2>
+        {search !== undefined && (
+          <Button size="sm" variant="outline" onClick={() => OpenSearches({})}>
+            <PlusIcon />
+            New search
+          </Button>
         )}
-        <SearchForm key={search?.searchNum ?? "new"} search={search} />
-      </div>
-      <SearchActivity />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => OpenChat({ chat: "searches" })}
+        >
+          <MessageCircleIcon />
+          Chat
+        </Button>
+      </header>
+      {searches.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No searches yet.</p>
+      ) : (
+        <ul aria-label="Searches" className="grid gap-1">
+          {searches.map((each) => (
+            <SearchRow
+              key={each.searchNum}
+              search={each}
+              selected={each.searchNum === selected}
+            />
+          ))}
+        </ul>
+      )}
+      <SearchForm key={search?.searchNum ?? "new"} search={search} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
+  ChatRef,
   FoundAd,
   JobAd,
   JobAdFields,
@@ -248,3 +249,9 @@ export const WatchSession = uiCommand(
 );
 
 export const CloseSession = uiCommand("CloseSession", z.object({}));
+
+export const OpenChat = uiCommand("OpenChat", ChatRef);
+
+export const MinimizeChat = uiCommand("MinimizeChat", ChatRef);
+
+export const CloseChat = uiCommand("CloseChat", ChatRef);
