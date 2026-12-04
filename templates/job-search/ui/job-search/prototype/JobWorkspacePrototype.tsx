@@ -71,7 +71,7 @@ import {
   type Produces,
   type Progress,
 } from "./JobPagePrototype.tsx";
-import { BotAvatar } from "../Thread.tsx";
+import { BotAvatar } from "../BotAvatar.tsx";
 import "../job-search.css";
 
 type MainTab = "overview" | "files";

@@ -53,7 +53,7 @@ import { Markdown } from "../Markdown.tsx";
 import { NavRail } from "../NavRail.tsx";
 import { Output } from "../Output.tsx";
 import { StepsBox } from "../StepsBox.tsx";
-import { BotAvatar } from "../Thread.tsx";
+import { BotAvatar } from "../BotAvatar.tsx";
 import { StepTrace } from "../StepTrace.tsx";
 import { STATUS_LABEL } from "../view.ts";
 import "../job-search.css";

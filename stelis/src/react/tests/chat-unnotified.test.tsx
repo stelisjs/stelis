@@ -94,12 +94,10 @@ const channelRow = (title: string) =>
   ].find((each) => each.querySelector("strong")?.textContent === title) ?? null;
 
 const messages = () =>
-  [...chatRoot().querySelectorAll(".stelis-chat-message.user")].map(
-    (message) => [
-      message.querySelector(".stelis-chat-bubble")?.textContent,
-      message.querySelector(".stelis-chat-unnotified")?.textContent,
-    ],
-  );
+  [...chatRoot().querySelectorAll("div.stelis-chat-note")].map((message) => [
+    message.querySelector(".st\\:bg-primary")?.textContent,
+    message.querySelector(".stelis-chat-unnotified")?.textContent,
+  ]);
 
 test("a message that mentions no bot in a channel of mentions bots shows that nobody was notified, with the channel's bots", async () => {
   await render();

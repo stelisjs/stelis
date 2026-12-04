@@ -1,11 +1,10 @@
 import { app, state, type FakeBot, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
-import { expect, vi } from "vitest";
-import { StartWorkflow } from "../../commands/commands.ts";
+import { expect } from "vitest";
 import { CV_TAILOR } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
-import { ad } from "../given.ts";
-import { botMessages, workflowOfJob } from "../sessions.ts";
+import { ad, startApplication } from "../given.ts";
+import { botMessages, eventually, workflowOfJob } from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 export const steps = passing();
@@ -19,11 +18,11 @@ export default {
   description:
     "keeps the stage running when the cv tailor asks a question without saying it is done",
   given: [ad(1)],
-  when: [StartWorkflow.create({ jobNum: 1, scenarios: ["tailor-cv"] })],
+  when: [startApplication(1, ["tailor-cv"])],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() => expect(botMessages(CV_TAILOR)).toHaveLength(1));
+  await eventually(() => expect(botMessages(CV_TAILOR)).toHaveLength(1));
   expect(workflowOfJob(1)?.steps).toMatchObject([
     { stage: "WriteCv", status: "running" },
   ]);

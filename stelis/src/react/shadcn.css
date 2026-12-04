@@ -12,6 +12,7 @@
 @theme inline {
   --color-background: var(--stelis-chat-surface);
   --color-foreground: var(--stelis-chat-text);
+  --color-card: var(--stelis-chat-surface);
   --color-popover: var(--stelis-chat-surface);
   --color-popover-foreground: var(--stelis-chat-text);
   --color-primary: var(--stelis-chat-accent);

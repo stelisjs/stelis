@@ -1,9 +1,9 @@
 import type { FakeBot, Scenario } from "stelisjs/testing";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { RunSearches } from "../../commands/commands.ts";
 import { DEDUPLICATOR, RESEARCHER } from "../../events/schema.ts";
 import { saved } from "../given.ts";
-import { searchRun } from "../sessions.ts";
+import { eventually, searchRun } from "../sessions.ts";
 
 export const bots: Record<string, FakeBot> = {
   [RESEARCHER]: (session) => session.say("Added no ads.", { done: true }),
@@ -19,7 +19,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() =>
+  await eventually(() =>
     expect(searchRun()).toMatchObject({
       status: "succeeded",
       done: ["find-ads", "deduplicate"],

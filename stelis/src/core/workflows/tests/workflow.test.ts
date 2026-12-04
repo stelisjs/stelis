@@ -100,6 +100,12 @@ const job = defineWorkflow({
   stages: [write, review],
 });
 
+const prepared = defineWorkflow({
+  id: "prepared",
+  input: JobRef,
+  stages: [Compile, write, review],
+});
+
 const compileOnly = defineWorkflow({
   id: "compile",
   input: JobRef,
@@ -150,7 +156,7 @@ setupApp(
           { bot: writer, notify: "mentions" },
           { bot: reviewer, notify: "mentions" },
         ],
-        workflows: [job, compileOnly, write, review],
+        workflows: [job, prepared, compileOnly, write, review],
       }),
     ],
     workflows: [build],
@@ -367,7 +373,7 @@ test("runs a bot stage and two command stages in order, then the next workflow, 
   expect(runIn()?.steps[0]?.runId).toBe(session);
 });
 
-test("a bot message without done leaves its stage running when the session succeeds", async () => {
+test("a bot message without done leaves its stage running and waiting for a reply when the session succeeds", async () => {
   bots({
     writer: async (session) => {
       await session.say("Which template should I use?");
@@ -385,8 +391,45 @@ test("a bot message without done leaves its stage running when the session succe
   expectEvents(StageEnded, []);
   expect(runIn()).toMatchObject({
     status: "running",
-    steps: [{ stage: "WriteCv", status: "running" }],
+    steps: [{ stage: "WriteCv", status: "running", waiting: true }],
   });
+});
+
+test("the session that answers the bot's question stops the stage waiting, and its done message ends it", async () => {
+  let started = 0;
+  let answer = () => {};
+  bots({
+    writer: async (session) => {
+      started += 1;
+      if (started === 1) {
+        await session.say("Which template should I use?");
+        return;
+      }
+      await new Promise<void>((resolve) => (answer = resolve));
+      await session.say("cv.typ is written", { done: true });
+    },
+    reviewer: reviews,
+  });
+  await dispatch(StartJob, { jobNum: 1, threadId });
+  await expect.poll(() => runIn()?.steps[0]?.waiting).toBe(true);
+
+  await dispatch(SendChannelMessage, {
+    channelId: "work",
+    threadId,
+    content: "@writer the classic one",
+  });
+
+  await expect.poll(() => started).toBe(2);
+  await app().settled();
+  expect(runIn()?.steps[0]).toMatchObject({
+    status: "running",
+    runId: sessionOf("writer"),
+  });
+  expect(runIn()?.steps[0]?.waiting).toBeUndefined();
+
+  answer();
+  await expect.poll(() => runIn()?.steps[0]?.status).toBe("succeeded");
+  expect(runIn()?.steps[0]?.waiting).toBeUndefined();
 });
 
 test("a failed command stage ends the workflow as failed and starts no later stage", async () => {
@@ -469,6 +512,29 @@ test("only leaves out the nested workflows it does not name", async () => {
 
   expectEvents(WorkflowStarted, [
     { stages: [{ workflow: "review", stage: "Review", bot: "reviewer" }] },
+  ]);
+  expectEvents(WorkflowEnded, [{ status: "succeeded" }]);
+  expect(runIn()).toMatchObject({ done: ["review"] });
+});
+
+test("only keeps the stages listed directly in the workflow, in their place", async () => {
+  bots(answering);
+
+  await dispatch(StartWorkflow, {
+    channelId: "work",
+    threadId,
+    workflow: "prepared",
+    input: { jobNum: 1 },
+    only: ["review"],
+  });
+
+  expectEvents(WorkflowStarted, [
+    {
+      stages: [
+        { workflow: "prepared", stage: "Compile" },
+        { workflow: "review", stage: "Review" },
+      ],
+    },
   ]);
   expectEvents(WorkflowEnded, [{ status: "succeeded" }]);
   expect(runIn()).toMatchObject({ done: ["review"] });

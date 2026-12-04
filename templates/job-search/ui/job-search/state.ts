@@ -2,9 +2,6 @@ import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import { ChannelMessageSent } from "stelisjs/events";
 import {
-  ChatClosed,
-  ChatMinimized,
-  ChatOpened,
   ColumnVisibilityChanged,
   CommandFailed,
   FileTreeResized,
@@ -16,20 +13,16 @@ import {
   JobRead,
   NoticeDismissed,
   PageOpened,
-  ScenarioToggled,
-  ScenariosRead,
   SessionClosed,
   SessionWatched,
 } from "../../events/events.ts";
 import {
   TREE_WIDTH,
-  type Chat,
   type JobAd,
   type JobAdsPage,
   type JobAdsView,
   type JobFile,
   type JobFileContent,
-  type ScenarioInfo,
 } from "../../events/schema.ts";
 import {
   initialJobSearch,
@@ -47,19 +40,14 @@ export const StoreEvent = eventUnion(
   JobAdsRead,
   ColumnVisibilityChanged,
   JobRead,
-  ScenariosRead,
   CommandFailed,
   NoticeDismissed,
   JobFilesRead,
   JobFileRead,
   JobFileOpened,
-  ScenarioToggled,
   FileTreeResized,
   SessionWatched,
   SessionClosed,
-  ChatOpened,
-  ChatMinimized,
-  ChatClosed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -68,29 +56,18 @@ export interface Notice {
   message: string;
 }
 
-export interface ChatWindow {
-  chat: Chat;
-  minimized: boolean;
-}
-
-export const MAX_OPEN_CHATS = 3;
-
 export interface State extends JobSearchState, Route {
   view: JobAdsView;
   listed: JobAdsPage;
   hiddenColumns: string[];
   ads: Record<number, JobAd>;
-  scenarios: ScenarioInfo[];
-  searchScenarios: ScenarioInfo[];
   notices: Notice[];
   files: Record<number, JobFile[]>;
   contents: Record<number, Record<string, JobFileContent>>;
   opened: Record<number, Record<string, string>>;
-  skipped: Record<number, string[]>;
   treeWidth: number;
   botMessages: Record<number, number>;
   watching?: string;
-  chats: ChatWindow[];
 }
 
 export const initialView: JobAdsView = {
@@ -118,23 +95,15 @@ export const initial: State = {
   },
   hiddenColumns: ["employment", "applyBy", "source", "searchNum"],
   ads: {},
-  scenarios: [],
-  searchScenarios: [],
   notices: [],
   files: {},
   contents: {},
   opened: {},
-  skipped: {},
   treeWidth: TREE_WIDTH.initial,
   botMessages: {},
-  chats: [],
 };
 
-export const initialAt = (route: Route): State => ({
-  ...initial,
-  ...route,
-  chats: route.page === "jobs" ? [{ chat: "searches", minimized: true }] : [],
-});
+export const initialAt = (route: Route): State => ({ ...initial, ...route });
 
 const PROJECTED = new Set(JobSearchEvent.events.map((def) => def.name));
 
@@ -186,19 +155,6 @@ export function reduce(
         },
       };
     }
-    case "ScenarioToggled": {
-      const { jobNum, scenario } = event.payload;
-      const skipped = state.skipped[jobNum] ?? [];
-      return {
-        ...state,
-        skipped: {
-          ...state.skipped,
-          [jobNum]: skipped.includes(scenario)
-            ? skipped.filter((each) => each !== scenario)
-            : [...skipped, scenario],
-        },
-      };
-    }
     case "FileTreeResized":
       return { ...state, treeWidth: event.payload.width };
     case "JobAdsViewChanged":
@@ -213,8 +169,6 @@ export function reduce(
       const { job } = event.payload;
       return { ...state, ads: { ...state.ads, [job.jobNum]: job } };
     }
-    case "ScenariosRead":
-      return { ...state, ...event.payload };
     case "CommandFailed": {
       const { id, reason } = event.payload;
       const message = reason.trim().split("\n")[0] ?? "";
@@ -226,24 +180,6 @@ export function reduce(
       const { watching: _, ...closed } = state;
       return closed;
     }
-    case "ChatOpened":
-      return { ...state, chats: opened(state.chats, event.payload.chat) };
-    case "ChatMinimized": {
-      const { chat } = event.payload;
-      return {
-        ...state,
-        chats: state.chats.map((each) =>
-          each.chat === chat ? { chat, minimized: true } : each,
-        ),
-      };
-    }
-    case "ChatClosed": {
-      const { chat } = event.payload;
-      return {
-        ...state,
-        chats: state.chats.filter((each) => each.chat !== chat),
-      };
-    }
     case "NoticeDismissed":
       return {
         ...state,
@@ -252,22 +188,6 @@ export function reduce(
     default:
       return state;
   }
-}
-
-function opened(chats: ChatWindow[], chat: Chat): ChatWindow[] {
-  const others = chats.filter((each) => each.chat !== chat);
-  const open = others.filter(({ minimized }) => !minimized);
-  const crowded = new Set(
-    open
-      .slice(0, Math.max(0, open.length - MAX_OPEN_CHATS + 1))
-      .map((each) => each.chat),
-  );
-  return [
-    ...others.map((each) =>
-      crowded.has(each.chat) ? { ...each, minimized: true } : each,
-    ),
-    { chat, minimized: false },
-  ];
 }
 
 function heard(state: State, event: StoreEvent): State {

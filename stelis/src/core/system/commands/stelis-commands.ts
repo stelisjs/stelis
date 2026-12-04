@@ -273,7 +273,7 @@ export const StartWorkflow = systemCommand(
       .min(1)
       .optional()
       .describe(
-        "The workflows listed in this one to run, in place of every stage.",
+        "The nested workflows to run, beside the stages listed directly in this one.",
       ),
   }),
   { result: z.object({ workflowRunId }) },
@@ -320,6 +320,8 @@ export const ChatView = z.discriminatedUnion("screen", [
     bot: z.string().min(1).optional(),
     /** The channel's conversation, which the bot's settings return to. */
     channel: z.string().min(1).optional(),
+    /** The thread of the channel open beside its conversation. */
+    thread: z.string().min(1).optional(),
     /** The bot's settings instead of its conversation. */
     settings: z.boolean().optional(),
     newBot: z.boolean().optional(),
@@ -339,6 +341,31 @@ export type ChatView = z.infer<typeof ChatView>;
 export const ShowChat = uiCommand("stelis.ShowChat", ChatView);
 
 export const CloseChat = uiCommand("stelis.CloseChat", z.object({}));
+
+/** A channel, or one of its threads, in a window of the `Chat` widget's dock. */
+export const ChatPlace = z.object({
+  channel: z.string().min(1),
+  thread: z.string().min(1).optional(),
+});
+export type ChatPlace = z.infer<typeof ChatPlace>;
+
+/** Opens the place's window in the dock, or minimizes it to a bubble beside the windows. */
+export const OpenChatWindow = uiCommand(
+  "stelis.OpenChatWindow",
+  z.object({
+    channel: z.string().min(1),
+    thread: z.string().min(1).optional(),
+    minimized: z.boolean().optional(),
+  }),
+);
+
+/** Minimizes the place's window when it is open in the dock. */
+export const MinimizeChatWindow = uiCommand(
+  "stelis.MinimizeChatWindow",
+  ChatPlace,
+);
+
+export const CloseChatWindow = uiCommand("stelis.CloseChatWindow", ChatPlace);
 
 export const stelisCommands = {
   SendChannelMessage,

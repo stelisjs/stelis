@@ -13,6 +13,7 @@ import {
   settle,
   type Mounted,
 } from "../../../test/helpers/react.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import {
   done,
@@ -134,17 +135,27 @@ const bars = (within: ParentNode = chatRoot()) =>
   [...within.querySelectorAll(".stelis-chat-workflow")].map((row) => ({
     name: row.querySelector("strong")?.textContent,
     status: row.querySelector('[role="status"]')?.textContent,
-    button: row.querySelector("[data-slot=button]")?.getAttribute("aria-label"),
+    button: [...row.querySelectorAll("[data-slot=button]")]
+      .at(-1)
+      ?.getAttribute("aria-label"),
   }));
 const thread = () => chatRoot().querySelector(".stelis-chat-thread")!;
 const button = (label: string, within: ParentNode = chatRoot()) =>
-  within.querySelector(`button[aria-label="${label}"]`);
-const stages = () =>
-  [...chatRoot().querySelectorAll(".stelis-chat-workflow-stages li")].map(
-    (stage) => [
-      stage.querySelector("span")?.textContent,
-      stage.querySelector('[role="img"]')?.getAttribute("aria-label"),
-    ],
+  within.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+const parts = () =>
+  [
+    ...chatRoot().querySelectorAll(
+      '.stelis-chat-workflow ol[aria-label$=": stages"] > li',
+    ),
+  ].map((part) => [
+    part.querySelector("span + span")?.textContent,
+    part.querySelector('[role="img"]')?.getAttribute("aria-label") ??
+      part.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") ??
+      part.querySelector("div")?.lastElementChild?.textContent,
+  ]);
+const toggle = () =>
+  chatRoot().querySelector<HTMLElement>(
+    ".stelis-chat-workflow button[aria-expanded]",
   );
 
 const inChannel = { channelId: "jobs" };
@@ -158,14 +169,14 @@ test("a channel starts its workflows that take no input, and a thread shows only
   await render();
 
   expect(bars()).toEqual([
-    { name: "Search", status: undefined, button: "Start Search" },
+    { name: "Search", status: "Not started", button: "Start Search" },
   ]);
   await click(button("Start Search"));
   expect(payloads(fetch, "stelis.StartWorkflow")).toEqual([
     { channelId: "jobs", workflow: "search", input: {} },
   ]);
 
-  await click(chatRoot().querySelector('[aria-label="Reply in thread"]'));
+  await click(button("Reply in thread"));
   expect(bars(thread())).toEqual([]);
 
   const inThread = { channelId: "jobs", threadId: "job-1" };
@@ -193,7 +204,7 @@ test("a channel starts its workflows that take no input, and a thread shows only
     ],
   );
   expect(bars(thread())).toEqual([
-    { name: "job", status: "Research: failed", button: "Start again job" },
+    { name: "job", status: "Research failed", button: "Start again job" },
   ]);
   await click(button("Start again job", thread()));
   expect(payloads(fetch, "stelis.StartWorkflow").at(-1)).toEqual({
@@ -203,7 +214,7 @@ test("a channel starts its workflows that take no input, and a thread shows only
   });
 });
 
-test("shows each stage as the workflow runs, stops it, and continues with the nested workflows left", async () => {
+test("shows each part as the workflow runs, stops it, and continues with the nested workflows left", async () => {
   const fetch = server();
   await render();
   await deliver(
@@ -221,12 +232,12 @@ test("shows each stage as the workflow runs, stops it, and continues with the ne
   );
 
   expect(bars()).toEqual([
-    { name: "Search", status: "Find ads", button: "Stop Search" },
+    { name: "Search", status: undefined, button: "Stop Search" },
   ]);
-  await click(chatRoot().querySelector(".stelis-chat-workflow-toggle"));
-  expect(stages()).toEqual([
-    ["Find ads", "Running"],
-    ["Deduplicate", "Not run"],
+  await click(toggle());
+  expect(parts()).toEqual([
+    ["Find job ads", "Running"],
+    ["deduplicate", "Not run"],
   ]);
   await click(button("Stop Search"));
   expect(payloads(fetch, "stelis.StopWorkflow")).toEqual([
@@ -258,17 +269,150 @@ test("shows each stage as the workflow runs, stops it, and continues with the ne
       },
     ],
   );
-  expect(stages()).toEqual([
-    ["Find ads", "Done"],
-    ["Deduplicate", "Stopped"],
+  expect(parts()).toEqual([
+    ["Find job ads", "Done"],
+    ["deduplicate", "Not run"],
   ]);
   expect(bars()).toEqual([
-    { name: "Search", status: "Stopped", button: "Continue Search" },
+    {
+      name: "Search",
+      status: "deduplicate stopped",
+      button: "Continue Search",
+    },
   ]);
   await click(button("Continue Search"));
   expect(payloads(fetch, "stelis.StartWorkflow")).toEqual([
     { ...inChannel, workflow: "search", input: {}, only: ["deduplicate"] },
   ]);
+});
+
+test("a bot stage whose session ended without finishing it waits for a reply until the bot's next session starts", async () => {
+  server();
+  await render();
+  const session = (runId: string) =>
+    [
+      "RunStarted",
+      {
+        runId,
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: { bot: "researcher", channelId: "jobs" },
+      },
+    ] as [string, object];
+  await deliver(
+    [
+      "WorkflowStarted",
+      {
+        workflowRunId: "run-1",
+        ...inChannel,
+        workflow: "search",
+        stages: search.stages,
+        input: {},
+      },
+    ],
+    started({
+      workflow: "find-ads",
+      stage: "FindAds",
+      stepId: "s1",
+      bot: "researcher",
+    }),
+    session("session-1"),
+    ["RunSucceeded", { runId: "session-1", data: { exitCode: 0 } }],
+  );
+  await click(toggle());
+
+  expect(bars()).toEqual([
+    { name: "Search", status: "Waiting for your reply", button: "Stop Search" },
+  ]);
+  expect(parts()).toEqual([
+    ["Find job ads", "Waiting for your reply"],
+    ["deduplicate", "Not run"],
+  ]);
+
+  await deliver(session("session-2"));
+  expect(bars()).toEqual([
+    { name: "Search", status: undefined, button: "Stop Search" },
+  ]);
+  expect(parts()).toEqual([
+    ["Find job ads", "Running"],
+    ["deduplicate", "Not run"],
+  ]);
+});
+
+test("reads how many parts are done, Done once all are, and starts only the parts left ticked", async () => {
+  const fetch = server();
+  await render();
+  await deliver(
+    [
+      "WorkflowStarted",
+      {
+        workflowRunId: "run-1",
+        ...inChannel,
+        workflow: "search",
+        stages: search.stages,
+        input: {},
+      },
+    ],
+    started({ workflow: "find-ads", stage: "FindAds", stepId: "s1" }),
+    ended({
+      workflow: "find-ads",
+      stage: "FindAds",
+      stepId: "s1",
+      status: "succeeded",
+    }),
+    [
+      "WorkflowEnded",
+      { workflowRunId: "run-1", workflow: "search", status: "failed" },
+    ],
+  );
+  expect(bars()[0]?.status).toBe("1 of 2 done");
+
+  await click(button("Edit the workflow"));
+  expect(parts()).toEqual([
+    ["Find job ads", "true"],
+    ["deduplicate", "true"],
+  ]);
+  expect(button("Continue Search")?.hasAttribute("disabled")).toBe(true);
+  await click(chatRoot().querySelector('[aria-label="Run deduplicate"]'));
+  await click(button("Done editing the workflow"));
+  expect(parts()).toEqual([
+    ["Find job ads", "Done"],
+    ["deduplicate", "skipped"],
+  ]);
+  await click(button("Start again Search"));
+  expect(payloads(fetch, "stelis.StartWorkflow")).toEqual([
+    { ...inChannel, workflow: "search", input: {}, only: ["find-ads"] },
+  ]);
+
+  await deliver(
+    [
+      "WorkflowStarted",
+      {
+        workflowRunId: "run-2",
+        ...inChannel,
+        workflow: "search",
+        stages: deduplicate.stages,
+        input: {},
+      },
+    ],
+    started(
+      { workflow: "deduplicate", stage: "Deduplicate", stepId: "s2" },
+      "run-2",
+    ),
+    ended(
+      {
+        workflow: "deduplicate",
+        stage: "Deduplicate",
+        stepId: "s2",
+        status: "succeeded",
+      },
+      "run-2",
+    ),
+    [
+      "WorkflowEnded",
+      { workflowRunId: "run-2", workflow: "search", status: "succeeded" },
+    ],
+  );
+  expect(bars()[0]?.status).toBe("Done");
 });
 
 test("shows why a start was refused, and no bar in a channel without workflows", async () => {

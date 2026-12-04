@@ -1,6 +1,5 @@
 import { cron, defineProcessManager } from "stelisjs";
-import { OpenJobThread, RunSearches } from "../commands/commands.ts";
-import { JobAdStatusSet } from "../events/events.ts";
+import { RunSearches } from "../commands/commands.ts";
 import { jobSearch } from "../job-search.config.ts";
 import { jobSearchProjection, searchRunOf } from "../projections/jobSearch.ts";
 
@@ -12,13 +11,5 @@ export const runSchedule = defineProcessManager({
     if (active && searchRunOf(state)?.status !== "running") {
       await RunSearches.send({}, { await: false });
     }
-  },
-});
-
-export const openThreadOnShortlist = defineProcessManager({
-  trigger: JobAdStatusSet,
-  where: ({ payload }) => payload.status === "shortlisted",
-  handler: async ({ payload: { jobNum } }) => {
-    await OpenJobThread.send({ jobNum }, { await: false });
   },
 });

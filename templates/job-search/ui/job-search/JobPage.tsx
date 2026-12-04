@@ -16,8 +16,9 @@ import {
   MapPinIcon,
   MessageCircleIcon,
 } from "lucide-react";
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useRef, type ComponentType } from "react";
 import {
+  JOBS_CHANNEL,
   type JobAd,
   type JobFile,
   type JobStatus,
@@ -238,7 +239,10 @@ function decorationsOf(
   unanswered: number,
 ): Record<string, string> {
   const running = currentStep(run);
-  const since = running?.status === "running" ? running.startedAt : undefined;
+  const since =
+    running?.status === "running" && !running.waiting
+      ? running.startedAt
+      : undefined;
   return Object.fromEntries(
     files.flatMap(({ path, modifiedAt }) => {
       if (since !== undefined && modifiedAt > since) {
@@ -259,11 +263,20 @@ export function JobPage({ jobNum }: { jobNum: number }) {
   const selected = useStore((state) => state.file);
   const opened = useStore((state) => state.opened[jobNum]);
   const unanswered = useStore((state) => unansweredIn(state, jobNum));
-  const { LoadJob, OpenJobTab, OpenChat } = useCommands();
+  const thread = useStore((state) => state.jobs[jobNum]?.thread?.threadId);
+  const { LoadJob, OpenJobTab, OpenChat, MinimizeChat } = useCommands();
   const steps = run?.steps.length ?? 0;
   useEffect(() => {
     LoadJob({ jobNum });
   }, [LoadJob, jobNum, changes, steps]);
+  const shown = useRef(thread);
+  useEffect(() => {
+    if (shown.current === undefined && thread !== undefined) {
+      OpenChat({ channel: JOBS_CHANNEL, thread });
+      MinimizeChat({ channel: JOBS_CHANNEL });
+    }
+    shown.current = thread;
+  }, [OpenChat, MinimizeChat, thread]);
   const files = useJobFiles(jobNum, run);
   if (ad === undefined) {
     return <p className="p-5 text-muted-foreground">Loading job #{jobNum}…</p>;
@@ -285,7 +298,12 @@ export function JobPage({ jobNum }: { jobNum: number }) {
             </h2>
             <Button
               variant="outline"
-              onClick={() => OpenChat({ chat: jobNum })}
+              onClick={() =>
+                OpenChat({
+                  channel: JOBS_CHANNEL,
+                  ...(thread === undefined ? {} : { thread }),
+                })
+              }
             >
               <MessageCircleIcon />
               Chat

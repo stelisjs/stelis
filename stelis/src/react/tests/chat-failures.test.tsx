@@ -27,6 +27,16 @@ const bot = {
   version: 1,
 };
 const failureMessage = "The bot could not finish. Send a message to try again.";
+
+const notes = () =>
+  [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-note')].map(
+    (note) =>
+      note.querySelector(
+        ".st\\:rounded-br-md, .st\\:rounded-tl-md, p:not([role])",
+      )?.textContent,
+  );
+const working = () =>
+  chatRoot().querySelector('[role="log"] .stelis-chat-status-line');
 beforeEach(() => {
   MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
@@ -146,33 +156,29 @@ test.each([false, true])(
     await settle();
     await click(chatRoot().querySelector(".stelis-chat-bot-row"));
     if (!replay) {
-      expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
+      expect(working()).not.toBeNull();
       await act(async () => MockWebSocket.last.deliver(failure));
       await settle();
       expect(
         chatRoot().querySelector(".stelis-chat-preview")?.textContent,
       ).toBe(failureMessage);
-      expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
+      expect(working()).toBeNull();
       await act(async () => MockWebSocket.last.deliver(failure, ...later));
       await settle();
     }
-    const bubbles = () =>
-      [
-        ...chatRoot().querySelectorAll(
-          '[role="log"] :is(.stelis-chat-bubble, .stelis-chat-text)',
-        ),
-      ].map((entry) => entry.textContent);
-    expect(bubbles()).toEqual([
+    expect(notes()).toEqual([
       "Add soup",
       failureMessage,
       "Try again",
       "Soup saved",
     ]);
-    expect(chatRoot().querySelectorAll('[role="log"] .system')).toHaveLength(1);
+    expect(
+      chatRoot().querySelectorAll('[role="log"] article.stelis-chat-note'),
+    ).toHaveLength(1);
     const translated =
       "Bot nije uspio dovršiti zadatak. Pošaljite poruku za ponovni pokušaj.";
     await act(async () => translate(translated));
-    expect(bubbles()).toEqual([
+    expect(notes()).toEqual([
       "Add soup",
       translated,
       "Try again",
@@ -182,7 +188,7 @@ test.each([false, true])(
 );
 
 test.each([false, true])(
-  "persisted completion stays in order and does not hide a newer Run, replay: %s",
+  "a persisted completion follows the reply of its run under one name and does not hide a newer run, replay: %s",
   async (replay) => {
     mounted = await mount(
       <StelisProvider url="http://stelis.test">
@@ -240,18 +246,10 @@ test.each([false, true])(
       await act(async () => MockWebSocket.last.deliver(completion));
     }
     await settle();
-    expect(chatRoot().querySelectorAll(".stelis-chat-completion")).toHaveLength(
-      1,
-    );
+    expect(notes()).toEqual(["Final answer", "Session finished"]);
     expect(
-      chatRoot().querySelector(".stelis-chat-completion")?.textContent,
-    ).toBe("Session finished");
-    expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
-    expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
-      "ChefFinal answerSession finished",
-    );
-    expect(
-      chatRoot().querySelectorAll('[role="log"] .stelis-chat-turn'),
+      chatRoot().querySelectorAll('[role="log"] article strong'),
     ).toHaveLength(1);
+    expect(working()).not.toBeNull();
   },
 );

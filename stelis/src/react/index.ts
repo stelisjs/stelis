@@ -43,6 +43,7 @@ export type {
   ChatToolCall,
   ChatLabels,
 } from "./chat.js";
+export type { ChatStart } from "./chat-workflows.js";
 
 export { stepLineLabels, stepLineView } from "./step-line.js";
 export type { StepLineLabels, StepLineView } from "./step-line.js";

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
+import type { BotAvatarId } from "./bot-avatars.js";
 import type {
   CommandDef,
   QueryDef,
@@ -87,6 +88,10 @@ export const DEFAULT_MAX_TURNS = 20;
 export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   id: string;
   name: string;
+  /** What the bot does, in a few words, for the people it talks to. */
+  description?: string;
+  /** The face the chat draws for the bot. Defaults to one picked from its ID. */
+  avatar?: BotAvatarId;
   /** At the top of every new session's prompt, unless a channel replaces them. */
   instructions?: string;
   /** Settings the chat lets users override; every field needs a default. */
@@ -135,6 +140,10 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
   return {
     id: spec.id,
     name: spec.name,
+    ...(spec.description === undefined
+      ? {}
+      : { description: spec.description }),
+    ...(spec.avatar === undefined ? {} : { avatar: spec.avatar }),
     ...(spec.instructions === undefined
       ? {}
       : { instructions: spec.instructions }),

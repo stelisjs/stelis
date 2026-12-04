@@ -49,12 +49,14 @@ async function render(entries: ChatEntry[], thinking = false) {
 
 const actionsOf = (message: Element) => [
   ...message.querySelectorAll<HTMLButtonElement>(
-    ".stelis-chat-message-actions button",
+    ".stelis-chat-note-actions button",
   ),
 ];
 
 const labelsOf = (message: Element) =>
   actionsOf(message).map((button) => button.getAttribute("aria-label"));
+
+const notes = (log: Element) => [...log.querySelectorAll(".stelis-chat-note")];
 
 const attachment = {
   attachmentId: "file",
@@ -63,22 +65,36 @@ const attachment = {
   size: 42,
 };
 
-test("a user message is a bubble and a bot message is unboxed text", async () => {
+test("a user message is a bubble on the right and a bot message is a card under the bot's face and name, drawn as markdown", async () => {
   const log = await render([
     { id: "u", from: "user", text: "Add an image viewer" },
     { id: "b", from: "bot", text: "Done.\n\n- **Toolbar** with a button" },
   ]);
-  const [user, bot] = log.querySelectorAll(".stelis-chat-message");
+  const [user, bot] = notes(log);
 
-  expect(user!.className).toBe("stelis-chat-message user");
-  expect(user!.querySelector(".stelis-chat-bubble")?.textContent).toBe(
+  expect(user!.tagName).toBe("DIV");
+  expect(user!.querySelector(".st\\:bg-primary")?.textContent).toBe(
     "Add an image viewer",
   );
-  expect(bot!.className).toBe("stelis-chat-message bot");
-  expect(bot!.querySelector(".stelis-chat-bubble")).toBeNull();
-  expect(bot!.querySelector(".stelis-chat-text")?.textContent).toBe(
-    "Done.\n\n- **Toolbar** with a button",
+  expect(bot!.tagName).toBe("ARTICLE");
+  expect(bot!.getAttribute("aria-label")).toBe("notes");
+  expect(bot!.querySelector("strong")?.textContent).toBe("notes");
+  expect(bot!.querySelector("svg, img")).not.toBeNull();
+  expect(bot!.querySelector("p")?.textContent).toBe("Done.");
+  expect(bot!.querySelector("li")?.innerHTML).toBe(
+    "<strong>Toolbar</strong> with a button",
   );
+});
+
+test("a bot's messages that follow each other share its face and name", async () => {
+  const log = await render([
+    { id: "b1", from: "bot", text: "First" },
+    { id: "b2", from: "bot", text: "Second" },
+  ]);
+  const [first, second] = notes(log);
+
+  expect(first!.querySelector("strong")?.textContent).toBe("notes");
+  expect(second!.querySelector("strong")).toBeNull();
 });
 
 test("attachments stay inside the message that carries them", async () => {
@@ -86,36 +102,32 @@ test("attachments stay inside the message that carries them", async () => {
     { id: "u", from: "user", text: "The draft", attachments: [attachment] },
     { id: "b", from: "bot", text: "The review", attachments: [attachment] },
   ]);
-  const [user, bot] = log.querySelectorAll(".stelis-chat-message");
+  const [user, bot] = notes(log);
 
   expect(
-    user!.querySelector(".stelis-chat-bubble .stelis-chat-attachment"),
+    user!.querySelector(".st\\:bg-primary .stelis-chat-attachment"),
   ).not.toBeNull();
   expect(
-    bot!.querySelector(".stelis-chat-text .stelis-chat-attachment"),
+    bot!.querySelector(".st\\:rounded-tl-md .stelis-chat-attachment"),
   ).not.toBeNull();
 });
 
-test("the action row is part of a resting message, with a label and a tooltip on each action", async () => {
+test("each message offers its actions, each with a label and a title", async () => {
   const log = await render([
     { id: "u", from: "user", text: "Summarize" },
     { id: "b", from: "bot", text: "Done", runId: "run" },
   ]);
-  const [user, bot] = log.querySelectorAll(".stelis-chat-message");
+  const [user, bot] = notes(log);
 
   expect(labelsOf(user!)).toEqual(["Copy", "Reply in thread"]);
   expect(labelsOf(bot!)).toEqual([
     "Copy",
     "Reply in thread",
-    "Session options",
+    "Message options",
   ]);
   for (const button of actionsOf(bot!)) {
     expect(button.disabled).toBe(false);
-    await act(async () => button.focus());
-    expect(
-      chatRoot().getElementById(button.getAttribute("aria-describedby")!)
-        ?.textContent,
-    ).toBe(button.getAttribute("aria-label"));
+    expect(button.title).toBe(button.getAttribute("aria-label"));
   }
 });
 
@@ -123,9 +135,7 @@ test("a message with no text has nothing to copy", async () => {
   const log = await render([
     { id: "b", from: "bot", text: "", attachments: [attachment] },
   ]);
-  expect(labelsOf(log.querySelector(".stelis-chat-message")!)).toEqual([
-    "Reply in thread",
-  ]);
+  expect(labelsOf(notes(log)[0]!)).toEqual(["Reply in thread"]);
 });
 
 test("Copy puts the text of the message on the clipboard and reports it", async () => {
@@ -136,7 +146,7 @@ test("Copy puts the text of the message on the clipboard and reports it", async 
     { id: "u", from: "user", text: "Add soup" },
     { id: "b", from: "bot", text: "Soup saved" },
   ]);
-  const bot = log.querySelector(".stelis-chat-message.bot")!;
+  const bot = log.querySelector("article.stelis-chat-note")!;
   const copy = bot.querySelector('[aria-label="Copy"]')!;
   expect(copy.hasAttribute("data-outcome")).toBe(false);
 
@@ -162,13 +172,12 @@ test("a refused clipboard write is reported on the message", async () => {
   expect(log.querySelector('[role="status"]')?.textContent).toBe("Copy failed");
 });
 
-test("the status of a running bot is plain text under the last message", async () => {
+test("while a bot works, a line under the last message names it and says its session is in progress", async () => {
   const log = await render([{ id: "u", from: "user", text: "Add soup" }], true);
   const status = log.querySelector(".stelis-chat-status-line");
 
-  expect(status?.previousElementSibling?.className).toBe(
-    "stelis-chat-message user",
+  expect(status?.previousElementSibling?.classList).toContain(
+    "stelis-chat-note",
   );
-  expect(status?.textContent).toBe("thinking…");
-  expect(status?.querySelector(".stelis-chat-bubble")).toBeNull();
+  expect(status?.textContent).toBe("@notes: session in progress…");
 });

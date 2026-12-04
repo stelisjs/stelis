@@ -1,5 +1,6 @@
 import { MessageCircleIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { SEARCHES_CHANNEL } from "../../events/schema.ts";
 import type { Search } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
@@ -113,7 +114,7 @@ export function SearchesPage() {
         <Button
           size="sm"
           variant="outline"
-          onClick={() => OpenChat({ chat: "searches" })}
+          onClick={() => OpenChat({ channel: SEARCHES_CHANNEL })}
         >
           <MessageCircleIcon />
           Chat

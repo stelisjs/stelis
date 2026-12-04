@@ -1,7 +1,6 @@
-import { command, query, uiCommand } from "stelisjs/events";
+import { ChatPlace, command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
-  ChatRef,
   FoundAd,
   JobAd,
   JobAdFields,
@@ -11,9 +10,9 @@ import {
   JobFileContent,
   JobNum,
   JobRef,
+  JobStart,
   JobStatus,
   JobTab,
-  ScenarioInfo,
   SearchNum,
   Thread,
   TREE_WIDTH,
@@ -141,30 +140,16 @@ export const RunSearches = command(
   z.object({ scenarios: z.array(z.string()).min(1).optional() }),
 );
 
-export const StopSearches = command("StopSearches", z.object({}));
-
 export const SetJobAdStatus = command(
   "SetJobAdStatus",
   z.object({ jobNum: JobNum, status: JobStatus }),
 );
 
-export const OpenJobThread = command("OpenJobThread", JobRef, {
+export const OpenJobThread = command("OpenJobThread", JobStart, {
   result: Thread,
 });
 
-export const ListScenarios = query("ListScenarios", z.object({}), {
-  result: z.object({
-    scenarios: z.array(ScenarioInfo),
-    searchScenarios: z.array(ScenarioInfo),
-  }),
-});
-
-export const StartWorkflow = command(
-  "StartWorkflow",
-  z.object({ jobNum: JobNum, scenarios: z.array(z.string()).min(1) }),
-);
-
-export const StopWorkflow = command("StopWorkflow", JobRef);
+export const AddJobWorktree = command("AddJobWorktree", JobRef);
 
 export const ListJobFiles = query("ListJobFiles", JobRef, {
   result: z.object({ files: z.array(JobFile) }),
@@ -209,8 +194,6 @@ export const LoadJobAds = uiCommand("LoadJobAds", JobAdsView);
 
 export const LoadJob = uiCommand("LoadJob", JobRef);
 
-export const LoadScenarios = uiCommand("LoadScenarios", z.object({}));
-
 export const LoadJobFiles = uiCommand("LoadJobFiles", JobRef);
 
 export const LoadJobFile = uiCommand(
@@ -226,11 +209,6 @@ export const OpenJobTab = uiCommand(
 export const OpenJobFile = uiCommand(
   "OpenJobFile",
   z.object({ jobNum: JobNum, path: z.string() }),
-);
-
-export const ToggleScenario = uiCommand(
-  "ToggleScenario",
-  z.object({ jobNum: JobNum, scenario: z.string() }),
 );
 
 export const ResizeFileTree = uiCommand(
@@ -250,8 +228,13 @@ export const WatchSession = uiCommand(
 
 export const CloseSession = uiCommand("CloseSession", z.object({}));
 
-export const OpenChat = uiCommand("OpenChat", ChatRef);
+export const OpenChat = uiCommand(
+  "OpenChat",
+  z.object({
+    channel: z.string(),
+    thread: z.string().optional(),
+    minimized: z.boolean().optional(),
+  }),
+);
 
-export const MinimizeChat = uiCommand("MinimizeChat", ChatRef);
-
-export const CloseChat = uiCommand("CloseChat", ChatRef);
+export const MinimizeChat = uiCommand("MinimizeChat", ChatPlace);

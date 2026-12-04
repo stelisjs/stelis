@@ -17,7 +17,6 @@ import {
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import { systemRequest } from "./system-fetch.js";
-import { toolLine, toolSummary, toolTraces } from "./chat-tool-trace.js";
 
 let mounted: Mounted | undefined;
 const bot = {
@@ -111,148 +110,88 @@ async function deliver(...events: ReturnType<typeof envelope>[]) {
   await settle();
 }
 
-const reply = (seq: number) =>
-  envelope(seq, "stelis.ChannelMessageSent", {
-    channelId: "book",
-    authorId: bot.id,
-    messageId: "reply",
-    content: "Soup saved",
-    mentions: [],
-  });
+const inCook = (event: ReturnType<typeof envelope>) => ({
+  ...event,
+  runId: "cook",
+});
 
-test("the tools of a turn are one open trace while one runs, and it closes on a failure summary when the turn ends", async () => {
-  await openChat(
-    tool(5, "toolu_1", "Read: recipes.md"),
-    finished(6, "toolu_1", { output: "# Recipes" }),
-    tool(7, "toolu_2", "Bash: npm test"),
-    finished(8, "toolu_2", { error: "Exit code 1" }),
-    tool(9, "toolu_3", "Write: soup.md"),
+const reply = (seq: number) =>
+  inCook(
+    envelope(seq, "stelis.ChannelMessageSent", {
+      channelId: "book",
+      authorId: bot.id,
+      messageId: "reply",
+      content: "Soup saved",
+      mentions: [],
+    }),
   );
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Running 3 tools",
-      status: "running",
-      open: true,
-      lines: [
-        { title: "Ran Read: recipes.md", status: undefined },
-        { title: "Failed to run Bash: npm test", status: "error" },
-        { title: "Running Write: soup.md", status: "running" },
-      ],
-    },
-  ]);
+
+const log = () => chatRoot().querySelector('[role="log"]')!;
+
+const usedTools = () =>
+  [...chatRoot().querySelectorAll('[aria-label="Used tools"] li')].map(
+    (line) => [
+      line.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      line.textContent,
+    ],
+  );
+
+async function openUsedTools() {
+  await click(log().querySelector('[aria-label="Message options"]'));
+  await click(
+    [...chatRoot().querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === "Used tools",
+    ) ?? null,
+  );
+}
+
+test("a bot's tool calls stay out of the conversation while the preview names the running one, and Used tools in its reply's options lists each with how it ended", async () => {
+  await openChat(
+    inCook(tool(5, "toolu_1", "Read: recipes.md")),
+    inCook(finished(6, "toolu_1", { output: "# Recipes" })),
+    inCook(tool(7, "toolu_2", "Bash: npm test")),
+    inCook(finished(8, "toolu_2", { error: "Exit code 1" })),
+    inCook(tool(9, "toolu_3", "Write: soup.md")),
+  );
   expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Write: soup.md",
   );
-  await click(toolLine(chatRoot(), 0).trigger);
-  await click(toolLine(chatRoot(), 1).trigger);
-  expect([0, 1, 2].map((line) => toolLine(chatRoot(), line).output)).toEqual([
-    "# Recipes",
-    "Exit code 1",
-    undefined,
-  ]);
+  expect(
+    [...log().querySelectorAll(".stelis-chat-note")].map(
+      (note) => note.textContent,
+    ),
+  ).toEqual(["Add soup"]);
+  expect(log().querySelector(".stelis-chat-status-line")?.textContent).toBe(
+    "@chef: session in progress…",
+  );
 
   await deliver(
-    reply(10),
-    envelope(11, "stelis.RunSucceeded", { runId: "cook", data: {} }),
+    inCook(finished(10, "toolu_3")),
+    reply(11),
+    envelope(12, "stelis.RunSucceeded", { runId: "cook", data: {} }),
   );
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Ran 3 tools",
-      status: "error",
-      open: false,
-      lines: [
-        { title: "Ran Read: recipes.md", status: undefined },
-        { title: "Failed to run Bash: npm test", status: "error" },
-        { title: "Ran Write: soup.md", status: undefined },
-      ],
-    },
-  ]);
-  expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
+  expect(log().querySelector(".stelis-chat-status-line")).toBeNull();
   expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Soup saved",
   );
-  expect(
-    [
-      ...chatRoot().querySelectorAll(
-        '[role="log"] :is(.stelis-chat-bubble, .stelis-chat-text)',
-      ),
-    ].map((message) => message.textContent),
-  ).toEqual(["Add soup", "Soup saved"]);
-
-  await click(toolSummary(chatRoot()));
-  expect(toolTraces(chatRoot())[0]?.open).toBe(true);
-});
-
-test("the trace stays open between the tools of a running turn until the reader closes it, and reads as ran once the turn ends", async () => {
-  await openChat(
-    tool(5, "toolu_1", "Read: recipes.md"),
-    finished(6, "toolu_1", { output: "# Recipes" }),
+  expect(log().querySelector("article")?.getAttribute("aria-label")).toBe(
+    "Chef",
   );
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Running 1 tool",
-      status: "running",
-      open: true,
-      lines: [{ title: "Ran Read: recipes.md", status: undefined }],
-    },
-  ]);
-  await click(toolSummary(chatRoot()));
-  expect(toolTraces(chatRoot())[0]?.open).toBe(false);
+  expect(usedTools()).toEqual([]);
 
-  await deliver(tool(7, "toolu_2", "Write: soup.md"));
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Running 2 tools",
-      status: "running",
-      open: false,
-      lines: [
-        { title: "Ran Read: recipes.md", status: undefined },
-        { title: "Running Write: soup.md", status: "running" },
-      ],
-    },
-  ]);
-
-  await deliver(
-    finished(8, "toolu_2"),
-    reply(9),
-    envelope(10, "stelis.RunSucceeded", { runId: "cook", data: {} }),
-  );
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Ran 2 tools",
-      status: undefined,
-      open: false,
-      lines: [
-        { title: "Ran Read: recipes.md", status: undefined },
-        { title: "Ran Write: soup.md", status: undefined },
-      ],
-    },
+  await openUsedTools();
+  expect(usedTools()).toEqual([
+    ["done", "Read: recipes.md"],
+    ["failed", "Bash: npm test"],
+    ["done", "Write: soup.md"],
   ]);
 });
 
-test("a running turn with a tool call and no message yet shows the tool call in a bubble with the bot's avatar", async () => {
-  await openChat({ ...tool(5, "toolu_1", "Read: recipes.md"), runId: "cook" });
+test("a running turn with a tool call and no message yet shows only the line that the bot works", async () => {
+  await openChat(inCook(tool(5, "toolu_1", "Read: recipes.md")));
 
-  const bubbles = [
-    ...chatRoot().querySelectorAll('[role="log"] .stelis-chat-turn'),
-  ];
-  expect(bubbles).toHaveLength(1);
-  const [bubble] = bubbles;
-  expect(bubble!.getAttribute("aria-label")).toBe("Chef");
-  const avatar = (root: ParentNode) =>
-    root.querySelector(".stelis-chat-avatar svg path")?.outerHTML;
-  expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBeTruthy();
-  expect(avatar(bubble!.querySelector(".stelis-chat-author")!)).toBe(
-    avatar(chatRoot().querySelector(".stelis-chat-toolbar")!),
+  expect(log().querySelectorAll("article")).toHaveLength(0);
+  expect(log().querySelector(".stelis-chat-status-line")?.textContent).toBe(
+    "@chef: session in progress…",
   );
-  expect(bubble!.querySelectorAll(".stelis-chat-tools")).toHaveLength(1);
-  expect(toolTraces(chatRoot())).toEqual([
-    {
-      title: "Running 1 tool",
-      status: "running",
-      open: true,
-      lines: [{ title: "Running Read: recipes.md", status: "running" }],
-    },
-  ]);
-  expect(bubble!.querySelector(".stelis-chat-message")).toBeNull();
 });

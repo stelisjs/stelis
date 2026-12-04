@@ -266,13 +266,12 @@ const toolCall = (
   runId,
 });
 
-const bubbles = () => [
-  ...chatRoot().querySelectorAll('[role="log"] .stelis-chat-turn'),
+const notes = () => [
+  ...chatRoot().querySelectorAll('[role="log"] article.stelis-chat-note'),
 ];
 
-const avatarOf = (bubble: Element) =>
-  bubble.querySelector(".stelis-chat-author .stelis-chat-avatar svg path")
-    ?.outerHTML;
+const faceOf = (note: Element) =>
+  note.querySelector(":scope > svg path, :scope > span svg path")?.outerHTML;
 
 const headerAvatar = (title: string) =>
   [
@@ -283,15 +282,13 @@ const headerAvatar = (title: string) =>
     .find((bot) => bot.textContent === title)
     ?.querySelector(".stelis-chat-avatar svg path")?.outerHTML;
 
-const authorsOnBubbles = () =>
-  bubbles().map((bubble) => [
-    bubble.querySelector(".stelis-chat-author strong")?.textContent,
-    [...bubble.querySelectorAll(".stelis-chat-text")].map(
-      (text) => text.textContent,
-    ),
+const authorsOnNotes = () =>
+  notes().map((note) => [
+    note.querySelector("strong")?.textContent,
+    [...note.querySelectorAll("p")].map((text) => text.textContent).join(),
   ]);
 
-test("shows each bot's name and avatar on its own bubble in a channel", async () => {
+test("shows each bot's name and face on its own message in a channel", async () => {
   server();
   await render();
   await click(row("Channels", "Issues"));
@@ -308,18 +305,22 @@ test("shows each bot's name and avatar on its own bubble in a channel", async ()
     }),
   );
 
-  expect(authorsOnBubbles()).toEqual([
-    ["project-manager", ["Planned"]],
-    ["issue-router", ["Routed"]],
+  expect(authorsOnNotes()).toEqual([
+    ["project-manager", "Planned"],
+    ["issue-router", "Routed"],
   ]);
-  expect(bubbles().map(avatarOf)).toEqual([
+  expect(notes().map((note) => note.getAttribute("aria-label"))).toEqual([
+    "project-manager",
+    "issue-router",
+  ]);
+  expect(notes().map(faceOf)).toEqual([
     headerAvatar("project-manager"),
     headerAvatar("issue-router"),
   ]);
   expect(headerAvatar("project-manager")).toBeTruthy();
 });
 
-test("messages that follow each other from a bot outside a session share one bubble", async () => {
+test("a message that follows one of the same bot leaves out the bot's face and name", async () => {
   server();
   await render();
   await click(row("Channels", "Issues"));
@@ -336,13 +337,17 @@ test("messages that follow each other from a bot outside a session share one bub
     }),
   );
 
-  expect(authorsOnBubbles()).toEqual([["issue-router", ["Routing", "Routed"]]]);
-  expect(
-    chatRoot().querySelectorAll('[role="log"] .stelis-chat-avatar'),
-  ).toHaveLength(1);
+  expect(authorsOnNotes()).toEqual([
+    ["issue-router", "Routing"],
+    [undefined, "Routed"],
+  ]);
+  expect(notes().map((note) => faceOf(note) !== undefined)).toEqual([
+    true,
+    false,
+  ]);
 });
 
-test("two bots working in a channel at the same time each show their tool calls and message in their own bubble", async () => {
+test("two bots working in a channel at the same time each answer in their own message, which lists the tools its session used", async () => {
   server();
   await render();
   await click(row("Channels", "Issues"));
@@ -363,31 +368,28 @@ test("two bots working in a channel at the same time each show their tool calls 
   );
 
   expect(
-    bubbles().map((bubble) => ({
-      bot: bubble.getAttribute("aria-label"),
-      avatar: avatarOf(bubble),
-      tools: [
-        ...bubble.querySelectorAll(
-          '.stelis-chat-tools [data-slot="trace-collapsible-content"] [data-slot="trace-line"]',
-        ),
-      ].map((line) => line.textContent),
-      message: bubble.querySelector(".stelis-chat-text.bot")?.textContent,
-    })),
-  ).toEqual([
-    {
-      bot: "project-manager",
-      avatar: headerAvatar("project-manager"),
-      tools: ["Running ListIssues", "Running CreateIssue"],
-      message: "Planned",
-    },
-    {
-      bot: "issue-router",
-      avatar: headerAvatar("issue-router"),
-      tools: ["Running GetIssue"],
-      message: "Routed",
-    },
-  ]);
-  expect(
-    chatRoot().querySelectorAll('[role="log"] > .stelis-chat-tools'),
+    chatRoot().querySelectorAll('[role="log"] [data-slot="trace-line"]'),
   ).toHaveLength(0);
+  const tools = async (note: Element) => {
+    await click(note.querySelector('[aria-label="Message options"]'));
+    await click(
+      [...chatRoot().querySelectorAll('[role="menuitem"]')].find(
+        (item) => item.textContent === "Used tools",
+      ) ?? null,
+    );
+    return [
+      ...note.querySelectorAll(
+        '[aria-label="Used tools"] li > span:last-child',
+      ),
+    ].map((line) => line.textContent);
+  };
+  const [routed, planned] = notes();
+  expect(authorsOnNotes()).toEqual([
+    ["issue-router", "Routed"],
+    ["project-manager", "Planned"],
+  ]);
+  expect(faceOf(routed!)).toBe(headerAvatar("issue-router"));
+  expect(faceOf(planned!)).toBe(headerAvatar("project-manager"));
+  expect(await tools(routed!)).toEqual(["GetIssue"]);
+  expect(await tools(planned!)).toEqual(["ListIssues", "CreateIssue"]);
 });

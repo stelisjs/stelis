@@ -9,6 +9,7 @@ import {
   type JobAdRow,
   type JobAdsPage,
   type JobAdsView,
+  SEARCHES_CHANNEL,
 } from "../../events/schema.ts";
 import {
   DataTableFacetedFilter,
@@ -448,7 +449,7 @@ export function JobsPage() {
         <h2 className="flex-1 text-base leading-7 font-semibold">Jobs</h2>
         <Button
           variant="outline"
-          onClick={() => OpenChat({ chat: "searches" })}
+          onClick={() => OpenChat({ channel: SEARCHES_CHANNEL })}
         >
           <MessageCircleIcon />
           Chat

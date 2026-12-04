@@ -10,8 +10,8 @@ export default defineHandler({
     const job = await readJobAtStage(ctx, jobNum);
     const message = `job: ${job.title} at ${job.company}`;
     await ExecuteCliCommand.call({
-      cwd: job.worktree,
-      command: sh`git add ${jobDirectoryOf(job)} && git commit -m ${message}`,
+      cwd: job.workspace.worktree,
+      command: sh`git add ${jobDirectoryOf(job.workspace)} && git commit -m ${message}`,
       tags: { jobNum, stepId: command.id, ...job.thread },
       throws: true,
     });

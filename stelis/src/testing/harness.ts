@@ -49,6 +49,7 @@ type Payload<Def extends { schema: z.ZodType }> = z.input<Def["schema"]>;
 
 export interface Driver {
   dispatch(type: string, payload: unknown): Promise<PageDispatch>;
+  dispatches?(type: string): boolean;
   settled(): Promise<void>;
   played(command: PendingCommand, index: number): Promise<void>;
   uiState(): Promise<unknown>;
@@ -254,7 +255,8 @@ export async function dispatch<Def extends Dispatchable>(
 
 /**
  * Runs the scenario through the UI store: appends its `given` events as
- * history, has the store dispatch each `when` command and waits for it as
+ * history, has the store dispatch each `when` command, or the app take one no
+ * store sends, and waits for it as
  * {@link dispatch} does, then checks the projection and the UI state it names. Every command must be done
  * or still in flight, except a last one that `rejected` names the reason for.
  */
@@ -269,7 +271,15 @@ export async function play(scenario: Scenario): Promise<void> {
   await settle(running);
   for (const [index, command] of scenario.when.entries()) {
     cursor = running.log.length;
-    const dispatched = await driver.dispatch(command.type, command.payload);
+    const dispatched: PageDispatch =
+      driver.dispatches?.(command.type) === false
+        ? await running
+            .append(command)
+            .then(({ command: { id }, handled }) => ({
+              commandId: id,
+              handled,
+            }))
+        : await driver.dispatch(command.type, command.payload);
     const outcome = await outcomeOf(running, dispatched);
     const last = index === scenario.when.length - 1;
     if (last && scenario.rejected !== undefined) {
@@ -437,7 +447,10 @@ async function send<Def extends Dispatchable>(
     );
   }
   let dispatched: PageDispatch;
-  if (driver === undefined) {
+  if (
+    driver === undefined ||
+    (def.kind !== "uiCommand" && driver.dispatches?.(def.name) === false)
+  ) {
     const { command, handled } = await running.append(def.create(payload), {
       runId,
     });
@@ -505,6 +518,7 @@ function openStore(store: UiStore): void {
         stores.find((each) => each.commands.includes(type)) ?? opened;
       return owner.dispatch(type, payload);
     },
+    dispatches: (type) => stores.some((each) => each.commands.includes(type)),
     async settled() {},
     async played() {},
     async uiState() {

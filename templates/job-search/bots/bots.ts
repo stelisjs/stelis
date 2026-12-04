@@ -41,6 +41,8 @@ export function defineBots({ target }: BotSettings) {
   const researcher = defineBot({
     id: RESEARCHER,
     name: "Researcher",
+    description: "Looks for job ads on the web",
+    avatar: "curious-lion",
     model: "opus",
     effort: "medium",
     mcpConfig,
@@ -68,6 +70,8 @@ export function defineBots({ target }: BotSettings) {
   const deduplicator = defineBot({
     id: DEDUPLICATOR,
     name: "Deduplicator",
+    description: "Hides the ads that repeat an older one",
+    avatar: "suspicious-star",
     model: "opus",
     effort: "medium",
     mcpConfig,
@@ -89,6 +93,8 @@ export function defineBots({ target }: BotSettings) {
   const jobResearcher = defineBot({
     id: JOB_RESEARCHER,
     name: "Job researcher",
+    description: "Finds out about the company, team and pay",
+    avatar: "attentive-hexagon",
     model: "opus",
     effort: "medium",
     mcpConfig,
@@ -116,6 +122,8 @@ export function defineBots({ target }: BotSettings) {
   const cvTailor = defineBot({
     id: CV_TAILOR,
     name: "CV tailor",
+    description: "Writes a CV for a job",
+    avatar: "determined-triangle",
     model: "opus",
     effort: "medium",
     mcpConfig,
@@ -140,6 +148,8 @@ export function defineBots({ target }: BotSettings) {
   const applicationWriter = defineBot({
     id: APPLICATION_WRITER,
     name: "Application writer",
+    description: "Answers the application form",
+    avatar: "happy-octagon",
     model: "opus",
     effort: "medium",
     mcpConfig,
@@ -159,7 +169,7 @@ export function defineBots({ target }: BotSettings) {
       "You answer the application form of one job. The thread under a message `Job #n` in the `jobs` channel is job n. Read it with `GetJobAd`, and read `about.md`, the job's `research` files and `cv/cv.typ` when they are there.",
       "Open the application form the ad's `url` leads to and list every question it asks, in the form's order.",
       "Write `application/answers.md` in the job's `directory`: a first line with the form's URL, then each question as a `## ` heading with its answer under it.",
-      "Answer from `about.md`, the research and the CV. Leave a question they do not answer with nothing under its heading.",
+      "Answer from `about.md`, the research and the CV. When they do not answer a question, write the other answers first, then ask the question with `sendMessage` without `done` and write the answer you get in reply.",
     ),
   });
 

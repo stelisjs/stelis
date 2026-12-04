@@ -1,11 +1,11 @@
 import { CronTriggered, WorkflowStarted } from "stelisjs/events";
 import { app, dispatch, emit, type Scenario } from "stelisjs/testing";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { ListSearches } from "../../commands/commands.ts";
 import { RESEARCHER, SEARCHES_CHANNEL } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { saved } from "../given.ts";
-import { sessionsOf, systemMessages } from "../sessions.ts";
+import { eventually, sessionsOf, systemMessages } from "../sessions.ts";
 
 export default {
   description:
@@ -20,7 +20,7 @@ export async function expectAnswers() {
     expression: jobSearch.schedule,
     scheduledAt: new Date().toISOString(),
   });
-  await vi.waitFor(() => expect(sessionsOf(RESEARCHER)).toHaveLength(1));
+  await eventually(() => expect(sessionsOf(RESEARCHER)).toHaveLength(1));
   expect(
     app()
       .log.filter((entry) => WorkflowStarted.is(entry))

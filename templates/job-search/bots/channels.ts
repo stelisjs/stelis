@@ -1,7 +1,7 @@
 import { defineChannel } from "stelisjs";
 import { bots } from "../job-search.config.ts";
 import { JOBS_CHANNEL, SEARCHES_CHANNEL } from "../events/schema.ts";
-import { jobWorkflow, searchWorkflow } from "./workflows.ts";
+import { jobWorkflow, openJobWorkflow, searchWorkflow } from "./workflows.ts";
 
 export const searchesChannel = defineChannel({
   id: SEARCHES_CHANNEL,
@@ -21,5 +21,5 @@ export const jobsChannel = defineChannel({
     { bot: bots.cvTailor, notify: "mentions" },
     { bot: bots.applicationWriter, notify: "mentions" },
   ],
-  workflows: [jobWorkflow],
+  workflows: [openJobWorkflow, jobWorkflow],
 });

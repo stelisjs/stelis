@@ -15,10 +15,28 @@ export const SearchNum = z.number().int().positive();
 export const JobRef = z.object({ jobNum: JobNum });
 export type JobRef = z.infer<typeof JobRef>;
 
+export const JobStart = z.object({
+  jobNum: JobNum,
+  only: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      "The scenarios of the job's workflow to run; all of them without it.",
+    ),
+});
+
 export const Thread = z.object({
   channelId: z.string(),
   threadId: z.string(),
 });
+
+export const Workspace = z.object({
+  directory: z.string(),
+  branch: z.string(),
+  worktree: z.string(),
+});
+export type Workspace = z.infer<typeof Workspace>;
 export type Thread = z.infer<typeof Thread>;
 
 export const Remote = z.enum(["remote", "hybrid", "onsite", "unknown"]);
@@ -163,21 +181,6 @@ export const JobAdFoundPayload = z.object({
 });
 export const JobAdFields = JobAdFoundPayload.omit({ jobNum: true });
 export type JobAdFields = z.infer<typeof JobAdFields>;
-
-export const ScenarioStage = z.object({
-  workflow: z.string(),
-  stage: z.string(),
-  bot: z.string().optional(),
-  info: z.object({ started: z.string() }).optional(),
-});
-export type ScenarioStage = z.infer<typeof ScenarioStage>;
-
-export const ScenarioInfo = z.object({
-  id: z.string(),
-  info: z.object({ name: z.string(), description: z.string() }),
-  stages: z.array(ScenarioStage),
-});
-export type ScenarioInfo = z.infer<typeof ScenarioInfo>;
 
 export const SortColumn = z.enum([
   "title",
@@ -328,10 +331,5 @@ export type JobFileContent = z.infer<typeof JobFileContent>;
 
 export const JobTab = z.enum(["overview", "files"]);
 export type JobTab = z.infer<typeof JobTab>;
-
-export const Chat = z.union([z.literal("searches"), JobNum]);
-export type Chat = z.infer<typeof Chat>;
-
-export const ChatRef = z.object({ chat: Chat });
 
 export const TREE_WIDTH = { min: 160, max: 480, step: 16, initial: 224 };

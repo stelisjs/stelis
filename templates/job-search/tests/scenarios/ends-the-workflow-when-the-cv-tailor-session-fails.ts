@@ -1,11 +1,10 @@
 import { app, state, type FakeBot, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
-import { expect, vi } from "vitest";
-import { StartWorkflow } from "../../commands/commands.ts";
+import { expect } from "vitest";
 import { CV_TAILOR } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
-import { ad } from "../given.ts";
-import { systemMessages, workflowOfJob } from "../sessions.ts";
+import { ad, startApplication } from "../given.ts";
+import { eventually, systemMessages, workflowOfJob } from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 export const steps = passing();
@@ -20,11 +19,11 @@ export default {
   description:
     "ends the workflow as failed when the cv tailor's session fails, and neither compile nor commit runs",
   given: [ad(1)],
-  when: [StartWorkflow.create({ jobNum: 1, scenarios: ["tailor-cv"] })],
+  when: [startApplication(1, ["tailor-cv"])],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() => expect(workflowOfJob(1)?.status).toBe("failed"));
+  await eventually(() => expect(workflowOfJob(1)?.status).toBe("failed"));
   expect(workflowOfJob(1)?.steps).toMatchObject([
     {
       stage: "WriteCv",

@@ -1,9 +1,15 @@
 import {
   ChannelSystemMessagePosted,
   StageStarted,
+  StartWorkflow,
   WorkflowStarted,
 } from "stelisjs/events";
-import { JobAdFound, JobThreadOpened, SearchSaved } from "../events/events.ts";
+import {
+  JobAdFound,
+  JobThreadOpened,
+  JobWorktreeAdded,
+  SearchSaved,
+} from "../events/events.ts";
 import {
   JOB_RESEARCHER,
   JOBS_CHANNEL,
@@ -52,21 +58,30 @@ export const jobThread = (jobNum: number): Thread => ({
 const directory = (jobNum: number) => `${jobNum}-acme-senior-engineer`;
 
 export const opened = (jobNum: number) => [
+  JobWorktreeAdded.create({
+    jobNum,
+    title: "Senior engineer",
+    company: "Acme",
+    workspace: {
+      directory: directory(jobNum),
+      branch: `jobs/${directory(jobNum)}`,
+      worktree: `/worktrees/${directory(jobNum)}`,
+    },
+  }),
   ChannelSystemMessagePosted.create({
     ...jobThreadMessage(jobNum),
     messageId: jobThread(jobNum).threadId,
     mentions: [],
   }),
-  JobThreadOpened.create({
-    jobNum,
-    thread: jobThread(jobNum),
-    title: "Senior engineer",
-    company: "Acme",
-    directory: directory(jobNum),
-    branch: `jobs/${directory(jobNum)}`,
-    worktree: `/worktrees/${directory(jobNum)}`,
-  }),
+  JobThreadOpened.create({ jobNum, thread: jobThread(jobNum) }),
 ];
+
+export const startApplication = (jobNum: number, only?: string[]) =>
+  StartWorkflow.create({
+    channelId: JOBS_CHANNEL,
+    workflow: "open-job",
+    input: { jobNum, ...(only === undefined ? {} : { only }) },
+  });
 
 const research = { workflow: "research-job", stage: "Research" };
 

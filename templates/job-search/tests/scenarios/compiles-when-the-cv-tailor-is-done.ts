@@ -1,10 +1,9 @@
 import { app, type FakeBot, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
-import { expect, vi } from "vitest";
-import { StartWorkflow } from "../../commands/commands.ts";
+import { expect } from "vitest";
 import { CV_TAILOR } from "../../events/schema.ts";
-import { ad } from "../given.ts";
-import { workflowOfJob } from "../sessions.ts";
+import { ad, startApplication } from "../given.ts";
+import { eventually, workflowOfJob } from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 export const steps = passing();
@@ -17,11 +16,11 @@ export default {
   description:
     "compiles the CV in the job's directory once the cv tailor says it is done",
   given: [ad(1)],
-  when: [StartWorkflow.create({ jobNum: 1, scenarios: ["tailor-cv"] })],
+  when: [startApplication(1, ["tailor-cv"])],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() =>
+  await eventually(() =>
     expect(
       workflowOfJob(1)?.steps.map(({ stage, status }) => [stage, status]),
     ).toEqual([

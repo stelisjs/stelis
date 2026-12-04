@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import {
   defineBot as defineStelisBot,
   shellQuote,
+  type BotAvatarId,
   type BotConfig,
   type BotSession,
   type BotTool,
@@ -11,6 +12,10 @@ import { SessionEffort, SessionModel } from "stelisjs/events";
 export interface ClaudeBotSpec {
   id: string;
   name: string;
+  /** What the bot does, in a few words, for the people it talks to. */
+  description?: string;
+  /** The face the chat draws for the bot. */
+  avatar?: BotAvatarId;
   model: SessionModel;
   effort: SessionEffort;
   tools: readonly BotTool[];
@@ -56,6 +61,8 @@ function resumeOrStart({ resume, runId }: BotSession) {
 export function defineBot({
   id,
   name,
+  description,
+  avatar,
   model,
   effort,
   tools,
@@ -95,6 +102,8 @@ export function defineBot({
   return defineStelisBot({
     id,
     name,
+    ...(description === undefined ? {} : { description }),
+    ...(avatar === undefined ? {} : { avatar }),
     instructions,
     configurable,
     newSession: claude,

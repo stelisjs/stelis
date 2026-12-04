@@ -155,9 +155,18 @@ const detailOf = (step: Element | undefined) => ({
 const conversation = () =>
   [
     ...chatRoot().querySelectorAll(
-      '[role="log"] :is(.stelis-chat-bubble, .stelis-chat-text, .stelis-chat-step [data-slot="trace-line"])',
+      '[role="log"] :is(.stelis-chat-note, .stelis-chat-step [data-slot="trace-line"])',
     ),
-  ].map((shown) => shown.textContent);
+  ].map((shown) =>
+    shown.tagName === "ARTICLE"
+      ? [...shown.querySelectorAll("p")]
+          .map((line) => line.textContent)
+          .join("\n")
+      : shown.matches(".stelis-chat-note")
+        ? shown.querySelector(":scope > div:not(.stelis-chat-note-actions)")
+            ?.textContent
+        : shown.textContent,
+  );
 
 test("a command that runs for the chat is a closed running line where it started, and reads as ran once it ends", async () => {
   await openChat(cli(5, "pnpm lint"), reply(6, "Linting now"));

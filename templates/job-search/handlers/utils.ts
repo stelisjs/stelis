@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { HandlerContext } from "stelisjs";
 import { jobSearch } from "../job-search.config.ts";
 import { jobAds, type Ad } from "../projections/jobAds.ts";
+import type { Workspace } from "../events/schema.ts";
 import { jobSearchProjection, type Job } from "../projections/jobSearch.ts";
 
 type Reads = Pick<HandlerContext, "getState">;
@@ -24,19 +25,19 @@ export async function readJob(
   return state.jobs[jobNum];
 }
 
-export const jobDirectoryOf = (job: Pick<Job, "directory">) =>
-  `${jobSearch.jobDirectory}/${job.directory}`;
+export const jobDirectoryOf = ({ directory }: Pick<Workspace, "directory">) =>
+  `${jobSearch.jobDirectory}/${directory}`;
 
-export const jobPathOf = (job: Pick<Job, "directory" | "worktree">) =>
-  join(job.worktree, jobDirectoryOf(job));
+export const jobPathOf = (workspace: Workspace) =>
+  join(workspace.worktree, jobDirectoryOf(workspace));
 
 export async function readJobAtStage(ctx: Reads, jobNum: number): Promise<Job> {
   const job = await readJob(ctx, jobNum);
   if (job === undefined) {
-    throw new Error(`Job #${jobNum} has no thread.`);
+    throw new Error(`Job #${jobNum} has no worktree.`);
   }
-  if (!existsSync(job.worktree)) {
-    throw new Error(`The worktree ${job.worktree} is gone.`);
+  if (!existsSync(job.workspace.worktree)) {
+    throw new Error(`The worktree ${job.workspace.worktree} is gone.`);
   }
   return job;
 }

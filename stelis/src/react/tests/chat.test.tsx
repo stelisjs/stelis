@@ -17,7 +17,6 @@ import {
 import { SERVED_UI } from "../../shared/served-ui.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
 import { done, json, rejected, systemRequest } from "./system-fetch.js";
-import { toolLine, toolTraces } from "./chat-tool-trace.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -104,7 +103,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "HelloNOnotesHithinking…",
+    "HellonotesHi@notes: session in progress…",
   );
   expect(container.querySelector('[role="status"]')?.textContent).toBe(
     "thinking…",
@@ -119,7 +118,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
 });
 
-test("shows what the bot is doing as the status and under the last message", async () => {
+test("shows what the bot is doing as the status, and the bot at work under the last message", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
@@ -144,45 +143,39 @@ test("shows what the bot is doing as the status and under the last message", asy
   expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Bash: npm test",
   );
-  expect(container.querySelector(".stelis-chat-typing")?.textContent).toBe(
-    "Bash: npm test",
-  );
+  expect(
+    container.querySelector('[role="log"] .stelis-chat-status-line')
+      ?.textContent,
+  ).toBe("@notes: session in progress…");
 });
 
-test("tool calls stay in the conversation as one open trace, show their output, and the running one is the status", async () => {
+test("a running tool call is the status, and the bot's message lists the tools its session ran under Used tools", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => status({ running: "s1" })),
   );
-  const container = await render({
+  const tool = (id: string, text: string, name: string, done: boolean) => ({
+    id,
+    from: "tool" as const,
+    runId: "s1",
+    text,
+    tool: {
+      name,
+      status: done ? ("done" as const) : ("running" as const),
+      input: {},
+    },
+  });
+  const props = {
     channelId: "one",
     open: true,
     thinking: true,
     entries: [
-      { id: "u", from: "user", text: "Run the tests" },
-      {
-        id: "t1",
-        from: "tool",
-        text: "Read: package.json",
-        tool: {
-          name: "Read",
-          status: "done",
-          input: { file_path: "package.json" },
-          output: "{}",
-        },
-      },
-      {
-        id: "t2",
-        from: "tool",
-        text: "Bash: npm test",
-        tool: {
-          name: "Bash",
-          status: "running",
-          input: { command: "npm test" },
-        },
-      },
+      { id: "u", from: "user" as const, text: "Run the tests" },
+      tool("t1", "Read: package.json", "Read", true),
+      tool("t2", "Bash: npm test", "Bash", false),
     ],
-  });
+  };
+  const container = await render(props);
   expect(container.querySelector(".stelis-chat-badge")).toBeNull();
   await click(container.querySelector(".stelis-chat-bot-row"));
   await vi.waitFor(() =>
@@ -190,24 +183,41 @@ test("tool calls stay in the conversation as one open trace, show their output, 
       "Bash: npm test",
     ),
   );
-  expect(toolTraces(container)).toEqual([
-    {
-      title: "Running 2 tools",
-      status: "running",
-      open: true,
-      lines: [
-        { title: "Ran Read: package.json", status: undefined },
-        { title: "Running Bash: npm test", status: "running" },
-      ],
-    },
-  ]);
-  expect(toolLine(container, 0).output).toBeUndefined();
-  await click(toolLine(container, 0).trigger);
-  expect(toolLine(container, 0).output).toBe("{}");
-  expect(toolLine(container, 1).trigger).toBeNull();
-  expect(container.querySelector(".stelis-chat-typing")?.textContent).toBe(
-    "thinking…",
+  expect(container.querySelector('[role="log"]')?.textContent).toBe(
+    "Run the tests@notes: session in progress…",
   );
+
+  await mounted!.unmount();
+  const finished = await render({
+    ...props,
+    thinking: false,
+    entries: [
+      ...props.entries.slice(0, 2),
+      tool("t2", "Bash: npm test", "Bash", true),
+      { id: "b", from: "bot", runId: "s1", text: "The tests pass." },
+    ],
+  });
+  await click(finished.querySelector(".stelis-chat-bot-row"));
+  await click(finished.querySelector('[aria-label="Message options"]'));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  await click(
+    [...finished.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === "Used tools",
+    ) ?? null,
+  );
+  expect(
+    [
+      ...finished.querySelectorAll('article ul[aria-label="Used tools"] li'),
+    ].map((line) => [
+      line.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      line.textContent,
+    ]),
+  ).toEqual([
+    ["done", "Read: package.json"],
+    ["done", "Bash: npm test"],
+  ]);
 });
 
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
@@ -425,7 +435,7 @@ test("opens the first bot and only marks its conversation as read", async () => 
     container.querySelector('[role="dialog"]')?.getAttribute("aria-label"),
   ).toBe("Notes");
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "NONotesYour summary is ready.",
+    "NotesYour summary is ready.",
   );
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
@@ -480,10 +490,10 @@ test.each([false, true])(
 
       messages().scrollTop = 0;
       await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
-      expect(messages().textContent).toBe("COcookbookLatest cookbook message");
+      expect(messages().textContent).toBe("cookbookLatest cookbook message");
       expect(messages().scrollTop).toBe(1200);
       await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
-      expect(messages().textContent).toBe("NOnotesLatest notes message");
+      expect(messages().textContent).toBe("notesLatest notes message");
       expect(messages().scrollTop).toBe(1200);
 
       if (!initiallyOpen) {
@@ -618,7 +628,7 @@ test("keeps the bot list visible while switching conversations directly", async 
   ).toBe("notes");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "COcookbookCookbook reply",
+    "cookbookCookbook reply",
   );
   expect(container.querySelector("textarea")?.value).toBe("");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
@@ -1062,7 +1072,7 @@ test("an image that cannot load falls back to a download", async () => {
   );
 });
 
-test("completion metadata controls styling, previews and unread counts; blank bot entries stay hidden", async () => {
+test("completion messages count in previews and unread counts; blank bot entries stay hidden", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ runs: [] })));
   const entries = [
     { id: "ordinary", from: "bot" as const, text: "Session finished" },
@@ -1096,11 +1106,11 @@ test("completion metadata controls styling, previews and unread counts; blank bo
     "Session finished",
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
-  const texts = container.querySelectorAll('[role="log"] .stelis-chat-text');
-  expect(texts).toHaveLength(3);
-  expect(texts[0]?.classList.contains("stelis-chat-completion")).toBe(false);
-  expect(texts[2]?.classList.contains("stelis-chat-completion")).toBe(true);
-  expect(texts[1]?.textContent).toContain("notes.txt");
+  const notes = container.querySelectorAll('[role="log"] article');
+  expect(notes).toHaveLength(3);
+  expect(notes[0]?.textContent).toBe("notesSession finished");
+  expect(notes[1]?.textContent).toContain("notes.txt");
+  expect(notes[2]?.textContent).toBe("Session finished");
   await click(container.querySelector('[title="close chat"]'));
   expect(container.querySelector(".stelis-chat-badge")).toBeNull();
   await mounted!.unmount();
@@ -1118,8 +1128,12 @@ const threaded = [
 
 const thread = (container: ParentNode) =>
   container.querySelector('aside[aria-label="Thread"]');
+const repliesButtons = (container: ParentNode) =>
+  [...container.querySelectorAll("button")].filter((button) =>
+    /^\d+ repl(y|ies)$/.test(button.textContent ?? ""),
+  );
 const repliesButton = (container: ParentNode) =>
-  container.querySelector(".stelis-chat-replies");
+  repliesButtons(container)[0] ?? null;
 
 test("a thread opens beside the main chat, sends its replies into the thread, and closes", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
@@ -1135,7 +1149,7 @@ test("a thread opens beside the main chat, sends its replies into the thread, an
   expect(container.querySelector('[role="log"]')?.textContent).not.toContain(
     "Which dates?",
   );
-  expect(container.querySelectorAll(".stelis-chat-replies")).toHaveLength(1);
+  expect(repliesButtons(container)).toHaveLength(1);
   expect(repliesButton(container)?.textContent).toBe("2 replies");
 
   await click(repliesButton(container));
@@ -1147,7 +1161,7 @@ test("a thread opens beside the main chat, sends its replies into the thread, an
     pane?.parentElement?.querySelector(":scope > .stelis-chat-conversation"),
   ).not.toBeNull();
   expect(pane?.querySelector('[role="log"]')?.textContent).toBe(
-    "Plan the tripNOnotesWhich dates?Next week",
+    "Plan the tripnotesWhich dates?Next week",
   );
 
   const reply = pane!.querySelector<HTMLTextAreaElement>(
@@ -1186,7 +1200,7 @@ test("a message without replies has no replies button, and Reply in thread opens
 
   await click(container.querySelector('[aria-label="Reply in thread"]'));
   expect(thread(container)?.querySelector('[role="log"]')?.textContent).toBe(
-    "NOnotesAnything else?",
+    "notesAnything else?",
   );
   expect(
     thread(container)?.querySelector('[aria-label="Reply…"]'),

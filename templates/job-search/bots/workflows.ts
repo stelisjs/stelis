@@ -1,6 +1,11 @@
 import { defineWorkflow } from "stelisjs";
-import { Commit, Compile } from "../commands/commands.ts";
-import { JobRef } from "../events/schema.ts";
+import {
+  AddJobWorktree,
+  Commit,
+  Compile,
+  OpenJobThread,
+} from "../commands/commands.ts";
+import { JobRef, JobStart } from "../events/schema.ts";
 import { bots } from "../job-search.config.ts";
 
 const { researcher, deduplicator, jobResearcher, cvTailor, applicationWriter } =
@@ -101,4 +106,15 @@ export const jobWorkflow = defineWorkflow({
       ],
     }),
   ],
+});
+
+export const openJobWorkflow = defineWorkflow({
+  id: "open-job",
+  info: {
+    name: "Start application",
+    description:
+      "Adds the job's worktree, then opens its thread, which starts the application there.",
+  },
+  input: JobStart,
+  stages: [AddJobWorktree, OpenJobThread],
 });

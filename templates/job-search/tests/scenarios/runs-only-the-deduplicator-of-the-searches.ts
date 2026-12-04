@@ -1,9 +1,9 @@
 import type { Scenario } from "stelisjs/testing";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { RunSearches } from "../../commands/commands.ts";
 import { DEDUPLICATOR, RESEARCHER } from "../../events/schema.ts";
 import { saved } from "../given.ts";
-import { searchRun, sessionsOf } from "../sessions.ts";
+import { eventually, searchRun, sessionsOf } from "../sessions.ts";
 
 export default {
   description:
@@ -13,7 +13,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() => expect(sessionsOf(DEDUPLICATOR)).toHaveLength(1));
+  await eventually(() => expect(sessionsOf(DEDUPLICATOR)).toHaveLength(1));
   expect(sessionsOf(RESEARCHER)).toEqual([]);
   expect(searchRun()).toMatchObject({
     stages: [{ workflow: "deduplicate", stage: "Deduplicate" }],

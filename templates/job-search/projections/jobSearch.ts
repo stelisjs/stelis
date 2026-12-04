@@ -16,15 +16,21 @@ import {
   JobAdFound,
   JobAdStatusSet,
   JobThreadOpened,
+  JobWorktreeAdded,
   SearchSaved,
 } from "../events/events.ts";
-import { SEARCHES_CHANNEL, type Thread } from "../events/schema.ts";
+import {
+  SEARCHES_CHANNEL,
+  type Thread,
+  type Workspace,
+} from "../events/schema.ts";
 
 export const JobSearchEvent = eventUnion(
   SearchSaved,
   JobAdFound,
   JobAdChecked,
   JobAdStatusSet,
+  JobWorktreeAdded,
   JobThreadOpened,
   ...workflowEntries,
 );
@@ -41,10 +47,8 @@ export interface Job {
   jobNum: number;
   title: string;
   company: string;
-  thread: Thread;
-  directory: string;
-  branch: string;
-  worktree: string;
+  workspace: Workspace;
+  thread?: Thread;
 }
 
 export type JobRunStatus = "new" | "running" | "failed" | "idle";
@@ -93,7 +97,7 @@ export const jobOfThread = (
   state: JobSearchState,
   threadId: string | undefined,
 ): Job | undefined =>
-  Object.values(state.jobs).find(({ thread }) => thread.threadId === threadId);
+  Object.values(state.jobs).find(({ thread }) => thread?.threadId === threadId);
 
 const workflowTypes = new Set<string>(workflowEntries.map(({ name }) => name));
 
@@ -133,15 +137,22 @@ function reduceEvent(
           [event.payload.searchNum]: event.payload,
         },
       };
-    case "JobThreadOpened": {
-      const { jobNum, ...opened } = event.payload;
+    case "JobWorktreeAdded": {
+      const { jobNum } = event.payload;
       return {
         ...state,
-        jobs: {
-          ...state.jobs,
-          [jobNum]: { jobNum, ...opened },
-        },
+        jobs: { ...state.jobs, [jobNum]: event.payload },
       };
+    }
+    case "JobThreadOpened": {
+      const { jobNum, thread } = event.payload;
+      const job = state.jobs[jobNum];
+      return job === undefined
+        ? state
+        : {
+            ...state,
+            jobs: { ...state.jobs, [jobNum]: { ...job, thread } },
+          };
     }
     default:
       return state;

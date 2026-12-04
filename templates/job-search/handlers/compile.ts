@@ -8,9 +8,9 @@ export default defineHandler({
   handler: async (command, ctx) => {
     const { jobNum } = command.payload;
     const job = await readJobAtStage(ctx, jobNum);
-    const cv = `${jobDirectoryOf(job)}/cv`;
+    const cv = `${jobDirectoryOf(job.workspace)}/cv`;
     await ExecuteCliCommand.call({
-      cwd: job.worktree,
+      cwd: job.workspace.worktree,
       command: sh`typst compile --root . ${`${cv}/cv.typ`} ${`${cv}/cv.pdf`}`,
       tags: { jobNum, stepId: command.id, ...job.thread },
       throws: true,

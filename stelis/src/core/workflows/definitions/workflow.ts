@@ -53,7 +53,7 @@ export interface StartWorkflowOptions<Input> {
   /** The thread of the channel the workflow runs in. */
   threadId?: string;
   input: InputOf<Input>;
-  /** Nested workflows listed in this one, which run in place of every stage. */
+  /** The nested workflows to run, beside the stages listed directly in this one. */
   only?: readonly string[];
 }
 
@@ -72,7 +72,7 @@ export interface WorkflowDef<Input extends z.ZodType | undefined> {
   readonly stages: readonly WorkflowStage[];
   /** The workflows listed directly in this one. */
   readonly nested: readonly WorkflowDef<any>[];
-  /** The stages that run for `only`; throws for an id that is not in `nested`. */
+  /** The stages that run for `only`, which keeps the stages listed directly; throws for an id that is not in `nested`. */
   select(only?: readonly string[]): readonly WorkflowStage[];
   start(
     options: StartWorkflowOptions<Input>,
@@ -126,7 +126,7 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
         throw new Error(`Workflow "${id}" lists no workflow "${unknown}".`);
       }
       return parts
-        .filter(({ nested }) => nested !== undefined && only.includes(nested))
+        .filter(({ nested }) => nested === undefined || only.includes(nested))
         .flatMap((part) => part.stages);
     },
     async start({ channelId, threadId, input, only }) {

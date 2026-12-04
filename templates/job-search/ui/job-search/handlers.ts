@@ -1,7 +1,10 @@
-import { defineUiHandler } from "stelisjs/events";
+import {
+  defineUiHandler,
+  MinimizeChatWindow,
+  OpenChatWindow,
+} from "stelisjs/events";
 import {
   ChangeColumnVisibility,
-  CloseChat,
   CloseSession,
   ChangeJobAdsView,
   DismissNotice,
@@ -9,12 +12,10 @@ import {
   GetJobAd,
   ListJobAds,
   ListJobFiles,
-  ListScenarios,
   LoadJob,
   LoadJobAds,
   LoadJobFile,
   LoadJobFiles,
-  LoadScenarios,
   MinimizeChat,
   OpenChat,
   OpenJob,
@@ -24,13 +25,9 @@ import {
   OpenSearches,
   ReadJobFile,
   ResizeFileTree,
-  ToggleScenario,
   WatchSession,
 } from "../../commands/commands.ts";
 import {
-  ChatClosed,
-  ChatMinimized,
-  ChatOpened,
   ColumnVisibilityChanged,
   FileTreeResized,
   JobAdsRead,
@@ -41,8 +38,6 @@ import {
   JobRead,
   NoticeDismissed,
   PageOpened,
-  ScenarioToggled,
-  ScenariosRead,
   SessionClosed,
   SessionWatched,
 } from "../../events/events.ts";
@@ -80,13 +75,6 @@ export const openJobFile = defineUiHandler({
     await emit(
       JobFileOpened.create({ jobNum, path, modifiedAt: file.modifiedAt }),
     );
-  },
-});
-
-export const toggleScenario = defineUiHandler({
-  trigger: ToggleScenario,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ScenarioToggled.create(payload));
   },
 });
 
@@ -156,13 +144,6 @@ export const loadJob = defineUiHandler({
   },
 });
 
-export const loadScenarios = defineUiHandler({
-  trigger: LoadScenarios,
-  handler: async (_, { emit, query }) => {
-    await emit(ScenariosRead.create(await query(ListScenarios.create({}))));
-  },
-});
-
 export const dismissNotice = defineUiHandler({
   trigger: DismissNotice,
   handler: async ({ payload }, { emit }) => {
@@ -186,21 +167,14 @@ export const closeSession = defineUiHandler({
 
 export const openChat = defineUiHandler({
   trigger: OpenChat,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ChatOpened.create(payload));
+  handler: async ({ payload }, { sendCommand }) => {
+    await sendCommand(OpenChatWindow.create(payload));
   },
 });
 
 export const minimizeChat = defineUiHandler({
   trigger: MinimizeChat,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ChatMinimized.create(payload));
-  },
-});
-
-export const closeChat = defineUiHandler({
-  trigger: CloseChat,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ChatClosed.create(payload));
+  handler: async ({ payload }, { sendCommand }) => {
+    await sendCommand(MinimizeChatWindow.create(payload));
   },
 });

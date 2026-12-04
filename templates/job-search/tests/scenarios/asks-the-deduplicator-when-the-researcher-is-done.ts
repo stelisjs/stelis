@@ -1,5 +1,5 @@
 import type { FakeBot, Scenario } from "stelisjs/testing";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { AddJobAd, RunSearches } from "../../commands/commands.ts";
 import {
   DEDUPLICATOR,
@@ -7,7 +7,12 @@ import {
   SEARCHES_CHANNEL,
 } from "../../events/schema.ts";
 import { saved } from "../given.ts";
-import { searchRun, sessionsOf, systemMessages } from "../sessions.ts";
+import {
+  eventually,
+  searchRun,
+  sessionsOf,
+  systemMessages,
+} from "../sessions.ts";
 
 export const bots: Record<string, FakeBot> = {
   [RESEARCHER]: async (session) => {
@@ -37,7 +42,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await vi.waitFor(() => expect(sessionsOf(DEDUPLICATOR)).toHaveLength(1));
+  await eventually(() => expect(sessionsOf(DEDUPLICATOR)).toHaveLength(1));
   expect(sessionsOf(DEDUPLICATOR)[0]).toMatchObject({
     channelId: SEARCHES_CHANNEL,
   });

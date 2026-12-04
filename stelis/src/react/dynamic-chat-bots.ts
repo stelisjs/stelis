@@ -16,8 +16,11 @@ import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
-import { defaultBotAvatar } from "../core/bots/definitions/bot-avatars.js";
-import { botAvatar } from "./chat-bot-avatars.js";
+import {
+  defaultBotAvatar,
+  type BotAvatarId,
+} from "../core/bots/definitions/bot-avatars.js";
+import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {
   "x-stelis-options"?: FieldOptionsSource;
@@ -45,6 +48,11 @@ export interface ChatBotTemplate {
   prompt: string;
   name: string;
   configurable: BotConfigSchema;
+}
+
+interface BotProfile {
+  avatar?: BotAvatarId;
+  description?: string;
 }
 
 export interface ChatChannelView {
@@ -78,8 +86,12 @@ function projectConversation(
       return threadId === undefined ? [] : [[threadId, runId]];
     }),
   );
+  const workflows =
+    channels.find((channel) => channel.channelId === channelId)?.workflows ??
+    [];
   return {
     entries: channelId ? (chats[channelId] ?? []) : [],
+    workflows,
     catchingUp,
     thinking: active.length > 0,
     terminalRunId: active.at(-1),
@@ -108,14 +120,88 @@ function projectBots(state: Chats, catchingUp: boolean) {
 }
 
 function projectChannels(state: Chats, catchingUp: boolean): ChatChannelView[] {
-  return state.channels.map(({ channelId, name, bots, workflows }) => ({
+  return state.channels.map(({ channelId, name, bots }) => ({
     channelId,
     name,
     bots: bots.map(({ bot }) => bot),
-    workflows,
     ...projectConversation(state, channelId, catchingUp),
   }));
 }
+
+export interface ChatBotProfile {
+  bot: string;
+  title: string;
+  avatar: ChatSquishmoji;
+  description?: string;
+}
+
+const profileCache = new WeakMap<
+  object,
+  Promise<ReadonlyMap<string, ChatBotProfile>>
+>();
+
+function listProfiles(
+  client: ReturnType<typeof useStelisClient>,
+): Promise<ReadonlyMap<string, ChatBotProfile>> {
+  let listed = profileCache.get(client);
+  if (listed === undefined) {
+    listed = ask<{
+      bots: {
+        id: string;
+        name?: string;
+        avatar?: BotAvatarId;
+        description?: string;
+      }[];
+    }>(client, ListBots.create({})).then(
+      ({ bots }) =>
+        new Map(
+          bots.map(({ id, name, avatar, description }) => [
+            id,
+            {
+              bot: id,
+              title: name ?? id,
+              avatar: botAvatar(avatar ?? defaultBotAvatar(id)),
+              ...(description === undefined ? {} : { description }),
+            },
+          ]),
+        ),
+    );
+    listed.catch(() => profileCache.delete(client));
+    profileCache.set(client, listed);
+  }
+  return listed;
+}
+
+const noProfiles: ReadonlyMap<string, ChatBotProfile> = new Map();
+
+export function useBotProfiles(): ReadonlyMap<string, ChatBotProfile> {
+  const client = useStelisClient();
+  const [profiles, setProfiles] = useState(noProfiles);
+  useEffect(() => {
+    let current = true;
+    listProfiles(client)
+      .then((listed) => {
+        if (current) {
+          setProfiles(listed);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [client]);
+  return profiles;
+}
+
+export const profileOf = (
+  profiles: ReadonlyMap<string, ChatBotProfile>,
+  bot: string,
+): ChatBotProfile =>
+  profiles.get(bot) ?? {
+    bot,
+    title: bot,
+    avatar: botAvatar(defaultBotAvatar(bot)),
+  };
 
 export function useChatBot(
   bot: string,
@@ -160,6 +246,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const [channels, setChannels] = useState<ChatChannelView[]>([]);
   const [localIds, setLocalIds] = useState<string[]>([]);
   const [available, setAvailable] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, BotProfile>>({});
   const [instances, setInstances] = useState<
     Record<string, DynamicBotInstance>
   >({});
@@ -181,6 +268,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       setChannels([]);
       setLocalIds([]);
       setAvailable({});
+      setProfiles({});
       setInstances({});
       setTemplates([]);
       setCatchingUp(true);
@@ -233,7 +321,8 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         ListDynamicBotTemplates.create({}),
       ),
       ask<{
-        bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[];
+        bots: ({ id: string; name: string } & BotProfile &
+          Partial<DynamicBotInstance>)[];
       }>(client, ListBots.create({})),
     ])
       .then(([definitions, instances]) => {
@@ -244,6 +333,17 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         setAvailable(
           Object.fromEntries(
             instances.bots.map((bot) => [bot.id, bot.name ?? bot.id]),
+          ),
+        );
+        setProfiles(
+          Object.fromEntries(
+            instances.bots.map(({ id, avatar, description }) => [
+              id,
+              {
+                ...(avatar === undefined ? {} : { avatar }),
+                ...(description === undefined ? {} : { description }),
+              },
+            ]),
           ),
         );
         setInstances((previous) => {
@@ -306,8 +406,13 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           ...bot,
           title: instances[bot.bot]?.name ?? available[bot.bot] ?? bot.bot,
           avatar: botAvatar(
-            instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot),
+            instances[bot.bot]?.avatar ??
+              profiles[bot.bot]?.avatar ??
+              defaultBotAvatar(bot.bot),
           ),
+          ...(profiles[bot.bot]?.description === undefined
+            ? {}
+            : { description: profiles[bot.bot]!.description }),
         }))
       : [],
     channels: enabled ? channels : [],

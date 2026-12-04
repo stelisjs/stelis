@@ -26,6 +26,7 @@ import {
 import { local } from "../../core/config/definitions/api.js";
 
 const AddNote = command("AddNote", z.object({ text: z.string() }));
+const ImportNote = command("ImportNote", z.object({ text: z.string() }));
 const SelectNote = uiCommand("SelectNote", z.object({ text: z.string() }));
 const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
 const NoteAdded = event("NoteAdded", z.object({ text: z.string() }));
@@ -82,8 +83,14 @@ setupApp(
   {
     api: local({ db: "postgres://unused" }),
     events: { NoteAdded },
-    commands: { AddNote },
+    commands: { AddNote, ImportNote },
     handlers: [
+      defineHandler({
+        trigger: ImportNote,
+        handler: async ({ payload }, { emit }) => {
+          await emit(NoteAdded.create(payload));
+        },
+      }),
       defineHandler({
         trigger: AddNote,
         handler: async ({ payload }, { emit }) => {
@@ -141,6 +148,16 @@ test("a scenario navigates the chat widget beside the app's store", async () => 
       CloseChat.create({}),
     ],
     expectUiState: { selected: "Buy milk" },
+  });
+});
+
+test("a server command the store does not send goes to the app directly", async () => {
+  await dispatch(ImportNote, { text: "Buy eggs" });
+  await play({
+    description: "imports a note",
+    when: [ImportNote.create({ text: "Buy flour" })],
+    expectProjection: [notes, ["Buy eggs", "Buy flour"]],
+    expectUiState: { notes: ["Buy eggs", "Buy flour"] },
   });
 });
 

@@ -1,10 +1,9 @@
-import { app, state, type Scenario } from "stelisjs/testing";
-import { ExecuteCliCommand } from "stelisjs/events";
+import { app, dispatch, state, type Scenario } from "stelisjs/testing";
+import { ExecuteCliCommand, StopWorkflow } from "stelisjs/events";
 import { expect } from "vitest";
-import { StartWorkflow, StopWorkflow } from "../../commands/commands.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
-import { ad } from "../given.ts";
-import { systemMessages, workflowOfJob } from "../sessions.ts";
+import { ad, startApplication } from "../given.ts";
+import { eventually, systemMessages, workflowOfJob } from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 export const steps = passing();
@@ -13,13 +12,19 @@ export default {
   description:
     "stopping while the cv tailor writes ends the workflow as stopped, and neither compile nor commit runs",
   given: [ad(1)],
-  when: [
-    StartWorkflow.create({ jobNum: 1, scenarios: ["tailor-cv"] }),
-    StopWorkflow.create({ jobNum: 1 }),
-  ],
+  when: [startApplication(1, ["tailor-cv"])],
 } satisfies Scenario;
 
 export async function expectAnswers() {
+  await eventually(() =>
+    expect(workflowOfJob(1)?.steps.at(-1)).toMatchObject({
+      stage: "WriteCv",
+      status: "running",
+    }),
+  );
+  await dispatch(StopWorkflow, {
+    workflowRunId: workflowOfJob(1)!.workflowRunId,
+  });
   expect(workflowOfJob(1)).toMatchObject({
     status: "failed",
     stopped: true,

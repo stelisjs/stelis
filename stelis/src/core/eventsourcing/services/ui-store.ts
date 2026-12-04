@@ -22,7 +22,11 @@ import {
   type CommandEnd,
 } from "../../system/projections/command-end.js";
 import type { OpenStore, StoreClient } from "../ports/store-client.js";
-import type { PageDispatch, PageStore } from "../../../shared/page-bridge.js";
+import {
+  pageBridge,
+  type PageDispatch,
+  type PageStore,
+} from "../../../shared/page-bridge.js";
 import { reason } from "../../../shared/reason.js";
 
 type CommandDefs = CommandRecord;
@@ -239,10 +243,30 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
         fail(end.reason);
       }
     };
+    const elsewhere = (type: string) =>
+      pageBridge().stores.find(
+        (store) =>
+          store !== bridge && store.system && store.commands.includes(type),
+      );
     const sendCommand: UiSendCommand = (async (
       pending: PendingCommand,
       options?: { await?: boolean },
     ) => {
+      const other = elsewhere(pending.type);
+      if (other !== undefined) {
+        const routed = await other.dispatch(pending.type, pending.payload);
+        if (options?.await === false) {
+          return pending;
+        }
+        return "outcome" in routed && routed.outcome.status === "rejected"
+          ? {
+              command: pending,
+              status: "rejected",
+              reason: routed.outcome.reason,
+              caused: [],
+            }
+          : { command: pending, status: "done", caused: [] };
+      }
       let ending: Promise<CommandEnd> | undefined;
       const { command } = await post(pending, ({ command, handled }) => {
         if (!handled) {
@@ -314,6 +338,19 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
     const defs = new Map(
       sendable(spec.commands).map(([, def]) => [def.name, def]),
     );
+    const bridge: PageStore = {
+      commands: [...defs.keys()],
+      system,
+      dispatch(type, payload) {
+        const def = defs.get(type);
+        if (def === undefined) {
+          throw new Error(`The store has no command "${type}".`);
+        }
+        return dispatch(def.create(payload as never));
+      },
+      state: get,
+      position: () => position,
+    };
 
     return {
       client,
@@ -335,19 +372,7 @@ export function uiStore<State, Event, Defs extends CommandDefs>(
         return owner as StoreCommands<Defs>;
       },
       get,
-      bridge: {
-        commands: [...defs.keys()],
-        system,
-        dispatch(type, payload) {
-          const def = defs.get(type);
-          if (def === undefined) {
-            throw new Error(`The store has no command "${type}".`);
-          }
-          return dispatch(def.create(payload as never));
-        },
-        state: get,
-        position: () => position,
-      },
+      bridge,
       subscribe: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

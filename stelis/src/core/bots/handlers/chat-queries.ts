@@ -22,6 +22,10 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
           bots: service.bots().map((bot) => ({
             id: bot.id,
             name: bot.name,
+            ...(bot.description === undefined
+              ? {}
+              : { description: bot.description }),
+            ...(bot.avatar === undefined ? {} : { avatar: bot.avatar }),
             tools: bot.mcpTools.map(toolName),
             ...service.dynamicBotInstance(bot.id),
             settings: service.botSettings(bot.id),

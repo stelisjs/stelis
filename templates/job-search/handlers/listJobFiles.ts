@@ -35,6 +35,10 @@ export default defineHandler({
   trigger: ListJobFiles,
   handler: async ({ payload: { jobNum } }, ctx) => {
     const job = await readJob(ctx, jobNum);
-    return { files: job === undefined ? [] : await listFiles(jobPathOf(job)) };
+    const workspace = job?.workspace;
+    return {
+      files:
+        workspace === undefined ? [] : await listFiles(jobPathOf(workspace)),
+    };
   },
 });

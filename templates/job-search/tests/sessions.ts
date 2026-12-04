@@ -5,6 +5,7 @@ import {
   RunStarted,
 } from "stelisjs/events";
 import { app, state } from "stelisjs/testing";
+import { vi } from "vitest";
 import {
   jobSearchProjection,
   searchRunOf,
@@ -43,3 +44,6 @@ export const botMessages = (bot: string) =>
     .filter((payload) => payload !== undefined);
 
 export const searchRun = () => searchRunOf(state(jobSearchProjection));
+
+export const eventually = <T>(check: () => T) =>
+  vi.waitFor(check, { timeout: 10_000 });

@@ -1,13 +1,13 @@
 import { dispatch, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { OpenJobThread, ReadJobFile } from "../../commands/commands.ts";
+import { AddJobWorktree, ReadJobFile } from "../../commands/commands.ts";
 import { writeJobFile } from "../files.ts";
 import { ad } from "../given.ts";
 
 export default {
   description: "reads a file of a job with its media type, in base64",
   given: [ad(1)],
-  when: [OpenJobThread.create({ jobNum: 1 })],
+  when: [AddJobWorktree.create({ jobNum: 1 })],
 } satisfies Scenario;
 
 export async function expectAnswers() {

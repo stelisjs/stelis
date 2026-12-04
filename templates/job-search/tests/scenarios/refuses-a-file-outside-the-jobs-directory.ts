@@ -1,12 +1,12 @@
 import { expectRejected, type Scenario } from "stelisjs/testing";
-import { OpenJobThread, ReadJobFile } from "../../commands/commands.ts";
+import { AddJobWorktree, ReadJobFile } from "../../commands/commands.ts";
 import { ad } from "../given.ts";
 
 export default {
   description:
     "refuses to read a path that leaves the job's directory or names no file",
   given: [ad(1)],
-  when: [OpenJobThread.create({ jobNum: 1 })],
+  when: [AddJobWorktree.create({ jobNum: 1 })],
 } satisfies Scenario;
 
 export async function expectAnswers() {

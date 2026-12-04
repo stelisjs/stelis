@@ -112,6 +112,11 @@ async function render(
 const log = (root: ParentNode) =>
   root.querySelector('[role="log"]')?.textContent;
 
+const repliesButton = (root: ParentNode) =>
+  [...root.querySelectorAll("button")].find((button) =>
+    /^\d+ repl(y|ies)$/.test(button.textContent ?? ""),
+  );
+
 async function newSession(root: ParentNode) {
   await click(root.querySelector('[aria-label="Add to message"]'));
   await act(async () => {
@@ -129,10 +134,10 @@ test("shows the top-level messages, and opens a message's thread through onOpenT
   expect(log(root)).toContain("Issue #1");
   expect(log(root)).toContain("Hello");
   expect(log(root)).not.toContain("Fix the title");
-  const replies = root.querySelector(".stelis-chat-replies");
+  const replies = repliesButton(root);
   expect(replies?.textContent).toBe("2 replies");
 
-  await click(replies);
+  await click(replies ?? null);
   expect(onOpenThread).toHaveBeenCalledWith("issue-1");
   await click(root.querySelectorAll('[aria-label="Reply in thread"]')[1]!);
   expect(onOpenThread).toHaveBeenLastCalledWith("hello");
@@ -168,13 +173,13 @@ test("offers no thread link without onOpenThread", async () => {
   const root = await render();
   expect(log(root)).toContain("Issue #1");
   expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
-  expect(root.querySelector(".stelis-chat-replies")).toBeNull();
+  expect(repliesButton(root)).toBeUndefined();
 });
 
 test("shows a thread's message and its replies, and sends into the thread", async () => {
   const root = await render({ threadId: "issue-1" });
 
-  expect(log(root)).toBe("STstelisIssue #1Fix the titleSTstelisDone");
+  expect(log(root)).toBe("stelisIssue #1Fix the titlestelisDone");
   expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
   await type(root.querySelector("textarea"), "Rename it");
   await submit(root.querySelector("form"));
@@ -211,27 +216,30 @@ test("with onSend, shows no messages, offers nothing to add, and sends through o
   );
 });
 
-test("lays a thread out as the top-level messages: user bubbles, unboxed bot text and an action row", async () => {
+test("lays a thread out as notes: the bot's as cards under its name, the user's as bubbles, each with the actions it offers", async () => {
   const root = await render({ threadId: "issue-1" });
-  const messages = [...root.querySelectorAll(".stelis-chat-message")];
+  const notes = [...root.querySelectorAll(".stelis-chat-note")];
 
-  expect(messages.map((message) => message.className)).toEqual([
-    "stelis-chat-message bot",
-    "stelis-chat-message user",
-    "stelis-chat-message bot",
+  expect(notes.map((note) => note.tagName)).toEqual([
+    "ARTICLE",
+    "DIV",
+    "ARTICLE",
   ]);
-  expect(messages[1]!.querySelector(".stelis-chat-bubble")?.textContent).toBe(
-    "Fix the title",
-  );
-  expect(messages[2]!.querySelector(".stelis-chat-bubble")).toBeNull();
-  expect(messages[2]!.querySelector(".stelis-chat-text")?.textContent).toBe(
-    "Done",
-  );
+  expect(notes.map((note) => note.getAttribute("aria-label"))).toEqual([
+    "stelis",
+    null,
+    "stelis",
+  ]);
+  expect(notes[1]!.textContent).toBe("Fix the title");
+  expect(notes[2]!.querySelector("strong")?.textContent).toBe("stelis");
+  expect(notes[2]!.querySelector(".st\\:border p")?.textContent).toBe("Done");
   expect(
-    [
-      ...messages[2]!.querySelectorAll(".stelis-chat-message-actions button"),
-    ].map((button) => button.getAttribute("aria-label")),
-  ).toEqual(["Copy"]);
+    notes.map((note) =>
+      [...note.querySelectorAll(".stelis-chat-note-actions button")].map(
+        (button) => button.getAttribute("aria-label"),
+      ),
+    ),
+  ).toEqual([["Copy"], ["Copy"], ["Copy"]]);
 });
 
 test("focus puts the cursor in the composer", async () => {
@@ -254,7 +262,7 @@ test("divides the top-level messages where a new session starts, and starts one 
   ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
   const root = await render({ offerNewSession: true }, reset);
 
-  expect(log(root)).toBe("STstelisIssue #1HelloNew session from hereAgain");
+  expect(log(root)).toBe("stelisIssue #1HelloNew session from hereAgain");
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
@@ -280,7 +288,7 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
       entry.id === "ask" ? <article>{entry.text} card</article> : undefined,
   });
 
-  expect(log(root)).toBe("STstelisIssue #1STstelisDone");
+  expect(log(root)).toBe("stelisIssue #1stelisDone");
   expect(root.querySelector(".stelis-chat-scroller")).toBeNull();
   const [, second] = root.querySelector('[role="log"]')!.children;
   expect(second!.matches('slot[name="ask"]')).toBe(true);
@@ -323,7 +331,7 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
     },
   });
 
-  expect(log(root)).toBe("STstelisIssue #1");
+  expect(log(root)).toBe("stelisIssue #1");
   expect(root.querySelector('slot[name="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
@@ -331,7 +339,7 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
   );
 });
 
-test("draws a bot message renderEntry answers for without the bubble of its turn, which the page draws itself", async () => {
+test("draws a bot message renderEntry answers for in the page in place of its note", async () => {
   const root = await render({
     threadId: "issue-1",
     renderEntry: (entry) =>
@@ -340,8 +348,11 @@ test("draws a bot message renderEntry answers for without the bubble of its turn
       ) : undefined,
   });
 
-  const turns = [...root.querySelectorAll(".stelis-chat-turn")];
-  expect(turns.map((turn) => turn.textContent)).toEqual(["STstelisIssue #1"]);
+  const notes = [...root.querySelectorAll(".stelis-chat-note")];
+  expect(notes.map((note) => note.textContent)).toEqual([
+    "stelisIssue #1",
+    "Fix the title",
+  ]);
   expect(
     root
       .querySelector('[role="log"]')!

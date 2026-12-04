@@ -1,6 +1,6 @@
 import { dispatch, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { ListJobFiles, OpenJobThread } from "../../commands/commands.ts";
+import { AddJobWorktree, ListJobFiles } from "../../commands/commands.ts";
 import { writeJobFile } from "../files.ts";
 import { ad } from "../given.ts";
 
@@ -8,7 +8,7 @@ export default {
   description:
     "lists the files under the job's directory by their path in it, and none for a job without a thread",
   given: [ad(1), ad(2)],
-  when: [OpenJobThread.create({ jobNum: 1 })],
+  when: [AddJobWorktree.create({ jobNum: 1 })],
 } satisfies Scenario;
 
 export async function expectAnswers() {

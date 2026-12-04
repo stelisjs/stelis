@@ -29,12 +29,14 @@ export default defineHandler({
         company,
       }));
     const state = await getState(jobSearchProjection);
-    const job = state.jobs[jobNum];
+    const workspace = state.jobs[jobNum]?.workspace;
     return {
       ...rowOf(record),
       description: record.description,
       checked: record.checked === 1,
-      ...(job === undefined ? {} : { directory: jobDirectoryOf(job) }),
+      ...(workspace === undefined
+        ? {}
+        : { directory: jobDirectoryOf(workspace) }),
       duplicates,
     };
   },

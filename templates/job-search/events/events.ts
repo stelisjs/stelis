@@ -1,7 +1,6 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
-  ChatRef,
   Facets,
   JobAd,
   JobAdFoundPayload,
@@ -11,9 +10,9 @@ import {
   JobNum,
   JobStatus,
   JobTab,
-  ScenarioInfo,
   SearchNum,
   Thread,
+  Workspace,
 } from "./schema.ts";
 
 export const SearchSaved = event(
@@ -38,17 +37,19 @@ export const JobAdStatusSet = event(
   z.object({ jobNum: JobNum, status: JobStatus }),
 );
 
-export const JobThreadOpened = event(
-  "JobThreadOpened",
+export const JobWorktreeAdded = event(
+  "JobWorktreeAdded",
   z.object({
     jobNum: JobNum,
-    thread: Thread,
     title: z.string(),
     company: z.string(),
-    directory: z.string(),
-    branch: z.string(),
-    worktree: z.string(),
+    workspace: Workspace,
   }),
+);
+
+export const JobThreadOpened = event(
+  "JobThreadOpened",
+  z.object({ jobNum: JobNum, thread: Thread }),
 );
 
 export const PageOpened = uiEvent(
@@ -82,14 +83,6 @@ export const ColumnVisibilityChanged = uiEvent(
 
 export const JobRead = uiEvent("JobRead", z.object({ job: JobAd }));
 
-export const ScenariosRead = uiEvent(
-  "ScenariosRead",
-  z.object({
-    scenarios: z.array(ScenarioInfo),
-    searchScenarios: z.array(ScenarioInfo),
-  }),
-);
-
 export const CommandFailed = uiEvent(
   "CommandFailed",
   z.object({ id: z.string(), reason: z.string() }),
@@ -106,12 +99,6 @@ export const SessionWatched = uiEvent(
 );
 
 export const SessionClosed = uiEvent("SessionClosed", z.object({}));
-
-export const ChatOpened = uiEvent("ChatOpened", ChatRef);
-
-export const ChatMinimized = uiEvent("ChatMinimized", ChatRef);
-
-export const ChatClosed = uiEvent("ChatClosed", ChatRef);
 
 export const JobFilesRead = uiEvent(
   "JobFilesRead",
@@ -132,11 +119,6 @@ export const JobFileRead = uiEvent(
 export const JobFileOpened = uiEvent(
   "JobFileOpened",
   z.object({ jobNum: JobNum, path: z.string(), modifiedAt: z.string() }),
-);
-
-export const ScenarioToggled = uiEvent(
-  "ScenarioToggled",
-  z.object({ jobNum: JobNum, scenario: z.string() }),
 );
 
 export const FileTreeResized = uiEvent(

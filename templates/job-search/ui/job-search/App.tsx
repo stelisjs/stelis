@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Chats } from "./Chats.tsx";
+import { Chat } from "stelisjs/react";
+import { SEARCHES_CHANNEL } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import { JobPage } from "./JobPage.tsx";
 import { JobsPage } from "./JobTable.tsx";
@@ -9,6 +10,7 @@ import { pathOf } from "./route.ts";
 import { SearchesPage } from "./SearchesPage.tsx";
 import { SessionDialog, SessionWindow } from "./SessionWindow.tsx";
 import { useCommands, useStore } from "./store.ts";
+import { startOf } from "./view.ts";
 import "./job-search.css";
 
 function useLocationSync() {
@@ -74,12 +76,16 @@ function Page() {
 }
 
 export function App() {
-  const { LoadScenarios } = useCommands();
+  const { OpenChat } = useCommands();
   const page = useStore((state) => state.page);
   const runId = useStore((state) => state.runId);
+  const start = useStore(startOf);
+  const landed = useRef(page);
   useEffect(() => {
-    LoadScenarios();
-  }, [LoadScenarios]);
+    if (landed.current === "jobs") {
+      OpenChat({ channel: SEARCHES_CHANNEL, minimized: true });
+    }
+  }, [OpenChat]);
   useLocationSync();
   if (page === "session" && runId !== undefined) {
     return <SessionWindow runId={runId} />;
@@ -90,7 +96,11 @@ export function App() {
       <main className="min-w-90 flex-1 overflow-hidden rounded-xl bg-card">
         <Page />
       </main>
-      <Chats />
+      <Chat
+        dynamicBots
+        launcher="dock"
+        {...(start === undefined ? {} : { start })}
+      />
       <Notices />
       <SessionDialog />
     </div>

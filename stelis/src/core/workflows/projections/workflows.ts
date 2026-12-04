@@ -15,6 +15,7 @@ import {
   CommandHandled,
   CommandRejected,
   RunStarted,
+  RunSucceeded,
   StageEnded,
   StageMessage,
   StageStarted,
@@ -39,6 +40,8 @@ export interface WorkflowStep {
   /** Why a stage failed. */
   output?: string;
   runId?: string;
+  /** The bot's session ended without finishing the stage, so it waits for a reply. */
+  waiting?: true;
   stopped?: true;
   lines: StepLine[];
 }
@@ -71,6 +74,8 @@ export interface WorkflowRun {
   pending: {
     messages: Record<string, string>;
     sessions: Record<string, string>;
+    /** The pending sessions that already ended. */
+    ended: string[];
   };
 }
 
@@ -86,6 +91,7 @@ export const workflowEntries = [
   ChannelSystemMessagePosted,
   ChannelMessageSent,
   RunStarted,
+  RunSucceeded,
   ...stepLineEntries,
 ] as const;
 
@@ -118,7 +124,7 @@ export function foldWorkflows(
         input,
         steps: [],
         done,
-        pending: { messages: {}, sessions: {} },
+        pending: { messages: {}, sessions: {}, ended: [] },
       },
     };
   }
@@ -127,9 +133,15 @@ export function foldWorkflows(
     return updateRun(state, workflowRunId, (run) => {
       const { [stepId]: prompt, ...messages } = run.pending.messages;
       const { [bot ?? ""]: runId, ...sessions } = run.pending.sessions;
+      const { ended } = run.pending;
+      const left = Object.values(sessions);
       return {
         ...run,
-        pending: { messages, sessions },
+        pending: {
+          messages,
+          sessions,
+          ended: ended.filter((each) => left.includes(each)),
+        },
         steps: [
           ...run.steps,
           {
@@ -141,6 +153,9 @@ export function foldWorkflows(
             ...(bot === undefined ? {} : { bot }),
             ...(prompt === undefined ? {} : { prompt }),
             ...(bot === undefined || runId === undefined ? {} : { runId }),
+            ...(runId !== undefined && ended.includes(runId)
+              ? { waiting: true as const }
+              : {}),
             lines: [],
           },
         ],
@@ -155,7 +170,7 @@ export function foldWorkflows(
       const ended = updateStep(
         { ...run, pending: { ...run.pending, messages } },
         stepId,
-        (step) => ({
+        ({ waiting: _, ...step }) => ({
           ...step,
           status,
           endedAt: at,
@@ -182,12 +197,22 @@ export function foldWorkflows(
     if (!message.success || message.data.stepId !== undefined) {
       return state;
     }
-    return updatePending(state, entry.payload, ({ messages, sessions }) => ({
-      messages: { ...messages, [messageId]: content },
-      sessions: Object.fromEntries(
-        Object.entries(sessions).filter(([bot]) => !mentions.includes(bot)),
-      ),
-    }));
+    return updatePending(
+      state,
+      entry.payload,
+      ({ messages, sessions, ended }) => {
+        const left = Object.entries(sessions).filter(
+          ([bot]) => !mentions.includes(bot),
+        );
+        return {
+          messages: { ...messages, [messageId]: content },
+          sessions: Object.fromEntries(left),
+          ended: ended.filter((runId) =>
+            left.some(([, each]) => each === runId),
+          ),
+        };
+      },
+    );
   }
   if (ChannelMessageSent.is(entry)) {
     const { messageId, content, done } = entry.payload;
@@ -219,7 +244,10 @@ export function foldWorkflows(
       step.bot === bot
     ) {
       return updateRun(state, run.workflowRunId, (each) =>
-        updateStep(each, step.stepId, (current) => ({ ...current, runId })),
+        updateStep(each, step.stepId, ({ waiting: _, ...current }) => ({
+          ...current,
+          runId,
+        })),
       );
     }
     return typeof bot === "string"
@@ -228,6 +256,25 @@ export function foldWorkflows(
           sessions: { ...pending.sessions, [bot]: runId },
         }))
       : state;
+  }
+  if (RunSucceeded.is(entry)) {
+    const { runId } = entry.payload;
+    const run = workflowOfSession(state, runId);
+    const step = currentStep(run);
+    if (run === undefined) {
+      return state;
+    }
+    return updateRun(state, run.workflowRunId, (each) =>
+      step?.status === "running"
+        ? updateStep(each, step.stepId, (current) => ({
+            ...current,
+            waiting: true,
+          }))
+        : {
+            ...each,
+            pending: { ...each.pending, ended: [...each.pending.ended, runId] },
+          },
+    );
   }
   if (ExecuteCliCommand.is(entry)) {
     const { stepId } = entry.payload.tags ?? {};
@@ -329,7 +376,10 @@ function withDone(run: WorkflowRun, stepId: string): WorkflowRun {
   );
   const later = run.stages
     .slice(at + 1)
-    .some(({ workflow }) => workflow === step.workflow);
+    .some(
+      ({ workflow }) =>
+        workflow === step.workflow || step.workflow === run.workflow,
+    );
   return at === -1 || later
     ? run
     : { ...run, done: [...run.done, step.workflow] };

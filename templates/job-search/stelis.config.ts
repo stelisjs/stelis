@@ -12,12 +12,12 @@ import { jobsChannel, searchesChannel } from "./bots/channels.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import addJobAd from "./handlers/addJobAd.ts";
+import addJobWorktree from "./handlers/addJobWorktree.ts";
 import checkJobAd from "./handlers/checkJobAd.ts";
 import getJobAd from "./handlers/getJobAd.ts";
 import listJobAds from "./handlers/listJobAds.ts";
 import listJobFiles from "./handlers/listJobFiles.ts";
 import listSearches from "./handlers/listSearches.ts";
-import listScenarios from "./handlers/listScenarios.ts";
 import listUncheckedJobAds from "./handlers/listUncheckedJobAds.ts";
 import openJobThread from "./handlers/openJobThread.ts";
 import readJobFile from "./handlers/readJobFile.ts";
@@ -27,14 +27,8 @@ import searchJobAds from "./handlers/searchJobAds.ts";
 import setJobAdStatus from "./handlers/setJobAdStatus.ts";
 import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
-import startWorkflow from "./handlers/startWorkflow.ts";
-import stopSearches from "./handlers/stopSearches.ts";
-import stopWorkflow from "./handlers/stopWorkflow.ts";
 import { bots } from "./job-search.config.ts";
-import {
-  openThreadOnShortlist,
-  runSchedule,
-} from "./process-managers/searches.ts";
+import { runSchedule } from "./process-managers/searches.ts";
 import { jobAds } from "./projections/jobAds.ts";
 import { jobSearchProjection } from "./projections/jobSearch.ts";
 import { jobs } from "./read-models/jobs.ts";
@@ -62,17 +56,14 @@ export default {
     listSearches,
     saveSearch,
     runSearches,
-    stopSearches,
     openJobThread,
-    listScenarios,
-    startWorkflow,
-    stopWorkflow,
+    addJobWorktree,
     listJobFiles,
     readJobFile,
     compileHandler,
     commitHandler,
   ],
-  processManagers: { runSchedule, openThreadOnShortlist },
+  processManagers: { runSchedule },
   readModels: { jobs },
   cacheProjections: [jobSearchProjection, jobAds],
   bots: Object.values(bots),

@@ -66,6 +66,7 @@
 | **Thread**         | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
 | **Workflow**       | A list of Stages stelis runs one after another, in a Channel, in one of its Threads or on its own                         |                           |
 | **Stage**          | One unit of a Workflow: a Bot's turn, a Command, or another Workflow                                                      |                           |
+| **Chat window**    | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
 | **Attachment**     | A file uploaded onto a Channel message                                                                                    | Blob                      |
 | **Bucket**         | Storage beside the Log's database, such as R2, for Attachments and Run logs                                               | Blob store                |
 | **Tool**           | A Command or Query an agent may call over MCP                                                                             | Function, skill           |

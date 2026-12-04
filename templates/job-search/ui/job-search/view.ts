@@ -1,10 +1,12 @@
-import type {
-  Employment,
-  JobAd,
-  JobStatus,
-  Remote,
-  Salary,
-  Seniority,
+import type { ChatStart } from "stelisjs/react";
+import {
+  JOBS_CHANNEL,
+  type Employment,
+  type JobAd,
+  type JobStatus,
+  type Remote,
+  type Salary,
+  type Seniority,
 } from "../../events/schema.ts";
 import type { State } from "./state.ts";
 
@@ -241,4 +243,23 @@ export function unansweredIn(
   }
   const answers = state.contents[jobNum]?.[ANSWERS];
   return unansweredOf(answers && textOf(answers.content));
+}
+
+export function startOf(state: State): ChatStart | undefined {
+  const jobNum = state.page === "job" ? state.jobNum : undefined;
+  const ad = jobNum === undefined ? undefined : state.ads[jobNum];
+  if (
+    jobNum === undefined ||
+    ad === undefined ||
+    state.jobs[jobNum]?.thread !== undefined
+  ) {
+    return undefined;
+  }
+  return {
+    channelId: JOBS_CHANNEL,
+    workflow: "open-job",
+    input: { jobNum },
+    text: `**Job #${jobNum}: ${ad.title}** at ${ad.company}\n\nStart the application to give the job its own thread, where the bots research the company, tailor your CV and answer the application form.`,
+    label: "Start application",
+  };
 }

@@ -410,6 +410,10 @@ export type {
   BotAttachment,
 } from "./core/bots/definitions/attachment.js";
 export type { BotChannelMessage } from "./core/bots/definitions/bot.js";
+export {
+  BOT_AVATAR_IDS,
+  type BotAvatarId,
+} from "./core/bots/definitions/bot-avatars.js";
 
 export type { UploadOptions } from "./core/bots/definitions/attachment.js";
 
