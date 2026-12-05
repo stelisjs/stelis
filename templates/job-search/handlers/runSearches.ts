@@ -7,7 +7,7 @@ import { jobSearchProjection, searchRunOf } from "../projections/jobSearch.ts";
 export default defineHandler({
   trigger: RunSearches,
   concurrency: { limit: 1 },
-  handler: async ({ payload: { scenarios } }, { getState }) => {
+  handler: async (_, { getState }) => {
     const state = await getState(jobSearchProjection);
     if (!Object.values(state.searches).some(({ active }) => active)) {
       throw new Error("There is no active search.");
@@ -15,10 +15,6 @@ export default defineHandler({
     if (searchRunOf(state)?.status === "running") {
       throw new Error("The searches are running.");
     }
-    await searchWorkflow.start({
-      cwd: jobSearch.target,
-      input: {},
-      ...(scenarios === undefined ? {} : { only: scenarios }),
-    });
+    await searchWorkflow.start({ cwd: jobSearch.target, input: {} });
   },
 });

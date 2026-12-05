@@ -1,5 +1,4 @@
 import {
-  CheckIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -7,7 +6,6 @@ import {
   DotIcon,
   LoaderCircleIcon,
   MessageCircleQuestionMarkIcon,
-  PencilIcon,
   PauseIcon,
   PlayIcon,
   RotateCwIcon,
@@ -36,7 +34,6 @@ import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask, sendForResult } from "./system-requests.js";
 import { Button } from "./ui/button.js";
-import { Checkbox } from "./ui/checkbox.js";
 import { cn } from "./ui/utils.js";
 
 type Workflow = WorkflowDescription;
@@ -56,10 +53,6 @@ export interface WorkflowLabels {
   workflowPartsDone: string;
   workflowPartStopped: string;
   workflowPartFailed: string;
-  editWorkflow: string;
-  doneEditingWorkflow: string;
-  runWorkflowPart: string;
-  workflowPartSkipped: string;
   needsYou: string;
   workflowRuns: string;
   noWorkflowRuns: string;
@@ -89,10 +82,6 @@ export const workflowLabels: WorkflowLabels = {
   workflowPartsDone: "{done} of {total} done",
   workflowPartStopped: "{name} paused",
   workflowPartFailed: "{name} failed",
-  editWorkflow: "Edit the workflow",
-  doneEditingWorkflow: "Done editing the workflow",
-  runWorkflowPart: "Run {name}",
-  workflowPartSkipped: "skipped",
   needsYou: "Needs you",
   workflowRuns: "Runs",
   noWorkflowRuns: "No runs yet",
@@ -216,48 +205,30 @@ export const workflowTitle = (described: Pick<Workflow, "id" | "info">) =>
     ? described.info["name"]
     : described.id;
 
+type Stage = Workflow["parts"][number]["stages"][number];
+
 interface Part {
   id: string;
   name: string;
-  nested: boolean;
-  stages: Workflow["stages"];
+  stages: Stage[];
 }
 
-function partsOf(workflow: Workflow): Part[] {
-  const parts: Part[] = [];
-  for (const stage of workflow.stages) {
-    if (stage.workflow === workflow.id) {
-      parts.push({
-        id: `${stage.workflow}/${stage.stage}`,
-        name: stageLabel(stage.stage),
-        nested: false,
-        stages: [stage],
-      });
-      continue;
-    }
-    const last = parts.at(-1);
-    if (last?.nested && last.id === stage.workflow) {
-      last.stages.push(stage);
-      continue;
-    }
-    const nested = workflow.nested.find(({ id }) => id === stage.workflow);
-    parts.push({
-      id: stage.workflow,
-      name: nested === undefined ? stage.workflow : workflowTitle(nested),
-      nested: true,
-      stages: [stage],
-    });
-  }
-  return parts;
-}
+const partsOf = (workflow: Workflow): Part[] =>
+  workflow.parts.map(({ id, info, stages }) => ({
+    id,
+    name: workflowTitle({ id, info }),
+    stages,
+  }));
+
+const stepOf = (run: WorkflowRun | undefined, part: string, stage: string) =>
+  run?.steps.findLast((each) => each.part === part && each.stage === stage);
 
 const stateOfStep = (
   run: WorkflowRun | undefined,
-  { workflow, stage }: Workflow["stages"][number],
+  part: string,
+  stage: string,
 ): State | undefined => {
-  const step = run?.steps.findLast(
-    (each) => each.workflow === workflow && each.stage === stage,
-  );
+  const step = stepOf(run, part, stage);
   if (step === undefined) {
     return undefined;
   }
@@ -271,17 +242,12 @@ const stateOfStep = (
 };
 
 const partDone = (run: WorkflowRun | undefined, part: Part) =>
-  part.nested
-    ? run?.done.includes(part.id) === true
-    : stateOfStep(run, part.stages[0]!) === "done";
+  run?.done.includes(part.id) === true;
 
 function partState(run: WorkflowRun | undefined, part: Part): State {
   const current = currentStep(run);
-  const here = part.stages.some(
-    ({ workflow, stage }) =>
-      current?.workflow === workflow && current.stage === stage,
-  );
-  if (here && current?.status === "failed" && !current.stopped) {
+  const here = current?.part === part.id;
+  if (here && current.status === "failed" && !current.stopped) {
     return "failed";
   }
   if (partDone(run, part)) {
@@ -294,13 +260,13 @@ function partState(run: WorkflowRun | undefined, part: Part): State {
 }
 
 function stageStates(run: WorkflowRun | undefined, part: Part): State[] {
-  const current = currentStep(run);
-  const here = part.stages.some(
-    ({ workflow }) => current?.workflow === workflow,
-  );
-  return part.stages.map((stage) =>
+  const here = currentStep(run)?.part === part.id;
+  const planned = (stage: string) =>
+    run?.stages.some((each) => each.part === part.id && each.stage === stage);
+  return part.stages.map(({ stage }) =>
     here
-      ? (stateOfStep(run, stage) ?? "pending")
+      ? (stateOfStep(run, part.id, stage) ??
+        (planned(stage) ? "pending" : "done"))
       : partDone(run, part)
         ? "done"
         : "pending",
@@ -313,13 +279,9 @@ function statusOf(
   labels: WorkflowLabels,
 ): { done: boolean; text: string } {
   const current = currentStep(run);
-  const named = (step: { workflow: string; stage: string } | undefined) =>
-    parts.find((part) =>
-      part.stages.some(
-        ({ workflow, stage }) =>
-          step?.workflow === workflow && step.stage === stage,
-      ),
-    )?.name ?? workflowTitle({ id: run?.workflow ?? "", info: undefined });
+  const named = (step: { part: string } | undefined) =>
+    parts.find(({ id }) => id === step?.part)?.name ??
+    workflowTitle({ id: run?.workflow ?? "", info: undefined });
   if (run?.stopped) {
     const stopped = current?.stopped
       ? current
@@ -373,35 +335,17 @@ function useRunControls(
 ) {
   const running = run.status === "running";
   const waiting = running && currentStep(run)?.waiting === true;
-  const [editing, setEditing] = useState(false);
-  const [skipped, setSkipped] = useState<readonly string[]>([]);
   const [error, send] = useSend();
-  const parts = partsOf(workflow);
-  const optional = parts.filter(({ nested }) => nested).map(({ id }) => id);
-  const ticked = optional.filter((id) => !skipped.includes(id));
-  const left = ticked.filter((id) => !run.done.includes(id));
-  const chosen = left.length > 0 ? left : ticked;
-  const only = chosen.length === optional.length ? undefined : chosen;
   const { workflowRunId, key, title, input, cwd } = run;
+  const stopped = currentStep(run);
   const pause = () => send(StopWorkflow.create({ workflowRunId }));
   return {
     running,
-    parts,
-    editing,
-    skipped,
+    parts: partsOf(workflow),
     error,
     pausable: running && !waiting,
     rerunnable: waiting || run.status === "failed",
-    editable: !running && run.status === "failed" && optional.length > 1,
-    rerunDisabled:
-      disabled || editing || (optional.length > 0 && ticked.length === 0),
-    toggleEditing: () => setEditing(!editing),
-    toggleSkipped: (id: string) =>
-      setSkipped(
-        skipped.includes(id)
-          ? skipped.filter((each) => each !== id)
-          : [...skipped, id],
-      ),
+    rerunDisabled: disabled,
     pause: () => void pause(),
     rerun: async () => {
       if (running && !(await pause())) {
@@ -414,62 +358,13 @@ function useRunControls(
           title,
           input,
           ...(cwd === undefined ? {} : { cwd }),
-          ...(only === undefined ? {} : { only }),
+          ...(stopped === undefined
+            ? {}
+            : { from: { part: stopped.part, stage: stopped.stage } }),
         }),
       );
     },
   };
-}
-
-function EditButton({
-  editing,
-  labels,
-  onClick,
-}: {
-  editing: boolean;
-  labels: WorkflowLabels;
-  onClick(): void;
-}) {
-  const label = editing ? labels.doneEditingWorkflow : labels.editWorkflow;
-  return (
-    <Button
-      variant={editing ? "secondary" : "ghost"}
-      size="icon-sm"
-      type="button"
-      className="st:size-7 st:text-muted-foreground"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-    >
-      {editing ? (
-        <CheckIcon aria-hidden="true" />
-      ) : (
-        <PencilIcon aria-hidden="true" />
-      )}
-    </Button>
-  );
-}
-
-function SkipCheckbox({
-  part,
-  skipped,
-  labels,
-  onToggle,
-}: {
-  part: Part;
-  skipped: boolean;
-  labels: WorkflowLabels;
-  onToggle(): void;
-}) {
-  return (
-    <span className="st:grid st:size-7 st:shrink-0 st:place-items-center">
-      <Checkbox
-        aria-label={labels.runWorkflowPart.replace("{name}", () => part.name)}
-        checked={!skipped}
-        onCheckedChange={onToggle}
-      />
-    </span>
-  );
 }
 
 export const runsIn = (runs: WorkflowRuns, workflow: string): WorkflowRun[] =>
@@ -686,28 +581,20 @@ export function WorkflowRunList({
   );
 }
 
-const stepOf = (
-  run: WorkflowRun,
-  { workflow, stage }: Workflow["stages"][number],
-) =>
-  run.steps.findLast(
-    (each) => each.workflow === workflow && each.stage === stage,
-  );
-
 function StageRow({
   run,
+  part,
   stage,
   children,
-  end,
   stepAction,
 }: {
   run: WorkflowRun;
-  stage: Workflow["stages"][number];
+  part: string;
+  stage: Stage;
   children: ReactNode;
-  end?: ReactNode;
   stepAction: StepSlot | undefined;
 }) {
-  const step = stepOf(run, stage);
+  const step = stepOf(run, part, stage.stage);
   return (
     <div className="st:flex st:min-h-8 st:items-center st:gap-2">
       {children}
@@ -718,7 +605,6 @@ function StageRow({
       )}
       <span className="st:ml-auto st:flex st:shrink-0 st:items-center st:gap-4">
         {step === undefined ? null : stepAction?.(step)}
-        {end}
         {step?.endedAt === undefined ? null : (
           <span className="st:min-w-12 st:text-right st:text-xs st:text-muted-foreground st:tabular-nums">
             {elapsed(step.startedAt, step.endedAt)}
@@ -759,7 +645,6 @@ function RunItem({
   onToggle(): void;
 }) {
   const controls = useRunControls(workflow, run, disabled);
-  const { editing } = controls;
   const stages = `stelis-chat-workflow-stages-${run.workflowRunId}`;
   return (
     <li
@@ -806,13 +691,6 @@ function RunItem({
         </button>
         {actions ? (
           <div className="st:flex st:w-40 st:shrink-0 st:items-center st:justify-end st:gap-1">
-            {shown && controls.editable ? (
-              <EditButton
-                editing={editing}
-                labels={labels}
-                onClick={controls.toggleEditing}
-              />
-            ) : null}
             {controls.pausable ? (
               <Button
                 variant="outline"
@@ -875,7 +753,7 @@ function RunStages({
   labels: WorkflowLabels;
   stepAction: StepSlot | undefined;
 }) {
-  const { parts, editing } = controls;
+  const { parts } = controls;
   const name = workflowTitle(workflow);
   return (
     <div
@@ -889,7 +767,6 @@ function RunStages({
         {parts.map((part, index) => {
           const partIs = partState(latest, part);
           const idle = partIs === "pending";
-          const skip = controls.skipped.includes(part.id);
           const states = stageStates(latest, part);
           const [only] = part.stages.length === 1 ? part.stages : [];
           const title = (
@@ -902,19 +779,6 @@ function RunStages({
               {part.name}
             </span>
           );
-          const choice =
-            editing && part.nested ? (
-              <SkipCheckbox
-                part={part}
-                skipped={skip}
-                labels={labels}
-                onToggle={() => controls.toggleSkipped(part.id)}
-              />
-            ) : skip && idle ? (
-              <span className="st:shrink-0 st:text-xs st:text-muted-foreground/60">
-                {labels.workflowPartSkipped}
-              </span>
-            ) : null;
           return (
             <li
               key={part.id}
@@ -931,16 +795,15 @@ function RunStages({
               </span>
               <div className="st:min-w-0">
                 {only === undefined ? (
-                  <div className="st:flex st:min-h-8 st:items-center st:justify-between st:gap-2">
+                  <div className="st:flex st:min-h-8 st:items-center">
                     {title}
-                    {choice}
                   </div>
                 ) : (
                   <StageRow
                     run={latest}
+                    part={part.id}
                     stage={only}
                     stepAction={stepAction}
-                    end={choice}
                   >
                     {title}
                   </StageRow>
@@ -957,6 +820,7 @@ function RunStages({
                       >
                         <StageRow
                           run={latest}
+                          part={part.id}
                           stage={stage}
                           stepAction={stepAction}
                         >

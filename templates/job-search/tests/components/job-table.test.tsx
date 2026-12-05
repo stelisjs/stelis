@@ -253,7 +253,7 @@ const waiting = (jobNum: number): WorkflowRun => ({
   steps: [
     {
       stepId: "write",
-      workflow: "tailor-cv",
+      part: "tailor-cv",
       stage: "WriteCv",
       status: "running",
       startedAt: "2026-12-01T10:00:00.000Z",

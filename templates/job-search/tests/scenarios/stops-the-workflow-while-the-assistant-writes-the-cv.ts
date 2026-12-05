@@ -9,15 +9,21 @@ import {
 import { expect } from "vitest";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { assistant, eventually, notices, workflowOfJob } from "../sessions.ts";
+import {
+  assistant,
+  eventually,
+  notices,
+  reaching,
+  workflowOfJob,
+} from "../sessions.ts";
 
-export const steps = assistant(() => {});
+export const steps = assistant(reaching("tailor-cv"));
 
 export default {
   description:
     "stopping while the assistant writes the CV ends the workflow as stopped and its stage session quietly, runs neither compile nor commit and tells the assistant nothing",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -35,6 +41,7 @@ export async function expectAnswers() {
     stopped: true,
     steps: [
       { stage: "AddJobWorktree", status: "succeeded" },
+      { stage: "Research", status: "succeeded" },
       { stage: "WriteCv", status: "failed", stopped: true },
     ],
   });
@@ -42,11 +49,11 @@ export async function expectAnswers() {
   expect(statusOf(search, { jobNum: 1 })).toBe("idle");
   expect(app().log.some((entry) => ExecuteCliCommand.is(entry))).toBe(false);
   const ended = (def: typeof CommandHandled | typeof CommandFailed) =>
-    app().log.some(
+    app().log.filter(
       (entry) =>
         def.is(entry) && entry.payload.command === RunStageSession.name,
-    );
-  await eventually(() => expect(ended(CommandHandled)).toBe(true));
-  expect(ended(CommandFailed)).toBe(false);
+    ).length;
+  await eventually(() => expect(ended(CommandHandled)).toBe(2));
+  expect(ended(CommandFailed)).toBe(0);
   expect(notices()).toEqual([]);
 }

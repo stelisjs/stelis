@@ -43,7 +43,11 @@ import {
   type TestStep,
 } from "../../../testing/index.js";
 import { defineBot } from "../../bots/definitions/bot.js";
-import { defineWorkflow, describeWorkflow } from "../definitions/workflow.js";
+import {
+  defineWorkflow,
+  describeWorkflow,
+  type PartSpec,
+} from "../definitions/workflow.js";
 import { channelHandlers } from "../../bots/handlers/chat-handlers.js";
 import {
   attentionOf,
@@ -61,7 +65,6 @@ const StartJob = command(
   "StartJob",
   z.object({
     jobNum: z.number().int().positive(),
-    only: z.array(z.string()).optional(),
     cwd: z.string().optional(),
   }),
 );
@@ -87,7 +90,7 @@ const assistant = defineBot({
   newSession: () => "assistant",
 });
 
-const write = defineWorkflow({
+const writePart: PartSpec = {
   id: "write",
   info: { name: "Write a CV" },
   stages: [
@@ -100,47 +103,55 @@ const write = defineWorkflow({
     Compile,
     Commit,
   ],
-});
+};
 
-const review = defineWorkflow({
+const reviewPart: PartSpec = {
   id: "review",
   stages: [{ name: "Review", bot: reviewer, message: "Review it." }],
-});
+};
 
-const polish = defineWorkflow({
+const polishPart: PartSpec = {
   id: "polish",
   stages: [{ name: "Polish", bot: writer, message: "Polish the CV." }],
+};
+
+const write = defineWorkflow({
+  id: "write",
+  info: { name: "Write a CV" },
+  parts: [writePart],
 });
+
+const review = defineWorkflow({ id: "review", parts: [reviewPart] });
 
 const job = defineWorkflow({
   id: "job",
   input: JobRef,
   supervisor: assistant,
-  stages: [write, review],
+  parts: [writePart, reviewPart],
 });
 
 const prepared = defineWorkflow({
   id: "prepared",
   input: JobRef,
-  stages: [Compile, write, review],
+  parts: [{ id: "prepare", stages: [Compile] }, writePart, reviewPart],
 });
 
 const compileOnly = defineWorkflow({
   id: "compile",
   input: JobRef,
-  stages: [Compile],
+  parts: [{ id: "compile", stages: [Compile] }],
 });
 
 const build = defineWorkflow({
   id: "build",
   input: JobRef,
-  stages: [Compile, Commit],
+  parts: [{ id: "build", stages: [Compile, Commit] }],
 });
 
 const twice = defineWorkflow({
   id: "twice",
   input: JobRef,
-  stages: [polish, write],
+  parts: [polishPart, writePart],
 });
 
 type Script = (
@@ -171,12 +182,11 @@ setupApp(
       }),
       defineHandler({
         trigger: StartJob,
-        handler: async ({ payload: { jobNum, only, cwd } }) => {
+        handler: async ({ payload: { jobNum, cwd } }) => {
           await job.start({
             key: String(jobNum),
             title: `Job #${jobNum}`,
             input: { jobNum },
-            ...(only === undefined ? {} : { only }),
             ...(cwd === undefined ? {} : { cwd }),
           });
         },
@@ -243,54 +253,39 @@ const prompt = (...parts: string[]) =>
     "Call `finishStage` once the work of this stage is finished. If you cannot go on, do not call it: end your turn with what you need.",
   ].join("\n\n");
 
-test("flattens nested workflows into stages that keep the id of the workflow listing them", () => {
+test("lists the stages of its parts in order, each with the id of its part", () => {
   expect(
-    job.stages.map(({ kind, workflow, name }) => ({ kind, workflow, name })),
+    prepared.stages.map(({ kind, part, name }) => ({ kind, part, name })),
   ).toEqual([
-    { kind: "bot", workflow: "write", name: "WriteCv" },
-    { kind: "command", workflow: "write", name: "Compile" },
-    { kind: "command", workflow: "write", name: "Commit" },
-    { kind: "bot", workflow: "review", name: "Review" },
+    { kind: "command", part: "prepare", name: "Compile" },
+    { kind: "bot", part: "write", name: "WriteCv" },
+    { kind: "command", part: "write", name: "Compile" },
+    { kind: "command", part: "write", name: "Commit" },
+    { kind: "bot", part: "review", name: "Review" },
   ]);
-  expect(
-    defineWorkflow({
-      id: "again",
-      stages: [Compile, compileOnly],
-    }).stages.map(({ workflow, name }) => `${workflow}/${name}`),
-  ).toEqual(["again/Compile", "compile/Compile"]);
 });
 
-const [writing, reviewing] = [
-  {
-    id: "write",
-    info: { name: "Write a CV" },
-    needsInput: true,
-    stages: [
-      {
-        workflow: "write",
-        stage: "WriteCv",
-        bot: "writer",
-        info: { doing: "is writing a CV" },
-      },
-      { workflow: "write", stage: "Compile" },
-      { workflow: "write", stage: "Commit" },
-    ],
-    nested: [],
-  },
-  {
-    id: "review",
-    stages: [{ workflow: "review", stage: "Review", bot: "reviewer" }],
-    nested: [],
-  },
-];
-
-test("describes a workflow, its supervisor, its stages and its nested workflows with the info each was given", () => {
+test("describes a workflow, its supervisor, its parts and their stages with the info each was given", () => {
   expect(describeWorkflow(job)).toEqual({
     id: "job",
     needsInput: true,
     supervisor: "assistant",
-    stages: [...writing.stages, ...reviewing.stages],
-    nested: [writing, reviewing],
+    parts: [
+      {
+        id: "write",
+        info: { name: "Write a CV" },
+        stages: [
+          {
+            stage: "WriteCv",
+            bot: "writer",
+            info: { doing: "is writing a CV" },
+          },
+          { stage: "Compile" },
+          { stage: "Commit" },
+        ],
+      },
+      { id: "review", stages: [{ stage: "Review", bot: "reviewer" }] },
+    ],
   });
 });
 
@@ -306,16 +301,24 @@ test("lists the workflows of the config as their descriptions", async () => {
   );
 });
 
-test("refuses a workflow with no stages or with one stage twice", () => {
-  expect(() => defineWorkflow({ id: "empty", stages: [] })).toThrow(
-    'Workflow "empty" has no stages.',
+test("refuses a workflow with no parts, a part with no stages, and a part or a stage listed twice", () => {
+  expect(() => defineWorkflow({ id: "empty", parts: [] })).toThrow(
+    'Workflow "empty" has no parts.',
   );
   expect(() =>
-    defineWorkflow({ id: "twice", stages: [Compile, Compile] }),
-  ).toThrow('Workflow "twice" lists stage "Compile" of "twice" twice.');
+    defineWorkflow({ id: "hollow", parts: [{ id: "none", stages: [] }] }),
+  ).toThrow('Part "none" of workflow "hollow" has no stages.');
   expect(() =>
-    defineWorkflow({ id: "nested-twice", stages: [write, write] }),
-  ).toThrow(/lists stage "WriteCv" of "write" twice/);
+    defineWorkflow({ id: "parts-twice", parts: [writePart, writePart] }),
+  ).toThrow('Workflow "parts-twice" lists part "write" twice.');
+  expect(() =>
+    defineWorkflow({
+      id: "stages-twice",
+      parts: [{ id: "build", stages: [Compile, Compile] }],
+    }),
+  ).toThrow(
+    'Part "build" of workflow "stages-twice" lists stage "Compile" twice.',
+  );
 });
 
 test("starts a run with its directory and the workflow's supervisor, and answers with the run's id alone", async () => {
@@ -362,7 +365,7 @@ test("a run without a title, a key or a supervisor is named after its workflow a
   expect(run?.cwd).toBeUndefined();
 });
 
-test("runs a bot stage and two command stages in order, then the next workflow, and ends as succeeded", async () => {
+test("runs a bot stage and two command stages in order, then the next part, and ends as succeeded", async () => {
   await dispatch(StartJob, { jobNum: 1 });
 
   expectEvents(WorkflowStarted, [
@@ -371,10 +374,10 @@ test("runs a bot stage and two command stages in order, then the next workflow, 
       title: "Job #1",
       workflow: "job",
       stages: [
-        { workflow: "write", stage: "WriteCv", bot: "writer" },
-        { workflow: "write", stage: "Compile" },
-        { workflow: "write", stage: "Commit" },
-        { workflow: "review", stage: "Review", bot: "reviewer" },
+        { part: "write", stage: "WriteCv", bot: "writer" },
+        { part: "write", stage: "Compile" },
+        { part: "write", stage: "Commit" },
+        { part: "review", stage: "Review", bot: "reviewer" },
       ],
       input: { jobNum: 1 },
     },
@@ -385,14 +388,14 @@ test("runs a bot stage and two command stages in order, then the next workflow, 
     {
       id: expect.any(String),
       workflowRunId,
-      workflow: "write",
+      part: "write",
       stage: "WriteCv",
     },
   ]);
   expectEvents(StageStarted, [
     {
       workflowRunId,
-      workflow: "write",
+      part: "write",
       stage: "WriteCv",
       stepId: stageSessions()[0]?.id,
       bot: "writer",
@@ -404,10 +407,10 @@ test("runs a bot stage and two command stages in order, then the next workflow, 
   const reviews = await nth(2);
   expectEvents(StageStarted, [
     { stage: "WriteCv" },
-    { workflow: "write", stage: "Compile" },
-    { workflow: "write", stage: "Commit" },
+    { part: "write", stage: "Compile" },
+    { part: "write", stage: "Commit" },
     {
-      workflow: "review",
+      part: "review",
       stage: "Review",
       stepId: stageSessions()[1]?.id,
       bot: "reviewer",
@@ -500,8 +503,12 @@ test("a run without input leaves the input out of the prompt, and a bot without 
 });
 
 test("a stage session works in the directory of its run, or else in its bot's", async () => {
-  await dispatch(StartJob, { jobNum: 1, only: ["review"] });
-  await dispatch(StartJob, { jobNum: 2, only: ["review"], cwd: "/work/2" });
+  await dispatch(StartWorkflow, { workflow: "review", key: "1" });
+  await dispatch(StartWorkflow, {
+    workflow: "review",
+    key: "2",
+    cwd: "/work/2",
+  });
 
   expect((await nth(1)).cwd).toBe("/bots/reviewer");
   expect((await nth(2)).cwd).toBe("/work/2");
@@ -532,44 +539,31 @@ test("a later stage of the same bot resumes its session, without the bot's instr
   });
 });
 
-test("the next run for a key resumes the sessions of the last one, and done keeps the workflows that succeeded before", async () => {
+test("the next run for a key resumes the sessions of the last one, with no part done yet", async () => {
+  const start = { workflow: "write", key: "1", input: { jobNum: 1 } };
   session = finishing;
-  await dispatch(StartJob, { jobNum: 1, only: ["write"] });
-  const first = runOf()!;
+  await dispatch(StartWorkflow, start);
+  const first = runOf("1", "write")!;
   expect(first).toMatchObject({ status: "succeeded", done: ["write"] });
   const [wrote] = sessions;
 
   session = pending;
-  await dispatch(StartJob, { jobNum: 1 });
+  await dispatch(StartWorkflow, start);
 
   const writes = await nth(2);
+  const run = runOf("1", "write");
   expect(writes.command).toContain(`writer --resume ${wrote?.runId}\n`);
-  expect(runOf()).toMatchObject({
+  expect(run).toMatchObject({
     status: "running",
     done: [],
     sessions: { writer: { id: wrote?.runId, runId: writes.runId } },
     steps: [{ stage: "WriteCv", status: "running" }],
   });
-  expect(runOf()?.steps).toHaveLength(1);
-  expect(runOf()?.workflowRunId).not.toBe(first.workflowRunId);
+  expect(run?.steps).toHaveLength(1);
+  expect(run?.workflowRunId).not.toBe(first.workflowRunId);
   expect(Object.keys(app().state(workflowProjection))).toEqual([
-    runOf()?.workflowRunId,
+    run?.workflowRunId,
   ]);
-});
-
-test("a run that leaves a nested workflow out keeps it as done from the run before", async () => {
-  session = finishing;
-  await dispatch(StartJob, { jobNum: 1, only: ["write"] });
-
-  session = pending;
-  await dispatch(StartJob, { jobNum: 1, only: ["review"] });
-
-  await nth(2);
-  expect(runOf()).toMatchObject({
-    status: "running",
-    done: ["write"],
-    steps: [{ stage: "Review", status: "running" }],
-  });
 });
 
 test("a failed command stage ends the workflow as failed, starts no later stage and tells the supervisor why", async () => {
@@ -645,61 +639,88 @@ test("a command stage whose handler returns at once still ends", async () => {
   expectEvents(WorkflowEnded, [{ workflow: "compile", status: "succeeded" }]);
 });
 
-test("only runs the named nested workflows, in the order of the definition", async () => {
+const startJob = (from: { part: string; stage: string }) => ({
+  workflow: "job",
+  key: "1",
+  title: "Job #1",
+  input: { jobNum: 1 },
+  from,
+});
+
+const failingCompile = async () => {
+  throw new Error("cv.typ:3: unknown variable");
+};
+
+test("a run that starts from a stage runs it and the stages after it, and keeps the parts before it as done", async () => {
   session = finishing;
+  compile = failingCompile;
+  await dispatch(StartJob, { jobNum: 1 });
+  await expect.poll(() => runOf()?.status).toBe("failed");
 
-  await dispatch(StartJob, { jobNum: 1, only: ["review", "write"] });
+  compile = async () => {};
+  session = pending;
+  await dispatch(StartWorkflow, startJob({ part: "write", stage: "Compile" }));
 
+  await nth(2);
   expectEvents(WorkflowStarted, [
+    {},
     {
       stages: [
-        { workflow: "write", stage: "WriteCv" },
-        { workflow: "write", stage: "Compile" },
-        { workflow: "write", stage: "Commit" },
-        { workflow: "review", stage: "Review" },
+        { part: "write", stage: "Compile" },
+        { part: "write", stage: "Commit" },
+        { part: "review", stage: "Review", bot: "reviewer" },
       ],
     },
   ]);
-  expectEvents(StageStarted, [
-    { stage: "WriteCv" },
-    { stage: "Compile" },
-    { stage: "Commit" },
-    { stage: "Review" },
-  ]);
-});
-
-test("only leaves out the nested workflows it does not name", async () => {
-  session = finishing;
-
-  await dispatch(StartJob, { jobNum: 1, only: ["review"] });
-
-  expectEvents(WorkflowStarted, [
-    { stages: [{ workflow: "review", stage: "Review", bot: "reviewer" }] },
-  ]);
-  expectEvents(WorkflowEnded, [{ status: "succeeded" }]);
-  expect(runOf()).toMatchObject({ done: ["review"] });
-});
-
-test("only keeps the stages listed directly in the workflow, in their place", async () => {
-  session = finishing;
-
-  await dispatch(StartWorkflow, {
-    workflow: "prepared",
-    key: "1",
-    input: { jobNum: 1 },
-    only: ["review"],
+  expect(runOf()).toMatchObject({
+    status: "running",
+    done: ["write"],
+    steps: [
+      { stage: "Compile", status: "succeeded" },
+      { stage: "Commit", status: "succeeded" },
+      { stage: "Review", status: "running" },
+    ],
   });
-
-  expectEvents(WorkflowStarted, [
-    {
-      stages: [
-        { workflow: "prepared", stage: "Compile" },
-        { workflow: "review", stage: "Review" },
-      ],
-    },
+  expect(stageSessions().map(({ stage }) => stage)).toEqual([
+    "WriteCv",
+    "Review",
   ]);
-  expectEvents(WorkflowEnded, [{ status: "succeeded" }]);
-  expect(runOf("1", "prepared")).toMatchObject({ done: ["review"] });
+
+  await dispatch(StopWorkflow, { workflowRunId: runOf()!.workflowRunId });
+  await dispatch(StartWorkflow, startJob({ part: "review", stage: "Review" }));
+
+  await nth(3);
+  expect(runOf()).toMatchObject({
+    status: "running",
+    done: ["write"],
+    steps: [{ stage: "Review", status: "running" }],
+  });
+});
+
+test("refuses to start from a stage the workflow lacks, or from one after a stage that has not succeeded for the key", async () => {
+  await expectRejected(
+    StartWorkflow,
+    startJob({ part: "write", stage: "Publish" }),
+    'Workflow "job" has no stage "Publish" in part "write".',
+  );
+  await expectRejected(
+    StartWorkflow,
+    startJob({ part: "write", stage: "Compile" }),
+    '"Job #1" cannot start from stage "Compile": stage "WriteCv" before it has not succeeded.',
+  );
+  session = finishing;
+  compile = failingCompile;
+  await dispatch(StartJob, { jobNum: 1 });
+  await expect.poll(() => runOf()?.status).toBe("failed");
+  await dispatch(StartWorkflow, startJob({ part: "write", stage: "Compile" }));
+  await expect.poll(() => runOf()?.steps[0]?.status).toBe("failed");
+
+  await expectRejected(
+    StartWorkflow,
+    startJob({ part: "write", stage: "Commit" }),
+    '"Job #1" cannot start from stage "Commit": stage "Compile" before it has not succeeded.',
+  );
+  expectEvents(WorkflowStarted, [{}, {}]);
 });
 
 test("refuses a run while one with the same key is running", async () => {
@@ -714,16 +735,11 @@ test("refuses a run while one with the same key is running", async () => {
   expect(runOf("2")).toMatchObject({ status: "running" });
 });
 
-test("refuses an unknown workflow, an `only` that names no nested workflow, and an input a stage command refuses, before the run starts", async () => {
+test("refuses an unknown workflow and an input the workflow or a stage command refuses, before the run starts", async () => {
   await expectRejected(
     StartWorkflow,
     { workflow: "missing" },
     'The config lists no workflow "missing" in `workflows`.',
-  );
-  await expectRejected(
-    StartWorkflow,
-    { workflow: "job", input: { jobNum: 1 }, only: ["Compile"] },
-    'Workflow "job" lists no workflow "Compile".',
   );
   await expectRejected(
     StartWorkflow,
@@ -879,14 +895,14 @@ test("a stage whose session finished it does not wait when the turn ends before 
         key: "1",
         title: "Job #1",
         workflow: "review",
-        stages: [{ workflow: "review", stage: "Review", bot: "reviewer" }],
+        stages: [{ part: "review", stage: "Review", bot: "reviewer" }],
         input: {},
       }),
     ),
     log(
       StageStarted.create({
         workflowRunId: "run",
-        workflow: "review",
+        part: "review",
         stage: "Review",
         stepId: "step",
         bot: "reviewer",
@@ -1083,12 +1099,12 @@ test("a session whose step cannot run fails its stage with the step's reason", a
 
 test("after a failed bot stage, its key starts a workflow again in the same session", async () => {
   session = () => ({ exitCode: 1 });
-  await dispatch(StartJob, { jobNum: 1, only: ["write"] });
+  await dispatch(StartJob, { jobNum: 1 });
   await expect.poll(() => runOf()?.status).toBe("failed");
   const [failed] = sessions;
 
   session = pending;
-  await dispatch(StartJob, { jobNum: 1, only: ["write"] });
+  await dispatch(StartJob, { jobNum: 1 });
 
   const again = await nth(2);
   expect(again.command).toContain(`writer --resume ${failed?.runId}\n`);
@@ -1210,26 +1226,18 @@ test("a stop of a run that is not running answers that it stopped nothing and ap
   ).toEqual([]);
 });
 
-test("after a stop, the key starts a workflow again and done keeps the workflows that succeeded before", async () => {
-  session = finishing;
-  await dispatch(StartJob, { jobNum: 1, only: ["write"] });
-  session = pending;
-  await dispatch(StartJob, { jobNum: 1, only: ["review"] });
-  await nth(2);
+test("after a stop, the key starts a workflow again", async () => {
+  await dispatch(StartJob, { jobNum: 1 });
+  await nth(1);
 
   await dispatch(StopWorkflow, { workflowRunId: runOf()!.workflowRunId });
 
-  expect(runOf()).toMatchObject({
-    status: "failed",
-    stopped: true,
-    done: ["write"],
-  });
-  await dispatch(StartJob, { jobNum: 1, only: ["review"] });
-  await nth(3);
+  expect(runOf()).toMatchObject({ status: "failed", stopped: true });
+  await dispatch(StartJob, { jobNum: 1 });
+  await nth(2);
   expect(runOf()).toMatchObject({
     status: "running",
-    done: ["write"],
-    steps: [{ stage: "Review", status: "running" }],
+    steps: [{ stage: "WriteCv", status: "running" }],
   });
 });
 

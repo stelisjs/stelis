@@ -48,13 +48,10 @@ export const worktreeAdded = (jobNum: number) =>
     },
   });
 
-export const startApplication = (jobNum: number, only?: string[]) =>
-  StartApplication.create({
-    jobNum,
-    ...(only === undefined ? {} : { only }),
-  });
+export const startApplication = (jobNum: number) =>
+  StartApplication.create({ jobNum });
 
-const research = { workflow: "research-job", stage: "Research" };
+const research = { part: "research-job", stage: "Research" };
 
 export const researching = (jobNum: number) => [
   WorkflowStarted.create({
@@ -73,7 +70,7 @@ export const researching = (jobNum: number) => [
   }),
 ];
 
-const findAds = { workflow: "find-ads", stage: "FindAds" };
+const findAds = { part: "find-ads", stage: "FindAds" };
 
 export const searching = [
   WorkflowStarted.create({

@@ -9,9 +9,9 @@ import { eventually, sessionsOf, workflowOfJob } from "../sessions.ts";
 
 export default {
   description:
-    "starts the first part of the application after its worktree, which keeps the parts in the config's order",
+    "starts the first part of the application after its worktree, with the parts planned in the config's order",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv", "research-job"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -20,13 +20,14 @@ export async function expectAnswers() {
   expect(workflowOfJob(1)).toMatchObject({
     workflow: "job",
     stages: [
-      { workflow: "job", stage: "AddJobWorktree" },
-      { workflow: "research-job", stage: "Research" },
-      { workflow: "tailor-cv", stage: "WriteCv" },
-      { workflow: "tailor-cv", stage: "Compile" },
-      { workflow: "tailor-cv", stage: "Commit" },
+      { part: "worktree", stage: "AddJobWorktree" },
+      { part: "research-job", stage: "Research" },
+      { part: "tailor-cv", stage: "WriteCv" },
+      { part: "tailor-cv", stage: "Compile" },
+      { part: "tailor-cv", stage: "Commit" },
+      { part: "answer-form", stage: "AnswerForm" },
     ],
-    done: [],
+    done: ["worktree"],
     steps: [
       { stage: "AddJobWorktree", status: "succeeded" },
       { stage: "Research", status: "running", bot: ASSISTANT },

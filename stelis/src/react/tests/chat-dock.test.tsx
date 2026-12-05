@@ -116,11 +116,10 @@ const application = {
   id: "job",
   info: { name: "Application" },
   needsInput: true,
-  stages: [
-    { workflow: "job", stage: "AddJobWorktree" },
-    { workflow: "job", stage: "AnswerForm", bot: "writer" },
+  parts: [
+    { id: "worktree", stages: [{ stage: "AddJobWorktree" }] },
+    { id: "answer-form", stages: [{ stage: "AnswerForm", bot: "writer" }] },
   ],
-  nested: [],
 };
 
 async function render() {
@@ -449,7 +448,10 @@ test("a workflow notice in a window opens its run on Workflows", async () => {
         key: "12",
         title: "Job #12",
         workflow: "job",
-        stages: application.stages,
+        stages: [
+          { part: "worktree", stage: "AddJobWorktree" },
+          { part: "answer-form", stage: "AnswerForm", bot: "writer" },
+        ],
         input: { jobNum: 12 },
       },
     ],

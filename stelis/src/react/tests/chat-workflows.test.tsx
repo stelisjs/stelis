@@ -13,6 +13,7 @@ import {
   settle,
   type Mounted,
 } from "../../../test/helpers/react.js";
+import type { WorkflowDescription } from "../../core/system/events/stelis-events.js";
 import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 import {
@@ -37,39 +38,44 @@ afterEach(async () => {
 const findAds = {
   id: "find-ads",
   info: { name: "Find job ads" },
-  stages: [{ workflow: "find-ads", stage: "FindAds", bot: "researcher" }],
-  nested: [],
+  stages: [{ stage: "FindAds", bot: "researcher" }],
 };
 const deduplicate = {
   id: "deduplicate",
-  stages: [
-    { workflow: "deduplicate", stage: "Deduplicate", bot: "deduplicator" },
-  ],
-  nested: [],
+  stages: [{ stage: "Deduplicate", bot: "deduplicator" }],
 };
-const search = {
+const search: WorkflowDescription = {
   id: "search",
   info: { name: "Search" },
-  stages: [...findAds.stages, ...deduplicate.stages],
-  nested: [findAds, deduplicate],
+  parts: [findAds, deduplicate],
 };
-const job = {
+const job: WorkflowDescription = {
   id: "job",
   info: { name: "Application" },
   needsInput: true,
-  stages: [
-    { workflow: "job", stage: "WriteCv", bot: "researcher" },
-    { workflow: "job", stage: "Compile" },
+  parts: [
+    {
+      id: "write-cv",
+      info: { name: "Write cv" },
+      stages: [{ stage: "WriteCv", bot: "researcher" }],
+    },
+    {
+      id: "compile",
+      info: { name: "Compile" },
+      stages: [{ stage: "Compile" }],
+    },
   ],
-  nested: [],
 };
 
-function server(start: () => Response = () => done()) {
+function server(
+  start: () => Response = () => done(),
+  workflows: WorkflowDescription[] = [search, job],
+) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const request = systemRequest(url, init);
     switch (request?.type) {
       case "stelis.ListWorkflows":
-        return json({ workflows: [search, job] });
+        return json({ workflows });
       case "stelis.ListBots":
         return json({ bots: [{ id: "researcher", name: "researcher" }] });
       case "stelis.ListDynamicBotTemplates":
@@ -119,13 +125,21 @@ async function render() {
 
 interface Run {
   workflowRunId: string;
-  workflow: typeof search | typeof job;
+  workflow: WorkflowDescription;
   key: string;
   title: string;
   input?: object;
 }
 
-const started = (run: Run, stages = run.workflow.stages) =>
+const planned = (parts: WorkflowDescription["parts"]) =>
+  parts.flatMap(({ id, stages }) =>
+    stages.map(({ stage, bot }) => ({
+      part: id,
+      stage,
+      ...(bot === undefined ? {} : { bot }),
+    })),
+  );
+const started = (run: Run, parts = run.workflow.parts) =>
   [
     [
       "WorkflowStarted",
@@ -134,7 +148,7 @@ const started = (run: Run, stages = run.workflow.stages) =>
         key: run.key,
         title: run.title,
         workflow: run.workflow.id,
-        stages,
+        stages: planned(parts),
         input: run.input ?? {},
       },
     ],
@@ -227,8 +241,6 @@ const modal = () => chatRoot().querySelector(".stelis-chat-terminal-modal");
 const terminals = (...runs: object[]) =>
   act(async () => MockWebSocket.watching.terminals(runs));
 const status = () => runView().querySelector('[role="status"]')?.textContent;
-const button = (label: string) =>
-  chatRoot().querySelector<HTMLElement>(`button[aria-label="${label}"]`);
 const named = (text: string) =>
   [...chatRoot().querySelectorAll<HTMLElement>("button")].find(
     (each) => each.textContent === text,
@@ -241,8 +253,7 @@ const stages = () =>
   [...runView().querySelectorAll('ol[aria-label$=": stages"] > li')].map(
     (part) => [
       part.querySelector(":scope > div > div > span")?.textContent,
-      part.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") ??
-        part.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      part.querySelector('[role="img"]')?.getAttribute("aria-label"),
     ],
   );
 
@@ -284,27 +295,27 @@ const searching: Run = {
 async function fourJobs() {
   await deliver(
     ...started(job14),
-    stageStarted(job14, { workflow: "job", stage: "WriteCv", stepId: "w14" }),
+    stageStarted(job14, { part: "write-cv", stage: "WriteCv", stepId: "w14" }),
     stageEnded(job14, {
-      workflow: "job",
+      part: "write-cv",
       stage: "WriteCv",
       stepId: "w14",
       status: "succeeded",
     }),
     runEnded(job14, "succeeded"),
     ...started(job9),
-    stageStarted(job9, { workflow: "job", stage: "WriteCv", stepId: "w9" }),
+    stageStarted(job9, { part: "write-cv", stage: "WriteCv", stepId: "w9" }),
     stageEnded(job9, {
-      workflow: "job",
+      part: "write-cv",
       stage: "WriteCv",
       stepId: "w9",
       status: "failed",
     }),
     runEnded(job9, "failed"),
     ...started(job12),
-    ...asking(job12, { workflow: "job", stage: "WriteCv" }),
+    ...asking(job12, { part: "write-cv", stage: "WriteCv" }),
     ...started(job13),
-    stageStarted(job13, { workflow: "job", stage: "WriteCv", stepId: "w13" }),
+    stageStarted(job13, { part: "write-cv", stage: "WriteCv", stepId: "w13" }),
   );
 }
 
@@ -437,13 +448,13 @@ test("shows why a start was refused", async () => {
   );
 });
 
-test("a run shows each part as the workflow runs, stops it, and continues it for its key with the nested workflows left", async () => {
+test("a run shows each part as the workflow runs, stops it, and starts it again for its key from the stage that stopped", async () => {
   const fetch = server();
   await render();
   await deliver(
     ...started(searching),
     stageStarted(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
     }),
@@ -464,18 +475,18 @@ test("a run shows each part as the workflow runs, stops it, and continues it for
 
   await deliver(
     stageEnded(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
       status: "succeeded",
     }),
     stageStarted(searching, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s2",
     }),
     stageEnded(searching, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s2",
       status: "failed",
@@ -488,7 +499,7 @@ test("a run shows each part as the workflow runs, stops it, and continues it for
     ["deduplicate", "Not run"],
   ]);
   expect(status()).toBe("deduplicate paused");
-  expect(runButtons()).toEqual(["Edit the workflow", "Rerun"]);
+  expect(runButtons()).toEqual(["Rerun"]);
   await click(named("Rerun"));
   expect(payloads(fetch, "stelis.StartWorkflow")).toEqual([
     {
@@ -496,7 +507,7 @@ test("a run shows each part as the workflow runs, stops it, and continues it for
       key: "run-search",
       title: "Search",
       input: {},
-      only: ["deduplicate"],
+      from: { part: "deduplicate", stage: "Deduplicate" },
     },
   ]);
 });
@@ -507,7 +518,7 @@ test("a bot stage whose session ended a turn without finishing it waits for a re
   await deliver(
     ...started(searching),
     ...asking(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
     }),
   );
@@ -533,29 +544,29 @@ test("a bot stage whose session ended a turn without finishing it waits for a re
   ]);
 });
 
-test("a failed run reruns only the parts left ticked, and a run that is done has no action", async () => {
+test("a failed run starts again from the stage that failed with the parts before it still done, and a run that is done has no action", async () => {
   const fetch = server();
   await render();
   await deliver(
     ...started(searching),
     stageStarted(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
     }),
     stageEnded(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
       status: "succeeded",
     }),
     stageStarted(searching, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s2",
     }),
     stageEnded(searching, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s2",
       status: "failed",
@@ -567,14 +578,6 @@ test("a failed run reruns only the parts left ticked, and a run that is done has
   await click(runRows()[0]!);
   expect(status()).toBe("deduplicate failed");
 
-  await click(button("Edit the workflow"));
-  expect(stages()).toEqual([
-    ["Find job ads", "true"],
-    ["deduplicate", "true"],
-  ]);
-  expect(named("Rerun")?.hasAttribute("disabled")).toBe(true);
-  await click(chatRoot().querySelector('[aria-label="Run deduplicate"]'));
-  await click(button("Done editing the workflow"));
   expect(stages()).toEqual([
     ["Find job ads", "Done"],
     ["deduplicate", "Failed"],
@@ -586,38 +589,85 @@ test("a failed run reruns only the parts left ticked, and a run that is done has
       key: "run-search",
       title: "Search",
       input: {},
-      only: ["find-ads"],
+      from: { part: "deduplicate", stage: "Deduplicate" },
     },
   ]);
 
   const again = { ...searching, workflowRunId: "run-again" };
   await deliver(
-    [
-      "WorkflowStarted",
-      {
-        workflowRunId: "run-again",
-        key: searching.key,
-        title: searching.title,
-        workflow: "search",
-        stages: deduplicate.stages,
-        input: {},
-      },
-    ],
+    ...started(again, [deduplicate]),
     stageStarted(again, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s3",
     }),
     stageEnded(again, {
-      workflow: "deduplicate",
+      part: "deduplicate",
       stage: "Deduplicate",
       stepId: "s3",
       status: "succeeded",
     }),
     runEnded(again, "succeeded"),
   );
+  expect(stages()).toEqual([
+    ["Find job ads", "Done"],
+    ["deduplicate", "Done"],
+  ]);
   expect(status()).toBe("Done");
   expect(runButtons()).toEqual([]);
+});
+
+test("a run that started from a later stage of a part shows the stages before it as done", async () => {
+  const cv: WorkflowDescription = {
+    id: "cv",
+    parts: [
+      {
+        id: "tailor-cv",
+        info: { name: "Tailor CV" },
+        stages: [{ stage: "WriteCv", bot: "researcher" }, { stage: "Compile" }],
+      },
+    ],
+  };
+  const compiling: Run = {
+    workflowRunId: "run-cv",
+    workflow: cv,
+    key: "1",
+    title: "CV",
+  };
+  server(undefined, [cv]);
+  await render();
+  await deliver(
+    [
+      "WorkflowStarted",
+      {
+        workflowRunId: "run-cv",
+        key: "1",
+        title: "CV",
+        workflow: "cv",
+        stages: [{ part: "tailor-cv", stage: "Compile" }],
+        input: {},
+      },
+    ],
+    stageStarted(compiling, {
+      part: "tailor-cv",
+      stage: "Compile",
+      stepId: "c1",
+    }),
+  );
+  await select("cv");
+  await click(runRows()[0]!);
+
+  expect(
+    [
+      ...runView().querySelectorAll('ul[aria-label="Stages: Tailor CV"] > li'),
+    ].map((stage) => [
+      stage.querySelector("span.st\\:truncate")?.textContent,
+      stage.querySelector('[role="img"]')?.getAttribute("aria-label"),
+    ]),
+  ).toEqual([
+    ["Write cv", "Done"],
+    ["Compile", "Running"],
+  ]);
 });
 
 test("Rerun on a run that waits pauses it, then starts it again in its directory", async () => {
@@ -631,12 +681,12 @@ test("Rerun on a run that waits pauses it, then starts it again in its directory
         key: searching.key,
         title: searching.title,
         workflow: "search",
-        stages: search.stages,
+        stages: planned(search.parts),
         input: {},
         cwd: "/target",
       },
     ],
-    ...asking(searching, { workflow: "find-ads", stage: "FindAds" }),
+    ...asking(searching, { part: "find-ads", stage: "FindAds" }),
   );
   await select("Search");
   await click(runRows()[0]!);
@@ -653,6 +703,7 @@ test("Rerun on a run that waits pauses it, then starts it again in its directory
       title: "Search",
       input: {},
       cwd: "/target",
+      from: { part: "find-ads", stage: "FindAds" },
     },
   ]);
 });
@@ -663,7 +714,7 @@ test("a step whose session runs links to that session's terminal, and an exited 
   await deliver(
     ...started(searching),
     stageStarted(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
       bot: "researcher",
@@ -689,7 +740,7 @@ test("a step that waits keeps what its bot asked behind Details, with nothing to
   await render();
   await deliver(
     ...started(searching),
-    ...asking(searching, { workflow: "find-ads", stage: "FindAds" }),
+    ...asking(searching, { part: "find-ads", stage: "FindAds" }),
   );
   await select("Search");
   await click(runRows()[0]!);
@@ -712,7 +763,7 @@ test("a step its bot was told about links to the message sent, which opens in a 
   await render();
   await deliver(
     ...started(searching),
-    ...asking(searching, { workflow: "find-ads", stage: "FindAds" }),
+    ...asking(searching, { part: "find-ads", stage: "FindAds" }),
     [
       "ChannelOpened",
       {
@@ -757,13 +808,13 @@ test("a failed step keeps why it failed behind Details", async () => {
   await deliver(
     ...started(searching),
     stageStarted(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
       bot: "researcher",
     }),
     stageEnded(searching, {
-      workflow: "find-ads",
+      part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
       status: "failed",

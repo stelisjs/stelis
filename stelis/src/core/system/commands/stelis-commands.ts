@@ -273,12 +273,11 @@ export const StartWorkflow = systemCommand(
       .optional()
       .describe("The directory the run's bot stages work in."),
     input: z.record(z.string(), z.unknown()).default({}),
-    only: z
-      .array(z.string().min(1))
-      .min(1)
+    from: z
+      .object({ part: z.string().min(1), stage: z.string().min(1) })
       .optional()
       .describe(
-        "The nested workflows to run, beside the stages listed directly in this one.",
+        "The stage the run starts at, once every stage before it has succeeded for this key. Without it, the first stage.",
       ),
   }),
   { result: z.object({ workflowRunId }) },
@@ -317,7 +316,7 @@ export const RunStageSession = systemCommand(
   "stelis.RunStageSession",
   z.object({
     workflowRunId,
-    workflow: z.string().min(1),
+    part: z.string().min(1),
     stage: z.string().min(1),
   }),
   { result: z.object({ message: z.string().optional() }) },

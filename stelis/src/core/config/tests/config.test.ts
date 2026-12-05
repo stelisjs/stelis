@@ -519,7 +519,7 @@ test("runs the workflows the config lists, in the group of the channel handlers"
   });
   const compile = defineHandler({ trigger: Compile, handler: async () => {} });
   const build = (stage: StageSpec) =>
-    defineWorkflow({ id: "build", stages: [stage] });
+    defineWorkflow({ id: "build", parts: [{ id: "build", stages: [stage] }] });
   const config = {
     api: local({ db: "unused" }),
     events: {},
@@ -617,7 +617,13 @@ test("runs the workflows the config lists, in the group of the channel handlers"
   const supervised = (supervisor: typeof helper) => ({
     ...config,
     handlers: [compile],
-    workflows: [defineWorkflow({ id: "build", supervisor, stages: [Compile] })],
+    workflows: [
+      defineWorkflow({
+        id: "build",
+        supervisor,
+        parts: [{ id: "build", stages: [Compile] }],
+      }),
+    ],
   });
   expect(
     resolveConfig(supervised(helper), "config.ts").config.workflows[0]

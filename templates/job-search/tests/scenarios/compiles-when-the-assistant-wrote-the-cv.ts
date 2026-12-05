@@ -2,15 +2,17 @@ import { app, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
 import { expect } from "vitest";
 import { ad, startApplication } from "../given.ts";
-import { assistant, eventually, workflowOfJob } from "../sessions.ts";
+import { assistant, eventually, reaching, workflowOfJob } from "../sessions.ts";
 
-export const steps = assistant((session) => session.finish("Wrote the CV."));
+export const steps = assistant(
+  reaching("tailor-cv", (session) => session.finish("Wrote the CV.")),
+);
 
 export default {
   description:
     "compiles the CV in the job's directory once the assistant finishes writing it",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -19,9 +21,11 @@ export async function expectAnswers() {
       workflowOfJob(1)?.steps.map(({ stage, status }) => [stage, status]),
     ).toEqual([
       ["AddJobWorktree", "succeeded"],
+      ["Research", "succeeded"],
       ["WriteCv", "succeeded"],
       ["Compile", "succeeded"],
       ["Commit", "succeeded"],
+      ["AnswerForm", "running"],
     ]),
   );
   expect(

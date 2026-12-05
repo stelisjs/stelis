@@ -32,7 +32,7 @@ const nameOf = ({ id, info }: Pick<WorkflowDescription, "id" | "info">) =>
 
 function partState(run: WorkflowRun | undefined, part: string): PartState {
   const step = currentStep(run);
-  const here = step?.workflow === part;
+  const here = step?.part === part;
   if (here && run?.status === "running") {
     return "running";
   }
@@ -59,7 +59,7 @@ function statusOf(
   }
   if (run.status === "failed") {
     const step = currentStep(run);
-    const part = described.nested.find(({ id }) => id === step?.workflow);
+    const part = described.parts.find(({ id }) => id === step?.part);
     const name =
       part === undefined ? stageLabel(step?.stage ?? "") : nameOf(part);
     return { text: `${name} failed` };
@@ -67,31 +67,16 @@ function statusOf(
   return { text: "Done" };
 }
 
-function startOf(
-  run: WorkflowRun | undefined,
-  parts: readonly string[],
-): { label: string; only?: string[] } {
-  if (parts.length === 0) {
-    return { label: run === undefined ? "Start" : "Start again" };
-  }
-  const left = parts.filter((id) => !run?.done.includes(id));
-  const done = parts.length - left.length;
-  if (done === 0) {
-    return { label: "Start" };
-  }
-  return done < parts.length
-    ? { label: "Continue", only: left }
-    : { label: "Start again" };
-}
-
 export function WorkflowBar({
   workflow,
   run,
   onStart,
+  onContinue,
 }: {
   workflow: string;
   run: WorkflowRun | undefined;
-  onStart: (only?: string[]) => void;
+  onStart: () => void;
+  onContinue?: (from: { part: string; stage: string }) => void;
 }) {
   const described = useStore((state) => state.described[workflow]);
   const { StopWorkflow, OpenRun } = useCommands();
@@ -99,13 +84,10 @@ export function WorkflowBar({
     return null;
   }
   const name = nameOf(described);
-  const parts = described.nested;
+  const { parts } = described;
   const running = run?.status === "running";
   const status = statusOf(run, described);
-  const start = startOf(
-    run,
-    parts.map(({ id }) => id),
-  );
+  const stopped = run?.status === "failed" ? currentStep(run) : undefined;
   return (
     <section
       aria-label={name}
@@ -116,7 +98,6 @@ export function WorkflowBar({
         {parts.map((part) => {
           const state = partState(run, part.id);
           const [Icon, color, label] = PART[state];
-          const partName = nameOf(part);
           return (
             <li key={part.id} className="flex items-center gap-1.5">
               <Icon
@@ -124,18 +105,7 @@ export function WorkflowBar({
                 aria-label={label}
                 className={cn("size-4 shrink-0", color)}
               />
-              <span>{partName}</span>
-              {running ? null : (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Run ${partName}`}
-                  title={`Run ${partName}`}
-                  onClick={() => onStart([part.id])}
-                >
-                  <PlayIcon />
-                </Button>
-              )}
+              <span>{nameOf(part)}</span>
             </li>
           );
         })}
@@ -160,10 +130,20 @@ export function WorkflowBar({
             <SquareIcon />
             Stop
           </Button>
-        ) : (
-          <Button size="sm" onClick={() => onStart(start.only)}>
+        ) : stopped !== undefined && onContinue !== undefined ? (
+          <Button
+            size="sm"
+            onClick={() =>
+              onContinue({ part: stopped.part, stage: stopped.stage })
+            }
+          >
             <PlayIcon />
-            {start.label}
+            Continue
+          </Button>
+        ) : (
+          <Button size="sm" onClick={onStart}>
+            <PlayIcon />
+            {run === undefined ? "Start" : "Start again"}
           </Button>
         )}
         {run === undefined ? null : (

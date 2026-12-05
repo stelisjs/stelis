@@ -7,21 +7,21 @@ import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
 import { emptyRepository, testProject } from "../project.ts";
-import { assistant, eventually, workflowOfJob } from "../sessions.ts";
+import { assistant, eventually, reaching, workflowOfJob } from "../sessions.ts";
 
 beforeEach(() => {
   Object.assign(jobSearch, testProject(emptyRepository()));
 });
 
 export const steps = assistant(
-  async (session) => {
+  reaching("tailor-cv", async (session) => {
     const { worktree, directory } =
       state(jobSearchProjection).jobs[1]!.workspace;
     const cv = join(worktree, "jobs", directory, "cv");
     mkdirSync(cv, { recursive: true });
     writeFileSync(join(cv, "cv.typ"), "= Ana Horvat\n");
     await session.finish("Wrote the CV.");
-  },
+  }),
   (step) =>
     step.command.startsWith("git ")
       ? {
@@ -35,11 +35,11 @@ export default {
   description:
     "opens a job and commits its CV in a target repository that has no commits yet",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(workflowOfJob(1)?.done).toEqual(["tailor-cv"]));
+  await eventually(() => expect(workflowOfJob(1)?.done).toContain("tailor-cv"));
   const { worktree, branch } = state(jobSearchProjection).jobs[1]!.workspace;
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", worktree, ...args], { encoding: "utf8" }).trim();

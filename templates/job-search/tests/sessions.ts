@@ -69,6 +69,19 @@ export const bySkill =
   (session) =>
     skills[session.skill ?? ""]?.(session);
 
+const PARTS = ["research-job", "tailor-cv", "answer-form"];
+
+export const reaching = (skill: string, stage: Stage = () => {}): Stage =>
+  bySkill({
+    ...Object.fromEntries(
+      PARTS.slice(0, PARTS.indexOf(skill)).map((each) => [
+        each,
+        (session: StageSession) => session.finish(),
+      ]),
+    ),
+    [skill]: stage,
+  });
+
 export const sessionsOf = (bot: string) =>
   app().log.flatMap((entry) => {
     if (!RunStarted.is(entry)) {

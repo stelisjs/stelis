@@ -9,8 +9,8 @@ export const searchWorkflow = defineWorkflow({
   id: SEARCH_WORKFLOW,
   info: { name: "Search" },
   supervisor: assistant,
-  stages: [
-    defineWorkflow({
+  parts: [
+    {
       id: "find-ads",
       info: {
         name: "Find job ads",
@@ -25,8 +25,8 @@ export const searchWorkflow = defineWorkflow({
             "Run the active searches with the `job-search:find-ads` skill.",
         },
       ],
-    }),
-    defineWorkflow({
+    },
+    {
       id: "deduplicate",
       info: {
         name: "Deduplicate",
@@ -40,7 +40,7 @@ export const searchWorkflow = defineWorkflow({
           message: "Check the new ads with the `job-search:deduplicate` skill.",
         },
       ],
-    }),
+    },
   ],
 });
 
@@ -49,9 +49,13 @@ export const jobWorkflow = defineWorkflow({
   info: { name: "Application" },
   input: JobRef,
   supervisor: assistant,
-  stages: [
-    AddJobWorktree,
-    defineWorkflow({
+  parts: [
+    {
+      id: "worktree",
+      info: { name: "Add job worktree" },
+      stages: [AddJobWorktree],
+    },
+    {
       id: "research-job",
       info: {
         name: "Deep research",
@@ -66,8 +70,8 @@ export const jobWorkflow = defineWorkflow({
             "Research this job with the `job-search:research-job` skill.",
         },
       ],
-    }),
-    defineWorkflow({
+    },
+    {
       id: "tailor-cv",
       info: {
         name: "Tailor CV",
@@ -83,8 +87,8 @@ export const jobWorkflow = defineWorkflow({
         Compile,
         Commit,
       ],
-    }),
-    defineWorkflow({
+    },
+    {
       id: "answer-form",
       info: {
         name: "Answer form questions",
@@ -99,6 +103,6 @@ export const jobWorkflow = defineWorkflow({
             "Answer the application form with the `job-search:answer-form` skill.",
         },
       ],
-    }),
+    },
   ],
 });

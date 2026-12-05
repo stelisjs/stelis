@@ -4,11 +4,17 @@ import { expect } from "vitest";
 import { ASSISTANT } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { assistant, eventually, notices, workflowOfJob } from "../sessions.ts";
+import {
+  assistant,
+  eventually,
+  notices,
+  reaching,
+  workflowOfJob,
+} from "../sessions.ts";
 import { passing } from "../steps.ts";
 
 export const steps = assistant(
-  (session) => session.finish("Wrote the CV."),
+  reaching("tailor-cv", (session) => session.finish("Wrote the CV.")),
   passing([/typst compile/, "error: unknown variable: skils"]),
 );
 
@@ -16,7 +22,7 @@ export default {
   description:
     "ends the workflow as failed when the CV does not compile, commits nothing and tells the assistant why",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv", "answer-form"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -25,10 +31,11 @@ export async function expectAnswers() {
     workflowOfJob(1)?.steps.map(({ stage, status }) => [stage, status]),
   ).toEqual([
     ["AddJobWorktree", "succeeded"],
+    ["Research", "succeeded"],
     ["WriteCv", "succeeded"],
     ["Compile", "failed"],
   ]);
-  expect(workflowOfJob(1)?.steps[2]?.output).toContain(
+  expect(workflowOfJob(1)?.steps[3]?.output).toContain(
     "error: unknown variable: skils",
   );
   const search = state(jobSearchProjection);

@@ -4,23 +4,32 @@ import { expect } from "vitest";
 import { ASSISTANT } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { assistant, eventually, notices, workflowOfJob } from "../sessions.ts";
+import {
+  assistant,
+  eventually,
+  notices,
+  reaching,
+  workflowOfJob,
+} from "../sessions.ts";
 
 const question = "Should the CV lead with the editor work?";
 
-export const steps = assistant((session) => session.ask(question));
+export const steps = assistant(
+  reaching("tailor-cv", (session) => session.ask(question)),
+);
 
 export default {
   description:
     "keeps the stage running and waiting when the assistant's session ends its turn with a question, and tells the assistant in its direct message",
   given: [ad(1)],
-  when: [startApplication(1, ["tailor-cv"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await eventually(() => expect(notices()).toHaveLength(1));
   expect(workflowOfJob(1)?.steps).toMatchObject([
     { stage: "AddJobWorktree", status: "succeeded" },
+    { stage: "Research", status: "succeeded" },
     { stage: "WriteCv", status: "running", waiting: true, question },
   ]);
   const search = state(jobSearchProjection);

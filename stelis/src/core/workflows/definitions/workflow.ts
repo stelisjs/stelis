@@ -26,7 +26,7 @@ import type { WorkflowDescription } from "../../system/events/stelis-events.js";
 export type { WorkflowDescription };
 export { workflowName } from "./workflow-name.js";
 
-/** What an app says about a workflow or a stage for a UI; the chat labels a workflow with its `name`, and the rest passes through as it is. */
+/** What an app says about a workflow, a part or a stage for a UI; the chat labels a workflow and a part with its `name`, and the rest passes through as it is. */
 export type WorkflowInfo = Readonly<
   Record<string, unknown> & { name?: string }
 >;
@@ -39,18 +39,30 @@ export interface BotStageSpec {
   info?: WorkflowInfo;
 }
 
-export type StageSpec = BotStageSpec | CommandDef | WorkflowDef<any>;
+export type StageSpec = BotStageSpec | CommandDef;
+
+export interface PartSpec {
+  id: string;
+  info?: WorkflowInfo;
+  stages: readonly StageSpec[];
+}
 
 export type WorkflowStage =
   | {
       kind: "bot";
-      workflow: string;
+      part: string;
       name: string;
       bot: BotDef;
       message: string;
       info?: WorkflowInfo;
     }
-  | { kind: "command"; workflow: string; name: string; command: CommandDef };
+  | { kind: "command"; part: string; name: string; command: CommandDef };
+
+export interface WorkflowPart {
+  readonly id: string;
+  readonly info?: WorkflowInfo;
+  readonly stages: readonly WorkflowStage[];
+}
 
 type InputOf<Input> = Input extends z.ZodType
   ? z.input<Input>
@@ -64,8 +76,8 @@ export interface StartWorkflowOptions<Input> {
   /** The directory the run's bot stages work in. */
   cwd?: string;
   input: InputOf<Input>;
-  /** The nested workflows to run, beside the stages listed directly in this one. */
-  only?: readonly string[];
+  /** The stage the run starts at, once every stage before it has succeeded for this key. Without it, the first stage. */
+  from?: { part: string; stage: string };
 }
 
 export interface StartedWorkflow {
@@ -78,7 +90,7 @@ export interface WorkflowSpec<Input extends z.ZodType | undefined> {
   info?: WorkflowInfo;
   /** The bot told, in its direct message, about a stage that fails or whose session asks something. */
   supervisor?: BotDef;
-  stages: readonly StageSpec[];
+  parts: readonly PartSpec[];
 }
 
 export interface WorkflowDef<Input extends z.ZodType | undefined> {
@@ -87,11 +99,9 @@ export interface WorkflowDef<Input extends z.ZodType | undefined> {
   readonly input?: Input;
   readonly info?: WorkflowInfo;
   readonly supervisor?: BotDef;
+  readonly parts: readonly WorkflowPart[];
+  /** The stages of every part, in the order they run. */
   readonly stages: readonly WorkflowStage[];
-  /** The workflows listed directly in this one. */
-  readonly nested: readonly WorkflowDef<any>[];
-  /** The stages that run for `only`, which keeps the stages listed directly; throws for an id that is not in `nested`. */
-  select(only?: readonly string[]): readonly WorkflowStage[];
   start(options: StartWorkflowOptions<Input>): Promise<StartedWorkflow>;
 }
 
@@ -100,83 +110,80 @@ export const isWorkflowDef = (value: unknown): value is WorkflowDef<any> =>
   value !== null &&
   (value as { kind?: unknown }).kind === "workflow";
 
-const isBotStage = (stage: StageSpec): stage is BotStageSpec => "bot" in stage;
-
 export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
   spec: WorkflowSpec<Input>,
 ): WorkflowDef<Input> {
   const { id } = spec;
-  if (spec.stages.length === 0) {
-    throw new TypeError(`Workflow "${id}" has no stages.`);
+  if (spec.parts.length === 0) {
+    throw new TypeError(`Workflow "${id}" has no parts.`);
   }
-  const parts = spec.stages.map((stage) => ({
-    nested: isWorkflowDef(stage) ? stage.id : undefined,
-    stages: flatten(id, stage),
-  }));
-  const stages = parts.flatMap((part) => part.stages);
-  const keys = new Set<string>();
-  for (const { workflow, name } of stages) {
-    const key = `${workflow}\u0000${name}`;
-    if (keys.has(key)) {
-      throw new TypeError(
-        `Workflow "${id}" lists stage "${name}" of "${workflow}" twice.`,
-      );
+  const parts = spec.parts.map((part) => partOf(id, part));
+  const ids = new Set<string>();
+  for (const part of parts) {
+    if (ids.has(part.id)) {
+      throw new TypeError(`Workflow "${id}" lists part "${part.id}" twice.`);
     }
-    keys.add(key);
+    ids.add(part.id);
   }
+  const stages = parts.flatMap((part) => part.stages);
   return {
     kind: "workflow",
     id,
     ...(spec.input === undefined ? {} : { input: spec.input }),
     ...(spec.info === undefined ? {} : { info: spec.info }),
     ...(spec.supervisor === undefined ? {} : { supervisor: spec.supervisor }),
+    parts,
     stages,
-    nested: spec.stages.filter(isWorkflowDef),
-    select(only) {
-      if (only === undefined) {
-        return stages;
-      }
-      const unknown = only.find(
-        (each) => !parts.some(({ nested }) => nested === each),
-      );
-      if (unknown !== undefined) {
-        throw new Error(`Workflow "${id}" lists no workflow "${unknown}".`);
-      }
-      return parts
-        .filter(({ nested }) => nested === undefined || only.includes(nested))
-        .flatMap((part) => part.stages);
-    },
-    async start({ key, title, cwd, input, only }) {
+    async start({ key, title, cwd, input, from }) {
       return await StartWorkflow.call({
         ...(key === undefined ? {} : { key }),
         ...(title === undefined ? {} : { title }),
         ...(cwd === undefined ? {} : { cwd }),
         workflow: id,
         input: input as Record<string, unknown>,
-        ...(only === undefined ? {} : { only: [...only] }),
+        ...(from === undefined ? {} : { from }),
       });
     },
   };
 }
 
-function flatten(workflow: string, stage: StageSpec): readonly WorkflowStage[] {
-  if (isWorkflowDef(stage)) {
-    return stage.stages;
+function partOf(workflow: string, spec: PartSpec): WorkflowPart {
+  const { id, info } = spec;
+  if (spec.stages.length === 0) {
+    throw new TypeError(
+      `Part "${id}" of workflow "${workflow}" has no stages.`,
+    );
   }
-  if (isBotStage(stage)) {
+  const stages = spec.stages.map((stage) => stageOf(id, stage));
+  const names = new Set<string>();
+  for (const { name } of stages) {
+    if (names.has(name)) {
+      throw new TypeError(
+        `Part "${id}" of workflow "${workflow}" lists stage "${name}" twice.`,
+      );
+    }
+    names.add(name);
+  }
+  return {
+    id,
+    ...(info === undefined ? {} : { info }),
+    stages,
+  };
+}
+
+function stageOf(part: string, stage: StageSpec): WorkflowStage {
+  if ("bot" in stage) {
     const { name, bot, message, info } = stage;
-    return [
-      {
-        kind: "bot",
-        workflow,
-        name,
-        bot,
-        message,
-        ...(info === undefined ? {} : { info }),
-      },
-    ];
+    return {
+      kind: "bot",
+      part,
+      name,
+      bot,
+      message,
+      ...(info === undefined ? {} : { info }),
+    };
   }
-  return [{ kind: "command", workflow, name: stage.name, command: stage }];
+  return { kind: "command", part, name: stage.name, command: stage };
 }
 
 const refusesEmptyInput = (workflow: WorkflowDef<any>): boolean =>
@@ -197,15 +204,17 @@ export function describeWorkflow(
     ...(workflow.supervisor === undefined
       ? {}
       : { supervisor: workflow.supervisor.id }),
-    stages: workflow.stages.map((stage) => ({
-      workflow: stage.workflow,
-      stage: stage.name,
-      ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),
-      ...(stage.kind === "bot" && stage.info !== undefined
-        ? { info: stage.info }
-        : {}),
+    parts: workflow.parts.map(({ id, info, stages }) => ({
+      id,
+      ...(info === undefined ? {} : { info }),
+      stages: stages.map((stage) => ({
+        stage: stage.name,
+        ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),
+        ...(stage.kind === "bot" && stage.info !== undefined
+          ? { info: stage.info }
+          : {}),
+      })),
     })),
-    nested: workflow.nested.map(describeWorkflow),
   };
 }
 

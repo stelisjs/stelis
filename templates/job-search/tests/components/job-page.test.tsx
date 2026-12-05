@@ -77,12 +77,12 @@ const ad: JobAd = {
 };
 
 const step = (
-  workflow: string,
+  part: string,
   stage: string,
   fields: Partial<WorkflowStep> = {},
 ): WorkflowStep => ({
   stepId: stage,
-  workflow,
+  part,
   stage,
   status: "succeeded",
   startedAt: "2026-12-01T10:00:00.000Z",
@@ -122,11 +122,10 @@ const part = (
   id: string,
   name: string,
   stage: string,
-): WorkflowDescription => ({
+): WorkflowDescription["parts"][number] => ({
   id,
   info: { name },
-  stages: [{ workflow: id, stage, bot: "assistant" }],
-  nested: [],
+  stages: [{ stage, bot: "assistant" }],
 });
 
 const parts = [
@@ -139,11 +138,14 @@ const described: Record<string, WorkflowDescription> = {
   job: {
     id: "job",
     info: { name: "Application" },
-    stages: [
-      { workflow: "job", stage: "AddJobWorktree" },
-      ...parts.flatMap(({ stages }) => stages),
+    parts: [
+      {
+        id: "worktree",
+        info: { name: "Add job worktree" },
+        stages: [{ stage: "AddJobWorktree" }],
+      },
+      ...parts,
     ],
-    nested: parts,
   },
 };
 
@@ -381,6 +383,7 @@ test("Copy writes the answer to the clipboard", async () => {
 test("the job page shows the application's row with the state of each part", () => {
   renderPage();
   expect(partsShown()).toEqual([
+    ["Not run", "Add job worktree"],
     ["Not run", "Deep research"],
     ["Not run", "Tailor CV"],
     ["Not run", "Answer form questions"],
@@ -392,54 +395,68 @@ test("the job page shows the application's row with the state of each part", () 
   rerender({
     workflows: workflows({
       status: "running",
-      done: ["research-job"],
+      done: ["worktree", "research-job"],
       steps: [
+        step("worktree", "AddJobWorktree"),
         step("research-job", "Research"),
         step("tailor-cv", "WriteCv", { status: "running" }),
       ],
     }),
   });
   expect(partsShown()).toEqual([
+    ["Done", "Add job worktree"],
     ["Done", "Deep research"],
     ["Running", "Tailor CV"],
     ["Not run", "Answer form questions"],
   ]);
   expect(status()).toBe("Running");
   expect(named("Stop")).toBeDefined();
-  expect(named("Run Deep research")).toBeUndefined();
 
   rerender({
     workflows: workflows({
       status: "failed",
-      done: ["research-job"],
+      done: ["worktree", "research-job"],
       steps: [
+        step("worktree", "AddJobWorktree"),
         step("research-job", "Research"),
         step("tailor-cv", "WriteCv", { status: "failed" }),
       ],
     }),
   });
-  expect(partsShown()[1]).toEqual(["Failed", "Tailor CV"]);
+  expect(partsShown()[2]).toEqual(["Failed", "Tailor CV"]);
   expect(status()).toBe("Tailor CV failed");
   expect(named("Continue")).toBeDefined();
 });
 
-test("Start sends StartApplication, ▷ of a part sends it with only, and Stop stops the run", async () => {
+test("Start sends StartApplication, Continue sends it from the stage that stopped, and Stop stops the run", async () => {
   renderPage();
   await act(async () => named("Start").click());
-  await act(async () => named("Run Tailor CV").click());
   expect(sent).toContainEqual(["StartApplication", { jobNum: 42 }]);
-  expect(sent).toContainEqual([
-    "StartApplication",
-    { jobNum: 42, only: ["tailor-cv"] },
-  ]);
 
   sent.length = 0;
   rerender({
-    workflows: workflows({ status: "succeeded", done: ["research-job"] }),
+    workflows: workflows({
+      status: "failed",
+      steps: [
+        step("research-job", "Research"),
+        step("tailor-cv", "WriteCv"),
+        step("tailor-cv", "Compile", { status: "failed" }),
+      ],
+    }),
   });
   await act(async () => named("Continue").click());
   expect(sentAs("StartApplication")).toEqual([
-    ["StartApplication", { jobNum: 42, only: ["tailor-cv", "answer-form"] }],
+    [
+      "StartApplication",
+      { jobNum: 42, from: { part: "tailor-cv", stage: "Compile" } },
+    ],
+  ]);
+
+  sent.length = 0;
+  rerender({ workflows: workflows({ status: "succeeded" }) });
+  await act(async () => named("Start again").click());
+  expect(sentAs("StartApplication")).toEqual([
+    ["StartApplication", { jobNum: 42 }],
   ]);
 
   sent.length = 0;

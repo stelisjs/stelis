@@ -65,11 +65,10 @@ const part = (
   id: string,
   name: string,
   stage: string,
-): WorkflowDescription => ({
+): WorkflowDescription["parts"][number] => ({
   id,
   info: { name },
-  stages: [{ workflow: id, stage, bot: "assistant" }],
-  nested: [],
+  stages: [{ stage, bot: "assistant" }],
 });
 
 const parts = [
@@ -81,8 +80,7 @@ const described: Record<string, WorkflowDescription> = {
   search: {
     id: "search",
     info: { name: "Search" },
-    stages: parts.flatMap(({ stages }) => stages),
-    nested: parts,
+    parts,
   },
 };
 
@@ -106,9 +104,5 @@ test("the Searches page has the row of the searches, whose Start sends RunSearch
   const row = document.querySelector('[aria-label="Search"]')!;
   expect(row.querySelector('[role="status"]')?.textContent).toBe("Not started");
   await act(async () => named("Start").click());
-  await act(async () => named("Run Deduplicate").click());
-  expect(sent).toEqual([
-    ["RunSearches", {}],
-    ["RunSearches", { scenarios: ["deduplicate"] }],
-  ]);
+  expect(sent).toEqual([["RunSearches", undefined]]);
 });

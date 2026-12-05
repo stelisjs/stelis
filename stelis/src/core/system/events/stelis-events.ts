@@ -124,39 +124,29 @@ export const Subscription = z.object({
 });
 export type Subscription = z.infer<typeof Subscription>;
 
-/** A workflow, its stages and its nested workflows as plain data, with the `info` each was given. */
-export interface WorkflowDescription {
-  id: string;
-  info?: Record<string, unknown> | undefined;
-  /** Set when the workflow or one of its commands refuses an empty input. */
-  needsInput?: true | undefined;
-  /** The bot told about a stage that fails or whose session asks something. */
-  supervisor?: string | undefined;
-  stages: {
-    workflow: string;
-    stage: string;
-    bot?: string | undefined;
-    info?: Record<string, unknown> | undefined;
-  }[];
-  nested: WorkflowDescription[];
-}
-export const WorkflowDescription: z.ZodType<WorkflowDescription> = z.object({
+/** A workflow, its parts and their stages as plain data, with the `info` each was given. */
+export const WorkflowDescription = z.object({
   id: z.string(),
   info: inputObject.optional(),
+  /** Set when the workflow or one of its commands refuses an empty input. */
   needsInput: z.literal(true).optional(),
+  /** The bot told about a stage that fails or whose session asks something. */
   supervisor: z.string().optional(),
-  stages: z.array(
+  parts: z.array(
     z.object({
-      workflow: z.string(),
-      stage: z.string(),
-      bot: z.string().optional(),
+      id: z.string(),
       info: inputObject.optional(),
+      stages: z.array(
+        z.object({
+          stage: z.string(),
+          bot: z.string().optional(),
+          info: inputObject.optional(),
+        }),
+      ),
     }),
   ),
-  get nested() {
-    return z.array(WorkflowDescription);
-  },
 });
+export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
 
 /** Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the user's direct message with its one bot. */
 export const ChannelOpened = systemEvent(
@@ -235,7 +225,7 @@ export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
 ).map((def) => def.name);
 
 export const PlannedStage = z.object({
-  workflow: z.string(),
+  part: z.string(),
   stage: z.string(),
   bot: z.string().optional(),
 });
@@ -262,7 +252,7 @@ export const StageStarted = systemEvent(
   "stelis.StageStarted",
   z.object({
     workflowRunId: z.string(),
-    workflow: z.string(),
+    part: z.string(),
     stage: z.string(),
     stepId: z.string(),
     bot: z.string().optional(),
@@ -273,7 +263,7 @@ export const StageEnded = systemEvent(
   "stelis.StageEnded",
   z.object({
     workflowRunId: z.string(),
-    workflow: z.string(),
+    part: z.string(),
     stage: z.string(),
     stepId: z.string(),
     status: StageStatus,

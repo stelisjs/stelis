@@ -15,7 +15,7 @@ export default {
   description:
     "adds the job's worktree on its own branch as the first stage of the application",
   given: [ad(1)],
-  when: [startApplication(1, ["research-job"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
@@ -36,8 +36,12 @@ export async function expectAnswers() {
     workflow: "job",
     input: { jobNum: 1 },
     stages: [
-      { workflow: "job", stage: "AddJobWorktree" },
-      { workflow: "research-job", stage: "Research" },
+      { part: "worktree", stage: "AddJobWorktree" },
+      { part: "research-job", stage: "Research" },
+      { part: "tailor-cv", stage: "WriteCv" },
+      { part: "tailor-cv", stage: "Compile" },
+      { part: "tailor-cv", stage: "Commit" },
+      { part: "answer-form", stage: "AnswerForm" },
     ],
     steps: [
       { stage: "AddJobWorktree", status: "succeeded" },

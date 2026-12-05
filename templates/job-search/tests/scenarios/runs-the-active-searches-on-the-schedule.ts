@@ -32,8 +32,8 @@ export async function expectAnswers() {
       title: "Search",
       workflow: "search",
       stages: [
-        { workflow: "find-ads", stage: "FindAds", bot: ASSISTANT },
-        { workflow: "deduplicate", stage: "Deduplicate", bot: ASSISTANT },
+        { part: "find-ads", stage: "FindAds", bot: ASSISTANT },
+        { part: "deduplicate", stage: "Deduplicate", bot: ASSISTANT },
       ],
       input: {},
       cwd: jobSearch.target,

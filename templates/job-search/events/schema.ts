@@ -13,11 +13,12 @@ export type JobRef = z.infer<typeof JobRef>;
 
 export const JobStart = z.object({
   jobNum: JobNum,
-  only: z
-    .array(z.string())
-    .min(1)
+  from: z
+    .object({ part: z.string(), stage: z.string() })
     .optional()
-    .describe("The parts of the application to run; all of them without it."),
+    .describe(
+      "The stage the application starts at, once every stage before it has succeeded for the job. Without it, the first stage.",
+    ),
 });
 
 export const Workspace = z.object({

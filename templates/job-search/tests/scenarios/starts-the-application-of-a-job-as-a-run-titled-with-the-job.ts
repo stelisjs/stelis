@@ -15,7 +15,7 @@ export default {
   description:
     "starts the application of a job as a run titled with the job, whose stages work in the job's worktree",
   given: [ad(1)],
-  when: [startApplication(1, ["research-job"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {

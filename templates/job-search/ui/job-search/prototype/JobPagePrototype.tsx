@@ -58,8 +58,9 @@ import { StepTrace } from "../StepTrace.tsx";
 import { STATUS_LABEL } from "../view.ts";
 import "../job-search.css";
 
-type Step = Omit<WorkflowStep, "workflow" | "status"> & {
+type Step = Omit<WorkflowStep, "part" | "status"> & {
   status: "running" | "done" | "failed";
+  prompt?: string;
 };
 
 export const BOT: Record<string, { title: string }> = {
@@ -498,7 +499,7 @@ function RunStages({ run, onApprove }: { run: Run; onApprove: () => void }) {
         stages={run.stages}
         steps={run.steps.map((each) => ({
           ...each,
-          workflow: "tailor-cv",
+          part: "tailor-cv",
           status: each.status === "done" ? "succeeded" : each.status,
         }))}
       />

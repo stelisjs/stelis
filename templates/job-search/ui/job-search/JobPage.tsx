@@ -290,12 +290,8 @@ export function JobPage({ jobNum }: { jobNum: number }) {
           <WorkflowBar
             workflow={JOB_WORKFLOW}
             run={run}
-            onStart={(only) =>
-              StartApplication({
-                jobNum,
-                ...(only === undefined ? {} : { only }),
-              })
-            }
+            onStart={() => StartApplication({ jobNum })}
+            onContinue={(from) => StartApplication({ jobNum, from })}
           />
           <Tabs.Root
             value={tab}

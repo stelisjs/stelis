@@ -21,18 +21,18 @@ export default {
   description:
     "starts the next part of the application when the last stage of one is done",
   given: [ad(1)],
-  when: [startApplication(1, ["research-job", "tailor-cv"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(2));
   expect(workflowOfJob(1)).toMatchObject({
-    done: ["research-job"],
+    done: ["worktree", "research-job"],
     steps: [
-      { workflow: "job", stage: "AddJobWorktree", status: "succeeded" },
-      { workflow: "research-job", stage: "Research", status: "succeeded" },
+      { part: "worktree", stage: "AddJobWorktree", status: "succeeded" },
+      { part: "research-job", stage: "Research", status: "succeeded" },
       {
-        workflow: "tailor-cv",
+        part: "tailor-cv",
         stage: "WriteCv",
         status: "running",
         bot: ASSISTANT,

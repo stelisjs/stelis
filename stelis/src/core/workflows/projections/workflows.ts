@@ -28,7 +28,7 @@ import {
 
 export interface WorkflowStep {
   stepId: string;
-  workflow: string;
+  part: string;
   stage: string;
   status: "running" | "succeeded" | "failed";
   startedAt: string;
@@ -71,7 +71,7 @@ export interface WorkflowRun {
   /** The bot told about a stage that fails or whose session asks something. */
   supervisor?: string;
   steps: WorkflowStep[];
-  /** The nested workflows whose latest run for this key succeeded. */
+  /** The parts whose latest run for this key succeeded. */
   done: string[];
   /** By bot, the agent session its stages for this key work in, and that session's latest run. */
   sessions: Record<string, { id: string; runId: string }>;
@@ -110,7 +110,7 @@ export function foldWorkflows(
       entry.payload;
     const { cwd, supervisor } = entry.payload;
     const previous = latestRun(state, entry.payload);
-    const rerun = new Set(stages.map((stage) => stage.workflow));
+    const rerun = new Set(stages.map((stage) => stage.part));
     const done = (previous?.done ?? []).filter((id) => !rerun.has(id));
     return {
       ...without(state, previous),
@@ -132,14 +132,14 @@ export function foldWorkflows(
     };
   }
   if (StageStarted.is(entry)) {
-    const { workflowRunId, workflow, stage, stepId, bot } = entry.payload;
+    const { workflowRunId, part, stage, stepId, bot } = entry.payload;
     return updateRun(state, workflowRunId, (run) => ({
       ...run,
       steps: [
         ...run.steps,
         {
           stepId,
-          workflow,
+          part,
           stage,
           status: "running",
           startedAt: at,
@@ -337,21 +337,13 @@ function without(
 
 function withDone(run: WorkflowRun, stepId: string): WorkflowRun {
   const step = run.steps.find((each) => each.stepId === stepId);
-  if (step === undefined || run.done.includes(step.workflow)) {
+  if (step === undefined || run.done.includes(step.part)) {
     return run;
   }
-  const at = run.stages.findIndex(
-    ({ workflow, stage }) => workflow === step.workflow && stage === step.stage,
-  );
-  const later = run.stages
-    .slice(at + 1)
-    .some(
-      ({ workflow }) =>
-        workflow === step.workflow || step.workflow === run.workflow,
-    );
-  return at === -1 || later
-    ? run
-    : { ...run, done: [...run.done, step.workflow] };
+  const last = run.stages.findLast(({ part }) => part === step.part);
+  return last?.stage === step.stage
+    ? { ...run, done: [...run.done, step.part] }
+    : run;
 }
 
 function endLine(state: WorkflowRuns, outcome: Envelope): WorkflowRuns {

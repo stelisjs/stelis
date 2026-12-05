@@ -7,30 +7,25 @@ import { jobSearch } from "../../job-search.config.ts";
 import { ad, startApplication } from "../given.ts";
 import {
   assistant,
-  bySkill,
   eventually,
   sessionsOf,
   workflowOfJob,
 } from "../sessions.ts";
 
-export const steps = assistant(
-  bySkill({
-    "research-job": (session) => session.finish("Wrote the research."),
-  }),
-);
+export const steps = assistant((session) => session.finish());
 
 export default {
   description:
     "starts the application of a job again as a new run for the job, which resumes the assistant's session of the first run",
   given: [ad(1)],
-  when: [startApplication(1, ["research-job"])],
+  when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await eventually(() => expect(workflowOfJob(1)?.status).toBe("succeeded"));
   const first = workflowOfJob(1)!;
 
-  await dispatch(StartApplication, { jobNum: 1, only: ["research-job"] });
+  await dispatch(StartApplication, { jobNum: 1 });
 
   await eventually(() =>
     expect(workflowOfJob(1)).toMatchObject({
@@ -40,8 +35,9 @@ export async function expectAnswers() {
     }),
   );
   const cwd = join(jobSearch.worktreeRoot, "1-acme-senior-engineer");
-  const [started, resumed] = sessionsOf(ASSISTANT);
-  expect(sessionsOf(ASSISTANT)).toHaveLength(2);
+  const sessions = sessionsOf(ASSISTANT);
+  const [started, , , resumed] = sessions;
+  expect(sessions).toHaveLength(6);
   expect(started).toMatchObject({
     workflowRunId: first.workflowRunId,
     sessionId: started?.runId,
@@ -56,6 +52,6 @@ export async function expectAnswers() {
   });
   expect(resumed?.runId).not.toBe(started?.runId);
   expect(workflowOfJob(1)?.sessions).toEqual({
-    [ASSISTANT]: { id: started?.sessionId, runId: resumed?.runId },
+    [ASSISTANT]: { id: started?.sessionId, runId: sessions.at(-1)?.runId },
   });
 }

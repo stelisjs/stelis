@@ -134,10 +134,7 @@ export const SaveSearch = command(
   { result: z.object({ searchNum: SearchNum }) },
 );
 
-export const RunSearches = command(
-  "RunSearches",
-  z.object({ scenarios: z.array(z.string()).min(1).optional() }),
-);
+export const RunSearches = command("RunSearches", z.object({}));
 
 export const SetJobAdStatus = command(
   "SetJobAdStatus",

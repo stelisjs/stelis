@@ -284,11 +284,13 @@ export {
 export type {
   BotStageSpec,
   StageSpec,
+  PartSpec,
   StartedWorkflow,
   StartWorkflowOptions,
   WorkflowDef,
   WorkflowDescription,
   WorkflowInfo,
+  WorkflowPart,
   WorkflowSpec,
   WorkflowStage,
 } from "./core/workflows/definitions/workflow.js";

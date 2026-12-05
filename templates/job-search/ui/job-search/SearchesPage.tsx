@@ -108,9 +108,7 @@ export function SearchesPage() {
       <WorkflowBar
         workflow={SEARCH_WORKFLOW}
         run={run}
-        onStart={(only) =>
-          RunSearches(only === undefined ? {} : { scenarios: only })
-        }
+        onStart={() => RunSearches()}
       />
       <header className="flex items-center gap-3">
         <h2 className="flex-1 text-base leading-7 font-semibold">Searches</h2>

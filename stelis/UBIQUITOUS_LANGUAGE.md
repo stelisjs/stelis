@@ -64,9 +64,10 @@
 | **Mention**        | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                              | Tag, ping                 |
 | **Done message**   | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                      | Final message, completion |
 | **Thread**         | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
-| **Workflow**       | A list of Stages stelis runs one after another in a Workflow run                                                          |                           |
-| **Workflow run**   | One pass of a Workflow through its Stages for one key, such as one job; a key has one at a time                           |                           |
-| **Stage**          | One unit of a Workflow: a Bot's work in a Stage session, a Command, or another Workflow                                   |                           |
+| **Workflow**       | A list of Parts stelis runs one after another in a Workflow run                                                           |                           |
+| **Workflow run**   | One pass of a Workflow through the Stages of its Parts for one key, such as one job; a key has one at a time              |                           |
+| **Part**           | A named group of Stages in a Workflow, which run one after another                                                        |                           |
+| **Stage**          | One unit of a Part: a Bot's work in a Stage session, or a Command                                                         |                           |
 | **Stage session**  | The Step in which a Bot works on its Stage, which stays the Stage's until the Bot finishes the Stage                      |                           |
 | **Supervisor**     | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something           |                           |
 | **Chat window**    | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
