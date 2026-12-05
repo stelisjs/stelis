@@ -11,7 +11,7 @@ export const steps = assistant(
 
 export default {
   description:
-    "commits the job's directory in its worktree once the CV compiles, which ends the part",
+    "commits the job's directory apart from the form answers in its worktree once the CV compiles, which ends the part",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -26,6 +26,6 @@ export async function expectAnswers() {
   expect(commit).toMatchObject({
     cwd: job.workspace?.worktree,
     command:
-      "git add jobs/1-acme-senior-engineer && git commit -m 'job: Senior engineer at Acme'",
+      "git add jobs/1-acme-senior-engineer ':(exclude)jobs/1-acme-senior-engineer/application' && git commit -m 'job: Senior engineer at Acme'",
   });
 }

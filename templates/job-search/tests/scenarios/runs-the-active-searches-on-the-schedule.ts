@@ -31,6 +31,10 @@ export async function expectAnswers() {
       key: expect.any(String),
       title: "Search",
       workflow: "search",
+      parts: [
+        { id: "find-ads", requires: [] },
+        { id: "deduplicate", requires: ["find-ads"] },
+      ],
       stages: [
         { part: "find-ads", stage: "FindAds", bot: ASSISTANT },
         { part: "deduplicate", stage: "Deduplicate", bot: ASSISTANT },

@@ -20,7 +20,7 @@ export const steps = assistant(
 
 export default {
   description:
-    "ends the workflow as failed when the CV does not compile, commits nothing and tells the assistant why",
+    "ends the workflow as failed when the CV does not compile, stops the form answers, commits nothing and tells the assistant why",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -33,9 +33,11 @@ export async function expectAnswers() {
     ["AddJobWorktree", "succeeded"],
     ["Research", "succeeded"],
     ["WriteCv", "succeeded"],
+    ["AnswerForm", "failed"],
     ["Compile", "failed"],
   ]);
-  expect(workflowOfJob(1)?.steps[3]?.output).toContain(
+  expect(workflowOfJob(1)?.steps[3]?.stopped).toBe(true);
+  expect(workflowOfJob(1)?.steps[4]?.output).toContain(
     "error: unknown variable: skils",
   );
   const search = state(jobSearchProjection);

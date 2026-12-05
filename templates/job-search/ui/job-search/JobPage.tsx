@@ -23,7 +23,7 @@ import {
   type JobStatus,
   type JobTab,
 } from "../../events/schema.ts";
-import { currentStep, type WorkflowRun } from "stelisjs/events";
+import { runningSteps, type WorkflowRun } from "stelisjs/events";
 import { workflowOf } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -239,11 +239,8 @@ function decorationsOf(
   files: JobFile[],
   unanswered: number,
 ): Record<string, string> {
-  const running = currentStep(run);
-  const since =
-    running?.status === "running" && !running.waiting
-      ? running.startedAt
-      : undefined;
+  const [working] = runningSteps(run).filter(({ waiting }) => !waiting);
+  const since = working?.startedAt;
   return Object.fromEntries(
     files.flatMap(({ path, modifiedAt }) => {
       if (since !== undefined && modifiedAt > since) {

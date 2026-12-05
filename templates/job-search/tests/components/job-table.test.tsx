@@ -248,6 +248,7 @@ const waiting = (jobNum: number): WorkflowRun => ({
   workflow: "job",
   startedAt: "2026-12-01T10:00:00.000Z",
   status: "running",
+  parts: [],
   stages: [],
   input: { jobNum },
   steps: [
@@ -264,6 +265,7 @@ const waiting = (jobNum: number): WorkflowRun => ({
     },
   ],
   done: [],
+  succeeded: {},
   sessions: {},
 });
 

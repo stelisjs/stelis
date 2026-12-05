@@ -21,17 +21,17 @@ export const steps = assistant(reaching("tailor-cv"));
 
 export default {
   description:
-    "stopping while the assistant writes the CV ends the workflow as stopped and its stage session quietly, runs neither compile nor commit and tells the assistant nothing",
+    "stopping while the assistant writes the CV and the application writer answers the form ends the workflow as stopped and both stage sessions quietly, runs neither compile nor commit and tells the assistant nothing",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await eventually(() =>
-    expect(workflowOfJob(1)?.steps.at(-1)).toMatchObject({
-      stage: "WriteCv",
-      status: "running",
-    }),
+    expect(workflowOfJob(1)?.steps.slice(2)).toMatchObject([
+      { stage: "WriteCv", status: "running" },
+      { stage: "AnswerForm", status: "running" },
+    ]),
   );
   await dispatch(StopWorkflow, {
     workflowRunId: workflowOfJob(1)!.workflowRunId,
@@ -43,6 +43,7 @@ export async function expectAnswers() {
       { stage: "AddJobWorktree", status: "succeeded" },
       { stage: "Research", status: "succeeded" },
       { stage: "WriteCv", status: "failed", stopped: true },
+      { stage: "AnswerForm", status: "failed", stopped: true },
     ],
   });
   const search = state(jobSearchProjection);
@@ -53,7 +54,7 @@ export async function expectAnswers() {
       (entry) =>
         def.is(entry) && entry.payload.command === RunStageSession.name,
     ).length;
-  await eventually(() => expect(ended(CommandHandled)).toBe(2));
+  await eventually(() => expect(ended(CommandHandled)).toBe(3));
   expect(ended(CommandFailed)).toBe(0);
   expect(notices()).toEqual([]);
 }

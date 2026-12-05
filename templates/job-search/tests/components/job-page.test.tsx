@@ -109,10 +109,12 @@ const workflows = (fields: Partial<WorkflowRun>) => ({
     workflow: "job",
     startedAt: "2026-12-01T10:00:00.000Z",
     status: "succeeded",
+    parts: [],
     stages: [],
     input: { jobNum: 42 },
     steps: [],
     done: [],
+    succeeded: {},
     sessions: {},
     ...fields,
   } satisfies WorkflowRun,
@@ -122,16 +124,18 @@ const part = (
   id: string,
   name: string,
   stage: string,
+  requires: string,
 ): WorkflowDescription["parts"][number] => ({
   id,
   info: { name },
+  requires: [requires],
   stages: [{ stage, bot: "assistant" }],
 });
 
 const parts = [
-  part("research-job", "Deep research", "Research"),
-  part("tailor-cv", "Tailor CV", "WriteCv"),
-  part("answer-form", "Answer form questions", "AnswerForm"),
+  part("research-job", "Deep research", "Research", "worktree"),
+  part("tailor-cv", "Tailor CV", "WriteCv", "research-job"),
+  part("answer-form", "Answer form questions", "AnswerForm", "tailor-cv"),
 ];
 
 const described: Record<string, WorkflowDescription> = {
@@ -142,6 +146,7 @@ const described: Record<string, WorkflowDescription> = {
       {
         id: "worktree",
         info: { name: "Add job worktree" },
+        requires: [],
         stages: [{ stage: "AddJobWorktree" }],
       },
       ...parts,

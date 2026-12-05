@@ -91,7 +91,7 @@ export function StatusMenu({ row }: { row: JobAdRow }) {
 
 function TitleCell({ jobNum, title }: Pick<JobAdRow, "jobNum" | "title">) {
   const needsYou = useStore(
-    (state) => attentionOf(workflowOf(state, { jobNum })) !== undefined,
+    (state) => attentionOf(workflowOf(state, { jobNum })).length > 0,
   );
   return (
     <span className="truncate">

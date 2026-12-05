@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { BotDef, BotSession } from "../../bots/definitions/bot.js";
-import type { Envelope } from "../../eventsourcing/definitions/event.js";
+import type {
+  Envelope,
+  PendingEvent,
+} from "../../eventsourcing/definitions/event.js";
 import {
   defineHandler,
   defineRunHandler,
@@ -23,15 +26,22 @@ import {
   StageStarted,
   WorkflowEnded,
   WorkflowStarted,
+  type PlannedPart,
   type StageAttention,
   type StageStatus,
 } from "../../system/events/stelis-events.js";
-import type { WorkflowDef, WorkflowStage } from "../definitions/workflow.js";
+import {
+  requiredBy,
+  type WorkflowDef,
+  type WorkflowPart,
+  type WorkflowStage,
+} from "../definitions/workflow.js";
 import { workflowName } from "../definitions/workflow-name.js";
 import {
-  currentStep,
+  foldWorkflows,
   isStageRun,
   latestRun,
+  runningSteps,
   stageLabel,
   workflowAtStep,
   workflowProjection,
@@ -69,6 +79,9 @@ export function startWorkflowHandler(
         from === undefined
           ? workflow.stages
           : stagesFrom(workflow, from, latest, title);
+      const parts = workflow.parts.filter(({ id }) =>
+        stages.some((stage) => stage.part === id),
+      );
       const input = inputOf(workflow, payload.input);
       for (const stage of stages) {
         if (stage.kind !== "command") {
@@ -87,6 +100,10 @@ export function startWorkflowHandler(
           key,
           title,
           workflow: workflow.id,
+          parts: parts.map(({ id, requires }) => ({
+            id,
+            requires: [...requires],
+          })),
           stages: stages.map(({ part, name, ...stage }) => ({
             part,
             stage: name,
@@ -105,32 +122,45 @@ export function startWorkflowHandler(
 }
 
 function stagesFrom(
-  { id, stages }: WorkflowDef<any>,
+  { id, parts }: WorkflowDef<any>,
   { part, stage }: { part: string; stage: string },
   latest: WorkflowRun | undefined,
   title: string,
 ): readonly WorkflowStage[] {
-  const at = stages.findIndex(
-    (each) => each.part === part && each.name === stage,
-  );
-  if (at === -1) {
+  const started = parts.find((each) => each.id === part);
+  const at = started?.stages.findIndex(({ name }) => name === stage) ?? -1;
+  if (started === undefined || at === -1) {
     throw new Error(
       `Workflow "${id}" has no stage "${stage}" in part "${part}".`,
     );
   }
-  const [first] = latest?.stages ?? [];
-  const started = stages.findIndex(
-    (each) => each.part === first?.part && each.name === first.stage,
-  );
-  const succeeded =
-    latest?.steps.filter(({ status }) => status === "succeeded").length ?? 0;
-  const reached = started === -1 ? 0 : started + succeeded;
-  if (at > reached) {
-    throw new Error(
-      `"${title}" cannot start from stage "${stage}": stage "${stages[reached]?.name}" before it has not succeeded.`,
-    );
+  const done = (each: string) => latest?.done.includes(each) === true;
+  const open = ({ id }: WorkflowPart, { name }: WorkflowStage) =>
+    !latest?.succeeded[id]?.includes(name);
+  const refuse = (missing: string) =>
+    new Error(`"${title}" cannot start from stage "${stage}": ${missing}`);
+  const required = started.requires.find((each) => !done(each));
+  if (required !== undefined) {
+    throw refuse(`part "${required}" that its part requires is not done.`);
   }
-  return stages.slice(at);
+  const before = started.stages
+    .slice(0, at)
+    .find((each) => open(started, each));
+  if (before !== undefined) {
+    throw refuse(`stage "${before.name}" before it has not succeeded.`);
+  }
+  return parts.flatMap((each) => {
+    if (each === started) {
+      return each.stages.slice(at);
+    }
+    if (done(each.id) && !requiredBy(parts, each.id).has(part)) {
+      return [];
+    }
+    const first = done(each.id)
+      ? 0
+      : each.stages.findIndex((stage) => open(each, stage));
+    return each.stages.slice(Math.max(first, 0));
+  });
 }
 
 function inputOf(
@@ -181,23 +211,28 @@ export function advanceWorkflowHandler(
       const { stages } = workflowOf(workflows, run.workflow);
       const advance = new WorkflowAdvance(ctx, run, stages);
       if (payload.cause === "stop") {
-        await advance.stop(currentStep(run));
+        await advance.stop();
         return { stopped: true };
       }
       if (payload.cause === "started") {
         if (run.steps.length === 0) {
-          await advance.next();
+          await advance.startReady();
         }
-        return { stopped: false };
-      }
-      const step = currentStep(run);
-      if (step?.status !== "running") {
         return { stopped: false };
       }
       if (payload.cause === "asked") {
-        if (step.waiting && step.runId === payload.runId) {
+        const step = runningSteps(run).find(
+          ({ runId }) => runId === payload.runId,
+        );
+        if (step?.waiting) {
           await advance.tell("asked", step, payload.message);
         }
+        return { stopped: false };
+      }
+      const step = runningSteps(run).find(
+        ({ stepId }) => stepId === payload.commandId,
+      );
+      if (step === undefined) {
         return { stopped: false };
       }
       const { status, reason, message } = payload;
@@ -213,8 +248,8 @@ export function advanceWorkflowHandler(
 
 class WorkflowAdvance {
   readonly #ctx: HandlerContext;
-  readonly #run: WorkflowRun;
   readonly #stages: readonly WorkflowStage[];
+  #run: WorkflowRun;
 
   constructor(
     ctx: HandlerContext,
@@ -233,54 +268,32 @@ class WorkflowAdvance {
 
   async end(step: WorkflowStep, ending: Ending): Promise<void> {
     const { part, stage, stepId } = step;
-    await this.#ctx.emit(
+    await this.#emit(
       StageEnded.create({ ...this.#id, part, stage, stepId, ...ending }),
     );
     if (ending.status === "failed") {
-      await this.#finish("failed");
+      await this.#endRunning("failed", `Stage "${stageLabel(stage)}" failed.`);
       await this.tell("failed", step, ending.reason);
       return;
     }
-    await this.next();
+    await this.startReady();
   }
 
-  async stop(step: WorkflowStep | undefined): Promise<void> {
-    const running = step?.status === "running" ? step : undefined;
-    if (running !== undefined) {
-      const { part, stage, stepId } = running;
-      await this.#ctx.emit(
-        StageEnded.create({
-          ...this.#id,
-          part,
-          stage,
-          stepId,
-          status: "failed",
-          stopped: true,
-          reason: "The workflow was stopped.",
-        }),
-      );
-    }
-    await this.#finish("failed", true);
-    if (running?.bot === undefined && running?.runId !== undefined) {
-      await this.#ctx.kill(running.runId);
-    }
+  async stop(): Promise<void> {
+    await this.#endRunning("stopped", "The workflow was stopped.");
   }
 
-  async next(): Promise<void> {
-    const next = this.#run.stages[this.#run.steps.length];
-    if (next === undefined) {
+  async startReady(): Promise<void> {
+    for (const part of this.#run.parts) {
+      const stage = this.#readyStage(part);
+      if (stage !== undefined) {
+        await this.#start(stage);
+      }
+    }
+    const { parts, done } = this.#run;
+    if (parts.every(({ id }) => done.includes(id))) {
       await this.#finish("succeeded");
-      return;
     }
-    const stage = this.#stages.find(
-      ({ part, name }) => part === next.part && name === next.stage,
-    );
-    if (stage === undefined) {
-      throw new Error(
-        `Workflow "${this.#run.workflow}" has no stage "${next.stage}" in part "${next.part}".`,
-      );
-    }
-    await this.#start(stage);
   }
 
   async tell(
@@ -305,7 +318,7 @@ class WorkflowAdvance {
         ? [
             "ended its turn without finishing:",
             text ?? "It said nothing.",
-            "Answer it with `answerStage`, or ask the user here for what you need.",
+            `Answer it with \`answerStage\` and the step id \`${stepId}\`, or ask the user here for what you need.`,
           ]
         : ["failed:", text ?? "No reason was given."];
     try {
@@ -326,6 +339,36 @@ class WorkflowAdvance {
     }
   }
 
+  #readyStage({ id, requires }: PlannedPart): WorkflowStage | undefined {
+    const { steps, stages, done, workflow } = this.#run;
+    const here = steps.filter(({ part }) => part === id);
+    if (
+      here.some(({ status }) => status === "running") ||
+      !requires.every((required) => done.includes(required))
+    ) {
+      return undefined;
+    }
+    const next = stages.find(
+      ({ part, stage }) =>
+        part === id &&
+        !here.some(
+          (step) => step.stage === stage && step.status === "succeeded",
+        ),
+    );
+    if (next === undefined) {
+      return undefined;
+    }
+    const stage = this.#stages.find(
+      ({ part, name }) => part === id && name === next.stage,
+    );
+    if (stage === undefined) {
+      throw new Error(
+        `Workflow "${workflow}" has no stage "${next.stage}" in part "${id}".`,
+      );
+    }
+    return stage;
+  }
+
   async #start(stage: WorkflowStage): Promise<void> {
     const { part, name } = stage;
     const sent: Envelope = await this.#ctx.sendCommand(
@@ -334,7 +377,7 @@ class WorkflowAdvance {
         : stage.command.create(this.#run.input),
       { await: false },
     );
-    await this.#ctx.emit(
+    await this.#emit(
       StageStarted.create({
         ...this.#id,
         part,
@@ -345,8 +388,31 @@ class WorkflowAdvance {
     );
   }
 
+  async #endRunning(as: "failed" | "stopped", reason: string): Promise<void> {
+    const running = runningSteps(this.#run);
+    for (const { part, stage, stepId } of running) {
+      await this.#emit(
+        StageEnded.create({
+          ...this.#id,
+          part,
+          stage,
+          stepId,
+          status: "failed",
+          stopped: true,
+          reason,
+        }),
+      );
+    }
+    await this.#finish("failed", as === "stopped" ? true : undefined);
+    for (const { bot, runId } of running) {
+      if (bot === undefined && runId !== undefined) {
+        await this.#ctx.kill(runId);
+      }
+    }
+  }
+
   async #finish(status: StageStatus, stopped?: true): Promise<void> {
-    await this.#ctx.emit(
+    await this.#emit(
       WorkflowEnded.create({
         ...this.#id,
         workflow: this.#run.workflow,
@@ -354,6 +420,14 @@ class WorkflowAdvance {
         ...(stopped === undefined ? {} : { stopped }),
       }),
     );
+  }
+
+  async #emit(event: PendingEvent): Promise<void> {
+    const { workflowRunId } = this.#run;
+    const emitted = await this.#ctx.emit(event);
+    this.#run =
+      foldWorkflows({ [workflowRunId]: this.#run }, emitted)[workflowRunId] ??
+      this.#run;
   }
 }
 
@@ -371,7 +445,10 @@ async function runAtStep(
     if (run === undefined) {
       throw new Error(`No workflow run "${workflowRunId}" is the latest one.`);
     }
-    if (currentStep(run)?.stepId === stepId || poll === STEP_POLLS) {
+    if (
+      run.steps.some((step) => step.stepId === stepId) ||
+      poll === STEP_POLLS
+    ) {
       return run;
     }
     await new Promise((resolve) => setTimeout(resolve, STEP_POLL_MS));
@@ -513,18 +590,17 @@ export function finishStageHandler(): HandlerDef {
 export function answerStageHandler(): HandlerDef {
   return defineHandler({
     trigger: AnswerStage,
-    handler: async ({ payload: { workflowRunId, message } }, ctx) => {
+    handler: async ({ payload: { workflowRunId, stepId, message } }, ctx) => {
       const state = await ctx.getState(workflowProjection);
       const run = state[workflowRunId];
-      const step = currentStep(run);
+      const step = runningSteps(run).find((each) => each.stepId === stepId);
       if (
         run?.status !== "running" ||
-        step?.status !== "running" ||
-        step.bot === undefined ||
+        step?.bot === undefined ||
         step.runId === undefined
       ) {
         throw new Error(
-          `Workflow run "${workflowRunId}" runs no bot stage to answer.`,
+          `Workflow run "${workflowRunId}" runs no bot stage as step "${stepId}".`,
         );
       }
       if (!step.waiting) {
@@ -532,9 +608,13 @@ export function answerStageHandler(): HandlerDef {
           `Stage "${stageLabel(step.stage)}" does not wait for an answer.`,
         );
       }
-      const { stepId, runId } = step;
       await ctx.emit(
-        StageAnswered.create({ workflowRunId, stepId, runId, message }),
+        StageAnswered.create({
+          workflowRunId,
+          stepId,
+          runId: step.runId,
+          message,
+        }),
       );
       return {};
     },

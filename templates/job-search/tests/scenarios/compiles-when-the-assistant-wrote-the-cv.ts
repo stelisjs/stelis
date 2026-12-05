@@ -23,9 +23,9 @@ export async function expectAnswers() {
       ["AddJobWorktree", "succeeded"],
       ["Research", "succeeded"],
       ["WriteCv", "succeeded"],
+      ["AnswerForm", "running"],
       ["Compile", "succeeded"],
       ["Commit", "succeeded"],
-      ["AnswerForm", "running"],
     ]),
   );
   expect(

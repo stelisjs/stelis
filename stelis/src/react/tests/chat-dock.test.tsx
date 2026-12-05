@@ -117,8 +117,12 @@ const application = {
   info: { name: "Application" },
   needsInput: true,
   parts: [
-    { id: "worktree", stages: [{ stage: "AddJobWorktree" }] },
-    { id: "answer-form", stages: [{ stage: "AnswerForm", bot: "writer" }] },
+    { id: "worktree", requires: [], stages: [{ stage: "AddJobWorktree" }] },
+    {
+      id: "answer-form",
+      requires: ["worktree"],
+      stages: [{ stage: "AnswerForm", bot: "writer" }],
+    },
   ],
 };
 
@@ -448,6 +452,10 @@ test("a workflow notice in a window opens its run on Workflows", async () => {
         key: "12",
         title: "Job #12",
         workflow: "job",
+        parts: [
+          { id: "worktree", requires: [] },
+          { id: "answer-form", requires: ["worktree"] },
+        ],
         stages: [
           { part: "worktree", stage: "AddJobWorktree" },
           { part: "answer-form", stage: "AnswerForm", bot: "writer" },

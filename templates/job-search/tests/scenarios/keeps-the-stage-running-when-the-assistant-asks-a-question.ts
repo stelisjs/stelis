@@ -31,6 +31,7 @@ export async function expectAnswers() {
     { stage: "AddJobWorktree", status: "succeeded" },
     { stage: "Research", status: "succeeded" },
     { stage: "WriteCv", status: "running", waiting: true, question },
+    { stage: "AnswerForm", status: "running" },
   ]);
   const search = state(jobSearchProjection);
   expect(statusOf(search, { jobNum: 1 })).toBe("running");

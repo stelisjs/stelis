@@ -8,7 +8,7 @@ import {
 } from "stelisjs/events";
 import { app, endTurn, state } from "stelisjs/testing";
 import { vi } from "vitest";
-import { ASSISTANT } from "../events/schema.ts";
+import { APPLICATION_WRITER, ASSISTANT } from "../events/schema.ts";
 import {
   jobSearchProjection,
   searchRunOf,
@@ -109,9 +109,9 @@ export const sessionsOf = (bot: string) =>
   });
 
 export const askedFor = (skill: string) =>
-  sessionsOf(ASSISTANT).filter(({ prompt }) =>
-    prompt.includes(`\`job-search:${skill}\``),
-  );
+  [ASSISTANT, APPLICATION_WRITER]
+    .flatMap(sessionsOf)
+    .filter(({ prompt }) => prompt.includes(`\`job-search:${skill}\``));
 
 export const systemMessages = () =>
   app()

@@ -277,7 +277,7 @@ export const StartWorkflow = systemCommand(
       .object({ part: z.string().min(1), stage: z.string().min(1) })
       .optional()
       .describe(
-        "The stage the run starts at, once every stage before it has succeeded for this key. Without it, the first stage.",
+        "The stage the run starts at, once the parts its part requires are done and every stage before it in its part has succeeded for this key. Without it, every part from its first stage.",
       ),
   }),
   { result: z.object({ workflowRunId }) },
@@ -338,6 +338,10 @@ export const AnswerStage = systemCommand(
   "stelis.AnswerStage",
   z.object({
     workflowRunId,
+    stepId: z
+      .string()
+      .min(1)
+      .describe("The step to answer, as the message about it names it."),
     message: z.string().min(1),
   }),
 );

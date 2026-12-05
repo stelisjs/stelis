@@ -32,10 +32,9 @@ export async function expectAnswers() {
       output: `${worktree()} already exists.`,
     },
   ]);
-  expect(attentionOf(run)).toEqual({
-    kind: "failed",
-    stepId: run?.steps[0]?.stepId,
-  });
+  expect(attentionOf(run)).toEqual([
+    { kind: "failed", stepId: run?.steps[0]?.stepId },
+  ]);
   expect(sessionsOf(ASSISTANT)).toEqual([]);
   await eventually(() => expect(notices()).toHaveLength(1));
   expect(notices()).toMatchObject([

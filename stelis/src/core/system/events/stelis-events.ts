@@ -136,6 +136,8 @@ export const WorkflowDescription = z.object({
     z.object({
       id: z.string(),
       info: inputObject.optional(),
+      /** The parts that are done before this one starts. */
+      requires: z.array(z.string()),
       stages: z.array(
         z.object({
           stage: z.string(),
@@ -231,6 +233,13 @@ export const PlannedStage = z.object({
 });
 export type PlannedStage = z.infer<typeof PlannedStage>;
 
+/** A part a run plans stages of, with the parts that are done before it starts. */
+export const PlannedPart = z.object({
+  id: z.string(),
+  requires: z.array(z.string()),
+});
+export type PlannedPart = z.infer<typeof PlannedPart>;
+
 export const StageStatus = z.enum(["succeeded", "failed"]);
 export type StageStatus = z.infer<typeof StageStatus>;
 
@@ -241,6 +250,7 @@ export const WorkflowStarted = systemEvent(
     key: z.string(),
     title: z.string(),
     workflow: z.string(),
+    parts: z.array(PlannedPart).min(1),
     stages: z.array(PlannedStage).min(1),
     input: inputObject,
     cwd: z.string().optional(),

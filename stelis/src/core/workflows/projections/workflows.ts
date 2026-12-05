@@ -23,6 +23,7 @@ import {
   StageStarted,
   WorkflowEnded,
   WorkflowStarted,
+  type PlannedPart,
   type PlannedStage,
 } from "../../system/events/stelis-events.js";
 
@@ -64,6 +65,8 @@ export interface WorkflowRun {
   startedAt: string;
   status: "running" | "succeeded" | "failed";
   stopped?: true;
+  /** The parts the run plans stages of, each with the parts that are done before it starts. */
+  parts: PlannedPart[];
   stages: PlannedStage[];
   input: Record<string, unknown>;
   /** The directory the run's bot stages work in. */
@@ -71,8 +74,10 @@ export interface WorkflowRun {
   /** The bot told about a stage that fails or whose session asks something. */
   supervisor?: string;
   steps: WorkflowStep[];
-  /** The parts whose latest run for this key succeeded. */
+  /** The parts whose stages have all succeeded for this key. */
   done: string[];
+  /** By part, the stages that have succeeded for this key. */
+  succeeded: Record<string, string[]>;
   /** By bot, the agent session its stages for this key work in, and that session's latest run. */
   sessions: Record<string, { id: string; runId: string }>;
 }
@@ -106,12 +111,22 @@ export function foldWorkflows(
 ): WorkflowRuns {
   const at = entry.timestamp.toISOString();
   if (WorkflowStarted.is(entry)) {
-    const { workflowRunId, key, title, workflow, stages, input } =
+    const { workflowRunId, key, title, workflow, parts, stages, input } =
       entry.payload;
     const { cwd, supervisor } = entry.payload;
     const previous = latestRun(state, entry.payload);
-    const rerun = new Set(stages.map((stage) => stage.part));
-    const done = (previous?.done ?? []).filter((id) => !rerun.has(id));
+    const planned = (part: string, stage?: string) =>
+      stages.some(
+        (each) =>
+          each.part === part && (stage === undefined || each.stage === stage),
+      );
+    const done = (previous?.done ?? []).filter((id) => !planned(id));
+    const succeeded = Object.fromEntries(
+      Object.entries(previous?.succeeded ?? {}).map(([part, names]) => [
+        part,
+        names.filter((name) => !planned(part, name)),
+      ]),
+    );
     return {
       ...without(state, previous),
       [workflowRunId]: {
@@ -121,12 +136,14 @@ export function foldWorkflows(
         workflow,
         startedAt: at,
         status: "running",
+        parts,
         stages,
         input,
         ...(cwd === undefined ? {} : { cwd }),
         ...(supervisor === undefined ? {} : { supervisor }),
         steps: [],
         done,
+        succeeded,
         sessions: previous?.sessions ?? {},
       },
     };
@@ -171,7 +188,7 @@ export function foldWorkflows(
           ...(stopped === undefined ? {} : { stopped }),
         }),
       );
-      return status === "succeeded" ? withDone(ended, stepId) : ended;
+      return status === "succeeded" ? withSucceeded(ended, stepId) : ended;
     });
   }
   if (WorkflowEnded.is(entry)) {
@@ -260,25 +277,25 @@ export type WorkflowAttention =
   | { kind: "question"; stepId: string; message?: string }
   | { kind: "failed"; stepId: string };
 
-/** What the run needs someone for: a question its bot's session waits on, or a stage that failed. */
-export function attentionOf(
-  run: WorkflowRun | undefined,
-): WorkflowAttention | undefined {
-  const step = currentStep(run);
-  if (step === undefined) {
-    return undefined;
+/** What the run needs someone for: every question a bot's session waits on, or the stage that failed. */
+export function attentionOf(run: WorkflowRun | undefined): WorkflowAttention[] {
+  if (run?.status === "running") {
+    return runningSteps(run).flatMap(({ waiting, stepId, question }) =>
+      waiting
+        ? [
+            {
+              kind: "question" as const,
+              stepId,
+              ...(question === undefined ? {} : { message: question }),
+            },
+          ]
+        : [],
+    );
   }
-  if (run?.status === "running" && step.waiting) {
-    return {
-      kind: "question",
-      stepId: step.stepId,
-      ...(step.question === undefined ? {} : { message: step.question }),
-    };
-  }
-  if (run?.status === "failed" && !run.stopped) {
-    return { kind: "failed", stepId: step.stepId };
-  }
-  return undefined;
+  const failed = run?.status === "failed" ? failedStep(run) : undefined;
+  return failed === undefined || run?.stopped
+    ? []
+    : [{ kind: "failed", stepId: failed.stepId }];
 }
 
 export const stageLabel = (stage: string): string =>
@@ -287,19 +304,34 @@ export const stageLabel = (stage: string): string =>
     (_, end: string, start: string) => `${end} ${start.toLowerCase()}`,
   );
 
-export const currentStep = (
+export const runningSteps = (run: WorkflowRun | undefined): WorkflowStep[] =>
+  run?.steps.filter(({ status }) => status === "running") ?? [];
+
+export const lastStep = (
   run: WorkflowRun | undefined,
 ): WorkflowStep | undefined => run?.steps.at(-1);
 
-/** The run whose current step is `stepId`, while that step runs. */
+/** The step whose stage failed, apart from the steps that were stopped with it. */
+export const failedStep = (
+  run: WorkflowRun | undefined,
+): WorkflowStep | undefined =>
+  run?.steps.find(({ status, stopped }) => status === "failed" && !stopped);
+
+/** The step a new run for the key starts from: the one that failed, or else the first one that was stopped or still runs. */
+export const resumedStep = (
+  run: WorkflowRun | undefined,
+): WorkflowStep | undefined =>
+  failedStep(run) ??
+  run?.steps.find(({ status, stopped }) => stopped || status === "running");
+
+/** The run in which the step `stepId` runs. */
 export const workflowAtStep = (
   state: WorkflowRuns,
   stepId: string,
 ): WorkflowRun | undefined =>
-  Object.values(state).find((run) => {
-    const step = currentStep(run);
-    return step?.stepId === stepId && step.status === "running";
-  });
+  Object.values(state).find((run) =>
+    runningSteps(run).some((step) => step.stepId === stepId),
+  );
 
 export const isStageRun = (state: WorkflowRuns, runId: string): boolean =>
   Object.values(state).some(({ steps }) =>
@@ -310,14 +342,11 @@ export const workflowOfRun = (
   state: WorkflowRuns,
   runId: string,
 ): WorkflowRun | undefined =>
-  Object.values(state).find((run) => {
-    const step = currentStep(run);
-    return (
+  Object.values(state).find(
+    (run) =>
       run.status === "running" &&
-      step?.status === "running" &&
-      step.runId === runId
-    );
-  });
+      runningSteps(run).some((step) => step.runId === runId),
+  );
 
 export const workflowProjection = projection(workflowEntries, {
   initial: (): WorkflowRuns => ({}),
@@ -335,15 +364,21 @@ function without(
   return rest;
 }
 
-function withDone(run: WorkflowRun, stepId: string): WorkflowRun {
+function withSucceeded(run: WorkflowRun, stepId: string): WorkflowRun {
   const step = run.steps.find((each) => each.stepId === stepId);
-  if (step === undefined || run.done.includes(step.part)) {
+  if (step === undefined) {
     return run;
   }
-  const last = run.stages.findLast(({ part }) => part === step.part);
-  return last?.stage === step.stage
-    ? { ...run, done: [...run.done, step.part] }
-    : run;
+  const { part, stage } = step;
+  const names = [...new Set([...(run.succeeded[part] ?? []), stage])];
+  const done = run.stages.every(
+    (each) => each.part !== part || names.includes(each.stage),
+  );
+  return {
+    ...run,
+    succeeded: { ...run.succeeded, [part]: names },
+    done: done && !run.done.includes(part) ? [...run.done, part] : run.done,
+  };
 }
 
 function endLine(state: WorkflowRuns, outcome: Envelope): WorkflowRuns {
@@ -403,7 +438,7 @@ function updateSession(
   change: (step: WorkflowStep) => WorkflowStep,
 ): WorkflowRuns {
   const run = workflowOfRun(state, runId);
-  const step = currentStep(run);
+  const step = runningSteps(run).find((each) => each.runId === runId);
   return run === undefined || step?.bot === undefined
     ? state
     : updateRun(state, run.workflowRunId, (each) =>

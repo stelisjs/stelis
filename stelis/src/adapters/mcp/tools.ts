@@ -259,7 +259,7 @@ export function createStelisMcpServer(
     [
       "answerStage",
       AnswerStage,
-      "Answer the session of a workflow stage that ended its turn without finishing. The session resumes with your message.",
+      "Answer the session of a workflow stage that ended its turn without finishing, by the step id the message about it names. The session resumes with your message.",
     ],
   ];
   for (const [name, tool, description] of stageTools) {

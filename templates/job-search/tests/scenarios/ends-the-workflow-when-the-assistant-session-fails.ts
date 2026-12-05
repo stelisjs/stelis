@@ -20,7 +20,7 @@ export const steps = assistant(
 
 export default {
   description:
-    "ends the workflow as failed when the assistant's session exits without finishing its stage, runs neither compile nor commit and tells the assistant",
+    "ends the workflow as failed when the assistant's session exits without finishing its stage, stops the form answers, runs neither compile nor commit and tells the assistant",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -31,6 +31,7 @@ export async function expectAnswers() {
     { stage: "AddJobWorktree", status: "succeeded" },
     { stage: "Research", status: "succeeded" },
     { stage: "WriteCv", status: "failed", output: reason },
+    { stage: "AnswerForm", status: "failed", stopped: true },
   ]);
   const search = state(jobSearchProjection);
   expect(statusOf(search, { jobNum: 1 })).toBe("failed");

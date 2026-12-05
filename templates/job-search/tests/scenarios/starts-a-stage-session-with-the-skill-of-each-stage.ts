@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { ASSISTANT } from "../../events/schema.ts";
+import { APPLICATION_WRITER, ASSISTANT } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { ad, startApplication } from "../given.ts";
 import {
@@ -15,7 +15,7 @@ export const steps = assistant((session) => session.finish("Done."));
 
 export default {
   description:
-    "starts a stage session of the assistant with the skill of each stage, in the job's worktree",
+    "starts a stage session with the skill of each stage in the job's worktree: the assistant's, and the application writer's for the form answers",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -23,7 +23,7 @@ export default {
 export async function expectAnswers() {
   await eventually(() => expect(workflowOfJob(1)?.status).toBe("succeeded"));
   const { workflowRunId } = workflowOfJob(1)!;
-  const sessions = sessionsOf(ASSISTANT);
+  const sessions = [ASSISTANT, APPLICATION_WRITER].flatMap(sessionsOf);
   expect(
     sessions.map(({ prompt }) =>
       prompt

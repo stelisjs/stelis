@@ -22,7 +22,7 @@ export const steps = assistant(
 
 export default {
   description:
-    "continues the application of a job from the stage that failed, which runs neither the parts before it nor the stages before it again",
+    "continues the application of a job from the stage that failed, which runs neither the parts before it nor the stages before it again, and starts the form answers that were stopped with it again",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -37,17 +37,19 @@ export async function expectAnswers() {
     from: { part: "tailor-cv", stage: "Compile" },
   });
 
-  await eventually(() => expect(askedFor("answer-form")).toHaveLength(1));
-  expect(workflowOfJob(1)).toMatchObject({
-    workflowRunId: expect.not.stringMatching(failed.workflowRunId),
-    status: "running",
-    done: ["worktree", "research-job", "tailor-cv"],
-    steps: [
-      { stage: "Compile", status: "succeeded" },
-      { stage: "Commit", status: "succeeded" },
-      { stage: "AnswerForm", status: "running" },
-    ],
-  });
+  await eventually(() =>
+    expect(workflowOfJob(1)).toMatchObject({
+      workflowRunId: expect.not.stringMatching(failed.workflowRunId),
+      status: "running",
+      done: ["worktree", "research-job", "tailor-cv"],
+      steps: [
+        { stage: "Compile", status: "succeeded" },
+        { stage: "AnswerForm", status: "running" },
+        { stage: "Commit", status: "succeeded" },
+      ],
+    }),
+  );
   expect(askedFor("research-job")).toHaveLength(1);
   expect(askedFor("tailor-cv")).toHaveLength(1);
+  expect(askedFor("answer-form")).toHaveLength(2);
 }

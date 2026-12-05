@@ -65,15 +65,17 @@ const part = (
   id: string,
   name: string,
   stage: string,
+  requires: string[],
 ): WorkflowDescription["parts"][number] => ({
   id,
   info: { name },
+  requires,
   stages: [{ stage, bot: "assistant" }],
 });
 
 const parts = [
-  part("find-ads", "Find job ads", "FindAds"),
-  part("deduplicate", "Deduplicate", "Deduplicate"),
+  part("find-ads", "Find job ads", "FindAds", []),
+  part("deduplicate", "Deduplicate", "Deduplicate", ["find-ads"]),
 ];
 
 const described: Record<string, WorkflowDescription> = {

@@ -38,9 +38,12 @@ export {
 export type { StepLine } from "./core/runs/projections/step-line.js";
 export {
   attentionOf,
-  currentStep,
+  failedStep,
   foldWorkflows,
+  lastStep,
   latestRun,
+  resumedStep,
+  runningSteps,
   stageLabel,
   workflowAtStep,
   workflowEntries,

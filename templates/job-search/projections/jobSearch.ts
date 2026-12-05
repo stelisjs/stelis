@@ -1,13 +1,11 @@
 import {
   ChannelOpened,
-  currentStep as currentStepOf,
   eventUnion,
   foldWorkflows,
   latestRun,
   projection,
   workflowEntries,
   type Envelope,
-  type WorkflowStep,
   type WorkflowRun,
   type WorkflowRuns,
 } from "stelisjs/events";
@@ -87,11 +85,6 @@ export const searchRunOf = (state: Workflows): WorkflowRun | undefined =>
   Object.values(state.workflows).findLast(
     ({ workflow }) => workflow === SEARCH_WORKFLOW,
   );
-
-export const currentStep = (
-  state: Workflows,
-  job: JobKey | undefined,
-): WorkflowStep | undefined => currentStepOf(workflowOf(state, job));
 
 export function statusOf(
   state: Workflows,

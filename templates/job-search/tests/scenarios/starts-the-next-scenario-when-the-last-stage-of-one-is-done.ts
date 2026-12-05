@@ -1,6 +1,6 @@
 import { state, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { ASSISTANT } from "../../events/schema.ts";
+import { APPLICATION_WRITER, ASSISTANT } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
 import {
@@ -19,13 +19,16 @@ export const steps = assistant(
 
 export default {
   description:
-    "starts the next part of the application when the last stage of one is done",
+    "starts the parts that require a part of the application together once its last stage is done",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
   await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(2));
+  await eventually(() =>
+    expect(sessionsOf(APPLICATION_WRITER)).toHaveLength(1),
+  );
   expect(workflowOfJob(1)).toMatchObject({
     done: ["worktree", "research-job"],
     steps: [
@@ -36,6 +39,12 @@ export async function expectAnswers() {
         stage: "WriteCv",
         status: "running",
         bot: ASSISTANT,
+      },
+      {
+        part: "answer-form",
+        stage: "AnswerForm",
+        status: "running",
+        bot: APPLICATION_WRITER,
       },
     ],
   });

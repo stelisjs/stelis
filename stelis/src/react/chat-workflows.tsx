@@ -16,9 +16,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { WORKFLOWS_SNAPSHOT } from "../core/bots/projections/chat-projection.js";
 import {
   attentionOf,
+  failedStep,
+  lastStep,
+  resumedStep,
+  runningSteps,
   stageLabel,
   workflowProjection,
-  currentStep,
   type WorkflowRun,
   type WorkflowRuns,
   type WorkflowStep,
@@ -220,18 +223,10 @@ const partsOf = (workflow: Workflow): Part[] =>
     stages,
   }));
 
-const stepOf = (run: WorkflowRun | undefined, part: string, stage: string) =>
-  run?.steps.findLast((each) => each.part === part && each.stage === stage);
+const stepOf = (run: WorkflowRun, part: string, stage: string) =>
+  run.steps.findLast((each) => each.part === part && each.stage === stage);
 
-const stateOfStep = (
-  run: WorkflowRun | undefined,
-  part: string,
-  stage: string,
-): State | undefined => {
-  const step = stepOf(run, part, stage);
-  if (step === undefined) {
-    return undefined;
-  }
+const stateOfStep = (step: WorkflowStep): State => {
   if (step.stopped) {
     return "pending";
   }
@@ -241,60 +236,54 @@ const stateOfStep = (
   return step.waiting ? "waiting" : step.status;
 };
 
-const partDone = (run: WorkflowRun | undefined, part: Part) =>
-  run?.done.includes(part.id) === true;
+const partDone = (run: WorkflowRun, part: Part) => run.done.includes(part.id);
 
-function partState(run: WorkflowRun | undefined, part: Part): State {
-  const current = currentStep(run);
-  const here = current?.part === part.id;
-  if (here && current.status === "failed" && !current.stopped) {
+function partState(run: WorkflowRun, part: Part): State {
+  if (failedStep(run)?.part === part.id) {
     return "failed";
   }
   if (partDone(run, part)) {
     return "done";
   }
-  if (!here || run?.status !== "running") {
+  const running = runningSteps(run).filter((step) => step.part === part.id);
+  if (running.length === 0 || run.status !== "running") {
     return "pending";
   }
-  return current?.waiting ? "waiting" : "running";
+  return running.some(({ waiting }) => waiting) ? "waiting" : "running";
 }
 
-function stageStates(run: WorkflowRun | undefined, part: Part): State[] {
-  const here = currentStep(run)?.part === part.id;
+function stageStates(run: WorkflowRun, part: Part): State[] {
   const planned = (stage: string) =>
-    run?.stages.some((each) => each.part === part.id && each.stage === stage);
-  return part.stages.map(({ stage }) =>
-    here
-      ? (stateOfStep(run, part.id, stage) ??
-        (planned(stage) ? "pending" : "done"))
-      : partDone(run, part)
-        ? "done"
-        : "pending",
-  );
+    run.stages.some((each) => each.part === part.id && each.stage === stage);
+  return part.stages.map(({ stage }) => {
+    const step = stepOf(run, part.id, stage);
+    if (step !== undefined) {
+      return stateOfStep(step);
+    }
+    return planned(stage) ? "pending" : "done";
+  });
 }
 
 function statusOf(
-  run: WorkflowRun | undefined,
+  run: WorkflowRun,
   parts: readonly Part[],
   labels: WorkflowLabels,
 ): { done: boolean; text: string } {
-  const current = currentStep(run);
   const named = (step: { part: string } | undefined) =>
     parts.find(({ id }) => id === step?.part)?.name ??
-    workflowTitle({ id: run?.workflow ?? "", info: undefined });
-  if (run?.stopped) {
-    const stopped = current?.stopped
-      ? current
-      : (run.stages[run.steps.length] ?? current);
+    workflowTitle({ id: run.workflow, info: undefined });
+  if (run.stopped) {
+    const stopped = resumedStep(run) ?? lastStep(run);
     return {
       done: false,
       text: labels.workflowPartStopped.replace("{name}", () => named(stopped)),
     };
   }
-  if (current?.status === "failed") {
+  const failed = failedStep(run);
+  if (failed !== undefined) {
     return {
       done: false,
-      text: labels.workflowPartFailed.replace("{name}", () => named(current)),
+      text: labels.workflowPartFailed.replace("{name}", () => named(failed)),
     };
   }
   const done = parts.filter((part) => partDone(run, part)).length;
@@ -334,10 +323,12 @@ function useRunControls(
   disabled: boolean,
 ) {
   const running = run.status === "running";
-  const waiting = running && currentStep(run)?.waiting === true;
+  const steps = runningSteps(run);
+  const waiting =
+    running && steps.length > 0 && steps.every((step) => step.waiting);
   const [error, send] = useSend();
   const { workflowRunId, key, title, input, cwd } = run;
-  const stopped = currentStep(run);
+  const resumed = resumedStep(run);
   const pause = () => send(StopWorkflow.create({ workflowRunId }));
   return {
     running,
@@ -358,9 +349,9 @@ function useRunControls(
           title,
           input,
           ...(cwd === undefined ? {} : { cwd }),
-          ...(stopped === undefined
+          ...(resumed === undefined
             ? {}
-            : { from: { part: stopped.part, stage: stopped.stage } }),
+            : { from: { part: resumed.part, stage: resumed.stage } }),
         }),
       );
     },
@@ -371,7 +362,7 @@ export const runsIn = (runs: WorkflowRuns, workflow: string): WorkflowRun[] =>
   Object.values(runs).filter((run) => run.workflow === workflow);
 
 export const needingUser = (runs: WorkflowRuns, workflow: string): number =>
-  runsIn(runs, workflow).filter((run) => attentionOf(run) !== undefined).length;
+  runsIn(runs, workflow).filter((run) => attentionOf(run).length > 0).length;
 
 export function runsSummary(
   runs: WorkflowRuns,
@@ -396,16 +387,25 @@ function runState(
   parts: readonly Part[],
   labels: WorkflowLabels,
 ): { state: State; text: string; attention?: true } {
-  const attention = attentionOf(run);
+  const [attention] = attentionOf(run);
   if (attention?.kind === "question") {
     return { state: "waiting", text: labels.workflowWaiting, attention: true };
   }
   if (run.status === "running") {
-    const step = currentStep(run);
+    const running = parts.filter((part) => partState(run, part) === "running");
+    const [only] = running;
+    if (only === undefined) {
+      return { state: "running", text: labels.workflowRunning };
+    }
     return {
       state: "running",
       text:
-        step === undefined ? labels.workflowRunning : stageLabel(step.stage),
+        running.length === 1
+          ? only.name
+          : labels.workflowRunningCount.replace(
+              "{count}",
+              String(running.length),
+            ),
     };
   }
   const { text } = statusOf(run, parts, labels);
@@ -502,8 +502,8 @@ export function WorkflowRunList({
     .map((run) => ({ run, ...runState(run, parts, labels) }))
     .sort(
       (one, other) =>
-        Number(attentionOf(other.run) !== undefined) -
-          Number(attentionOf(one.run) !== undefined) ||
+        Number(attentionOf(other.run).length > 0) -
+          Number(attentionOf(one.run).length > 0) ||
         other.run.startedAt.localeCompare(one.run.startedAt),
     );
   const start = async () => {

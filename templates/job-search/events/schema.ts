@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 export const ASSISTANT = "assistant";
+export const APPLICATION_WRITER = "application-writer";
 
 export const SEARCH_WORKFLOW = "search";
 export const JOB_WORKFLOW = "job";
+
+export const APPLICATION_DIRECTORY = "application";
 
 export const JobNum = z.number().int().positive();
 export const SearchNum = z.number().int().positive();

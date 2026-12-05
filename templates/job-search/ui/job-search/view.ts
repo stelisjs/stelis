@@ -1,14 +1,15 @@
-import type {
-  Employment,
-  JobAd,
-  JobStatus,
-  Remote,
-  Salary,
-  Seniority,
+import {
+  APPLICATION_DIRECTORY,
+  type Employment,
+  type JobAd,
+  type JobStatus,
+  type Remote,
+  type Salary,
+  type Seniority,
 } from "../../events/schema.ts";
 import type { State } from "./state.ts";
 
-export const ANSWERS = "application/answers.md";
+export const ANSWERS = `${APPLICATION_DIRECTORY}/answers.md`;
 
 export const STATUS_LABEL: Record<JobStatus, string> = {
   new: "New",

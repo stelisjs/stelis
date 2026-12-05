@@ -38,10 +38,12 @@ afterEach(async () => {
 const findAds = {
   id: "find-ads",
   info: { name: "Find job ads" },
+  requires: [],
   stages: [{ stage: "FindAds", bot: "researcher" }],
 };
 const deduplicate = {
   id: "deduplicate",
+  requires: ["find-ads"],
   stages: [{ stage: "Deduplicate", bot: "deduplicator" }],
 };
 const search: WorkflowDescription = {
@@ -57,12 +59,38 @@ const job: WorkflowDescription = {
     {
       id: "write-cv",
       info: { name: "Write cv" },
+      requires: [],
       stages: [{ stage: "WriteCv", bot: "researcher" }],
     },
     {
       id: "compile",
       info: { name: "Compile" },
+      requires: ["write-cv"],
       stages: [{ stage: "Compile" }],
+    },
+  ],
+};
+const release: WorkflowDescription = {
+  id: "release",
+  info: { name: "Release" },
+  parts: [
+    { id: "build", requires: [], stages: [{ stage: "Build" }] },
+    {
+      id: "docs",
+      info: { name: "Write docs" },
+      requires: ["build"],
+      stages: [{ stage: "WriteDocs", bot: "researcher" }],
+    },
+    {
+      id: "review",
+      info: { name: "Review" },
+      requires: ["build"],
+      stages: [{ stage: "Review", bot: "reviewer" }],
+    },
+    {
+      id: "publish",
+      requires: ["docs", "review"],
+      stages: [{ stage: "Publish" }],
     },
   ],
 };
@@ -131,14 +159,16 @@ interface Run {
   input?: object;
 }
 
-const planned = (parts: WorkflowDescription["parts"]) =>
-  parts.flatMap(({ id, stages }) =>
+const planned = (parts: WorkflowDescription["parts"]) => ({
+  parts: parts.map(({ id, requires }) => ({ id, requires })),
+  stages: parts.flatMap(({ id, stages }) =>
     stages.map(({ stage, bot }) => ({
       part: id,
       stage,
       ...(bot === undefined ? {} : { bot }),
     })),
-  );
+  ),
+});
 const started = (run: Run, parts = run.workflow.parts) =>
   [
     [
@@ -148,7 +178,7 @@ const started = (run: Run, parts = run.workflow.parts) =>
         key: run.key,
         title: run.title,
         workflow: run.workflow.id,
-        stages: planned(parts),
+        ...planned(parts),
         input: run.input ?? {},
       },
     ],
@@ -462,7 +492,7 @@ test("a run shows each part as the workflow runs, stops it, and starts it again 
   await select("Search");
   await click(runRows()[0]!);
 
-  expect(status()).toBe("Find ads");
+  expect(status()).toBe("Find job ads");
   expect(stages()).toEqual([
     ["Find job ads", "Running"],
     ["deduplicate", "Not run"],
@@ -537,7 +567,7 @@ test("a bot stage whose session ended a turn without finishing it waits for a re
     { runId: "session-run-search", sessionId: "session-run-search" },
   ]);
   expect(runButtons()).toEqual(["Pause"]);
-  expect(status()).toBe("Find ads");
+  expect(status()).toBe("Find job ads");
   expect(stages()).toEqual([
     ["Find job ads", "Running"],
     ["deduplicate", "Not run"],
@@ -624,6 +654,7 @@ test("a run that started from a later stage of a part shows the stages before it
       {
         id: "tailor-cv",
         info: { name: "Tailor CV" },
+        requires: [],
         stages: [{ stage: "WriteCv", bot: "researcher" }, { stage: "Compile" }],
       },
     ],
@@ -644,6 +675,7 @@ test("a run that started from a later stage of a part shows the stages before it
         key: "1",
         title: "CV",
         workflow: "cv",
+        parts: [{ id: "tailor-cv", requires: [] }],
         stages: [{ part: "tailor-cv", stage: "Compile" }],
         input: {},
       },
@@ -681,7 +713,7 @@ test("Rerun on a run that waits pauses it, then starts it again in its directory
         key: searching.key,
         title: searching.title,
         workflow: "search",
-        stages: planned(search.parts),
+        ...planned(search.parts),
         input: {},
         cwd: "/target",
       },
@@ -830,4 +862,164 @@ test("a failed step keeps why it failed behind Details", async () => {
   expect(message()?.textContent).toBe(
     "DetailsThe session exited with code 1 without finishing the stage.",
   );
+});
+
+const releasing: Run = {
+  workflowRunId: "run-release",
+  workflow: release,
+  key: "1.2.0",
+  title: "Release 1.2.0",
+};
+const built = [
+  ...started(releasing),
+  stageStarted(releasing, { part: "build", stage: "Build", stepId: "b1" }),
+  stageEnded(releasing, {
+    part: "build",
+    stage: "Build",
+    stepId: "b1",
+    status: "succeeded",
+  }),
+  stageStarted(releasing, {
+    part: "docs",
+    stage: "WriteDocs",
+    stepId: "d1",
+    bot: "researcher",
+  }),
+  stageStarted(releasing, {
+    part: "review",
+    stage: "Review",
+    stepId: "r1",
+    bot: "reviewer",
+  }),
+];
+
+test("the parts that run at the same time each show as running, and the part that waits on them as not run", async () => {
+  server(undefined, [release]);
+  await render();
+  await deliver(...built);
+  await select("Release");
+  await click(runRows()[0]!);
+
+  expect(status()).toBe("2 running");
+  expect(stages()).toEqual([
+    ["build", "Done"],
+    ["Write docs", "Running"],
+    ["Review", "Running"],
+    ["publish", "Not run"],
+  ]);
+  expect(runButtons()).toEqual(["Pause"]);
+
+  await deliver(
+    stageEnded(releasing, {
+      part: "review",
+      stage: "Review",
+      stepId: "r1",
+      status: "succeeded",
+    }),
+  );
+  expect(status()).toBe("Write docs");
+  expect(stages()).toEqual([
+    ["build", "Done"],
+    ["Write docs", "Running"],
+    ["Review", "Done"],
+    ["publish", "Not run"],
+  ]);
+});
+
+test("a run with a step that waits and a step that works reads as waiting, and can still be paused", async () => {
+  server(undefined, [release]);
+  await render();
+  await deliver(...built, session("d1", "session-docs"), [
+    "SessionTurnEnded",
+    {
+      runId: "session-docs",
+      sessionId: "session-docs",
+      message: "Which changes count?",
+    },
+  ]);
+  await select("Release");
+  await click(runRows()[0]!);
+
+  expect(status()).toBe("Waiting for an answer");
+  expect(stages()).toEqual([
+    ["build", "Done"],
+    ["Write docs", "Waiting for an answer"],
+    ["Review", "Running"],
+    ["publish", "Not run"],
+  ]);
+  expect(runButtons()).toEqual(["Pause", "Details"]);
+});
+
+test("Rerun on a failed run sends the stage that failed, not the one that was stopped with it", async () => {
+  const fetch = server(undefined, [release]);
+  await render();
+  await deliver(
+    ...built,
+    stageEnded(releasing, {
+      part: "review",
+      stage: "Review",
+      stepId: "r1",
+      status: "failed",
+      reason: "out of tokens",
+    }),
+    stageEnded(releasing, {
+      part: "docs",
+      stage: "WriteDocs",
+      stepId: "d1",
+      status: "failed",
+      stopped: true,
+      reason: 'Stage "Review" failed.',
+    }),
+    runEnded(releasing, "failed"),
+  );
+  await select("Release");
+  await click(runRows()[0]!);
+
+  expect(status()).toBe("Review failed");
+  expect(stages()).toEqual([
+    ["build", "Done"],
+    ["Write docs", "Not run"],
+    ["Review", "Failed"],
+    ["publish", "Not run"],
+  ]);
+  await click(named("Rerun"));
+  expect(payloads(fetch, "stelis.StartWorkflow")).toEqual([
+    {
+      workflow: "release",
+      key: "1.2.0",
+      title: "Release 1.2.0",
+      input: {},
+      from: { part: "review", stage: "Review" },
+    },
+  ]);
+});
+
+test("Rerun on a paused run sends the first stage that was stopped", async () => {
+  const fetch = server(undefined, [release]);
+  await render();
+  const stopped = { status: "failed", stopped: true };
+  await deliver(
+    ...built,
+    stageEnded(releasing, {
+      part: "docs",
+      stage: "WriteDocs",
+      stepId: "d1",
+      ...stopped,
+    }),
+    stageEnded(releasing, {
+      part: "review",
+      stage: "Review",
+      stepId: "r1",
+      ...stopped,
+    }),
+    runEnded(releasing, "failed", true),
+  );
+  await select("Release");
+  await click(runRows()[0]!);
+
+  expect(status()).toBe("Write docs paused");
+  await click(named("Rerun"));
+  expect(payloads(fetch, "stelis.StartWorkflow")).toMatchObject([
+    { from: { part: "docs", stage: "WriteDocs" } },
+  ]);
 });

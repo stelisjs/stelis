@@ -7,18 +7,19 @@ import { assistant, eventually, workflowOfJob } from "../sessions.ts";
 export const steps = assistant((session) => session.finish());
 
 export default {
-  description: "ends the application as succeeded once its last part is done",
+  description: "ends the application as succeeded once every part is done",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() =>
-    expect(workflowOfJob(1)).toMatchObject({
-      status: "succeeded",
-      done: ["worktree", "research-job", "tailor-cv", "answer-form"],
-    }),
-  );
+  await eventually(() => expect(workflowOfJob(1)?.status).toBe("succeeded"));
+  expect(workflowOfJob(1)?.done.toSorted()).toEqual([
+    "answer-form",
+    "research-job",
+    "tailor-cv",
+    "worktree",
+  ]);
   const search = state(jobSearchProjection);
   expect(statusOf(search, { jobNum: 1 })).toBe("idle");
 }

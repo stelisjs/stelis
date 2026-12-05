@@ -271,7 +271,7 @@ test("finishStage and answerStage send the stage commands for the connection's r
       tools.find((tool) => tool.name === "answerStage")?.inputSchema,
     ).toMatchObject({
       type: "object",
-      required: ["workflowRunId", "message"],
+      required: ["workflowRunId", "stepId", "message"],
     });
 
     const finished = await client.callTool({
@@ -286,7 +286,11 @@ test("finishStage and answerStage send the stage commands for the connection's r
 
     const answered = await client.callTool({
       name: "answerStage",
-      arguments: { workflowRunId: "run-1", message: "The classic one." },
+      arguments: {
+        workflowRunId: "run-1",
+        stepId: "step-1",
+        message: "The classic one.",
+      },
     });
     expect(answered.structuredContent).toMatchObject({
       status: "rejected",
@@ -297,6 +301,7 @@ test("finishStage and answerStage send the stage commands for the connection's r
     )!;
     expect(answer.payload).toEqual({
       workflowRunId: "run-1",
+      stepId: "step-1",
       message: "The classic one.",
     });
     expect(answer.metadata).toMatchObject({ runId: "session-1" });
@@ -304,7 +309,7 @@ test("finishStage and answerStage send the stage commands for the connection's r
     const before = store.committed.length;
     const invalid = await client.callTool({
       name: "answerStage",
-      arguments: { message: "The classic one." },
+      arguments: { workflowRunId: "run-1", message: "The classic one." },
     });
     expect(invalid.isError).toBe(true);
     expect(store.committed).toHaveLength(before);

@@ -44,6 +44,8 @@ export type StageSpec = BotStageSpec | CommandDef;
 export interface PartSpec {
   id: string;
   info?: WorkflowInfo;
+  /** The parts that are done before this one starts. Without it, the part listed before this one. */
+  requires?: readonly string[];
   stages: readonly StageSpec[];
 }
 
@@ -61,6 +63,7 @@ export type WorkflowStage =
 export interface WorkflowPart {
   readonly id: string;
   readonly info?: WorkflowInfo;
+  readonly requires: readonly string[];
   readonly stages: readonly WorkflowStage[];
 }
 
@@ -76,7 +79,7 @@ export interface StartWorkflowOptions<Input> {
   /** The directory the run's bot stages work in. */
   cwd?: string;
   input: InputOf<Input>;
-  /** The stage the run starts at, once every stage before it has succeeded for this key. Without it, the first stage. */
+  /** The stage the run starts at, once the parts its part requires are done and every stage before it in its part has succeeded for this key. Without it, every part from its first stage. */
   from?: { part: string; stage: string };
 }
 
@@ -100,7 +103,7 @@ export interface WorkflowDef<Input extends z.ZodType | undefined> {
   readonly info?: WorkflowInfo;
   readonly supervisor?: BotDef;
   readonly parts: readonly WorkflowPart[];
-  /** The stages of every part, in the order they run. */
+  /** The stages of every part, in the listed order. */
   readonly stages: readonly WorkflowStage[];
   start(options: StartWorkflowOptions<Input>): Promise<StartedWorkflow>;
 }
@@ -117,7 +120,9 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
   if (spec.parts.length === 0) {
     throw new TypeError(`Workflow "${id}" has no parts.`);
   }
-  const parts = spec.parts.map((part) => partOf(id, part));
+  const parts = spec.parts.map((part, at) =>
+    partOf(id, part, spec.parts[at - 1]?.id),
+  );
   const ids = new Set<string>();
   for (const part of parts) {
     if (ids.has(part.id)) {
@@ -125,6 +130,8 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
     }
     ids.add(part.id);
   }
+  refuseBrokenRequires(id, parts);
+  refuseUnorderedBotParts(id, parts);
   const stages = parts.flatMap((part) => part.stages);
   return {
     kind: "workflow",
@@ -147,7 +154,11 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
   };
 }
 
-function partOf(workflow: string, spec: PartSpec): WorkflowPart {
+function partOf(
+  workflow: string,
+  spec: PartSpec,
+  before: string | undefined,
+): WorkflowPart {
   const { id, info } = spec;
   if (spec.stages.length === 0) {
     throw new TypeError(
@@ -167,8 +178,76 @@ function partOf(workflow: string, spec: PartSpec): WorkflowPart {
   return {
     id,
     ...(info === undefined ? {} : { info }),
+    requires: spec.requires ?? (before === undefined ? [] : [before]),
     stages,
   };
+}
+
+export function requiredBy(
+  parts: readonly Pick<WorkflowPart, "id" | "requires">[],
+  part: string,
+): ReadonlySet<string> {
+  const found = new Set<string>();
+  const visit = (id: string) => {
+    for (const required of parts.find((each) => each.id === id)?.requires ??
+      []) {
+      if (!found.has(required)) {
+        found.add(required);
+        visit(required);
+      }
+    }
+  };
+  visit(part);
+  return found;
+}
+
+function refuseBrokenRequires(
+  workflow: string,
+  parts: readonly WorkflowPart[],
+): void {
+  for (const { id, requires } of parts) {
+    for (const required of requires) {
+      if (required === id) {
+        throw new TypeError(
+          `Part "${id}" of workflow "${workflow}" requires itself.`,
+        );
+      }
+      if (!parts.some((each) => each.id === required)) {
+        throw new TypeError(
+          `Part "${id}" of workflow "${workflow}" requires the unknown part "${required}".`,
+        );
+      }
+    }
+  }
+  for (const { id } of parts) {
+    if (requiredBy(parts, id).has(id)) {
+      throw new TypeError(
+        `Part "${id}" of workflow "${workflow}" requires itself through other parts.`,
+      );
+    }
+  }
+}
+
+function refuseUnorderedBotParts(
+  workflow: string,
+  parts: readonly WorkflowPart[],
+): void {
+  const botsOf = ({ stages }: WorkflowPart) =>
+    stages.flatMap((stage) => (stage.kind === "bot" ? [stage.bot.id] : []));
+  for (const [at, part] of parts.entries()) {
+    for (const other of parts.slice(at + 1)) {
+      const bot = botsOf(part).find((id) => botsOf(other).includes(id));
+      if (
+        bot !== undefined &&
+        !requiredBy(parts, part.id).has(other.id) &&
+        !requiredBy(parts, other.id).has(part.id)
+      ) {
+        throw new TypeError(
+          `Parts "${part.id}" and "${other.id}" of workflow "${workflow}" both have a stage of bot "${bot}", so one must require the other.`,
+        );
+      }
+    }
+  }
 }
 
 function stageOf(part: string, stage: StageSpec): WorkflowStage {
@@ -204,9 +283,10 @@ export function describeWorkflow(
     ...(workflow.supervisor === undefined
       ? {}
       : { supervisor: workflow.supervisor.id }),
-    parts: workflow.parts.map(({ id, info, stages }) => ({
+    parts: workflow.parts.map(({ id, info, requires, stages }) => ({
       id,
       ...(info === undefined ? {} : { info }),
+      requires: [...requires],
       stages: stages.map((stage) => ({
         stage: stage.name,
         ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),

@@ -3,7 +3,7 @@ import { AddJobWorktree, Commit, Compile } from "../commands/commands.ts";
 import { JOB_WORKFLOW, JobRef, SEARCH_WORKFLOW } from "../events/schema.ts";
 import { bots } from "../job-search.config.ts";
 
-const { assistant } = bots;
+const { assistant, applicationWriter } = bots;
 
 export const searchWorkflow = defineWorkflow({
   id: SEARCH_WORKFLOW,
@@ -93,12 +93,13 @@ export const jobWorkflow = defineWorkflow({
       info: {
         name: "Answer form questions",
         description:
-          "The assistant answers the questions of the application form.",
+          "The application writer answers the questions of the application form.",
       },
+      requires: ["research-job"],
       stages: [
         {
           name: "AnswerForm",
-          bot: assistant,
+          bot: applicationWriter,
           message:
             "Answer the application form with the `job-search:answer-form` skill.",
         },

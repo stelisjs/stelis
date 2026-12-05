@@ -9,7 +9,9 @@ import {
 } from "lucide-react";
 import {
   attentionOf,
-  currentStep,
+  failedStep,
+  resumedStep,
+  runningSteps,
   stageLabel,
   type WorkflowDescription,
   type WorkflowRun,
@@ -31,12 +33,10 @@ const nameOf = ({ id, info }: Pick<WorkflowDescription, "id" | "info">) =>
   typeof info?.["name"] === "string" ? info["name"] : id;
 
 function partState(run: WorkflowRun | undefined, part: string): PartState {
-  const step = currentStep(run);
-  const here = step?.part === part;
-  if (here && run?.status === "running") {
+  if (runningSteps(run).some((step) => step.part === part)) {
     return "running";
   }
-  if (here && run?.status === "failed" && !run.stopped) {
+  if (failedStep(run)?.part === part) {
     return "failed";
   }
   return run?.done.includes(part) ? "done" : "pending";
@@ -50,7 +50,7 @@ function statusOf(
     return { text: "Not started" };
   }
   if (run.status === "running") {
-    return attentionOf(run) === undefined
+    return attentionOf(run).length === 0
       ? { text: "Running" }
       : { text: "Needs you", attention: true };
   }
@@ -58,7 +58,7 @@ function statusOf(
     return { text: "Stopped" };
   }
   if (run.status === "failed") {
-    const step = currentStep(run);
+    const step = failedStep(run);
     const part = described.parts.find(({ id }) => id === step?.part);
     const name =
       part === undefined ? stageLabel(step?.stage ?? "") : nameOf(part);
@@ -87,7 +87,7 @@ export function WorkflowBar({
   const { parts } = described;
   const running = run?.status === "running";
   const status = statusOf(run, described);
-  const stopped = run?.status === "failed" ? currentStep(run) : undefined;
+  const stopped = run?.status === "failed" ? resumedStep(run) : undefined;
   return (
     <section
       aria-label={name}

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineBot } from "stelisjs/bots/claude";
 import * as commands from "../commands/commands.ts";
-import { ASSISTANT } from "../events/schema.ts";
+import { APPLICATION_WRITER, ASSISTANT } from "../events/schema.ts";
 
 export interface BotSettings {
   target: string;
@@ -28,32 +28,39 @@ function targetMcp(target: string) {
   };
 }
 
+const SKILLS = "When a message names a skill, do the work with that skill.";
+const JOB_RUN =
+  "In a workflow run titled `Job #n: …` you work on job n, in its worktree. Read the job with `GetJobAd`.";
+
 export function defineBots({ target }: BotSettings) {
   const { mcpConfig, tools: targetTools } = targetMcp(target);
-
-  const assistant = defineBot({
-    id: ASSISTANT,
-    name: "Assistant",
-    description: "Searches for jobs and prepares applications",
-    avatar: "attentive-hexagon",
+  const session = {
     model: "opus",
     effort: "medium",
     mcpConfig,
     plugins: ["plugin"],
-    allowedTools: [
-      "Skill",
-      "WebSearch",
-      "WebFetch",
-      "Agent(web-fetch)",
-      "Read",
-      "Write",
-      "Edit",
-      "Glob",
-      "Grep",
-      "Bash(typst:*)",
-      ...targetTools,
-    ],
     cwd: target,
+  } as const;
+  const allowedTools = [
+    "Skill",
+    "WebSearch",
+    "WebFetch",
+    "Agent(web-fetch)",
+    "Read",
+    "Write",
+    "Edit",
+    "Glob",
+    "Grep",
+    ...targetTools,
+  ];
+
+  const assistant = defineBot({
+    ...session,
+    id: ASSISTANT,
+    name: "Assistant",
+    description: "Searches for jobs and prepares applications",
+    avatar: "attentive-hexagon",
+    allowedTools: [...allowedTools, "Bash(typst:*)"],
     tools: [
       commands.AddJobAd,
       commands.SearchJobAds,
@@ -65,12 +72,27 @@ export function defineBots({ target }: BotSettings) {
       commands.RunSearches,
     ],
     instructions: [
-      "You help one person with a job search: you find job ads, research jobs, write CVs and answer application forms.",
-      "When a message names a skill, do the work with that skill.",
-      "In a workflow run titled `Job #n: …` you work on job n, in its worktree. Read the job with `GetJobAd`.",
+      "You help one person with a job search: you find job ads, research jobs and write CVs.",
+      SKILLS,
+      JOB_RUN,
       NOTICES,
     ].join("\n\n"),
   });
 
-  return { assistant };
+  const applicationWriter = defineBot({
+    ...session,
+    id: APPLICATION_WRITER,
+    name: "Application writer",
+    description: "Answers application forms",
+    avatar: "determined-triangle",
+    allowedTools,
+    tools: [commands.GetJobAd],
+    instructions: [
+      "You answer the application forms of one person's job search.",
+      SKILLS,
+      JOB_RUN,
+    ].join("\n\n"),
+  });
+
+  return { assistant, applicationWriter };
 }
