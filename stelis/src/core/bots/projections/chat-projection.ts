@@ -1,7 +1,6 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
 import { workflowProjection } from "../../workflows/projections/workflows.js";
-import { runProjection } from "../../runs/projections/run-list.js";
 import {
   endedStepLine,
   startedStepLine,
@@ -32,7 +31,6 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  type WorkflowDescription,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -78,7 +76,6 @@ export interface ChatChannel {
   channelId: string;
   name: string;
   bots: Subscription[];
-  workflows: WorkflowDescription[];
 }
 
 export interface Chats {
@@ -282,7 +279,7 @@ function withSession(state: Chats, event: Envelope): Chats {
 
 function reduceChat(state: Chats, event: Envelope): Chats {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots, direct, workflows = [] } = event.payload;
+    const { channelId, name, bots, direct } = event.payload;
     const subscribed = bots.reduce(
       (next, { bot }) => withBot(next, bot),
       state,
@@ -297,7 +294,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       }
       return { ...subscribed, chats, direct: latest };
     }
-    const channel = { channelId, name, bots, workflows };
+    const channel = { channelId, name, bots };
     const listed = state.channels.some((each) => each.channelId === channelId);
     return {
       ...subscribed,
@@ -425,12 +422,10 @@ export const chatProjection = projection(
 );
 
 export const CHAT_SNAPSHOT = "stelis.chat";
-export const RUNS_SNAPSHOT = "stelis.runs";
 export const WORKFLOWS_SNAPSHOT = "stelis.workflows";
 
 /** What a UI that renders `<Chat>` spreads into its `snapshots` in the config. */
 export const channelSnapshots = {
   [CHAT_SNAPSHOT]: chatProjection,
-  [RUNS_SNAPSHOT]: runProjection,
   [WORKFLOWS_SNAPSHOT]: workflowProjection,
 };

@@ -1,4 +1,4 @@
-import { BriefcaseIcon, SearchIcon } from "lucide-react";
+import { BotIcon, BriefcaseIcon, SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Tooltip,
@@ -47,7 +47,8 @@ function RailButton({
 
 export function NavRail() {
   const page = useStore((state) => state.page);
-  const { OpenJobs, OpenSearches } = useCommands();
+  const assistantChannel = useStore((state) => state.assistantChannel);
+  const { OpenJobs, OpenSearches, OpenAssistant } = useCommands();
   return (
     <TooltipProvider>
       <nav
@@ -67,6 +68,19 @@ export function NavRail() {
           onClick={() => OpenSearches({})}
         >
           <SearchIcon />
+        </RailButton>
+        <RailButton
+          label="Assistant"
+          active={false}
+          onClick={() =>
+            OpenAssistant(
+              assistantChannel === undefined
+                ? {}
+                : { channel: assistantChannel },
+            )
+          }
+        >
+          <BotIcon />
         </RailButton>
       </nav>
     </TooltipProvider>

@@ -37,15 +37,19 @@ export {
 } from "./core/runs/projections/step-line.js";
 export type { StepLine } from "./core/runs/projections/step-line.js";
 export {
+  attentionOf,
   currentStep,
   foldWorkflows,
+  latestRun,
+  stageLabel,
   workflowAtStep,
   workflowEntries,
-  workflowIn,
+  workflowProjection,
 } from "./core/workflows/projections/workflows.js";
 export type {
+  WorkflowAttention,
   WorkflowStep,
   WorkflowRun,
   WorkflowRuns,
-  WorkflowPlace,
+  WorkflowSlot,
 } from "./core/workflows/projections/workflows.js";

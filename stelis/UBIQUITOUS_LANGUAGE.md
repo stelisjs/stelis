@@ -52,7 +52,7 @@
 | Term               | Definition                                                                                                                | Aliases to avoid          |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | **Run**            | One process stelis hosts, a Step or a Bot session, which ends in success or failure                                       | Execution, task           |
-| **Step**           | A Run started by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession` for a Command                                     |                           |
+| **Step**           | A Run started for a Command by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession`, or a Stage session                 |                           |
 | **Run log**        | Everything a Run wrote to its terminal, kept beside the Log for reading back                                              | Event log, audit trail    |
 | **Session type**   | A configured kind of Claude Code session: its prompt, model, effort and permission mode                                   | Agent type, profile       |
 | **Session**        | One Claude Code conversation of a Session type, started or resumed as a Step                                              | Agent session             |
@@ -64,8 +64,11 @@
 | **Mention**        | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                              | Tag, ping                 |
 | **Done message**   | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                      | Final message, completion |
 | **Thread**         | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
-| **Workflow**       | A list of Stages stelis runs one after another, in a Channel, in one of its Threads or on its own                         |                           |
-| **Stage**          | One unit of a Workflow: a Bot's turn, a Command, or another Workflow                                                      |                           |
+| **Workflow**       | A list of Stages stelis runs one after another in a Workflow run                                                          |                           |
+| **Workflow run**   | One pass of a Workflow through its Stages for one key, such as one job; a key has one at a time                           |                           |
+| **Stage**          | One unit of a Workflow: a Bot's work in a Stage session, a Command, or another Workflow                                   |                           |
+| **Stage session**  | The Step in which a Bot works on its Stage, which stays the Stage's until the Bot finishes the Stage                      |                           |
+| **Supervisor**     | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something           |                           |
 | **Chat window**    | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
 | **Attachment**     | A file uploaded onto a Channel message                                                                                    | Blob                      |
 | **Bucket**         | Storage beside the Log's database, such as R2, for Attachments and Run logs                                               | Blob store                |

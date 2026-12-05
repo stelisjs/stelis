@@ -39,7 +39,7 @@ test("a new session starts claude with the Stelis tools allowed", () => {
     [
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} --strict-mcp-config`,
-      "--allowedTools mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__ReadNotes --permission-mode dontAsk",
+      "--allowedTools mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__ReadNotes --permission-mode dontAsk",
       `--settings ${appFile(".claude/bot-hooks.json")}`,
       "--session-id run-2",
       `'What'\\''s in the notes?'`,
@@ -52,11 +52,23 @@ test("a resumed session continues the earlier one with the extra tools of its th
     [
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} --strict-mcp-config`,
-      "--allowedTools 'Bash(git:*),mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__ReadNotes' --permission-mode dontAsk",
+      "--allowedTools 'Bash(git:*),mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__ReadNotes' --permission-mode dontAsk",
       `--settings ${appFile(".claude/bot-hooks.json")}`,
       "--resume run-1",
       `'What'\\''s in the notes?'`,
     ].join(" "),
+  );
+});
+
+test("the session of a workflow stage, which has no channel, starts claude the same way", () => {
+  const stage: BotSession = {
+    prompt: session.prompt,
+    runId: session.runId,
+    mcpTools: notes.mcpTools,
+  };
+  expect(newSession(stage)).toBe(newSession(session));
+  expect(newSession(stage)).toContain(
+    "mcp__stelis__finishStage,mcp__stelis__answerStage",
   );
 });
 
@@ -75,6 +87,24 @@ test("every MCP config goes to --mcp-config, a relative one from the app's root 
   )(session, several.config);
   expect(command).toContain(
     `--mcp-config ${appFile(".mcp.json")} /home/me/notes/.mcp.json --strict-mcp-config`,
+  );
+});
+
+test("every plugin goes to --plugin-dir, a relative one from the app's root", () => {
+  const withPlugins = defineBot({
+    id: "notes",
+    name: "Notes",
+    model: "sonnet",
+    effort: "low",
+    tools: [],
+    instructions: "You keep the notes.",
+    plugins: ["plugin", "/home/me/skills"],
+  });
+  const command = (
+    withPlugins.newSession as Exclude<typeof withPlugins.newSession, string>
+  )(session, withPlugins.config);
+  expect(command).toContain(
+    `--strict-mcp-config --plugin-dir ${appFile("plugin")} --plugin-dir /home/me/skills --allowedTools`,
   );
 });
 

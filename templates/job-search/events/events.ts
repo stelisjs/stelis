@@ -1,4 +1,4 @@
-import { event, uiEvent } from "stelisjs/events";
+import { event, uiEvent, WorkflowDescription } from "stelisjs/events";
 import { z } from "zod";
 import {
   Facets,
@@ -11,7 +11,6 @@ import {
   JobStatus,
   JobTab,
   SearchNum,
-  Thread,
   Workspace,
 } from "./schema.ts";
 
@@ -45,11 +44,6 @@ export const JobWorktreeAdded = event(
     company: z.string(),
     workspace: Workspace,
   }),
-);
-
-export const JobThreadOpened = event(
-  "JobThreadOpened",
-  z.object({ jobNum: JobNum, thread: Thread }),
 );
 
 export const PageOpened = uiEvent(
@@ -124,4 +118,9 @@ export const JobFileOpened = uiEvent(
 export const FileTreeResized = uiEvent(
   "FileTreeResized",
   z.object({ width: z.number() }),
+);
+
+export const WorkflowsRead = uiEvent(
+  "WorkflowsRead",
+  z.object({ workflows: z.array(WorkflowDescription) }),
 );

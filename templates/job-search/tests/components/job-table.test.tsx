@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
+import type { WorkflowRun, WorkflowRuns } from "stelisjs/events";
 import type { JobAdRow } from "../../events/schema.ts";
 import { JobTable } from "../../ui/job-search/JobTable.tsx";
 import { initial, initialView } from "../../ui/job-search/state.ts";
@@ -47,6 +48,7 @@ const state = vi.hoisted(() => ({
     },
   },
   hiddenColumns: [] as string[],
+  workflows: {} as WorkflowRuns,
 }));
 
 const sent = vi.hoisted(() => [] as [string, unknown][]);
@@ -72,6 +74,7 @@ vi.mock("../../ui/job-search/store.ts", () => ({
 let root: Root | undefined;
 
 afterEach(() => {
+  state.workflows = {};
   act(() => root?.unmount());
   root = undefined;
   sent.length = 0;
@@ -236,4 +239,43 @@ test("the Experience filter lists the years in order and sends ChangeJobAdsView 
   expect(sent).toEqual([
     ["ChangeJobAdsView", { ...state.view, page: 0, experience: [5] }],
   ]);
+});
+
+const waiting = (jobNum: number): WorkflowRun => ({
+  workflowRunId: `run-${jobNum}`,
+  key: String(jobNum),
+  title: `Job #${jobNum}`,
+  workflow: "job",
+  startedAt: "2026-12-01T10:00:00.000Z",
+  status: "running",
+  stages: [],
+  input: { jobNum },
+  steps: [
+    {
+      stepId: "write",
+      workflow: "tailor-cv",
+      stage: "WriteCv",
+      status: "running",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      bot: "assistant",
+      question: "What is your notice period?",
+      waiting: true,
+      lines: [],
+    },
+  ],
+  done: [],
+  sessions: {},
+});
+
+test("the jobs table marks a job that needs you", () => {
+  state.workflows = { "run-2": waiting(2) };
+  const container = renderTable();
+
+  const titles = adRows(container).map(
+    (each) => each.querySelector("td")?.textContent,
+  );
+  expect(titles).toEqual(["Staff engineer", "Senior engineerNeeds you"]);
+  expect(
+    adRows(container)[1]!.querySelector(".text-attention")?.textContent,
+  ).toBe("Needs you");
 });

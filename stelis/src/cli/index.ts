@@ -12,7 +12,11 @@ import {
 import { complete, type CompleteOptions } from "./complete.js";
 import { copyLog, type CopyLogOptions } from "./copy-log.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
-import { endSession, type EndSessionOptions } from "./end-session.js";
+import {
+  endSession,
+  startTurn,
+  type EndSessionOptions,
+} from "./end-session.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
 import { migrate, type MigrateOptions } from "./migrate.js";
@@ -251,9 +255,20 @@ program
   );
 
 program
+  .command("start-turn")
+  .description(
+    "as a Claude Code UserPromptSubmit hook: record that the session of a workflow stage works again",
+  )
+  .usage("[--run <id>]")
+  .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
+  .option("--run <id>", "the session (default: STELIS_RUN_ID)")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: EndSessionOptions) => await startTurn(options));
+
+program
   .command("end-session")
   .description(
-    "finish the bot session successfully; as a Claude Code Stop hook, leave it running while one of its background agents runs",
+    "finish the bot session's turn: in a channel the session ends, and the session of a workflow stage waits for an answer unless it finished the stage; as a Claude Code Stop hook, leave it running while one of its background agents runs",
   )
   .usage("[--channel <id>] [--run <id>]")
   .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")

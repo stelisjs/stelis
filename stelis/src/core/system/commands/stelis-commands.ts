@@ -6,7 +6,7 @@ import {
   uiCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
-import { StageStatus } from "../events/stelis-events.js";
+import { StageStatus, WorkflowDescription } from "../events/stelis-events.js";
 import {
   SessionEnd,
   SessionOptions,
@@ -255,18 +255,23 @@ export const StartWorkflow = systemCommand(
   "stelis.StartWorkflow",
   z.object({
     workflow: z.string().min(1),
-    channelId: z
+    key: z
       .string()
       .min(1)
       .optional()
       .describe(
-        "The channel the workflow runs in; without it, a workflow from the config's `workflows`.",
+        "What the run is for, such as a job; one key has one run at a time, and its next run takes over what the last one finished. Without it, the run's id.",
       ),
-    threadId: z
+    title: z
       .string()
       .min(1)
       .optional()
-      .describe("The thread of the channel the workflow runs in."),
+      .describe("What the run is called. Without it, the workflow's name."),
+    cwd: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The directory the run's bot stages work in."),
     input: z.record(z.string(), z.unknown()).default({}),
     only: z
       .array(z.string().min(1))
@@ -294,23 +299,48 @@ export const AdvanceWorkflow = systemCommand(
       commandId: z.string().min(1),
       status: StageStatus,
       reason: z.string().optional(),
-    }),
-    z.object({
-      cause: z.literal("message"),
-      workflowRunId,
-      authorId: z.string().min(1),
-      messageId: z.string().min(1),
+      message: z.string().optional(),
     }),
     z.object({ cause: z.literal("stop"), workflowRunId }),
     z.object({
-      cause: z.literal("session"),
+      cause: z.literal("asked"),
       workflowRunId,
       runId: z.string().min(1),
-      reason: z.string(),
-      stopped: z.literal(true).optional(),
+      message: z.string().optional(),
     }),
   ]),
   { result: z.object({ stopped: z.boolean() }) },
+);
+
+/** Runs the session of a bot stage until the bot finishes the stage with `stelis.FinishStage`. */
+export const RunStageSession = systemCommand(
+  "stelis.RunStageSession",
+  z.object({
+    workflowRunId,
+    workflow: z.string().min(1),
+    stage: z.string().min(1),
+  }),
+  { result: z.object({ message: z.string().optional() }) },
+);
+
+/** Sent by the session of a bot stage once the work it was asked for is finished. */
+export const FinishStage = systemCommand(
+  "stelis.FinishStage",
+  z.object({
+    message: z
+      .string()
+      .optional()
+      .describe("What was done, in a sentence or two."),
+  }),
+);
+
+/** Resumes the session of a bot stage that waits with a message, as a reply typed in its terminal does. */
+export const AnswerStage = systemCommand(
+  "stelis.AnswerStage",
+  z.object({
+    workflowRunId,
+    message: z.string().min(1),
+  }),
 );
 
 export const ChatView = z.discriminatedUnion("screen", [
@@ -326,7 +356,13 @@ export const ChatView = z.discriminatedUnion("screen", [
     settings: z.boolean().optional(),
     newBot: z.boolean().optional(),
   }),
-  z.object({ screen: z.literal("runs") }),
+  z.object({
+    screen: z.literal("workflows"),
+    /** The workflow whose runs are listed. */
+    workflow: z.string().min(1).optional(),
+    /** The key of the run shown in place of the list. */
+    run: z.string().min(1).optional(),
+  }),
   z.object({ screen: z.literal("monitoring") }),
   z.object({
     screen: z.literal("settings"),
@@ -359,6 +395,15 @@ export const OpenChatWindow = uiCommand(
   }),
 );
 
+/** Opens the window of a direct message once for the message `id`, which a bot wrote there about a workflow. */
+export const ShowChatAttention = uiCommand(
+  "stelis.ShowChatAttention",
+  z.object({
+    channel: z.string().min(1),
+    id: z.string().min(1),
+  }),
+);
+
 /** Minimizes the place's window when it is open in the dock. */
 export const MinimizeChatWindow = uiCommand(
   "stelis.MinimizeChatWindow",
@@ -385,6 +430,9 @@ export const stelisCommands = {
   ReadSessionTitle,
   StartWorkflow,
   StopWorkflow,
+  RunStageSession,
+  FinishStage,
+  AnswerStage,
   AdvanceWorkflow,
 } as const;
 
@@ -497,8 +545,13 @@ export const ReadUserRole = systemQuery(
   { result: z.object({ role: z.string().optional() }) },
 );
 
+export const ListWorkflows = systemQuery("stelis.ListWorkflows", z.object({}), {
+  result: z.object({ workflows: z.array(WorkflowDescription) }),
+});
+
 export const stelisQueries = {
   ListBots,
+  ListWorkflows,
   ListDynamicBotTemplates,
   PreviewDynamicBot,
   ListChannels,

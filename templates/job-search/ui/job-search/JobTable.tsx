@@ -1,5 +1,6 @@
 import type { OnChangeFn, SortingState, Updater } from "@tanstack/react-table";
-import { MessageCircleIcon, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { attentionOf } from "stelisjs/events";
 import { useEffect, useRef, useState } from "react";
 import {
   JobStatus,
@@ -9,8 +10,8 @@ import {
   type JobAdRow,
   type JobAdsPage,
   type JobAdsView,
-  SEARCHES_CHANNEL,
 } from "../../events/schema.ts";
+import { workflowOf } from "../../projections/jobSearch.ts";
 import {
   DataTableFacetedFilter,
   type FacetOption,
@@ -88,11 +89,28 @@ export function StatusMenu({ row }: { row: JobAdRow }) {
   );
 }
 
+function TitleCell({ jobNum, title }: Pick<JobAdRow, "jobNum" | "title">) {
+  const needsYou = useStore(
+    (state) => attentionOf(workflowOf(state, { jobNum })) !== undefined,
+  );
+  return (
+    <span className="truncate">
+      {title}
+      {needsYou && (
+        <span className="ml-2 text-xs font-medium text-attention">
+          Needs you
+        </span>
+      )}
+    </span>
+  );
+}
+
 const columnHelper = createAppColumnHelper<JobAdRow>();
 
 const columns = columnHelper.columns([
   columnHelper.accessor("title", {
     header: ({ header }) => <header.ColumnHeader />,
+    cell: ({ row }) => <TitleCell {...row.original} />,
     meta: { label: "Title" },
     enableHiding: false,
   }),
@@ -439,7 +457,7 @@ export function JobTable() {
 export function JobsPage() {
   const view = useStore((state) => state.view);
   const changes = useStore((state) => state.changes);
-  const { LoadJobAds, OpenChat } = useCommands();
+  const { LoadJobAds } = useCommands();
   useEffect(() => {
     LoadJobAds(view);
   }, [LoadJobAds, view, changes]);
@@ -447,13 +465,6 @@ export function JobsPage() {
     <div className="flex h-full min-w-0 flex-col gap-3 p-4">
       <header className="flex items-center gap-3">
         <h2 className="flex-1 text-base leading-7 font-semibold">Jobs</h2>
-        <Button
-          variant="outline"
-          onClick={() => OpenChat({ channel: SEARCHES_CHANNEL })}
-        >
-          <MessageCircleIcon />
-          Chat
-        </Button>
       </header>
       <JobTable />
     </div>

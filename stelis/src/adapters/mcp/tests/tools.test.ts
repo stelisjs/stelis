@@ -108,6 +108,11 @@ describe("the MCP HTTP endpoint", () => {
         listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
           .required,
       ).toContain("runId");
+      for (const name of ["finishStage", "answerStage"]) {
+        expect(
+          listed.find((tool) => tool.name === name)!.inputSchema.properties,
+        ).not.toHaveProperty("runId");
+      }
       for (const [client, runId] of [
         [first, "run-1"],
         [reopened, "run-2"],

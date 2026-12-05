@@ -1,74 +1,70 @@
 import { z } from "zod";
+import type { BotDef, BotSession } from "../../bots/definitions/bot.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import {
   defineHandler,
+  defineRunHandler,
+  STELIS_HOST,
   type HandlerContext,
   type HandlerDef,
 } from "../../runs/definitions/reaction.js";
 import {
   AdvanceWorkflow,
+  AnswerStage,
+  FinishStage,
   PostSystemMessage,
+  RunStageSession,
   StartWorkflow,
-  StopChannel,
   StopWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
+  StageAnswered,
   StageEnded,
   StageStarted,
   WorkflowEnded,
   WorkflowStarted,
-  type StageMessage,
+  type StageAttention,
   type StageStatus,
 } from "../../system/events/stelis-events.js";
 import type { WorkflowDef, WorkflowStage } from "../definitions/workflow.js";
+import { workflowName } from "../definitions/workflow-name.js";
 import {
   currentStep,
+  isStageRun,
   latestRun,
   stageLabel,
   workflowAtStep,
   workflowProjection,
   type WorkflowRun,
-  type WorkflowSlot,
   type WorkflowStep,
 } from "../projections/workflows.js";
 
-export interface ListedWorkflows {
-  channels: ReadonlyMap<string, readonly WorkflowDef<any>[]>;
-  workflows: readonly WorkflowDef<any>[];
-}
-
 function workflowOf(
-  listed: ListedWorkflows,
-  channelId: string | undefined,
+  workflows: readonly WorkflowDef<any>[],
   id: string,
 ): WorkflowDef<any> {
-  const workflow = (
-    channelId === undefined ? listed.workflows : listed.channels.get(channelId)
-  )?.find((each) => each.id === id);
+  const workflow = workflows.find((each) => each.id === id);
   if (workflow === undefined) {
-    throw new Error(
-      channelId === undefined
-        ? `The config lists no workflow "${id}" in \`workflows\`.`
-        : `Channel "${channelId}" lists no workflow "${id}".`,
-    );
+    throw new Error(`The config lists no workflow "${id}" in \`workflows\`.`);
   }
   return workflow;
 }
 
-export function startWorkflowHandler(listed: ListedWorkflows): HandlerDef {
+export function startWorkflowHandler(
+  workflows: readonly WorkflowDef<any>[],
+): HandlerDef {
   return defineHandler({
     trigger: StartWorkflow,
     handler: async ({ id: workflowRunId, payload }, ctx) => {
-      const { channelId, threadId, only } = payload;
-      if (channelId === undefined && threadId !== undefined) {
-        throw new Error(`Thread "${threadId}" needs its channel.`);
-      }
-      const workflow = workflowOf(listed, channelId, payload.workflow);
+      const { cwd, only } = payload;
+      const workflow = workflowOf(workflows, payload.workflow);
+      const key = payload.key ?? workflowRunId;
+      const title = payload.title ?? workflowName(workflow);
       const stages = workflow.select(only);
       const state = await ctx.getState(workflowProjection);
-      const latest = latestRun(state, payload);
+      const latest = latestRun(state, { workflow: workflow.id, key });
       if (latest?.status === "running") {
-        throw new Error(stillRunning(payload, latest.workflow));
+        throw new Error(`"${title}" is still running.`);
       }
       const input = inputOf(workflow, payload.input);
       for (const stage of stages) {
@@ -85,8 +81,8 @@ export function startWorkflowHandler(listed: ListedWorkflows): HandlerDef {
       await ctx.emit(
         WorkflowStarted.create({
           workflowRunId,
-          ...(channelId === undefined ? {} : { channelId }),
-          ...(threadId === undefined ? {} : { threadId }),
+          key,
+          title,
           workflow: workflow.id,
           stages: stages.map(({ workflow, name, ...stage }) => ({
             workflow,
@@ -94,23 +90,15 @@ export function startWorkflowHandler(listed: ListedWorkflows): HandlerDef {
             ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),
           })),
           input,
+          ...(cwd === undefined ? {} : { cwd }),
+          ...(workflow.supervisor === undefined
+            ? {}
+            : { supervisor: workflow.supervisor.id }),
         }),
       );
       return { workflowRunId };
     },
   });
-}
-
-function stillRunning(
-  { channelId, threadId }: WorkflowSlot,
-  workflow: string,
-): string {
-  if (channelId === undefined) {
-    return `Workflow "${workflow}" is still running.`;
-  }
-  const place =
-    threadId === undefined ? `Channel ${channelId}` : `Thread ${threadId}`;
-  return `${place} is still running "${workflow}".`;
 }
 
 function inputOf(
@@ -137,16 +125,16 @@ export function stopWorkflowHandler(): HandlerDef {
   });
 }
 
-type Advance = z.infer<typeof AdvanceWorkflow.schema>;
-
 interface Ending {
   status: StageStatus;
   reason?: string;
-  messageId?: string;
+  message?: string;
   stopped?: true;
 }
 
-export function advanceWorkflowHandler(listed: ListedWorkflows): HandlerDef {
+export function advanceWorkflowHandler(
+  workflows: readonly WorkflowDef<any>[],
+): HandlerDef {
   return defineHandler({
     trigger: AdvanceWorkflow,
     handler: async ({ payload }, ctx) => {
@@ -158,7 +146,7 @@ export function advanceWorkflowHandler(listed: ListedWorkflows): HandlerDef {
       if (run?.status !== "running") {
         return { stopped: false };
       }
-      const { stages } = workflowOf(listed, run.channelId, run.workflow);
+      const { stages } = workflowOf(workflows, run.workflow);
       const advance = new WorkflowAdvance(ctx, run, stages);
       if (payload.cause === "stop") {
         await advance.stop(currentStep(run));
@@ -171,38 +159,24 @@ export function advanceWorkflowHandler(listed: ListedWorkflows): HandlerDef {
         return { stopped: false };
       }
       const step = currentStep(run);
-      const ending = step === undefined ? undefined : endingOf(step, payload);
-      if (step === undefined || ending === undefined) {
+      if (step?.status !== "running") {
         return { stopped: false };
       }
-      await advance.end(step, ending);
+      if (payload.cause === "asked") {
+        if (step.waiting && step.runId === payload.runId) {
+          await advance.tell("asked", step, payload.message);
+        }
+        return { stopped: false };
+      }
+      const { status, reason, message } = payload;
+      await advance.end(step, {
+        status,
+        ...(reason === undefined ? {} : { reason }),
+        ...(message === undefined ? {} : { message }),
+      });
       return { stopped: false };
     },
   });
-}
-
-function endingOf(step: WorkflowStep, payload: Advance): Ending | undefined {
-  if (step.status !== "running") {
-    return undefined;
-  }
-  if (payload.cause === "command") {
-    const { commandId, status, reason } = payload;
-    return step.bot === undefined && step.stepId === commandId
-      ? { status, ...(reason === undefined ? {} : { reason }) }
-      : undefined;
-  }
-  if (payload.cause === "message") {
-    return step.bot === payload.authorId
-      ? { status: "succeeded", messageId: payload.messageId }
-      : undefined;
-  }
-  if (payload.cause === "session") {
-    const { runId, reason, stopped } = payload;
-    return step.bot !== undefined && step.runId === runId
-      ? { status: "failed", reason, ...(stopped ? { stopped } : {}) }
-      : undefined;
-  }
-  return undefined;
 }
 
 class WorkflowAdvance {
@@ -225,40 +199,14 @@ class WorkflowAdvance {
     return { workflowRunId };
   }
 
-  get #place() {
-    const { channelId, threadId } = this.#run;
-    if (channelId === undefined) {
-      throw new Error(
-        `Workflow "${this.#run.workflow}" runs without a channel, so it has no bot stages.`,
-      );
-    }
-    return { channelId, ...(threadId === undefined ? {} : { threadId }) };
-  }
-
   async end(step: WorkflowStep, ending: Ending): Promise<void> {
     const { workflow, stage, stepId } = step;
     await this.#ctx.emit(
-      StageEnded.create({
-        ...this.#id,
-        workflow,
-        stage,
-        stepId,
-        ...ending,
-      }),
+      StageEnded.create({ ...this.#id, workflow, stage, stepId, ...ending }),
     );
-    const { status, stopped, reason } = ending;
-    if (step.bot === undefined || status === "failed") {
-      await this.#post(`${stageLabel(stage)} ${stopped ? "stopped" : status}`, {
-        workflow,
-        stage,
-        stepId,
-        status,
-        ...(stopped ? { stopped } : {}),
-        ...(reason === undefined ? {} : { reason }),
-      });
-    }
-    if (status === "failed") {
-      await this.#finish("failed", stopped);
+    if (ending.status === "failed") {
+      await this.#finish("failed");
+      await this.tell("failed", step, ending.reason);
       return;
     }
     await this.next();
@@ -279,18 +227,9 @@ class WorkflowAdvance {
           reason: "The workflow was stopped.",
         }),
       );
-      await this.#post(`${stageLabel(stage)} stopped`, {
-        workflow,
-        stage,
-        stepId,
-        status: "failed",
-        stopped: true,
-      });
     }
     await this.#finish("failed", true);
-    if (running?.bot !== undefined) {
-      await StopChannel.call(this.#place);
-    } else if (running?.runId !== undefined) {
+    if (running?.bot === undefined && running?.runId !== undefined) {
       await this.#ctx.kill(running.runId);
     }
   }
@@ -312,29 +251,55 @@ class WorkflowAdvance {
     await this.#start(stage);
   }
 
-  async #start(stage: WorkflowStage): Promise<void> {
-    const { workflow, name } = stage;
-    if (stage.kind === "bot") {
-      const { bot, message } = stage;
-      const { messageId } = await PostSystemMessage.call({
-        ...this.#place,
-        content: `@${bot.id} ${message}`,
-        data: { workflow, stage: name, status: "started" },
-        mentions: [bot.id],
-      });
-      await this.#ctx.emit(
-        StageStarted.create({
-          ...this.#id,
-          workflow,
-          stage: name,
-          stepId: messageId,
-          bot: bot.id,
-        }),
-      );
+  async tell(
+    status: StageAttention["status"],
+    { stage, stepId }: WorkflowStep,
+    text: string | undefined,
+  ): Promise<void> {
+    const { supervisor, workflowRunId, workflow, key, title } = this.#run;
+    if (supervisor === undefined) {
       return;
     }
+    const data: StageAttention = {
+      workflowRunId,
+      workflow,
+      key,
+      stage,
+      stepId,
+      status,
+    };
+    const what =
+      status === "asked"
+        ? [
+            "ended its turn without finishing:",
+            text ?? "It said nothing.",
+            "Answer it with `answerStage`, or ask the user here for what you need.",
+          ]
+        : ["failed:", text ?? "No reason was given."];
+    try {
+      await PostSystemMessage.call({
+        bot: supervisor,
+        mentions: [supervisor],
+        content: [
+          `Stage "${stageLabel(stage)}" of the workflow run "${title}" (\`${workflowRunId}\`) ${what[0]}`,
+          ...what.slice(1),
+        ].join("\n\n"),
+        data,
+      });
+    } catch (err) {
+      this.#ctx.log(
+        `Bot "${supervisor}" was not told that stage "${stage}" ${status}:`,
+        err,
+      );
+    }
+  }
+
+  async #start(stage: WorkflowStage): Promise<void> {
+    const { workflow, name } = stage;
     const sent: Envelope = await this.#ctx.sendCommand(
-      stage.command.create(this.#run.input),
+      stage.kind === "bot"
+        ? RunStageSession.create({ ...this.#id, workflow, stage: name })
+        : stage.command.create(this.#run.input),
       { await: false },
     );
     await this.#ctx.emit(
@@ -343,14 +308,9 @@ class WorkflowAdvance {
         workflow,
         stage: name,
         stepId: sent.id,
+        ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),
       }),
     );
-    await this.#post(`${stageLabel(name)} started`, {
-      workflow,
-      stage: name,
-      stepId: sent.id,
-      status: "started",
-    });
   }
 
   async #finish(status: StageStatus, stopped?: true): Promise<void> {
@@ -363,11 +323,189 @@ class WorkflowAdvance {
       }),
     );
   }
+}
 
-  async #post(content: string, data: StageMessage): Promise<void> {
-    if (this.#run.channelId === undefined) {
-      return;
+const STEP_POLL_MS = 25;
+const STEP_POLLS = 200;
+
+async function runAtStep(
+  ctx: HandlerContext,
+  workflowRunId: string,
+  stepId: string,
+): Promise<WorkflowRun> {
+  for (let poll = 0; ; poll++) {
+    const state = await ctx.getState(workflowProjection);
+    const run = state[workflowRunId];
+    if (run === undefined) {
+      throw new Error(`No workflow run "${workflowRunId}" is the latest one.`);
     }
-    await PostSystemMessage.call({ ...this.#place, content, data });
+    if (currentStep(run)?.stepId === stepId || poll === STEP_POLLS) {
+      return run;
+    }
+    await new Promise((resolve) => setTimeout(resolve, STEP_POLL_MS));
   }
+}
+
+function cli(
+  bot: BotDef,
+  key: "newSession" | "reopenTerminal",
+  session: BotSession,
+): string | undefined {
+  const given = bot[key];
+  return typeof given === "function"
+    ? (given as (session: BotSession, config: unknown) => string)(
+        session,
+        bot.config,
+      )
+    : given;
+}
+
+function stagePrompt(
+  bot: BotDef,
+  message: string,
+  stage: string,
+  { title, input }: WorkflowRun,
+  fresh: boolean,
+): string {
+  return [
+    ...(fresh && bot.instructions !== undefined ? [bot.instructions] : []),
+    `You work on the stage "${stageLabel(stage)}" of the workflow run "${title}".`,
+    ...(Object.keys(input).length === 0
+      ? []
+      : [`The input of the run: ${JSON.stringify(input)}`]),
+    message,
+    "Call `finishStage` once the work of this stage is finished. If you cannot go on, do not call it: end your turn with what you need.",
+  ].join("\n\n");
+}
+
+export function runStageSessionHandler(
+  workflows: readonly WorkflowDef<any>[],
+): HandlerDef {
+  return defineRunHandler({
+    trigger: RunStageSession,
+    concurrency: { limit: Infinity },
+    handler: async ({ id: stepId, payload }, ctx) => {
+      const { workflowRunId } = payload;
+      const run = await runAtStep(ctx, workflowRunId, stepId);
+      const found = workflowOf(workflows, run.workflow).stages.find(
+        ({ workflow, name }) =>
+          workflow === payload.workflow && name === payload.stage,
+      );
+      if (found?.kind !== "bot") {
+        throw new Error(
+          `Workflow "${run.workflow}" has no bot stage "${payload.stage}" of "${payload.workflow}".`,
+        );
+      }
+      const bot =
+        ctx[STELIS_HOST]?.chats?.bots().find(({ id }) => id === found.bot.id) ??
+        found.bot;
+      const cwd = run.cwd ?? bot.cwd;
+      let resumed = run.sessions[bot.id];
+      let prompt = stagePrompt(
+        bot,
+        found.message,
+        found.name,
+        run,
+        resumed === undefined,
+      );
+      for (;;) {
+        if (resumed !== undefined) {
+          await ctx.kill(resumed.runId);
+        }
+        const sessionId = resumed?.id;
+        let started = "";
+        const session = (runId: string): BotSession => ({
+          prompt,
+          runId,
+          ...(sessionId === undefined ? {} : { resume: sessionId }),
+          ...(cwd === undefined ? {} : { cwd }),
+          mcpTools: bot.mcpTools,
+        });
+        const ending = await ctx.execute({
+          ...(cwd === undefined ? {} : { cwd }),
+          tags: ({ runId }) => ({
+            stepId,
+            workflowRunId,
+            bot: bot.id,
+            session: { id: sessionId ?? runId, prompt },
+          }),
+          command: ({ runId }) => {
+            started = runId;
+            return cli(bot, "newSession", session(runId))!;
+          },
+          ...(bot.reopenTerminal === undefined
+            ? {}
+            : {
+                reopen: ({ runId }: { runId: string }) =>
+                  cli(bot, "reopenTerminal", session(runId))!,
+              }),
+          endOn: (entry, { runId }) =>
+            (FinishStage.is(entry) && entry.runId === runId) ||
+            (StageAnswered.is(entry) && entry.payload.runId === runId) ||
+            (StageEnded.is(entry) && entry.payload.stepId === stepId),
+        });
+        if (ending.status !== "succeeded") {
+          throw new Error(
+            ending.reason ??
+              `The session exited with code ${ending.exitCode ?? "unknown"} without finishing the stage.`,
+          );
+        }
+        const { entry } = ending;
+        if (entry !== undefined && StageAnswered.is(entry)) {
+          resumed = { id: sessionId ?? started, runId: started };
+          prompt = entry.payload.message;
+          continue;
+        }
+        const message =
+          entry !== undefined && FinishStage.is(entry)
+            ? entry.payload.message
+            : undefined;
+        return message === undefined ? {} : { message };
+      }
+    },
+  });
+}
+
+export function finishStageHandler(): HandlerDef {
+  return defineHandler({
+    trigger: FinishStage,
+    handler: async ({ runId }, ctx) => {
+      const state = await ctx.getState(workflowProjection);
+      if (runId === undefined || !isStageRun(state, runId)) {
+        throw new Error("This session works on no stage of a workflow.");
+      }
+      return {};
+    },
+  });
+}
+
+export function answerStageHandler(): HandlerDef {
+  return defineHandler({
+    trigger: AnswerStage,
+    handler: async ({ payload: { workflowRunId, message } }, ctx) => {
+      const state = await ctx.getState(workflowProjection);
+      const run = state[workflowRunId];
+      const step = currentStep(run);
+      if (
+        run?.status !== "running" ||
+        step?.status !== "running" ||
+        step.bot === undefined ||
+        step.runId === undefined
+      ) {
+        throw new Error(
+          `Workflow run "${workflowRunId}" runs no bot stage to answer.`,
+        );
+      }
+      if (!step.waiting) {
+        throw new Error(
+          `Stage "${stageLabel(step.stage)}" does not wait for an answer.`,
+        );
+      }
+      const { stepId, runId } = step;
+      await ctx.emit(
+        StageAnswered.create({ workflowRunId, stepId, runId, message }),
+      );
+      return {};
+    },
+  });
 }

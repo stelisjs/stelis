@@ -71,7 +71,6 @@ async function start(
     channelId: "chat",
     name: "Chat",
     bots: bots.map(({ id }) => ({ bot: id, notify: "all" as const })),
-    workflows: [],
     direct: false,
     openedAt: new Date(),
     openedPosition: 1,
@@ -421,7 +420,7 @@ describe("thread directories", () => {
 });
 
 describe("a bot's own directory", () => {
-  test("a bot with a cwd runs there in a thread that has another directory, and at the top level of a channel", async () => {
+  test("a session runs in its thread's directory, and in the bot's cwd without one", async () => {
     const { bot, sessions } = recording({ cwd: "target" });
     const { host, receive, sessionLog } = await start([bot], {
       directories: { root: "worktree" },
@@ -432,10 +431,13 @@ describe("a bot's own directory", () => {
     receive(reply("in thread", "root"));
     await idle(host);
 
-    expect(sessions.map(({ cwd }) => cwd)).toEqual(["target", "target"]);
-    expect(processes.specs.map(({ cwd }) => cwd)).toEqual(["target", "target"]);
+    expect(sessions.map(({ cwd }) => cwd)).toEqual(["target", "worktree"]);
+    expect(processes.specs.map(({ cwd }) => cwd)).toEqual([
+      "target",
+      "worktree",
+    ]);
     expect(sessionLog.started.mock.calls.map(([{ tags }]) => tags.cwd)).toEqual(
-      ["target", "target"],
+      ["target", "worktree"],
     );
   });
 

@@ -304,7 +304,7 @@ test("lists the channels apart from each bot's latest direct message", async () 
     }),
   ]);
 
-  expect(state.channels).toEqual([{ ...issues, workflows: [] }]);
+  expect(state.channels).toEqual([issues]);
   expect(state.direct).toEqual({ "issue-router": "dm2" });
   expect(state.bots).toEqual(["project-manager", "issue-router"]);
   expect(Object.keys(state.chats)).toEqual(["issues", "dm1", "dm2"]);

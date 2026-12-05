@@ -12,7 +12,7 @@ export default defineHandler({
     await ExecuteCliCommand.call({
       cwd: job.workspace.worktree,
       command: sh`git add ${jobDirectoryOf(job.workspace)} && git commit -m ${message}`,
-      tags: { jobNum, stepId: command.id, ...job.thread },
+      tags: { jobNum, stepId: command.id },
       throws: true,
     });
   },

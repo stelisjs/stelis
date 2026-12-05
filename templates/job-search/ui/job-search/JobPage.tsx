@@ -14,11 +14,10 @@ import {
   FlagIcon,
   LinkIcon,
   MapPinIcon,
-  MessageCircleIcon,
 } from "lucide-react";
-import { useEffect, useRef, type ComponentType } from "react";
+import { useEffect, type ComponentType } from "react";
 import {
-  JOBS_CHANNEL,
+  JOB_WORKFLOW,
   type JobAd,
   type JobFile,
   type JobStatus,
@@ -36,6 +35,7 @@ import {
 import { Files } from "./Files.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { useCommands, useStore } from "./store.ts";
+import { WorkflowBar } from "./WorkflowBar.tsx";
 import {
   factsOf,
   STATUS_LABEL,
@@ -198,18 +198,19 @@ const MAIN_TAB =
   "flex h-9 items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[active]:font-medium data-[active]:text-foreground";
 
 const stepsKey = (run: WorkflowRun | undefined) =>
-  run?.steps.map(({ stepId, status }) => `${stepId}:${status}`).join("|") ?? "";
+  run?.steps
+    .map(({ stepId, status, waiting }) => `${stepId}:${status}:${waiting}`)
+    .join("|") ?? "";
 
 function useJobFiles(jobNum: number, run: WorkflowRun | undefined) {
   const files = useStore((state) => state.files[jobNum]) ?? [];
   const contents = useStore((state) => state.contents[jobNum]);
   const route = useStore((state) => state.file);
-  const heard = useStore((state) => state.botMessages[jobNum] ?? 0);
   const { LoadJobFiles, LoadJobFile } = useCommands();
   const steps = stepsKey(run);
   useEffect(() => {
     LoadJobFiles({ jobNum });
-  }, [LoadJobFiles, jobNum, steps, heard]);
+  }, [LoadJobFiles, jobNum, steps]);
   const stale = [route, ANSWERS].filter((path) => {
     const listed = files.find((file) => file.path === path);
     return (
@@ -257,26 +258,17 @@ function decorationsOf(
 
 export function JobPage({ jobNum }: { jobNum: number }) {
   const ad = useStore((state) => state.ads[jobNum]);
-  const run = useStore((state) => workflowOf(state, state.jobs[jobNum]));
+  const run = useStore((state) => workflowOf(state, { jobNum }));
   const changes = useStore((state) => state.changes);
   const tab = useStore((state) => state.tab) ?? "overview";
   const selected = useStore((state) => state.file);
   const opened = useStore((state) => state.opened[jobNum]);
   const unanswered = useStore((state) => unansweredIn(state, jobNum));
-  const thread = useStore((state) => state.jobs[jobNum]?.thread?.threadId);
-  const { LoadJob, OpenJobTab, OpenChat, MinimizeChat } = useCommands();
+  const { LoadJob, OpenJobTab, StartApplication } = useCommands();
   const steps = run?.steps.length ?? 0;
   useEffect(() => {
     LoadJob({ jobNum });
   }, [LoadJob, jobNum, changes, steps]);
-  const shown = useRef(thread);
-  useEffect(() => {
-    if (shown.current === undefined && thread !== undefined) {
-      OpenChat({ channel: JOBS_CHANNEL, thread });
-      MinimizeChat({ channel: JOBS_CHANNEL });
-    }
-    shown.current = thread;
-  }, [OpenChat, MinimizeChat, thread]);
   const files = useJobFiles(jobNum, run);
   if (ad === undefined) {
     return <p className="p-5 text-muted-foreground">Loading job #{jobNum}…</p>;
@@ -289,26 +281,22 @@ export function JobPage({ jobNum }: { jobNum: number }) {
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-[52rem] content-start gap-5 px-6 pt-4 pb-24">
           <JobNav jobNum={jobNum} />
-          <div className="flex items-start gap-3">
-            <h2 className="flex-1 text-xl leading-7 font-semibold tracking-tight">
-              {ad.title}{" "}
-              <span className="font-normal text-muted-foreground">
-                #{ad.jobNum}
-              </span>
-            </h2>
-            <Button
-              variant="outline"
-              onClick={() =>
-                OpenChat({
-                  channel: JOBS_CHANNEL,
-                  ...(thread === undefined ? {} : { thread }),
-                })
-              }
-            >
-              <MessageCircleIcon />
-              Chat
-            </Button>
-          </div>
+          <h2 className="text-xl leading-7 font-semibold tracking-tight">
+            {ad.title}{" "}
+            <span className="font-normal text-muted-foreground">
+              #{ad.jobNum}
+            </span>
+          </h2>
+          <WorkflowBar
+            workflow={JOB_WORKFLOW}
+            run={run}
+            onStart={(only) =>
+              StartApplication({
+                jobNum,
+                ...(only === undefined ? {} : { only }),
+              })
+            }
+          />
           <Tabs.Root
             value={tab}
             onValueChange={(value) =>

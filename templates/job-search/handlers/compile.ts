@@ -12,7 +12,7 @@ export default defineHandler({
     await ExecuteCliCommand.call({
       cwd: job.workspace.worktree,
       command: sh`typst compile --root . ${`${cv}/cv.typ`} ${`${cv}/cv.pdf`}`,
-      tags: { jobNum, stepId: command.id, ...job.thread },
+      tags: { jobNum, stepId: command.id },
       throws: true,
     });
   },

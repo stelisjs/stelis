@@ -13,7 +13,7 @@ import {
 } from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
-import { testApp, type TestApp } from "../test-app.js";
+import { testApp, type TestApp, type TestStep } from "../test-app.js";
 import { local } from "../../core/config/definitions/api.js";
 import { defineReadModel } from "../../read-model/sqlite.js";
 
@@ -112,6 +112,35 @@ test("a CLI command answers with the output `steps` returns, or fails with what 
     status: "failed",
     reason: expect.stringContaining("nothing to plan"),
   });
+});
+
+test("`steps` sees each step with its handler, its command, its directory and the tags of its run", async () => {
+  const seen: TestStep[] = [];
+  app = await testApp(config, {
+    steps: (step) => {
+      seen.push(step);
+      return {};
+    },
+  });
+
+  await app.send(
+    ExecuteCliCommand.create({
+      command: "pnpm lint",
+      cwd: "/work",
+      tags: { issueNum: 7 },
+    }),
+  );
+
+  expect(seen).toEqual([
+    {
+      runId: "step-1",
+      commandId: expect.any(String),
+      handler: ExecuteCliCommand.name,
+      command: "pnpm lint",
+      tags: { issueNum: 7 },
+      cwd: "/work",
+    },
+  ]);
 });
 
 test("a handler completes another handler's step that is still running", async () => {

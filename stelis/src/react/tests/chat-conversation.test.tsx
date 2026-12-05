@@ -18,7 +18,6 @@ import {
 import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
-import { runProjection } from "../../core/runs/projections/run-list.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import {
   ChatConversation,
@@ -101,7 +100,6 @@ async function render(
         chatProjection.reduce,
         chatProjection.initial(),
       ),
-      "stelis.runs": runProjection.initial(),
     });
     MockWebSocket.last.caughtUp();
   });

@@ -1,17 +1,11 @@
-import { app, state, type FakeBot, type Scenario } from "stelisjs/testing";
+import { app, state, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
 import { expect } from "vitest";
-import { CV_TAILOR } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { eventually, workflowOfJob } from "../sessions.ts";
-import { passing } from "../steps.ts";
+import { assistant, eventually, workflowOfJob } from "../sessions.ts";
 
-export const steps = passing();
-
-export const bots: Record<string, FakeBot> = {
-  [CV_TAILOR]: (session) => session.say("Wrote the CV.", { done: true }),
-};
+export const steps = assistant((session) => session.finish("Wrote the CV."));
 
 export default {
   description:

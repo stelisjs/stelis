@@ -56,7 +56,6 @@ import {
   type ChannelMessage,
 } from "../definitions/bot.js";
 import { botInChannel, type ChannelDef } from "../definitions/channel.js";
-import { describeWorkflow } from "../../workflows/definitions/workflow.js";
 import type { ChannelBoard } from "./channel-board.js";
 import {
   conversation,
@@ -294,25 +293,22 @@ export class ChatService {
       throw new Error("ChatService is already started.");
     }
     const sessions = this.#hosted();
-    for (const def of this.#channels) {
-      const open = this.#board.get(def.id);
-      const workflows = def.workflows.map(describeWorkflow);
+    for (const { id, name, bots } of this.#channels) {
+      const open = this.#board.get(id);
       if (
         open !== undefined &&
-        open.name === def.name &&
-        sameSubscriptions(open.bots, def.bots) &&
-        sameData(open.workflows, workflows)
+        open.name === name &&
+        sameSubscriptions(open.bots, bots)
       ) {
         continue;
       }
       await this.#asSystem(
         ChannelOpened.create({
-          channelId: def.id,
-          name: def.name,
-          bots: def.bots.map(({ bot, notify }) => ({ bot, notify })),
-          ...(workflows.length === 0 ? {} : { workflows }),
+          channelId: id,
+          name,
+          bots: bots.map(({ bot, notify }) => ({ bot, notify })),
         }),
-        { correlationId: def.id },
+        { correlationId: id },
       );
     }
     this.#unsubscribe = this.#board.onEvent((event) => {
@@ -1116,30 +1112,6 @@ function sameSubscriptions(
     a.every(
       (each, index) =>
         each.bot === b[index]!.bot && each.notify === b[index]!.notify,
-    )
-  );
-}
-
-function sameData(a: unknown, b: unknown): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (
-    typeof a !== "object" ||
-    typeof b !== "object" ||
-    a === null ||
-    b === null ||
-    Array.isArray(a) !== Array.isArray(b)
-  ) {
-    return false;
-  }
-  const set = (value: object) =>
-    Object.entries(value).filter(([, each]) => each !== undefined);
-  const entries = set(a);
-  return (
-    entries.length === set(b).length &&
-    entries.every(([key, each]) =>
-      sameData(each, (b as Record<string, unknown>)[key]),
     )
   );
 }

@@ -70,6 +70,9 @@ import {
 } from "../../workflows/definitions/workflow.js";
 import {
   AdvanceWorkflow,
+  AnswerStage,
+  FinishStage,
+  RunStageSession,
   CreateDynamicBot,
   ExecuteCliCommand,
   OpenChannel,
@@ -137,7 +140,7 @@ export interface StelisConfig {
   bots?: BotDef[];
   /** Opened on start, with the bots each one subscribes. */
   channels?: ChannelDef[];
-  /** Started without a channel, with `workflow.start()` or `stelis.StartWorkflow`; they cannot have bot stages. */
+  /** Started with `workflow.start()` or `stelis.StartWorkflow`. */
   workflows?: WorkflowDef<any>[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any>[];
   /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
@@ -609,18 +612,6 @@ function validateChannels(
         `Channel "${channel.id}" in config at "${configPath}" subscribes bot "${unknown.bot}", which is not in \`bots\`.`,
       );
     }
-    for (const workflow of channel.workflows) {
-      validateStages(
-        workflow,
-        `Channel "${channel.id}" workflow "${workflow.id}"`,
-        configPath,
-        commands,
-        (bot) =>
-          channel.bots.some((entry) => entry.bot === bot)
-            ? undefined
-            : "which the channel does not subscribe",
-      );
-    }
     for (const entry of channel.bots) {
       const bot = bots.get(entry.bot)!;
       const where = `Channel "${channel.id}" bot "${bot.id}"`;
@@ -653,6 +644,7 @@ function validateWorkflows(
 ): void {
   const ids = new Set<string>();
   const commands = toolCommands(config);
+  const bots = new Set(config.bots.map(({ id }) => id));
   for (const workflow of config.workflows) {
     if (!isWorkflowDef(workflow)) {
       throw new ConfigError(
@@ -665,13 +657,18 @@ function validateWorkflows(
       );
     }
     ids.add(workflow.id);
+    const supervisor = workflow.supervisor?.id;
+    if (supervisor !== undefined && !bots.has(supervisor)) {
+      throw new ConfigError(
+        `Workflow "${workflow.id}" in config at "${configPath}" has the supervisor "${supervisor}", which is not in \`bots\`.`,
+      );
+    }
     validateStages(
       workflow,
       `Workflow "${workflow.id}"`,
       configPath,
       commands,
-      () =>
-        "which needs a channel: list the workflow in the channel's `workflows`",
+      (bot) => (bots.has(bot) ? undefined : "which is not in `bots`"),
     );
   }
 }
@@ -784,10 +781,7 @@ function validateBotTools(
 }
 
 function runWorkflows(config: ResolvedStelisConfig): void {
-  if (
-    config.workflows.length === 0 &&
-    !config.channels.some(({ workflows }) => workflows.length > 0)
-  ) {
+  if (config.workflows.length === 0) {
     return;
   }
   const { handlers, processManagers } = workflowHandlers(config);
@@ -832,6 +826,9 @@ const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
   StartWorkflow.name,
   StopWorkflow.name,
   AdvanceWorkflow.name,
+  RunStageSession.name,
+  FinishStage.name,
+  AnswerStage.name,
 ]);
 
 export function assertEveryCommandHandled(

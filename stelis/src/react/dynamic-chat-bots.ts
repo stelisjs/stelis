@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   CHAT_SNAPSHOT,
   chatProjection,
-  type ChatChannel,
   type Chats,
 } from "../core/bots/projections/chat-projection.js";
 import {
@@ -59,7 +58,7 @@ export interface ChatChannelView {
   channelId: string;
   name: string;
   bots: readonly string[];
-  workflows: ChatChannel["workflows"];
+  direct?: true;
   subscriptions?: readonly Subscription[];
   entries: ChatBot["entries"];
   catchingUp: boolean;
@@ -86,12 +85,8 @@ function projectConversation(
       return threadId === undefined ? [] : [[threadId, runId]];
     }),
   );
-  const workflows =
-    channels.find((channel) => channel.channelId === channelId)?.workflows ??
-    [];
   return {
     entries: channelId ? (chats[channelId] ?? []) : [],
-    workflows,
     catchingUp,
     thinking: active.length > 0,
     terminalRunId: active.at(-1),

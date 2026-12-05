@@ -37,9 +37,10 @@ export interface BotSession {
   runId: string;
   /** The session this one continues. Absent when it starts one. */
   resume?: string;
-  /** The thread's directory. Absent when the session runs in the project directory. */
+  /** The directory of the thread or of the workflow run, or the bot's. Absent when the session runs in the project directory. */
   cwd?: string;
-  channelId: string;
+  /** Absent when the session works on a stage of a workflow. */
+  channelId?: string;
   threadId?: string;
   /** The tools the session can call: the bot's, or the channel's in their place. */
   mcpTools: readonly BotTool[];
@@ -101,7 +102,7 @@ export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   newSession: BotCli<BotConfig<Shape>>;
   reopenTerminal?: BotCli<BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
-  /** Where every session of the bot runs, in place of its thread's directory. */
+  /** Where a session of the bot runs when its thread has no directory. */
   cwd?: string;
 }
 

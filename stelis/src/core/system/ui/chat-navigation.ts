@@ -11,6 +11,7 @@ import {
   MinimizeChatWindow,
   OpenChatWindow,
   ShowChat,
+  ShowChatAttention,
 } from "../commands/stelis-commands.js";
 
 export type ChatScreen = ChatView["screen"];
@@ -30,8 +31,10 @@ export interface ChatState {
     settings: boolean;
     newBot: boolean;
   };
+  workflows: { workflow?: string; run?: string };
   settings: { section: SettingsSection; plugin?: string; sessionType?: string };
   windows: ChatWindow[];
+  noticed: string[];
 }
 
 export const OPEN_CHAT_WINDOWS = 3;
@@ -46,6 +49,10 @@ const ChatWindowOpened = uiEvent(
     minimized: z.boolean().optional(),
   }),
 );
+const ChatAttentionShown = uiEvent(
+  "stelis.ChatAttentionShown",
+  z.object({ id: z.string().min(1) }),
+);
 const ChatWindowMinimized = uiEvent("stelis.ChatWindowMinimized", ChatPlace);
 const ChatWindowClosed = uiEvent("stelis.ChatWindowClosed", ChatPlace);
 const ChatEvent = eventUnion(
@@ -54,14 +61,17 @@ const ChatEvent = eventUnion(
   ChatWindowOpened,
   ChatWindowMinimized,
   ChatWindowClosed,
+  ChatAttentionShown,
 );
 
 const initial: ChatState = {
   open: false,
   screen: "chat",
   chat: { settings: false, newBot: false },
+  workflows: {},
   settings: { section: "plugins" },
   windows: [],
+  noticed: [],
 };
 
 export const samePlace = (one: ChatPlace, other: ChatPlace) =>
@@ -76,11 +86,10 @@ function opened(
   minimized: boolean,
 ): ChatWindow[] {
   const shown = placeOf(place);
-  const present = windows.find((window) => samePlace(window, shown));
   if (minimized) {
-    return present === undefined
-      ? [...windows, { ...shown, minimized }]
-      : [...windows];
+    return windows.some((window) => samePlace(window, shown))
+      ? [...windows]
+      : [...windows, { ...shown, minimized }];
   }
   const others = windows.filter((window) => !samePlace(window, shown));
   let over =
@@ -101,7 +110,7 @@ function opened(
 function reduce(state: ChatState, event: z.infer<typeof ChatEvent>): ChatState {
   switch (event.type) {
     case "stelis.ChatClosed":
-      return { ...initial, windows: state.windows };
+      return { ...initial, windows: state.windows, noticed: state.noticed };
     case "stelis.ChatWindowOpened":
       return {
         ...state,
@@ -111,6 +120,10 @@ function reduce(state: ChatState, event: z.infer<typeof ChatEvent>): ChatState {
           event.payload.minimized === true,
         ),
       };
+    case "stelis.ChatAttentionShown":
+      return state.noticed.includes(event.payload.id)
+        ? state
+        : { ...state, noticed: [...state.noticed, event.payload.id] };
     case "stelis.ChatWindowMinimized":
       return {
         ...state,
@@ -150,6 +163,17 @@ function shown(state: ChatState, view: ChatView): ChatState {
       },
     };
   }
+  if (view.screen === "workflows") {
+    const { workflow } = view;
+    const run = workflow === undefined ? undefined : view.run;
+    return {
+      ...open,
+      workflows: {
+        ...(workflow === undefined ? {} : { workflow }),
+        ...(run === undefined ? {} : { run }),
+      },
+    };
+  }
   if (view.screen === "settings") {
     const section = view.sessionType
       ? "sessionTypes"
@@ -171,6 +195,7 @@ const commands = {
   ShowChat,
   CloseChat,
   OpenChatWindow,
+  ShowChatAttention,
   MinimizeChatWindow,
   CloseChatWindow,
 };
@@ -194,6 +219,13 @@ export const chatNavigation: StoreSpec<
       trigger: OpenChatWindow,
       handler: async ({ payload }, { emit }) =>
         emit(ChatWindowOpened.create(payload)),
+    }),
+    defineUiHandler({
+      trigger: ShowChatAttention,
+      handler: async ({ payload: { channel, id } }, { emit }) => {
+        await emit(ChatWindowOpened.create({ channel }));
+        await emit(ChatAttentionShown.create({ id }));
+      },
     }),
     defineUiHandler({
       trigger: MinimizeChatWindow,

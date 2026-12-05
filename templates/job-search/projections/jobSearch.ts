@@ -1,10 +1,11 @@
 import {
+  ChannelOpened,
   currentStep as currentStepOf,
   eventUnion,
   foldWorkflows,
+  latestRun,
   projection,
   workflowEntries,
-  workflowIn,
   type Envelope,
   type WorkflowStep,
   type WorkflowRun,
@@ -15,13 +16,13 @@ import {
   JobAdChecked,
   JobAdFound,
   JobAdStatusSet,
-  JobThreadOpened,
   JobWorktreeAdded,
   SearchSaved,
 } from "../events/events.ts";
 import {
-  SEARCHES_CHANNEL,
-  type Thread,
+  ASSISTANT,
+  JOB_WORKFLOW,
+  SEARCH_WORKFLOW,
   type Workspace,
 } from "../events/schema.ts";
 
@@ -31,7 +32,7 @@ export const JobSearchEvent = eventUnion(
   JobAdChecked,
   JobAdStatusSet,
   JobWorktreeAdded,
-  JobThreadOpened,
+  ChannelOpened,
   ...workflowEntries,
 );
 export type JobSearchEvent = z.infer<typeof JobSearchEvent>;
@@ -48,7 +49,6 @@ export interface Job {
   title: string;
   company: string;
   workspace: Workspace;
-  thread?: Thread;
 }
 
 export type JobRunStatus = "new" | "running" | "failed" | "idle";
@@ -57,6 +57,7 @@ export interface JobSearchState {
   searches: Record<number, Search>;
   jobs: Record<number, Job>;
   workflows: WorkflowRuns;
+  assistantChannel?: string;
   changes: number;
 }
 
@@ -69,22 +70,32 @@ export const initialJobSearch = (): JobSearchState => ({
 
 type Workflows = Pick<JobSearchState, "workflows">;
 
+type JobKey = Pick<Job, "jobNum">;
+
 export const workflowOf = (
   state: Workflows,
-  job: Pick<Job, "thread"> | undefined,
-): WorkflowRun | undefined => workflowIn(state.workflows, job?.thread);
+  job: JobKey | undefined,
+): WorkflowRun | undefined =>
+  job === undefined
+    ? undefined
+    : latestRun(state.workflows, {
+        workflow: JOB_WORKFLOW,
+        key: String(job.jobNum),
+      });
 
 export const searchRunOf = (state: Workflows): WorkflowRun | undefined =>
-  workflowIn(state.workflows, { channelId: SEARCHES_CHANNEL });
+  Object.values(state.workflows).findLast(
+    ({ workflow }) => workflow === SEARCH_WORKFLOW,
+  );
 
 export const currentStep = (
   state: Workflows,
-  job: Pick<Job, "thread"> | undefined,
+  job: JobKey | undefined,
 ): WorkflowStep | undefined => currentStepOf(workflowOf(state, job));
 
 export function statusOf(
   state: Workflows,
-  job: Pick<Job, "thread"> | undefined,
+  job: JobKey | undefined,
 ): JobRunStatus {
   const run = workflowOf(state, job);
   if (run === undefined) {
@@ -92,12 +103,6 @@ export function statusOf(
   }
   return run.status === "succeeded" || run.stopped ? "idle" : run.status;
 }
-
-export const jobOfThread = (
-  state: JobSearchState,
-  threadId: string | undefined,
-): Job | undefined =>
-  Object.values(state.jobs).find(({ thread }) => thread?.threadId === threadId);
 
 const workflowTypes = new Set<string>(workflowEntries.map(({ name }) => name));
 
@@ -144,15 +149,11 @@ function reduceEvent(
         jobs: { ...state.jobs, [jobNum]: event.payload },
       };
     }
-    case "JobThreadOpened": {
-      const { jobNum, thread } = event.payload;
-      const job = state.jobs[jobNum];
-      return job === undefined
-        ? state
-        : {
-            ...state,
-            jobs: { ...state.jobs, [jobNum]: { ...job, thread } },
-          };
+    case "stelis.ChannelOpened": {
+      const { channelId, direct, bots } = event.payload;
+      return direct && bots.some(({ bot }) => bot === ASSISTANT)
+        ? { ...state, assistantChannel: channelId }
+        : state;
     }
     default:
       return state;

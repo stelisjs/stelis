@@ -1,12 +1,10 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import type { JobAd } from "../../events/schema.ts";
-import type { Job, Search } from "../../projections/jobSearch.ts";
-import { JobsPage } from "../../ui/job-search/JobTable.tsx";
+import type { WorkflowDescription } from "stelisjs/events";
+import type { Search } from "../../projections/jobSearch.ts";
 import { SearchesPage } from "../../ui/job-search/SearchesPage.tsx";
 import { initial, type State } from "../../ui/job-search/state.ts";
-import { startOf } from "../../ui/job-search/view.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -63,7 +61,32 @@ const named = (name: string) =>
       each.getAttribute("aria-label") === name || each.textContent === name,
   ) as HTMLElement;
 
-test("the Searches page lists each search with its criteria, and Chat opens the searches channel", async () => {
+const part = (
+  id: string,
+  name: string,
+  stage: string,
+): WorkflowDescription => ({
+  id,
+  info: { name },
+  stages: [{ workflow: id, stage, bot: "assistant" }],
+  nested: [],
+});
+
+const parts = [
+  part("find-ads", "Find job ads", "FindAds"),
+  part("deduplicate", "Deduplicate", "Deduplicate"),
+];
+
+const described: Record<string, WorkflowDescription> = {
+  search: {
+    id: "search",
+    info: { name: "Search" },
+    stages: parts.flatMap(({ stages }) => stages),
+    nested: parts,
+  },
+};
+
+test("the Searches page lists each search with its criteria", () => {
   const searches = { 1: search(1), 2: search(2, { criteria: "Rust, Berlin" }) };
   render({ page: "searches", searches }, <SearchesPage />);
 
@@ -75,46 +98,17 @@ test("the Searches page lists each search with its criteria, and Chat opens the 
     "Search 1 #1Senior TypeScript, remote in the EU",
     "Search 2 #2Rust, Berlin",
   ]);
-  await act(async () => named("Chat").click());
-  expect(sent).toContainEqual(["OpenChat", { channel: "searches" }]);
 });
 
-test("Chat on the Jobs page opens the searches channel", async () => {
-  render({}, <JobsPage />);
+test("the Searches page has the row of the searches, whose Start sends RunSearches", async () => {
+  render({ page: "searches", described }, <SearchesPage />);
 
-  await act(async () => named("Chat").click());
-  expect(sent).toContainEqual(["OpenChat", { channel: "searches" }]);
-});
-
-const ad = { jobNum: 7, title: "Staff engineer", company: "Globex" } as JobAd;
-
-const threaded: Job = {
-  jobNum: 7,
-  title: "Staff engineer",
-  company: "Globex",
-  workspace: {
-    directory: "7-globex-staff-engineer",
-    branch: "jobs/7-globex-staff-engineer",
-    worktree: "/worktrees/7-globex-staff-engineer",
-  },
-  thread: { channelId: "jobs", threadId: "job-7" },
-};
-
-test("the page of a job without a thread offers to start its application in the jobs channel", () => {
-  expect(
-    startOf({ ...initial, page: "job", jobNum: 7, ads: { 7: ad } }),
-  ).toEqual({
-    channelId: "jobs",
-    workflow: "open-job",
-    input: { jobNum: 7 },
-    text: "**Job #7: Staff engineer** at Globex\n\nStart the application to give the job its own thread, where the bots research the company, tailor your CV and answer the application form.",
-    label: "Start application",
-  });
-});
-
-test("no application is offered once the job has a thread, before its ad loads, or on any other page", () => {
-  const job = { ...initial, page: "job", jobNum: 7, ads: { 7: ad } } as const;
-  expect(startOf({ ...job, jobs: { 7: threaded } })).toBeUndefined();
-  expect(startOf({ ...job, ads: {} })).toBeUndefined();
-  expect(startOf({ ...job, page: "jobs" })).toBeUndefined();
+  const row = document.querySelector('[aria-label="Search"]')!;
+  expect(row.querySelector('[role="status"]')?.textContent).toBe("Not started");
+  await act(async () => named("Start").click());
+  await act(async () => named("Run Deduplicate").click());
+  expect(sent).toEqual([
+    ["RunSearches", {}],
+    ["RunSearches", { scenarios: ["deduplicate"] }],
+  ]);
 });

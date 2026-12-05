@@ -1,31 +1,104 @@
 import {
-  BOT_SESSION_RUN_TYPE,
-  ChannelMessageSent,
   ChannelSystemMessagePosted,
+  FinishStage,
+  RunStageSession,
   RunStarted,
+  sessionTagOf,
+  StageAttention,
 } from "stelisjs/events";
-import { app, state } from "stelisjs/testing";
+import { app, endTurn, state } from "stelisjs/testing";
 import { vi } from "vitest";
+import { ASSISTANT } from "../events/schema.ts";
 import {
   jobSearchProjection,
   searchRunOf,
   workflowOf,
 } from "../projections/jobSearch.ts";
+import { passing, type Script } from "./steps.ts";
 
 export function workflowOfJob(jobNum: number) {
-  const search = state(jobSearchProjection);
-  return workflowOf(search, search.jobs[jobNum]);
+  return workflowOf(state(jobSearchProjection), { jobNum });
 }
 
+const SKILL = /`job-search:([a-z-]+)`/;
+
+export interface StageSession {
+  runId: string;
+  prompt: string;
+  skill?: string;
+  cwd?: string;
+  finish(message?: string): Promise<void>;
+  ask(question: string): Promise<void>;
+}
+
+type Exit = { exitCode: number; output: string };
+
+export type Stage = (
+  session: StageSession,
+) => void | Exit | Promise<void | Exit>;
+
+const pending = () => new Promise<never>(() => {});
+
+export const assistant =
+  (stage: Stage, cli: Script = passing()): Script =>
+  async (step) => {
+    if (step.handler !== RunStageSession.name) {
+      return await cli(step);
+    }
+    const { runId, cwd } = step;
+    const prompt = sessionTagOf(step.tags)?.prompt ?? "";
+    const skill = SKILL.exec(prompt)?.[1];
+    const exit = await stage({
+      runId,
+      prompt,
+      ...(skill === undefined ? {} : { skill }),
+      ...(cwd === undefined ? {} : { cwd }),
+      finish: async (message) => {
+        await app().send(
+          FinishStage.create(message === undefined ? {} : { message }),
+          { runId },
+        );
+      },
+      ask: (question) => endTurn(runId, question),
+    });
+    return exit ?? (await pending());
+  };
+
+export const bySkill =
+  (skills: Record<string, Stage>): Stage =>
+  (session) =>
+    skills[session.skill ?? ""]?.(session);
+
 export const sessionsOf = (bot: string) =>
-  app()
-    .log.filter(
-      (entry) =>
-        RunStarted.is(entry) &&
-        entry.payload.runType === BOT_SESSION_RUN_TYPE &&
-        entry.payload.tags["bot"] === bot,
-    )
-    .map((entry) => (RunStarted.is(entry) ? entry.payload.tags : {}));
+  app().log.flatMap((entry) => {
+    if (!RunStarted.is(entry)) {
+      return [];
+    }
+    const { runId, tags } = entry.payload;
+    const session = sessionTagOf(tags);
+    if (
+      tags["bot"] !== bot ||
+      typeof tags["stepId"] !== "string" ||
+      session === undefined
+    ) {
+      return [];
+    }
+    return [
+      {
+        runId,
+        stepId: tags["stepId"],
+        workflowRunId: tags["workflowRunId"],
+        sessionId: session.id,
+        prompt: session.prompt ?? "",
+        cwd: tags["cwd"],
+      },
+    ];
+  });
+
+export const askedFor = (skill: string) =>
+  sessionsOf(ASSISTANT).filter(({ prompt }) =>
+    prompt.includes(`\`job-search:${skill}\``),
+  );
 
 export const systemMessages = () =>
   app()
@@ -35,13 +108,13 @@ export const systemMessages = () =>
     )
     .filter((payload) => payload !== undefined);
 
-export const botMessages = (bot: string) =>
-  app()
-    .log.filter(
-      (entry) => ChannelMessageSent.is(entry) && entry.payload.authorId === bot,
-    )
-    .map((entry) => (ChannelMessageSent.is(entry) ? entry.payload : undefined))
-    .filter((payload) => payload !== undefined);
+export const notices = () =>
+  systemMessages().flatMap(({ channelId, content, mentions, data }) => {
+    const notice = StageAttention.safeParse(data);
+    return notice.success
+      ? [{ channelId, content, mentions, ...notice.data }]
+      : [];
+  });
 
 export const searchRun = () => searchRunOf(state(jobSearchProjection));
 

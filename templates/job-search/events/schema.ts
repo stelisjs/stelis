@@ -1,13 +1,9 @@
 import { z } from "zod";
 
-export const SEARCHES_CHANNEL = "searches";
-export const JOBS_CHANNEL = "jobs";
+export const ASSISTANT = "assistant";
 
-export const RESEARCHER = "researcher";
-export const DEDUPLICATOR = "deduplicator";
-export const JOB_RESEARCHER = "job-researcher";
-export const CV_TAILOR = "cv-tailor";
-export const APPLICATION_WRITER = "application-writer";
+export const SEARCH_WORKFLOW = "search";
+export const JOB_WORKFLOW = "job";
 
 export const JobNum = z.number().int().positive();
 export const SearchNum = z.number().int().positive();
@@ -21,14 +17,7 @@ export const JobStart = z.object({
     .array(z.string())
     .min(1)
     .optional()
-    .describe(
-      "The scenarios of the job's workflow to run; all of them without it.",
-    ),
-});
-
-export const Thread = z.object({
-  channelId: z.string(),
-  threadId: z.string(),
+    .describe("The parts of the application to run; all of them without it."),
 });
 
 export const Workspace = z.object({
@@ -37,7 +26,6 @@ export const Workspace = z.object({
   worktree: z.string(),
 });
 export type Workspace = z.infer<typeof Workspace>;
-export type Thread = z.infer<typeof Thread>;
 
 export const Remote = z.enum(["remote", "hybrid", "onsite", "unknown"]);
 export type Remote = z.infer<typeof Remote>;
@@ -89,9 +77,7 @@ export type JobStatus = z.infer<typeof JobStatus>;
 
 export const JobAdFoundPayload = z.object({
   jobNum: JobNum,
-  searchNum: SearchNum.optional().describe(
-    "The search that found the ad, from the thread it was found in.",
-  ),
+  searchNum: SearchNum.optional().describe("The search the ad fits."),
   url: z.url().describe("Where the ad is posted."),
   title: z
     .string()

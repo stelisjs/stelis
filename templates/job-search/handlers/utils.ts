@@ -4,7 +4,11 @@ import type { HandlerContext } from "stelisjs";
 import { jobSearch } from "../job-search.config.ts";
 import { jobAds, type Ad } from "../projections/jobAds.ts";
 import type { Workspace } from "../events/schema.ts";
-import { jobSearchProjection, type Job } from "../projections/jobSearch.ts";
+import {
+  jobSearchProjection,
+  workflowOf,
+  type Job,
+} from "../projections/jobSearch.ts";
 
 type Reads = Pick<HandlerContext, "getState">;
 
@@ -23,6 +27,35 @@ export async function readJob(
 ): Promise<Job | undefined> {
   const state = await getState(jobSearchProjection);
   return state.jobs[jobNum];
+}
+
+function directoryOf(
+  jobNum: number,
+  { company, title }: Pick<Ad, "company" | "title">,
+): string {
+  const slug = `${company} ${title}`
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .join("-")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return slug ? `${jobNum}-${slug}` : `${jobNum}`;
+}
+
+export function workspaceOf(
+  jobNum: number,
+  ad: Pick<Ad, "company" | "title">,
+): Workspace {
+  const directory = directoryOf(jobNum, ad);
+  return {
+    directory,
+    branch: `${jobSearch.jobDirectory}/${directory}`,
+    worktree: join(jobSearch.worktreeRoot, directory),
+  };
 }
 
 export const jobDirectoryOf = ({ directory }: Pick<Workspace, "directory">) =>

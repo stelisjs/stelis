@@ -284,6 +284,7 @@ export {
 export type {
   BotStageSpec,
   StageSpec,
+  StartedWorkflow,
   StartWorkflowOptions,
   WorkflowDef,
   WorkflowDescription,

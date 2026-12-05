@@ -4,18 +4,13 @@ import {
 } from "../../runs/definitions/reaction.js";
 import { AdvanceWorkflow } from "../../system/commands/stelis-commands.js";
 import {
-  ChannelMessageSent,
   CommandFailed,
   CommandHandled,
   CommandRejected,
-  RunFailed,
+  SessionTurnEnded,
   WorkflowStarted,
 } from "../../system/events/stelis-events.js";
-import {
-  workflowIn,
-  workflowOfSession,
-  workflowProjection,
-} from "../projections/workflows.js";
+import { workflowOfRun, workflowProjection } from "../projections/workflows.js";
 
 export function workflowReactions(
   commands: ReadonlySet<string>,
@@ -30,74 +25,46 @@ export function workflowReactions(
         );
       },
     }),
-    endWorkflowCommandStage: defineProcessManager({
+    endWorkflowStage: defineProcessManager({
       trigger: [CommandHandled, CommandFailed, CommandRejected],
       where: ({ payload }) => commands.has(payload.command),
       handler: async (event) => {
         const { commandId } = event.payload;
         const reason =
           "reason" in event.payload ? event.payload.reason : undefined;
+        const message = CommandHandled.is(event)
+          ? event.payload.result?.["message"]
+          : undefined;
         await AdvanceWorkflow.send(
           {
             cause: "command",
             commandId,
             status: CommandHandled.is(event) ? "succeeded" : "failed",
             ...(reason === undefined ? {} : { reason }),
+            ...(typeof message === "string" ? { message } : {}),
           },
           { await: false },
         );
       },
     }),
-    endWorkflowBotStage: defineProcessManager({
-      trigger: ChannelMessageSent,
-      where: ({ payload }) => payload.done === true,
-      handler: async ({ payload }, { getState }) => {
+    tellWorkflowSupervisor: defineProcessManager({
+      trigger: SessionTurnEnded,
+      handler: async ({ payload: { runId, message } }, { getState }) => {
         const state = await getState(workflowProjection);
-        const run = workflowIn(state, payload);
-        if (run?.status !== "running") {
-          return;
-        }
-        const { authorId, messageId } = payload;
-        await AdvanceWorkflow.send(
-          {
-            cause: "message",
-            workflowRunId: run.workflowRunId,
-            authorId,
-            messageId,
-          },
-          { await: false },
-        );
-      },
-    }),
-    endWorkflowBotStageOnFailure: defineProcessManager({
-      trigger: RunFailed,
-      handler: async ({ payload: { runId, data } }, { getState }) => {
-        const state = await getState(workflowProjection);
-        const run = workflowOfSession(state, runId);
+        const run = workflowOfRun(state, runId);
         if (run === undefined) {
           return;
         }
         await AdvanceWorkflow.send(
           {
-            cause: "session",
+            cause: "asked",
             workflowRunId: run.workflowRunId,
             runId,
-            reason: failureOf(data),
-            ...(data["stopped"] === true ? { stopped: true as const } : {}),
+            ...(message === undefined ? {} : { message }),
           },
           { await: false },
         );
       },
     }),
   };
-}
-
-function failureOf(data: Record<string, unknown>): string {
-  const { reason, exitCode } = data;
-  if (typeof reason === "string") {
-    return reason;
-  }
-  return typeof exitCode === "number"
-    ? `The session exited with code ${exitCode}.`
-    : "The session failed.";
 }

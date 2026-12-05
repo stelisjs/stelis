@@ -101,6 +101,8 @@ export interface TestStep {
   commandId: string;
   handler: string;
   command: string;
+  /** What the handler tagged the step's run with. */
+  tags: Record<string, unknown>;
   cwd?: string;
 }
 
@@ -717,6 +719,7 @@ class ScriptedSteps implements StepExecutor {
           commandId: step.commandId,
           handler: step.handler,
           command,
+          tags: tags ?? {},
           cwd: step.cwd,
         },
         step,

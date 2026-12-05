@@ -23,8 +23,8 @@ import {
   MinimizeChatWindow,
   OpenChatWindow,
 } from "../../core/system/commands/stelis-commands.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { pageBridge } from "../../shared/page-bridge.js";
-import type { ChatStart } from "../chat-workflows.js";
 import { Chat, StelisProvider } from "../index.js";
 import { createStore } from "../store.js";
 import { done, json, payloads, systemRequest } from "./system-fetch.js";
@@ -90,9 +90,8 @@ function server() {
         });
       case "stelis.ListDynamicBotTemplates":
         return json({ templates: [] });
-      case "stelis.StartWorkflow":
-      case "stelis.StopWorkflow":
-        return done();
+      case "stelis.ListWorkflows":
+        return json({ workflows: [application] });
     }
     return json({ plugins: [], queuedMessageIds: [] });
   });
@@ -113,27 +112,23 @@ async function deliver(...events: [type: string, payload: object][]) {
   await settle();
 }
 
-const openJob = {
-  id: "open-job",
-  info: { name: "Start application" },
+const application = {
+  id: "job",
+  info: { name: "Application" },
   needsInput: true,
   stages: [
-    { workflow: "open-job", stage: "AddJobWorktree" },
-    { workflow: "open-job", stage: "OpenJobThread" },
+    { workflow: "job", stage: "AddJobWorktree" },
+    { workflow: "job", stage: "AnswerForm", bot: "writer" },
   ],
   nested: [],
 };
 
-async function render(start?: ChatStart) {
+async function render() {
   position = 0;
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <app.StoreProvider>
-        <Chat
-          dynamicBots
-          launcher="dock"
-          {...(start === undefined ? {} : { start })}
-        />
+        <Chat dynamicBots launcher="dock" />
       </app.StoreProvider>
     </StelisProvider>,
   );
@@ -155,7 +150,6 @@ async function render(start?: ChatStart) {
         channelId: "jobs",
         name: "Jobs",
         bots: [{ bot: "writer", notify: "mentions" }],
-        workflows: [openJob],
       },
     ],
     [
@@ -325,103 +319,172 @@ test("expand opens the full chat on the window's channel with its thread beside 
   ).toContain("Wrote the answers.");
 });
 
-test("the start card reads like a message, starts its workflow with its input, then shows the run until it fails and offers Try again", async () => {
+const DIRECT = "direct-writer";
+const NOTICE = {
+  workflowRunId: "run-12",
+  workflow: "job",
+  key: "12",
+  stage: "AnswerForm",
+  stepId: "step-1",
+  status: "asked",
+};
+
+async function writerDirectMessage() {
+  await deliver([
+    "ChannelOpened",
+    {
+      channelId: DIRECT,
+      name: "Writer",
+      bots: [{ bot: "writer", notify: "all" }],
+      direct: true,
+    },
+  ]);
+}
+
+const noticed = [
+  [
+    "ChannelSystemMessagePosted",
+    {
+      channelId: DIRECT,
+      messageId: "notice-1",
+      content:
+        'Stage "Answer form" of the workflow run "Job #12" (`run-12`) ended its turn without finishing:\n\nWhat is your notice period?',
+      mentions: ["writer"],
+      data: NOTICE,
+    },
+  ],
+  [
+    "ChannelMessageSent",
+    {
+      channelId: DIRECT,
+      messageId: "asks-1",
+      authorId: "writer",
+      content: "The application form asks for your notice period.",
+      mentions: [],
+    },
+  ],
+] as [string, object][];
+
+test("a bot's direct message opens in a window titled by the bot, and Messages lists it", async () => {
+  server();
+  await render();
+  await writerDirectMessage();
+
+  await click(button("Messages"));
+  expect(
+    [
+      ...chatRoot().querySelectorAll('[data-slot="popover-content"] li button'),
+    ].map((each) => each.textContent),
+  ).toEqual([
+    "SearchesResearcher and Deduplicator",
+    "JobsWriter",
+    "Job #1: Staff engineer at Globex#Jobs",
+    "Writer",
+  ]);
+  await send("OpenChat", { channel: DIRECT });
+  expect(windows()).toEqual(["Writer"]);
+  expect(
+    windowOf("Writer").querySelector("textarea")?.getAttribute("placeholder"),
+  ).toBe("Message the bot…");
+});
+
+test("the dock opens a direct message's window when its bot writes there about a workflow, and once for that message", async () => {
+  server();
+  await render();
+  await writerDirectMessage();
+  await deliver(noticed[0]!);
+  expect(windows()).toEqual([]);
+
+  await deliver(noticed[1]!);
+  expect(windows()).toEqual(["Writer"]);
+
+  await click(button("Close chat", windowOf("Writer")));
+  await deliver([
+    "ChannelToolStarted",
+    {
+      channelId: DIRECT,
+      bot: "writer",
+      callId: "call-1",
+      tool: "Read",
+      summary: "Read cv.typ",
+    },
+  ]);
+  expect(windows()).toEqual([]);
+});
+
+test("a minimized direct message shows that its bot waits for an answer about a workflow", async () => {
+  server();
+  await render();
+  await writerDirectMessage();
+  await deliver(...noticed);
+
+  await click(button("Minimize chat", windowOf("Writer")));
+  const waits = () =>
+    button("Open chat: Writer")!.parentElement!.querySelector(
+      ".stelis-chat-attention",
+    );
+  expect(waits()).not.toBeNull();
+
+  await deliver([
+    "ChannelMessageReceived",
+    {
+      channelId: DIRECT,
+      messageId: "answer-1",
+      content: "Three months.",
+      mentions: [],
+    },
+  ]);
+  expect(waits()).toBeNull();
+});
+
+test("a workflow notice in a window opens its run on Workflows", async () => {
   const fetch = server();
-  await render({
-    channelId: "jobs",
-    workflow: "open-job",
-    input: { jobNum: 2 },
-    text: "**Job #2: Platform engineer** at Initech",
-    label: "Start application",
-  });
-  await send("OpenChat", { channel: "jobs" });
-  const card = () =>
-    windowOf("Jobs").querySelector<HTMLElement>(".stelis-chat-start")!;
-
-  expect(card().textContent).toBe(
-    "Job #2: Platform engineer at InitechStart application",
-  );
-  expect(card().querySelector("strong")?.textContent).toBe(
-    "Job #2: Platform engineer",
-  );
-  await click(
-    [...card().querySelectorAll("button")].find(
-      (each) => each.textContent === "Start application",
-    ) ?? null,
-  );
-  expect(payloads(fetch, "stelis.StartWorkflow").at(-1)).toEqual({
-    channelId: "jobs",
-    workflow: "open-job",
-    input: { jobNum: 2 },
-  });
-
+  await render();
+  await writerDirectMessage();
   await deliver(
     [
       "WorkflowStarted",
       {
-        workflowRunId: "run-1",
-        channelId: "jobs",
-        workflow: "open-job",
-        stages: openJob.stages,
-        input: { jobNum: 2 },
+        workflowRunId: "run-12",
+        key: "12",
+        title: "Job #12",
+        workflow: "job",
+        stages: application.stages,
+        input: { jobNum: 12 },
       },
     ],
-    [
-      "StageStarted",
-      {
-        workflowRunId: "run-1",
-        workflow: "open-job",
-        stage: "AddJobWorktree",
-        stepId: "s1",
-      },
-    ],
+    ...noticed,
   );
-  expect(card().querySelector('[role="status"]')?.textContent).toBe(
-    "Add job worktree",
-  );
-  await click(
-    [...card().querySelectorAll("button")].find(
-      (each) => each.textContent === "Stop",
-    ) ?? null,
-  );
-  expect(payloads(fetch, "stelis.StopWorkflow")).toEqual([
-    { workflowRunId: "run-1" },
-  ]);
 
-  await deliver(
-    [
-      "StageEnded",
-      {
-        workflowRunId: "run-1",
-        workflow: "open-job",
-        stage: "AddJobWorktree",
-        stepId: "s1",
-        status: "failed",
-        reason: "The worktree already exists.",
-      },
-    ],
-    [
-      "WorkflowEnded",
-      { workflowRunId: "run-1", workflow: "open-job", status: "failed" },
-    ],
+  const notice = [
+    ...windowOf("Writer").querySelectorAll(".stelis-chat-note"),
+  ].find((note) => note.textContent?.includes("Answer form"))!;
+  expect(notice.textContent).toBe(
+    'Stage "Answer form" of the workflow run "Job #12" (`run-12`) ended its turn without finishing Open the run',
   );
-  expect(card().querySelector('[role="status"]')?.textContent).toBe(
-    "Add job worktree failed: The worktree already exists.",
-  );
+  await click(notice.querySelector("button"));
+  const panel = chatRoot().querySelector(".stelis-chat-panel")!;
   expect(
-    [...card().querySelectorAll("button")].map((each) => each.textContent),
-  ).toEqual(["Try again"]);
+    panel
+      .querySelector('.stelis-chat-navigation [aria-current="page"]')
+      ?.getAttribute("aria-label"),
+  ).toBe("Workflows");
+  expect(
+    panel.querySelector(".stelis-chat-workflow-run-view strong")?.textContent,
+  ).toBe("Job #12");
+  expect(payloads(fetch, "stelis.ListWorkflows")).toHaveLength(1);
 });
 
-test("the start card stays out of threads and of other channels", async () => {
+test("expand opens a direct message's window as the bot's direct message in the full chat", async () => {
   server();
-  await render({
-    channelId: "jobs",
-    workflow: "open-job",
-    input: { jobNum: 2 },
-    text: "Job #2",
-  });
-  await send("OpenChat", { channel: "searches" });
-  await send("OpenChat", { channel: "jobs", thread: "job-1" });
-  expect(chatRoot().querySelector(".stelis-chat-start")).toBeNull();
+  await render();
+  await writerDirectMessage();
+  await deliver(...noticed);
+
+  await click(button("Expand chat", windowOf("Writer")));
+  const panel = chatRoot().querySelector(".stelis-chat-panel")!;
+  expect(panel.getAttribute("aria-label")).toBe("Writer");
+  expect(panel.querySelector('[role="log"]')?.textContent).toContain(
+    "The application form asks for your notice period.",
+  );
 });

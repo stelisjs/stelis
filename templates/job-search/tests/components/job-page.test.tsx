@@ -1,6 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { WorkflowStep, WorkflowRun } from "stelisjs/events";
+import type {
+  WorkflowDescription,
+  WorkflowStep,
+  WorkflowRun,
+} from "stelisjs/events";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   JobAd,
@@ -95,24 +99,53 @@ const job = (): Job => ({
     branch: "jobs/42-acme-senior-frontend-engineer",
     worktree: "/worktrees/42-acme-senior-frontend-engineer",
   },
-  thread: { channelId: "jobs", threadId: "job-42" },
 });
 
 const workflows = (fields: Partial<WorkflowRun>) => ({
   "run-1": {
     workflowRunId: "run-1",
-    channelId: "jobs",
-    threadId: "job-42",
+    key: "42",
+    title: "Job #42: Senior Frontend Engineer at Acme",
     workflow: "job",
+    startedAt: "2026-12-01T10:00:00.000Z",
     status: "succeeded",
     stages: [],
     input: { jobNum: 42 },
     steps: [],
     done: [],
-    pending: { messages: {}, sessions: {}, ended: [] },
+    sessions: {},
     ...fields,
   } satisfies WorkflowRun,
 });
+
+const part = (
+  id: string,
+  name: string,
+  stage: string,
+): WorkflowDescription => ({
+  id,
+  info: { name },
+  stages: [{ workflow: id, stage, bot: "assistant" }],
+  nested: [],
+});
+
+const parts = [
+  part("research-job", "Deep research", "Research"),
+  part("tailor-cv", "Tailor CV", "WriteCv"),
+  part("answer-form", "Answer form questions", "AnswerForm"),
+];
+
+const described: Record<string, WorkflowDescription> = {
+  job: {
+    id: "job",
+    info: { name: "Application" },
+    stages: [
+      { workflow: "job", stage: "AddJobWorktree" },
+      ...parts.flatMap(({ stages }) => stages),
+    ],
+    nested: parts,
+  },
+};
 
 const file = (path: string, modifiedAt = "2026-12-01T11:00:00.000Z") => ({
   path,
@@ -166,6 +199,7 @@ function renderPage(fields: Partial<State> = {}): HTMLElement {
     jobNum: 42,
     tab: "overview",
     ads: { 42: ad },
+    described,
     ...fields,
   };
   const container = document.createElement("div");
@@ -188,9 +222,21 @@ const named = (name: string) =>
       each.getAttribute("aria-label") === name || each.textContent === name,
   ) as HTMLElement;
 
-const workflowStatus = () =>
-  document.querySelector('[aria-label="Workflow"] [role="status"]')
-    ?.textContent;
+const application = () =>
+  document.querySelector('[aria-label="Application"]') as HTMLElement;
+
+const partsShown = () =>
+  [...application().querySelectorAll('[aria-label="Parts"] > li')].map(
+    (each) => [
+      each.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      each.textContent,
+    ],
+  );
+
+const sentAs = (name: string) => sent.filter(([each]) => each === name);
+
+const status = () =>
+  application().querySelector('[role="status"]')?.textContent;
 
 test("the Overview shows the facts in their order beside the description, with every source as a link", () => {
   const container = renderPage();
@@ -332,36 +378,110 @@ test("Copy writes the answer to the clipboard", async () => {
   vi.unstubAllGlobals();
 });
 
-const chats = () => sent.filter(([name]) => name.endsWith("Chat"));
-
-test("Chat opens the jobs channel for a job without a thread, and the job's thread once it has one", async () => {
+test("the job page shows the application's row with the state of each part", () => {
   renderPage();
-  await act(async () => named("Chat").click());
-  expect(chats()).toEqual([["OpenChat", { channel: "jobs" }]]);
+  expect(partsShown()).toEqual([
+    ["Not run", "Deep research"],
+    ["Not run", "Tailor CV"],
+    ["Not run", "Answer form questions"],
+  ]);
+  expect(status()).toBe("Not started");
+  expect(named("Start")).toBeDefined();
+  expect(named("Check progress")).toBeUndefined();
+
+  rerender({
+    workflows: workflows({
+      status: "running",
+      done: ["research-job"],
+      steps: [
+        step("research-job", "Research"),
+        step("tailor-cv", "WriteCv", { status: "running" }),
+      ],
+    }),
+  });
+  expect(partsShown()).toEqual([
+    ["Done", "Deep research"],
+    ["Running", "Tailor CV"],
+    ["Not run", "Answer form questions"],
+  ]);
+  expect(status()).toBe("Running");
+  expect(named("Stop")).toBeDefined();
+  expect(named("Run Deep research")).toBeUndefined();
+
+  rerender({
+    workflows: workflows({
+      status: "failed",
+      done: ["research-job"],
+      steps: [
+        step("research-job", "Research"),
+        step("tailor-cv", "WriteCv", { status: "failed" }),
+      ],
+    }),
+  });
+  expect(partsShown()[1]).toEqual(["Failed", "Tailor CV"]);
+  expect(status()).toBe("Tailor CV failed");
+  expect(named("Continue")).toBeDefined();
+});
+
+test("Start sends StartApplication, ▷ of a part sends it with only, and Stop stops the run", async () => {
+  renderPage();
+  await act(async () => named("Start").click());
+  await act(async () => named("Run Tailor CV").click());
+  expect(sent).toContainEqual(["StartApplication", { jobNum: 42 }]);
+  expect(sent).toContainEqual([
+    "StartApplication",
+    { jobNum: 42, only: ["tailor-cv"] },
+  ]);
 
   sent.length = 0;
-  act(() => root?.unmount());
-  renderPage({ jobs: { 42: job() } });
-  await act(async () => named("Chat").click());
-  expect(chats()).toEqual([
-    ["OpenChat", { channel: "jobs", thread: "job-42" }],
+  rerender({
+    workflows: workflows({ status: "succeeded", done: ["research-job"] }),
+  });
+  await act(async () => named("Continue").click());
+  expect(sentAs("StartApplication")).toEqual([
+    ["StartApplication", { jobNum: 42, only: ["tailor-cv", "answer-form"] }],
+  ]);
+
+  sent.length = 0;
+  rerender({
+    workflows: workflows({
+      status: "running",
+      steps: [step("research-job", "Research", { status: "running" })],
+    }),
+  });
+  await act(async () => named("Stop").click());
+  expect(sentAs("StopWorkflow")).toEqual([
+    ["StopWorkflow", { workflowRunId: "run-1" }],
   ]);
 });
 
-test("when the job's thread opens, the page opens the thread's chat and minimizes the jobs channel", () => {
-  renderPage();
-  expect(chats()).toEqual([]);
+test("the row reads Needs you while the assistant waits for an answer", () => {
+  renderPage({
+    workflows: workflows({
+      status: "running",
+      steps: [
+        step("tailor-cv", "WriteCv", {
+          status: "running",
+          bot: "assistant",
+          question: "What is your notice period?",
+          waiting: true,
+        }),
+      ],
+    }),
+  });
 
-  rerender({ jobs: { 42: job() } });
-  expect(chats()).toEqual([
-    ["OpenChat", { channel: "jobs", thread: "job-42" }],
-    ["MinimizeChat", { channel: "jobs" }],
-  ]);
+  const shown = application().querySelector('[role="status"]');
+  expect(shown?.textContent).toBe("Needs you");
+  expect(shown?.className).toContain("text-attention");
 });
 
-test("a job that already has a thread opens no chat on its own", () => {
-  renderPage({ jobs: { 42: job() } });
-  expect(sent.some(([name]) => name === "OpenChat")).toBe(false);
+test("Check progress opens the job's run", async () => {
+  renderPage({ jobs: { 42: job() }, workflows: workflows({}) });
+
+  await act(async () => named("Check progress").click());
+  expect(sentAs("OpenRun")).toEqual([
+    ["OpenRun", { workflow: "job", run: "42" }],
+  ]);
 });
 
 test("› opens the next listed job and is disabled on the last one", async () => {

@@ -1,4 +1,4 @@
-import { ChatPlace, command, query, uiCommand } from "stelisjs/events";
+import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
   FoundAd,
@@ -14,7 +14,6 @@ import {
   JobStatus,
   JobTab,
   SearchNum,
-  Thread,
   TREE_WIDTH,
 } from "../events/schema.ts";
 
@@ -101,7 +100,7 @@ export const GetJobAd = query(
   z
     .object({ jobNum: JobNum })
     .describe(
-      "Read a job ad in full: its fields, its description, the ads that repeat it, and the job's directory once it has a thread.",
+      "Read a job ad in full: its fields, its description, the ads that repeat it, and the job's directory once it has a worktree.",
     ),
   { result: JobAd },
 );
@@ -145,9 +144,7 @@ export const SetJobAdStatus = command(
   z.object({ jobNum: JobNum, status: JobStatus }),
 );
 
-export const OpenJobThread = command("OpenJobThread", JobStart, {
-  result: Thread,
-});
+export const StartApplication = command("StartApplication", JobStart);
 
 export const AddJobWorktree = command("AddJobWorktree", JobRef);
 
@@ -228,13 +225,14 @@ export const WatchSession = uiCommand(
 
 export const CloseSession = uiCommand("CloseSession", z.object({}));
 
-export const OpenChat = uiCommand(
-  "OpenChat",
-  z.object({
-    channel: z.string(),
-    thread: z.string().optional(),
-    minimized: z.boolean().optional(),
-  }),
+export const LoadWorkflows = uiCommand("LoadWorkflows", z.object({}));
+
+export const OpenRun = uiCommand(
+  "OpenRun",
+  z.object({ workflow: z.string(), run: z.string() }),
 );
 
-export const MinimizeChat = uiCommand("MinimizeChat", ChatPlace);
+export const OpenAssistant = uiCommand(
+  "OpenAssistant",
+  z.object({ channel: z.string().optional() }),
+);

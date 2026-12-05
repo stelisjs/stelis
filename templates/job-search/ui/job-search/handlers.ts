@@ -1,7 +1,9 @@
 import {
   defineUiHandler,
-  MinimizeChatWindow,
+  ListWorkflows,
+  OpenChannel,
   OpenChatWindow,
+  ShowChat,
 } from "stelisjs/events";
 import {
   ChangeColumnVisibility,
@@ -16,12 +18,13 @@ import {
   LoadJobAds,
   LoadJobFile,
   LoadJobFiles,
-  MinimizeChat,
-  OpenChat,
+  LoadWorkflows,
+  OpenAssistant,
   OpenJob,
   OpenJobFile,
   OpenJobs,
   OpenJobTab,
+  OpenRun,
   OpenSearches,
   ReadJobFile,
   ResizeFileTree,
@@ -40,7 +43,9 @@ import {
   PageOpened,
   SessionClosed,
   SessionWatched,
+  WorkflowsRead,
 } from "../../events/events.ts";
+import { ASSISTANT } from "../../events/schema.ts";
 import { routeOf } from "./route.ts";
 
 export const openJobs = defineUiHandler({
@@ -165,16 +170,35 @@ export const closeSession = defineUiHandler({
   },
 });
 
-export const openChat = defineUiHandler({
-  trigger: OpenChat,
-  handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(OpenChatWindow.create(payload));
+export const loadWorkflows = defineUiHandler({
+  trigger: LoadWorkflows,
+  handler: async (_, { emit, query }) => {
+    const { workflows } = await query(ListWorkflows.create({}));
+    await emit(WorkflowsRead.create({ workflows }));
   },
 });
 
-export const minimizeChat = defineUiHandler({
-  trigger: MinimizeChat,
+export const openRun = defineUiHandler({
+  trigger: OpenRun,
   handler: async ({ payload }, { sendCommand }) => {
-    await sendCommand(MinimizeChatWindow.create(payload));
+    await sendCommand(ShowChat.create({ screen: "workflows", ...payload }));
+  },
+});
+
+export const openAssistant = defineUiHandler({
+  trigger: OpenAssistant,
+  handler: async ({ payload }, { sendCommand }) => {
+    if (payload.channel !== undefined) {
+      await sendCommand(OpenChatWindow.create({ channel: payload.channel }));
+      return;
+    }
+    const { result, reason } = await sendCommand(
+      OpenChannel.create({ bot: ASSISTANT }),
+    );
+    const channel = result?.["channelId"];
+    if (typeof channel !== "string") {
+      throw new Error(reason ?? "The assistant's direct message did not open.");
+    }
+    await sendCommand(OpenChatWindow.create({ channel }));
   },
 });

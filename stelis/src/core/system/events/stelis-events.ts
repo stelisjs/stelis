@@ -125,11 +125,26 @@ export const Subscription = z.object({
 export type Subscription = z.infer<typeof Subscription>;
 
 /** A workflow, its stages and its nested workflows as plain data, with the `info` each was given. */
-export const WorkflowDescription = z.object({
+export interface WorkflowDescription {
+  id: string;
+  info?: Record<string, unknown> | undefined;
+  /** Set when the workflow or one of its commands refuses an empty input. */
+  needsInput?: true | undefined;
+  /** The bot told about a stage that fails or whose session asks something. */
+  supervisor?: string | undefined;
+  stages: {
+    workflow: string;
+    stage: string;
+    bot?: string | undefined;
+    info?: Record<string, unknown> | undefined;
+  }[];
+  nested: WorkflowDescription[];
+}
+export const WorkflowDescription: z.ZodType<WorkflowDescription> = z.object({
   id: z.string(),
   info: inputObject.optional(),
-  /** Set when the workflow or one of its commands refuses an empty input. */
   needsInput: z.literal(true).optional(),
+  supervisor: z.string().optional(),
   stages: z.array(
     z.object({
       workflow: z.string(),
@@ -142,9 +157,8 @@ export const WorkflowDescription = z.object({
     return z.array(WorkflowDescription);
   },
 });
-export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
 
-/** Opens a channel, or sets the name, subscriptions and workflows of one already open. A `direct` channel is the user's direct message with its one bot. */
+/** Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the user's direct message with its one bot. */
 export const ChannelOpened = systemEvent(
   "stelis.ChannelOpened",
   z.object({
@@ -152,7 +166,6 @@ export const ChannelOpened = systemEvent(
     name: z.string(),
     bots: z.array(Subscription),
     direct: z.literal(true).optional(),
-    workflows: z.array(WorkflowDescription).optional(),
   }),
 );
 
@@ -235,11 +248,13 @@ export const WorkflowStarted = systemEvent(
   "stelis.WorkflowStarted",
   z.object({
     workflowRunId: z.string(),
-    channelId: z.string().optional(),
-    threadId: z.string().optional(),
+    key: z.string(),
+    title: z.string(),
     workflow: z.string(),
     stages: z.array(PlannedStage).min(1),
     input: inputObject,
+    cwd: z.string().optional(),
+    supervisor: z.string().optional(),
   }),
 );
 
@@ -263,8 +278,19 @@ export const StageEnded = systemEvent(
     stepId: z.string(),
     status: StageStatus,
     reason: z.string().optional(),
-    messageId: z.string().optional(),
+    message: z.string().optional(),
     stopped: z.literal(true).optional(),
+  }),
+);
+
+/** A message for the session of a bot stage that waits, which resumes with it. */
+export const StageAnswered = systemEvent(
+  "stelis.StageAnswered",
+  z.object({
+    workflowRunId: z.string(),
+    stepId: z.string(),
+    runId: z.string(),
+    message: z.string(),
   }),
 );
 
@@ -281,20 +307,21 @@ export const WorkflowEnded = systemEvent(
 export const workflowEvents = {
   WorkflowStarted,
   StageStarted,
+  StageAnswered,
   StageEnded,
   WorkflowEnded,
 } as const;
 
-/** The `data` of a stage's system message; the message that starts a bot stage has no `stepId`, as its own id is the step's. */
-export const StageMessage = z.strictObject({
+/** The `data` of the system message that tells a workflow's supervisor about a stage: its session `asked` something, or the stage `failed`. */
+export const StageAttention = z.strictObject({
+  workflowRunId: z.string(),
   workflow: z.string(),
+  key: z.string(),
   stage: z.string(),
-  stepId: z.string().optional(),
-  status: z.enum(["started", ...StageStatus.options]),
-  stopped: z.literal(true).optional(),
-  reason: z.string().optional(),
+  stepId: z.string(),
+  status: z.enum(["asked", "failed"]),
 });
-export type StageMessage = z.infer<typeof StageMessage>;
+export type StageAttention = z.infer<typeof StageAttention>;
 
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChannelToolStarted = systemEvent(

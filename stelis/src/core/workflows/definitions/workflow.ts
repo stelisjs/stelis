@@ -1,22 +1,30 @@
 import type { z } from "zod";
 import type { CommandDef } from "../../eventsourcing/definitions/command.js";
-import type {
-  HandlerDef,
-  ProcessManagerRecord,
+import {
+  defineHandler,
+  type HandlerDef,
+  type ProcessManagerRecord,
+  type QueryHandlerDef,
 } from "../../runs/definitions/reaction.js";
-import { StartWorkflow } from "../../system/commands/stelis-commands.js";
+import {
+  ListWorkflows,
+  RunStageSession,
+  StartWorkflow,
+} from "../../system/commands/stelis-commands.js";
 import {
   advanceWorkflowHandler,
+  answerStageHandler,
+  finishStageHandler,
+  runStageSessionHandler,
   startWorkflowHandler,
   stopWorkflowHandler,
-  type ListedWorkflows,
 } from "../handlers/workflow-handlers.js";
 import { workflowReactions } from "../process-managers/workflow-reactions.js";
 import type { BotDef } from "../../bots/definitions/bot.js";
-import type { ChannelDef } from "../../bots/definitions/channel.js";
 import type { WorkflowDescription } from "../../system/events/stelis-events.js";
 
 export type { WorkflowDescription };
+export { workflowName } from "./workflow-name.js";
 
 /** What an app says about a workflow or a stage for a UI; the chat labels a workflow with its `name`, and the rest passes through as it is. */
 export type WorkflowInfo = Readonly<
@@ -26,6 +34,7 @@ export type WorkflowInfo = Readonly<
 export interface BotStageSpec {
   name: string;
   bot: BotDef;
+  /** What the bot is asked to do, which its session starts with. */
   message: string;
   info?: WorkflowInfo;
 }
@@ -48,19 +57,27 @@ type InputOf<Input> = Input extends z.ZodType
   : Record<string, unknown>;
 
 export interface StartWorkflowOptions<Input> {
-  /** The channel the workflow runs in, which lists it; without it, a workflow from the config's `workflows`. */
-  channelId?: string;
-  /** The thread of the channel the workflow runs in. */
-  threadId?: string;
+  /** What the run is for, such as a job; one key has one run at a time, and its next run takes over what the last one finished. Without it, the run's id. */
+  key?: string;
+  /** What the run is called. Without it, the workflow's name. */
+  title?: string;
+  /** The directory the run's bot stages work in. */
+  cwd?: string;
   input: InputOf<Input>;
   /** The nested workflows to run, beside the stages listed directly in this one. */
   only?: readonly string[];
+}
+
+export interface StartedWorkflow {
+  workflowRunId: string;
 }
 
 export interface WorkflowSpec<Input extends z.ZodType | undefined> {
   id: string;
   input?: Input;
   info?: WorkflowInfo;
+  /** The bot told, in its direct message, about a stage that fails or whose session asks something. */
+  supervisor?: BotDef;
   stages: readonly StageSpec[];
 }
 
@@ -69,14 +86,13 @@ export interface WorkflowDef<Input extends z.ZodType | undefined> {
   readonly id: string;
   readonly input?: Input;
   readonly info?: WorkflowInfo;
+  readonly supervisor?: BotDef;
   readonly stages: readonly WorkflowStage[];
   /** The workflows listed directly in this one. */
   readonly nested: readonly WorkflowDef<any>[];
   /** The stages that run for `only`, which keeps the stages listed directly; throws for an id that is not in `nested`. */
   select(only?: readonly string[]): readonly WorkflowStage[];
-  start(
-    options: StartWorkflowOptions<Input>,
-  ): Promise<{ workflowRunId: string }>;
+  start(options: StartWorkflowOptions<Input>): Promise<StartedWorkflow>;
 }
 
 export const isWorkflowDef = (value: unknown): value is WorkflowDef<any> =>
@@ -113,6 +129,7 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
     id,
     ...(spec.input === undefined ? {} : { input: spec.input }),
     ...(spec.info === undefined ? {} : { info: spec.info }),
+    ...(spec.supervisor === undefined ? {} : { supervisor: spec.supervisor }),
     stages,
     nested: spec.stages.filter(isWorkflowDef),
     select(only) {
@@ -129,10 +146,11 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
         .filter(({ nested }) => nested === undefined || only.includes(nested))
         .flatMap((part) => part.stages);
     },
-    async start({ channelId, threadId, input, only }) {
+    async start({ key, title, cwd, input, only }) {
       return await StartWorkflow.call({
-        ...(channelId === undefined ? {} : { channelId }),
-        ...(threadId === undefined ? {} : { threadId }),
+        ...(key === undefined ? {} : { key }),
+        ...(title === undefined ? {} : { title }),
+        ...(cwd === undefined ? {} : { cwd }),
         workflow: id,
         input: input as Record<string, unknown>,
         ...(only === undefined ? {} : { only: [...only] }),
@@ -176,6 +194,9 @@ export function describeWorkflow(
     id: workflow.id,
     ...(workflow.info === undefined ? {} : { info: workflow.info }),
     ...(refusesEmptyInput(workflow) ? { needsInput: true as const } : {}),
+    ...(workflow.supervisor === undefined
+      ? {}
+      : { supervisor: workflow.supervisor.id }),
     stages: workflow.stages.map((stage) => ({
       workflow: stage.workflow,
       stage: stage.name,
@@ -188,33 +209,42 @@ export function describeWorkflow(
   };
 }
 
+export const workflowBots = (workflow: WorkflowDef<any>): BotDef[] => [
+  ...new Map(
+    workflow.stages.flatMap((stage) =>
+      stage.kind === "bot" ? [[stage.bot.id, stage.bot] as const] : [],
+    ),
+  ).values(),
+];
+
 export function workflowHandlers({
-  channels,
   workflows,
 }: {
-  channels: readonly Pick<ChannelDef, "id" | "workflows">[];
   workflows: readonly WorkflowDef<any>[];
 }): {
-  handlers: readonly HandlerDef[];
+  handlers: readonly (HandlerDef | QueryHandlerDef)[];
   processManagers: ProcessManagerRecord;
 } {
-  const listed: ListedWorkflows = {
-    channels: new Map(channels.map(({ id, workflows }) => [id, workflows])),
-    workflows,
-  };
-  const commands = new Set(
-    [...channels.flatMap(({ workflows }) => workflows), ...workflows].flatMap(
-      ({ stages }) =>
-        stages.flatMap((stage) =>
-          stage.kind === "command" ? [stage.command.name] : [],
-        ),
+  const commands = new Set([
+    RunStageSession.name,
+    ...workflows.flatMap(({ stages }) =>
+      stages.flatMap((stage) =>
+        stage.kind === "command" ? [stage.command.name] : [],
+      ),
     ),
-  );
+  ]);
   return {
     handlers: [
-      startWorkflowHandler(listed),
+      startWorkflowHandler(workflows),
       stopWorkflowHandler(),
-      advanceWorkflowHandler(listed),
+      advanceWorkflowHandler(workflows),
+      runStageSessionHandler(workflows),
+      finishStageHandler(),
+      answerStageHandler(),
+      defineHandler({
+        trigger: ListWorkflows,
+        handler: async () => ({ workflows: workflows.map(describeWorkflow) }),
+      }),
     ],
     processManagers: workflowReactions(commands),
   };

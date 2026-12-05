@@ -2,13 +2,12 @@ import { StopWorkflow } from "stelisjs/events";
 import { dispatch, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
 import { RunSearches } from "../../commands/commands.ts";
-import { DEDUPLICATOR } from "../../events/schema.ts";
 import { saved } from "../given.ts";
-import { searchRun, sessionsOf, systemMessages } from "../sessions.ts";
+import { askedFor, notices, searchRun } from "../sessions.ts";
 
 export default {
   description:
-    "stopping while the researcher looks ends the run of the searches as stopped, and the deduplicator is not asked",
+    "stopping while the assistant looks for ads ends the run of the searches as stopped, starts no deduplication and tells the assistant nothing",
   given: [saved(1)],
   when: [RunSearches.create({})],
 } satisfies Scenario;
@@ -20,8 +19,6 @@ export async function expectAnswers() {
     stopped: true,
     steps: [{ stage: "FindAds", status: "failed", stopped: true }],
   });
-  expect(sessionsOf(DEDUPLICATOR)).toEqual([]);
-  expect(systemMessages().map(({ content }) => content)).toContain(
-    "Find ads stopped",
-  );
+  expect(askedFor("deduplicate")).toEqual([]);
+  expect(notices()).toEqual([]);
 }

@@ -8,7 +8,7 @@ import {
   runAgentSessionHandler,
   type StelisConfig,
 } from "stelisjs";
-import { jobsChannel, searchesChannel } from "./bots/channels.ts";
+import { jobWorkflow, searchWorkflow } from "./bots/workflows.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import addJobAd from "./handlers/addJobAd.ts";
@@ -19,12 +19,12 @@ import listJobAds from "./handlers/listJobAds.ts";
 import listJobFiles from "./handlers/listJobFiles.ts";
 import listSearches from "./handlers/listSearches.ts";
 import listUncheckedJobAds from "./handlers/listUncheckedJobAds.ts";
-import openJobThread from "./handlers/openJobThread.ts";
 import readJobFile from "./handlers/readJobFile.ts";
 import runSearches from "./handlers/runSearches.ts";
 import saveSearch from "./handlers/saveSearch.ts";
 import searchJobAds from "./handlers/searchJobAds.ts";
 import setJobAdStatus from "./handlers/setJobAdStatus.ts";
+import startApplication from "./handlers/startApplication.ts";
 import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
 import { bots } from "./job-search.config.ts";
@@ -56,7 +56,7 @@ export default {
     listSearches,
     saveSearch,
     runSearches,
-    openJobThread,
+    startApplication,
     addJobWorktree,
     listJobFiles,
     readJobFile,
@@ -67,7 +67,7 @@ export default {
   readModels: { jobs },
   cacheProjections: [jobSearchProjection, jobAds],
   bots: Object.values(bots),
-  channels: [searchesChannel, jobsChannel],
+  workflows: [searchWorkflow, jobWorkflow],
   mcp: {
     tools: [
       commands.AddJobAd,
@@ -76,6 +76,8 @@ export default {
       commands.CheckJobAd,
       commands.GetJobAd,
       commands.ListSearches,
+      commands.StartApplication,
+      commands.RunSearches,
     ],
   },
   ui: [

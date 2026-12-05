@@ -1,33 +1,28 @@
 import { defineWorkflow } from "stelisjs";
-import {
-  AddJobWorktree,
-  Commit,
-  Compile,
-  OpenJobThread,
-} from "../commands/commands.ts";
-import { JobRef, JobStart } from "../events/schema.ts";
+import { AddJobWorktree, Commit, Compile } from "../commands/commands.ts";
+import { JOB_WORKFLOW, JobRef, SEARCH_WORKFLOW } from "../events/schema.ts";
 import { bots } from "../job-search.config.ts";
 
-const { researcher, deduplicator, jobResearcher, cvTailor, applicationWriter } =
-  bots;
+const { assistant } = bots;
 
 export const searchWorkflow = defineWorkflow({
-  id: "search",
+  id: SEARCH_WORKFLOW,
   info: { name: "Search" },
+  supervisor: assistant,
   stages: [
     defineWorkflow({
       id: "find-ads",
       info: {
         name: "Find job ads",
         description:
-          "The researcher looks for job ads that fit the active searches.",
+          "The assistant looks for job ads that fit the active searches.",
       },
       stages: [
         {
           name: "FindAds",
-          bot: researcher,
-          message: "run the active searches",
-          info: { started: "has started looking for job ads" },
+          bot: assistant,
+          message:
+            "Run the active searches with the `job-search:find-ads` skill.",
         },
       ],
     }),
@@ -36,14 +31,13 @@ export const searchWorkflow = defineWorkflow({
       info: {
         name: "Deduplicate",
         description:
-          "The deduplicator hides the new ads that repeat an older one.",
+          "The assistant hides the new ads that repeat an older one.",
       },
       stages: [
         {
           name: "Deduplicate",
-          bot: deduplicator,
-          message: "check the new ads",
-          info: { started: "has started checking the new ads for duplicates" },
+          bot: assistant,
+          message: "Check the new ads with the `job-search:deduplicate` skill.",
         },
       ],
     }),
@@ -51,23 +45,25 @@ export const searchWorkflow = defineWorkflow({
 });
 
 export const jobWorkflow = defineWorkflow({
-  id: "job",
+  id: JOB_WORKFLOW,
   info: { name: "Application" },
   input: JobRef,
+  supervisor: assistant,
   stages: [
+    AddJobWorktree,
     defineWorkflow({
       id: "research-job",
       info: {
         name: "Deep research",
         description:
-          "The job researcher writes what it finds about the company and what its employees say.",
+          "The assistant writes what it finds about the company and what its employees say.",
       },
       stages: [
         {
           name: "Research",
-          bot: jobResearcher,
-          message: "research this job",
-          info: { started: "has started getting more details on the job" },
+          bot: assistant,
+          message:
+            "Research this job with the `job-search:research-job` skill.",
         },
       ],
     }),
@@ -76,14 +72,13 @@ export const jobWorkflow = defineWorkflow({
       info: {
         name: "Tailor CV",
         description:
-          "The CV tailor writes a CV for the job, then it is compiled and committed.",
+          "The assistant writes a CV for the job, then it is compiled and committed.",
       },
       stages: [
         {
           name: "WriteCv",
-          bot: cvTailor,
-          message: "write a cv",
-          info: { started: "has started writing a CV for this job" },
+          bot: assistant,
+          message: "Write a CV with the `job-search:tailor-cv` skill.",
         },
         Compile,
         Commit,
@@ -94,27 +89,16 @@ export const jobWorkflow = defineWorkflow({
       info: {
         name: "Answer form questions",
         description:
-          "The application writer answers the questions of the application form.",
+          "The assistant answers the questions of the application form.",
       },
       stages: [
         {
           name: "AnswerForm",
-          bot: applicationWriter,
-          message: "answer the application form",
-          info: { started: "has started answering the application form" },
+          bot: assistant,
+          message:
+            "Answer the application form with the `job-search:answer-form` skill.",
         },
       ],
     }),
   ],
-});
-
-export const openJobWorkflow = defineWorkflow({
-  id: "open-job",
-  info: {
-    name: "Start application",
-    description:
-      "Adds the job's worktree, then opens its thread, which starts the application there.",
-  },
-  input: JobStart,
-  stages: [AddJobWorktree, OpenJobThread],
 });

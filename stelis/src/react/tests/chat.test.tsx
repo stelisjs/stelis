@@ -780,7 +780,7 @@ test("opens Chat first and preserves the selected bot and draft through Settings
     [chat, runs, monitoring, settings].map((button) =>
       button.getAttribute("aria-label"),
     ),
-  ).toEqual(["Chat", "Runs", "History", "Settings"]);
+  ).toEqual(["Chat", "Workflows", "History", "Settings"]);
   expect(chat.getAttribute("aria-current")).toBe("page");
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Keep this draft");
@@ -853,11 +853,11 @@ test("a controlled chat asks the app to open and close it for stelis.ShowChat an
     );
   }
   mounted = await mount(<App />);
-  await dispatchChat("stelis.ShowChat", { screen: "runs" });
+  await dispatchChat("stelis.ShowChat", { screen: "workflows" });
   expect(chatRoot().querySelector('[role="dialog"]')).not.toBeNull();
   expect(
     chatRoot()
-      .querySelector('.stelis-chat-navigation [aria-label="Runs"]')
+      .querySelector('.stelis-chat-navigation [aria-label="Workflows"]')
       ?.getAttribute("aria-current"),
   ).toBe("page");
   await dispatchChat("stelis.CloseChat");

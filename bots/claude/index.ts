@@ -22,8 +22,10 @@ export interface ClaudeBotSpec {
   instructions: string;
   /** Each file goes to `--mcp-config`; a relative path is from the app's root. */
   mcpConfig?: string | readonly string[];
-  /** Where every session runs, in place of its thread's directory. */
+  /** Where a session runs when its thread or its workflow run has no directory. */
   cwd?: string;
+  /** Each goes to `--plugin-dir`; a relative path is from the app's root. */
+  plugins?: string | readonly string[];
   /** Claude Code settings with the hooks, relative to the app's root. */
   settings?: string;
   /** Claude Code tools the session may use besides the Stelis ones. */
@@ -36,6 +38,8 @@ const STELIS_TOOLS = [
   "mcp__stelis__sendMessage",
   "mcp__stelis__getMessage",
   "mcp__stelis__getMessages",
+  "mcp__stelis__finishStage",
+  "mcp__stelis__answerStage",
 ];
 
 const appFile = (path: string) => shellQuote(resolve(process.cwd(), path));
@@ -71,10 +75,14 @@ export function defineBot({
   settings = ".claude/bot-hooks.json",
   allowedTools = [],
   cwd,
+  plugins = [],
 }: ClaudeBotSpec) {
   const mcpConfigs = (typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig)
     .map(appFile)
     .join(" ");
+  const pluginDirs = (typeof plugins === "string" ? [plugins] : plugins).map(
+    (dir) => `--plugin-dir ${appFile(dir)}`,
+  );
   const configurable = {
     model: SessionModel.default(model).meta({ title: "Model" }),
     effort: SessionEffort.default(effort).meta({ title: "Effort" }),
@@ -93,6 +101,7 @@ export function defineBot({
     [
       `claude --model ${config.model} --effort ${config.effort}`,
       `--mcp-config ${mcpConfigs} --strict-mcp-config`,
+      ...pluginDirs,
       `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
       `--settings ${appFile(settings)}`,
       resumeOrStart(session),

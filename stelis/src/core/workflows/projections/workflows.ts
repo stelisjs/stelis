@@ -6,18 +6,20 @@ import {
   stepLineEntries,
   type StepLine,
 } from "../../runs/projections/step-line.js";
-import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
-import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import { sessionTagOf } from "../../sessions/definitions/session-type.js";
 import {
-  ChannelMessageSent,
-  ChannelSystemMessagePosted,
+  ExecuteCliCommand,
+  FinishStage,
+} from "../../system/commands/stelis-commands.js";
+import {
   CommandFailed,
   CommandHandled,
   CommandRejected,
   RunStarted,
-  RunSucceeded,
+  SessionTurnEnded,
+  SessionTurnStarted,
+  StageAnswered,
   StageEnded,
-  StageMessage,
   StageStarted,
   WorkflowEnded,
   WorkflowStarted,
@@ -32,66 +34,63 @@ export interface WorkflowStep {
   startedAt: string;
   endedAt?: string;
   bot?: string;
-  /** The system message that started a bot stage. */
-  prompt?: string;
-  /** The bot's done message that ended its stage. */
+  /** What the bot said it did when it finished its stage. */
   message?: string;
-  messageId?: string;
   /** Why a stage failed. */
   output?: string;
+  /** The stage's latest run: a step of its command, or its bot's session. */
   runId?: string;
-  /** The bot's session ended without finishing the stage, so it waits for a reply. */
+  /** What the bot's session said when its turn ended without finishing the stage. */
+  question?: string;
+  /** The bot's session ended a turn without finishing the stage, so it waits for a reply. */
   waiting?: true;
+  /** The bot's session finished the stage, which ends once its command does. */
+  finishing?: true;
   stopped?: true;
   lines: StepLine[];
 }
 
-/** Where a workflow runs: a thread of a channel, or the channel itself. */
-export interface WorkflowPlace {
-  channelId: string;
-  threadId?: string | undefined;
-}
-
+/** What a workflow runs for: one key has one run at a time. */
 export interface WorkflowSlot {
-  channelId?: string | undefined;
-  threadId?: string | undefined;
   workflow: string;
+  key: string;
 }
 
 export interface WorkflowRun {
   workflowRunId: string;
-  channelId?: string;
-  threadId?: string;
+  key: string;
+  title: string;
   workflow: string;
+  startedAt: string;
   status: "running" | "succeeded" | "failed";
   stopped?: true;
   stages: PlannedStage[];
   input: Record<string, unknown>;
+  /** The directory the run's bot stages work in. */
+  cwd?: string;
+  /** The bot told about a stage that fails or whose session asks something. */
+  supervisor?: string;
   steps: WorkflowStep[];
-  /** The nested workflows whose latest run in this place, or outside channels, succeeded. */
+  /** The nested workflows whose latest run for this key succeeded. */
   done: string[];
-  /** Messages by id and bot sessions by bot that a stage event names, which can come before it. */
-  pending: {
-    messages: Record<string, string>;
-    sessions: Record<string, string>;
-    /** The pending sessions that already ended. */
-    ended: string[];
-  };
+  /** By bot, the agent session its stages for this key work in, and that session's latest run. */
+  sessions: Record<string, { id: string; runId: string }>;
 }
 
-/** By workflow run id: the latest run in each channel and thread, and of each workflow run without a channel. */
+/** By workflow run id: the latest run of each workflow for each key. */
 export type WorkflowRuns = Readonly<Record<string, WorkflowRun>>;
 
 /** What a projection reads to fold workflow runs. */
 export const workflowEntries = [
   WorkflowStarted,
   StageStarted,
+  StageAnswered,
   StageEnded,
   WorkflowEnded,
-  ChannelSystemMessagePosted,
-  ChannelMessageSent,
   RunStarted,
-  RunSucceeded,
+  SessionTurnStarted,
+  SessionTurnEnded,
+  FinishStage,
   ...stepLineEntries,
 ] as const;
 
@@ -107,8 +106,9 @@ export function foldWorkflows(
 ): WorkflowRuns {
   const at = entry.timestamp.toISOString();
   if (WorkflowStarted.is(entry)) {
-    const { workflowRunId, channelId, threadId, workflow, stages, input } =
+    const { workflowRunId, key, title, workflow, stages, input } =
       entry.payload;
+    const { cwd, supervisor } = entry.payload;
     const previous = latestRun(state, entry.payload);
     const rerun = new Set(stages.map((stage) => stage.workflow));
     const done = (previous?.done ?? []).filter((id) => !rerun.has(id));
@@ -116,66 +116,57 @@ export function foldWorkflows(
       ...without(state, previous),
       [workflowRunId]: {
         workflowRunId,
-        ...(channelId === undefined ? {} : { channelId }),
-        ...(threadId === undefined ? {} : { threadId }),
+        key,
+        title,
         workflow,
+        startedAt: at,
         status: "running",
         stages,
         input,
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(supervisor === undefined ? {} : { supervisor }),
         steps: [],
         done,
-        pending: { messages: {}, sessions: {}, ended: [] },
+        sessions: previous?.sessions ?? {},
       },
     };
   }
   if (StageStarted.is(entry)) {
     const { workflowRunId, workflow, stage, stepId, bot } = entry.payload;
-    return updateRun(state, workflowRunId, (run) => {
-      const { [stepId]: prompt, ...messages } = run.pending.messages;
-      const { [bot ?? ""]: runId, ...sessions } = run.pending.sessions;
-      const { ended } = run.pending;
-      const left = Object.values(sessions);
-      return {
-        ...run,
-        pending: {
-          messages,
-          sessions,
-          ended: ended.filter((each) => left.includes(each)),
+    return updateRun(state, workflowRunId, (run) => ({
+      ...run,
+      steps: [
+        ...run.steps,
+        {
+          stepId,
+          workflow,
+          stage,
+          status: "running",
+          startedAt: at,
+          ...(bot === undefined ? {} : { bot }),
+          lines: [],
         },
-        steps: [
-          ...run.steps,
-          {
-            stepId,
-            workflow,
-            stage,
-            status: "running",
-            startedAt: at,
-            ...(bot === undefined ? {} : { bot }),
-            ...(prompt === undefined ? {} : { prompt }),
-            ...(bot === undefined || runId === undefined ? {} : { runId }),
-            ...(runId !== undefined && ended.includes(runId)
-              ? { waiting: true as const }
-              : {}),
-            lines: [],
-          },
-        ],
-      };
-    });
+      ],
+    }));
+  }
+  if (StageAnswered.is(entry)) {
+    const { workflowRunId, stepId } = entry.payload;
+    return updateRun(state, workflowRunId, (run) =>
+      updateStep(run, stepId, working),
+    );
   }
   if (StageEnded.is(entry)) {
-    const { workflowRunId, stepId, status, reason, messageId, stopped } =
+    const { workflowRunId, stepId, status, reason, message, stopped } =
       entry.payload;
     return updateRun(state, workflowRunId, (run) => {
-      const { [messageId ?? ""]: message, ...messages } = run.pending.messages;
       const ended = updateStep(
-        { ...run, pending: { ...run.pending, messages } },
+        run,
         stepId,
-        ({ waiting: _, ...step }) => ({
+        ({ waiting: _, finishing: __, ...step }) => ({
           ...step,
           status,
           endedAt: at,
           ...(reason === undefined ? {} : { output: reason }),
-          ...(messageId === undefined ? {} : { messageId }),
           ...(message === undefined ? {} : { message }),
           ...(stopped === undefined ? {} : { stopped }),
         }),
@@ -191,90 +182,49 @@ export function foldWorkflows(
       ...(stopped === undefined ? {} : { stopped }),
     }));
   }
-  if (ChannelSystemMessagePosted.is(entry)) {
-    const { messageId, content, mentions, data } = entry.payload;
-    const message = StageMessage.safeParse(data);
-    if (!message.success || message.data.stepId !== undefined) {
-      return state;
-    }
-    return updatePending(
-      state,
-      entry.payload,
-      ({ messages, sessions, ended }) => {
-        const left = Object.entries(sessions).filter(
-          ([bot]) => !mentions.includes(bot),
-        );
-        return {
-          messages: { ...messages, [messageId]: content },
-          sessions: Object.fromEntries(left),
-          ended: ended.filter((runId) =>
-            left.some(([, each]) => each === runId),
-          ),
-        };
-      },
-    );
-  }
-  if (ChannelMessageSent.is(entry)) {
-    const { messageId, content, done } = entry.payload;
-    return done
-      ? updatePending(state, entry.payload, (pending) => ({
-          ...pending,
-          messages: { ...pending.messages, [messageId]: content },
-        }))
-      : state;
-  }
   if (RunStarted.is(entry)) {
-    const { runId, runType, tags } = entry.payload;
-    const { stepId, channelId, threadId, bot } = tags;
-    if (typeof stepId === "string") {
-      return updateStepOf(state, stepId, (step) => ({ ...step, runId }));
-    }
-    if (runType !== BOT_SESSION_RUN_TYPE || typeof channelId !== "string") {
+    const { runId, tags } = entry.payload;
+    const { stepId, bot } = tags;
+    if (typeof stepId !== "string") {
       return state;
     }
-    const place = {
-      channelId,
-      threadId: typeof threadId === "string" ? threadId : undefined,
-    };
-    const run = workflowIn(state, place);
-    const step = currentStep(run);
-    if (
-      run?.status === "running" &&
-      step?.status === "running" &&
-      step.bot === bot
-    ) {
-      return updateRun(state, run.workflowRunId, (each) =>
-        updateStep(each, step.stepId, ({ waiting: _, ...current }) => ({
-          ...current,
-          runId,
-        })),
-      );
-    }
-    return typeof bot === "string"
-      ? updatePending(state, place, (pending) => ({
-          ...pending,
-          sessions: { ...pending.sessions, [bot]: runId },
-        }))
-      : state;
+    const sessionId = sessionTagOf(tags)?.id;
+    const run = Object.values(state).find(({ steps }) =>
+      steps.some((step) => step.stepId === stepId),
+    );
+    return run === undefined
+      ? state
+      : updateRun(state, run.workflowRunId, (each) => ({
+          ...updateStep(each, stepId, (step) => ({ ...step, runId })),
+          ...(typeof bot === "string" && sessionId !== undefined
+            ? {
+                sessions: { ...each.sessions, [bot]: { id: sessionId, runId } },
+              }
+            : {}),
+        }));
   }
-  if (RunSucceeded.is(entry)) {
-    const { runId } = entry.payload;
-    const run = workflowOfSession(state, runId);
-    const step = currentStep(run);
-    if (run === undefined) {
-      return state;
-    }
-    return updateRun(state, run.workflowRunId, (each) =>
-      step?.status === "running"
-        ? updateStep(each, step.stepId, (current) => ({
-            ...current,
-            waiting: true,
-          }))
+  if (SessionTurnStarted.is(entry)) {
+    return updateSession(state, entry.payload.runId, working);
+  }
+  if (SessionTurnEnded.is(entry)) {
+    const { runId, message } = entry.payload;
+    return updateSession(state, runId, ({ question: _, ...step }) =>
+      step.finishing
+        ? step
         : {
-            ...each,
-            pending: { ...each.pending, ended: [...each.pending.ended, runId] },
+            ...step,
+            waiting: true,
+            ...(message === undefined ? {} : { question: message }),
           },
     );
+  }
+  if (FinishStage.is(entry)) {
+    return entry.runId === undefined
+      ? state
+      : updateSession(state, entry.runId, (step) => ({
+          ...working(step),
+          finishing: true,
+        }));
   }
   if (ExecuteCliCommand.is(entry)) {
     const { stepId } = entry.payload.tags ?? {};
@@ -292,27 +242,44 @@ export function foldWorkflows(
   return state;
 }
 
-/** The latest workflow run started in the place. */
-export const workflowIn = (
-  state: WorkflowRuns,
-  place: WorkflowPlace | undefined,
-): WorkflowRun | undefined =>
-  place === undefined
-    ? undefined
-    : Object.values(state).find(
-        (run) =>
-          run.channelId === place.channelId && run.threadId === place.threadId,
-      );
+const working = ({
+  waiting: _,
+  question: __,
+  ...step
+}: WorkflowStep): WorkflowStep => step;
 
 export const latestRun = (
   state: WorkflowRuns,
-  slot: WorkflowSlot,
+  { workflow, key }: WorkflowSlot,
 ): WorkflowRun | undefined =>
-  slot.channelId === undefined
-    ? Object.values(state).find(
-        (run) => run.channelId === undefined && run.workflow === slot.workflow,
-      )
-    : workflowIn(state, { channelId: slot.channelId, threadId: slot.threadId });
+  Object.values(state).find(
+    (run) => run.workflow === workflow && run.key === key,
+  );
+
+export type WorkflowAttention =
+  | { kind: "question"; stepId: string; message?: string }
+  | { kind: "failed"; stepId: string };
+
+/** What the run needs someone for: a question its bot's session waits on, or a stage that failed. */
+export function attentionOf(
+  run: WorkflowRun | undefined,
+): WorkflowAttention | undefined {
+  const step = currentStep(run);
+  if (step === undefined) {
+    return undefined;
+  }
+  if (run?.status === "running" && step.waiting) {
+    return {
+      kind: "question",
+      stepId: step.stepId,
+      ...(step.question === undefined ? {} : { message: step.question }),
+    };
+  }
+  if (run?.status === "failed" && !run.stopped) {
+    return { kind: "failed", stepId: step.stepId };
+  }
+  return undefined;
+}
 
 export const stageLabel = (stage: string): string =>
   stage.replace(
@@ -334,20 +301,22 @@ export const workflowAtStep = (
     return step?.stepId === stepId && step.status === "running";
   });
 
-export const workflowOfSession = (
+export const isStageRun = (state: WorkflowRuns, runId: string): boolean =>
+  Object.values(state).some(({ steps }) =>
+    steps.some((step) => step.runId === runId),
+  );
+
+export const workflowOfRun = (
   state: WorkflowRuns,
   runId: string,
 ): WorkflowRun | undefined =>
   Object.values(state).find((run) => {
-    if (run.status !== "running") {
-      return false;
-    }
     const step = currentStep(run);
-    if (step?.status === "running") {
-      return step.bot !== undefined && step.runId === runId;
-    }
-    const bot = run.stages[run.steps.length]?.bot;
-    return bot !== undefined && run.pending.sessions[bot] === runId;
+    return (
+      run.status === "running" &&
+      step?.status === "running" &&
+      step.runId === runId
+    );
   });
 
 export const workflowProjection = projection(workflowEntries, {
@@ -408,20 +377,6 @@ function updateRun(
   return run === undefined ? state : { ...state, [workflowRunId]: change(run) };
 }
 
-function updatePending(
-  state: WorkflowRuns,
-  place: WorkflowPlace,
-  change: (pending: WorkflowRun["pending"]) => WorkflowRun["pending"],
-): WorkflowRuns {
-  const run = workflowIn(state, place);
-  return run?.status === "running"
-    ? updateRun(state, run.workflowRunId, (each) => ({
-        ...each,
-        pending: change(each.pending),
-      }))
-    : state;
-}
-
 function updateStep(
   run: WorkflowRun,
   stepId: string,
@@ -447,5 +402,19 @@ function updateStepOf(
     ? state
     : updateRun(state, run.workflowRunId, (each) =>
         updateStep(each, stepId, change),
+      );
+}
+
+function updateSession(
+  state: WorkflowRuns,
+  runId: string,
+  change: (step: WorkflowStep) => WorkflowStep,
+): WorkflowRuns {
+  const run = workflowOfRun(state, runId);
+  const step = currentStep(run);
+  return run === undefined || step?.bot === undefined
+    ? state
+    : updateRun(state, run.workflowRunId, (each) =>
+        updateStep(each, step.stepId, change),
       );
 }

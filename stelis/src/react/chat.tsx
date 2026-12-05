@@ -18,7 +18,7 @@ import {
   PlusIcon,
   RotateCcwClockIcon,
   SettingsIcon,
-  SquareTerminalIcon,
+  WorkflowIcon,
   WrenchIcon,
   XIcon,
   type LucideIcon,
@@ -78,9 +78,8 @@ import {
   type BotNoteSession,
   type NoteAuthor,
 } from "./chat-notes.js";
-import { lowered, noteBefore, toolsBefore } from "./chat-note-order.js";
-import type { WorkflowDescription } from "../core/system/events/stelis-events.js";
-import { StageMessage } from "../core/system/events/stelis-events.js";
+import { noteBefore, toolsBefore } from "./chat-note-order.js";
+import { StageAttention } from "../core/system/events/stelis-events.js";
 import { stepLineLabels, type StepLineLabels } from "./step-line.js";
 import { Textarea } from "./ui/textarea.js";
 import {
@@ -106,22 +105,20 @@ import {
 } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import {
-  ChatWorkflows,
+  needingUser,
+  useWorkflowList,
   useWorkflows,
   workflowLabels,
-  type ChatStart,
   type WorkflowLabels,
 } from "./chat-workflows.js";
+import {
+  ChatWorkflowsScreen,
+  type StageNotices,
+} from "./chat-workflows-screen.js";
 import { ChatDock, dockLabels, type DockLabels } from "./chat-dock.js";
 import type { ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import { Squishmoji } from "./squishmoji/squishmoji.js";
-import {
-  ChatRuns,
-  runLabels,
-  useRunList,
-  type RunLabels,
-} from "./chat-runs.js";
 import {
   ChatSessionTypeList,
   ChatSessionTypeSettings,
@@ -168,7 +165,6 @@ export interface ChatLabels
     PluginSettingsLabels,
     FieldOptionsLabels,
     MonitoringLabels,
-    RunLabels,
     SessionTypeLabels,
     StepLineLabels,
     WorkflowLabels,
@@ -281,7 +277,6 @@ const defaultLabels: ChatLabels = {
   ...pluginSettingsLabels,
   ...fieldOptionsLabels,
   ...monitoringLabels,
-  ...runLabels,
   ...sessionTypeLabels,
   ...stepLineLabels,
   ...workflowLabels,
@@ -406,8 +401,6 @@ export interface ChatBot {
   threadRuns?: Readonly<Record<string, string>>;
   /** The bots of the channel shown, when it is not a direct message. */
   subscriptions?: readonly Subscription[];
-  /** The workflows of the channel shown. */
-  workflows?: readonly WorkflowDescription[];
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -430,12 +423,11 @@ export interface ChatWidgetProps {
    * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
    * an app that opens the chat with `open`. `page` fills the page with the chat, with no launcher,
    * dialog or close buttons. `dock` keeps chat windows of channels and threads in the bottom-right
-   * corner, opened with `stelis.OpenChatWindow`, each of which expands into the dialog. Defaults to
+   * corner, opened with `stelis.OpenChatWindow`, each of which expands into the dialog, and opens
+   * the window of a bot's direct message when the bot writes there about a workflow. Defaults to
    * `button`.
    */
   launcher?: "button" | "bar" | "none" | "page" | "dock";
-  /** Offers to start a workflow at the bottom of its channel's dock window. */
-  start?: ChatStart;
   labels?: Partial<ChatLabels>;
 }
 
@@ -467,6 +459,7 @@ function ChatWidget(props: ChatProps) {
     ShowChat,
     CloseChat,
     OpenChatWindow,
+    ShowChatAttention,
     MinimizeChatWindow,
     CloseChatWindow,
   } = chatStore.useCommands();
@@ -477,10 +470,12 @@ function ChatWidget(props: ChatProps) {
   const { screen } = view;
   const dynamic = useDynamicChatBots(props.dynamicBots === true || dock, open);
   const profiles = useBotProfiles();
-  const workflowRuns = useWorkflows(dock);
+  const workflows = useWorkflowList(open || dock);
+  const { runs: workflowRuns, catchingUp: workflowsCatchingUp } = useWorkflows(
+    workflows.length > 0,
+  );
   const botSettings = useBotSettings(open);
   const sessionTypes = useSessionTypes(open);
-  const runProjection = useRunList(open);
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter(
@@ -489,7 +484,7 @@ function ChatWidget(props: ChatProps) {
   ];
   const screens: [ChatScreen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
-    ["runs", labels.runs, SquareTerminalIcon],
+    ["workflows", labels.workflows, WorkflowIcon],
     ["monitoring", labels.monitoring, RotateCcwClockIcon],
     ["settings", labels.settings, SettingsIcon],
   ];
@@ -506,6 +501,50 @@ function ChatWidget(props: ChatProps) {
   const selection = useSavedSelection(view.chat);
   const selected = selection.bot;
   const channels = dynamic.channels;
+  const waiting = workflows.reduce(
+    (total, { id }) => total + needingUser(workflowRuns, id),
+    0,
+  );
+  const directs: ChatChannelView[] = dynamic.bots.flatMap((bot) =>
+    bot.channelId === undefined
+      ? []
+      : [
+          {
+            channelId: bot.channelId,
+            name: bot.title,
+            bots: [bot.bot],
+            direct: true as const,
+            entries: bot.entries,
+            catchingUp: bot.catchingUp,
+            ...(bot.thinking === undefined ? {} : { thinking: bot.thinking }),
+            ...(bot.terminalRunId === undefined
+              ? {}
+              : { terminalRunId: bot.terminalRunId }),
+            ...(bot.threadRuns === undefined
+              ? {}
+              : { threadRuns: bot.threadRuns }),
+            ...(bot.subscriptions === undefined
+              ? {}
+              : { subscriptions: bot.subscriptions }),
+          },
+        ],
+  );
+  const unanswered = directs.flatMap((channel) => {
+    const id = workflowNotice(channel.entries);
+    return id === undefined || channel.catchingUp
+      ? []
+      : [{ channel: channel.channelId, id }];
+  });
+  useEffect(() => {
+    if (!dock) {
+      return;
+    }
+    for (const notice of unanswered) {
+      if (!view.noticed.includes(notice.id)) {
+        ShowChatAttention(notice);
+      }
+    }
+  }, [dock, unanswered.map(({ id }) => id).join(), view.noticed]);
   const unselected =
     selection.channel === undefined && selection.bot === undefined;
   const currentChannel = unselected
@@ -547,8 +586,10 @@ function ChatWidget(props: ChatProps) {
   const unread = [
     ...bots.map((bot) => `bot:${bot.bot}`),
     ...channels.map((channel) => `channel:${channel.channelId}`),
-  ].reduce((total, key) => total + (unreadByKey[key] ?? 0), 0);
+  ].reduce((total, key) => total + (unreadByKey[key] ?? 0), waiting);
   const showBot = (bot?: string) => ShowChat({ screen: "chat", bot });
+  const showRun = (workflow: string, run: string) =>
+    ShowChat({ screen: "workflows", workflow, run });
   const showChannel = (channel: string) =>
     ShowChat({ screen: "chat", channel });
   const latest = useRef(view);
@@ -622,7 +663,7 @@ function ChatWidget(props: ChatProps) {
                 : "textarea"
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
-                runs: ".stelis-chat-run-row",
+                workflows: ".stelis-chat-workflows-screen .stelis-chat-bot-row",
                 monitoring: '.stelis-chat-monitoring-filter [role="checkbox"]',
               }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
@@ -674,14 +715,17 @@ function ChatWidget(props: ChatProps) {
         screens={screens}
         screen={screen}
         attention={attention}
+        waiting={waiting}
         labels={labels}
         onSelect={(key) =>
           ShowChat(
             key === "chat"
               ? { screen: key, ...view.chat }
-              : key === "settings"
-                ? { screen: key, ...view.settings }
-                : { screen: key },
+              : key === "workflows"
+                ? { screen: key, ...view.workflows }
+                : key === "settings"
+                  ? { screen: key, ...view.settings }
+                  : { screen: key },
           )
         }
       />
@@ -735,10 +779,15 @@ function ChatWidget(props: ChatProps) {
           ) : null}
         </div>
       </div>
-      {screen === "runs" ? (
-        <ChatRuns
-          feed={runProjection}
+      {screen === "workflows" ? (
+        <ChatWorkflowsScreen
+          workflows={workflows}
+          runs={workflowRuns}
+          notices={stageNotices(bots)}
+          catchingUp={workflowsCatchingUp}
+          shown={view.workflows}
           labels={labels}
+          onShow={(shown) => ShowChat({ screen: "workflows", ...shown })}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -787,24 +836,27 @@ function ChatWidget(props: ChatProps) {
       workspace={workspace}
       rows={directRows}
       onSelect={() => showBot(bot.bot)}
+      onShowRun={showRun}
       onEdit={editBot(bot.bot)}
       onClose={() => setOpen(false)}
       onUnreadChange={reportUnread}
     />
   ));
+  const members = (subscribed: readonly string[], channel?: string) =>
+    subscribed.map((id) => {
+      const bot = bots.find((each) => each.bot === id);
+      return {
+        bot: id,
+        title: bot?.title ?? id,
+        avatar: bot?.avatar,
+        onEdit: editBot(id, channel),
+      };
+    });
   const channelChats = channels.map(({ bots: subscribed, ...channel }) => (
     <ChannelChat
       key={channel.channelId}
       {...channel}
-      members={subscribed.map((id) => {
-        const bot = bots.find((each) => each.bot === id);
-        return {
-          bot: id,
-          title: bot?.title ?? id,
-          avatar: bot?.avatar,
-          onEdit: editBot(id, channel.channelId),
-        };
-      })}
+      members={members(subscribed, channel.channelId)}
       labels={labels}
       sendError={props.sendError}
       visible={
@@ -817,11 +869,11 @@ function ChatWidget(props: ChatProps) {
       workspace={workspace}
       rows={channelRows}
       onSelect={() => showChannel(channel.channelId)}
+      onShowRun={showRun}
       onClose={() => setOpen(false)}
       onUnreadChange={reportUnread}
     />
   ));
-
   if (page) {
     return (
       <TooltipProvider>
@@ -871,11 +923,11 @@ function ChatWidget(props: ChatProps) {
         ) : dock ? (
           <ChatDock
             windows={view.windows}
-            channels={channels}
+            channels={[...channels, ...directs]}
             profiles={profiles}
-            runs={workflowRuns}
-            {...(props.start === undefined ? {} : { start: props.start })}
+            unanswered={unanswered.map(({ channel }) => channel)}
             labels={labels}
+            onShowRun={showRun}
             onOpen={({ channel, thread }) =>
               OpenChatWindow({
                 channel,
@@ -894,19 +946,26 @@ function ChatWidget(props: ChatProps) {
                 ...(thread === undefined ? {} : { thread }),
               })
             }
-            onExpand={(place) =>
+            onExpand={(place) => {
+              if (place === undefined) {
+                ShowChat({ screen: "chat" });
+                return;
+              }
+              const direct = directs.find(
+                ({ channelId }) => channelId === place.channel,
+              );
               ShowChat(
-                place === undefined
-                  ? { screen: "chat" }
-                  : {
+                direct === undefined
+                  ? {
                       screen: "chat",
                       channel: place.channel,
                       ...(place.thread === undefined
                         ? {}
                         : { thread: place.thread }),
-                    },
-              )
-            }
+                    }
+                  : { screen: "chat", bot: direct.bots[0] },
+              );
+            }}
           />
         ) : props.launcher === "none" ? null : (
           trigger
@@ -1023,19 +1082,26 @@ function ChatNavigation({
   screens,
   screen,
   attention,
+  waiting,
   labels,
   onSelect,
 }: {
   screens: [ChatScreen, string, LucideIcon][];
   screen: ChatScreen;
   attention: number;
+  waiting: number;
   labels: ChatLabels;
   onSelect(screen: ChatScreen): void;
 }) {
   return (
     <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
       {screens.map(([key, label, Icon]) => {
-        const badge = key === "settings" ? attention : 0;
+        const [badge, reason] =
+          key === "settings"
+            ? [attention, labels.pluginsNeedingSettings]
+            : key === "workflows"
+              ? [waiting, labels.needsYou]
+              : [0, ""];
         return (
           <Tooltip key={key}>
             <TooltipTrigger
@@ -1044,9 +1110,7 @@ function ChatNavigation({
                   variant="ghost"
                   type="button"
                   aria-label={
-                    badge > 0
-                      ? `${label}, ${badge} ${labels.pluginsNeedingSettings}`
-                      : label
+                    badge > 0 ? `${label}, ${badge} ${reason}` : label
                   }
                   aria-current={screen === key ? "page" : undefined}
                   onClick={() => onSelect(key)}
@@ -1243,6 +1307,7 @@ interface BotChatProps extends ChatBot {
   rows: HTMLDivElement | null;
   onEdit?(): void;
   onSelect(): void;
+  onShowRun(workflow: string, run: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1335,6 +1400,7 @@ interface ChannelChatProps extends Omit<ChatChannelView, "bots"> {
   workspace: HTMLDivElement | null;
   rows: HTMLDivElement | null;
   onSelect(): void;
+  onShowRun(workflow: string, run: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1402,7 +1468,6 @@ interface ConversationProps {
   bot?: string;
   channelId?: string;
   authors?: readonly ChannelMember[];
-  workflows?: readonly WorkflowDescription[];
   entries: readonly ChatEntry[];
   catchingUp: boolean;
   thinking?: boolean;
@@ -1428,6 +1493,7 @@ interface ConversationProps {
   workspace: HTMLDivElement | null;
   rows: HTMLDivElement | null;
   onSelect(): void;
+  onShowRun(workflow: string, run: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1438,7 +1504,6 @@ function Conversation({
   bot,
   channelId: projectedChannelId,
   authors,
-  workflows = [],
   entries: projectedEntries,
   catchingUp,
   thinking: running = false,
@@ -1464,6 +1529,7 @@ function Conversation({
   workspace,
   rows,
   onSelect,
+  onShowRun,
   onClose,
   onUnreadChange,
 }: ConversationProps) {
@@ -1483,18 +1549,6 @@ function Conversation({
   >({});
   const root = topLevel.find((entry) => entry.id === openThread);
   const threadRunId = root === undefined ? undefined : threadRuns?.[root.id];
-
-  const workflowRuns = useWorkflows(workflows.length > 0);
-  const workflowsIn = (threadId?: string) =>
-    channelId === undefined ? undefined : (
-      <ChatWorkflows
-        place={{ channelId, threadId }}
-        workflows={workflows}
-        runs={workflowRuns}
-        disabled={catchingUp}
-        labels={labels}
-      />
-    );
 
   const status = useChatStatus(channelId, running);
   const threadStatus = useChatStatus(
@@ -1595,6 +1649,7 @@ function Conversation({
     runs,
     watch,
     subscriptions,
+    onShowRun,
   };
   return (
     <>
@@ -1639,8 +1694,6 @@ function Conversation({
             openChat={openChat}
             replies={replies}
             onOpenThread={setOpenThread}
-            workflows={workflowsIn()}
-            described={workflows}
           />
           {root !== undefined && channelId !== undefined ? (
             <aside className="stelis-chat-thread" aria-label={labels.thread}>
@@ -1673,8 +1726,6 @@ function Conversation({
                     [root.id]: value,
                   }))
                 }
-                workflows={workflowsIn(root.id)}
-                described={workflows}
               />
             </aside>
           ) : null}
@@ -1903,7 +1954,6 @@ function EmbeddedConversation({
         onSend={onSend}
         subscriptions={projected.subscriptions}
         authors={[...profiles.values()]}
-        described={projected.workflows}
       />
       {terminal}
     </div>
@@ -1943,9 +1993,8 @@ interface ChatPaneProps {
   renderStatus?: (work: ChatWork) => ReactNode;
   aside?: ReactNode;
   footer?: ReactNode;
-  workflows?: ReactNode;
-  described?: readonly WorkflowDescription[];
   onSend?(content: string): Promise<void>;
+  onShowRun?(workflow: string, run: string): void;
   subscriptions?: readonly Subscription[];
 }
 
@@ -1977,9 +2026,8 @@ export function ChatPane({
   renderStatus,
   aside,
   footer,
-  workflows,
-  described = [],
   onSend,
+  onShowRun,
   subscriptions,
 }: ChatPaneProps) {
   const client = useStelisClient();
@@ -2174,36 +2222,28 @@ export function ChatPane({
     onOpenThread && (() => onOpenThread(entry.id));
 
   const systemText = (entry: ChatEntry): ReactNode => {
-    const parsed = StageMessage.safeParse(entry.data);
-    if (!parsed.success) {
+    const notice = StageAttention.safeParse(entry.data);
+    if (!notice.success) {
       return entryText(labels, entry);
     }
-    const { data } = parsed;
-    if (data.reason !== undefined && !data.stopped) {
-      return (
-        <>
-          {lowered(entry.text)}:{" "}
-          <span className="st:whitespace-pre-wrap">{data.reason}</span>
-        </>
-      );
-    }
-    const stage = stagesOf(described).find(
-      ({ workflow, stage }) =>
-        workflow === data.workflow && stage === data.stage,
+    const { workflow, key } = notice.data;
+    return (
+      <>
+        {entry.text.split("\n")[0]?.replace(/:$/, "")}
+        {onShowRun === undefined ? null : (
+          <>
+            {" "}
+            <button
+              type="button"
+              className="st:font-medium st:underline st:underline-offset-2"
+              onClick={() => onShowRun(workflow, key)}
+            >
+              {labels.openWorkflowRun}
+            </button>
+          </>
+        )}
+      </>
     );
-    const started = stage?.info?.["started"];
-    if (
-      data.status === "started" &&
-      stage?.bot !== undefined &&
-      typeof started === "string"
-    ) {
-      return (
-        <>
-          <span className="st:font-medium">@{stage.bot}</span> {started}
-        </>
-      );
-    }
-    return lowered(entry.text);
   };
 
   const sessionOf = (runId: string): BotNoteSession => ({
@@ -2369,7 +2409,6 @@ export function ChatPane({
         </div>
       )}
 
-      {workflows}
       {footer === undefined ? null : <slot name={FOOTER_SLOT} />}
 
       {error !== undefined ? (
@@ -2659,11 +2698,34 @@ function messageForm(content: string, files: readonly File[]): FormData {
   return form;
 }
 
-function stagesOf(
-  workflows: readonly WorkflowDescription[],
-): WorkflowDescription["stages"] {
-  return workflows.flatMap((workflow) => [
-    ...workflow.stages,
-    ...stagesOf(workflow.nested),
-  ]);
+function stageNotices(
+  bots: readonly Pick<ChatBot, "bot" | "entries">[],
+): StageNotices {
+  const notices = new Map<string, { bot: string; text: string }>();
+  for (const { bot, entries } of bots) {
+    for (const { data, text } of entries) {
+      const notice = StageAttention.safeParse(data);
+      if (notice.success) {
+        notices.set(notice.data.stepId, { bot, text });
+      }
+    }
+  }
+  return notices;
+}
+
+export function workflowNotice(
+  entries: readonly ChatEntry[],
+): string | undefined {
+  const top = entries.filter(
+    ({ threadId, from, text }) =>
+      threadId === undefined &&
+      (from === "user" || from === "system" || (from === "bot" && text.trim())),
+  );
+  const last = top.at(-1);
+  const asked = top.findLast(({ from }) => from !== "bot");
+  return last?.from === "bot" &&
+    asked?.from === "system" &&
+    StageAttention.safeParse(asked.data).success
+    ? last.id
+    : undefined;
 }

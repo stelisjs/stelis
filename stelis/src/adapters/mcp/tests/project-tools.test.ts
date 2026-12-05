@@ -30,6 +30,10 @@ import {
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../platforms/node/start.js";
 import { stelisEvents } from "../../../core/system/events/stelis-events.js";
+import {
+  AnswerStage,
+  FinishStage,
+} from "../../../core/system/commands/stelis-commands.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 import { validateMcpTools } from "../../../core/config/services/mcp-tools.js";
@@ -203,6 +207,124 @@ test("discovers and invokes project commands without a bot or routing arguments"
   } finally {
     await client.close();
     await server.close();
+    await router.stop();
+  }
+});
+
+test("finishStage and answerStage send the stage commands for the connection's run", async () => {
+  const store = new MemoryStore();
+  const log = new EventLog({
+    store,
+    registry: buildEventRegistry(stelisEvents),
+    commands: buildCommandRegistry({ FinishStage, AnswerStage }),
+  });
+  const router = new ReactionRouter({
+    log,
+    handlers: [
+      defineHandler({ trigger: FinishStage, handler: async () => ({}) }),
+      defineHandler({
+        trigger: AnswerStage,
+        handler: async () => {
+          throw new Error("The stage does not wait for an answer.");
+        },
+      }),
+    ],
+    executor: {
+      run: async () => {
+        throw new Error("No steps in this test");
+      },
+      kill: async () => {},
+    },
+  });
+  await router.start();
+  const server = serveMcp({
+    log,
+    reactions: router,
+    runService: {} as RunService,
+  });
+  const routerless = serveMcp({ log, runService: {} as RunService });
+  const clients: Client[] = [];
+  const connect = async (port: number) => {
+    const client = new Client(
+      { name: "stage-tools-test", version: "1" },
+      { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+    );
+    clients.push(client);
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${port}/mcp`),
+        { requestInit: { headers: { "X-Stelis-Run-Id": "session-1" } } },
+      ),
+    );
+    return client;
+  };
+  try {
+    const client = await connect(await server.listen(0));
+    const { tools } = await client.listTools();
+    expect(
+      tools.find((tool) => tool.name === "finishStage")?.inputSchema,
+    ).toMatchObject({
+      type: "object",
+      properties: { message: { type: "string" } },
+    });
+    expect(
+      tools.find((tool) => tool.name === "answerStage")?.inputSchema,
+    ).toMatchObject({
+      type: "object",
+      required: ["workflowRunId", "message"],
+    });
+
+    const finished = await client.callTool({
+      name: "finishStage",
+      arguments: { message: "cv.typ is written" },
+    });
+    expect(finished.isError).not.toBe(true);
+    expect(finished.structuredContent).toMatchObject({ status: "done" });
+    const sent = store.committed.find((row) => row.type === FinishStage.name)!;
+    expect(sent.payload).toEqual({ message: "cv.typ is written" });
+    expect(sent.metadata).toMatchObject({ origin: "mcp", runId: "session-1" });
+
+    const answered = await client.callTool({
+      name: "answerStage",
+      arguments: { workflowRunId: "run-1", message: "The classic one." },
+    });
+    expect(answered.structuredContent).toMatchObject({
+      status: "rejected",
+      reason: "The stage does not wait for an answer.",
+    });
+    const answer = store.committed.find(
+      (row) => row.type === AnswerStage.name,
+    )!;
+    expect(answer.payload).toEqual({
+      workflowRunId: "run-1",
+      message: "The classic one.",
+    });
+    expect(answer.metadata).toMatchObject({ runId: "session-1" });
+
+    const before = store.committed.length;
+    const invalid = await client.callTool({
+      name: "answerStage",
+      arguments: { message: "The classic one." },
+    });
+    expect(invalid.isError).toBe(true);
+    expect(store.committed).toHaveLength(before);
+
+    const unrouted = await connect(await routerless.listen(0));
+    const refused = await unrouted.callTool({
+      name: "finishStage",
+      arguments: {},
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining("no_command_router"),
+      }),
+    ]);
+    expect(store.committed).toHaveLength(before);
+  } finally {
+    await Promise.all(clients.map((client) => client.close()));
+    await server.close();
+    await routerless.close();
     await router.stop();
   }
 });

@@ -1,20 +1,14 @@
-import { app, type FakeBot, type Scenario } from "stelisjs/testing";
+import { app, type Scenario } from "stelisjs/testing";
 import { ExecuteCliCommand } from "stelisjs/events";
 import { expect } from "vitest";
-import { CV_TAILOR } from "../../events/schema.ts";
 import { ad, startApplication } from "../given.ts";
-import { eventually, workflowOfJob } from "../sessions.ts";
-import { passing } from "../steps.ts";
+import { assistant, eventually, workflowOfJob } from "../sessions.ts";
 
-export const steps = passing();
-
-export const bots: Record<string, FakeBot> = {
-  [CV_TAILOR]: (session) => session.say("Wrote the CV.", { done: true }),
-};
+export const steps = assistant((session) => session.finish("Wrote the CV."));
 
 export default {
   description:
-    "compiles the CV in the job's directory once the cv tailor says it is done",
+    "compiles the CV in the job's directory once the assistant finishes writing it",
   given: [ad(1)],
   when: [startApplication(1, ["tailor-cv"])],
 } satisfies Scenario;
@@ -24,6 +18,7 @@ export async function expectAnswers() {
     expect(
       workflowOfJob(1)?.steps.map(({ stage, status }) => [stage, status]),
     ).toEqual([
+      ["AddJobWorktree", "succeeded"],
       ["WriteCv", "succeeded"],
       ["Compile", "succeeded"],
       ["Commit", "succeeded"],

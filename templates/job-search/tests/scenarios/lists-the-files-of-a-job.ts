@@ -6,7 +6,7 @@ import { ad } from "../given.ts";
 
 export default {
   description:
-    "lists the files under the job's directory by their path in it, and none for a job without a thread",
+    "lists the files under the job's directory by their path in it, and none for a job without a worktree",
   given: [ad(1), ad(2)],
   when: [AddJobWorktree.create({ jobNum: 1 })],
 } satisfies Scenario;

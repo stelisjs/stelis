@@ -18,12 +18,7 @@ import {
 } from "./chat.js";
 import { BotFace } from "./chat-notes.js";
 import { useChatStatus } from "./chat-status.js";
-import {
-  ChatStartCard,
-  ChatWorkflows,
-  type ChatStart,
-} from "./chat-workflows.js";
-import type { WorkflowRuns } from "../core/workflows/projections/workflows.js";
+import { ATTENTION_COLOR } from "./chat-workflows.js";
 import {
   profileOf,
   type ChatBotProfile,
@@ -74,13 +69,13 @@ interface DockProps {
   windows: readonly ChatWindow[];
   channels: readonly ChatChannelView[];
   profiles: ReadonlyMap<string, ChatBotProfile>;
-  runs: WorkflowRuns;
-  start?: ChatStart;
+  unanswered: readonly string[];
   labels: ChatLabels;
   onOpen(place: ChatPlace): void;
   onMinimize(place: ChatPlace): void;
   onClose(place: ChatPlace): void;
   onExpand(place?: ChatPlace): void;
+  onShowRun(workflow: string, run: string): void;
 }
 
 interface Resolved {
@@ -106,7 +101,13 @@ function resolve(
   const members = channel.bots.map((bot) => profileOf(profiles, bot));
   const names = NAMES.format(members.map(({ title }) => title));
   if (place.thread === undefined) {
-    return { place, channel, title: channel.name, subtitle: names, members };
+    return {
+      place,
+      channel,
+      title: channel.name,
+      subtitle: channel.direct ? (members[0]?.description ?? "") : names,
+      members,
+    };
   }
   const root = channel.entries.find(
     ({ id, threadId }) => id === place.thread && threadId === undefined,
@@ -116,7 +117,7 @@ function resolve(
     channel,
     ...(root === undefined ? {} : { root }),
     title: root?.text.split("\n")[0] || channel.name,
-    subtitle: `#${channel.name}`,
+    subtitle: channel.direct ? channel.name : `#${channel.name}`,
     members,
   };
 }
@@ -213,16 +214,14 @@ function Members({
 
 function DockConversation({
   chat,
-  runs,
-  start,
   labels,
   onOpenThread,
+  onShowRun,
 }: {
   chat: Resolved;
-  runs: WorkflowRuns;
-  start?: ChatStart;
   labels: ChatLabels;
   onOpenThread(threadId: string): void;
+  onShowRun(workflow: string, run: string): void;
 }) {
   const { channel, place, root } = chat;
   const all = shownEntries(channel.entries);
@@ -243,12 +242,7 @@ function DockConversation({
       : threadRunId !== undefined,
     threadId,
   );
-  const {
-    sessions,
-    runs: terminals,
-    watch,
-    terminal,
-  } = usePaneSupport({
+  const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId: channel.channelId,
     visible: true,
     entries,
@@ -256,19 +250,6 @@ function DockConversation({
     labels,
   });
   const [draft, setDraft] = useState("");
-  const where = { channelId: channel.channelId, threadId };
-  const card =
-    start !== undefined &&
-    threadId === undefined &&
-    start.channelId === channel.channelId ? (
-      <ChatStartCard
-        start={start}
-        workflows={channel.workflows}
-        runs={runs}
-        disabled={channel.catchingUp}
-        labels={labels}
-      />
-    ) : null;
   return (
     <div className="stelis-chat-embedded">
       <ChatPane
@@ -284,34 +265,24 @@ function DockConversation({
         title={chat.title}
         emptyMessage={labels.emptyChannel}
         placeholder={
-          threadId === undefined
-            ? labels.channelMessage.replace("{channel}", () => channel.name)
-            : labels.threadMessage
+          threadId !== undefined
+            ? labels.threadMessage
+            : channel.direct
+              ? labels.message
+              : labels.channelMessage.replace("{channel}", () => channel.name)
         }
         labels={labels}
         draft={draft}
         onDraftChange={setDraft}
         sessions={sessions}
-        runs={terminals}
+        runs={runs}
         watch={watch}
         authors={chat.members}
-        described={channel.workflows}
         subscriptions={channel.subscriptions}
         {...(threadId === undefined
           ? { replies: replyCounts(all), onOpenThread }
           : {})}
-        workflows={
-          <>
-            {card}
-            <ChatWorkflows
-              place={where}
-              workflows={channel.workflows}
-              runs={runs}
-              disabled={channel.catchingUp}
-              labels={labels}
-            />
-          </>
-        }
+        onShowRun={onShowRun}
       />
       {terminal}
     </div>
@@ -320,14 +291,16 @@ function DockConversation({
 
 function DockWindow({
   chat,
-  runs,
-  start,
   labels,
   onOpen,
   onMinimize,
   onClose,
   onExpand,
-}: { chat: Resolved } & Omit<DockProps, "windows" | "channels" | "profiles">) {
+  onShowRun,
+}: { chat: Resolved } & Omit<
+  DockProps,
+  "windows" | "channels" | "profiles" | "unanswered"
+>) {
   const { place, title, subtitle, members } = chat;
   return (
     <section
@@ -388,10 +361,9 @@ function DockWindow({
       <div className="st:min-h-0 st:flex-1">
         <DockConversation
           chat={chat}
-          runs={runs}
-          {...(start === undefined ? {} : { start })}
           labels={labels}
           onOpenThread={(thread) => onOpen({ channel: place.channel, thread })}
+          onShowRun={onShowRun}
         />
       </div>
     </section>
@@ -400,11 +372,13 @@ function DockWindow({
 
 function DockBubble({
   chat,
+  attention,
   labels,
   onOpen,
   onClose,
 }: {
   chat: Resolved;
+  attention: boolean;
   labels: ChatLabels;
   onOpen(): void;
   onClose(): void;
@@ -427,6 +401,16 @@ function DockBubble({
         >
           <Faces members={chat.members} />
         </TooltipTrigger>
+        {attention ? (
+          <span
+            role="img"
+            aria-label={labels.needsYou}
+            className={cn(
+              "stelis-chat-attention st:pointer-events-none st:absolute st:-bottom-0.5 st:-left-0.5 st:size-3.5 st:rounded-full st:bg-current st:ring-2 st:ring-card",
+              ATTENTION_COLOR,
+            )}
+          />
+        ) : null}
         <TooltipContent side="left">
           <span className="st:grid st:gap-0.5">
             <span className="st:font-medium">{chat.title}</span>
@@ -470,7 +454,7 @@ function Messages({
   const [open, setOpen] = useState(false);
   const chats = channels
     .flatMap((channel) => [
-      { channel: channel.channelId } as ChatPlace,
+      { channel: channel.channelId },
       ...threadsOf(channel),
     ])
     .flatMap((place) => {
@@ -564,13 +548,12 @@ export function ChatDock(props: DockProps) {
             <DockWindow
               key={`${window.channel}/${window.thread ?? ""}`}
               chat={chat}
-              runs={props.runs}
-              {...(props.start === undefined ? {} : { start: props.start })}
               labels={props.labels}
               onOpen={props.onOpen}
               onMinimize={props.onMinimize}
               onClose={props.onClose}
               onExpand={props.onExpand}
+              onShowRun={props.onShowRun}
             />
           ))}
       </div>
@@ -581,6 +564,10 @@ export function ChatDock(props: DockProps) {
             <DockBubble
               key={`${window.channel}/${window.thread ?? ""}`}
               chat={chat}
+              attention={
+                window.thread === undefined &&
+                props.unanswered.includes(window.channel)
+              }
               labels={props.labels}
               onOpen={() => props.onOpen(window)}
               onClose={() => props.onClose(window)}

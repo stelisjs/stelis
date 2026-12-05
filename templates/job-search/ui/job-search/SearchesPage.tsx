@@ -1,12 +1,13 @@
-import { MessageCircleIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { SEARCHES_CHANNEL } from "../../events/schema.ts";
-import type { Search } from "../../projections/jobSearch.ts";
+import { SEARCH_WORKFLOW } from "../../events/schema.ts";
+import { searchRunOf, type Search } from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { cn } from "./lib/utils.ts";
 import { useCommands, useStore } from "./store.ts";
+import { WorkflowBar } from "./WorkflowBar.tsx";
 
 function SearchForm({ search }: { search?: Search }) {
   const { SaveSearch } = useCommands();
@@ -99,10 +100,18 @@ function SearchRow({
 export function SearchesPage() {
   const searches = Object.values(useStore((state) => state.searches));
   const selected = useStore((state) => state.searchNum);
-  const { OpenSearches, OpenChat } = useCommands();
+  const run = useStore(searchRunOf);
+  const { OpenSearches, RunSearches } = useCommands();
   const search = searches.find(({ searchNum }) => searchNum === selected);
   return (
     <div className="grid h-full min-w-0 content-start gap-5 overflow-y-auto p-5">
+      <WorkflowBar
+        workflow={SEARCH_WORKFLOW}
+        run={run}
+        onStart={(only) =>
+          RunSearches(only === undefined ? {} : { scenarios: only })
+        }
+      />
       <header className="flex items-center gap-3">
         <h2 className="flex-1 text-base leading-7 font-semibold">Searches</h2>
         {search !== undefined && (
@@ -111,14 +120,6 @@ export function SearchesPage() {
             New search
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => OpenChat({ channel: SEARCHES_CHANNEL })}
-        >
-          <MessageCircleIcon />
-          Chat
-        </Button>
       </header>
       {searches.length === 0 ? (
         <p className="text-sm text-muted-foreground">No searches yet.</p>

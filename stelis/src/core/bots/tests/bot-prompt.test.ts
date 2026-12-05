@@ -38,7 +38,6 @@ function channel(
       { bot: "project-manager", notify: "all" },
       { bot: "issue-router", notify: "mentions" },
     ],
-    workflows: [],
     direct: false,
     openedAt: new Date(NOW - 3_600_000),
     openedPosition: 1,

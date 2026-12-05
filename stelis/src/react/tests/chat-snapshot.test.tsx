@@ -17,7 +17,6 @@ import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
 import type { Projection } from "../../core/eventsourcing/definitions/projection.js";
-import { runProjection } from "../../core/runs/projections/run-list.js";
 import { Chat, StelisProvider } from "../index.js";
 import { json, systemRequest } from "./system-fetch.js";
 
@@ -88,7 +87,6 @@ const history = logged([
 
 const states = {
   "stelis.chat": folded(chatProjection, history),
-  "stelis.runs": folded(runProjection, []),
 };
 
 test("a stream that starts from a snapshot shows the history before it and the messages after it", async () => {
@@ -140,61 +138,4 @@ test("a snapshot without the chat's states reports how to add them", async () =>
       message: expect.stringContaining("channelSnapshots"),
     }),
   );
-});
-
-test("a run whose command came before the snapshot reads the command from the log", async () => {
-  const payload = { sessionType: "review", values: { issueNum: "7" } };
-  const command = {
-    ...envelope(1, "stelis.RunAgentSession", payload),
-    kind: "command" as const,
-  };
-  const started = {
-    ...envelope(2, "stelis.RunStarted", {
-      runId: "r1",
-      runType: "stelis.step",
-      tags: {
-        handler: "stelis.RunAgentSession",
-        command: "claude r1",
-        session: { id: "r1", type: "review" },
-        commandId: command.id,
-      },
-    }),
-    correlationId: "flow",
-  };
-  const fetch = server(logged([command]));
-  mounted = await mount(
-    <StelisProvider url="http://stelis.test">
-      <Chat
-        open
-        bots={[
-          { bot: "notes", title: "Notes", entries: [], catchingUp: false },
-        ]}
-      />
-    </StelisProvider>,
-  );
-  await act(async () => {
-    MockWebSocket.last.snapshot(2, {
-      "stelis.chat": folded(chatProjection, []),
-      "stelis.runs": folded(runProjection, logged([started])),
-    });
-    MockWebSocket.last.caughtUp();
-  });
-  await settle();
-  await click(
-    chatRoot().querySelector('.stelis-chat-navigation [aria-label="Runs"]'),
-  );
-  await click(chatRoot().querySelector(".stelis-chat-run-row"));
-  await settle();
-
-  const asked = fetch.mock.calls
-    .map(([url]) => new URL(url))
-    .find((url) => url.pathname === "/api/events");
-  expect(Object.fromEntries(asked!.searchParams)).toEqual({
-    correlationId: "flow",
-    kinds: "command",
-    types: "stelis.RunAgentSession",
-  });
-  expect(
-    chatRoot().querySelector(".stelis-chat-run-payload button")?.textContent,
-  ).toBe("RunAgentSession");
 });

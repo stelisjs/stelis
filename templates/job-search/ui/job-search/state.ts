@@ -1,6 +1,9 @@
-import { eventUnion, type Envelope } from "stelisjs/events";
+import {
+  eventUnion,
+  type Envelope,
+  type WorkflowDescription,
+} from "stelisjs/events";
 import type { z } from "zod";
-import { ChannelMessageSent } from "stelisjs/events";
 import {
   ColumnVisibilityChanged,
   CommandFailed,
@@ -15,6 +18,7 @@ import {
   PageOpened,
   SessionClosed,
   SessionWatched,
+  WorkflowsRead,
 } from "../../events/events.ts";
 import {
   TREE_WIDTH,
@@ -26,7 +30,6 @@ import {
 } from "../../events/schema.ts";
 import {
   initialJobSearch,
-  jobOfThread,
   JobSearchEvent,
   reduceJobSearch,
   type JobSearchState,
@@ -48,6 +51,7 @@ export const StoreEvent = eventUnion(
   FileTreeResized,
   SessionWatched,
   SessionClosed,
+  WorkflowsRead,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -66,7 +70,7 @@ export interface State extends JobSearchState, Route {
   contents: Record<number, Record<string, JobFileContent>>;
   opened: Record<number, Record<string, string>>;
   treeWidth: number;
-  botMessages: Record<number, number>;
+  described: Record<string, WorkflowDescription>;
   watching?: string;
 }
 
@@ -100,7 +104,7 @@ export const initial: State = {
   contents: {},
   opened: {},
   treeWidth: TREE_WIDTH.initial,
-  botMessages: {},
+  described: {},
 };
 
 export const initialAt = (route: Route): State => ({ ...initial, ...route });
@@ -118,13 +122,10 @@ export function reduce(
   if (PROJECTED.has(event.type)) {
     return envelope === undefined
       ? state
-      : heard(
-          {
-            ...state,
-            ...reduceJobSearch(state, event as JobSearchEvent, envelope),
-          },
-          event,
-        );
+      : {
+          ...state,
+          ...reduceJobSearch(state, event as JobSearchEvent, envelope),
+        };
   }
   switch (event.type) {
     case "PageOpened": {
@@ -174,6 +175,13 @@ export function reduce(
       const message = reason.trim().split("\n")[0] ?? "";
       return { ...state, notices: [...state.notices, { id, message }] };
     }
+    case "WorkflowsRead":
+      return {
+        ...state,
+        described: Object.fromEntries(
+          event.payload.workflows.map((workflow) => [workflow.id, workflow]),
+        ),
+      };
     case "SessionWatched":
       return { ...state, watching: event.payload.runId };
     case "SessionClosed": {
@@ -188,21 +196,4 @@ export function reduce(
     default:
       return state;
   }
-}
-
-function heard(state: State, event: StoreEvent): State {
-  if (event.type !== ChannelMessageSent.name) {
-    return state;
-  }
-  const { threadId, authorId } = event.payload;
-  const job = jobOfThread(state, threadId);
-  return job === undefined || authorId === "user"
-    ? state
-    : {
-        ...state,
-        botMessages: {
-          ...state.botMessages,
-          [job.jobNum]: (state.botMessages[job.jobNum] ?? 0) + 1,
-        },
-      };
 }

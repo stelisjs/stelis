@@ -3,7 +3,7 @@ import {
   startStubServer,
   type StubServer,
 } from "../../../test/helpers/stub-server.js";
-import { endSession } from "../end-session.js";
+import { endSession, startTurn } from "../end-session.js";
 
 let stub: StubServer;
 
@@ -64,16 +64,69 @@ test.each([
   },
 );
 
-test("missing session context is rejected before making a request", async () => {
+const sent = (fetched: { mock: { calls: unknown[][] } }) =>
+  fetched.mock.calls.map(([, init]) =>
+    JSON.parse(String((init as RequestInit | undefined)?.body ?? "null")),
+  );
+
+test("without a channel, the hook ends the turn of its run with what the Stop hook was given", async () => {
+  vi.stubEnv("STELIS_RUN_ID", "run");
+  const fetched = vi.spyOn(globalThis, "fetch");
+  const input = {
+    session_id: "session",
+    last_assistant_message: "Which template should I use?",
+    background_tasks: [{ type: "shell" }],
+  };
+
+  await endSession({ server: stub.url }, JSON.stringify(input));
+  await endSession({ run: "other run", server: stub.url }, "not json");
+
+  expect(stub.requests).toEqual([
+    "POST /api/runs/run/turn-end",
+    "POST /api/runs/other%20run/turn-end",
+  ]);
+  expect(sent(fetched)).toEqual([input, {}]);
+});
+
+test("without a channel, a turn that ends with a background agent running ends no turn", async () => {
+  await endSession(
+    { run: "run", server: stub.url },
+    stopHookInput(["subagent"]),
+  );
+  expect(stub.requests).toEqual([]);
+});
+
+test("a missing run is rejected before making a request", async () => {
   await expect(endSession({ server: stub.url })).rejects.toThrow(
-    /--channel and --run/,
+    /needs --run, or STELIS_RUN_ID/,
   );
   await expect(
     endSession({ channel: "chat", server: stub.url }),
-  ).rejects.toThrow(/--channel and --run/);
-  await expect(endSession({ run: "run", server: stub.url })).rejects.toThrow(
-    /--channel and --run/,
-  );
+  ).rejects.toThrow(/needs --run, or STELIS_RUN_ID/);
+  expect(stub.requests).toEqual([]);
+});
+
+test("start-turn records that the turn of its run started", async () => {
+  vi.stubEnv("STELIS_RUN_ID", "run");
+  const fetched = vi.spyOn(globalThis, "fetch");
+
+  await startTurn({ server: stub.url });
+  await startTurn({ run: "other", server: stub.url });
+
+  expect(stub.requests).toEqual([
+    "POST /api/runs/run/turn-start",
+    "POST /api/runs/other/turn-start",
+  ]);
+  expect(sent(fetched)).toEqual([{}, {}]);
+});
+
+test("start-turn does nothing in a channel's session or without a run", async () => {
+  await startTurn({ server: stub.url });
+  await startTurn({ channel: "chat", run: "run", server: stub.url });
+  vi.stubEnv("STELIS_CHANNEL_ID", "chat");
+  vi.stubEnv("STELIS_RUN_ID", "run");
+  await startTurn({ server: stub.url });
+
   expect(stub.requests).toEqual([]);
 });
 

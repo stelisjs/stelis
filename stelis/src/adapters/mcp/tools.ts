@@ -54,6 +54,10 @@ import {
   sessionIds,
 } from "./schemas.js";
 import { reason } from "../../shared/reason.js";
+import {
+  AnswerStage,
+  FinishStage,
+} from "../../core/system/commands/stelis-commands.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
 export const STELIS_MCP_TOOL_NAMES = [
@@ -64,6 +68,8 @@ export const STELIS_MCP_TOOL_NAMES = [
   "getMessage",
   "getMessages",
   "stelis_run_tool",
+  "finishStage",
+  "answerStage",
 ] as const;
 
 export interface StelisMcpToolsOptions {
@@ -243,6 +249,56 @@ export function createStelisMcpServer(
         ),
       ),
   );
+
+  const stageTools: [string, McpTool, string][] = [
+    [
+      "finishStage",
+      FinishStage,
+      "From the session of a workflow stage: report that the work of the stage is finished. The workflow then starts its next stage, so call it once, as the last thing you do. Do not call it to ask something: end your turn with the question.",
+    ],
+    [
+      "answerStage",
+      AnswerStage,
+      "Answer the session of a workflow stage that ended its turn without finishing. The session resumes with your message.",
+    ],
+  ];
+  for (const [name, tool, description] of stageTools) {
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema: mcpToolInput(tool),
+        outputSchema: runToolOutput,
+        annotations: {
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+      },
+      (input, context) =>
+        runTool(warn, async () => {
+          if (options.log === undefined || options.router === undefined) {
+            throw new ToolFailure(
+              "no_command_router",
+              "This server has no command router for MCP tools.",
+            );
+          }
+          return result(
+            await sendTool(
+              {
+                log: options.log,
+                router: options.router,
+                queries: options.queries,
+              },
+              tool,
+              input,
+              { origin: "mcp", runId: options.session?.runId },
+              context.mcpReq.signal,
+            ),
+          );
+        }),
+    );
+  }
 
   const botRunId = botSessionRun(options);
   const allowed =
