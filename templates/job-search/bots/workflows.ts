@@ -9,13 +9,49 @@ import {
   GetJobAd,
   ListSearches,
   ListUncheckedJobAds,
+  SaveSearch,
   SearchJobAds,
 } from "../commands/commands.ts";
-import { JOB_WORKFLOW, JobRef, SEARCH_WORKFLOW } from "../events/schema.ts";
+import {
+  CV_WORKFLOW,
+  JOB_WORKFLOW,
+  JobRef,
+  SEARCH_WORKFLOW,
+} from "../events/schema.ts";
 import { assistant } from "./bots.ts";
 
 const IN_THE_JOB =
   "Read the job with `GetJobAd`. You work in the job's worktree.";
+
+export const cvWorkflow = defineWorkflow({
+  id: CV_WORKFLOW,
+  info: { name: "Read CV" },
+  supervisor: assistant,
+  parts: [
+    {
+      id: "plan-searches",
+      info: {
+        name: "Plan searches",
+        description: "Reads the CV and saves the searches that fit it.",
+      },
+      stages: [
+        {
+          name: "PlanSearches",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [ListSearches.name, SaveSearch.name],
+            prompt:
+              "Turn the CV into searches with the `job-search:plan-searches` skill.",
+          },
+        },
+      ],
+    },
+  ],
+});
 
 export const searchWorkflow = defineWorkflow({
   id: SEARCH_WORKFLOW,

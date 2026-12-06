@@ -1,7 +1,12 @@
-import { PlusIcon } from "lucide-react";
-import { useState } from "react";
-import { SEARCH_WORKFLOW } from "../../events/schema.ts";
-import { searchRunOf, type Search } from "../../projections/jobSearch.ts";
+import { FileTextIcon, UploadIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { reason, useStelisClient, type Attachment } from "stelisjs/react";
+import { CV_WORKFLOW, SEARCH_WORKFLOW } from "../../events/schema.ts";
+import {
+  cvRunOf,
+  searchRunOf,
+  type Search,
+} from "../../projections/jobSearch.ts";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -9,50 +14,128 @@ import { cn } from "./lib/utils.ts";
 import { useCommands, useStore } from "./store.ts";
 import { WorkflowBar } from "./WorkflowBar.tsx";
 
-function SearchForm({ search }: { search?: Search }) {
-  const { SaveSearch } = useCommands();
-  const [name, setName] = useState(search?.name ?? "");
-  const [criteria, setCriteria] = useState(search?.criteria ?? "");
+const CV_TYPES = ".pdf,.typ,.md,.txt";
+
+function CvUpload() {
+  const cv = useStore((state) => state.cv);
+  const client = useStelisClient();
+  const { UploadCv } = useCommands();
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string>();
+  const upload = async (file: File) => {
+    setUploading(true);
+    setError(undefined);
+    try {
+      const form = new FormData();
+      form.append("files", file);
+      const {
+        attachments: [{ attachmentId, filename }],
+      } = (await client.postForm("/api/attachments", form)) as {
+        attachments: [Attachment];
+      };
+      UploadCv({ attachmentId, filename });
+    } catch (err) {
+      setError(reason(err));
+    } finally {
+      setUploading(false);
+    }
+  };
+  return (
+    <section
+      aria-label="CV"
+      className="grid gap-1 rounded-lg border px-3 py-2 text-sm"
+    >
+      <div className="flex items-center gap-3">
+        <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            cv === undefined && "text-muted-foreground",
+          )}
+        >
+          {cv?.filename ??
+            "Upload your CV and the assistant saves the searches that fit it."}
+        </span>
+        <input
+          ref={input}
+          type="file"
+          accept={CV_TYPES}
+          aria-label="CV file"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file !== undefined) {
+              void upload(file);
+            }
+          }}
+        />
+        <Button
+          size="sm"
+          variant={cv === undefined ? "default" : "outline"}
+          disabled={uploading || UploadCv.isInFlight}
+          onClick={() => input.current?.click()}
+        >
+          <UploadIcon />
+          {cv === undefined ? "Upload CV" : "Upload another CV"}
+        </Button>
+      </div>
+      {error === undefined ? null : (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SearchForm({ search }: { search: Search }) {
+  const { OpenSearches, SaveSearch } = useCommands();
+  const [name, setName] = useState(search.name);
+  const [criteria, setCriteria] = useState(search.criteria);
   return (
     <form
-      aria-label={search === undefined ? "New search" : "Edit search"}
+      aria-label="Edit search"
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         SaveSearch({
-          ...(search === undefined ? {} : { searchNum: search.searchNum }),
+          searchNum: search.searchNum,
           name,
           criteria,
-          active: search?.active ?? true,
+          active: search.active,
         });
-        if (search === undefined) {
-          setName("");
-          setCriteria("");
-        }
       }}
     >
       <Input
         aria-label="Name"
-        placeholder="Name, such as Senior TS, remote EU"
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
       <textarea
         aria-label="Criteria"
-        placeholder="What to look for, in your own words"
         className="min-h-24 rounded-md border bg-transparent px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         value={criteria}
         onChange={(event) => setCriteria(event.target.value)}
       />
-      <Button
-        type="submit"
-        size="sm"
-        className="justify-self-start"
-        disabled={!name.trim() || !criteria.trim() || SaveSearch.isInFlight}
-      >
-        {search === undefined ? <PlusIcon /> : null}
-        {search === undefined ? "Save search" : "Save"}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!name.trim() || !criteria.trim() || SaveSearch.isInFlight}
+        >
+          Save
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => OpenSearches({})}
+        >
+          Close
+        </Button>
+      </div>
     </form>
   );
 }
@@ -100,25 +183,29 @@ function SearchRow({
 export function SearchesPage() {
   const searches = Object.values(useStore((state) => state.searches));
   const selected = useStore((state) => state.searchNum);
+  const hasCv = useStore((state) => state.cv !== undefined);
+  const cvRun = useStore(cvRunOf);
   const run = useStore(searchRunOf);
-  const { OpenSearches, RunSearches } = useCommands();
+  const { ReadCv, RunSearches } = useCommands();
   const search = searches.find(({ searchNum }) => searchNum === selected);
   return (
     <div className="grid h-full min-w-0 content-start gap-5 overflow-y-auto p-5">
-      <WorkflowBar
-        workflow={SEARCH_WORKFLOW}
-        run={run}
-        onStart={() => RunSearches()}
-      />
-      <header className="flex items-center gap-3">
-        <h2 className="flex-1 text-base leading-7 font-semibold">Searches</h2>
-        {search !== undefined && (
-          <Button size="sm" variant="outline" onClick={() => OpenSearches({})}>
-            <PlusIcon />
-            New search
-          </Button>
-        )}
-      </header>
+      <div className="grid gap-2">
+        <CvUpload />
+        {hasCv ? (
+          <WorkflowBar
+            workflow={CV_WORKFLOW}
+            run={cvRun}
+            onStart={() => ReadCv()}
+          />
+        ) : null}
+        <WorkflowBar
+          workflow={SEARCH_WORKFLOW}
+          run={run}
+          onStart={() => RunSearches()}
+        />
+      </div>
+      <h2 className="text-base leading-7 font-semibold">Searches</h2>
       {searches.length === 0 ? (
         <p className="text-sm text-muted-foreground">No searches yet.</p>
       ) : (
@@ -132,7 +219,9 @@ export function SearchesPage() {
           ))}
         </ul>
       )}
-      <SearchForm key={search?.searchNum ?? "new"} search={search} />
+      {search === undefined ? null : (
+        <SearchForm key={search.searchNum} search={search} />
+      )}
     </div>
   );
 }

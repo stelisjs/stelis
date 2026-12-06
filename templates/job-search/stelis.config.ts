@@ -8,7 +8,7 @@ import {
   runAgentSessionHandler,
   type StelisConfig,
 } from "stelisjs";
-import { jobWorkflow, searchWorkflow } from "./bots/workflows.ts";
+import { cvWorkflow, jobWorkflow, searchWorkflow } from "./bots/workflows.ts";
 import * as commands from "./commands/commands.ts";
 import * as events from "./events/events.ts";
 import addJobAd from "./handlers/addJobAd.ts";
@@ -19,12 +19,14 @@ import listJobAds from "./handlers/listJobAds.ts";
 import listJobFiles from "./handlers/listJobFiles.ts";
 import listSearches from "./handlers/listSearches.ts";
 import listUncheckedJobAds from "./handlers/listUncheckedJobAds.ts";
+import readCv from "./handlers/readCv.ts";
 import readJobFile from "./handlers/readJobFile.ts";
 import runSearches from "./handlers/runSearches.ts";
 import saveSearch from "./handlers/saveSearch.ts";
 import searchJobAds from "./handlers/searchJobAds.ts";
 import setJobAdStatus from "./handlers/setJobAdStatus.ts";
 import startApplication from "./handlers/startApplication.ts";
+import uploadCv from "./handlers/uploadCv.ts";
 import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
 import { assistant } from "./bots/bots.ts";
@@ -57,6 +59,8 @@ export default {
     listSearches,
     saveSearch,
     runSearches,
+    uploadCv,
+    readCv,
     startApplication,
     addJobWorktree,
     listJobFiles,
@@ -85,7 +89,7 @@ export default {
     },
   },
   bots: [assistant],
-  workflows: [searchWorkflow, jobWorkflow],
+  workflows: [cvWorkflow, searchWorkflow, jobWorkflow],
   mcp: {
     tools: [
       commands.AddJobAd,
@@ -94,8 +98,10 @@ export default {
       commands.CheckJobAd,
       commands.GetJobAd,
       commands.ListSearches,
+      commands.SaveSearch,
       commands.StartApplication,
       commands.RunSearches,
+      commands.ReadCv,
     ],
   },
   ui: [

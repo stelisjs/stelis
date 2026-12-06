@@ -4,6 +4,7 @@ export const ASSISTANT = "assistant";
 
 export const SEARCH_WORKFLOW = "search";
 export const JOB_WORKFLOW = "job";
+export const CV_WORKFLOW = "cv";
 
 export const APPLICATION_DIRECTORY = "application";
 

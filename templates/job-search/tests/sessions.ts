@@ -9,6 +9,7 @@ import {
 import { app, endTurn, state } from "stelisjs/testing";
 import { vi } from "vitest";
 import {
+  cvRunOf,
   jobSearchProjection,
   searchRunOf,
   workflowOf,
@@ -131,6 +132,8 @@ export const notices = () =>
   });
 
 export const searchRun = () => searchRunOf(state(jobSearchProjection));
+
+export const cvRun = () => cvRunOf(state(jobSearchProjection));
 
 export const eventually = <T>(check: () => T) =>
   vi.waitFor(check, { timeout: 10_000 });

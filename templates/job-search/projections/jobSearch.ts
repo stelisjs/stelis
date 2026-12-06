@@ -11,6 +11,7 @@ import {
 } from "stelisjs/events";
 import type { z } from "zod";
 import {
+  CvUploaded,
   JobAdChecked,
   JobAdFound,
   JobAdStatusSet,
@@ -19,6 +20,7 @@ import {
 } from "../events/events.ts";
 import {
   ASSISTANT,
+  CV_WORKFLOW,
   JOB_WORKFLOW,
   SEARCH_WORKFLOW,
   type Workspace,
@@ -26,6 +28,7 @@ import {
 
 export const JobSearchEvent = eventUnion(
   SearchSaved,
+  CvUploaded,
   JobAdFound,
   JobAdChecked,
   JobAdStatusSet,
@@ -51,7 +54,13 @@ export interface Job {
 
 export type JobRunStatus = "new" | "running" | "failed" | "idle";
 
+export interface Cv {
+  path: string;
+  filename: string;
+}
+
 export interface JobSearchState {
+  cv?: Cv;
   searches: Record<number, Search>;
   jobs: Record<number, Job>;
   workflows: WorkflowRuns;
@@ -81,10 +90,14 @@ export const workflowOf = (
         key: String(job.jobNum),
       });
 
+const lastRunOf = (state: Workflows, workflow: string) =>
+  Object.values(state.workflows).findLast((run) => run.workflow === workflow);
+
 export const searchRunOf = (state: Workflows): WorkflowRun | undefined =>
-  Object.values(state.workflows).findLast(
-    ({ workflow }) => workflow === SEARCH_WORKFLOW,
-  );
+  lastRunOf(state, SEARCH_WORKFLOW);
+
+export const cvRunOf = (state: Workflows): WorkflowRun | undefined =>
+  lastRunOf(state, CV_WORKFLOW);
 
 export function statusOf(
   state: Workflows,
@@ -135,6 +148,8 @@ function reduceEvent(
           [event.payload.searchNum]: event.payload,
         },
       };
+    case "CvUploaded":
+      return { ...state, cv: event.payload };
     case "JobWorktreeAdded": {
       const { jobNum } = event.payload;
       return {

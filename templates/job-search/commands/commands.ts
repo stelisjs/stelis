@@ -125,16 +125,40 @@ export const ListSearches = query(
 
 export const SaveSearch = command(
   "SaveSearch",
-  z.object({
-    searchNum: SearchNum.optional(),
-    name: z.string().trim().min(1),
-    criteria: z.string().trim().min(1),
-    active: z.boolean(),
-  }),
+  z
+    .object({
+      searchNum: SearchNum.optional().describe(
+        "The search to change; leave it out to add one.",
+      ),
+      name: z
+        .string()
+        .trim()
+        .min(1)
+        .describe("A short name, such as Senior TypeScript, remote EU."),
+      criteria: z
+        .string()
+        .trim()
+        .min(1)
+        .describe(
+          "What to look for in a few sentences: the role, seniority, stack, places and remote.",
+        ),
+      active: z.boolean().describe("Whether the searches run it."),
+    })
+    .describe("Add a search, or change one by its `searchNum`."),
   { result: z.object({ searchNum: SearchNum }) },
 );
 
 export const RunSearches = command("RunSearches", z.object({}));
+
+export const UploadCv = command(
+  "UploadCv",
+  z.object({ attachmentId: z.string(), filename: z.string().min(1) }),
+);
+
+export const ReadCv = command(
+  "ReadCv",
+  z.object({}).describe("Turn the uploaded CV into searches again."),
+);
 
 export const SetJobAdStatus = command(
   "SetJobAdStatus",

@@ -11,6 +11,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const state = vi.hoisted(() => ({ current: {} as State }));
 const sent = vi.hoisted(() => [] as [string, unknown][]);
 
+const postForm = vi.hoisted(() => vi.fn());
+
+vi.mock("stelisjs/react", async (original) => ({
+  ...(await original<typeof import("stelisjs/react")>()),
+  useStelisClient: () => ({ postForm }),
+}));
+
 vi.mock("../../ui/job-search/store.ts", () => ({
   useStore: <Selected,>(select: (current: State) => Selected) =>
     select(state.current),
@@ -43,6 +50,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   sent.length = 0;
+  postForm.mockReset();
   document.body.innerHTML = "";
 });
 
@@ -84,6 +92,11 @@ const described: Record<string, WorkflowDescription> = {
     info: { name: "Search" },
     parts,
   },
+  cv: {
+    id: "cv",
+    info: { name: "Read CV" },
+    parts: [part("plan-searches", "Plan searches", "PlanSearches", [])],
+  },
 };
 
 test("the Searches page lists each search with its criteria", () => {
@@ -107,4 +120,72 @@ test("the Searches page has the row of the searches, whose Start sends RunSearch
   expect(row.querySelector('[role="status"]')?.textContent).toBe("Not started");
   await act(async () => named("Start").click());
   expect(sent).toEqual([["RunSearches", undefined]]);
+});
+
+test("the Searches page uploads the chosen CV and sends UploadCv with the attachment", async () => {
+  postForm.mockResolvedValue({
+    attachments: [
+      {
+        attachmentId: "0193a5d2-7c1e-7000-8000-000000000001",
+        filename: "Ana Horvat.pdf",
+        mediaType: "application/pdf",
+        size: 8,
+      },
+    ],
+  });
+  render({ page: "searches", described }, <SearchesPage />);
+
+  expect(document.querySelector('[aria-label="CV"]')?.textContent).toContain(
+    "Upload your CV and the assistant saves the searches that fit it.",
+  );
+  expect(document.querySelector('[aria-label="Read CV"]')).toBe(null);
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="CV file"]',
+  )!;
+  const file = new File(["%PDF-1.7"], "Ana Horvat.pdf", {
+    type: "application/pdf",
+  });
+  Object.defineProperty(input, "files", { value: [file] });
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  expect(postForm).toHaveBeenCalledWith(
+    "/api/attachments",
+    expect.any(FormData),
+  );
+  expect((postForm.mock.calls[0]![1] as FormData).get("files")).toBeInstanceOf(
+    File,
+  );
+  expect(sent).toEqual([
+    [
+      "UploadCv",
+      {
+        attachmentId: "0193a5d2-7c1e-7000-8000-000000000001",
+        filename: "Ana Horvat.pdf",
+      },
+    ],
+  ]);
+});
+
+test("the Searches page shows the uploaded CV with the row of the CV, whose Start sends ReadCv", async () => {
+  render(
+    {
+      page: "searches",
+      described,
+      cv: { path: "cv.pdf", filename: "Ana Horvat.pdf" },
+    },
+    <SearchesPage />,
+  );
+
+  const cv = document.querySelector('[aria-label="CV"]')!;
+  expect(cv.textContent).toContain("Ana Horvat.pdf");
+  expect(cv.textContent).toContain("Upload another CV");
+  const row = document.querySelector('[aria-label="Read CV"]')!;
+  expect(row.querySelector('[role="status"]')?.textContent).toBe("Not started");
+  const start = [...row.querySelectorAll("button")].find(
+    (each) => each.textContent === "Start",
+  )!;
+  await act(async () => start.click());
+  expect(sent).toEqual([["ReadCv", undefined]]);
 });

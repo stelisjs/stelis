@@ -24,6 +24,11 @@ export const SearchSaved = event(
   }),
 );
 
+export const CvUploaded = event(
+  "CvUploaded",
+  z.object({ path: z.string(), filename: z.string() }),
+);
+
 export const JobAdFound = event("JobAdFound", JobAdFoundPayload);
 
 export const JobAdChecked = event(
