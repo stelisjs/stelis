@@ -128,7 +128,7 @@ export type Subscription = z.infer<typeof Subscription>;
 export const WorkflowDescription = z.object({
   id: z.string(),
   info: inputObject.optional(),
-  /** Set when the workflow or one of its commands refuses an empty input. */
+  /** Set when the workflow, or a command it sends with the run's input, refuses an empty input. */
   needsInput: z.literal(true).optional(),
   /** The bot told about a stage that fails or whose session asks something. */
   supervisor: z.string().optional(),
@@ -141,7 +141,7 @@ export const WorkflowDescription = z.object({
       stages: z.array(
         z.object({
           stage: z.string(),
-          bot: z.string().optional(),
+          command: z.string(),
           info: inputObject.optional(),
         }),
       ),
@@ -229,7 +229,7 @@ export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
 export const PlannedStage = z.object({
   part: z.string(),
   stage: z.string(),
-  bot: z.string().optional(),
+  command: z.string(),
 });
 export type PlannedStage = z.infer<typeof PlannedStage>;
 
@@ -265,7 +265,7 @@ export const StageStarted = systemEvent(
     part: z.string(),
     stage: z.string(),
     stepId: z.string(),
-    bot: z.string().optional(),
+    command: z.string(),
   }),
 );
 
@@ -283,13 +283,14 @@ export const StageEnded = systemEvent(
   }),
 );
 
-/** A message for the session of a bot stage that waits, which resumes with it. */
+/** A message for a stage session that waits, which `commandId` resumes with it. */
 export const StageAnswered = systemEvent(
   "stelis.StageAnswered",
   z.object({
     workflowRunId: z.string(),
     stepId: z.string(),
     runId: z.string(),
+    commandId: z.string(),
     message: z.string(),
   }),
 );
@@ -379,14 +380,6 @@ export const BotSettingsUpdated = systemEvent(
   }),
 );
 
-export const SessionTypeSettingsUpdated = systemEvent(
-  "stelis.SessionTypeSettingsUpdated",
-  z.object({
-    id: z.string().min(1),
-    config: z.record(z.string(), z.json()),
-  }),
-);
-
 /** Claude started a turn in a session's run: its first prompt or one typed into its terminal. */
 export const SessionTurnStarted = systemEvent(
   "stelis.SessionTurnStarted",
@@ -412,7 +405,6 @@ export const SessionTitled = systemEvent(
 );
 
 export const sessionEvents = {
-  SessionTypeSettingsUpdated,
   SessionTurnStarted,
   SessionTurnEnded,
   SessionTitled,

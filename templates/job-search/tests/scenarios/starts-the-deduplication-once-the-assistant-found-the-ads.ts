@@ -1,7 +1,7 @@
 import { app, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
 import { AddJobAd, RunSearches } from "../../commands/commands.ts";
-import { ASSISTANT } from "../../events/schema.ts";
+import { RunAgentSession } from "stelisjs/events";
 import { jobSearch } from "../../job-search.config.ts";
 import { saved } from "../given.ts";
 import {
@@ -10,7 +10,7 @@ import {
   bySkill,
   eventually,
   searchRun,
-  sessionsOf,
+  stageSessions,
 } from "../sessions.ts";
 
 export const steps = assistant(
@@ -40,19 +40,21 @@ export const steps = assistant(
 
 export default {
   description:
-    "starts the deduplication once the assistant found the ads, in the session it looked for them in",
+    "starts the deduplication once the ads are found, in a conversation of its own",
   given: [saved(1)],
   when: [RunSearches.create({})],
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(2));
-  const [found, deduplication] = sessionsOf(ASSISTANT);
+  await eventually(() => expect(stageSessions()).toHaveLength(2));
+  const [found, deduplication] = stageSessions();
   expect(deduplication).toMatchObject({
     workflowRunId: searchRun()?.workflowRunId,
-    sessionId: found?.sessionId,
+    stage: "Deduplicate",
+    sessionId: deduplication?.runId,
     cwd: jobSearch.target,
   });
+  expect(deduplication?.sessionId).not.toBe(found?.sessionId);
   expect(askedFor("deduplicate")).toMatchObject([
     {
       runId: deduplication?.runId,
@@ -69,10 +71,14 @@ export async function expectAnswers() {
       {
         stage: "FindAds",
         status: "succeeded",
-        bot: ASSISTANT,
+        command: RunAgentSession.name,
         message: "Added 1 ad.",
       },
-      { stage: "Deduplicate", status: "running", bot: ASSISTANT },
+      {
+        stage: "Deduplicate",
+        status: "running",
+        command: RunAgentSession.name,
+      },
     ],
   });
 }

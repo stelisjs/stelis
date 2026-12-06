@@ -3,11 +3,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { state, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { ASSISTANT } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { eventually, sessionsOf, workflowOfJob } from "../sessions.ts";
+import { eventually, stageSessions, workflowOfJob } from "../sessions.ts";
 
 const directory = "1-acme-senior-engineer";
 
@@ -19,7 +18,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(1));
+  await eventually(() => expect(stageSessions()).toHaveLength(1));
   const worktree = join(jobSearch.worktreeRoot, directory);
   expect(state(jobSearchProjection).jobs[1]!.workspace).toEqual({
     directory,

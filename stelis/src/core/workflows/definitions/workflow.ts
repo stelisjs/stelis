@@ -1,5 +1,8 @@
-import type { z } from "zod";
-import type { CommandDef } from "../../eventsourcing/definitions/command.js";
+import { z } from "zod";
+import {
+  isCommandDef,
+  type CommandDef,
+} from "../../eventsourcing/definitions/command.js";
 import {
   defineHandler,
   type HandlerDef,
@@ -8,18 +11,17 @@ import {
 } from "../../runs/definitions/reaction.js";
 import {
   ListWorkflows,
-  RunStageSession,
   StartWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
   advanceWorkflowHandler,
   answerStageHandler,
   finishStageHandler,
-  runStageSessionHandler,
   startWorkflowHandler,
   stopWorkflowHandler,
 } from "../handlers/workflow-handlers.js";
 import { workflowReactions } from "../process-managers/workflow-reactions.js";
+import { isSessionStage } from "../projections/workflows.js";
 import type { BotDef } from "../../bots/definitions/bot.js";
 import type { WorkflowDescription } from "../../system/events/stelis-events.js";
 
@@ -31,34 +33,54 @@ export type WorkflowInfo = Readonly<
   Record<string, unknown> & { name?: string }
 >;
 
-export interface BotStageSpec {
+type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends object
+    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+    : T;
+
+/** What a stage sends its command with: an object, or a function of the run's input that returns one. */
+export type StagePayload<
+  Input = Record<string, unknown>,
+  Command extends CommandDef = CommandDef,
+> =
+  unknown extends z.input<Command["schema"]>
+    ? object | ((input: Input) => object)
+    :
+        | DeepReadonly<z.input<Command["schema"]>>
+        | ((input: Input) => DeepReadonly<z.input<Command["schema"]>>);
+
+export interface SentStageSpec<
+  Input = Record<string, unknown>,
+  Command extends CommandDef = CommandDef,
+> {
   name: string;
-  bot: BotDef;
-  /** What the bot is asked to do, which its session starts with. */
-  message: string;
+  command: Command;
+  payload: StagePayload<Input, Command>;
   info?: WorkflowInfo;
 }
 
-export type StageSpec = BotStageSpec | CommandDef;
+/** A command the workflow sends with the run's input, or a command with the payload it is sent with. */
+export type StageSpec<Input = Record<string, unknown>> =
+  | CommandDef
+  | SentStageSpec<Input>;
 
-export interface PartSpec {
+export interface PartSpec<Input = Record<string, unknown>> {
   id: string;
   info?: WorkflowInfo;
   /** The parts that are done before this one starts. Without it, the part listed before this one. */
   requires?: readonly string[];
-  stages: readonly StageSpec[];
+  stages: readonly StageSpec<Input>[];
 }
 
-export type WorkflowStage =
-  | {
-      kind: "bot";
-      part: string;
-      name: string;
-      bot: BotDef;
-      message: string;
-      info?: WorkflowInfo;
-    }
-  | { kind: "command"; part: string; name: string; command: CommandDef };
+export interface WorkflowStage {
+  readonly part: string;
+  readonly name: string;
+  readonly command: CommandDef;
+  /** Without it, the command is sent with the run's input. */
+  readonly payload?: StagePayload;
+  readonly info?: WorkflowInfo;
+}
 
 export interface WorkflowPart {
   readonly id: string;
@@ -71,12 +93,30 @@ type InputOf<Input> = Input extends z.ZodType
   ? z.input<Input>
   : Record<string, unknown>;
 
+type CheckedStage<Stage, Input> = Stage extends {
+  command: infer Command extends CommandDef;
+}
+  ? Omit<Stage, "payload"> & { payload: StagePayload<Input, Command> }
+  : Stage;
+
+type CheckedParts<Parts, Input> = {
+  readonly [At in keyof Parts]: Parts[At] extends {
+    stages: infer Stages extends readonly unknown[];
+  }
+    ? Omit<Parts[At], "stages"> & {
+        stages: {
+          readonly [Each in keyof Stages]: CheckedStage<Stages[Each], Input>;
+        };
+      }
+    : Parts[At];
+};
+
 export interface StartWorkflowOptions<Input> {
   /** What the run is for, such as a job; one key has one run at a time, and its next run takes over what the last one finished. Without it, the run's id. */
   key?: string;
   /** What the run is called. Without it, the workflow's name. */
   title?: string;
-  /** The directory the run's bot stages work in. */
+  /** The directory the run's stage sessions work in. */
   cwd?: string;
   input: InputOf<Input>;
   /** The stage the run starts at, once the parts its part requires are done and every stage before it in its part has succeeded for this key. Without it, every part from its first stage. */
@@ -87,13 +127,18 @@ export interface StartedWorkflow {
   workflowRunId: string;
 }
 
-export interface WorkflowSpec<Input extends z.ZodType | undefined> {
+export interface WorkflowSpec<
+  Input extends z.ZodType | undefined,
+  Parts extends readonly PartSpec<InputOf<Input>>[] = readonly PartSpec<
+    InputOf<Input>
+  >[],
+> {
   id: string;
   input?: Input;
   info?: WorkflowInfo;
   /** The bot told, in its direct message, about a stage that fails or whose session asks something. */
   supervisor?: BotDef;
-  parts: readonly PartSpec[];
+  parts: Parts & NoInfer<CheckedParts<Parts, InputOf<Input>>>;
 }
 
 export interface WorkflowDef<Input extends z.ZodType | undefined> {
@@ -113,16 +158,18 @@ export const isWorkflowDef = (value: unknown): value is WorkflowDef<any> =>
   value !== null &&
   (value as { kind?: unknown }).kind === "workflow";
 
-export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
-  spec: WorkflowSpec<Input>,
-): WorkflowDef<Input> {
+export function defineWorkflow<
+  Input extends z.ZodType | undefined = undefined,
+  const Parts extends readonly PartSpec<InputOf<Input>>[] = readonly PartSpec<
+    InputOf<Input>
+  >[],
+>(spec: WorkflowSpec<Input, Parts>): WorkflowDef<Input> {
   const { id } = spec;
-  if (spec.parts.length === 0) {
+  const specs: readonly PartSpec<any>[] = spec.parts;
+  if (specs.length === 0) {
     throw new TypeError(`Workflow "${id}" has no parts.`);
   }
-  const parts = spec.parts.map((part, at) =>
-    partOf(id, part, spec.parts[at - 1]?.id),
-  );
+  const parts = specs.map((part, at) => partOf(id, part, specs[at - 1]?.id));
   const ids = new Set<string>();
   for (const part of parts) {
     if (ids.has(part.id)) {
@@ -131,7 +178,6 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
     ids.add(part.id);
   }
   refuseBrokenRequires(id, parts);
-  refuseUnorderedBotParts(id, parts);
   const stages = parts.flatMap((part) => part.stages);
   return {
     kind: "workflow",
@@ -156,7 +202,7 @@ export function defineWorkflow<Input extends z.ZodType | undefined = undefined>(
 
 function partOf(
   workflow: string,
-  spec: PartSpec,
+  spec: PartSpec<any>,
   before: string | undefined,
 ): WorkflowPart {
   const { id, info } = spec;
@@ -165,7 +211,7 @@ function partOf(
       `Part "${id}" of workflow "${workflow}" has no stages.`,
     );
   }
-  const stages = spec.stages.map((stage) => stageOf(id, stage));
+  const stages = spec.stages.map((stage) => stageOf(workflow, id, stage));
   const names = new Set<string>();
   for (const { name } of stages) {
     if (names.has(name)) {
@@ -228,48 +274,45 @@ function refuseBrokenRequires(
   }
 }
 
-function refuseUnorderedBotParts(
+function stageOf(
   workflow: string,
-  parts: readonly WorkflowPart[],
-): void {
-  const botsOf = ({ stages }: WorkflowPart) =>
-    stages.flatMap((stage) => (stage.kind === "bot" ? [stage.bot.id] : []));
-  for (const [at, part] of parts.entries()) {
-    for (const other of parts.slice(at + 1)) {
-      const bot = botsOf(part).find((id) => botsOf(other).includes(id));
-      if (
-        bot !== undefined &&
-        !requiredBy(parts, part.id).has(other.id) &&
-        !requiredBy(parts, other.id).has(part.id)
-      ) {
-        throw new TypeError(
-          `Parts "${part.id}" and "${other.id}" of workflow "${workflow}" both have a stage of bot "${bot}", so one must require the other.`,
-        );
-      }
+  part: string,
+  stage: StageSpec<any>,
+): WorkflowStage {
+  if (isCommandDef(stage)) {
+    return { part, name: stage.name, command: stage };
+  }
+  const { name, command, payload, info } = stage;
+  if (typeof payload !== "function") {
+    const parsed = command.schema.safeParse(payload);
+    if (!parsed.success) {
+      throw new TypeError(
+        `Stage "${name}" of part "${part}" of workflow "${workflow}" refuses its payload:\n${z.prettifyError(parsed.error)}`,
+      );
+    }
+    if (
+      isSessionStage(command.name) &&
+      (payload as { prompt?: unknown }).prompt === undefined
+    ) {
+      throw new TypeError(
+        `Stage "${name}" of workflow "${workflow}" has no prompt.`,
+      );
     }
   }
-}
-
-function stageOf(part: string, stage: StageSpec): WorkflowStage {
-  if ("bot" in stage) {
-    const { name, bot, message, info } = stage;
-    return {
-      kind: "bot",
-      part,
-      name,
-      bot,
-      message,
-      ...(info === undefined ? {} : { info }),
-    };
-  }
-  return { kind: "command", part, name: stage.name, command: stage };
+  return {
+    part,
+    name,
+    command,
+    payload: payload as StagePayload,
+    ...(info === undefined ? {} : { info }),
+  };
 }
 
 const refusesEmptyInput = (workflow: WorkflowDef<any>): boolean =>
   [
     workflow.input as z.ZodType | undefined,
     ...workflow.stages.map((stage) =>
-      stage.kind === "command" ? stage.command.schema : undefined,
+      stage.payload === undefined ? stage.command.schema : undefined,
     ),
   ].some((schema) => schema !== undefined && !schema.safeParse({}).success);
 
@@ -287,24 +330,14 @@ export function describeWorkflow(
       id,
       ...(info === undefined ? {} : { info }),
       requires: [...requires],
-      stages: stages.map((stage) => ({
-        stage: stage.name,
-        ...(stage.kind === "bot" ? { bot: stage.bot.id } : {}),
-        ...(stage.kind === "bot" && stage.info !== undefined
-          ? { info: stage.info }
-          : {}),
+      stages: stages.map(({ name, command, info }) => ({
+        stage: name,
+        command: command.name,
+        ...(info === undefined ? {} : { info }),
       })),
     })),
   };
 }
-
-export const workflowBots = (workflow: WorkflowDef<any>): BotDef[] => [
-  ...new Map(
-    workflow.stages.flatMap((stage) =>
-      stage.kind === "bot" ? [[stage.bot.id, stage.bot] as const] : [],
-    ),
-  ).values(),
-];
 
 export function workflowHandlers({
   workflows,
@@ -314,20 +347,16 @@ export function workflowHandlers({
   handlers: readonly (HandlerDef | QueryHandlerDef)[];
   processManagers: ProcessManagerRecord;
 } {
-  const commands = new Set([
-    RunStageSession.name,
-    ...workflows.flatMap(({ stages }) =>
-      stages.flatMap((stage) =>
-        stage.kind === "command" ? [stage.command.name] : [],
-      ),
+  const commands = new Set(
+    workflows.flatMap(({ stages }) =>
+      stages.map(({ command }) => command.name),
     ),
-  ]);
+  );
   return {
     handlers: [
       startWorkflowHandler(workflows),
       stopWorkflowHandler(),
       advanceWorkflowHandler(workflows),
-      runStageSessionHandler(workflows),
       finishStageHandler(),
       answerStageHandler(),
       defineHandler({

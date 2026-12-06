@@ -1,3 +1,4 @@
+import { stageLabel } from "stelisjs/events";
 import { SessionTerminal } from "stelisjs/react";
 import { workflowOf } from "../../projections/jobSearch.ts";
 import {
@@ -12,15 +13,19 @@ function useSessionTitle(runId: string) {
   const step = useStore((state) =>
     Object.values(state.jobs)
       .flatMap((job) =>
-        (workflowOf(state, job)?.steps ?? []).map(({ bot, runId }) => ({
+        (workflowOf(state, job)?.steps ?? []).map(({ stage, runId }) => ({
           jobNum: job.jobNum,
-          bot,
+          stage,
           runId,
         })),
       )
       .find((each) => each.runId === runId),
   );
-  return ["claude", step?.bot, step && `job #${step.jobNum}`]
+  return [
+    "claude",
+    step && stageLabel(step.stage),
+    step && `job #${step.jobNum}`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

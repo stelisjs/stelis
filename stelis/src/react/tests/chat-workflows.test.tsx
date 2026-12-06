@@ -15,6 +15,7 @@ import {
 } from "../../../test/helpers/react.js";
 import type { WorkflowDescription } from "../../core/system/events/stelis-events.js";
 import { STEP_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
+import { RunAgentSession } from "../../core/system/commands/stelis-commands.js";
 import { Chat, StelisProvider } from "../index.js";
 import {
   done,
@@ -23,6 +24,8 @@ import {
   rejected,
   systemRequest,
 } from "./system-fetch.js";
+
+const SESSION = RunAgentSession.name;
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -39,12 +42,12 @@ const findAds = {
   id: "find-ads",
   info: { name: "Find job ads" },
   requires: [],
-  stages: [{ stage: "FindAds", bot: "researcher" }],
+  stages: [{ stage: "FindAds", command: SESSION }],
 };
 const deduplicate = {
   id: "deduplicate",
   requires: ["find-ads"],
-  stages: [{ stage: "Deduplicate", bot: "deduplicator" }],
+  stages: [{ stage: "Deduplicate", command: SESSION }],
 };
 const search: WorkflowDescription = {
   id: "search",
@@ -60,13 +63,13 @@ const job: WorkflowDescription = {
       id: "write-cv",
       info: { name: "Write cv" },
       requires: [],
-      stages: [{ stage: "WriteCv", bot: "researcher" }],
+      stages: [{ stage: "WriteCv", command: SESSION }],
     },
     {
       id: "compile",
       info: { name: "Compile" },
       requires: ["write-cv"],
-      stages: [{ stage: "Compile" }],
+      stages: [{ stage: "Compile", command: "Compile" }],
     },
   ],
 };
@@ -74,23 +77,27 @@ const release: WorkflowDescription = {
   id: "release",
   info: { name: "Release" },
   parts: [
-    { id: "build", requires: [], stages: [{ stage: "Build" }] },
+    {
+      id: "build",
+      requires: [],
+      stages: [{ stage: "Build", command: "Build" }],
+    },
     {
       id: "docs",
       info: { name: "Write docs" },
       requires: ["build"],
-      stages: [{ stage: "WriteDocs", bot: "researcher" }],
+      stages: [{ stage: "WriteDocs", command: SESSION }],
     },
     {
       id: "review",
       info: { name: "Review" },
       requires: ["build"],
-      stages: [{ stage: "Review", bot: "reviewer" }],
+      stages: [{ stage: "Review", command: SESSION }],
     },
     {
       id: "publish",
       requires: ["docs", "review"],
-      stages: [{ stage: "Publish" }],
+      stages: [{ stage: "Publish", command: "Publish" }],
     },
   ],
 };
@@ -162,11 +169,7 @@ interface Run {
 const planned = (parts: WorkflowDescription["parts"]) => ({
   parts: parts.map(({ id, requires }) => ({ id, requires })),
   stages: parts.flatMap(({ id, stages }) =>
-    stages.map(({ stage, bot }) => ({
-      part: id,
-      stage,
-      ...(bot === undefined ? {} : { bot }),
-    })),
+    stages.map(({ stage, command }) => ({ part: id, stage, command })),
   ),
 });
 const started = (run: Run, parts = run.workflow.parts) =>
@@ -183,11 +186,20 @@ const started = (run: Run, parts = run.workflow.parts) =>
       },
     ],
   ] as [string, object][];
-const stageStarted = (run: Run, stage: object) =>
-  ["StageStarted", { workflowRunId: run.workflowRunId, ...stage }] as [
-    string,
-    object,
-  ];
+const commandOf = (stage: string) =>
+  ["Compile", "Build", "Publish"].includes(stage) ? stage : SESSION;
+const stageStarted = (
+  run: Run,
+  stage: { stage: string } & Record<string, unknown>,
+) =>
+  [
+    "StageStarted",
+    {
+      workflowRunId: run.workflowRunId,
+      command: commandOf(stage.stage),
+      ...stage,
+    },
+  ] as [string, object];
 const stageEnded = (run: Run, stage: object) =>
   ["StageEnded", { workflowRunId: run.workflowRunId, ...stage }] as [
     string,
@@ -209,16 +221,15 @@ const session = (stepId: string, runId: string) =>
     {
       runId,
       runType: STEP_RUN_TYPE,
-      tags: { stepId, bot: "researcher", session: { id: runId } },
+      tags: { commandId: stepId, session: { id: runId } },
     },
   ] as [string, object];
 
-const asking = (run: Run, stage: object) =>
+const asking = (run: Run, stage: { stage: string; part: string }) =>
   [
     stageStarted(run, {
       ...stage,
       stepId: `ask-${run.workflowRunId}`,
-      bot: "researcher",
     }),
     session(`ask-${run.workflowRunId}`, `session-${run.workflowRunId}`),
     [
@@ -542,7 +553,7 @@ test("a run shows each part as the workflow runs, stops it, and starts it again 
   ]);
 });
 
-test("a bot stage whose session ended a turn without finishing it waits for a reply until its next turn starts", async () => {
+test("a stage whose session ended a turn without finishing it waits for a reply until its next turn starts", async () => {
   server();
   await render();
   await deliver(
@@ -655,7 +666,10 @@ test("a run that started from a later stage of a part shows the stages before it
         id: "tailor-cv",
         info: { name: "Tailor CV" },
         requires: [],
-        stages: [{ stage: "WriteCv", bot: "researcher" }, { stage: "Compile" }],
+        stages: [
+          { stage: "WriteCv", command: SESSION },
+          { stage: "Compile", command: "Compile" },
+        ],
       },
     ],
   };
@@ -749,7 +763,6 @@ test("a step whose session runs links to that session's terminal, and an exited 
       part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
-      bot: "researcher",
     }),
     session("s1", "session-1"),
   );
@@ -843,7 +856,6 @@ test("a failed step keeps why it failed behind Details", async () => {
       part: "find-ads",
       stage: "FindAds",
       stepId: "s1",
-      bot: "researcher",
     }),
     stageEnded(searching, {
       part: "find-ads",
@@ -883,13 +895,11 @@ const built = [
     part: "docs",
     stage: "WriteDocs",
     stepId: "d1",
-    bot: "researcher",
   }),
   stageStarted(releasing, {
     part: "review",
     stage: "Review",
     stepId: "r1",
-    bot: "reviewer",
   }),
 ];
 
@@ -924,6 +934,18 @@ test("the parts that run at the same time each show as running, and the part tha
     ["Review", "Done"],
     ["publish", "Not run"],
   ]);
+});
+
+test("a stage row shows the stage's label and no bot", async () => {
+  server(undefined, [release]);
+  await render();
+  await deliver(...built);
+  await select("Release");
+  await click(runRows()[0]!);
+
+  const shown = runView().querySelector('ol[aria-label$=": stages"]');
+  expect(shown?.textContent).toContain("Write docs");
+  expect(shown?.textContent).not.toContain("@");
 });
 
 test("a run with a step that waits and a step that works reads as waiting, and can still be paused", async () => {

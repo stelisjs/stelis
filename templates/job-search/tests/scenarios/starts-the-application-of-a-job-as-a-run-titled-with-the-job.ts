@@ -6,7 +6,7 @@ import { jobSearch } from "../../job-search.config.ts";
 import { ad, startApplication } from "../given.ts";
 import {
   eventually,
-  sessionsOf,
+  stageSessions,
   systemMessages,
   workflowOfJob,
 } from "../sessions.ts";
@@ -19,7 +19,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(1));
+  await eventually(() => expect(stageSessions()).toHaveLength(1));
   const worktree = join(jobSearch.worktreeRoot, "1-acme-senior-engineer");
   const run = workflowOfJob(1)!;
   expect(run).toMatchObject({
@@ -28,7 +28,7 @@ export async function expectAnswers() {
     cwd: worktree,
     supervisor: ASSISTANT,
   });
-  expect(sessionsOf(ASSISTANT)[0]).toMatchObject({
+  expect(stageSessions()[0]).toMatchObject({
     workflowRunId: run.workflowRunId,
     cwd: worktree,
     prompt: expect.stringContaining(

@@ -2,6 +2,10 @@ import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
 import type { BotAvatarId } from "./bot-avatars.js";
 import type {
+  AgentsConfig,
+  ClaudeAgentConfig,
+} from "../../config/definitions/agents.js";
+import type {
   CommandDef,
   QueryDef,
 } from "../../eventsourcing/definitions/command.js";
@@ -44,6 +48,8 @@ export interface BotSession {
   threadId?: string;
   /** The tools the session can call: the bot's, or the channel's in their place. */
   mcpTools: readonly BotTool[];
+  /** What the config's `agents` says for the bot's agent, its paths absolute. */
+  agent?: ClaudeAgentConfig;
 }
 
 export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
@@ -104,6 +110,8 @@ export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   mcpTools?: readonly BotTool[];
   /** Where a session of the bot runs when its thread has no directory. */
   cwd?: string;
+  /** The agent the bot's sessions run, whose entry in the config's `agents` they start with. */
+  agent?: keyof AgentsConfig;
 }
 
 export interface BotDef<Shape extends z.ZodRawShape = any> extends Readonly<
@@ -155,6 +163,7 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
     ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+    ...(spec.agent === undefined ? {} : { agent: spec.agent }),
   };
 }
 

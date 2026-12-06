@@ -17,16 +17,17 @@ import {
   StepExited,
 } from "../../system/events/stelis-events.js";
 import { sh } from "../../../shared/shell-quote.js";
+import type { ClaudeAgentConfig } from "../../config/definitions/agents.js";
 import {
-  fillPrompt,
   sessionTagOf,
   type SessionEnd,
   type SessionOptions,
   type SessionTag,
-} from "../definitions/session-type.js";
-import type { SessionTypeRegistry } from "./session-type-registry.js";
+} from "../definitions/session.js";
 
 export const SESSION_MCP_SERVER = "stelis";
+
+export const FINISH_STAGE_TOOL = "finishStage";
 
 export type RunAgentSessionOptions = z.infer<typeof RunAgentSession.schema>;
 
@@ -42,10 +43,13 @@ export interface SessionTitles {
 
 export interface SessionLauncherOptions {
   log: EventLog;
-  types: SessionTypeRegistry;
-  /** Names of the project's `mcp.tools`, the only ones a call's `tools` may name. */
+  /** Names of the project's `mcp.tools`, which a call's `tools` may name besides `finishStage`. */
   tools: readonly string[];
   runs: { get(runId: string): RunState | undefined; all(): RunState[] };
+  /** Makes a path from the app's root absolute; without it, a path goes to `claude` as it is. */
+  appPath?: (path: string) => string;
+  /** What every Claude session starts with, its paths absolute. */
+  claude?: ClaudeAgentConfig;
   /** Without it, sessions keep no title. */
   titles?: SessionTitles;
   /**
@@ -69,9 +73,10 @@ export function latestSessionRun(
 /** Starts and resumes Claude Code sessions for handlers and records their turns. */
 export class SessionLauncher {
   readonly #log: EventLog;
-  readonly #types: SessionTypeRegistry;
   readonly #tools: readonly string[];
   readonly #runs: SessionLauncherOptions["runs"];
+  readonly #appPath: (path: string) => string;
+  readonly #claude: ClaudeAgentConfig;
   readonly #titles: SessionTitles | undefined;
   readonly #titleInterval: number;
   readonly #titled = new Map<string, string>();
@@ -80,9 +85,10 @@ export class SessionLauncher {
 
   constructor(options: SessionLauncherOptions) {
     this.#log = options.log;
-    this.#types = options.types;
     this.#tools = options.tools;
     this.#runs = options.runs;
+    this.#appPath = options.appPath ?? ((path) => path);
+    this.#claude = options.claude ?? {};
     this.#titles = options.titles;
     this.#titleInterval = options.titleInterval ?? TITLE_INTERVAL;
   }
@@ -99,32 +105,17 @@ export class SessionLauncher {
     if (url === undefined) {
       throw new Error("Sessions start once the server is listening.");
     }
-    const type =
-      options.sessionType === undefined
-        ? undefined
-        : this.#types.type(options.sessionType);
-    const config = type && this.#types.settings(type.id).config;
-    const chosen: SessionOptions = {
-      model: options.model ?? config?.model,
-      effort: options.effort ?? config?.effort,
-      permissionMode: options.permissionMode ?? config?.permissionMode,
-    };
-    const prompt =
-      options.prompt ??
-      (config === undefined
-        ? ""
-        : fillPrompt(
-            config.prompt.trimEnd(),
-            options.values ?? {},
-            `The ${type?.id} prompt`,
-          ));
-    const unlisted = options.tools?.find((tool) => !this.#tools.includes(tool));
+    const prompt = options.prompt ?? "";
+    const unlisted = options.tools?.find(
+      (tool) => tool !== FINISH_STAGE_TOOL && !this.#tools.includes(tool),
+    );
     if (unlisted !== undefined) {
       throw new Error(`Tool "${unlisted}" must be listed in mcp.tools.`);
     }
+    const claudeRun = this.#claudeSession(options);
     const allowed: SessionAccess = {
-      tools: options.tools?.map((name) => ({ name })) ?? type?.tools ?? [],
-      flags: options.flags ?? type?.flags ?? [],
+      tools: (options.tools ?? []).map((name) => ({ name })),
+      flags: [...claudeRun.flags, ...(options.flags ?? [])],
     };
     const { resume } = options;
     if (resume !== undefined) {
@@ -136,15 +127,14 @@ export class SessionLauncher {
 
     let started: string | undefined;
     const claude = (runId: string, ...args: string[]) =>
-      sessionCommand(url, runId, allowed, chosen, args);
+      sessionCommand(url, runId, allowed, args);
     const ending = await execute({
-      cwd: options.cwd,
+      cwd: claudeRun.cwd,
       tags: ({ runId }) => {
         const session: SessionTag = {
           id: resume ?? runId,
-          ...(type ? { type: type.id } : {}),
           ...(prompt ? { prompt } : {}),
-          ...chosen,
+          ...claudeRun.options,
         };
         return { ...options.tags, session };
       },
@@ -164,7 +154,7 @@ export class SessionLauncher {
         return claude(runId, "--resume", resume ?? runId);
       },
       endOn: endsOn(options.endOn ?? SessionTurnEnded.name),
-      keepAlive: true,
+      keepAlive: options.keepAlive ?? true,
     });
     const runId = started!;
     const sessionId = resume ?? runId;
@@ -181,6 +171,47 @@ export class SessionLauncher {
       outcome: ending.exitCode === 0 ? "done" : "failed",
       sessionId,
       runId,
+    };
+  }
+
+  #claudeSession(session: RunAgentSessionOptions): {
+    options: SessionOptions;
+    cwd?: string;
+    flags: string[];
+  } {
+    const config = this.#claude;
+    const options: SessionOptions = {
+      model: session.model ?? config.model,
+      effort: session.effort ?? config.effort,
+      permissionMode: session.permissionMode ?? config.permissionMode,
+    };
+    const cwd = session.cwd ?? config.cwd;
+    const pluginDirs = [
+      ...(config.pluginDirs ?? []),
+      ...(session.pluginDirs ?? []).map(this.#appPath),
+    ];
+    const mcpConfig = [
+      ...(config.mcpConfig ?? []),
+      ...(session.mcpConfig ?? []).map(this.#appPath),
+    ];
+    const allowedTools = [
+      ...(config.allowedTools ?? []),
+      ...(session.allowedTools ?? []),
+    ];
+    const { model, effort, permissionMode } = options;
+    return {
+      options,
+      ...(cwd === undefined ? {} : { cwd }),
+      flags: [
+        ...(model ? ["--model", model] : []),
+        ...(effort ? ["--effort", effort] : []),
+        ...(permissionMode ? ["--permission-mode", permissionMode] : []),
+        ...pluginDirs.flatMap((dir) => ["--plugin-dir", dir]),
+        ...mcpConfig.flatMap((file) => ["--mcp-config", file]),
+        ...(allowedTools.length === 0
+          ? []
+          : ["--allowedTools", allowedTools.join(",")]),
+      ],
     };
   }
 
@@ -282,18 +313,6 @@ function payloadOf({ payload }: Envelope): Record<string, unknown> {
     : {};
 }
 
-function optionFlags({
-  model,
-  effort,
-  permissionMode,
-}: SessionOptions): string[] {
-  return [
-    ...(model ? ["--model", model] : []),
-    ...(effort ? ["--effort", effort] : []),
-    ...(permissionMode ? ["--permission-mode", permissionMode] : []),
-  ];
-}
-
 export interface SessionAccess {
   tools: readonly { name: string }[];
   flags: readonly string[];
@@ -304,7 +323,6 @@ export function sessionCommand(
   url: string,
   runId: string,
   access: SessionAccess,
-  options: SessionOptions,
   args: readonly string[],
 ): string {
   const hook = (path: string) => [
@@ -340,6 +358,6 @@ export function sessionCommand(
     },
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   };
-  const flags = [...optionFlags(options), ...access.flags, ...args];
+  const flags = [...access.flags, ...args];
   return sh`claude --mcp-config ${JSON.stringify(mcp)} --settings ${JSON.stringify(settings)} ${flags}`;
 }

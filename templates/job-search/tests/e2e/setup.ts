@@ -4,9 +4,11 @@ import { jobSearch } from "../../job-search.config.ts";
 import config from "../../stelis.config.ts";
 import { testProject } from "../project.ts";
 
-Object.assign(jobSearch, testProject());
-
-setupPage(config, { beforeAll, afterAll, beforeEach, afterEach });
-beforeEach(() => {
+const startTestProject = () => {
   Object.assign(jobSearch, testProject());
-});
+  config.agents.claude.cwd = jobSearch.target;
+};
+
+startTestProject();
+setupPage(config, { beforeAll, afterAll, beforeEach, afterEach });
+beforeEach(startTestProject);

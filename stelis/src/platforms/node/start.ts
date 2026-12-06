@@ -62,6 +62,7 @@ import {
   type StelisHost,
 } from "../../core/runs/definitions/reaction.js";
 import { assertEveryCommandHandled } from "../../core/config/services/config.js";
+import { resolveClaudeAgent } from "../../adapters/fs/claude-agent.js";
 import { SessionLauncher } from "../../core/sessions/services/session-launcher.js";
 import { ClaudeTranscripts } from "../../adapters/fs/claude-transcripts.js";
 import { reason } from "../../shared/reason.js";
@@ -159,11 +160,16 @@ export async function start(
         isChatCommand(def.trigger.name) &&
         runsHandler(def),
     );
+    const claude =
+      config.agents?.claude === undefined
+        ? undefined
+        : resolveClaudeAgent(config.agents.claude, cwd);
     const launcher = new SessionLauncher({
       log,
-      types: base.sessionTypes,
       tools: config.mcp.tools.map(({ name }) => name),
       runs: runBoard,
+      appPath: (path) => resolve(cwd, path),
+      ...(claude === undefined ? {} : { claude }),
       titles: new ClaudeTranscripts(),
     });
     base.defer(() => launcher.stop());
@@ -277,6 +283,7 @@ export async function start(
           channels: chatBoard,
           channelDefs: config.channels,
           runBoard,
+          ...(claude === undefined ? {} : { agents: { claude } }),
           directoryExists: (path) => existsSync(resolve(cwd, path)),
           sessionLog: {
             started: async ({ runId, tags }, lineage) => {
@@ -373,7 +380,6 @@ export async function start(
         }),
         chats,
         attachments,
-        sessionTypes: base.sessionTypes,
         ...(stepHost === undefined ? {} : { launcher }),
         uploads: config.uploads,
         ...(api

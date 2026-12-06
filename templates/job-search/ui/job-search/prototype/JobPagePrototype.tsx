@@ -37,7 +37,7 @@ import {
   type ReactNode,
 } from "react";
 import type { JobStatus } from "../../../events/schema.ts";
-import type { WorkflowStep } from "stelisjs/events";
+import { RunAgentSession, type WorkflowStep } from "stelisjs/events";
 import { labelOf } from "../../../projections/status.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -232,9 +232,13 @@ export const QUESTIONS: { question: string; answer?: string }[] = [
   },
 ];
 
+const SESSION_STAGES = ["Research", "WriteCv"];
+
 const step = (stage: string, fields: Partial<Step> = {}): Step => ({
   stepId: stage,
   stage,
+  command: SESSION_STAGES.includes(stage) ? RunAgentSession.name : stage,
+  commandId: stage,
   status: "done",
   startedAt: "2026-12-01T09:00:00Z",
   lines: [],
@@ -244,7 +248,6 @@ const step = (stage: string, fields: Partial<Step> = {}): Step => ({
 const CV_STAGES = ["WriteCv", "Compile", "Commit", "Merge"];
 
 const writeCv = step("WriteCv", {
-  bot: "cv-tailor",
   prompt: "write a cv",
   message:
     "Wrote `cv/acme-senior-frontend-engineer.typ`. The summary now leads with the collaborative editor, and the CRDT migration is the first point under Papyrus.",
@@ -318,7 +321,6 @@ export const MOMENTS: Moment[] = [
       steps: [
         step("Research", {
           status: "running",
-          bot: "job-researcher",
           prompt: "research this job and save your notes",
         }),
       ],
@@ -506,16 +508,16 @@ function RunStages({ run, onApprove }: { run: Run; onApprove: () => void }) {
       {run.steps.map((each) => {
         const label = labelOf(each.stage);
         const lines =
-          each.bot === undefined
-            ? each.lines
-            : [
+          each.command === RunAgentSession.name
+            ? [
                 {
                   id: each.stepId,
                   kind: "session" as const,
-                  name: each.bot,
+                  name: label,
                   status: each.status,
                 },
-              ];
+              ]
+            : each.lines;
         return (
           <section key={each.stepId} aria-label={label}>
             <Trace>

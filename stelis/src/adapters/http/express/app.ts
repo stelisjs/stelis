@@ -23,7 +23,6 @@ import type { RunService } from "../../../core/runs/services/run-service.js";
 import type { SessionTerminals } from "../../../core/runs/services/terminals.js";
 import type { ReactionRouter } from "../../../core/runs/services/reaction-router.js";
 import type { SessionLauncher } from "../../../core/sessions/services/session-launcher.js";
-import type { SessionTypeRegistry } from "../../../core/sessions/services/session-type-registry.js";
 import { MACHINE_PATH } from "../../../shared/machine-socket.js";
 import { reason } from "../../../shared/reason.js";
 import type { Access } from "../../../core/eventsourcing/services/access.js";
@@ -68,7 +67,6 @@ export interface StelisServerDeps {
   sessions?: SessionTerminals;
   chats?: ChatService;
   attachments?: AttachmentStore & AttachmentWriter;
-  sessionTypes?: SessionTypeRegistry;
   launcher?: SessionLauncher;
   uploads?: MultipartLimits;
   store?: StoreRoutes;

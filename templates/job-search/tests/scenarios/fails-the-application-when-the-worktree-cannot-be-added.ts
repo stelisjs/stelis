@@ -7,7 +7,12 @@ import { ASSISTANT } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { eventually, notices, sessionsOf, workflowOfJob } from "../sessions.ts";
+import {
+  eventually,
+  notices,
+  stageSessions,
+  workflowOfJob,
+} from "../sessions.ts";
 
 const worktree = () => join(jobSearch.worktreeRoot, "1-acme-senior-engineer");
 
@@ -35,7 +40,7 @@ export async function expectAnswers() {
   expect(attentionOf(run)).toEqual([
     { kind: "failed", stepId: run?.steps[0]?.stepId },
   ]);
-  expect(sessionsOf(ASSISTANT)).toEqual([]);
+  expect(stageSessions()).toEqual([]);
   await eventually(() => expect(notices()).toHaveLength(1));
   expect(notices()).toMatchObject([
     {

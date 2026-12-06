@@ -89,7 +89,6 @@ import {
   SessionLauncher,
   type SessionTitles,
 } from "../core/sessions/services/session-launcher.js";
-import { SessionTypeRegistry } from "../core/sessions/services/session-type-registry.js";
 import { reason } from "../shared/reason.js";
 import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
 import { MemoryAttachmentStore } from "./memory-attachment-store.js";
@@ -152,6 +151,8 @@ export interface TestAppOptions {
   bots?: Record<string, FakeBot>;
   /** Claude's session titles; without them, sessions keep no title and none is read. */
   titles?: SessionTitles & { interval?: number };
+  /** Makes a path from the app's root absolute for `stelis.RunAgentSession`; without it, a path stays as it is. */
+  appPath?: (path: string) => string;
 }
 
 export interface TestApp {
@@ -368,9 +369,11 @@ export async function testApp(
       return handle;
     },
   };
+  const claude = resolved.agents?.claude;
   const botHost = new BotSessionHost({
     attachmentUrls,
     processes,
+    ...(claude === undefined ? {} : { agents: { claude } }),
     bots: resolved.bots,
     botRegistry,
     channels: chatBoard,
@@ -396,17 +399,12 @@ export async function testApp(
     },
     killTimeoutMs: 0,
   });
-  const sessionTypes = new SessionTypeRegistry({
-    log,
-    types: resolved.sessionTypes,
-  });
-  await sessionTypes.start();
-  started.push(() => sessionTypes.stop());
   const launcher = new SessionLauncher({
     log,
-    types: sessionTypes,
     tools: resolved.mcp.tools.map(({ name }) => name),
     runs: runBoard,
+    appPath: options.appPath,
+    ...(claude === undefined ? {} : { claude }),
     titles: options.titles,
     titleInterval: options.titles?.interval,
   });
@@ -626,7 +624,6 @@ export async function testApp(
         reactions: router,
         runService,
         chats,
-        sessionTypes,
         launcher,
         uploads: resolved.uploads,
       });

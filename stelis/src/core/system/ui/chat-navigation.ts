@@ -15,7 +15,7 @@ import {
 } from "../commands/stelis-commands.js";
 
 export type ChatScreen = ChatView["screen"];
-export type SettingsSection = "plugins" | "sessionTypes";
+export type SettingsSection = "plugins";
 
 export interface ChatWindow extends ChatPlace {
   minimized: boolean;
@@ -32,7 +32,7 @@ export interface ChatState {
     newBot: boolean;
   };
   workflows: { workflow?: string; run?: string };
-  settings: { section: SettingsSection; plugin?: string; sessionType?: string };
+  settings: { section: SettingsSection; plugin?: string };
   windows: ChatWindow[];
   noticed: string[];
 }
@@ -175,17 +175,9 @@ function shown(state: ChatState, view: ChatView): ChatState {
     };
   }
   if (view.screen === "settings") {
-    const section = view.sessionType
-      ? "sessionTypes"
-      : view.plugin
-        ? "plugins"
-        : view.section;
     return {
       ...open,
-      settings:
-        section === "sessionTypes"
-          ? { section, sessionType: view.sessionType }
-          : { section: "plugins", plugin: view.plugin },
+      settings: { section: "plugins", plugin: view.plugin },
     };
   }
   return open;

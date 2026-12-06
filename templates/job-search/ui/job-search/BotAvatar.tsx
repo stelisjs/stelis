@@ -1,14 +1,9 @@
 import { Squishmoji, type ChatSquishmoji } from "stelisjs/react";
-import { APPLICATION_WRITER, ASSISTANT } from "../../events/schema.ts";
+import { ASSISTANT } from "../../events/schema.ts";
 import { cn } from "./lib/utils.ts";
 
 const FACES: Record<string, ChatSquishmoji> = {
   [ASSISTANT]: { seed: "find", shape: "hexagon", expression: "attentive" },
-  [APPLICATION_WRITER]: {
-    seed: "apply",
-    shape: "triangle",
-    expression: "determined",
-  },
 };
 
 export function BotAvatar({

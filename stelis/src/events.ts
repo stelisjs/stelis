@@ -11,7 +11,7 @@ export {
   SessionOptions,
   SessionTag,
   sessionTagOf,
-} from "./core/sessions/definitions/session-type.js";
+} from "./core/sessions/definitions/session.js";
 export type { Attachment } from "./core/bots/definitions/attachment.js";
 export {
   defineUiHandler,

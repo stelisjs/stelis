@@ -45,7 +45,7 @@ export function startedStepLine(entry: Envelope): StepLine | undefined {
     };
   }
   if (RunAgentSession.is(entry)) {
-    const name = entry.payload.sessionType ?? handlerOf(entry.origin);
+    const name = handlerOf(entry.origin);
     return {
       id: entry.id,
       kind: "session",

@@ -21,6 +21,7 @@ import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
 import { reason } from "../../../shared/reason.js";
+import type { AgentsConfig } from "../../config/definitions/agents.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
 export interface BotSessionLog {
@@ -69,6 +70,8 @@ export interface BotSessionHostOptions {
   channelDefs?: readonly ChannelDef[];
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
+  /** The config's `agents`, with absolute paths; a bot's sessions start with the entry of its agent. */
+  agents?: AgentsConfig;
   /** Without it, a thread's directory is taken to exist. */
   directoryExists?(path: string): boolean;
   recordOutput?(runId: string, chunk: string): void;
@@ -618,7 +621,9 @@ export class BotSessionHost {
       }
       const threadCwd =
         threadId === undefined ? undefined : channel.directories[threadId];
-      const cwd = threadCwd ?? bot.cwd;
+      const agent =
+        bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
+      const cwd = threadCwd ?? bot.cwd ?? agent?.cwd;
       session.cwd = cwd;
       const entry = channels.session(bot.id, channelId, threadId);
       const resumed =
@@ -643,12 +648,13 @@ export class BotSessionHost {
         channelId,
         ...(threadId === undefined ? {} : { threadId }),
         mcpTools: bot.mcpTools,
+        ...(agent === undefined ? {} : { agent }),
       };
       command = renderCli(bot, "newSession", botSession) ?? "";
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
         throw new Error(
-          `The ${threadCwd === undefined ? "bot's" : "thread's"} directory "${cwd}" does not exist.`,
+          `The ${threadCwd !== undefined ? "thread's" : bot.cwd !== undefined ? "bot's" : "agent's"} directory "${cwd}" does not exist.`,
         );
       }
       sessionId = resumed?.sessionId ?? runId;

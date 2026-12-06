@@ -1,7 +1,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import type { WorkflowRun, WorkflowRuns } from "stelisjs/events";
+import {
+  RunAgentSession,
+  type WorkflowRun,
+  type WorkflowRuns,
+} from "stelisjs/events";
 import type { JobAdRow } from "../../events/schema.ts";
 import { JobTable } from "../../ui/job-search/JobTable.tsx";
 import { initial, initialView } from "../../ui/job-search/state.ts";
@@ -258,7 +262,8 @@ const waiting = (jobNum: number): WorkflowRun => ({
       stage: "WriteCv",
       status: "running",
       startedAt: "2026-12-01T10:00:00.000Z",
-      bot: "assistant",
+      command: RunAgentSession.name,
+      commandId: "write",
       question: "What is your notice period?",
       waiting: true,
       lines: [],

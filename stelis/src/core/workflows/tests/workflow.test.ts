@@ -5,12 +5,13 @@ import { event } from "../../eventsourcing/definitions/event.js";
 import { local } from "../../config/definitions/api.js";
 import { defineHandler } from "../../runs/definitions/reaction.js";
 import { executeCliCommandHandler } from "../../runs/handlers/execute-cli-command.js";
+import { runAgentSessionHandler } from "../../sessions/handlers/session-handlers.js";
 import {
   AnswerStage,
   ExecuteCliCommand,
   FinishStage,
   ListWorkflows,
-  RunStageSession,
+  RunAgentSession,
   StartWorkflow,
   StopWorkflow,
 } from "../../system/commands/stelis-commands.js";
@@ -61,6 +62,8 @@ const JobRef = z.object({ jobNum: z.number().int().positive() });
 
 const Compile = command("Compile", JobRef);
 const Commit = command("Commit", JobRef);
+const GetJob = command("GetJob", JobRef);
+const Note = command("Note", z.object({ text: z.string().min(1) }));
 const StartJob = command(
   "StartJob",
   z.object({
@@ -69,26 +72,22 @@ const StartJob = command(
   }),
 );
 const Committed = event("Committed", JobRef);
+const Noted = event("Noted", z.object({ text: z.string() }));
 
-const writer = defineBot({
-  id: "writer",
-  name: "Writer",
-  instructions: "You write CVs.",
-  newSession: ({ prompt, runId, resume }) =>
-    `writer ${resume === undefined ? `--session-id ${runId}` : `--resume ${resume}`}\n${prompt}`,
-  reopenTerminal: ({ resume, runId }) => `writer --resume ${resume ?? runId}`,
-});
-const reviewer = defineBot({
-  id: "reviewer",
-  name: "Reviewer",
-  cwd: "/bots/reviewer",
-  newSession: () => "reviewer",
-});
 const assistant = defineBot({
   id: "assistant",
   name: "Assistant",
   newSession: () => "assistant",
 });
+
+const agent = {
+  agent: "claude",
+  model: "opus",
+  effort: "medium",
+  permissionMode: "dontAsk",
+  tools: [GetJob.name],
+  pluginDirs: ["/plugin"],
+} as const;
 
 const writePart: PartSpec = {
   id: "write",
@@ -96,8 +95,8 @@ const writePart: PartSpec = {
   stages: [
     {
       name: "WriteCv",
-      bot: writer,
-      message: "Write a CV.",
+      command: RunAgentSession,
+      payload: { ...agent, prompt: "Write a CV." },
       info: { doing: "is writing a CV" },
     },
     Compile,
@@ -107,12 +106,13 @@ const writePart: PartSpec = {
 
 const reviewPart: PartSpec = {
   id: "review",
-  stages: [{ name: "Review", bot: reviewer, message: "Review it." }],
-};
-
-const polishPart: PartSpec = {
-  id: "polish",
-  stages: [{ name: "Polish", bot: writer, message: "Polish the CV." }],
+  stages: [
+    {
+      name: "Review",
+      command: RunAgentSession,
+      payload: { agent: "claude", prompt: "Review it.", cwd: "/reviews" },
+    },
+  ],
 };
 
 const write = defineWorkflow({
@@ -130,28 +130,58 @@ const job = defineWorkflow({
   parts: [writePart, reviewPart],
 });
 
-const prepared = defineWorkflow({
-  id: "prepared",
-  input: JobRef,
-  parts: [{ id: "prepare", stages: [Compile] }, writePart, reviewPart],
-});
-
 const compileOnly = defineWorkflow({
   id: "compile",
   input: JobRef,
   parts: [{ id: "compile", stages: [Compile] }],
 });
 
-const build = defineWorkflow({
-  id: "build",
+const drafts = defineWorkflow({
+  id: "drafts",
   input: JobRef,
-  parts: [{ id: "build", stages: [Compile, Commit] }],
+  parts: [
+    {
+      id: "draft",
+      stages: [
+        {
+          name: "Outline",
+          command: RunAgentSession,
+          payload: { ...agent, effort: "high", prompt: "Outline the CV." },
+        },
+        {
+          name: "Draft",
+          command: RunAgentSession,
+          payload: ({ jobNum }) => ({
+            ...agent,
+            prompt: `Draft the CV for job ${jobNum}.`,
+          }),
+        },
+      ],
+    },
+  ],
 });
 
-const twice = defineWorkflow({
-  id: "twice",
-  input: JobRef,
-  parts: [polishPart, writePart],
+const notes = defineWorkflow({
+  id: "notes",
+  parts: [
+    {
+      id: "notes",
+      stages: [
+        { name: "Fixed", command: Note, payload: { text: "A fixed note." } },
+        {
+          name: "FromInput",
+          command: Note,
+          payload: (input) => ({ text: String(input["text"] ?? "") }),
+        },
+      ],
+    },
+  ],
+});
+
+const session = (name: string, prompt: string) => ({
+  name,
+  command: RunAgentSession,
+  payload: { agent: "claude" as const, prompt },
 });
 
 const release = defineWorkflow({
@@ -163,15 +193,12 @@ const release = defineWorkflow({
     {
       id: "docs",
       requires: ["build"],
-      stages: [
-        { name: "WriteDocs", bot: writer, message: "Write the docs." },
-        Compile,
-      ],
+      stages: [session("WriteDocs", "Write the docs."), Compile],
     },
     {
       id: "review",
       requires: ["build"],
-      stages: [{ name: "Review", bot: reviewer, message: "Review it." }],
+      stages: [session("Review", "Review it.")],
     },
     { id: "publish", requires: ["docs", "review"], stages: [Commit] },
   ],
@@ -185,22 +212,31 @@ const pending = () => new Promise<never>(() => {});
 
 let compile: (stepId: string) => Promise<void> = async () => {};
 let sessions: TestStep[] = [];
-let session: Script = pending;
+let sessionScript: Script = pending;
 let cli: Script = () => ({});
 
 setupApp(
   {
     api: local({ db: "postgres://unused" }),
-    events: { Committed },
-    commands: { Compile, Commit, StartJob },
+    events: { Committed, Noted },
+    commands: { Compile, Commit, GetJob, Note, StartJob },
+    mcp: { tools: [GetJob] },
     handlers: [
       ...channelHandlers,
       executeCliCommandHandler,
+      runAgentSessionHandler,
       defineHandler({ trigger: Compile, handler: ({ id }) => compile(id) }),
       defineHandler({
         trigger: Commit,
         handler: async ({ payload }, { emit }) => {
           await emit(Committed.create(payload));
+        },
+      }),
+      defineHandler({ trigger: GetJob, handler: async () => ({}) }),
+      defineHandler({
+        trigger: Note,
+        handler: async ({ payload }, { emit }) => {
+          await emit(Noted.create(payload));
         },
       }),
       defineHandler({
@@ -215,17 +251,8 @@ setupApp(
         },
       }),
     ],
-    bots: [writer, reviewer, assistant],
-    workflows: [
-      job,
-      prepared,
-      compileOnly,
-      write,
-      build,
-      twice,
-      review,
-      release,
-    ],
+    bots: [assistant],
+    workflows: [job, compileOnly, write, drafts, notes, review, release],
   },
   { beforeEach, afterEach },
 );
@@ -233,14 +260,14 @@ setupApp(
 beforeEach(() => {
   compile = async () => {};
   sessions = [];
-  session = pending;
+  sessionScript = pending;
   cli = () => ({});
   steps((step) => {
-    if (step.handler !== RunStageSession.name) {
+    if (step.handler !== RunAgentSession.name) {
       return cli(step);
     }
     sessions.push(step);
-    return session(step);
+    return sessionScript(step);
   });
 });
 
@@ -250,11 +277,11 @@ const runOf = (key = "1", workflow = "job") =>
 const nth = (n: number) =>
   vi.waitFor(() => sessions[n - 1] ?? expect.fail(`no session ${n} yet`));
 
-const sessionOf = (bot: string, n = 1) =>
+const sessionOf = (stage: string, n = 1) =>
   vi.waitFor(
     () =>
-      sessions.filter(({ tags }) => tags["bot"] === bot)[n - 1] ??
-      expect.fail(`no session ${n} of ${bot} yet`),
+      sessions.filter(({ tags }) => tags["stage"] === stage)[n - 1] ??
+      expect.fail(`no session ${n} of ${stage} yet`),
   );
 
 const finish = (step: TestStep, message?: string) =>
@@ -274,9 +301,9 @@ const told = () =>
     ChannelSystemMessagePosted.is(entry) ? [entry.payload] : [],
   );
 
-const stageSessions = () =>
+const sessionCommands = () =>
   app().log.flatMap((entry) =>
-    RunStageSession.is(entry) ? [{ id: entry.id, ...entry.payload }] : [],
+    RunAgentSession.is(entry) ? [{ id: entry.id, ...entry.payload }] : [],
   );
 
 const tagsOf = (runId: string) =>
@@ -292,19 +319,24 @@ const prompt = (...parts: string[]) =>
     "Call `finishStage` once the work of this stage is finished. If you cannot go on, do not call it: end your turn with what you need.",
   ].join("\n\n");
 
+const SESSION = RunAgentSession.name;
+
 test("lists the stages of its parts in order, each with the id of its part", () => {
   expect(
-    prepared.stages.map(({ kind, part, name }) => ({ kind, part, name })),
+    job.stages.map(({ part, name, command }) => ({
+      part,
+      name,
+      command: command.name,
+    })),
   ).toEqual([
-    { kind: "command", part: "prepare", name: "Compile" },
-    { kind: "bot", part: "write", name: "WriteCv" },
-    { kind: "command", part: "write", name: "Compile" },
-    { kind: "command", part: "write", name: "Commit" },
-    { kind: "bot", part: "review", name: "Review" },
+    { part: "write", name: "WriteCv", command: SESSION },
+    { part: "write", name: "Compile", command: "Compile" },
+    { part: "write", name: "Commit", command: "Commit" },
+    { part: "review", name: "Review", command: SESSION },
   ]);
 });
 
-test("describes a workflow, its supervisor, its parts and their stages with the info each was given", () => {
+test("describes a workflow, its supervisor, its parts and their stages with their commands and the info each was given", () => {
   expect(describeWorkflow(job)).toEqual({
     id: "job",
     needsInput: true,
@@ -317,27 +349,33 @@ test("describes a workflow, its supervisor, its parts and their stages with the 
         stages: [
           {
             stage: "WriteCv",
-            bot: "writer",
+            command: SESSION,
             info: { doing: "is writing a CV" },
           },
-          { stage: "Compile" },
-          { stage: "Commit" },
+          { stage: "Compile", command: "Compile" },
+          { stage: "Commit", command: "Commit" },
         ],
       },
       {
         id: "review",
         requires: ["write"],
-        stages: [{ stage: "Review", bot: "reviewer" }],
+        stages: [{ stage: "Review", command: SESSION }],
       },
     ],
   });
+});
+
+test("needs input when the workflow or a command it sends with the run's input refuses an empty one", () => {
+  expect(describeWorkflow(review).needsInput).toBeUndefined();
+  expect(describeWorkflow(notes).needsInput).toBeUndefined();
+  expect(describeWorkflow(write).needsInput).toBe(true);
 });
 
 test("a part requires the parts it names, or else the part listed before it", () => {
   const required = ({ parts }: { parts: readonly { requires: unknown }[] }) =>
     parts.map(({ requires }) => requires);
 
-  expect(required(prepared)).toEqual([[], ["prepare"], ["write"]]);
+  expect(required(job)).toEqual([[], ["write"]]);
   expect(required(release)).toEqual([
     [],
     ["build"],
@@ -353,7 +391,7 @@ test("lists the workflows of the config as their descriptions", async () => {
   };
 
   expect(workflows).toEqual(
-    [job, prepared, compileOnly, write, build, twice, review, release].map(
+    [job, compileOnly, write, drafts, notes, review, release].map(
       describeWorkflow,
     ),
   );
@@ -416,32 +454,55 @@ test("refuses a part that requires an unknown part, itself, or a part that requi
   );
 });
 
-test("refuses two parts with a stage of the same bot unless one requires the other", () => {
-  const drafts = (id: string, requires?: string[]): PartSpec => ({
-    id,
-    ...(requires === undefined ? {} : { requires }),
-    stages: [{ name: "Draft", bot: writer, message: "Draft it." }],
-  });
-  const start: PartSpec = { id: "start", stages: [Compile] };
-
+test("refuses an object payload its command's schema refuses, and a session stage without a prompt", () => {
   expect(() =>
     defineWorkflow({
-      id: "shared",
-      parts: [start, drafts("docs", ["start"]), drafts("notes", ["start"])],
+      id: "loose",
+      parts: [
+        {
+          id: "notes",
+          // @ts-expect-error the payload does not fit the command's schema
+          stages: [{ name: "Empty", command: Note, payload: { text: 1 } }],
+        },
+      ],
     }),
   ).toThrow(
-    'Parts "docs" and "notes" of workflow "shared" both have a stage of bot "writer", so one must require the other.',
+    /^Stage "Empty" of part "notes" of workflow "loose" refuses its payload:\n/,
   );
+  expect(() =>
+    defineWorkflow({
+      id: "job",
+      parts: [
+        {
+          id: "research",
+          stages: [
+            { name: "Research", command: RunAgentSession, payload: agent },
+          ],
+        },
+      ],
+    }),
+  ).toThrow('Stage "Research" of workflow "job" has no prompt.');
+});
+
+test("accepts parts that run at the same time in any order of their requires", () => {
   expect(
     defineWorkflow({
-      id: "ordered",
+      id: "shared",
       parts: [
-        drafts("docs"),
-        { id: "check", stages: [Compile] },
-        drafts("notes"),
+        { id: "start", stages: [Compile] },
+        {
+          id: "docs",
+          requires: ["start"],
+          stages: [session("Draft", "Draft the docs.")],
+        },
+        {
+          id: "notes",
+          requires: ["start"],
+          stages: [session("Draft", "Draft the notes.")],
+        },
       ],
-    }).parts,
-  ).toHaveLength(3);
+    }).parts.map(({ id }) => id),
+  ).toEqual(["start", "docs", "notes"]);
 });
 
 test("starts a run with its directory and the workflow's supervisor, and answers with the run's id alone", async () => {
@@ -488,7 +549,7 @@ test("a run without a title, a key or a supervisor is named after its workflow a
   expect(run?.cwd).toBeUndefined();
 });
 
-test("runs a bot stage and two command stages in order, then the next part, and ends as succeeded", async () => {
+test("runs a session stage and two command stages in order, then the next part, and ends as succeeded", async () => {
   await dispatch(StartJob, { jobNum: 1 });
 
   expectEvents(WorkflowStarted, [
@@ -501,31 +562,23 @@ test("runs a bot stage and two command stages in order, then the next part, and 
         { id: "review", requires: ["write"] },
       ],
       stages: [
-        { part: "write", stage: "WriteCv", bot: "writer" },
-        { part: "write", stage: "Compile" },
-        { part: "write", stage: "Commit" },
-        { part: "review", stage: "Review", bot: "reviewer" },
+        { part: "write", stage: "WriteCv", command: SESSION },
+        { part: "write", stage: "Compile", command: "Compile" },
+        { part: "write", stage: "Commit", command: "Commit" },
+        { part: "review", stage: "Review", command: SESSION },
       ],
       input: { jobNum: 1 },
     },
   ]);
   const writes = await nth(1);
   const { workflowRunId } = runOf()!;
-  expect(stageSessions()).toEqual([
-    {
-      id: expect.any(String),
-      workflowRunId,
-      part: "write",
-      stage: "WriteCv",
-    },
-  ]);
   expectEvents(StageStarted, [
     {
       workflowRunId,
       part: "write",
       stage: "WriteCv",
-      stepId: stageSessions()[0]?.id,
-      bot: "writer",
+      stepId: sessionCommands()[0]?.id,
+      command: SESSION,
     },
   ]);
   expectEvents(StageEnded, []);
@@ -534,13 +587,13 @@ test("runs a bot stage and two command stages in order, then the next part, and 
   const reviews = await nth(2);
   expectEvents(StageStarted, [
     { stage: "WriteCv" },
-    { part: "write", stage: "Compile" },
-    { part: "write", stage: "Commit" },
+    { part: "write", stage: "Compile", command: "Compile" },
+    { part: "write", stage: "Commit", command: "Commit" },
     {
       part: "review",
       stage: "Review",
-      stepId: stageSessions()[1]?.id,
-      bot: "reviewer",
+      stepId: sessionCommands()[1]?.id,
+      command: SESSION,
     },
   ]);
   await finish(reviews);
@@ -565,61 +618,74 @@ test("runs a bot stage and two command stages in order, then the next part, and 
     steps: [
       {
         stepId: stepIds[0],
+        commandId: stepIds[0],
         stage: "WriteCv",
         status: "succeeded",
-        bot: "writer",
+        command: SESSION,
         runId: writes.runId,
         message: "cv.typ is written",
       },
-      { stepId: stepIds[1], stage: "Compile", status: "succeeded" },
-      { stepId: stepIds[2], stage: "Commit", status: "succeeded" },
+      { stepId: stepIds[1], stage: "Compile", command: "Compile" },
+      { stepId: stepIds[2], stage: "Commit", command: "Commit" },
       {
         stepId: stepIds[3],
         stage: "Review",
         status: "succeeded",
-        bot: "reviewer",
+        command: SESSION,
         runId: reviews.runId,
       },
     ],
     sessions: {
-      writer: { id: writes.runId, runId: writes.runId },
-      reviewer: { id: reviews.runId, runId: reviews.runId },
+      write: { id: writes.runId, runId: writes.runId },
+      review: { id: reviews.runId, runId: reviews.runId },
     },
   });
   expect(runOf()?.steps[0]?.finishing).toBeUndefined();
 });
 
-test("the session of a bot stage is a step of the bot's command, given its instructions, the run, the stage's message and how to finish", async () => {
+test("a session stage sends RunAgentSession with its payload, the framed prompt, finishStage among its tools and endOn set to FinishStage", async () => {
   await dispatch(StartJob, { jobNum: 1 });
 
   const step = await nth(1);
+  const { workflowRunId } = runOf()!;
   const asked = prompt(
-    "You write CVs.",
     'You work on the stage "Write cv" of the workflow run "Job #1".',
     'The input of the run: {"jobNum":1}',
     "Write a CV.",
   );
-  expect(step).toMatchObject({
-    commandId: stageSessions()[0]?.id,
-    handler: RunStageSession.name,
-    command: `writer --session-id ${step.runId}\n${asked}`,
+  const [sent] = sessionCommands();
+  expect(sent).toEqual({
+    id: runOf()?.steps[0]?.stepId,
+    agent: "claude",
+    model: "opus",
+    effort: "medium",
+    permissionMode: "dontAsk",
+    tools: [GetJob.name, "finishStage"],
+    pluginDirs: ["/plugin"],
+    prompt: asked,
+    endOn: FinishStage.name,
+    keepAlive: false,
+    tags: { workflowRunId, part: "write", stage: "WriteCv" },
   });
+  expect(step.handler).toBe(RunAgentSession.name);
+  expect(step.command).toContain(
+    "--model opus --effort medium --permission-mode dontAsk --plugin-dir /plugin --session-id",
+  );
+  expect(step.command).toContain("mcp__stelis__GetJob");
+  expect(step.command).toContain("mcp__stelis__finishStage");
   expect(step.cwd).toBeUndefined();
-  const tags = {
-    stepId: stageSessions()[0]?.id,
-    workflowRunId: runOf()?.workflowRunId,
-    bot: "writer",
-    session: { id: step.runId, prompt: asked },
-  };
-  expect(step.tags).toEqual(tags);
-  expect(tagsOf(step.runId)).toMatchObject(tags);
+  expect(tagsOf(step.runId)).toMatchObject({
+    workflowRunId,
+    part: "write",
+    stage: "WriteCv",
+    session: { id: step.runId, prompt: asked, model: "opus" },
+  });
 });
 
-test("a run without input leaves the input out of the prompt, and a bot without instructions starts with the stage", async () => {
+test("a run without input leaves the input out of the prompt", async () => {
   await dispatch(StartWorkflow, { workflow: "review" });
 
   const step = await nth(1);
-  expect(step.command).toBe("reviewer");
   expect(tagsOf(step.runId)).toMatchObject({
     session: {
       prompt: prompt(
@@ -630,21 +696,52 @@ test("a run without input leaves the input out of the prompt, and a bot without 
   });
 });
 
-test("a stage session works in the directory of its run, or else in its bot's", async () => {
-  await dispatch(StartWorkflow, { workflow: "review", key: "1" });
+test("a stage session works in the directory of its payload, or else in its run's", async () => {
   await dispatch(StartWorkflow, {
     workflow: "review",
+    key: "1",
+    cwd: "/work/1",
+  });
+  await dispatch(StartWorkflow, {
+    workflow: "write",
     key: "2",
     cwd: "/work/2",
+    input: { jobNum: 2 },
   });
 
-  expect((await nth(1)).cwd).toBe("/bots/reviewer");
+  expect((await nth(1)).cwd).toBe("/reviews");
   expect((await nth(2)).cwd).toBe("/work/2");
 });
 
-test("a later stage of the same bot resumes its session, without the bot's instructions", async () => {
+test("a stage with an object payload sends its command with it, and one with a payload function sends what it returns for the run's input", async () => {
   await dispatch(StartWorkflow, {
-    workflow: "twice",
+    workflow: "notes",
+    input: { text: "A note from the input." },
+  });
+
+  expectEvents(Noted, [
+    { text: "A fixed note." },
+    { text: "A note from the input." },
+  ]);
+  expectEvents(StageStarted, [
+    { stage: "Fixed", command: "Note" },
+    { stage: "FromInput", command: "Note" },
+  ]);
+  expectEvents(WorkflowEnded, [{ workflow: "notes", status: "succeeded" }]);
+});
+
+test("a run refuses to start when a payload function returns what its command's schema refuses", async () => {
+  await expectRejected(
+    StartWorkflow,
+    { workflow: "notes", input: {} },
+    /^Stage "FromInput" refuses the input:\n/,
+  );
+  expectEvents(WorkflowStarted, []);
+});
+
+test("the second session stage of a part resumes the conversation of the first, with its own payload", async () => {
+  await dispatch(StartWorkflow, {
+    workflow: "drafts",
     key: "1",
     title: "Job #1",
     input: { jobNum: 1 },
@@ -654,37 +751,53 @@ test("a later stage of the same bot resumes its session, without the bot's instr
 
   const second = await nth(2);
   const asked = prompt(
-    'You work on the stage "Write cv" of the workflow run "Job #1".',
+    'You work on the stage "Draft" of the workflow run "Job #1".',
     'The input of the run: {"jobNum":1}',
-    "Write a CV.",
+    "Draft the CV for job 1.",
   );
-  expect(second.command).toBe(`writer --resume ${first.runId}\n${asked}`);
+  expect(sessionCommands().map(({ effort }) => effort)).toEqual([
+    "high",
+    "medium",
+  ]);
+  expect(sessionCommands()[1]).toMatchObject({
+    prompt: asked,
+    resume: first.runId,
+  });
+  expect(second.command).toContain(`--resume ${first.runId}`);
   expect(tagsOf(second.runId)).toMatchObject({
+    stage: "Draft",
     session: { id: first.runId, prompt: asked },
   });
-  expect(runOf("1", "twice")?.sessions).toEqual({
-    writer: { id: first.runId, runId: second.runId },
+  expect(runOf("1", "drafts")?.sessions).toEqual({
+    draft: { id: first.runId, runId: second.runId },
   });
 });
 
-test("the next run for a key resumes the sessions of the last one, with no part done yet", async () => {
-  const start = { workflow: "write", key: "1", input: { jobNum: 1 } };
-  session = finishing;
+test("the next run for a key resumes each part's conversation, with no part done yet", async () => {
+  const start = { workflow: "job", key: "1", input: { jobNum: 1 } };
+  sessionScript = finishing;
   await dispatch(StartWorkflow, start);
-  const first = runOf("1", "write")!;
-  expect(first).toMatchObject({ status: "succeeded", done: ["write"] });
-  const [wrote] = sessions;
+  const first = runOf()!;
+  expect(first).toMatchObject({
+    status: "succeeded",
+    done: ["write", "review"],
+  });
+  const [wrote, reviewed] = sessions;
 
-  session = pending;
+  sessionScript = pending;
   await dispatch(StartWorkflow, start);
 
-  const writes = await nth(2);
-  const run = runOf("1", "write");
-  expect(writes.command).toContain(`writer --resume ${wrote?.runId}\n`);
+  const writes = await nth(3);
+  expect(sessionCommands()[2]?.resume).toBe(wrote?.runId);
+  expect(writes.command).toContain(`--resume ${wrote?.runId}`);
+  const run = runOf();
   expect(run).toMatchObject({
     status: "running",
     done: [],
-    sessions: { writer: { id: wrote?.runId, runId: writes.runId } },
+    sessions: {
+      write: { id: wrote?.runId, runId: writes.runId },
+      review: { id: reviewed?.runId, runId: reviewed?.runId },
+    },
     steps: [{ stage: "WriteCv", status: "running" }],
   });
   expect(run?.steps).toHaveLength(1);
@@ -692,10 +805,15 @@ test("the next run for a key resumes the sessions of the last one, with no part 
   expect(Object.keys(app().state(workflowProjection))).toEqual([
     run?.workflowRunId,
   ]);
+
+  await finish(writes);
+  const reviews = await sessionOf("Review", 2);
+  expect(sessionCommands().at(-1)?.resume).toBe(reviewed?.runId);
+  expect(reviews.command).toContain(`--resume ${reviewed?.runId}`);
 });
 
 test("a failed command stage ends the workflow as failed, starts no later stage and tells the supervisor why", async () => {
-  session = finishing;
+  sessionScript = finishing;
   compile = async () => {
     throw new Error("cv.typ:3: unknown variable");
   };
@@ -779,13 +897,13 @@ const failingCompile = async () => {
 };
 
 test("a run that starts from a stage runs it and the stages after it, and keeps the parts before it as done", async () => {
-  session = finishing;
+  sessionScript = finishing;
   compile = failingCompile;
   await dispatch(StartJob, { jobNum: 1 });
   await expect.poll(() => runOf()?.status).toBe("failed");
 
   compile = async () => {};
-  session = pending;
+  sessionScript = pending;
   await dispatch(StartWorkflow, startJob({ part: "write", stage: "Compile" }));
 
   await nth(2);
@@ -793,9 +911,9 @@ test("a run that starts from a stage runs it and the stages after it, and keeps 
     {},
     {
       stages: [
-        { part: "write", stage: "Compile" },
-        { part: "write", stage: "Commit" },
-        { part: "review", stage: "Review", bot: "reviewer" },
+        { part: "write", stage: "Compile", command: "Compile" },
+        { part: "write", stage: "Commit", command: "Commit" },
+        { part: "review", stage: "Review", command: SESSION },
       ],
     },
   ]);
@@ -818,7 +936,7 @@ test("a run that starts from a stage runs it and the stages after it, and keeps 
       { stage: "Review", status: "running" },
     ],
   });
-  expect(stageSessions().map(({ stage }) => stage)).toEqual([
+  expect(sessionCommands().map(({ tags }) => tags?.["stage"])).toEqual([
     "WriteCv",
     "Review",
   ]);
@@ -845,7 +963,7 @@ test("refuses to start from a stage the workflow lacks, or from one after a stag
     startJob({ part: "write", stage: "Compile" }),
     '"Job #1" cannot start from stage "Compile": stage "WriteCv" before it has not succeeded.',
   );
-  session = finishing;
+  sessionScript = finishing;
   compile = failingCompile;
   await dispatch(StartJob, { jobNum: 1 });
   await expect.poll(() => runOf()?.status).toBe("failed");
@@ -1030,7 +1148,7 @@ test("a stage whose session finished it does not wait when the turn ends before 
         title: "Job #1",
         workflow: "review",
         parts: [{ id: "review", requires: [] }],
-        stages: [{ part: "review", stage: "Review", bot: "reviewer" }],
+        stages: [{ part: "review", stage: "Review", command: SESSION }],
         input: {},
       }),
     ),
@@ -1040,14 +1158,14 @@ test("a stage whose session finished it does not wait when the turn ends before 
         part: "review",
         stage: "Review",
         stepId: "step",
-        bot: "reviewer",
+        command: SESSION,
       }),
     ),
     log(
       RunStarted.create({
         runId: "session",
         runType: "step",
-        tags: { stepId: "step", bot: "reviewer", session: { id: "session" } },
+        tags: { commandId: "step", session: { id: "session" } },
       }),
     ),
     log(
@@ -1092,12 +1210,12 @@ test("refuses to finish a stage from a run that works on none", async () => {
   expectEvents(StageEnded, []);
 });
 
-test("refuses an answer for a step that runs no bot stage of the run, or for a stage that does not wait", async () => {
+test("refuses an answer for a step that runs no session of the run, or for a stage that does not wait", async () => {
   const answer = { stepId: "no-such-step", message: "the classic one" };
   await expectRejected(
     AnswerStage,
     { workflowRunId: "no-such-run", ...answer },
-    'Workflow run "no-such-run" runs no bot stage as step "no-such-step".',
+    'Workflow run "no-such-run" runs no session as step "no-such-step".',
   );
   await dispatch(StartJob, { jobNum: 1 });
   await nth(1);
@@ -1106,7 +1224,7 @@ test("refuses an answer for a step that runs no bot stage of the run, or for a s
   await expectRejected(
     AnswerStage,
     { workflowRunId, ...answer },
-    `Workflow run "${workflowRunId}" runs no bot stage as step "no-such-step".`,
+    `Workflow run "${workflowRunId}" runs no session as step "no-such-step".`,
   );
   await expectRejected(
     AnswerStage,
@@ -1116,7 +1234,7 @@ test("refuses an answer for a step that runs no bot stage of the run, or for a s
   expectEvents(StageAnswered, []);
 });
 
-test("an answer resumes the waiting stage's session with it, in a new run of the same step, which finishes the stage", async () => {
+test("an answer sends a RunAgentSession that resumes the step's conversation with it, and the step ends with that command's finishStage", async () => {
   await dispatch(StartJob, { jobNum: 1 });
   const asking = await nth(1);
   await endTurn(asking.runId, ASKED);
@@ -1129,31 +1247,44 @@ test("an answer resumes the waiting stage's session with it, in a new run of the
     message: "The classic one.",
   });
 
+  const answered = await nth(2);
+  const answer = sessionCommands()[1]?.id;
+  expect(answer).not.toBe(stepId);
   expectEvents(StageAnswered, [
     {
       workflowRunId,
       stepId,
       runId: asking.runId,
+      commandId: answer,
       message: "The classic one.",
     },
   ]);
-  const answered = await nth(2);
-  expect(answered).toMatchObject({
-    commandId: stepId,
-    command: `writer --resume ${asking.runId}\nThe classic one.`,
+  expect(sessionCommands()[1]).toEqual({
+    id: answer,
+    ...agent,
+    tools: [GetJob.name, "finishStage"],
+    prompt: "The classic one.",
+    resume: asking.runId,
+    endOn: FinishStage.name,
+    keepAlive: false,
+    tags: { workflowRunId, part: "write", stage: "WriteCv" },
   });
+  expect(answered.command).toContain(`--resume ${asking.runId}`);
   expect(tagsOf(answered.runId)).toMatchObject({
-    stepId,
     workflowRunId,
-    bot: "writer",
+    stage: "WriteCv",
     session: { id: asking.runId, prompt: "The classic one." },
   });
   const [step] = runOf()!.steps;
-  expect(step).toMatchObject({ status: "running", runId: answered.runId });
+  expect(step).toMatchObject({
+    status: "running",
+    commandId: answer,
+    runId: answered.runId,
+  });
   expect(step?.waiting).toBeUndefined();
   expect(step?.question).toBeUndefined();
   expect(runOf()?.sessions).toEqual({
-    writer: { id: asking.runId, runId: answered.runId },
+    write: { id: asking.runId, runId: answered.runId },
   });
   expectEvents(StageStarted, [{ stage: "WriteCv" }]);
 
@@ -1169,6 +1300,39 @@ test("an answer resumes the waiting stage's session with it, in a new run of the
     { stage: "Compile" },
     { stage: "Commit" },
   ]);
+});
+
+const sessionEnds = () =>
+  app().log.flatMap((entry) =>
+    (CommandHandled.is(entry) || CommandFailed.is(entry)) &&
+    entry.payload.command === SESSION
+      ? [{ type: entry.type, commandId: entry.payload.commandId }]
+      : [],
+  );
+
+test("the end of an answered step's first command leaves the step running", async () => {
+  await dispatch(StartJob, { jobNum: 1 });
+  const asking = await nth(1);
+  await endTurn(asking.runId, ASKED);
+  const { workflowRunId, steps: waiting } = runOf()!;
+  const stepId = waiting[0]!.stepId;
+
+  await dispatch(AnswerStage, {
+    workflowRunId,
+    stepId,
+    message: "The classic one.",
+  });
+
+  const answered = await nth(2);
+  await expect
+    .poll(sessionEnds)
+    .toEqual([{ type: CommandHandled.name, commandId: stepId }]);
+  expectEvents(StepExited, [{ runId: asking.runId, exitCode: 143 }]);
+  await expect
+    .poll(() => runOf()?.steps[0])
+    .toMatchObject({ status: "running", runId: answered.runId });
+  expectEvents(StageEnded, []);
+  expect(told().map(({ data }) => data?.["status"])).toEqual(["asked"]);
 });
 
 test("a session that asks again after an answer waits again and tells the supervisor again", async () => {
@@ -1194,21 +1358,15 @@ test("a session that asks again after an answer waits again and tells the superv
   ]);
 });
 
-const stageSessionEnds = () =>
-  app().log.flatMap((entry) =>
-    (CommandHandled.is(entry) || CommandFailed.is(entry)) &&
-    entry.payload.command === RunStageSession.name
-      ? [entry.type]
-      : [],
-  );
+const stageSessionEnds = () => sessionEnds().map(({ type }) => type);
 
-test("a session that exits without finishing fails its stage and the workflow, and tells the supervisor", async () => {
-  session = () => ({ exitCode: 1 });
+test("a session that ends without finishStage fails its stage and the workflow, and tells the supervisor", async () => {
+  sessionScript = () => ({ exitCode: 1 });
 
   await dispatch(StartJob, { jobNum: 1 });
 
   await expect.poll(() => runOf()?.status).toBe("failed");
-  const reason = "The session exited with code 1 without finishing the stage.";
+  const reason = "The session ended without finishing the stage.";
   expectEvents(StageEnded, [{ stage: "WriteCv", status: "failed", reason }]);
   expectEvents(WorkflowEnded, [{ workflow: "job", status: "failed" }]);
   expectEvents(StageStarted, [{ stage: "WriteCv" }]);
@@ -1230,30 +1388,18 @@ test("a session that exits without finishing fails its stage and the workflow, a
   ]);
 });
 
-test("a session whose step cannot run fails its stage with the step's reason", async () => {
-  session = () => {
-    throw new Error("spawn writer ENOENT");
-  };
-
-  await dispatch(StartJob, { jobNum: 1 });
-
-  await expect.poll(() => runOf()?.status).toBe("failed");
-  expectEvents(StageEnded, [
-    { stage: "WriteCv", status: "failed", reason: "spawn writer ENOENT" },
-  ]);
-});
-
-test("after a failed bot stage, its key starts a workflow again in the same session", async () => {
-  session = () => ({ exitCode: 1 });
+test("after a failed session stage, its key starts the workflow again in the same conversation", async () => {
+  sessionScript = () => ({ exitCode: 1 });
   await dispatch(StartJob, { jobNum: 1 });
   await expect.poll(() => runOf()?.status).toBe("failed");
   const [failed] = sessions;
 
-  session = pending;
+  sessionScript = pending;
   await dispatch(StartJob, { jobNum: 1 });
 
   const again = await nth(2);
-  expect(again.command).toContain(`writer --resume ${failed?.runId}\n`);
+  expect(sessionCommands()[1]?.resume).toBe(failed?.runId);
+  expect(again.command).toContain(`--resume ${failed?.runId}`);
   expect(runOf()).toMatchObject({
     status: "running",
     steps: [{ stage: "WriteCv", status: "running" }],
@@ -1271,7 +1417,7 @@ test("needs someone when a stage fails, and not when the run is stopped", async 
   expect(attentionOf(undefined)).toEqual([]);
 });
 
-test("a stop during a bot stage ends the stage and the workflow as stopped, ends the session's command quietly and tells nobody", async () => {
+test("a stop during a session stage ends the stage and the workflow as stopped, kills the session's run and tells nobody", async () => {
   await dispatch(StartJob, { jobNum: 1 });
   const step = await nth(1);
   await endTurn(step.runId, ASKED);
@@ -1290,6 +1436,7 @@ test("a stop during a bot stage ends the stage and the workflow as stopped, ends
     },
   ]);
   expectEvents(WorkflowEnded, [{ status: "failed", stopped: true }]);
+  expectEvents(StepExited, [{ runId: step.runId, exitCode: 143 }]);
   await expect.poll(stageSessionEnds).toEqual([CommandHandled.name]);
   expect(runOf()).toMatchObject({
     status: "failed",
@@ -1314,7 +1461,7 @@ test("a session that finishes after the stop ends no stage", async () => {
 });
 
 test("a stop during a command stage kills its process, and the command failing afterwards ends no stage", async () => {
-  session = finishing;
+  sessionScript = finishing;
   cli = pending;
   compile = async (stepId) => {
     await ExecuteCliCommand.call({
@@ -1388,7 +1535,7 @@ test("after a stop, the key starts a workflow again", async () => {
 });
 
 test("a failed process of a command stage ends its stage through the command alone", async () => {
-  session = finishing;
+  sessionScript = finishing;
   cli = () => {
     throw new Error("typst crashed");
   };
@@ -1436,11 +1583,11 @@ const started = () =>
 const stepOf = (stage: string) =>
   releaseRun()?.steps.find((step) => step.stage === stage);
 
-test("two parts that require the same part start together once it is done", async () => {
+test("two parts that require the same part start together once it is done, each in a conversation of its own", async () => {
   await startRelease();
 
-  const docs = await sessionOf("writer");
-  const reviews = await sessionOf("reviewer");
+  const docs = await sessionOf("WriteDocs");
+  const reviews = await sessionOf("Review");
   expectEvents(WorkflowStarted, [
     {
       parts: [
@@ -1464,13 +1611,21 @@ test("two parts that require the same part start together once it is done", asyn
       { part: "docs", status: "running", runId: docs.runId },
       { part: "review", status: "running", runId: reviews.runId },
     ],
+    sessions: {
+      docs: { id: docs.runId, runId: docs.runId },
+      review: { id: reviews.runId, runId: reviews.runId },
+    },
   });
+  expect(sessionCommands().map(({ resume }) => resume)).toEqual([
+    undefined,
+    undefined,
+  ]);
 });
 
 test("a part that requires two parts starts once, after the second of them is done", async () => {
   await startRelease();
-  const docs = await sessionOf("writer");
-  const reviews = await sessionOf("reviewer");
+  const docs = await sessionOf("WriteDocs");
+  const reviews = await sessionOf("Review");
 
   await finish(reviews);
   expect(releaseRun()).toMatchObject({
@@ -1497,7 +1652,7 @@ test("a part that requires two parts starts once, after the second of them is do
 });
 
 test("two parts that end together start the part that requires both once", async () => {
-  session = finishing;
+  sessionScript = finishing;
 
   await startRelease();
 
@@ -1509,15 +1664,15 @@ test("two parts that end together start the part that requires both once", async
 });
 
 const reviewFails: Script = ({ tags }) =>
-  tags["bot"] === "reviewer" ? { exitCode: 1 } : pending();
+  tags["stage"] === "Review" ? { exitCode: 1 } : pending();
 
 test("a failed stage stops the other running stage, ends the run as failed and tells the supervisor about the stage that failed", async () => {
-  session = reviewFails;
+  sessionScript = reviewFails;
 
   await startRelease();
 
   await expect.poll(() => releaseRun()?.status).toBe("failed");
-  const reason = "The session exited with code 1 without finishing the stage.";
+  const reason = "The session ended without finishing the stage.";
   expectEvents(StageEnded, [
     { part: "build", status: "succeeded" },
     { part: "review", stage: "Review", status: "failed", reason },
@@ -1547,10 +1702,10 @@ test("a failed stage stops the other running stage, ends the run as failed and t
   ]);
 });
 
-test("a stop ends every running step", async () => {
+test("a stop ends every running step and kills its run", async () => {
   await startRelease();
-  await sessionOf("writer");
-  await sessionOf("reviewer");
+  const docs = await sessionOf("WriteDocs");
+  const reviews = await sessionOf("Review");
 
   expect(
     await dispatch(StopWorkflow, {
@@ -1569,6 +1724,10 @@ test("a stop ends every running step", async () => {
     { part: "review", ...stopped },
   ]);
   expectEvents(WorkflowEnded, [{ status: "failed", stopped: true }]);
+  expectEvents(StepExited, [
+    { runId: docs.runId, exitCode: 143 },
+    { runId: reviews.runId, exitCode: 143 },
+  ]);
   await expect
     .poll(stageSessionEnds)
     .toEqual([CommandHandled.name, CommandHandled.name]);
@@ -1578,8 +1737,8 @@ test("a stop ends every running step", async () => {
 
 test("an answer resumes the step it names and leaves another waiting step waiting", async () => {
   await startRelease();
-  const docs = await sessionOf("writer");
-  const reviews = await sessionOf("reviewer");
+  const docs = await sessionOf("WriteDocs");
+  const reviews = await sessionOf("Review");
   await endTurn(docs.runId, ASKED);
   await endTurn(reviews.runId, "Which branch?");
   const { workflowRunId } = releaseRun()!;
@@ -1610,8 +1769,9 @@ test("an answer resumes the step it names and leaves another waiting step waitin
       message: "The main one.",
     },
   ]);
-  const answered = await sessionOf("reviewer", 2);
-  expect(answered.commandId).toBe(asked.review);
+  expect(sessionCommands().at(-1)?.resume).toBe(reviews.runId);
+  const answered = await sessionOf("Review", 2);
+  expect(answered.commandId).not.toBe(asked.review);
   expect(stepOf("Review")).toMatchObject({
     status: "running",
     runId: answered.runId,
@@ -1635,8 +1795,8 @@ test("a run from a stage plans the rest of its part, the parts that require it a
       throw new Error("docs.typ:3: unknown variable");
     }
   };
-  session = (step) =>
-    step.tags["bot"] === "writer" ? finishing(step) : pending();
+  sessionScript = (step) =>
+    step.tags["stage"] === "WriteDocs" ? finishing(step) : pending();
   await startRelease();
   await expect.poll(() => releaseRun()?.status).toBe("failed");
   expect(releaseRun()).toMatchObject({
@@ -1645,10 +1805,10 @@ test("a run from a stage plans the rest of its part, the parts that require it a
   });
   expect(stepOf("Review")).toMatchObject({ status: "failed", stopped: true });
 
-  session = pending;
+  sessionScript = pending;
   await startRelease({ part: "docs", stage: "Compile" });
 
-  const reviews = await sessionOf("reviewer", 2);
+  const reviews = await sessionOf("Review", 2);
   expectEvents(WorkflowStarted, [
     {},
     {
@@ -1658,9 +1818,9 @@ test("a run from a stage plans the rest of its part, the parts that require it a
         { id: "publish", requires: ["docs", "review"] },
       ],
       stages: [
-        { part: "docs", stage: "Compile" },
-        { part: "review", stage: "Review", bot: "reviewer" },
-        { part: "publish", stage: "Commit" },
+        { part: "docs", stage: "Compile", command: "Compile" },
+        { part: "review", stage: "Review", command: SESSION },
+        { part: "publish", stage: "Commit", command: "Commit" },
       ],
     },
   ]);
@@ -1689,21 +1849,21 @@ test("a run from a stage plans the rest of its part, the parts that require it a
 });
 
 test("a run from a stage of a part that others require plans those parts from their first stage", async () => {
-  session = finishing;
+  sessionScript = finishing;
   await startRelease();
   await expect.poll(() => releaseRun()?.status).toBe("succeeded");
 
-  session = pending;
+  sessionScript = pending;
   await startRelease({ part: "docs", stage: "WriteDocs" });
 
-  await sessionOf("writer", 2);
+  await sessionOf("WriteDocs", 2);
   expectEvents(WorkflowStarted, [
     {},
     {
       stages: [
-        { part: "docs", stage: "WriteDocs", bot: "writer" },
-        { part: "docs", stage: "Compile" },
-        { part: "publish", stage: "Commit" },
+        { part: "docs", stage: "WriteDocs", command: SESSION },
+        { part: "docs", stage: "Compile", command: "Compile" },
+        { part: "publish", stage: "Commit", command: "Commit" },
       ],
     },
   ]);

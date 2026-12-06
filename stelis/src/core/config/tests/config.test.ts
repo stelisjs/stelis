@@ -20,14 +20,13 @@ import {
   type ProcessManagerTrigger,
 } from "../../runs/definitions/reaction.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
-import { defineSessionType } from "../../sessions/definitions/session-type.js";
 import { CommandHandled } from "../../system/events/stelis-events.js";
 import {
   AdvanceWorkflow,
   AnswerStage,
   FinishStage,
   ListWorkflows,
-  RunStageSession,
+  RunAgentSession,
   OpenChannel,
   ReadRegistry,
   ReadSessionTitle,
@@ -421,39 +420,23 @@ test("a UI entry keeps its status bar style, with the version opacity between 0 
   ).toThrow(/versionOpacity/);
 });
 
-test("session types need their own ids and tools listed in mcp.tools", () => {
-  const Read = command("Read", z.object({}));
-  const config = {
-    api: local({ db: "unused" }),
-    events: {},
-    commands: { Read },
-    handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
+test("the config keeps what it says for the claude agent and refuses a setting it does not know", () => {
+  const config = { api: local({ db: "unused" }), events: {} };
+  const claude = {
+    cwd: "/home/me/search",
+    model: "opus" as const,
+    pluginDirs: ["plugin"],
   };
-  const fix = defineSessionType({ id: "fix", prompt: "", tools: [Read] });
   expect(
-    resolveConfig(
-      { ...config, mcp: { tools: [Read] }, sessionTypes: [fix] },
-      "config.ts",
-    ).config.sessionTypes,
-  ).toEqual([fix]);
+    resolveConfig({ ...config, agents: { claude } }, "config.ts").config.agents,
+  ).toEqual({ claude });
+  expect(resolveConfig(config, "config.ts").config.agents).toBeUndefined();
   expect(() =>
     resolveConfig(
-      { ...config, mcp: { tools: [Read] }, sessionTypes: [fix, fix] },
+      { ...config, agents: { claude: { pluginsDir: ["plugin"] } as never } },
       "config.ts",
     ),
-  ).toThrow(/Session type "fix" .* is defined twice/);
-  expect(() =>
-    resolveConfig({ ...config, sessionTypes: [fix] }, "config.ts"),
-  ).toThrow(/Session type "fix" tool "Read" must be listed in mcp.tools/);
-  expect(() =>
-    resolveConfig(
-      { ...config, sessionTypes: [{ id: "fix" } as never] },
-      "config.ts",
-    ),
-  ).toThrow(/must come from defineSessionType/);
-  expect(() => defineSessionType({ id: "a b", prompt: "" })).toThrow(
-    /letters, digits/,
-  );
+  ).toThrow(/pluginsDir/);
 });
 
 test("a channel overrides a bot's settings only with ones it has, and its tools only with listed commands", () => {
@@ -517,6 +500,7 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     name: "Outsider",
     newSession: "true",
   });
+  const Lookup = command("Lookup", z.object({}));
   const compile = defineHandler({ trigger: Compile, handler: async () => {} });
   const build = (stage: StageSpec) =>
     defineWorkflow({ id: "build", parts: [{ id: "build", stages: [stage] }] });
@@ -530,7 +514,6 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     StartWorkflow.name,
     StopWorkflow.name,
     AdvanceWorkflow.name,
-    RunStageSession.name,
     FinishStage.name,
     AnswerStage.name,
     ListWorkflows.name,
@@ -579,19 +562,34 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     handlers: [compile],
     workflows: [build(stage)],
   });
+  const ask = (tools: string[]) =>
+    withStage({
+      name: "Ask",
+      command: RunAgentSession,
+      payload: { agent: "claude", prompt: "Help.", tools },
+    });
   expect(
     resolveConfig(
-      withStage({ name: "Ask", bot: helper, message: "help" }),
+      {
+        ...ask([Lookup.name, "finishStage"]),
+        commands: { Compile, Lookup },
+        mcp: { tools: [Lookup] },
+        handlers: [
+          compile,
+          defineHandler({ trigger: Lookup, handler: async () => ({}) }),
+          runAgentSessionHandler,
+        ],
+      },
       "config.ts",
     ).config.workflows,
   ).toHaveLength(1);
   expect(() =>
     resolveConfig(
-      withStage({ name: "Ask", bot: outsider, message: "help" }),
+      { ...ask([Lookup.name]), handlers: [compile, runAgentSessionHandler] },
       "config.ts",
     ),
   ).toThrow(
-    /Workflow "build" stage "Ask" .* asks bot "outsider", which is not in `bots`/,
+    /Workflow "build" stage "Ask" tool "Lookup" must be listed in mcp.tools/,
   );
   expect(() => resolveConfig(withStage(Publish), "config.ts")).toThrow(
     /Workflow "build" stage "Publish" .* sends "Publish", which is not in `commands`/,

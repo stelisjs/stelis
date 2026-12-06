@@ -20,15 +20,15 @@ export interface ClaudeBotSpec {
   effort: SessionEffort;
   tools: readonly BotTool[];
   instructions: string;
-  /** Each file goes to `--mcp-config`; a relative path is from the app's root. */
+  /** Each file goes to `--mcp-config`, next to the ones of `agents.claude` in the config; a relative path is from the app's root. */
   mcpConfig?: string | readonly string[];
-  /** Where a session runs when its thread or its workflow run has no directory. */
+  /** Where a session runs when its thread has no directory; without it, the `cwd` of `agents.claude` in the config. */
   cwd?: string;
-  /** Each goes to `--plugin-dir`; a relative path is from the app's root. */
-  plugins?: string | readonly string[];
+  /** Each goes to `--plugin-dir`, after the ones of `agents.claude` in the config; a relative path is from the app's root. */
+  pluginDirs?: string | readonly string[];
   /** Claude Code settings with the hooks, relative to the app's root. */
   settings?: string;
-  /** Claude Code tools the session may use besides the Stelis ones. */
+  /** Claude Code tools the session may use besides the Stelis ones and the ones of `agents.claude` in the config. */
   allowedTools?:
     | readonly string[]
     | ((session: BotSession) => readonly string[]);
@@ -75,19 +75,26 @@ export function defineBot({
   settings = ".claude/bot-hooks.json",
   allowedTools = [],
   cwd,
-  plugins = [],
+  pluginDirs = [],
 }: ClaudeBotSpec) {
-  const mcpConfigs = (typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig)
-    .map(appFile)
-    .join(" ");
-  const pluginDirs = (typeof plugins === "string" ? [plugins] : plugins).map(
-    (dir) => `--plugin-dir ${appFile(dir)}`,
-  );
+  const mcpConfigs = (
+    typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig
+  ).map(appFile);
+  const mcpConfigsIn = ({ agent }: BotSession) =>
+    [...mcpConfigs, ...(agent?.mcpConfig ?? []).map(shellQuote)].join(" ");
+  const ownPluginDirs = (
+    typeof pluginDirs === "string" ? [pluginDirs] : pluginDirs
+  ).map(appFile);
+  const pluginFlagsIn = ({ agent }: BotSession) =>
+    [...(agent?.pluginDirs ?? []).map(shellQuote), ...ownPluginDirs].map(
+      (dir) => `--plugin-dir ${dir}`,
+    );
   const configurable = {
     model: SessionModel.default(model).meta({ title: "Model" }),
     effort: SessionEffort.default(effort).meta({ title: "Effort" }),
   };
   const allowedIn = (session: BotSession) => [
+    ...(session.agent?.allowedTools ?? []),
     ...(typeof allowedTools === "function"
       ? allowedTools(session)
       : allowedTools),
@@ -100,8 +107,8 @@ export function defineBot({
   ) =>
     [
       `claude --model ${config.model} --effort ${config.effort}`,
-      `--mcp-config ${mcpConfigs} --strict-mcp-config`,
-      ...pluginDirs,
+      `--mcp-config ${mcpConfigsIn(session)} --strict-mcp-config`,
+      ...pluginFlagsIn(session),
       `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
       `--settings ${appFile(settings)}`,
       resumeOrStart(session),
@@ -119,6 +126,7 @@ export function defineBot({
     reopenTerminal: (session, config) =>
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
     mcpTools: tools,
+    agent: "claude",
     ...(cwd === undefined ? {} : { cwd }),
   });
 }

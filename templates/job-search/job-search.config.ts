@@ -1,5 +1,4 @@
 import { resolve } from "node:path";
-import { defineBots } from "./bots/bots.ts";
 import { hasCommit, startRepository } from "./git/git.ts";
 
 export interface JobSearch {
@@ -28,8 +27,6 @@ function targetOf(path: string | undefined): string {
 }
 
 const target = targetOf(process.env.JOB_SEARCH_TARGET);
-
-export const bots = defineBots({ target });
 
 export const jobSearch: JobSearch = {
   target,

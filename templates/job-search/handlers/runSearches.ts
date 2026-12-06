@@ -1,7 +1,6 @@
 import { defineHandler } from "stelisjs";
 import { searchWorkflow } from "../bots/workflows.ts";
 import { RunSearches } from "../commands/commands.ts";
-import { jobSearch } from "../job-search.config.ts";
 import { jobSearchProjection, searchRunOf } from "../projections/jobSearch.ts";
 
 export default defineHandler({
@@ -15,6 +14,6 @@ export default defineHandler({
     if (searchRunOf(state)?.status === "running") {
       throw new Error("The searches are running.");
     }
-    await searchWorkflow.start({ cwd: jobSearch.target, input: {} });
+    await searchWorkflow.start({ input: {} });
   },
 });

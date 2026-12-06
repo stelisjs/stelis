@@ -1,9 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type {
-  WorkflowDescription,
-  WorkflowStep,
-  WorkflowRun,
+import {
+  RunAgentSession,
+  type WorkflowDescription,
+  type WorkflowStep,
+  type WorkflowRun,
 } from "stelisjs/events";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
@@ -86,6 +87,8 @@ const step = (
   stage,
   status: "succeeded",
   startedAt: "2026-12-01T10:00:00.000Z",
+  command: stage,
+  commandId: stage,
   lines: [],
   ...fields,
 });
@@ -129,7 +132,7 @@ const part = (
   id,
   info: { name },
   requires: [requires],
-  stages: [{ stage, bot: "assistant" }],
+  stages: [{ stage, command: RunAgentSession.name }],
 });
 
 const parts = [
@@ -147,7 +150,7 @@ const described: Record<string, WorkflowDescription> = {
         id: "worktree",
         info: { name: "Add job worktree" },
         requires: [],
-        stages: [{ stage: "AddJobWorktree" }],
+        stages: [{ stage: "AddJobWorktree", command: "AddJobWorktree" }],
       },
       ...parts,
     ],
@@ -484,7 +487,7 @@ test("the row reads Needs you while the assistant waits for an answer", () => {
       steps: [
         step("tailor-cv", "WriteCv", {
           status: "running",
-          bot: "assistant",
+          command: RunAgentSession.name,
           question: "What is your notice period?",
           waiting: true,
         }),

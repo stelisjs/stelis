@@ -3,7 +3,7 @@ import { projection } from "../../eventsourcing/definitions/projection.js";
 import {
   sessionTagOf,
   type SessionTag,
-} from "../../sessions/definitions/session-type.js";
+} from "../../sessions/definitions/session.js";
 import {
   ExecuteCliCommand,
   RunAgentSession,
@@ -27,7 +27,7 @@ export type RunListStatus = "inProgress" | "idle" | "exited";
 export interface RunSummary {
   runId: string;
   command: RunListCommand;
-  /** The session type, model and effort of an agent session; the command line of a CLI command. */
+  /** The model and effort of an agent session; the command line of a CLI command. */
   detail: string;
   /** The title Claude Code gave an agent session's conversation. */
   title?: string;
@@ -99,10 +99,7 @@ function withStatus(
 }
 
 function sessionDetail(session: SessionTag | undefined): string | undefined {
-  return (
-    session &&
-    [session.type, session.model, session.effort].filter(Boolean).join(" · ")
-  );
+  return session && [session.model, session.effort].filter(Boolean).join(" · ");
 }
 
 /** Every listed run, the latest started first. */

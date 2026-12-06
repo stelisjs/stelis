@@ -3,7 +3,7 @@ import {
   CommandFailed,
   CommandHandled,
   ExecuteCliCommand,
-  RunStageSession,
+  RunAgentSession,
   StopWorkflow,
 } from "stelisjs/events";
 import { expect } from "vitest";
@@ -21,7 +21,7 @@ export const steps = assistant(reaching("tailor-cv"));
 
 export default {
   description:
-    "stopping while the assistant writes the CV and the application writer answers the form ends the workflow as stopped and both stage sessions quietly, runs neither compile nor commit and tells the assistant nothing",
+    "stopping while the CV is written and the form is answered ends the workflow as stopped and both stage sessions quietly, runs neither compile nor commit and tells the assistant nothing",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -52,7 +52,7 @@ export async function expectAnswers() {
   const ended = (def: typeof CommandHandled | typeof CommandFailed) =>
     app().log.filter(
       (entry) =>
-        def.is(entry) && entry.payload.command === RunStageSession.name,
+        def.is(entry) && entry.payload.command === RunAgentSession.name,
     ).length;
   await eventually(() => expect(ended(CommandHandled)).toBe(3));
   expect(ended(CommandFailed)).toBe(0);

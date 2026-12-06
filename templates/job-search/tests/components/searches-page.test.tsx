@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
-import type { WorkflowDescription } from "stelisjs/events";
+import { RunAgentSession, type WorkflowDescription } from "stelisjs/events";
 import type { Search } from "../../projections/jobSearch.ts";
 import { SearchesPage } from "../../ui/job-search/SearchesPage.tsx";
 import { initial, type State } from "../../ui/job-search/state.ts";
@@ -70,7 +70,7 @@ const part = (
   id,
   info: { name },
   requires,
-  stages: [{ stage, bot: "assistant" }],
+  stages: [{ stage, command: RunAgentSession.name }],
 });
 
 const parts = [

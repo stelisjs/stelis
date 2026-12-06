@@ -598,11 +598,6 @@ function StageRow({
   return (
     <div className="st:flex st:min-h-8 st:items-center st:gap-2">
       {children}
-      {stage.bot === undefined ? null : (
-        <span className="st:shrink-0 st:text-xs st:text-muted-foreground">
-          @{stage.bot}
-        </span>
-      )}
       <span className="st:ml-auto st:flex st:shrink-0 st:items-center st:gap-4">
         {step === undefined ? null : stepAction?.(step)}
         {step?.endedAt === undefined ? null : (

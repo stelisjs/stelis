@@ -209,27 +209,19 @@ export type {
 export { DynamicBotRegistry } from "./core/bots/services/dynamic-bot-registry.js";
 export { DynamicBotError } from "./core/bots/errors/bot-errors.js";
 export {
-  defineSessionType,
-  fillPrompt,
   SessionModel,
   SessionEffort,
   SessionPermissionMode,
   SessionOptions,
-  SessionTypeSettings,
-} from "./core/sessions/definitions/session-type.js";
+} from "./core/sessions/definitions/session.js";
 export type {
-  SessionTypeSpec,
-  SessionTypeDef,
   SessionEnd,
   SessionTag,
-} from "./core/sessions/definitions/session-type.js";
-export { SessionTypeRegistry } from "./core/sessions/services/session-type-registry.js";
-export { SessionTypeError } from "./core/sessions/errors/session-errors.js";
-export type { SessionTypeRefusal } from "./core/sessions/errors/session-errors.js";
+} from "./core/sessions/definitions/session.js";
 export type {
-  SessionTypeView,
-  SessionTypeSettingsView,
-} from "./core/sessions/services/session-type-registry.js";
+  AgentsConfig,
+  ClaudeAgentConfig,
+} from "./core/config/definitions/agents.js";
 export {
   SessionLauncher,
   SESSION_MCP_SERVER,
@@ -282,7 +274,8 @@ export {
   describeWorkflow,
 } from "./core/workflows/definitions/workflow.js";
 export type {
-  BotStageSpec,
+  SentStageSpec,
+  StagePayload,
   StageSpec,
   PartSpec,
   StartedWorkflow,

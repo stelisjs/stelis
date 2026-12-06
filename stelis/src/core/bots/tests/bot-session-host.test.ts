@@ -23,6 +23,7 @@ import { defineChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
+import type { AgentsConfig } from "../../config/definitions/agents.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import { command } from "../../eventsourcing/definitions/command.js";
@@ -60,11 +61,13 @@ async function start(
     directories = {},
     directoryExists,
     channelDefs,
+    agents,
   }: {
     runs?: RunState[];
     directories?: Record<string, string>;
     directoryExists?: (path: string) => boolean;
     channelDefs?: ChannelDef[];
+    agents?: AgentsConfig;
   } = {},
 ) {
   const channel: ChannelState = {
@@ -116,6 +119,7 @@ async function start(
     },
     ...(directoryExists === undefined ? {} : { directoryExists }),
     ...(channelDefs === undefined ? {} : { channelDefs }),
+    ...(agents === undefined ? {} : { agents }),
     sessionLog,
   });
   hosts.push(host);
@@ -439,6 +443,45 @@ describe("a bot's own directory", () => {
     expect(sessionLog.started.mock.calls.map(([{ tags }]) => tags.cwd)).toEqual(
       ["target", "worktree"],
     );
+  });
+
+  test("a session of a bot without a cwd runs in its agent's, and gets what the config says for that agent", async () => {
+    const claude = { cwd: "search", allowedTools: ["mcp__jobs"] };
+    const { bot, sessions } = recording({ agent: "claude" });
+    const { host, receive } = await start([bot], {
+      directoryExists: () => true,
+      agents: { claude },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(sessions).toMatchObject([{ cwd: "search", agent: claude }]);
+  });
+
+  test("a bot's own cwd wins over its agent's", async () => {
+    const { bot, sessions } = recording({ agent: "claude", cwd: "notes" });
+    const { host, receive } = await start([bot], {
+      directoryExists: () => true,
+      agents: { claude: { cwd: "search" } },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(sessions.map(({ cwd }) => cwd)).toEqual(["notes"]);
+  });
+
+  test("a bot without an agent gets nothing from the config's agents", async () => {
+    const { bot, sessions } = recording();
+    const { host, receive } = await start([bot], {
+      directoryExists: () => true,
+      agents: { claude: { cwd: "search" } },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(sessions.map(({ cwd, agent }) => [cwd, agent])).toEqual([
+      [undefined, undefined],
+    ]);
   });
 
   test("a bot whose directory is missing fails its run with that reason", async () => {

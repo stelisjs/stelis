@@ -47,6 +47,27 @@ test("a new session starts claude with the Stelis tools allowed", () => {
   );
 });
 
+test("a session adds the plugin directories, MCP config and allowed tools of the config's claude agent to the bot's own", () => {
+  const agent = {
+    cwd: "/home/me/search",
+    pluginDirs: ["/home/me/app/plugin"],
+    mcpConfig: ["/home/me/search/.mcp.json"],
+    allowedTools: ["Read", "mcp__jobs"],
+  };
+  expect(newSession({ ...session, agent })).toBe(
+    [
+      "claude --model sonnet --effort low",
+      `--mcp-config ${appFile("config/mcp.json")} /home/me/search/.mcp.json --strict-mcp-config`,
+      "--plugin-dir /home/me/app/plugin",
+      "--allowedTools Read,mcp__jobs,mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__ReadNotes --permission-mode dontAsk",
+      `--settings ${appFile(".claude/bot-hooks.json")}`,
+      "--session-id run-2",
+      `'What'\\''s in the notes?'`,
+    ].join(" "),
+  );
+  expect(notes.agent).toBe("claude");
+});
+
 test("a resumed session continues the earlier one with the extra tools of its thread", () => {
   expect(newSession({ ...session, resume: "run-1", cwd: "/tmp/thread" })).toBe(
     [
@@ -98,7 +119,7 @@ test("every plugin goes to --plugin-dir, a relative one from the app's root", ()
     effort: "low",
     tools: [],
     instructions: "You keep the notes.",
-    plugins: ["plugin", "/home/me/skills"],
+    pluginDirs: ["plugin", "/home/me/skills"],
   });
   const command = (
     withPlugins.newSession as Exclude<typeof withPlugins.newSession, string>

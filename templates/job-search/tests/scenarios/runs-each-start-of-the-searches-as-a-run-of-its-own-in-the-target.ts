@@ -9,7 +9,7 @@ import {
   assistant,
   eventually,
   searchRun,
-  sessionsOf,
+  stageSessions,
   systemMessages,
 } from "../sessions.ts";
 
@@ -17,7 +17,7 @@ export const steps = assistant((session) => session.finish("Done."));
 
 export default {
   description:
-    "runs each start of the searches as a run of its own, where the assistant works in the target in a session of that run",
+    "runs each start of the searches as a run of its own, whose stage sessions work in the target in conversations of that run",
   given: [saved(1)],
   when: [RunSearches.create({})],
 } satisfies Scenario;
@@ -28,7 +28,6 @@ export async function expectAnswers() {
   expect(first).toMatchObject({
     key: first.workflowRunId,
     title: "Search",
-    cwd: jobSearch.target,
     supervisor: ASSISTANT,
   });
   expect(askedFor("find-ads")).toMatchObject([
@@ -60,7 +59,7 @@ export async function expectAnswers() {
   );
   const second = searchRun()!;
   expect(second.key).toBe(second.workflowRunId);
-  const sessions = sessionsOf(ASSISTANT);
+  const sessions = stageSessions();
   expect(
     sessions.map(({ workflowRunId, cwd }) => [workflowRunId, cwd]),
   ).toEqual([
@@ -69,11 +68,8 @@ export async function expectAnswers() {
     [second.workflowRunId, jobSearch.target],
     [second.workflowRunId, jobSearch.target],
   ]);
-  expect(sessions.map(({ sessionId }) => sessionId)).toEqual([
-    sessions[0]?.runId,
-    sessions[0]?.runId,
-    sessions[2]?.runId,
-    sessions[2]?.runId,
-  ]);
+  expect(sessions.map(({ sessionId }) => sessionId)).toEqual(
+    sessions.map(({ runId }) => runId),
+  );
   expect(systemMessages()).toEqual([]);
 }

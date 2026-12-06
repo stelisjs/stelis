@@ -25,7 +25,7 @@ import {
   query,
   type CommandOutcome,
 } from "../../eventsourcing/definitions/command.js";
-import type { SessionEnd } from "../../sessions/definitions/session-type.js";
+import type { SessionEnd } from "../../sessions/definitions/session.js";
 import { projection } from "../../eventsourcing/definitions/projection.js";
 import {
   CommandFailed,
@@ -153,7 +153,7 @@ test("sending a stelis command resolves with its declared result", () => {
   const sent = (ctx: HandlerContext) => ({
     cli: ctx.sendCommand(ExecuteCliCommand.create({ command: "pnpm lint" })),
     session: ctx.sendCommand(
-      RunAgentSession.create({ sessionType: "implement" }),
+      RunAgentSession.create({ agent: "claude", prompt: "Implement it." }),
     ),
     plain: ctx.sendCommand(Summarize.create({ url: "https://issues/1" })),
   });

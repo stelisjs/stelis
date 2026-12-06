@@ -27,7 +27,8 @@ import setJobAdStatus from "./handlers/setJobAdStatus.ts";
 import startApplication from "./handlers/startApplication.ts";
 import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
-import { bots } from "./job-search.config.ts";
+import { assistant } from "./bots/bots.ts";
+import { jobSearch } from "./job-search.config.ts";
 import { runSchedule } from "./process-managers/searches.ts";
 import { jobAds } from "./projections/jobAds.ts";
 import { jobSearchProjection } from "./projections/jobSearch.ts";
@@ -66,7 +67,24 @@ export default {
   processManagers: { runSchedule },
   readModels: { jobs },
   cacheProjections: [jobSearchProjection, jobAds],
-  bots: Object.values(bots),
+  agents: {
+    claude: {
+      cwd: jobSearch.target,
+      pluginDirs: ["plugin"],
+      allowedTools: [
+        "Skill",
+        "WebSearch",
+        "WebFetch",
+        "Agent(web-fetch)",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep",
+      ],
+    },
+  },
+  bots: [assistant],
   workflows: [searchWorkflow, jobWorkflow],
   mcp: {
     tools: [

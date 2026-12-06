@@ -1,11 +1,11 @@
 import { join } from "node:path";
+import { RunAgentSession } from "stelisjs/events";
 import { state, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { ASSISTANT } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
-import { eventually, sessionsOf, workflowOfJob } from "../sessions.ts";
+import { eventually, stageSessions, workflowOfJob } from "../sessions.ts";
 
 export default {
   description:
@@ -15,7 +15,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(1));
+  await eventually(() => expect(stageSessions()).toHaveLength(1));
   const search = state(jobSearchProjection);
   expect(workflowOfJob(1)).toMatchObject({
     workflow: "job",
@@ -30,11 +30,15 @@ export async function expectAnswers() {
     done: ["worktree"],
     steps: [
       { stage: "AddJobWorktree", status: "succeeded" },
-      { stage: "Research", status: "running", bot: ASSISTANT },
+      {
+        stage: "Research",
+        status: "running",
+        command: RunAgentSession.name,
+      },
     ],
   });
   expect(statusOf(search, { jobNum: 1 })).toBe("running");
-  expect(sessionsOf(ASSISTANT)[0]).toMatchObject({
+  expect(stageSessions()[0]).toMatchObject({
     workflowRunId: workflowOfJob(1)?.workflowRunId,
     cwd: join(jobSearch.worktreeRoot, "1-acme-senior-engineer"),
     prompt: expect.stringContaining(

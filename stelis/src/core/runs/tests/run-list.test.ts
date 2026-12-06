@@ -21,11 +21,11 @@ const started = (
 const fold = (entries: Envelope[]): RunList =>
   entries.reduce(foldRuns, {} as RunList);
 
-test("lists agent sessions by their type, model and effort and CLI commands by their command line, latest first", () => {
+test("lists agent sessions by their model and effort and CLI commands by their command line, latest first", () => {
   const implement = started("r1", {
     handler: "stelis.RunAgentSession",
     command: "claude …",
-    session: { id: "s1", type: "implement", model: "opus", effort: "medium" },
+    session: { id: "s1", model: "opus", effort: "medium" },
   });
   const list = fold([
     implement,
@@ -36,21 +36,21 @@ test("lists agent sessions by their type, model and effort and CLI commands by t
     started("r3", {
       handler: "stelis.RunAgentSession",
       command: "claude …",
-      session: { id: "s1", type: "commit" },
+      session: { id: "s1", model: "haiku" },
     }),
   ]);
   expect(list["r1"]).toEqual({
     runId: "r1",
     command: "stelis.RunAgentSession",
-    detail: "implement · opus · medium",
+    detail: "opus · medium",
     correlationId: implement.correlationId,
     startedAt: implement.timestamp.toISOString(),
     status: "inProgress",
   });
   expect(newestRuns(list).map(({ detail }) => detail)).toEqual([
-    "commit",
+    "haiku",
     "pnpm lint",
-    "implement · opus · medium",
+    "opus · medium",
   ]);
 });
 
@@ -79,7 +79,7 @@ test("runs other handlers or bots started, and entries about unlisted runs, leav
 test("a session is idle once its turn ends, in progress again when the next turn starts, and exited when its process exits", () => {
   const session = {
     handler: "stelis.RunAgentSession",
-    session: { id: "s1", type: "implement" },
+    session: { id: "s1", model: "opus" },
   };
   const statuses = [
     started("r1", session),
@@ -108,7 +108,7 @@ test("a session is idle once its turn ends, in progress again when the next turn
 test("an agent session's run takes the title Claude gave its conversation", () => {
   const session = {
     handler: "stelis.RunAgentSession",
-    session: { id: "s1", type: "implement" },
+    session: { id: "s1", model: "opus" },
   };
   const list = fold([
     started("r1", session),
@@ -121,7 +121,7 @@ test("an agent session's run takes the title Claude gave its conversation", () =
     ),
   ]);
   expect(list["r1"]).toMatchObject({
-    detail: "implement",
+    detail: "opus",
     title: "Fix the parser",
   });
   expect(

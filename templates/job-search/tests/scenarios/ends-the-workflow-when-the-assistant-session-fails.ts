@@ -12,7 +12,7 @@ import {
   workflowOfJob,
 } from "../sessions.ts";
 
-const reason = "The session exited with code 1 without finishing the stage.";
+const reason = "The session ended without finishing the stage.";
 
 export const steps = assistant(
   reaching("tailor-cv", () => ({ exitCode: 1, output: "" })),
@@ -20,7 +20,7 @@ export const steps = assistant(
 
 export default {
   description:
-    "ends the workflow as failed when the assistant's session exits without finishing its stage, stops the form answers, runs neither compile nor commit and tells the assistant",
+    "ends the workflow as failed when the CV's stage session exits without finishing its stage, stops the form answers, runs neither compile nor commit and tells the assistant",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;

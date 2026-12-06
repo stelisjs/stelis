@@ -1,7 +1,7 @@
 import { join } from "node:path";
+import { RunAgentSession } from "stelisjs/events";
 import type { Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { APPLICATION_WRITER } from "../../events/schema.ts";
 import { jobSearch } from "../../job-search.config.ts";
 import { ad, startApplication } from "../given.ts";
 import {
@@ -16,7 +16,7 @@ export const steps = assistant(reaching("tailor-cv"));
 
 export default {
   description:
-    "starts the application writer's stage session for the form answers in the job's worktree once the research is done, while the CV is written",
+    "starts the stage session for the form answers in the job's worktree once the research is done, while the CV is written",
   given: [ad(1)],
   when: [startApplication(1)],
 } satisfies Scenario;
@@ -34,6 +34,10 @@ export async function expectAnswers() {
     { stage: "AddJobWorktree", status: "succeeded" },
     { stage: "Research", status: "succeeded" },
     { stage: "WriteCv", status: "running" },
-    { stage: "AnswerForm", status: "running", bot: APPLICATION_WRITER },
+    {
+      stage: "AnswerForm",
+      status: "running",
+      command: RunAgentSession.name,
+    },
   ]);
 }

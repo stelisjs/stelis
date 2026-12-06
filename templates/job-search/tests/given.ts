@@ -1,8 +1,11 @@
-import { StageStarted, WorkflowStarted } from "stelisjs/events";
+import {
+  RunAgentSession,
+  StageStarted,
+  WorkflowStarted,
+} from "stelisjs/events";
 import { StartApplication } from "../commands/commands.ts";
 import { JobAdFound, JobWorktreeAdded, SearchSaved } from "../events/events.ts";
 import {
-  ASSISTANT,
   JOB_WORKFLOW,
   SEARCH_WORKFLOW,
   type JobAdFields,
@@ -51,7 +54,11 @@ export const worktreeAdded = (jobNum: number) =>
 export const startApplication = (jobNum: number) =>
   StartApplication.create({ jobNum });
 
-const research = { part: "research-job", stage: "Research" };
+const research = {
+  part: "research-job",
+  stage: "Research",
+  command: RunAgentSession.name,
+};
 
 export const researching = (jobNum: number) => [
   WorkflowStarted.create({
@@ -60,18 +67,21 @@ export const researching = (jobNum: number) => [
     title: `Job #${jobNum}: Senior engineer at Acme`,
     workflow: JOB_WORKFLOW,
     parts: [{ id: research.part, requires: ["worktree"] }],
-    stages: [{ ...research, bot: ASSISTANT }],
+    stages: [research],
     input: { jobNum },
   }),
   StageStarted.create({
     workflowRunId: `job-${jobNum}`,
     ...research,
     stepId: `research-${jobNum}`,
-    bot: ASSISTANT,
   }),
 ];
 
-const findAds = { part: "find-ads", stage: "FindAds" };
+const findAds = {
+  part: "find-ads",
+  stage: "FindAds",
+  command: RunAgentSession.name,
+};
 
 export const searching = [
   WorkflowStarted.create({
@@ -80,13 +90,12 @@ export const searching = [
     title: "Search",
     workflow: SEARCH_WORKFLOW,
     parts: [{ id: findAds.part, requires: [] }],
-    stages: [{ ...findAds, bot: ASSISTANT }],
+    stages: [findAds],
     input: {},
   }),
   StageStarted.create({
     workflowRunId: "search",
     ...findAds,
     stepId: "find-ads",
-    bot: ASSISTANT,
   }),
 ];

@@ -1,14 +1,13 @@
 import {
   ChannelSystemMessagePosted,
   FinishStage,
-  RunStageSession,
+  RunAgentSession,
   RunStarted,
   sessionTagOf,
   StageAttention,
 } from "stelisjs/events";
 import { app, endTurn, state } from "stelisjs/testing";
 import { vi } from "vitest";
-import { APPLICATION_WRITER, ASSISTANT } from "../events/schema.ts";
 import {
   jobSearchProjection,
   searchRunOf,
@@ -42,7 +41,7 @@ const pending = () => new Promise<never>(() => {});
 export const assistant =
   (stage: Stage, cli: Script = passing()): Script =>
   async (step) => {
-    if (step.handler !== RunStageSession.name) {
+    if (step.handler !== RunAgentSession.name) {
       return await cli(step);
     }
     const { runId, cwd } = step;
@@ -82,16 +81,17 @@ export const reaching = (skill: string, stage: Stage = () => {}): Stage =>
     [skill]: stage,
   });
 
-export const sessionsOf = (bot: string) =>
+export const stageSessions = () =>
   app().log.flatMap((entry) => {
     if (!RunStarted.is(entry)) {
       return [];
     }
     const { runId, tags } = entry.payload;
+    const { workflowRunId, part, stage } = tags;
     const session = sessionTagOf(tags);
     if (
-      tags["bot"] !== bot ||
-      typeof tags["stepId"] !== "string" ||
+      typeof workflowRunId !== "string" ||
+      typeof stage !== "string" ||
       session === undefined
     ) {
       return [];
@@ -99,8 +99,9 @@ export const sessionsOf = (bot: string) =>
     return [
       {
         runId,
-        stepId: tags["stepId"],
-        workflowRunId: tags["workflowRunId"],
+        workflowRunId,
+        part,
+        stage,
         sessionId: session.id,
         prompt: session.prompt ?? "",
         cwd: tags["cwd"],
@@ -109,9 +110,9 @@ export const sessionsOf = (bot: string) =>
   });
 
 export const askedFor = (skill: string) =>
-  [ASSISTANT, APPLICATION_WRITER]
-    .flatMap(sessionsOf)
-    .filter(({ prompt }) => prompt.includes(`\`job-search:${skill}\``));
+  stageSessions().filter(({ prompt }) =>
+    prompt.includes(`\`job-search:${skill}\``),
+  );
 
 export const systemMessages = () =>
   app()

@@ -10,7 +10,7 @@ import { StageStatus, WorkflowDescription } from "../events/stelis-events.js";
 import {
   SessionEnd,
   SessionOptions,
-} from "../../sessions/definitions/session-type.js";
+} from "../../sessions/definitions/session.js";
 
 export const SendChannelMessage = systemCommand(
   "stelis.SendChannelMessage",
@@ -127,44 +127,59 @@ export const ExecuteCliCommand = systemCommand(
   { result: StepExit },
 );
 
+/** Runs a session of the agent, which starts with that agent's entry in the config's `agents`: the call's lists add to it, and its other fields replace it. */
 export const RunAgentSession = systemCommand(
   "stelis.RunAgentSession",
   z.object({
-    sessionType: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Supplies the prompt, options, tools and flags the call leaves out.",
-      ),
+    agent: z.enum(["claude"]).describe("The agent that runs the session."),
     cwd: z.string().optional(),
     tags: runTags,
-    values: z
-      .record(z.string(), z.string())
-      .optional()
-      .describe("Values for the {{name}} placeholders in the type's prompt."),
     prompt: z
       .string()
       .optional()
-      .describe("Sent in place of the type's prompt."),
+      .describe(
+        "What the agent starts with; without it, the agent waits for a prompt.",
+      ),
     tools: z
       .array(z.string().min(1))
       .optional()
       .describe(
-        "Names of the commands and queries the session may call over MCP, in place of the type's; each must be listed in `mcp.tools`.",
+        "Names of the commands and queries the session may call over MCP; each must be listed in `mcp.tools`, apart from `finishStage`.",
       ),
-    flags: z
-      .array(z.string())
-      .optional()
-      .describe("Extra arguments for `claude`, in place of the type's."),
-    resume: z.string().optional().describe("The Claude session id to resume."),
+    resume: z.string().optional().describe("The session id to resume."),
     endOn: z
       .string()
       .optional()
       .describe(
-        "The event or command type that ends the run; Claude's next turn end by default.",
+        "The event or command type that ends the run; the agent's next turn end by default.",
+      ),
+    keepAlive: z
+      .boolean()
+      .optional()
+      .describe(
+        "Keeps the process for its terminal once the run ended; true by default.",
       ),
     ...SessionOptions.shape,
+    pluginDirs: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        "Plugin directories for `claude`; a relative path is from the app's root.",
+      ),
+    mcpConfig: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        "MCP config files for `claude` besides stelis's own server; a relative path is from the app's root.",
+      ),
+    allowedTools: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("Claude Code tools the session uses without asking."),
+    flags: z
+      .array(z.string())
+      .optional()
+      .describe("Extra arguments for the agent's command line."),
   }),
   { result: SessionEnd },
 );
@@ -271,7 +286,7 @@ export const StartWorkflow = systemCommand(
       .string()
       .min(1)
       .optional()
-      .describe("The directory the run's bot stages work in."),
+      .describe("The directory the run's stage sessions work in."),
     input: z.record(z.string(), z.unknown()).default({}),
     from: z
       .object({ part: z.string().min(1), stage: z.string().min(1) })
@@ -307,22 +322,17 @@ export const AdvanceWorkflow = systemCommand(
       runId: z.string().min(1),
       message: z.string().optional(),
     }),
+    z.object({
+      cause: z.literal("answered"),
+      workflowRunId,
+      stepId: z.string().min(1),
+      message: z.string().min(1),
+    }),
   ]),
   { result: z.object({ stopped: z.boolean() }) },
 );
 
-/** Runs the session of a bot stage until the bot finishes the stage with `stelis.FinishStage`. */
-export const RunStageSession = systemCommand(
-  "stelis.RunStageSession",
-  z.object({
-    workflowRunId,
-    part: z.string().min(1),
-    stage: z.string().min(1),
-  }),
-  { result: z.object({ message: z.string().optional() }) },
-);
-
-/** Sent by the session of a bot stage once the work it was asked for is finished. */
+/** Sent by a stage session once the work of its stage is finished. */
 export const FinishStage = systemCommand(
   "stelis.FinishStage",
   z.object({
@@ -333,7 +343,7 @@ export const FinishStage = systemCommand(
   }),
 );
 
-/** Resumes the session of a bot stage that waits with a message, as a reply typed in its terminal does. */
+/** Resumes a stage session that waits with a message, as a reply typed in its terminal does. */
 export const AnswerStage = systemCommand(
   "stelis.AnswerStage",
   z.object({
@@ -369,9 +379,8 @@ export const ChatView = z.discriminatedUnion("screen", [
   z.object({ screen: z.literal("monitoring") }),
   z.object({
     screen: z.literal("settings"),
-    section: z.enum(["plugins", "sessionTypes"]).optional(),
+    section: z.enum(["plugins"]).optional(),
     plugin: z.string().min(1).optional(),
-    sessionType: z.string().min(1).optional(),
   }),
 ]);
 export type ChatView = z.infer<typeof ChatView>;
@@ -433,7 +442,6 @@ export const stelisCommands = {
   ReadSessionTitle,
   StartWorkflow,
   StopWorkflow,
-  RunStageSession,
   FinishStage,
   AnswerStage,
   AdvanceWorkflow,

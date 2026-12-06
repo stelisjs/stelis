@@ -22,7 +22,6 @@ import { RunBoard } from "../../core/runs/services/run-board.js";
 import { RunService } from "../../core/runs/services/run-service.js";
 import type { ReactionRouter } from "../../core/runs/services/reaction-router.js";
 import { PluginSettings } from "../../core/plugins/services/plugin-settings.js";
-import { SessionTypeRegistry } from "../../core/sessions/services/session-type-registry.js";
 import { reason } from "../../shared/reason.js";
 import type { Placement } from "../../main/placement.js";
 import { openApi } from "./api-client.js";
@@ -51,7 +50,6 @@ export interface Base {
   getState: GetState;
   runBoard: RunBoard;
   runService: RunService;
-  sessionTypes: SessionTypeRegistry;
   signals: Signals;
   link?: MachineLink;
   files?: ApiAttachments;
@@ -142,11 +140,6 @@ export async function openBase(
         isCommandRunning: (commandId): boolean =>
           base.reactions?.isRunning(commandId) ?? false,
       }),
-      sessionTypes: new SessionTypeRegistry({
-        log,
-        types: config.sessionTypes,
-        warn,
-      }),
       signals,
       ...(link === undefined ? {} : { link }),
       ...(files === undefined ? {} : { files }),
@@ -154,8 +147,6 @@ export async function openBase(
       unwind,
       warn,
     };
-    await base.sessionTypes.start();
-    defer(() => base.sessionTypes.stop());
     return base;
   } catch (err) {
     await unwind();

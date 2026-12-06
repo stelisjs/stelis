@@ -1,9 +1,21 @@
 import { defineWorkflow } from "stelisjs";
-import { AddJobWorktree, Commit, Compile } from "../commands/commands.ts";
+import { RunAgentSession } from "stelisjs/events";
+import {
+  AddJobAd,
+  AddJobWorktree,
+  CheckJobAd,
+  Commit,
+  Compile,
+  GetJobAd,
+  ListSearches,
+  ListUncheckedJobAds,
+  SearchJobAds,
+} from "../commands/commands.ts";
 import { JOB_WORKFLOW, JobRef, SEARCH_WORKFLOW } from "../events/schema.ts";
-import { bots } from "../job-search.config.ts";
+import { assistant } from "./bots.ts";
 
-const { assistant, applicationWriter } = bots;
+const IN_THE_JOB =
+  "Read the job with `GetJobAd`. You work in the job's worktree.";
 
 export const searchWorkflow = defineWorkflow({
   id: SEARCH_WORKFLOW,
@@ -14,15 +26,27 @@ export const searchWorkflow = defineWorkflow({
       id: "find-ads",
       info: {
         name: "Find job ads",
-        description:
-          "The assistant looks for job ads that fit the active searches.",
+        description: "Looks for job ads that fit the active searches.",
       },
       stages: [
         {
           name: "FindAds",
-          bot: assistant,
-          message:
-            "Run the active searches with the `job-search:find-ads` skill.",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [
+              AddJobAd.name,
+              SearchJobAds.name,
+              ListSearches.name,
+              ListUncheckedJobAds.name,
+              CheckJobAd.name,
+            ],
+            prompt:
+              "Run the active searches with the `job-search:find-ads` skill.",
+          },
         },
       ],
     },
@@ -30,14 +54,27 @@ export const searchWorkflow = defineWorkflow({
       id: "deduplicate",
       info: {
         name: "Deduplicate",
-        description:
-          "The assistant hides the new ads that repeat an older one.",
+        description: "Hides the new ads that repeat an older one.",
       },
       stages: [
         {
           name: "Deduplicate",
-          bot: assistant,
-          message: "Check the new ads with the `job-search:deduplicate` skill.",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [
+              AddJobAd.name,
+              SearchJobAds.name,
+              ListSearches.name,
+              ListUncheckedJobAds.name,
+              CheckJobAd.name,
+            ],
+            prompt:
+              "Check the new ads with the `job-search:deduplicate` skill.",
+          },
         },
       ],
     },
@@ -60,14 +97,21 @@ export const jobWorkflow = defineWorkflow({
       info: {
         name: "Deep research",
         description:
-          "The assistant writes what it finds about the company and what its employees say.",
+          "Writes what it finds about the company and what its employees say.",
       },
       stages: [
         {
           name: "Research",
-          bot: assistant,
-          message:
-            "Research this job with the `job-search:research-job` skill.",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [GetJobAd.name],
+            allowedTools: ["Bash(typst:*)"],
+            prompt: `Research this job with the \`job-search:research-job\` skill. ${IN_THE_JOB}`,
+          },
         },
       ],
     },
@@ -75,14 +119,21 @@ export const jobWorkflow = defineWorkflow({
       id: "tailor-cv",
       info: {
         name: "Tailor CV",
-        description:
-          "The assistant writes a CV for the job, then it is compiled and committed.",
+        description: "Writes a CV for the job, then compiles and commits it.",
       },
       stages: [
         {
           name: "WriteCv",
-          bot: assistant,
-          message: "Write a CV with the `job-search:tailor-cv` skill.",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [GetJobAd.name],
+            allowedTools: ["Bash(typst:*)"],
+            prompt: `Write a CV with the \`job-search:tailor-cv\` skill. ${IN_THE_JOB}`,
+          },
         },
         Compile,
         Commit,
@@ -92,16 +143,22 @@ export const jobWorkflow = defineWorkflow({
       id: "answer-form",
       info: {
         name: "Answer form questions",
-        description:
-          "The application writer answers the questions of the application form.",
+        description: "Answers the questions of the application form.",
       },
       requires: ["research-job"],
       stages: [
         {
           name: "AnswerForm",
-          bot: applicationWriter,
-          message:
-            "Answer the application form with the `job-search:answer-form` skill.",
+          command: RunAgentSession,
+          payload: {
+            agent: "claude",
+            model: "opus",
+            effort: "medium",
+            permissionMode: "dontAsk",
+            tools: [GetJobAd.name],
+            allowedTools: ["Bash(typst:*)"],
+            prompt: `Answer the application form with the \`job-search:answer-form\` skill. ${IN_THE_JOB}`,
+          },
         },
       ],
     },

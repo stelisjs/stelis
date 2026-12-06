@@ -54,10 +54,8 @@ import {
   type ReadModelRecord,
 } from "../../eventsourcing/definitions/read-model.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
-import {
-  isSessionTypeDef,
-  type SessionTypeDef,
-} from "../../sessions/definitions/session-type.js";
+import type { AgentsConfig } from "../definitions/agents.js";
+import { SessionOptions } from "../../sessions/definitions/session.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "../definitions/plugin.js";
 import type { ApiConfig, ResolvedApi } from "../definitions/api.js";
@@ -68,11 +66,12 @@ import {
   workflowHandlers,
   type WorkflowDef,
 } from "../../workflows/definitions/workflow.js";
+import { isSessionStage } from "../../workflows/projections/workflows.js";
+import { FINISH_STAGE_TOOL } from "../../sessions/services/session-launcher.js";
 import {
   AdvanceWorkflow,
   AnswerStage,
   FinishStage,
-  RunStageSession,
   CreateDynamicBot,
   ExecuteCliCommand,
   OpenChannel,
@@ -137,14 +136,14 @@ export interface StelisConfig {
   groups?: Record<string, Group>;
   /** Kept up to date from the log on the API process; one in a group runs on the process that runs the group. */
   readModels?: ReadModelRecord;
+  /** What the sessions of each agent start with: `claude` for every `stelis.RunAgentSession` of that agent and every Claude bot. */
+  agents?: AgentsConfig;
   bots?: BotDef[];
   /** Opened on start, with the bots each one subscribes. */
   channels?: ChannelDef[];
   /** Started with `workflow.start()` or `stelis.StartWorkflow`. */
   workflows?: WorkflowDef<any>[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any>[];
-  /** Kinds of Claude Code session that `stelis.RunAgentSession` starts. */
-  sessionTypes?: SessionTypeDef[];
   /** Kept in memory so `getState` folds only new events; state must be plain data, as reads get a `structuredClone`. */
   cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
@@ -155,9 +154,9 @@ export interface StelisConfig {
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "api" | "groups" | "dynamicBotTemplates" | "uploads" | "roles"
+  "api" | "groups" | "dynamicBotTemplates" | "uploads" | "roles" | "agents"
 > &
-  Pick<StelisConfig, "roles"> & {
+  Pick<StelisConfig, "roles" | "agents"> & {
     api: ResolvedApi;
     /** Every handler, from every group and plugin. */
     handlers: HandlerList;
@@ -312,11 +311,23 @@ const configSchema = z.strictObject({
     .default([]),
   groups: z.record(z.string(), group).optional(),
   readModels: readModelRecord,
+  agents: z
+    .strictObject({
+      claude: z
+        .strictObject({
+          cwd: z.string().trim().min(1).optional(),
+          ...SessionOptions.shape,
+          pluginDirs: z.array(z.string().min(1)).optional(),
+          mcpConfig: z.array(z.string().min(1)).optional(),
+          allowedTools: z.array(z.string().min(1)).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
   bots: z.array(z.custom<BotDef>()).default([]),
   channels: z.array(z.custom<ChannelDef>()).default([]),
   workflows: z.array(z.custom<WorkflowDef<any>>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
-  sessionTypes: z.array(z.custom<SessionTypeDef>()).default([]),
   cacheProjections,
   mcp,
   ui,
@@ -329,7 +340,6 @@ export type HostOnlyKey =
   | "api"
   | "readModels"
   | "uploads"
-  | "sessionTypes"
   | "roles"
   | "channels"
   | "workflows";
@@ -444,7 +454,6 @@ export function resolveConfig(
   validateChannels(resolved, configPath);
   validateWorkflows(resolved, configPath);
   inSection("workflows", configPath, () => runWorkflows(resolved));
-  validateSessionTypes(resolved.sessionTypes, configPath);
   validateRoles(resolved, configPath);
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
@@ -488,15 +497,24 @@ export function resolveConfig(
         }
       }
     }
-    for (const type of resolved.sessionTypes) {
-      for (const tool of type.tools) {
+    const listed = new Set([
+      FINISH_STAGE_TOOL,
+      ...resolved.mcp.tools.map(toolName),
+    ]);
+    for (const workflow of resolved.workflows) {
+      for (const { name, command, payload } of workflow.stages) {
         if (
-          !resolved.mcp.tools.some(
-            (listed) => toolDef(listed) === toolDef(tool),
-          )
+          !isSessionStage(command.name) ||
+          payload === undefined ||
+          typeof payload === "function"
         ) {
+          continue;
+        }
+        const { tools = [] } = payload as { tools?: readonly string[] };
+        const unlisted = tools.find((tool) => !listed.has(tool));
+        if (unlisted !== undefined) {
           throw new TypeError(
-            `Session type "${type.id}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
+            `Workflow "${workflow.id}" stage "${name}" tool "${unlisted}" must be listed in mcp.tools.`,
           );
         }
       }
@@ -663,33 +681,12 @@ function validateWorkflows(
         `Workflow "${workflow.id}" in config at "${configPath}" has the supervisor "${supervisor}", which is not in \`bots\`.`,
       );
     }
-    validateStages(
-      workflow,
-      `Workflow "${workflow.id}"`,
-      configPath,
-      commands,
-      (bot) => (bots.has(bot) ? undefined : "which is not in `bots`"),
-    );
-  }
-}
-
-function validateStages(
-  workflow: WorkflowDef<any>,
-  owner: string,
-  configPath: string,
-  commands: Set<CommandDef | QueryDef>,
-  refuseBot: (bot: string) => string | undefined,
-): void {
-  for (const stage of workflow.stages) {
-    const where = `${owner} stage "${stage.name}" in config at "${configPath}"`;
-    const refused = stage.kind === "bot" ? refuseBot(stage.bot.id) : undefined;
-    if (stage.kind === "bot" && refused !== undefined) {
-      throw new ConfigError(`${where} asks bot "${stage.bot.id}", ${refused}.`);
-    }
-    if (stage.kind === "command" && !commands.has(stage.command)) {
-      throw new ConfigError(
-        `${where} sends "${stage.command.name}", which is not in \`commands\`.`,
-      );
+    for (const stage of workflow.stages) {
+      if (!commands.has(stage.command)) {
+        throw new ConfigError(
+          `Workflow "${workflow.id}" stage "${stage.name}" in config at "${configPath}" sends "${stage.command.name}", which is not in \`commands\`.`,
+        );
+      }
     }
   }
 }
@@ -729,26 +726,6 @@ function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
         );
       }
     }
-  }
-}
-
-function validateSessionTypes(
-  types: readonly SessionTypeDef[],
-  configPath: string,
-): void {
-  const ids = new Set<string>();
-  for (const type of types) {
-    if (!isSessionTypeDef(type)) {
-      throw new ConfigError(
-        `Invalid session type in config at "${configPath}". Each entry in \`sessionTypes\` must come from defineSessionType().`,
-      );
-    }
-    if (ids.has(type.id)) {
-      throw new ConfigError(
-        `Session type "${type.id}" in config at "${configPath}" is defined twice. Each needs its own id.`,
-      );
-    }
-    ids.add(type.id);
   }
 }
 
@@ -826,7 +803,6 @@ const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
   StartWorkflow.name,
   StopWorkflow.name,
   AdvanceWorkflow.name,
-  RunStageSession.name,
   FinishStage.name,
   AnswerStage.name,
 ]);

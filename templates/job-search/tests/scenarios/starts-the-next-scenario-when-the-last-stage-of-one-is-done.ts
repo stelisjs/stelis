@@ -1,13 +1,13 @@
+import { RunAgentSession } from "stelisjs/events";
 import { state, type Scenario } from "stelisjs/testing";
 import { expect } from "vitest";
-import { APPLICATION_WRITER, ASSISTANT } from "../../events/schema.ts";
 import { jobSearchProjection, statusOf } from "../../projections/jobSearch.ts";
 import { ad, startApplication } from "../given.ts";
 import {
   assistant,
   bySkill,
   eventually,
-  sessionsOf,
+  stageSessions,
   workflowOfJob,
 } from "../sessions.ts";
 
@@ -25,10 +25,7 @@ export default {
 } satisfies Scenario;
 
 export async function expectAnswers() {
-  await eventually(() => expect(sessionsOf(ASSISTANT)).toHaveLength(2));
-  await eventually(() =>
-    expect(sessionsOf(APPLICATION_WRITER)).toHaveLength(1),
-  );
+  await eventually(() => expect(stageSessions()).toHaveLength(3));
   expect(workflowOfJob(1)).toMatchObject({
     done: ["worktree", "research-job"],
     steps: [
@@ -38,13 +35,13 @@ export async function expectAnswers() {
         part: "tailor-cv",
         stage: "WriteCv",
         status: "running",
-        bot: ASSISTANT,
+        command: RunAgentSession.name,
       },
       {
         part: "answer-form",
         stage: "AnswerForm",
         status: "running",
-        bot: APPLICATION_WRITER,
+        command: RunAgentSession.name,
       },
     ],
   });
