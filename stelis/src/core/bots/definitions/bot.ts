@@ -41,7 +41,7 @@ export interface BotSession {
   runId: string;
   /** The session this one continues. Absent when it starts one. */
   resume?: string;
-  /** The directory of the thread or of the workflow run, or the bot's. Absent when the session runs in the project directory. */
+  /** The directory of the thread or of the workflow run, or the agent's. Absent when the session runs in the project directory. */
   cwd?: string;
   /** Absent when the session works on a stage of a workflow. */
   channelId?: string;
@@ -108,8 +108,6 @@ export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   newSession: BotCli<BotConfig<Shape>>;
   reopenTerminal?: BotCli<BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
-  /** Where a session of the bot runs when its thread has no directory. */
-  cwd?: string;
   /** The agent the bot's sessions run, whose entry in the config's `agents` they start with. */
   agent?: keyof AgentsConfig;
 }
@@ -162,7 +160,6 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
     newSession: spec.newSession,
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
-    ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
     ...(spec.agent === undefined ? {} : { agent: spec.agent }),
   };
 }
@@ -206,12 +203,6 @@ export function validateBotSpec(spec: Omit<BotSpec<any>, "id">): void {
         `Bot "${spec.name}" needs a \`${key}\`: a string or a function.`,
       );
     }
-  }
-  if (
-    spec.cwd !== undefined &&
-    (typeof spec.cwd !== "string" || spec.cwd.trim().length === 0)
-  ) {
-    throw new TypeError(`Bot "${spec.name}" cwd must be a non-empty path.`);
   }
   if (
     spec.instructions !== undefined &&

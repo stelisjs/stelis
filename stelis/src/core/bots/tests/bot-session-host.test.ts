@@ -423,12 +423,13 @@ describe("thread directories", () => {
   });
 });
 
-describe("a bot's own directory", () => {
-  test("a session runs in its thread's directory, and in the bot's cwd without one", async () => {
-    const { bot, sessions } = recording({ cwd: "target" });
+describe("an agent's directory", () => {
+  test("a session runs in its thread's directory, and in its agent's without one", async () => {
+    const { bot, sessions } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
       directories: { root: "worktree" },
       directoryExists: () => true,
+      agents: { claude: { cwd: "target" } },
     });
     receive(message("root"));
     await idle(host);
@@ -445,7 +446,7 @@ describe("a bot's own directory", () => {
     );
   });
 
-  test("a session of a bot without a cwd runs in its agent's, and gets what the config says for that agent", async () => {
+  test("a session gets what the config says for its bot's agent", async () => {
     const claude = { cwd: "search", allowedTools: ["mcp__jobs"] };
     const { bot, sessions } = recording({ agent: "claude" });
     const { host, receive } = await start([bot], {
@@ -456,18 +457,6 @@ describe("a bot's own directory", () => {
     await idle(host);
 
     expect(sessions).toMatchObject([{ cwd: "search", agent: claude }]);
-  });
-
-  test("a bot's own cwd wins over its agent's", async () => {
-    const { bot, sessions } = recording({ agent: "claude", cwd: "notes" });
-    const { host, receive } = await start([bot], {
-      directoryExists: () => true,
-      agents: { claude: { cwd: "search" } },
-    });
-    receive(message("root"));
-    await idle(host);
-
-    expect(sessions.map(({ cwd }) => cwd)).toEqual(["notes"]);
   });
 
   test("a bot without an agent gets nothing from the config's agents", async () => {
@@ -484,10 +473,11 @@ describe("a bot's own directory", () => {
     ]);
   });
 
-  test("a bot whose directory is missing fails its run with that reason", async () => {
-    const { bot } = recording({ cwd: "gone" });
+  test("a session whose agent's directory is missing fails its run with that reason", async () => {
+    const { bot } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
       directoryExists: (path) => path !== "gone",
+      agents: { claude: { cwd: "gone" } },
     });
     receive(message("root"));
     await idle(host);
@@ -496,7 +486,7 @@ describe("a bot's own directory", () => {
     expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
       exitCode: 1,
       reason:
-        'The session could not be prepared: The bot\'s directory "gone" does not exist.',
+        'The session could not be prepared: The agent\'s directory "gone" does not exist.',
     });
   });
 });

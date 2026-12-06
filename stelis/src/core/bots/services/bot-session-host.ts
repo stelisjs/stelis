@@ -623,7 +623,7 @@ export class BotSessionHost {
         threadId === undefined ? undefined : channel.directories[threadId];
       const agent =
         bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
-      const cwd = threadCwd ?? bot.cwd ?? agent?.cwd;
+      const cwd = threadCwd ?? agent?.cwd;
       session.cwd = cwd;
       const entry = channels.session(bot.id, channelId, threadId);
       const resumed =
@@ -654,7 +654,7 @@ export class BotSessionHost {
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
         throw new Error(
-          `The ${threadCwd !== undefined ? "thread's" : bot.cwd !== undefined ? "bot's" : "agent's"} directory "${cwd}" does not exist.`,
+          `The ${threadCwd !== undefined ? "thread's" : "agent's"} directory "${cwd}" does not exist.`,
         );
       }
       sessionId = resumed?.sessionId ?? runId;

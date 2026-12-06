@@ -22,8 +22,6 @@ export interface ClaudeBotSpec {
   instructions: string;
   /** Each file goes to `--mcp-config`, next to the ones of `agents.claude` in the config; a relative path is from the app's root. */
   mcpConfig?: string | readonly string[];
-  /** Where a session runs when its thread has no directory; without it, the `cwd` of `agents.claude` in the config. */
-  cwd?: string;
   /** Each goes to `--plugin-dir`, after the ones of `agents.claude` in the config; a relative path is from the app's root. */
   pluginDirs?: string | readonly string[];
   /** Claude Code settings with the hooks, relative to the app's root. */
@@ -74,7 +72,6 @@ export function defineBot({
   mcpConfig = ".mcp.json",
   settings = ".claude/bot-hooks.json",
   allowedTools = [],
-  cwd,
   pluginDirs = [],
 }: ClaudeBotSpec) {
   const mcpConfigs = (
@@ -127,6 +124,5 @@ export function defineBot({
       `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
     mcpTools: tools,
     agent: "claude",
-    ...(cwd === undefined ? {} : { cwd }),
   });
 }

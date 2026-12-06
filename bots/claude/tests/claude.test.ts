@@ -128,17 +128,3 @@ test("every plugin goes to --plugin-dir, a relative one from the app's root", ()
     `--strict-mcp-config --plugin-dir ${appFile("plugin")} --plugin-dir /home/me/skills --allowedTools`,
   );
 });
-
-test("a bot with a cwd hands it to its sessions", () => {
-  const inTarget = defineBot({
-    id: "notes",
-    name: "Notes",
-    model: "sonnet",
-    effort: "low",
-    tools: [],
-    instructions: "You keep the notes.",
-    cwd: "/home/me/notes",
-  });
-  expect(inTarget.cwd).toBe("/home/me/notes");
-  expect(notes.cwd).toBeUndefined();
-});
