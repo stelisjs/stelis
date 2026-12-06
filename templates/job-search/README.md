@@ -2,10 +2,10 @@
 
 ```sh
 pnpm install
-JOB_SEARCH_TARGET=~/git/job-search pnpm stelis start
+pnpm stelis start
 ```
 
-`JOB_SEARCH_TARGET` is the git repository of your job search. Open http://localhost:4256, or http://localhost:4258 for the Stelis chat. `JOB_SEARCH_PORT`, `JOB_SEARCH_UI_PORT`, `JOB_SEARCH_CHAT_UI_PORT` and `JOB_SEARCH_DB` override the server port, the two UI ports and the event log, a file path or a Postgres URL.
+Open http://localhost:4256, or http://localhost:4258 for the Stelis chat. `JOB_SEARCH_TARGET` sets the git repository of your job search, created if missing; without it the repository is `stelis-job-search/job-search` in your user data directory. `JOB_SEARCH_PORT`, `JOB_SEARCH_UI_PORT`, `JOB_SEARCH_CHAT_UI_PORT` and `JOB_SEARCH_DB` override the server port, the two UI ports and the event log, a file path or a Postgres URL.
 
 ## Tests
 

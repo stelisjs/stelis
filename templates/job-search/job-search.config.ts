@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { hasCommit, startRepository } from "./git/git.ts";
 
 export interface JobSearch {
@@ -13,13 +14,25 @@ export interface JobSearch {
 
 const mainBranch = "main";
 
-function targetOf(path: string | undefined): string {
-  if (!path) {
-    throw new Error(
-      "Set JOB_SEARCH_TARGET to the git repository of your job search.",
-    );
+function dataDirectory(): string {
+  const home = homedir();
+  switch (process.platform) {
+    case "darwin":
+      return join(home, "Library", "Application Support");
+    case "win32":
+      return process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+    default:
+      return process.env.XDG_DATA_HOME || join(home, ".local", "share");
   }
-  const root = startRepository(resolve(path), mainBranch);
+}
+
+function targetOf(path: string | undefined): string {
+  const root = startRepository(
+    path
+      ? resolve(path)
+      : join(dataDirectory(), "stelis-job-search", "job-search"),
+    mainBranch,
+  );
   if (!hasCommit(root, mainBranch)) {
     throw new Error(`${root} has commits but no ${mainBranch} branch.`);
   }
