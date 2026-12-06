@@ -203,11 +203,6 @@ export const FollowPath = uiCommand(
 
 export const ChangeJobAdsView = uiCommand("ChangeJobAdsView", JobAdsView);
 
-export const ChangeColumnVisibility = uiCommand(
-  "ChangeColumnVisibility",
-  z.object({ hidden: z.array(z.string()) }),
-);
-
 export const LoadJobAds = uiCommand("LoadJobAds", JobAdsView);
 
 export const LoadJob = uiCommand("LoadJob", JobRef);

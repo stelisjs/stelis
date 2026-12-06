@@ -75,11 +75,6 @@ export const JobAdsRead = uiEvent(
   }),
 );
 
-export const ColumnVisibilityChanged = uiEvent(
-  "ColumnVisibilityChanged",
-  z.object({ hidden: z.array(z.string()) }),
-);
-
 export const JobRead = uiEvent("JobRead", z.object({ job: JobAd }));
 
 export const CommandFailed = uiEvent(

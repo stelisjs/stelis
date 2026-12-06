@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Chat } from "stelisjs/react";
 import { Button } from "./components/ui/button.tsx";
 import { JobPage } from "./JobPage.tsx";
-import { JobsPage } from "./JobTable.tsx";
+import { JobsPage } from "./JobsPage.tsx";
 import { NavRail } from "./NavRail.tsx";
 import { pathOf } from "./route.ts";
 import { SearchesPage } from "./SearchesPage.tsx";

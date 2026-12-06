@@ -2,6 +2,7 @@ import {
   APPLICATION_DIRECTORY,
   type Employment,
   type JobAd,
+  type JobAdRow,
   type JobStatus,
   type Remote,
   type Salary,
@@ -115,14 +116,14 @@ const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
-const dayMonthOf = (iso: string) => DAY_MONTH.format(dateOf(iso));
+export const dayMonthOf = (iso: string) => DAY_MONTH.format(dateOf(iso));
 
 const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 const midnightOf = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-const daysAgo = (iso: string, now: Date) =>
+export const daysAgo = (iso: string, now = new Date()) =>
   RELATIVE.format(
     -Math.round((midnightOf(now) - midnightOf(dateOf(iso))) / 86_400_000),
     "day",
@@ -131,13 +132,20 @@ const daysAgo = (iso: string, now: Date) =>
 const capitalized = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-function locationOf({ remote, location, country }: JobAd) {
+export function locationOf({
+  remote,
+  location,
+  country,
+}: Pick<JobAdRow, "remote" | "location" | "country">) {
   const place = [location, countryOf(country)].filter(Boolean).join(", ");
   const how = remote === "unknown" ? "" : REMOTE_LABEL[remote];
   return how && place ? `${how} in ${place}` : how || place;
 }
 
-function roleOf({ seniority, employment }: JobAd) {
+export function roleOf({
+  seniority,
+  employment,
+}: Pick<JobAdRow, "seniority" | "employment">) {
   return capitalized(
     [
       seniority === "unknown" ? "" : SENIORITY_LABEL[seniority],
@@ -150,7 +158,10 @@ function roleOf({ seniority, employment }: JobAd) {
   );
 }
 
-const recruiterOf = ({ company, recruiter }: JobAd) =>
+export const recruiterOf = ({
+  company,
+  recruiter,
+}: Pick<JobAdRow, "company" | "recruiter">) =>
   recruiter === undefined
     ? undefined
     : recruiter === company

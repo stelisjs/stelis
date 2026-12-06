@@ -5,7 +5,6 @@ import {
 } from "stelisjs/events";
 import type { z } from "zod";
 import {
-  ColumnVisibilityChanged,
   CommandFailed,
   FileTreeResized,
   JobAdsRead,
@@ -41,7 +40,6 @@ export const StoreEvent = eventUnion(
   PageOpened,
   JobAdsViewChanged,
   JobAdsRead,
-  ColumnVisibilityChanged,
   JobRead,
   CommandFailed,
   NoticeDismissed,
@@ -63,7 +61,6 @@ export interface Notice {
 export interface State extends JobSearchState, Route {
   view: JobAdsView;
   listed: JobAdsPage;
-  hiddenColumns: string[];
   ads: Record<number, JobAd>;
   notices: Notice[];
   files: Record<number, JobFile[]>;
@@ -97,7 +94,6 @@ export const initial: State = {
       source: {},
     },
   },
-  hiddenColumns: ["employment", "applyBy", "source", "searchNum"],
   ads: {},
   notices: [],
   files: {},
@@ -164,8 +160,6 @@ export function reduce(
       const { view, ...listed } = event.payload;
       return sameView(view, state.view) ? { ...state, listed } : state;
     }
-    case "ColumnVisibilityChanged":
-      return { ...state, hiddenColumns: event.payload.hidden };
     case "JobRead": {
       const { job } = event.payload;
       return { ...state, ads: { ...state.ads, [job.jobNum]: job } };

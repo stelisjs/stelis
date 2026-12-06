@@ -6,7 +6,6 @@ import {
   ShowChat,
 } from "stelisjs/events";
 import {
-  ChangeColumnVisibility,
   CloseSession,
   ChangeJobAdsView,
   DismissNotice,
@@ -31,7 +30,6 @@ import {
   WatchSession,
 } from "../../commands/commands.ts";
 import {
-  ColumnVisibilityChanged,
   FileTreeResized,
   JobAdsRead,
   JobAdsViewChanged,
@@ -124,13 +122,6 @@ export const changeJobAdsView = defineUiHandler({
   trigger: ChangeJobAdsView,
   handler: async ({ payload }, { emit }) => {
     await emit(JobAdsViewChanged.create(payload));
-  },
-});
-
-export const changeColumnVisibility = defineUiHandler({
-  trigger: ChangeColumnVisibility,
-  handler: async ({ payload }, { emit }) => {
-    await emit(ColumnVisibilityChanged.create(payload));
   },
 });
 

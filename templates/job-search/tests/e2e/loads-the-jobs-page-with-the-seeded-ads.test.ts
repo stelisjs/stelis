@@ -5,7 +5,7 @@ import { ad } from "../given.ts";
 
 const titles = ["Platform engineer", "Staff engineer", "Senior engineer"];
 
-test("the Jobs page lists the seeded ads newest first, with their count and one page", async () => {
+test("the Jobs page lists the seeded ads newest first, with their count and no paging", async () => {
   await play({
     description: "seeds three job ads",
     given: [
@@ -16,14 +16,12 @@ test("the Jobs page lists the seeded ads newest first, with their count and one 
     when: [OpenJobs.create({})],
   });
 
-  const rows = page().locator("tbody tr");
-  await rows.nth(2).waitFor();
-  const shown = await rows.evaluateAll((each) =>
-    each.map((row) => row.querySelector("td")?.textContent),
+  const cards = page().locator("article");
+  await cards.nth(2).waitFor();
+  const shown = await cards.evaluateAll((each) =>
+    each.map((card) => card.querySelector("h3")?.textContent),
   );
   expect(shown).toEqual(titles);
   await page().getByText("3 job ads").waitFor();
-  expect(await page().getByLabel("Page", { exact: true }).textContent()).toBe(
-    "Page 1 of 1",
-  );
+  expect(await page().getByLabel("Pages").count()).toBe(0);
 });
