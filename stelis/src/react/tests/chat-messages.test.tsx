@@ -179,5 +179,5 @@ test("while a bot works, a line under the last message names it and says its ses
   expect(status?.previousElementSibling?.classList).toContain(
     "stelis-chat-note",
   );
-  expect(status?.textContent).toBe("@notes: session in progress…");
+  expect(status?.textContent).toBe("notes: session in progress…");
 });

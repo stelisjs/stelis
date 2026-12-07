@@ -258,12 +258,13 @@ export const ResetChannelSession = systemCommand(
   { result: z.object({ reset: z.boolean() }) },
 );
 
+/** Without `threadId`, sets the directory of the channel's top-level messages and of each thread that has none of its own. */
 export const SetThreadDirectory = systemCommand(
   "stelis.SetThreadDirectory",
   z.object({
     channelId: z.string().min(1),
-    threadId: z.string().min(1),
-    cwd: z.string().min(1),
+    threadId: z.string().min(1).optional(),
+    cwd: z.string().trim().min(1),
   }),
 );
 

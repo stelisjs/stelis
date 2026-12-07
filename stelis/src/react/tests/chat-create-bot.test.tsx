@@ -492,6 +492,72 @@ test("a preview validation failure clears old commands and recovers on valid inp
   expect(command("CLI command executed on new session")).not.toBeNull();
 });
 
+test("a template whose required settings have no default asks for no preview until they are chosen, and says so", async () => {
+  const fetch = mockApi();
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, options) =>
+    is("stelis.ListDynamicBotTemplates", url, options)
+      ? json({
+          templates: [
+            {
+              name: "claude",
+              prompt: "Help",
+              configurable: {
+                type: "object",
+                properties: {
+                  model: {
+                    type: "string",
+                    enum: ["sonnet", "opus"],
+                    title: "Model",
+                  },
+                  effort: {
+                    type: "string",
+                    enum: ["low", "high"],
+                    title: "Effort",
+                  },
+                },
+                required: ["model", "effort"],
+              },
+            },
+          ],
+        })
+      : original(url, options),
+  );
+  await render();
+  await click(buttons("New bot"));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  const preview = () =>
+    chatRoot().querySelector(".stelis-chat-command-preview");
+  expect(payloads(fetch, "stelis.PreviewDynamicBot")).toEqual([]);
+  expect(preview()?.textContent).toBe(
+    "Choose Model and Effort to see the commands.",
+  );
+  expect(preview()?.querySelector(".stelis-chat-config-error")).toBeNull();
+
+  for (const [field, value] of [
+    ["Model", "opus"],
+    ["Effort", "low"],
+  ] as const) {
+    await click(inputFor(field));
+    await click(
+      [...chatRoot().querySelectorAll('[role="option"]')].find(
+        (node) => node.textContent === value,
+      )!,
+    );
+  }
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(payloads(fetch, "stelis.PreviewDynamicBot")).toMatchObject([
+    { config: { model: "opus", effort: "low" } },
+  ]);
+  expect(command("CLI command executed on new session")?.textContent).toBe(
+    "claude --model opus {{prompt}}",
+  );
+});
+
 test("the side menu shows one panel at a time and opens the panel with the first issue", async () => {
   mockApi();
   await render();

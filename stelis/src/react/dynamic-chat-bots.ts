@@ -11,6 +11,7 @@ import {
 } from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
 import type { Subscription } from "../core/system/events/stelis-events.js";
+import { useChats } from "./chats.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
@@ -129,38 +130,47 @@ export interface ChatBotProfile {
 
 const profileCache = new WeakMap<
   object,
-  Promise<ReadonlyMap<string, ChatBotProfile>>
+  {
+    instances: Chats["instances"];
+    listed: Promise<ReadonlyMap<string, ChatBotProfile>>;
+  }
 >();
 
 function listProfiles(
   client: ReturnType<typeof useStelisClient>,
+  instances: Chats["instances"],
 ): Promise<ReadonlyMap<string, ChatBotProfile>> {
-  let listed = profileCache.get(client);
-  if (listed === undefined) {
-    listed = ask<{
-      bots: {
-        id: string;
-        name?: string;
-        avatar?: BotAvatarId;
-        description?: string;
-      }[];
-    }>(client, ListBots.create({})).then(
-      ({ bots }) =>
-        new Map(
-          bots.map(({ id, name, avatar, description }) => [
-            id,
-            {
-              bot: id,
-              title: name ?? id,
-              avatar: botAvatar(id, avatar),
-              ...(description === undefined ? {} : { description }),
-            },
-          ]),
-        ),
-    );
-    listed.catch(() => profileCache.delete(client));
-    profileCache.set(client, listed);
+  const cached = profileCache.get(client);
+  if (cached?.instances === instances) {
+    return cached.listed;
   }
+  const listed = ask<{
+    bots: {
+      id: string;
+      name?: string;
+      avatar?: BotAvatarId;
+      description?: string;
+    }[];
+  }>(client, ListBots.create({})).then(
+    ({ bots }) =>
+      new Map(
+        bots.map(({ id, name, avatar, description }) => [
+          id,
+          {
+            bot: id,
+            title: name ?? id,
+            avatar: botAvatar(id, avatar),
+            ...(description === undefined ? {} : { description }),
+          },
+        ]),
+      ),
+  );
+  listed.catch(() => {
+    if (profileCache.get(client)?.listed === listed) {
+      profileCache.delete(client);
+    }
+  });
+  profileCache.set(client, { instances, listed });
   return listed;
 }
 
@@ -168,10 +178,11 @@ const noProfiles: ReadonlyMap<string, ChatBotProfile> = new Map();
 
 export function useBotProfiles(): ReadonlyMap<string, ChatBotProfile> {
   const client = useStelisClient();
+  const instances = useChats((chats) => chats.instances);
   const [profiles, setProfiles] = useState(noProfiles);
   useEffect(() => {
     let current = true;
-    listProfiles(client)
+    listProfiles(client, instances)
       .then((listed) => {
         if (current) {
           setProfiles(listed);
@@ -181,8 +192,21 @@ export function useBotProfiles(): ReadonlyMap<string, ChatBotProfile> {
     return () => {
       current = false;
     };
-  }, [client]);
-  return profiles;
+  }, [client, instances]);
+  const made = Object.values(instances);
+  if (made.length === 0) {
+    return profiles;
+  }
+  const merged = new Map(profiles);
+  for (const { id, name, avatar } of made) {
+    merged.set(id, {
+      ...merged.get(id),
+      bot: id,
+      title: name,
+      avatar: botAvatar(id, avatar),
+    });
+  }
+  return merged;
 }
 
 export const profileOf = (

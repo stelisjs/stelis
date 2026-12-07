@@ -16,6 +16,7 @@ import {
   usePaneSupport,
   type ChatLabels,
 } from "./chat.js";
+import { markdownFirstLine } from "./chat-markdown.js";
 import { BotFace } from "./chat-notes.js";
 import { useChatStatus } from "./chat-status.js";
 import { ATTENTION_COLOR } from "./chat-workflows.js";
@@ -116,7 +117,7 @@ function resolve(
     place,
     channel,
     ...(root === undefined ? {} : { root }),
-    title: root?.text.split("\n")[0] || channel.name,
+    title: markdownFirstLine(root?.text ?? "") || channel.name,
     subtitle: channel.direct ? channel.name : `#${channel.name}`,
     members,
   };

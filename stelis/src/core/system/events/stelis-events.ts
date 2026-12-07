@@ -208,9 +208,14 @@ export const ChannelSessionReset = systemEvent(
   z.object({ channelId: z.string(), threadId: z.string().optional() }),
 );
 
+/** Without `threadId`, the directory of the channel's top-level messages and of each thread that has none of its own. */
 export const ThreadDirectorySet = systemEvent(
   "stelis.ThreadDirectorySet",
-  z.object({ channelId: z.string(), threadId: z.string(), cwd: z.string() }),
+  z.object({
+    channelId: z.string(),
+    threadId: z.string().optional(),
+    cwd: z.string(),
+  }),
 );
 
 export const channelEvents = {
@@ -347,6 +352,13 @@ export const StageAttention = z.strictObject({
   status: z.enum(["asked", "failed"]),
 });
 export type StageAttention = z.infer<typeof StageAttention>;
+
+/** The `data` of the system message that asks the user for the directory the `bots` work in, in its conversation. */
+export const DirectoryAsked = z.strictObject({
+  ask: z.literal("directory"),
+  bots: z.array(z.string()).min(1),
+});
+export type DirectoryAsked = z.infer<typeof DirectoryAsked>;
 
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChannelToolStarted = systemEvent(

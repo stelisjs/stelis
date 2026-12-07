@@ -339,6 +339,20 @@ export function inlineMarkdown(text: string): ReactNode[] {
   return parts;
 }
 
+export function unsetConfigFields(
+  properties: Record<string, BotConfigSchema>,
+  required: string[],
+  config: Record<string, unknown>,
+): string[] {
+  return required.flatMap((key) => {
+    const schema = properties[key];
+    const value = config[key];
+    return schema !== undefined && (value === undefined || value === "")
+      ? [schema.title ?? key]
+      : [];
+  });
+}
+
 export function parseConfigFields(
   properties: Record<string, BotConfigSchema>,
   required: string[],

@@ -254,3 +254,34 @@ export function ChatMarkdown({
     </div>
   );
 }
+
+export function markdownFirstLine(text: string): string {
+  for (const block of blocksOf(text)) {
+    const source =
+      block.type === "list" ? (block.items[0]?.text ?? "") : block.text;
+    const line = source.split("\n").find((each) => each.trim() !== "");
+    if (line !== undefined) {
+      return plainInline(line).trim();
+    }
+  }
+  return "";
+}
+
+function plainInline(text: string): string {
+  return text.replace(
+    INLINE,
+    (
+      whole,
+      code: string | undefined,
+      strong: string | undefined,
+      label: string | undefined,
+      _href: string | undefined,
+      emphasis: string | undefined,
+    ) =>
+      code ??
+      (strong === undefined ? undefined : plainInline(strong)) ??
+      label ??
+      (emphasis === undefined ? undefined : plainInline(emphasis)) ??
+      whole,
+  );
+}

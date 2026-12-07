@@ -162,7 +162,7 @@ test("a bot's tool calls stay out of the conversation while the preview names th
     ),
   ).toEqual(["Add soup"]);
   expect(log().querySelector(".stelis-chat-status-line")?.textContent).toBe(
-    "@chef: session in progress…",
+    "Chef: session in progress…",
   );
 
   await deliver(
@@ -192,6 +192,6 @@ test("a running turn with a tool call and no message yet shows only the line tha
 
   expect(log().querySelectorAll("article")).toHaveLength(0);
   expect(log().querySelector(".stelis-chat-status-line")?.textContent).toBe(
-    "@chef: session in progress…",
+    "Chef: session in progress…",
   );
 });

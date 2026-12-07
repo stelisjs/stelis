@@ -498,3 +498,92 @@ test("expand opens a direct message's window as the bot's direct message in the 
     "The application form asks for your notice period.",
   );
 });
+
+test("a bot made while the page is open is shown by its name in the dock's windows without a reload", async () => {
+  const fetch = server();
+  await render();
+  const listed = payloads(fetch, "stelis.ListBots").length;
+  await deliver(
+    [
+      "DynamicBotCreated",
+      {
+        id: "01a25140-made",
+        name: "Scout",
+        template: "claude",
+        config: {},
+        avatar: "curious-lion",
+      },
+    ],
+    [
+      "ChannelOpened",
+      {
+        channelId: "research",
+        name: "Research",
+        bots: [{ bot: "01a25140-made", notify: "all" }],
+      },
+    ],
+    [
+      "ChannelMessageSent",
+      {
+        channelId: "research",
+        messageId: "finding",
+        authorId: "01a25140-made",
+        content: "A finding",
+        mentions: [],
+      },
+    ],
+  );
+  await send("OpenChat", { channel: "research" });
+
+  const window = windowOf("Research");
+  expect(window.querySelector("header")?.textContent).toContain(
+    "ResearchScout",
+  );
+  expect(
+    window
+      .querySelector('[aria-label^="In this channel: "]')
+      ?.getAttribute("aria-label"),
+  ).toBe("In this channel: Scout");
+  expect(window.querySelector('[role="log"]')?.textContent).toContain(
+    "ScoutA finding",
+  );
+  expect(window.textContent).not.toContain("01a25140-made");
+  expect(payloads(fetch, "stelis.ListBots").length).toBeGreaterThan(listed);
+});
+
+test("a thread whose first message is Markdown is titled by its first line as plain text, in its window and in Messages", async () => {
+  server();
+  await render();
+  await deliver(
+    [
+      "ChannelMessageSent",
+      {
+        channelId: "jobs",
+        messageId: "pick",
+        authorId: "writer",
+        content:
+          "**Event sourcing pick of the week**\n\nArchiving old streams.",
+        mentions: [],
+      },
+    ],
+    [
+      "ChannelMessageReceived",
+      {
+        channelId: "jobs",
+        threadId: "pick",
+        messageId: "why",
+        content: "Why this one?",
+        mentions: [],
+      },
+    ],
+  );
+  await send("OpenChat", { channel: "jobs", thread: "pick" });
+  expect(windows()).toEqual(["Event sourcing pick of the week"]);
+
+  await click(button("Messages"));
+  expect(
+    [
+      ...chatRoot().querySelectorAll('[data-slot="popover-content"] li button'),
+    ].map((each) => each.textContent),
+  ).toContain("Event sourcing pick of the week#Jobs");
+});

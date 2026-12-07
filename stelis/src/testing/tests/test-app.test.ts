@@ -10,6 +10,7 @@ import { defineHandler } from "../../core/runs/definitions/reaction.js";
 import {
   ExecuteCliCommand,
   SendChannelMessage,
+  SetThreadDirectory,
 } from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
@@ -202,6 +203,39 @@ test("a fake bot answers with the bot's tools, as its session, and exits when do
       "stelis.RunSucceeded",
     ]),
   );
+});
+
+test("a bot whose agent has no directory is asked for one in its chat, and works in the folder it is given", async () => {
+  app = await testApp({
+    ...config,
+    agents: { claude: {} },
+    bots: [
+      defineBot({
+        id: "helper",
+        name: "Helper",
+        newSession: "helper",
+        mcpTools: [Answer],
+        agent: "claude",
+      }),
+    ],
+  });
+  await app.send(Ask.create({ question: "why?" }));
+  await app.settled();
+  expect(app.sessions.specs).toEqual([]);
+  const asked = (await app.events()).find(
+    (entry) => entry.type === "stelis.ChannelSystemMessagePosted",
+  )!;
+  expect(asked.payload).toMatchObject({
+    content: "Which folder does Helper work in?",
+    data: { ask: "directory", bots: ["helper"] },
+  });
+
+  const { channelId } = asked.payload as { channelId: string };
+  expect(
+    await app.send(SetThreadDirectory.create({ channelId, cwd: "/work" })),
+  ).toMatchObject({ status: "done" });
+  await app.settled();
+  expect(app.sessions.specs.map(({ cwd }) => cwd)).toEqual(["/work"]);
 });
 
 test("a fake bot that throws fails its session", async () => {

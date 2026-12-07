@@ -21,6 +21,7 @@ import {
   configFormValues,
   detailIssues,
   parseConfigFields,
+  unsetConfigFields,
 } from "./chat-bot-config-field.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import {
@@ -35,6 +36,8 @@ import {
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 
 type Tab = "profile" | "commands";
+
+const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 
 const tabFor = (key: string): Tab =>
   key === "name" || key === "avatar" || key === "prompt"
@@ -91,9 +94,15 @@ export function ChatCreateBot({
     config: parsedConfig.config,
     prompt,
   };
+  const unset = unsetConfigFields(properties, required, parsedConfig.config);
   const preview = useBotCommandPreview(
-    Object.keys(parsedConfig.issues).length || !template ? null : settings,
+    Object.keys(parsedConfig.issues).length || !template || unset.length > 0
+      ? null
+      : settings,
     labels,
+    unset.length > 0 && Object.keys(parsedConfig.issues).length === 0
+      ? labels.previewNeeds.replace("{settings}", () => NAMES.format(unset))
+      : undefined,
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

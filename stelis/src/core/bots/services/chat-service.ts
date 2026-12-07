@@ -22,6 +22,7 @@ import type { Emit } from "../../runs/definitions/reaction.js";
 import {
   BotsHostedElsewhere,
   ChannelNotReady,
+  DirectoryRefused,
   NotABotSession,
   NotSubscribed,
   UnknownBot,
@@ -40,6 +41,7 @@ import {
   ChannelSystemMessagePosted,
   ChannelToolFinished,
   ChannelToolStarted,
+  DirectoryAsked,
   ThreadDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
@@ -48,6 +50,7 @@ import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   botOrigin,
   parseMentions,
+  SYSTEM_AUTHOR,
   toolName as nameOfTool,
   USER_AUTHOR,
   type BotChannelMessage,
@@ -59,8 +62,10 @@ import { botInChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelBoard } from "./channel-board.js";
 import {
   conversation,
+  conversationDirectory,
   type ChannelState,
 } from "../projections/channel-fold.js";
+import type { AgentsConfig } from "../../config/definitions/agents.js";
 import type { RunningSession } from "./bot-session-host.js";
 import { DynamicBotError } from "../errors/bot-errors.js";
 import type {
@@ -78,7 +83,11 @@ export interface ChatRuns {
 }
 
 export interface ChatSessions {
-  received(bot: string, message: ChannelMessage): void;
+  received(
+    bot: string,
+    message: ChannelMessage,
+    ...more: ChannelMessage[]
+  ): void;
   stopSession(channelId: string, threadId?: string): boolean;
   done(runId: string): boolean;
   status(
@@ -108,9 +117,19 @@ export interface ChatServiceOptions {
   runBoard: ChatRuns;
   router?: CommandRouter;
   queries?: Queries;
+  /** The config's `agents`. A bot whose agent has no `cwd` answers only in a conversation with a directory, which the chat asks the user for. */
+  agents?: AgentsConfig;
+  /** Without it, every directory is taken to exist. */
+  directoryExists?: (path: string) => boolean;
   warn?: (message: string) => void;
   foldTimeoutMs?: number;
   sessionFinishedDelayMs?: number;
+}
+
+interface WaitingConversation {
+  channelId: string;
+  threadId?: string;
+  bots: Map<string, ChannelMessage[]>;
 }
 
 export interface ChatUpload {
@@ -167,6 +186,8 @@ export const MAX_MESSAGES_PAGE = 100;
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
+const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 export class ChatService {
   readonly #attachments: AttachmentStore;
   readonly #attachmentUrls: AttachmentUrls;
@@ -179,6 +200,10 @@ export class ChatService {
   readonly #runBoard: ChatRuns;
   readonly #router: CommandRouter | undefined;
   readonly #queries: Queries | undefined;
+  readonly #agents: AgentsConfig | undefined;
+  readonly #directoryExists: ((path: string) => boolean) | undefined;
+  readonly #waiting = new Map<string, WaitingConversation>();
+  readonly #asking = new Set<string>();
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
   readonly #sessionFinishedDelayMs: number;
@@ -197,6 +222,8 @@ export class ChatService {
     this.#runBoard = options.runBoard;
     this.#router = options.router;
     this.#queries = options.queries;
+    this.#agents = options.agents;
+    this.#directoryExists = options.directoryExists;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
     this.#sessionFinishedDelayMs =
@@ -311,7 +338,12 @@ export class ChatService {
         { correlationId: id },
       );
     }
+    this.#waitForAskedDirectories();
     this.#unsubscribe = this.#board.onEvent((event) => {
+      if (ThreadDirectorySet.is(event)) {
+        this.#resume(event.payload.channelId);
+        return;
+      }
       if (
         !ChannelMessageReceived.is(event) &&
         !ChannelMessageSent.is(event) &&
@@ -323,10 +355,135 @@ export class ChatService {
       if (message === undefined) {
         return;
       }
+      const { channelId, threadId } = message;
+      const waiting: string[] = [];
       for (const bot of this.#notified(message)) {
-        sessions.received(bot, message);
+        if (this.#needsDirectory(bot, channelId, threadId)) {
+          this.#wait(bot, channelId, threadId, [message]);
+          waiting.push(bot);
+        } else {
+          sessions.received(bot, message);
+        }
+      }
+      if (waiting.length > 0) {
+        this.#askDirectory(channelId, threadId, waiting);
       }
     });
+  }
+
+  #needsDirectory(botId: string, channelId: string, threadId?: string) {
+    const bot = this.#botIn(botId, channelId);
+    const channel = this.#board.get(channelId);
+    return (
+      bot?.agent !== undefined &&
+      this.#agents?.[bot.agent]?.cwd === undefined &&
+      channel !== undefined &&
+      conversationDirectory(channel, threadId) === undefined
+    );
+  }
+
+  #wait(
+    bot: string,
+    channelId: string,
+    threadId: string | undefined,
+    messages: readonly ChannelMessage[],
+  ): void {
+    const key = threadId ?? channelId;
+    let waiting = this.#waiting.get(key);
+    if (waiting === undefined) {
+      waiting = {
+        channelId,
+        ...(threadId === undefined ? {} : { threadId }),
+        bots: new Map(),
+      };
+      this.#waiting.set(key, waiting);
+    }
+    waiting.bots.set(bot, [...(waiting.bots.get(bot) ?? []), ...messages]);
+  }
+
+  #askDirectory(
+    channelId: string,
+    threadId: string | undefined,
+    bots: string[],
+  ): void {
+    const key = threadId ?? channelId;
+    const channel = this.#board.get(channelId);
+    if (
+      channel === undefined ||
+      this.#asking.has(key) ||
+      directoryAskedIn(channel, threadId)
+    ) {
+      return;
+    }
+    this.#asking.add(key);
+    const names = bots.map((bot) => this.#bot(bot)?.name ?? bot);
+    const data: DirectoryAsked = { ask: "directory", bots };
+    this.postSystem(
+      channelId,
+      `Which folder ${names.length === 1 ? "does" : "do"} ${NAMES.format(names)} work in?`,
+      { ...(threadId === undefined ? {} : { threadId }), data },
+    )
+      .catch((err: unknown) => {
+        this.#warn(
+          `Channel "${channelId}" could not ask for a directory: ${reason(err)}`,
+        );
+      })
+      .finally(() => this.#asking.delete(key));
+  }
+
+  #resume(channelId: string): void {
+    for (const [key, waiting] of this.#waiting) {
+      if (waiting.channelId !== channelId) {
+        continue;
+      }
+      for (const [bot, [first, ...more]] of waiting.bots) {
+        if (
+          first === undefined ||
+          this.#needsDirectory(bot, channelId, waiting.threadId)
+        ) {
+          continue;
+        }
+        waiting.bots.delete(bot);
+        this.#hosted().received(bot, first, ...more);
+      }
+      if (waiting.bots.size === 0) {
+        this.#waiting.delete(key);
+      }
+    }
+  }
+
+  #waitForAskedDirectories(): void {
+    for (const channel of this.#board.all()) {
+      const { channelId } = channel;
+      const asked = new Set(
+        channel.messages
+          .filter(isDirectoryAsk)
+          .map((message) => message.threadId),
+      );
+      for (const threadId of asked) {
+        const messages = channel.messages.filter(
+          (message) => message.threadId === threadId,
+        );
+        for (const { bot } of channel.bots) {
+          if (!this.#needsDirectory(bot, channelId, threadId)) {
+            continue;
+          }
+          const seen = this.#board.session(
+            bot,
+            channelId,
+            threadId,
+          )?.lastSeenMessageId;
+          const unanswered = messages
+            .slice(
+              messages.findIndex((message) => message.messageId === seen) + 1,
+            )
+            .filter((message) => this.#notified(message).includes(bot));
+          if (unanswered.length > 0) {
+            this.#wait(bot, channelId, threadId, unanswered);
+          }
+        }
+      }
+    }
   }
 
   #notified(message: ChannelMessage): string[] {
@@ -667,19 +824,38 @@ export class ChatService {
     return { reset: true };
   }
 
+  /** Sets the directory of the thread, or of the channel's top-level messages without `threadId`; the bots waiting for it answer. */
   async setThreadDirectory(
     channelId: string,
-    threadId: string,
+    threadId: string | undefined,
     cwd: string,
     emit: Emit,
   ): Promise<void> {
     this.#threadRoot(this.#channel(channelId), threadId);
-    await emit(ThreadDirectorySet.create({ channelId, threadId, cwd }), {
-      correlationId: channelId,
-    });
-    await this.#folded(
-      () => this.#board.get(channelId)?.directories[threadId] === cwd,
+    if (!ABSOLUTE_PATH.test(cwd)) {
+      throw new DirectoryRefused(
+        `"${cwd}" is not an absolute path. Write the whole path of the folder, such as /Users/me/notes.`,
+      );
+    }
+    if (this.#directoryExists?.(cwd) === false) {
+      throw new DirectoryRefused(`There is no folder at "${cwd}".`);
+    }
+    await emit(
+      ThreadDirectorySet.create({
+        channelId,
+        ...(threadId === undefined ? {} : { threadId }),
+        cwd,
+      }),
+      { correlationId: channelId },
     );
+    await this.#folded(() => {
+      const channel = this.#board.get(channelId);
+      return (
+        (threadId === undefined
+          ? channel?.directory
+          : channel?.directories[threadId]) === cwd
+      );
+    });
   }
 
   #threadRoot(channel: ChannelState, threadId: string | undefined): void {
@@ -1121,6 +1297,20 @@ export class ChatService {
       });
     });
   }
+}
+
+function isDirectoryAsk(message: ChannelMessage): boolean {
+  return (
+    message.authorId === SYSTEM_AUTHOR &&
+    DirectoryAsked.safeParse(message.data).success
+  );
+}
+
+function directoryAskedIn(
+  channel: ChannelState,
+  threadId: string | undefined,
+): boolean {
+  return conversation(channel.messages, threadId).some(isDirectoryAsk);
 }
 
 function mentionsIn(channel: ChannelState, content: string): string[] {

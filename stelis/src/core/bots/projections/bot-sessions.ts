@@ -51,7 +51,8 @@ export function foldBotSessions(
     return without(state, threadId ?? channelId);
   }
   if (ThreadDirectorySet.is(event)) {
-    return without(state, event.payload.threadId);
+    const { channelId, threadId } = event.payload;
+    return without(state, threadId ?? channelId);
   }
   return state;
 }

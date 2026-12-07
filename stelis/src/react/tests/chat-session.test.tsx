@@ -142,7 +142,7 @@ test("the status line names the working bot and its session, which opens its ter
   expect(chatRoot().querySelector(".stelis-chat-workspace > aside")).toBeNull();
   expect(
     chatRoot().querySelector(".stelis-chat-status-line")?.textContent,
-  ).toBe("@notes: session in progress…");
+  ).toBe("notes: session in progress…");
   expect(watch()?.disabled).toBe(true);
   runs.push({ runId: "run", status: "running" });
   await publish();

@@ -17,7 +17,10 @@ import {
   type ChannelMessage,
 } from "../definitions/bot.js";
 import { botInChannel, type ChannelDef } from "../definitions/channel.js";
-import type { ChannelState } from "../projections/channel-fold.js";
+import {
+  conversationDirectory,
+  type ChannelState,
+} from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
 import { reason } from "../../../shared/reason.js";
@@ -72,7 +75,7 @@ export interface BotSessionHostOptions {
   sessionLog: BotSessionLog;
   /** The config's `agents`, with absolute paths; a bot's sessions start with the entry of its agent. */
   agents?: AgentsConfig;
-  /** Without it, a thread's directory is taken to exist. */
+  /** Without it, every directory is taken to exist. */
   directoryExists?(path: string): boolean;
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
@@ -222,21 +225,25 @@ export class BotSessionHost {
   }
 
   /**
-   * A message the channel board has folded that notifies `bot`. A running
-   * session leaves it queued for the next, and an idle conversation starts a
-   * session with it at once.
+   * Messages of one conversation the channel board has folded that notify
+   * `bot`. A running session leaves them queued for the next, and an idle
+   * conversation starts one session with them at once.
    */
-  received(bot: string, message: ChannelMessage): void {
+  received(
+    bot: string,
+    message: ChannelMessage,
+    ...more: ChannelMessage[]
+  ): void {
     const conversation = this.#conversation(
       bot,
       message.channelId,
       message.threadId,
     );
     if (conversation.running === undefined) {
-      this.#start(conversation, [message]);
+      this.#start(conversation, [message, ...more]);
       return;
     }
-    conversation.queue.push(message);
+    conversation.queue.push(message, ...more);
     this.#notify();
   }
 
@@ -619,11 +626,10 @@ export class BotSessionHost {
       if (channel === undefined) {
         throw new Error(`Channel "${channelId}" is not open.`);
       }
-      const threadCwd =
-        threadId === undefined ? undefined : channel.directories[threadId];
+      const directory = conversationDirectory(channel, threadId);
       const agent =
         bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
-      const cwd = threadCwd ?? agent?.cwd;
+      const cwd = directory ?? agent?.cwd;
       session.cwd = cwd;
       const entry = channels.session(bot.id, channelId, threadId);
       const resumed =
@@ -652,9 +658,14 @@ export class BotSessionHost {
       };
       command = renderCli(bot, "newSession", botSession) ?? "";
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
+      if (cwd === undefined && bot.agent !== undefined) {
+        throw new Error(
+          `Bot "${bot.id}" has no directory to work in: the conversation has none and agents.${bot.agent} has no cwd.`,
+        );
+      }
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
         throw new Error(
-          `The ${threadCwd !== undefined ? "thread's" : "agent's"} directory "${cwd}" does not exist.`,
+          `The ${directory !== undefined ? "conversation's" : "agent's"} directory "${cwd}" does not exist.`,
         );
       }
       sessionId = resumed?.sessionId ?? runId;

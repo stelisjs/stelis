@@ -103,7 +103,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   );
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "HellonotesHi@notes: session in progress…",
+    "HellonotesHinotes: session in progress…",
   );
   expect(container.querySelector('[role="status"]')?.textContent).toBe(
     "thinking…",
@@ -146,7 +146,7 @@ test("shows what the bot is doing as the status, and the bot at work under the l
   expect(
     container.querySelector('[role="log"] .stelis-chat-status-line')
       ?.textContent,
-  ).toBe("@notes: session in progress…");
+  ).toBe("notes: session in progress…");
 });
 
 test("a running tool call is the status, and the bot's message lists the tools its session ran under Used tools", async () => {
@@ -184,7 +184,7 @@ test("a running tool call is the status, and the bot's message lists the tools i
     ),
   );
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
-    "Run the tests@notes: session in progress…",
+    "Run the testsnotes: session in progress…",
   );
 
   await mounted!.unmount();

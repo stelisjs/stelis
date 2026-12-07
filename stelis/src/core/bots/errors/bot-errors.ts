@@ -28,6 +28,13 @@ export class BotsHostedElsewhere extends Error {
   }
 }
 
+export class DirectoryRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DirectoryRefused";
+  }
+}
+
 export class UnknownChannel extends Error {
   readonly channelId: string;
 

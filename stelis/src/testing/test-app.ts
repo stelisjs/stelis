@@ -472,6 +472,7 @@ export async function testApp(
     runBoard,
     router,
     queries,
+    ...(claude === undefined ? {} : { agents: { claude } }),
     sessionFinishedDelayMs: 0,
   });
   host.chats = chats;

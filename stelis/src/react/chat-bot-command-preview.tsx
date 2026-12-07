@@ -9,6 +9,7 @@ import { PreviewDynamicBot } from "../core/system/commands/stelis-commands.js";
 export function useBotCommandPreview(
   input: Record<string, unknown> | null,
   labels: ChatLabels,
+  unready?: string,
 ) {
   const client = useStelisClient();
   const body = input === null ? null : JSON.stringify(input);
@@ -52,7 +53,7 @@ export function useBotCommandPreview(
     };
   }, [body, client, labels.commandPreviewFailed]);
   const pending = body !== null && snapshot?.body !== body;
-  const status = body === null ? labels.checkBotSettings : "";
+  const status = body === null ? (unready ?? labels.checkBotSettings) : "";
   const result = snapshot?.result;
   return {
     pending,

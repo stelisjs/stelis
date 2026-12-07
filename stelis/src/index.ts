@@ -392,6 +392,7 @@ export {
   ToolInputError,
   UnknownAttachment,
   UploadRefused,
+  DirectoryRefused,
 } from "./core/bots/errors/bot-errors.js";
 export {
   UnknownPlugin,

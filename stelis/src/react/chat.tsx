@@ -79,7 +79,15 @@ import {
   type NoteAuthor,
 } from "./chat-notes.js";
 import { noteBefore, toolsBefore } from "./chat-note-order.js";
-import { StageAttention } from "../core/system/events/stelis-events.js";
+import {
+  DirectoryAsked,
+  StageAttention,
+} from "../core/system/events/stelis-events.js";
+import {
+  ChatFolderForm,
+  folderLabels,
+  type FolderLabels,
+} from "./chat-folder-form.js";
 import { stepLineLabels, type StepLineLabels } from "./step-line.js";
 import { Textarea } from "./ui/textarea.js";
 import {
@@ -161,7 +169,8 @@ export interface ChatLabels
     MonitoringLabels,
     StepLineLabels,
     WorkflowLabels,
-    DockLabels {
+    DockLabels,
+    FolderLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -177,6 +186,8 @@ export interface ChatLabels
   botPrompt: string;
   commandPreview: string;
   commandPreviewFailed: string;
+  /** `{settings}` is replaced with the required settings still unset, as `Model and Effort`. */
+  previewNeeds: string;
   newSessionCommand: string;
 
   newBot: string;
@@ -283,6 +294,7 @@ const defaultLabels: ChatLabels = {
   ...stepLineLabels,
   ...workflowLabels,
   ...dockLabels,
+  ...folderLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
@@ -296,6 +308,7 @@ const defaultLabels: ChatLabels = {
   botPrompt: "Profile prompt",
   commandPreview: "Commands",
   commandPreviewFailed: "Could not generate commands.",
+  previewNeeds: "Choose {settings} to see the commands.",
   newSessionCommand: "CLI command executed on new session",
 
   newBot: "New bot",
@@ -2212,6 +2225,9 @@ export function ChatPane({
 
   const authorOf = (bot: string): NoteAuthor =>
     authors?.find((member) => member.bot === bot) ?? { bot, title: bot };
+  const atWork = workingBot ?? bot;
+  const workingAuthor =
+    atWork === undefined ? undefined : authorOf(atWork).title;
   const noteLabels = { ...labels, session: labels.workSession };
   const threadOf = (entry: ChatEntry) =>
     onOpenThread && (() => onOpenThread(entry.id));
@@ -2240,6 +2256,16 @@ export function ChatPane({
       </>
     );
   };
+
+  const folderAnswer = (entry: ChatEntry) =>
+    channelId === undefined ||
+    !DirectoryAsked.safeParse(entry.data).success ? undefined : (
+      <ChatFolderForm
+        channelId={channelId}
+        {...(entry.threadId === undefined ? {} : { threadId: entry.threadId })}
+        labels={labels}
+      />
+    );
 
   const sessionOf = (runId: string): BotNoteSession => ({
     live: live(runId),
@@ -2322,6 +2348,7 @@ export function ChatPane({
     ) : entry.from === "tool" ? null : entry.from === "system" ? (
       <SystemNote
         key={entry.id}
+        answer={folderAnswer(entry)}
         replies={replies?.get(entry.id) ?? 0}
         labels={noteLabels}
         onOpenThread={threadOf(entry)}
@@ -2345,7 +2372,7 @@ export function ChatPane({
         <slot name={STATUS_SLOT} />
       ) : thinking ? (
         <WorkNote
-          bot={workingBot ?? bot}
+          author={workingAuthor}
           cli={workingCommand?.split(" ")[0]?.split("/").at(-1)}
           live={workingRunId !== undefined && live(workingRunId)}
           labels={noteLabels}

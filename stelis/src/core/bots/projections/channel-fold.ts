@@ -24,6 +24,8 @@ export interface ChannelState {
   messages: readonly ChannelMessage[];
   /** The directory each thread's bot sessions run in, by thread id. */
   directories: Readonly<Record<string, string>>;
+  /** The directory the bot sessions of the top-level messages, and of each thread without one, run in. */
+  directory?: string;
 }
 
 export type ChannelMap = ReadonlyMap<string, ChannelState>;
@@ -126,13 +128,28 @@ export function foldChannel(
       warn(`Ignoring ${event.type} for unknown channel "${channelId}".`);
       return state;
     }
-    return replace(state, {
-      ...channel,
-      directories: { ...channel.directories, [threadId]: cwd },
-    });
+    return replace(
+      state,
+      threadId === undefined
+        ? { ...channel, directory: cwd }
+        : {
+            ...channel,
+            directories: { ...channel.directories, [threadId]: cwd },
+          },
+    );
   }
 
   return state;
+}
+
+export function conversationDirectory(
+  channel: ChannelState,
+  threadId?: string,
+): string | undefined {
+  return (
+    (threadId === undefined ? undefined : channel.directories[threadId]) ??
+    channel.directory
+  );
 }
 
 export function conversation<T extends ChannelMessage>(

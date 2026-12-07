@@ -59,12 +59,14 @@ async function start(
   {
     runs = [],
     directories = {},
+    directory,
     directoryExists,
     channelDefs,
     agents,
   }: {
     runs?: RunState[];
     directories?: Record<string, string>;
+    directory?: string;
     directoryExists?: (path: string) => boolean;
     channelDefs?: ChannelDef[];
     agents?: AgentsConfig;
@@ -79,6 +81,7 @@ async function start(
     openedPosition: 1,
     messages: [],
     directories,
+    ...(directory === undefined ? {} : { directory }),
   };
   const sessions = new Map<string, Map<string, BotSessionEntry>>();
   const sessionLog = {
@@ -418,8 +421,65 @@ describe("thread directories", () => {
     expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
       exitCode: 1,
       reason:
-        'The session could not be prepared: The thread\'s directory "gone" does not exist.',
+        'The session could not be prepared: The conversation\'s directory "gone" does not exist.',
     });
+  });
+});
+
+describe("a channel's directory", () => {
+  test("the top-level messages and each thread without a directory of its own run in it", async () => {
+    const { bot, sessions } = recording({ agent: "claude" });
+    const { host, receive } = await start([bot], {
+      directory: "/work",
+      directories: { other: "/other" },
+      directoryExists: () => true,
+      agents: { claude: { cwd: "/target" } },
+    });
+    receive(message("root"));
+    await idle(host);
+    receive(reply("in thread", "root"));
+    await idle(host);
+    receive(message("other"));
+    await idle(host);
+    receive(reply("in other", "other"));
+    await idle(host);
+
+    expect(sessions.map(({ cwd }) => cwd)).toEqual([
+      "/work",
+      "/work",
+      "/work",
+      "/other",
+    ]);
+  });
+
+  test("a bot whose agent has no directory fails its run in a conversation without one, and never runs in the project", async () => {
+    const { bot } = recording({ agent: "claude" });
+    const { host, receive, sessionLog } = await start([bot], {
+      agents: { claude: {} },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(processes.specs).toHaveLength(0);
+    expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
+      exitCode: 1,
+      reason:
+        'The session could not be prepared: Bot "helper" has no directory to work in: the conversation has none and agents.claude has no cwd.',
+    });
+  });
+
+  test("messages handed over together start one session", async () => {
+    const { bot, sessions } = recording();
+    const { host, post } = await start([bot]);
+    const first = message("first");
+    const second = message("second");
+    post(first);
+    post(second);
+    host.received(bot.id, first, second);
+    await idle(host);
+
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.prompt).toContain("second");
   });
 });
 

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
@@ -165,6 +165,9 @@ export async function start(
       config.agents?.claude === undefined
         ? undefined
         : resolveClaudeAgent(config.agents.claude, cwd);
+    const directoryExists = (path: string) =>
+      statSync(resolve(cwd, path), { throwIfNoEntry: false })?.isDirectory() ===
+      true;
     const launcher = new SessionLauncher({
       log,
       tools: config.mcp.tools.map(({ name }) => name),
@@ -286,7 +289,7 @@ export async function start(
           channelDefs: config.channels,
           runBoard,
           ...(claude === undefined ? {} : { agents: { claude } }),
-          directoryExists: (path) => existsSync(resolve(cwd, path)),
+          directoryExists,
           sessionLog: {
             started: async ({ runId, tags }, lineage) => {
               await log.append(
@@ -328,6 +331,8 @@ export async function start(
       runBoard,
       router: reactions,
       queries,
+      ...(claude === undefined ? {} : { agents: { claude } }),
+      directoryExists,
       warn,
     });
     if (hostsBots) {

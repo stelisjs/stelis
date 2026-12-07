@@ -387,11 +387,13 @@ export function BotNote({
 
 export function SystemNote({
   children,
+  answer,
   replies,
   labels,
   onOpenThread,
 }: {
   children: ReactNode;
+  answer?: ReactNode;
   replies: number;
   labels: NoteLabels;
   onOpenThread?(): void;
@@ -399,6 +401,9 @@ export function SystemNote({
   return (
     <div className="stelis-chat-note st:my-2 st:grid st:gap-1">
       <p className={STATUS_NOTE}>{children}</p>
+      {answer === undefined ? null : (
+        <div className="st:pl-[2.625rem]">{answer}</div>
+      )}
       {replies > 0 && onOpenThread !== undefined ? (
         <span className="st:pl-[2.625rem]">
           <RepliesButton
@@ -413,14 +418,14 @@ export function SystemNote({
 }
 
 export function WorkNote({
-  bot,
+  author,
   cli,
   activity,
   live,
   labels,
   onWatch,
 }: {
-  bot?: string;
+  author?: string;
   cli?: string;
   activity?: string;
   live: boolean;
@@ -430,10 +435,10 @@ export function WorkNote({
   const session = cli === undefined ? labels.session : `${cli} session`;
   return (
     <p className={cn("stelis-chat-status-line", STATUS_NOTE)}>
-      {bot === undefined ? null : (
+      {author === undefined ? null : (
         <>
           <span className="st:shimmer">
-            <span className="st:font-medium">@{bot}</span>:
+            <span className="st:font-medium">{author}</span>:
           </span>{" "}
         </>
       )}

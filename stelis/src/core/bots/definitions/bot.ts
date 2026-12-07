@@ -41,7 +41,7 @@ export interface BotSession {
   runId: string;
   /** The session this one continues. Absent when it starts one. */
   resume?: string;
-  /** The directory of the thread or of the workflow run, or the agent's. Absent when the session runs in the project directory. */
+  /** The directory of the conversation or of the workflow run, or the agent's. Absent when the session runs in the project directory. */
   cwd?: string;
   /** Absent when the session works on a stage of a workflow. */
   channelId?: string;

@@ -34,6 +34,7 @@ const files = {
 };
 
 const claudeAgent = {
+  cwd: "/home/me/notes",
   pluginDirs: ["/home/me/app/plugin"],
   mcpConfig: ["/home/me/notes/.mcp.json"],
   allowedTools: ["WebSearch"],

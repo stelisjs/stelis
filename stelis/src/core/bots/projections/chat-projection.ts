@@ -31,6 +31,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  ThreadDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -96,6 +97,8 @@ export interface Chats {
   sessions: Record<string, ChatSession[]>;
   /** The channel of each running step line, by the id of its command. */
   steps: Record<string, string>;
+  /** The directory each conversation's bots work in, by thread id, or by channel id for its top-level messages and the threads without one. */
+  directories: Record<string, string>;
 }
 
 const emptyChats = (): Chats => ({
@@ -108,6 +111,7 @@ const emptyChats = (): Chats => ({
   instances: {},
   sessions: {},
   steps: {},
+  directories: {},
 });
 
 function chatMessage(
@@ -319,6 +323,13 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   if (message) {
     return appendEntry(state, message.channelId, message.entry);
   }
+  if (ThreadDirectorySet.is(event)) {
+    const { channelId, threadId, cwd } = event.payload;
+    return {
+      ...state,
+      directories: { ...state.directories, [threadId ?? channelId]: cwd },
+    };
+  }
   if (ChannelSessionReset.is(event)) {
     const { channelId, threadId } = event.payload;
     return appendEntry(state, channelId, {
@@ -409,6 +420,7 @@ export const chatProjection = projection(
     ChannelMessageSent,
     ChannelSystemMessagePosted,
     ChannelSessionReset,
+    ThreadDirectorySet,
     ChannelToolStarted,
     ChannelToolFinished,
     DynamicBotCreated,
