@@ -149,3 +149,25 @@ test("a caller that changes the returned state does not change the kept one", as
 
   expect([...(await folds.getState(items))]).toEqual(["a"]);
 });
+
+test("a read of one stream folds that stream from its first event and keeps no state", async () => {
+  const { log, items, states } = setup();
+  const addTo = (streamId: string, item: string) =>
+    log.append(Added.create({ item }), { origin: "test", streamId });
+  await addTo("list-1", "a");
+  await addTo("list-2", "b");
+  const second = (await addTo("list-1", "c"))[0]!;
+  await addTo("list-1", "d");
+  const { getState } = storedFolds(log, states);
+
+  expect([...(await getState(items, { streamId: "list-1" }))]).toEqual([
+    "a",
+    "c",
+    "d",
+  ]);
+  expect([
+    ...(await getState(items, { streamId: "list-1", until: second })),
+  ]).toEqual(["a", "c"]);
+  expect(states.rows.size).toBe(0);
+  expect([...(await getState(items))]).toEqual(["a", "b", "c", "d"]);
+});

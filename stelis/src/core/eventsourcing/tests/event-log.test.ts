@@ -25,7 +25,18 @@ const OrderShipped = event(
   "OrderShipped",
   z.object({ orderId: z.string(), carrier: z.string() }),
 );
-const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
+const InvoiceSent = event("InvoiceSent", z.object({ invoiceId: z.string() }), {
+  stream: ({ invoiceId }) => `invoice-${invoiceId}`,
+});
+const InvoicePaid = event("InvoicePaid", z.object({ invoiceId: z.string() }), {
+  stream: ({ invoiceId }) => `invoice-${invoiceId}`,
+});
+const registry = buildEventRegistry({
+  OrderPlaced,
+  OrderShipped,
+  InvoiceSent,
+  InvoicePaid,
+});
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -118,6 +129,58 @@ describe("append stamping", () => {
     expect(b!.version).toBe(2);
     expect(store.lastBatch!.streamId).toBe("issue-1");
     expect(store.lastBatch!.expectedVersion).toBe(0);
+  });
+
+  test("appends an event to the stream its definition gives its payload", async () => {
+    const [sent] = await log.append(InvoiceSent.create({ invoiceId: "i1" }), {
+      origin: "cli",
+    });
+    const [paid] = await log.append(InvoicePaid.create({ invoiceId: "i1" }), {
+      origin: "cli",
+      expectedVersion: 1,
+    });
+    const [other] = await log.append(InvoiceSent.create({ invoiceId: "i2" }), {
+      origin: "cli",
+    });
+    expect(sent).toMatchObject({ streamId: "invoice-i1", version: 1 });
+    expect(paid).toMatchObject({ streamId: "invoice-i1", version: 2 });
+    expect(other!.streamId).toBe("invoice-i2");
+    expect(store.lastBatch!.streamId).toBe("invoice-i2");
+  });
+
+  test("an event without a stream of its own joins the stream of the events appended with it", async () => {
+    const [sent, shipped] = await log.append(
+      [
+        InvoiceSent.create({ invoiceId: "i1" }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      ],
+      { origin: "cli" },
+    );
+    expect(sent!.streamId).toBe("invoice-i1");
+    expect(shipped!.streamId).toBe("invoice-i1");
+  });
+
+  test("refuses an event on a stream other than the one its definition gives it", async () => {
+    await expect(
+      log.append(InvoiceSent.create({ invoiceId: "i1" }), {
+        origin: "cli",
+        streamId: "invoice-i2",
+      }),
+    ).rejects.toThrow(
+      'Event "InvoiceSent" belongs to the stream "invoice-i1", so it cannot be appended to "invoice-i2".',
+    );
+    await expect(
+      log.append(
+        [
+          InvoiceSent.create({ invoiceId: "i1" }),
+          InvoiceSent.create({ invoiceId: "i2" }),
+        ],
+        { origin: "cli" },
+      ),
+    ).rejects.toThrow(
+      'Event "InvoiceSent" belongs to the stream "invoice-i2", so it cannot be appended to "invoice-i1".',
+    );
+    expect(store.rows).toEqual([]);
   });
 
   test("root event correlates to itself and has no causation", async () => {

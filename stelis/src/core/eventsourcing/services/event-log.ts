@@ -174,7 +174,32 @@ export class EventLog {
   ): Promise<Envelope[]> {
     const events = Array.isArray(pending) ? pending : [pending];
     const payloads = this.#preparePayloads(events);
-    return this.#enqueue(() => this.#appendSerialized(events, payloads, opts));
+    const streamId = this.#streamOf(events, payloads, opts.streamId);
+    return this.#enqueue(() =>
+      this.#appendSerialized(events, payloads, { ...opts, streamId }),
+    );
+  }
+
+  #streamOf(
+    events: Pending[],
+    payloads: unknown[],
+    given: string | undefined,
+  ): string {
+    let streamId = given;
+    for (const [i, { kind = "event", type }] of events.entries()) {
+      const def = kind === "event" ? this.#registry.get(type) : undefined;
+      const declared = def?.stream?.(payloads[i]);
+      if (declared === undefined) {
+        continue;
+      }
+      streamId ??= declared;
+      if (declared !== streamId) {
+        throw new Error(
+          `Event "${type}" belongs to the stream "${declared}", so it cannot be appended to "${streamId}".`,
+        );
+      }
+    }
+    return streamId ?? DEFAULT_STREAM;
   }
 
   #preparePayloads(events: Pending[]): unknown[] {
@@ -196,13 +221,13 @@ export class EventLog {
   async #appendSerialized(
     events: Pending[],
     payloads: unknown[],
-    opts: AppendOptions,
+    opts: AppendOptions & { streamId: string },
   ): Promise<Envelope[]> {
     if (events.length === 0) {
       return [];
     }
 
-    const streamId = opts.streamId ?? DEFAULT_STREAM;
+    const { streamId } = opts;
     const now = new Date();
     const envelopes: Envelope[] = [];
     for (const [i, pendingEvent] of events.entries()) {

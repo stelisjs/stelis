@@ -89,13 +89,30 @@ export interface WorkflowRun {
 /** By workflow run id: the latest run of each workflow for each key. */
 export type WorkflowRuns = Readonly<Record<string, WorkflowRun>>;
 
-/** What a projection reads to fold workflow runs. */
-export const workflowEntries = [
+export type StageProgress = Omit<
+  WorkflowStep,
+  "runId" | "question" | "waiting" | "finishing" | "lines"
+>;
+
+/** What a slot's stream holds of its latest run. */
+export interface WorkflowProgress extends Omit<
+  WorkflowRun,
+  "steps" | "sessions"
+> {
+  steps: StageProgress[];
+}
+
+export const workflowLifecycle = [
   WorkflowStarted,
   StageStarted,
   StageAnswered,
   StageEnded,
   WorkflowEnded,
+] as const;
+
+/** What a projection reads to fold workflow runs. */
+export const workflowEntries = [
+  ...workflowLifecycle,
   RunStarted,
   SessionTurnStarted,
   SessionTurnEnded,
@@ -361,6 +378,17 @@ export const workflowOfRun = (
 export const workflowProjection = projection(workflowEntries, {
   initial: (): WorkflowRuns => ({}),
   reduce: foldWorkflows,
+});
+
+/** Read with the `streamId` of one slot's `workflowStream`. */
+export const workflowProgress = projection(workflowLifecycle, {
+  initial: (): { run?: WorkflowProgress } => ({}),
+  reduce: ({ run }, entry) => {
+    const runs =
+      run === undefined ? {} : { [run.workflowRunId]: run as WorkflowRun };
+    const [latest] = Object.values(foldWorkflows(runs, entry));
+    return latest === undefined ? {} : { run: latest };
+  },
 });
 
 function without(

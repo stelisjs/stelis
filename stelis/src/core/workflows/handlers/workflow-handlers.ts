@@ -27,6 +27,7 @@ import {
   StageStarted,
   WorkflowEnded,
   WorkflowStarted,
+  workflowStream,
   type PlannedPart,
   type StageAttention,
   type StageStatus,
@@ -42,11 +43,12 @@ import {
   foldWorkflows,
   isSessionStage,
   isStageRun,
-  latestRun,
   runningSteps,
   stageLabel,
   workflowAtStep,
+  workflowProgress,
   workflowProjection,
+  type WorkflowProgress,
   type WorkflowRun,
   type WorkflowStep,
 } from "../projections/workflows.js";
@@ -72,8 +74,9 @@ export function startWorkflowHandler(
       const workflow = workflowOf(workflows, payload.workflow);
       const key = payload.key ?? workflowRunId;
       const title = payload.title ?? workflowName(workflow);
-      const state = await ctx.getState(workflowProjection);
-      const latest = latestRun(state, { workflow: workflow.id, key });
+      const { run: latest } = await ctx.getState(workflowProgress, {
+        streamId: workflowStream({ workflow: workflow.id, key }),
+      });
       if (latest?.status === "running") {
         throw new Error(`"${title}" is still running.`);
       }
@@ -118,7 +121,7 @@ export function startWorkflowHandler(
 function stagesFrom(
   { id, parts }: WorkflowDef<any>,
   { part, stage }: { part: string; stage: string },
-  latest: WorkflowRun | undefined,
+  latest: WorkflowProgress | undefined,
   title: string,
 ): readonly WorkflowStage[] {
   const started = parts.find((each) => each.id === part);
@@ -292,10 +295,15 @@ class WorkflowAdvance {
     return { workflowRunId };
   }
 
+  get #of() {
+    const { workflowRunId, workflow, key } = this.#run;
+    return { workflowRunId, workflow, key };
+  }
+
   async end(step: WorkflowStep, ending: Ending): Promise<void> {
     const { part, stage, stepId } = step;
     await this.#emit(
-      StageEnded.create({ ...this.#id, part, stage, stepId, ...ending }),
+      StageEnded.create({ ...this.#of, part, stage, stepId, ...ending }),
     );
     if (ending.status === "failed") {
       await this.#endRunning("failed", `Stage "${stageLabel(stage)}" failed.`);
@@ -318,7 +326,7 @@ class WorkflowAdvance {
     );
     await this.#emit(
       StageAnswered.create({
-        ...this.#id,
+        ...this.#of,
         stepId,
         runId,
         commandId: sent.id,
@@ -430,7 +438,7 @@ class WorkflowAdvance {
       : await this.#ctx.sendCommand(command.create(payload), { await: false });
     await this.#emit(
       StageStarted.create({
-        ...this.#id,
+        ...this.#of,
         part,
         stage: name,
         stepId: sent.id,
@@ -465,7 +473,7 @@ class WorkflowAdvance {
     for (const { part, stage, stepId } of running) {
       await this.#emit(
         StageEnded.create({
-          ...this.#id,
+          ...this.#of,
           part,
           stage,
           stepId,
@@ -486,8 +494,7 @@ class WorkflowAdvance {
   async #finish(status: StageStatus, stopped?: true): Promise<void> {
     await this.#emit(
       WorkflowEnded.create({
-        ...this.#id,
-        workflow: this.#run.workflow,
+        ...this.#of,
         status,
         ...(stopped === undefined ? {} : { stopped }),
       }),

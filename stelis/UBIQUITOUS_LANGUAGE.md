@@ -49,30 +49,31 @@
 
 ## Runs and agents
 
-| Term               | Definition                                                                                                                | Aliases to avoid          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| **Run**            | One process stelis hosts, a Step or a Bot session, which ends in success or failure                                       | Execution, task           |
-| **Step**           | A Run started for a Command by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession`                                     |                           |
-| **Run log**        | Everything a Run wrote to its terminal, kept beside the Log for reading back                                              | Event log, audit trail    |
-| **Session**        | One Claude Code conversation, started or resumed as a Step                                                                | Agent session             |
-| **Bot**            | A configured chat participant that runs an agent per batch of messages                                                    | Agent, assistant          |
-| **Bot session**    | The Run that answers one batch of a Bot's notifications in one conversation, resuming that Bot's agent conversation there | Session                   |
-| **Channel**        | A conversation of users, Bots and the system, which Bots subscribe to                                                     | Chat                      |
-| **Direct message** | A Channel between the user and one Bot, opened for that Bot                                                               | DM, private chat          |
-| **Subscription**   | A Bot's place in a Channel: notified by every user message, or only when mentioned                                        | Membership                |
-| **Mention**        | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                              | Tag, ping                 |
-| **Done message**   | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                      | Final message, completion |
-| **Thread**         | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
-| **Workflow**       | A set of Parts stelis runs in a Workflow run, each once the Parts it requires are done                                    |                           |
-| **Workflow run**   | One pass of a Workflow through the Stages of its Parts for one key, such as one job; a key has one at a time              |                           |
-| **Part**           | A named group of Stages in a Workflow, which run one after another once the Parts it requires are done                    |                           |
-| **Stage**          | One unit of a Part: a Command the Workflow sends with a payload                                                           |                           |
-| **Stage session**  | The Session of a Stage whose Command is `stelis.RunAgentSession`, until it finishes the Stage                             |                           |
-| **Supervisor**     | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something           |                           |
-| **Chat window**    | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
-| **Attachment**     | A file uploaded onto a Channel message                                                                                    | Blob                      |
-| **Bucket**         | Storage beside the Log's database, such as R2, for Attachments and Run logs                                               | Blob store                |
-| **Tool**           | A Command or Query an agent may call over MCP                                                                             | Function, skill           |
+| Term                  | Definition                                                                                                                | Aliases to avoid          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| **Run**               | One process stelis hosts, a Step or a Bot session, which ends in success or failure                                       | Execution, task           |
+| **Step**              | A Run started for a Command by `stelis.ExecuteCliCommand` or `stelis.RunAgentSession`                                     |                           |
+| **Run log**           | Everything a Run wrote to its terminal, kept beside the Log for reading back                                              | Event log, audit trail    |
+| **Session**           | One Claude Code conversation, started or resumed as a Step                                                                | Agent session             |
+| **Bot**               | A configured chat participant that runs an agent per batch of messages                                                    | Agent, assistant          |
+| **Bot session**       | The Run that answers one batch of a Bot's notifications in one conversation, resuming that Bot's agent conversation there | Session                   |
+| **Channel**           | A conversation of users, Bots and the system, which Bots subscribe to                                                     | Chat                      |
+| **Direct message**    | A Channel between the user and one Bot, opened for that Bot                                                               | DM, private chat          |
+| **Subscription**      | A Bot's place in a Channel: notified by every user message, or only when mentioned                                        | Membership                |
+| **Mention**           | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                              | Tag, ping                 |
+| **Done message**      | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                      | Final message, completion |
+| **Thread**            | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
+| **Workflow**          | A set of Parts stelis runs in a Workflow run, each once the Parts it requires are done                                    |                           |
+| **Workflow run**      | One pass of a Workflow through the Stages of its Parts for one key, such as one job; a key has one at a time              |                           |
+| **Workflow progress** | What the Stream of a Workflow and key holds of its latest Workflow run: its Stages and how each ended                     |                           |
+| **Part**              | A named group of Stages in a Workflow, which run one after another once the Parts it requires are done                    |                           |
+| **Stage**             | One unit of a Part: a Command the Workflow sends with a payload                                                           |                           |
+| **Stage session**     | The Session of a Stage whose Command is `stelis.RunAgentSession`, until it finishes the Stage                             |                           |
+| **Supervisor**        | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something           |                           |
+| **Chat window**       | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
+| **Attachment**        | A file uploaded onto a Channel message                                                                                    | Blob                      |
+| **Bucket**            | Storage beside the Log's database, such as R2, for Attachments and Run logs                                               | Blob store                |
+| **Tool**              | A Command or Query an agent may call over MCP                                                                             | Function, skill           |
 
 ## Projects
 

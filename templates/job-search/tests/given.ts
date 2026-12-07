@@ -72,6 +72,8 @@ export const researching = (jobNum: number) => [
   }),
   StageStarted.create({
     workflowRunId: `job-${jobNum}`,
+    workflow: JOB_WORKFLOW,
+    key: String(jobNum),
     ...research,
     stepId: `research-${jobNum}`,
   }),
@@ -95,6 +97,8 @@ export const searching = [
   }),
   StageStarted.create({
     workflowRunId: "search",
+    workflow: SEARCH_WORKFLOW,
+    key: "search",
     ...findAds,
     stepId: "find-ads",
   }),

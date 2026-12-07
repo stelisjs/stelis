@@ -243,6 +243,18 @@ export type PlannedPart = z.infer<typeof PlannedPart>;
 export const StageStatus = z.enum(["succeeded", "failed"]);
 export type StageStatus = z.infer<typeof StageStatus>;
 
+/** The stream of the runs of one workflow for one key. */
+export const workflowStream = ({
+  workflow,
+  key,
+}: {
+  workflow: string;
+  key: string;
+}): string =>
+  `stelis.workflow-${encodeURIComponent(workflow)}/${encodeURIComponent(key)}`;
+
+const ofWorkflowKey = { stream: workflowStream };
+
 export const WorkflowStarted = systemEvent(
   "stelis.WorkflowStarted",
   z.object({
@@ -256,23 +268,29 @@ export const WorkflowStarted = systemEvent(
     cwd: z.string().optional(),
     supervisor: z.string().optional(),
   }),
+  ofWorkflowKey,
 );
 
 export const StageStarted = systemEvent(
   "stelis.StageStarted",
   z.object({
     workflowRunId: z.string(),
+    workflow: z.string(),
+    key: z.string(),
     part: z.string(),
     stage: z.string(),
     stepId: z.string(),
     command: z.string(),
   }),
+  ofWorkflowKey,
 );
 
 export const StageEnded = systemEvent(
   "stelis.StageEnded",
   z.object({
     workflowRunId: z.string(),
+    workflow: z.string(),
+    key: z.string(),
     part: z.string(),
     stage: z.string(),
     stepId: z.string(),
@@ -281,6 +299,7 @@ export const StageEnded = systemEvent(
     message: z.string().optional(),
     stopped: z.literal(true).optional(),
   }),
+  ofWorkflowKey,
 );
 
 /** A message for a stage session that waits, which `commandId` resumes with it. */
@@ -288,11 +307,14 @@ export const StageAnswered = systemEvent(
   "stelis.StageAnswered",
   z.object({
     workflowRunId: z.string(),
+    workflow: z.string(),
+    key: z.string(),
     stepId: z.string(),
     runId: z.string(),
     commandId: z.string(),
     message: z.string(),
   }),
+  ofWorkflowKey,
 );
 
 export const WorkflowEnded = systemEvent(
@@ -300,9 +322,11 @@ export const WorkflowEnded = systemEvent(
   z.object({
     workflowRunId: z.string(),
     workflow: z.string(),
+    key: z.string(),
     status: StageStatus,
     stopped: z.literal(true).optional(),
   }),
+  ofWorkflowKey,
 );
 
 export const workflowEvents = {

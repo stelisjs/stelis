@@ -111,6 +111,10 @@ export function testGetState(events: readonly Envelope[]): GetState {
       .filter((event) => kinds.includes(event.kind))
       .filter((event) => !types || types.includes(event.type))
       .filter(
+        (event) =>
+          options.streamId === undefined || event.streamId === options.streamId,
+      )
+      .filter(
         (event) => !options.until || event.position <= options.until.position,
       )
       .reduce(reducer, initial);

@@ -30,11 +30,13 @@ export interface PendingEvent<Payload = unknown, Name extends string = string> {
 /** Moves a payload stored at one schema version to the next. */
 export type Upcaster = (payload: any) => unknown;
 
-export interface EventOptions {
+export interface EventOptions<Payload = any> {
   /** The current schema version; it defaults to 1. */
   version?: number;
   /** One upcaster per older version, keyed by the version it reads. */
   upcast?: Readonly<Record<number, Upcaster>>;
+  /** The stream an event with this payload is appended to. */
+  stream?: (payload: Payload) => string;
 }
 
 export interface EventDef<
@@ -46,6 +48,7 @@ export interface EventDef<
   readonly schema: Schema;
   readonly version: number;
   readonly upcast: Readonly<Record<number, Upcaster>>;
+  readonly stream?: (payload: z.infer<Schema>) => string;
   create(payload: z.input<Schema>): PendingEvent<z.infer<Schema>, Name>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
@@ -53,7 +56,7 @@ export interface EventDef<
 function makeEventDef<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
-  options: EventOptions,
+  options: EventOptions<z.infer<Schema>>,
 ): EventDef<Name, Schema> {
   const version = options.version ?? 1;
   const upcast = options.upcast ?? {};
@@ -64,6 +67,7 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
     schema,
     version,
     upcast,
+    ...(options.stream === undefined ? {} : { stream: options.stream }),
     create(payload) {
       return { type: name, payload: schema.parse(payload) };
     },
@@ -102,7 +106,7 @@ export function isReservedEventName(name: string): boolean {
 export function event<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
-  options: EventOptions = {},
+  options: EventOptions<z.infer<Schema>> = {},
 ): EventDef<Name, Schema> {
   if (isReservedEventName(name)) {
     throw new Error(
@@ -115,7 +119,7 @@ export function event<Name extends string, Schema extends z.ZodType>(
 export function systemEvent<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
-  options: EventOptions = {},
+  options: EventOptions<z.infer<Schema>> = {},
 ): EventDef<Name, Schema> {
   return makeEventDef(name, schema, options);
 }

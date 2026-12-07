@@ -81,12 +81,14 @@ export function storedFolds(
     from: StoredProjection,
     reads: (entry: Envelope) => boolean,
     upTo: number | undefined,
+    streamId?: string,
   ): Promise<StoredProjection> => {
     let { position, state } = from;
     for await (const entry of log.read({
       fromPosition: position,
       types: typeNames(source.types),
       kinds: kindsOf(source.types),
+      streamId,
     })) {
       if (upTo !== undefined && entry.position > upTo) {
         break;
@@ -152,6 +154,16 @@ export function storedFolds(
   ) => {
     const projection = source as Projection<unknown, unknown>;
     const until = options?.until?.position;
+    if (options?.streamId !== undefined) {
+      const { state } = await fold(
+        projection,
+        { position: 0, state: source.initial() },
+        EVERY_ENTRY.reads,
+        until,
+        options.streamId,
+      );
+      return bindGetters(source, state as State);
+    }
     if (until === undefined) {
       const { state } = (await advance(projection, EVERY_ENTRY))!;
       return bindGetters(source, structuredClone(state) as State);

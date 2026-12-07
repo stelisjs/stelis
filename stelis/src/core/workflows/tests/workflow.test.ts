@@ -30,6 +30,7 @@ import {
   StepExited,
   WorkflowEnded,
   WorkflowStarted,
+  workflowStream,
 } from "../../system/events/stelis-events.js";
 import {
   app,
@@ -54,6 +55,7 @@ import {
   attentionOf,
   foldWorkflows,
   latestRun,
+  workflowProgress,
   workflowProjection,
   type WorkflowRuns,
 } from "../projections/workflows.js";
@@ -978,6 +980,56 @@ test("refuses to start from a stage the workflow lacks, or from one after a stag
   expectEvents(WorkflowStarted, [{}, {}]);
 });
 
+test("the stream of a workflow and key holds the stages of its latest run and how each ended", async () => {
+  sessionScript = finishing;
+  compile = failingCompile;
+  await dispatch(StartJob, { jobNum: 1 });
+  await dispatch(StartJob, { jobNum: 2 });
+  await expect.poll(() => runOf()?.status).toBe("failed");
+  await expect.poll(() => runOf("2")?.status).toBe("failed");
+  const streamId = workflowStream({ workflow: "job", key: "1" });
+
+  expect(
+    app()
+      .log.filter((entry) => entry.streamId === streamId)
+      .map(({ type }) => type),
+  ).toEqual([
+    WorkflowStarted.name,
+    StageStarted.name,
+    StageEnded.name,
+    StageStarted.name,
+    StageEnded.name,
+    WorkflowEnded.name,
+  ]);
+  const { run } = await app().getState(workflowProgress, { streamId });
+  expect(run).toMatchObject({
+    workflowRunId: runOf()!.workflowRunId,
+    key: "1",
+    status: "failed",
+    succeeded: { write: ["WriteCv"] },
+    steps: [
+      { stage: "WriteCv", status: "succeeded" },
+      { stage: "Compile", status: "failed" },
+    ],
+  });
+
+  compile = async () => {};
+  sessionScript = pending;
+  await dispatch(StartWorkflow, startJob({ part: "write", stage: "Compile" }));
+  await nth(3);
+  const next = await app().getState(workflowProgress, { streamId });
+  expect(next.run).toMatchObject({
+    workflowRunId: runOf()!.workflowRunId,
+    status: "running",
+    done: ["write"],
+    steps: [
+      { stage: "Compile", status: "succeeded" },
+      { stage: "Commit", status: "succeeded" },
+      { stage: "Review", status: "running" },
+    ],
+  });
+});
+
 test("refuses a run while one with the same key is running", async () => {
   await dispatch(StartJob, { jobNum: 1 });
 
@@ -1155,6 +1207,8 @@ test("a stage whose session finished it does not wait when the turn ends before 
     log(
       StageStarted.create({
         workflowRunId: "run",
+        workflow: "review",
+        key: "1",
         part: "review",
         stage: "Review",
         stepId: "step",

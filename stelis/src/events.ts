@@ -47,10 +47,13 @@ export {
   stageLabel,
   workflowAtStep,
   workflowEntries,
+  workflowProgress,
   workflowProjection,
 } from "./core/workflows/projections/workflows.js";
 export type {
+  StageProgress,
   WorkflowAttention,
+  WorkflowProgress,
   WorkflowStep,
   WorkflowRun,
   WorkflowRuns,

@@ -148,3 +148,30 @@ test("a projection that is not cached folds from the first event on every read",
   expect(await getState(items)).toEqual(["a", "b"]);
   expect(reduced).toEqual(["a", "a", "b"]);
 });
+
+test("a read of one stream reduces only that stream's events, cached or not", async () => {
+  const { log, items } = setup();
+  const addTo = (streamId: string, item: string) =>
+    log.append(Added.create({ item }), { origin: "test", streamId });
+  await addTo("list-1", "a");
+  await addTo("list-2", "b");
+  const second = (await addTo("list-1", "c"))[0]!;
+  await addTo("list-1", "d");
+
+  for (const getState of [
+    createLogGetState(log),
+    createLogGetState(log, [items]),
+  ]) {
+    expect(await getState(items, { streamId: "list-1" })).toEqual([
+      "a",
+      "c",
+      "d",
+    ]);
+    expect(await getState(items, { streamId: "list-2" })).toEqual(["b"]);
+    expect(await getState(items, { streamId: "list-3" })).toEqual([]);
+    expect(
+      await getState(items, { streamId: "list-1", until: second }),
+    ).toEqual(["a", "c"]);
+    expect(await getState(items)).toEqual(["a", "b", "c", "d"]);
+  }
+});

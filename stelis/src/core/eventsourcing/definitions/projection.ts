@@ -148,6 +148,8 @@ export interface ReadOptions {
 export interface GetStateOptions {
   /** The last event reduced, inclusive. */
   until?: Pick<Envelope, "position">;
+  /** Reduces only the events of this stream. */
+  streamId?: string;
 }
 
 export interface GetState {

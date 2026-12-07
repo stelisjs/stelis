@@ -24,6 +24,7 @@ export function createLogGetState(
     for await (const event of log.read({
       types: typeNames(options.types),
       kinds: options.kinds,
+      streamId: options.streamId,
     })) {
       if (options.until && event.position > options.until.position) {
         break;
@@ -72,7 +73,11 @@ export function createLogGetState(
     source: Projection<State, Getters>,
     options?: GetStateOptions,
   ) => {
-    if (!cachedSet.has(source) || options?.until) {
+    if (
+      !cachedSet.has(source) ||
+      options?.until ||
+      options?.streamId !== undefined
+    ) {
       return fold(source, options);
     }
     return bindGetters(source, await readKept(source));
