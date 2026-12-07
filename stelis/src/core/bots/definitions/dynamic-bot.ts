@@ -1,32 +1,41 @@
 import { z } from "zod";
 import {
   defineBot,
+  toolName,
   validateBotSpec,
   validateConfigurable,
   type BotConfig,
   type BotDef,
   type BotSpec,
+  type BotTool,
 } from "./bot.js";
 
 export const DEFAULT_DYNAMIC_BOT_PROMPT = "Help the user with their requests.";
 
 export interface DynamicBotTemplateSpec<
   Shape extends z.ZodRawShape = z.ZodRawShape,
-> extends Omit<BotSpec<Shape>, "id" | "configurable" | "instructions"> {
+> extends Omit<
+  BotSpec<Shape>,
+  "id" | "configurable" | "instructions" | "mcpTools"
+> {
   configurable: Shape;
   /** The instructions of every bot made from this template, until the user edits them. */
   prompt?: string;
+  /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
+  mcpTools?: readonly (BotTool | string)[];
 }
 
 export interface DynamicBotTemplateDef<
   Shape extends z.ZodRawShape = any,
-> extends Readonly<DynamicBotTemplateSpec<Shape>> {
+> extends Readonly<Omit<DynamicBotTemplateSpec<Shape>, "mcpTools">> {
   readonly prompt: string;
-  readonly mcpTools: NonNullable<BotSpec["mcpTools"]>;
+  readonly mcpTools: readonly BotTool[];
 }
 
+/** `listed` holds the config's `mcp.tools`, which the names in `mcpTools` stand for. */
 export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
   spec: DynamicBotTemplateSpec<Shape>,
+  listed: readonly BotTool[] = [],
 ): DynamicBotTemplateDef<Shape> {
   validateBotSpec(spec);
   if (spec.prompt !== undefined && typeof spec.prompt !== "string") {
@@ -36,8 +45,24 @@ export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
   return {
     ...spec,
     prompt: spec.prompt ?? DEFAULT_DYNAMIC_BOT_PROMPT,
-    mcpTools: spec.mcpTools ?? [],
+    mcpTools: (spec.mcpTools ?? []).map((tool) =>
+      typeof tool === "string" ? listedTool(spec.name, tool, listed) : tool,
+    ),
   };
+}
+
+function listedTool(
+  bot: string,
+  name: string,
+  listed: readonly BotTool[],
+): BotTool {
+  const tool = listed.find((entry) => toolName(entry) === name);
+  if (tool === undefined) {
+    throw new TypeError(
+      `Bot "${bot}" tool "${name}" must be listed in mcp.tools.`,
+    );
+  }
+  return tool;
 }
 
 export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
@@ -61,6 +86,7 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
       newSession: template.newSession,
       reopenTerminal: template.reopenTerminal,
       mcpTools: template.mcpTools,
+      ...(template.agent === undefined ? {} : { agent: template.agent }),
     }),
     configurable: template.configurable,
     config,

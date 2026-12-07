@@ -46,7 +46,7 @@ import {
   runAgentSessionHandler,
 } from "../../sessions/handlers/session-handlers.js";
 import { local } from "../definitions/api.js";
-import { defineBot } from "../../bots/definitions/bot.js";
+import { defineBot, tool } from "../../bots/definitions/bot.js";
 import { defineChannel } from "../../bots/definitions/channel.js";
 import {
   defineWorkflow,
@@ -485,6 +485,29 @@ test("a channel overrides a bot's settings only with ones it has, and its tools 
   expect(() =>
     resolveConfig(withEntry({ mcpTools: [Write] }), "config.ts"),
   ).toThrow(/Channel "issues" tool "Write" for bot "helper" must be listed/);
+});
+
+test("a dynamic bot template's tool named by a string is the one mcp.tools lists by that name", () => {
+  const Read = command("Read", z.object({}));
+  const receipt = tool(Read, { await: false });
+  const config = (mcpTools: readonly string[]) => ({
+    api: local({ db: "unused" }),
+    events: {},
+    commands: { Read },
+    handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
+    mcp: { tools: [receipt] },
+    dynamicBotTemplates: [
+      { name: "reader", configurable: {}, newSession: "true", mcpTools },
+    ],
+  });
+
+  expect(
+    resolveConfig(config(["Read"]), "config.ts").config.dynamicBotTemplates[0]!
+      .mcpTools,
+  ).toEqual([receipt]);
+  expect(() => resolveConfig(config(["Write"]), "config.ts")).toThrow(
+    /Bot "reader" tool "Write" must be listed in mcp.tools/,
+  );
 });
 
 test("runs the workflows the config lists, in the group of the channel handlers", () => {

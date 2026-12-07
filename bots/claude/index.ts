@@ -3,9 +3,9 @@ import {
   defineBot as defineStelisBot,
   shellQuote,
   type BotAvatarId,
-  type BotConfig,
   type BotSession,
   type BotTool,
+  type DynamicBotTemplateSpec,
 } from "stelisjs";
 import { SessionEffort, SessionModel } from "stelisjs/events";
 
@@ -32,6 +32,28 @@ export interface ClaudeBotSpec {
     | ((session: BotSession) => readonly string[]);
 }
 
+type ClaudeCliSpec = Pick<
+  ClaudeBotSpec,
+  "mcpConfig" | "pluginDirs" | "settings" | "allowedTools"
+>;
+
+export interface ClaudeBotTemplateSpec extends ClaudeCliSpec {
+  name: string;
+  /** What the chat's form picks first; without it, the person making the bot picks one. */
+  model?: SessionModel;
+  /** What the chat's form picks first; without it, the person making the bot picks one. */
+  effort?: SessionEffort;
+  /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
+  tools: readonly (BotTool | string)[];
+  /** The start of each bot's instructions, which the person making it edits. */
+  prompt?: string;
+}
+
+interface ClaudeConfig {
+  model: SessionModel;
+  effort: SessionEffort;
+}
+
 const STELIS_TOOLS = [
   "mcp__stelis__sendMessage",
   "mcp__stelis__getMessage",
@@ -44,6 +66,48 @@ const appFile = (path: string) => shellQuote(resolve(process.cwd(), path));
 
 function resumeOrStart({ resume, runId }: BotSession) {
   return resume === undefined ? `--session-id ${runId}` : `--resume ${resume}`;
+}
+
+function claudeCli({
+  mcpConfig = ".mcp.json",
+  settings = ".claude/bot-hooks.json",
+  allowedTools = [],
+  pluginDirs = [],
+}: ClaudeCliSpec) {
+  const mcpConfigs = (
+    typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig
+  ).map(appFile);
+  const mcpConfigsIn = ({ agent }: BotSession) =>
+    [...mcpConfigs, ...(agent?.mcpConfig ?? []).map(shellQuote)].join(" ");
+  const ownPluginDirs = (
+    typeof pluginDirs === "string" ? [pluginDirs] : pluginDirs
+  ).map(appFile);
+  const pluginFlagsIn = ({ agent }: BotSession) =>
+    [...(agent?.pluginDirs ?? []).map(shellQuote), ...ownPluginDirs].map(
+      (dir) => `--plugin-dir ${dir}`,
+    );
+  const allowedIn = (session: BotSession) => [
+    ...(session.agent?.allowedTools ?? []),
+    ...(typeof allowedTools === "function"
+      ? allowedTools(session)
+      : allowedTools),
+    ...STELIS_TOOLS,
+    ...session.mcpTools.map((tool) => `mcp__stelis__${tool.name}`),
+  ];
+  return {
+    newSession: (session: BotSession, config: ClaudeConfig) =>
+      [
+        `claude --model ${config.model} --effort ${config.effort}`,
+        `--mcp-config ${mcpConfigsIn(session)} --strict-mcp-config`,
+        ...pluginFlagsIn(session),
+        `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
+        `--settings ${appFile(settings)}`,
+        resumeOrStart(session),
+        shellQuote(session.prompt),
+      ].join(" "),
+    reopenTerminal: (session: BotSession, config: ClaudeConfig) =>
+      `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
+  };
 }
 
 /**
@@ -69,60 +133,59 @@ export function defineBot({
   effort,
   tools,
   instructions,
-  mcpConfig = ".mcp.json",
-  settings = ".claude/bot-hooks.json",
-  allowedTools = [],
-  pluginDirs = [],
+  ...cli
 }: ClaudeBotSpec) {
-  const mcpConfigs = (
-    typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig
-  ).map(appFile);
-  const mcpConfigsIn = ({ agent }: BotSession) =>
-    [...mcpConfigs, ...(agent?.mcpConfig ?? []).map(shellQuote)].join(" ");
-  const ownPluginDirs = (
-    typeof pluginDirs === "string" ? [pluginDirs] : pluginDirs
-  ).map(appFile);
-  const pluginFlagsIn = ({ agent }: BotSession) =>
-    [...(agent?.pluginDirs ?? []).map(shellQuote), ...ownPluginDirs].map(
-      (dir) => `--plugin-dir ${dir}`,
-    );
-  const configurable = {
-    model: SessionModel.default(model).meta({ title: "Model" }),
-    effort: SessionEffort.default(effort).meta({ title: "Effort" }),
-  };
-  const allowedIn = (session: BotSession) => [
-    ...(session.agent?.allowedTools ?? []),
-    ...(typeof allowedTools === "function"
-      ? allowedTools(session)
-      : allowedTools),
-    ...STELIS_TOOLS,
-    ...session.mcpTools.map((tool) => `mcp__stelis__${tool.name}`),
-  ];
-  const claude = (
-    session: BotSession,
-    config: BotConfig<typeof configurable>,
-  ) =>
-    [
-      `claude --model ${config.model} --effort ${config.effort}`,
-      `--mcp-config ${mcpConfigsIn(session)} --strict-mcp-config`,
-      ...pluginFlagsIn(session),
-      `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
-      `--settings ${appFile(settings)}`,
-      resumeOrStart(session),
-      shellQuote(session.prompt),
-    ].join(" ");
-
   return defineStelisBot({
     id,
     name,
     ...(description === undefined ? {} : { description }),
     ...(avatar === undefined ? {} : { avatar }),
     instructions,
-    configurable,
-    newSession: claude,
-    reopenTerminal: (session, config) =>
-      `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
+    configurable: {
+      model: SessionModel.default(model).meta({ title: "Model" }),
+      effort: SessionEffort.default(effort).meta({ title: "Effort" }),
+    },
+    ...claudeCli(cli),
     mcpTools: tools,
     agent: "claude",
   });
+}
+
+/**
+ * A template for `dynamicBotTemplates` whose bots, made in the chat, run Claude Code as a {@link defineBot} bot does:
+ *
+ * ```ts
+ * export const claude = defineBotTemplate({
+ *   name: "claude",
+ *   tools: [PostToFeed.name],
+ *   prompt: "Help the user with their requests.",
+ * });
+ * ```
+ */
+export function defineBotTemplate({
+  name,
+  model,
+  effort,
+  tools,
+  prompt,
+  ...cli
+}: ClaudeBotTemplateSpec) {
+  const configurable = {
+    model: (model === undefined
+      ? SessionModel
+      : SessionModel.default(model)
+    ).meta({ title: "Model" }),
+    effort: (effort === undefined
+      ? SessionEffort
+      : SessionEffort.default(effort)
+    ).meta({ title: "Effort" }),
+  };
+  return {
+    name,
+    configurable,
+    ...(prompt === undefined ? {} : { prompt }),
+    ...claudeCli(cli),
+    mcpTools: tools,
+    agent: "claude",
+  } satisfies DynamicBotTemplateSpec<typeof configurable>;
 }

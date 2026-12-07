@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { z } from "zod";
+import {
+  channelHandlers,
+  CreateDynamicBot,
+  defineHandler,
+  ListDynamicBotTemplates,
+  local,
+  SendChannelMessage,
+  UpdateDynamicBot,
+  type BotSession,
+  type DynamicBotInstance,
+  type StelisConfig,
+} from "stelisjs";
+import { defineBot, defineBotTemplate } from "stelisjs/bots/claude";
+import {
+  command,
+  type SessionEffort,
+  type SessionModel,
+} from "stelisjs/events";
+import {
+  testApp,
+  type FakeBot,
+  type FakeBotSession,
+  type TestApp,
+} from "stelisjs/testing";
+
+const ReadNotes = command("ReadNotes", z.object({}));
+
+const files = {
+  mcpConfig: "config/mcp.json",
+  pluginDirs: ["plugin"],
+  allowedTools: ["Read"],
+};
+
+const claudeAgent = {
+  pluginDirs: ["/home/me/app/plugin"],
+  mcpConfig: ["/home/me/notes/.mcp.json"],
+  allowedTools: ["WebSearch"],
+};
+
+const config = (
+  template: ReturnType<typeof defineBotTemplate>,
+): StelisConfig => ({
+  api: local({ db: "postgres://unused" }),
+  events: {},
+  commands: { ReadNotes },
+  handlers: [
+    ...channelHandlers,
+    defineHandler({ trigger: ReadNotes, handler: async () => {} }),
+  ],
+  mcp: { tools: [ReadNotes] },
+  agents: { claude: claudeAgent },
+  dynamicBotTemplates: [template],
+});
+
+const claude = defineBotTemplate({
+  name: "claude",
+  tools: [ReadNotes.name],
+  prompt: "Help the user with their requests.",
+  ...files,
+});
+
+const fakes: Record<string, FakeBot> = {};
+const sessions: FakeBotSession[] = [];
+let app: TestApp;
+
+beforeEach(async () => {
+  app = await testApp(config(claude), { bots: fakes });
+});
+
+afterEach(async () => {
+  await app.stop();
+  sessions.length = 0;
+  for (const id of Object.keys(fakes)) {
+    delete fakes[id];
+  }
+});
+
+async function makeBot(
+  model: SessionModel,
+  effort: SessionEffort,
+  prompt: string,
+): Promise<DynamicBotInstance> {
+  const created = await app.send(
+    CreateDynamicBot.create({
+      name: "Scout",
+      template: "claude",
+      config: { model, effort },
+      prompt,
+    }),
+  );
+  const bot = created.result as DynamicBotInstance;
+  fakes[bot.id] = (session) => {
+    sessions.push(session);
+  };
+  return bot;
+}
+
+async function message(bot: string) {
+  await app.send(SendChannelMessage.create({ bot, content: "any news?" }));
+  await app.settled();
+  return {
+    session: sessions.at(-1)!,
+    command: app.sessions.processes.at(-1)!.spec.command,
+  };
+}
+
+function definedCommand(
+  model: SessionModel,
+  effort: SessionEffort,
+  { prompt, runId, channelId }: FakeBotSession,
+): string {
+  const bot = defineBot({
+    id: "scout",
+    name: "Scout",
+    model,
+    effort,
+    tools: [ReadNotes],
+    instructions: "",
+    ...files,
+  });
+  const session: BotSession = {
+    prompt,
+    runId,
+    channelId,
+    mcpTools: bot.mcpTools,
+    agent: claudeAgent,
+  };
+  return (bot.newSession as Exclude<typeof bot.newSession, string>)(
+    session,
+    bot.config,
+  );
+}
+
+test("a bot made in the chat runs the command line of a defineBot bot with the model, effort and instructions of the form", async () => {
+  const bot = await makeBot("opus", "max", "Follow event sourcing news.");
+
+  const { session, command } = await message(bot.id);
+
+  expect(command).toBe(definedCommand("opus", "max", session));
+  expect(session.prompt).toContain("Follow event sourcing news.");
+});
+
+test("a bot runs with the model, effort and instructions saved last in its settings", async () => {
+  const bot = await makeBot("opus", "max", "Follow event sourcing news.");
+  await app.send(
+    UpdateDynamicBot.create({
+      id: bot.id,
+      name: bot.name,
+      template: "claude",
+      config: { model: "haiku", effort: "low" },
+      prompt: "Only post finished work.",
+      version: bot.version,
+    }),
+  );
+
+  const { session, command } = await message(bot.id);
+
+  expect(command).toBe(definedCommand("haiku", "low", session));
+  expect(session.prompt).toContain("Only post finished work.");
+  expect(session.prompt).not.toContain("Follow event sourcing news.");
+});
+
+test("the form asks for the model and the effort and starts the instructions with the template's prompt", async () => {
+  const { templates } = await app.query(ListDynamicBotTemplates.create({}));
+
+  expect(templates).toEqual([
+    {
+      name: "claude",
+      prompt: "Help the user with their requests.",
+      configurable: expect.objectContaining({
+        properties: {
+          model: expect.objectContaining({
+            title: "Model",
+            enum: ["fable", "opus", "sonnet", "haiku"],
+          }),
+          effort: expect.objectContaining({
+            title: "Effort",
+            enum: ["low", "medium", "high", "xhigh", "max"],
+          }),
+        },
+        required: ["model", "effort"],
+      }),
+    },
+  ]);
+});
+
+test("the form starts with the template's model and effort when it has them", async () => {
+  const preset = await testApp(
+    config(
+      defineBotTemplate({
+        name: "claude",
+        model: "sonnet",
+        effort: "high",
+        tools: [],
+      }),
+    ),
+  );
+  const { templates } = await preset.query(ListDynamicBotTemplates.create({}));
+  await preset.stop();
+
+  expect(templates).toMatchObject([
+    {
+      configurable: {
+        properties: {
+          model: { default: "sonnet" },
+          effort: { default: "high" },
+        },
+      },
+    },
+  ]);
+});

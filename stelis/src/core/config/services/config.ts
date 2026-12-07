@@ -404,7 +404,7 @@ export function resolveConfig(
     configPath,
     () =>
       resolved.dynamicBotTemplates.map((template) =>
-        defineDynamicBotTemplate(template),
+        defineDynamicBotTemplate(template, resolved.mcp.tools),
       ),
   );
 

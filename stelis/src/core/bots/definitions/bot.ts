@@ -190,7 +190,9 @@ export function configureBot(
   };
 }
 
-export function validateBotSpec(spec: Omit<BotSpec<any>, "id">): void {
+export function validateBotSpec(
+  spec: Omit<BotSpec<any>, "id" | "mcpTools">,
+): void {
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
