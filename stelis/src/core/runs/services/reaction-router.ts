@@ -31,6 +31,7 @@ import {
   isHandlerEnd,
   type CommandEnd,
 } from "../../system/projections/command-end.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { commandStream, type CommandClaims } from "./command-claims.js";
 import {
   StepCancelled,
@@ -1883,6 +1884,7 @@ export class ReactionRouter {
 
     return {
       attachments: this.#attachments,
+      bot: this.#botOf(command),
       getState: this.#getState,
       emit: this.#emitter(lineage, live),
       ...(def[STARTS_RUNS] ? { execute } : {}),
@@ -1893,6 +1895,17 @@ export class ReactionRouter {
       signal,
       kill: (runId) => this.#executor.kill(runId),
     };
+  }
+
+  #botOf(command: Envelope): string | undefined {
+    const run =
+      command.runId === undefined
+        ? undefined
+        : this.#machineContext.runs.find(command.runId);
+    return run?.runType === BOT_SESSION_RUN_TYPE &&
+      typeof run.tags.bot === "string"
+      ? run.tags.bot
+      : undefined;
   }
 
   async #recordEnd(

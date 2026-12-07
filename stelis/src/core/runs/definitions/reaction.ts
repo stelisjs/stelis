@@ -301,6 +301,8 @@ export function registerProcessManagers(
 
 export interface HandlerContext {
   attachments?: AttachmentWriter;
+  /** The id of the Bot whose session sent this command through a tool. */
+  bot?: string;
   getState: GetState;
   emit: Emit;
   /** Appends a line to this command's entry under Logs in the chat's History. */
