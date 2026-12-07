@@ -7,6 +7,7 @@ import {
   type HandlerDef,
 } from "../../runs/definitions/reaction.js";
 import {
+  CreateChannel,
   CreateDynamicBot,
   OpenChannel,
   PostBotMessage,
@@ -107,6 +108,12 @@ export const openChannelHandler = defineHandler({
   handler: ({ payload: { bot } }, ctx) => chatService(ctx).open(bot, ctx.emit),
 });
 
+export const createChannelHandler = defineHandler({
+  trigger: CreateChannel,
+  handler: ({ payload: { name, bots } }, ctx) =>
+    chatService(ctx).createChannel(name, bots, ctx.emit),
+});
+
 export const stopChannelHandler = defineHandler({
   trigger: StopChannel,
   handler: async ({ payload: { channelId, threadId } }, ctx) =>
@@ -159,6 +166,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   postBotMessageHandler,
   postSystemMessageHandler,
   openChannelHandler,
+  createChannelHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
   setThreadDirectoryHandler,

@@ -30,6 +30,7 @@ export interface ChatState {
     thread?: string;
     settings: boolean;
     newBot: boolean;
+    newChannel: boolean;
   };
   workflows: { workflow?: string; run?: string };
   settings: { section: SettingsSection; plugin?: string };
@@ -67,7 +68,7 @@ const ChatEvent = eventUnion(
 const initial: ChatState = {
   open: false,
   screen: "chat",
-  chat: { settings: false, newBot: false },
+  chat: { settings: false, newBot: false, newChannel: false },
   workflows: {},
   settings: { section: "plugins" },
   windows: [],
@@ -149,8 +150,10 @@ function shown(state: ChatState, view: ChatView): ChatState {
   const open = { ...state, open: true, screen: view.screen };
   if (view.screen === "chat") {
     const newBot = view.newBot === true;
-    const bot = newBot ? undefined : view.bot;
-    const channel = newBot ? undefined : view.channel;
+    const newChannel = !newBot && view.newChannel === true;
+    const form = newBot || newChannel;
+    const bot = form ? undefined : view.bot;
+    const channel = form ? undefined : view.channel;
     const thread = channel === undefined ? undefined : view.thread;
     return {
       ...open,
@@ -160,6 +163,7 @@ function shown(state: ChatState, view: ChatView): ChatState {
         ...(thread === undefined ? {} : { thread }),
         settings: bot !== undefined && view.settings === true,
         newBot,
+        newChannel,
       },
     };
   }

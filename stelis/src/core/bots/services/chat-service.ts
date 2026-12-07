@@ -390,6 +390,33 @@ export class ChatService {
     return { channelId: channel.channelId };
   }
 
+  async createChannel(
+    name: string,
+    bots: readonly Subscription[],
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    const ids = bots.map(({ bot }) => bot);
+    const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+    if (twice !== undefined) {
+      throw new Error(`Channel "${name}" subscribes bot "${twice}" twice.`);
+    }
+    const unknown = ids.find((id) => this.#bot(id) === undefined);
+    if (unknown !== undefined) {
+      throw new UnknownBot(unknown);
+    }
+    const channelId = uuidv7();
+    await emit(
+      ChannelOpened.create({
+        channelId,
+        name,
+        bots: bots.map(({ bot, notify }) => ({ bot, notify })),
+      }),
+      { correlationId: channelId },
+    );
+    await this.#folded(() => this.#board.get(channelId) !== undefined);
+    return { channelId };
+  }
+
   async #openChannel(bot: BotDef, emit?: Emit): Promise<ChannelState> {
     const channelId = uuidv7();
     await (emit ?? this.#asBot(bot.id))(

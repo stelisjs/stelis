@@ -104,6 +104,7 @@ import {
   type ChatChannelView,
 } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import { ChatCreateChannel } from "./chat-create-channel.js";
 import {
   needingUser,
   useWorkflowList,
@@ -194,6 +195,16 @@ export interface ChatLabels
   createBotFailed: string;
   botTemplatesFailed: string;
   retryBotTemplates: string;
+
+  newChannel: string;
+  createChannel: string;
+  creatingChannel: string;
+  createChannelHelp: string;
+  channelName: string;
+  notifyAll: string;
+  notifyMentions: string;
+  channelNotify: string;
+  createChannelFailed: string;
 
   loading: string;
   thinking: string;
@@ -303,6 +314,16 @@ const defaultLabels: ChatLabels = {
   createBotFailed: "Could not create the bot. Try again.",
   botTemplatesFailed: "Could not load bot templates.",
   retryBotTemplates: "Retry",
+
+  newChannel: "New channel",
+  createChannel: "Create channel",
+  creatingChannel: "Creating…",
+  createChannelHelp: "Name the channel and choose the bots in it.",
+  channelName: "Channel",
+  notifyAll: "Every message",
+  notifyMentions: "Only when mentioned",
+  channelNotify: "Notify",
+  createChannelFailed: "Could not create the channel. Try again.",
 
   loading: "loading…",
   thinking: "thinking…",
@@ -482,7 +503,8 @@ function ChatWidget(props: ChatProps) {
   const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
   const pluginList = usePluginList(open);
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
-  const { newBot: creating } = view.chat;
+  const { newBot, newChannel } = view.chat;
+  const creating = newBot || newChannel;
   const selection = useSavedSelection(view.chat);
   const selected = selection.bot;
   const channels = dynamic.channels;
@@ -722,13 +744,23 @@ function ChatWidget(props: ChatProps) {
           loading={props.dynamicBots === true && dynamic.loading}
           empty={bots.length === 0}
           hasChannels={channels.length > 0}
+          canCreateChannel={props.dynamicBots === true}
           channelList={setChannelRows}
           directList={setDirectRows}
           onCreate={() => ShowChat({ screen: "chat", newBot: true })}
+          onCreateChannel={() => ShowChat({ screen: "chat", newChannel: true })}
           onRetry={dynamic.retry}
         />
         <div ref={setWorkspace} className="stelis-chat-workspace">
-          {creating || editing ? (
+          {newChannel ? (
+            <ChatCreateChannel
+              bots={bots}
+              labels={labels}
+              onCancel={() => backFromForm()}
+              onClose={() => setOpen(false)}
+              onCreated={showChannel}
+            />
+          ) : newBot || editing ? (
             <ChatCreateBot
               key={editing?.id ?? "create"}
               instance={editing}
@@ -992,6 +1024,7 @@ function useSavedSelection({
   bot,
   channel,
   newBot,
+  newChannel,
 }: ChatState["chat"]): Selection {
   useEffect(() => {
     const selection =
@@ -1004,7 +1037,7 @@ function useSavedSelection({
       localStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
     }
   }, [bot, channel]);
-  if (newBot) {
+  if (newBot || newChannel) {
     return {};
   }
   return bot === undefined && channel === undefined
@@ -1111,9 +1144,11 @@ function ChatBotsSidebar({
   loading,
   empty,
   hasChannels,
+  canCreateChannel,
   channelList,
   directList,
   onCreate,
+  onCreateChannel,
   onRetry,
 }: {
   labels: ChatLabels;
@@ -1122,19 +1157,33 @@ function ChatBotsSidebar({
   loading: boolean;
   empty: boolean;
   hasChannels: boolean;
+  canCreateChannel: boolean;
   channelList(element: HTMLDivElement | null): void;
   directList(element: HTMLDivElement | null): void;
   onCreate(): void;
+  onCreateChannel(): void;
   onRetry(): void;
 }) {
   return (
     <aside className="stelis-chat-sidebar" aria-label={labels.chat}>
       <ChatResizeHandle label={labels.resizeBots} />
       <div className="stelis-chat-sections">
-        {hasChannels ? (
+        {hasChannels || canCreateChannel ? (
           <section className="stelis-chat-section" aria-label={labels.channels}>
             <header className="stelis-chat-header stelis-chat-list-header">
               <strong>{labels.channels}</strong>
+              {canCreateChannel ? (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="stelis-chat-new-channel"
+                  aria-label={labels.newChannel}
+                  title={labels.newChannel}
+                  onClick={onCreateChannel}
+                >
+                  <PlusIcon strokeWidth={1.7} aria-hidden="true" />
+                </Button>
+              ) : null}
             </header>
             <div ref={channelList} className="stelis-chat-bots" />
           </section>

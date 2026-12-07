@@ -6,7 +6,11 @@ import {
   uiCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
-import { StageStatus, WorkflowDescription } from "../events/stelis-events.js";
+import {
+  StageStatus,
+  Subscription,
+  WorkflowDescription,
+} from "../events/stelis-events.js";
 import {
   SessionEnd,
   SessionOptions,
@@ -225,6 +229,17 @@ export const OpenChannel = systemCommand(
   },
 );
 
+export const CreateChannel = systemCommand(
+  "stelis.CreateChannel",
+  z.object({
+    name: z.string().trim().min(1),
+    bots: z.array(Subscription),
+  }),
+  {
+    result: z.object({ channelId: z.string() }),
+  },
+);
+
 export const StopChannel = systemCommand(
   "stelis.StopChannel",
   z.object({
@@ -368,6 +383,7 @@ export const ChatView = z.discriminatedUnion("screen", [
     /** The bot's settings instead of its conversation. */
     settings: z.boolean().optional(),
     newBot: z.boolean().optional(),
+    newChannel: z.boolean().optional(),
   }),
   z.object({
     screen: z.literal("workflows"),
@@ -435,6 +451,7 @@ export const stelisCommands = {
   UpdateDynamicBot,
   UpdateBotSettings,
   OpenChannel,
+  CreateChannel,
   StopChannel,
   ResetChannelSession,
   SetThreadDirectory,
