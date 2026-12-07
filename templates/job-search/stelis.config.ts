@@ -32,7 +32,7 @@ import compileHandler from "./handlers/compile.ts";
 import { assistant } from "./bots/bots.ts";
 import { jobSearch } from "./job-search.config.ts";
 import { runSchedule } from "./process-managers/searches.ts";
-import { jobAds } from "./projections/jobAds.ts";
+import { jobNumbers } from "./projections/jobNumbers.ts";
 import { jobSearchProjection } from "./projections/jobSearch.ts";
 import { jobs } from "./read-models/jobs.ts";
 
@@ -70,7 +70,7 @@ export default {
   ],
   processManagers: { runSchedule },
   readModels: { jobs },
-  cacheProjections: [jobSearchProjection, jobAds],
+  cacheProjections: [jobSearchProjection, jobNumbers],
   agents: {
     claude: {
       cwd: jobSearch.target,

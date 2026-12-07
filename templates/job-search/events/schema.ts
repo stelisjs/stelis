@@ -14,6 +14,8 @@ export const SearchNum = z.number().int().positive();
 export const JobRef = z.object({ jobNum: JobNum });
 export type JobRef = z.infer<typeof JobRef>;
 
+export const jobStream = (jobNum: number) => `job-${jobNum}`;
+
 export const JobStart = z.object({
   jobNum: JobNum,
   from: z

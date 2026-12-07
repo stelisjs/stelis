@@ -9,6 +9,7 @@ import {
   JobFile,
   JobNum,
   JobStatus,
+  jobStream,
   JobTab,
   SearchNum,
   Workspace,
@@ -29,16 +30,20 @@ export const CvUploaded = event(
   z.object({ path: z.string(), filename: z.string() }),
 );
 
-export const JobAdFound = event("JobAdFound", JobAdFoundPayload);
+export const JobAdFound = event("JobAdFound", JobAdFoundPayload, {
+  stream: ({ jobNum }) => jobStream(jobNum),
+});
 
 export const JobAdChecked = event(
   "JobAdChecked",
   z.object({ jobNum: JobNum, duplicateOf: JobNum.optional() }),
+  { stream: ({ jobNum }) => jobStream(jobNum) },
 );
 
 export const JobAdStatusSet = event(
   "JobAdStatusSet",
   z.object({ jobNum: JobNum, status: JobStatus }),
+  { stream: ({ jobNum }) => jobStream(jobNum) },
 );
 
 export const JobWorktreeAdded = event(
@@ -49,6 +54,7 @@ export const JobWorktreeAdded = event(
     company: z.string(),
     workspace: Workspace,
   }),
+  { stream: ({ jobNum }) => jobStream(jobNum) },
 );
 
 export const PageOpened = uiEvent(

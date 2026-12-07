@@ -1,13 +1,12 @@
 import { defineHandler } from "stelisjs";
 import { GetJobAd } from "../commands/commands.ts";
-import { jobSearchProjection } from "../projections/jobSearch.ts";
 import { jobs, rowOf, type JobAdRecord } from "../read-models/jobs.ts";
-import { jobDirectoryOf } from "./utils.ts";
+import { jobDirectoryOf, readJob } from "./utils.ts";
 
 export default defineHandler({
   trigger: GetJobAd,
-  handler: async ({ payload: { jobNum } }, { readModel, getState }) => {
-    const db = await readModel(jobs);
+  handler: async ({ payload: { jobNum } }, ctx) => {
+    const db = await ctx.readModel(jobs);
     const [record] = db.query<JobAdRecord>(
       "select * from job_ads where job_num = ?",
       [jobNum],
@@ -28,8 +27,8 @@ export default defineHandler({
         title,
         company,
       }));
-    const state = await getState(jobSearchProjection);
-    const workspace = state.jobs[jobNum]?.workspace;
+    const job = await readJob(ctx, jobNum);
+    const workspace = job?.workspace;
     return {
       ...rowOf(record),
       description: record.description,
