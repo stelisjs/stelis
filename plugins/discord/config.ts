@@ -1,5 +1,5 @@
 import { API } from "@discordjs/core";
-import { REST } from "@discordjs/rest";
+import { REST, type ResponseLike } from "@discordjs/rest";
 import { definePlugin } from "stelisjs";
 import { createFieldOptions } from "./field-options.js";
 import * as events from "./events.js";
@@ -25,7 +25,10 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
       timeout: 30_000,
       retries: 0,
       makeRequest: (url, init) =>
-        fetch(url, init as Parameters<typeof fetch>[1]),
+        fetch(
+          url,
+          init as Parameters<typeof fetch>[1],
+        ) as Promise<ResponseLike>,
     }),
   );
 
