@@ -12,7 +12,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { defaultBotAvatar } from "../core/bots/definitions/bot-avatars.js";
 import type { ChatEntry } from "../core/bots/projections/chat-projection.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatMarkdown } from "./chat-markdown.js";
@@ -68,7 +67,7 @@ export function BotFace({
   }
   return (
     <Squishmoji
-      {...(avatar ?? botAvatar(defaultBotAvatar(bot)))}
+      {...(avatar ?? botAvatar(bot))}
       size="100%"
       className={size}
       animOnHover

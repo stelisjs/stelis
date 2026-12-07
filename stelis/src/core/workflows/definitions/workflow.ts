@@ -359,11 +359,16 @@ export function workflowHandlers({
       advanceWorkflowHandler(workflows),
       finishStageHandler(),
       answerStageHandler(),
-      defineHandler({
-        trigger: ListWorkflows,
-        handler: async () => ({ workflows: workflows.map(describeWorkflow) }),
-      }),
     ],
     processManagers: workflowReactions(commands),
   };
+}
+
+export function listWorkflowsHandler(
+  workflows: readonly WorkflowDef<any>[],
+): QueryHandlerDef {
+  return defineHandler({
+    trigger: ListWorkflows,
+    handler: async () => ({ workflows: workflows.map(describeWorkflow) }),
+  });
 }

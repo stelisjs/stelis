@@ -31,7 +31,11 @@ export type { SquishmojiProps } from "./squishmoji/squishmoji.js";
 export type { SquishExpression, SquishShape } from "./squishmoji/catalog.js";
 
 export { Chat, ChatConversation } from "./chat.js";
+export { useChats } from "./chats.js";
+export type { Chats } from "../core/bots/projections/chat-projection.js";
+export { botAvatar } from "./chat-bot-avatars.js";
 export type { ChatSquishmoji } from "./chat-bot-avatars.js";
+export type { BotAvatarId } from "../core/bots/definitions/bot-avatars.js";
 export type {
   ChatConversationHandle,
   ChatConversationProps,

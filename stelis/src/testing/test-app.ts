@@ -21,6 +21,7 @@ import { pluginHandlers } from "../core/plugins/handlers/plugin-handlers.js";
 import { PluginOptions } from "../core/plugins/services/plugin-options.js";
 import { PluginSettings } from "../core/plugins/services/plugin-settings.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
+import { listWorkflowsHandler } from "../core/workflows/definitions/workflow.js";
 import {
   resolveConfig,
   type StelisConfig,
@@ -426,6 +427,7 @@ export async function testApp(
     }),
     ...pluginHandlers(pluginSettings, pluginOptions),
     registryHandler({ events, commands, queries: queryRegistry }),
+    listWorkflowsHandler(resolved.workflows),
   ];
   const host: StelisHost = { sessions: launcher };
   const router = new ReactionRouter({

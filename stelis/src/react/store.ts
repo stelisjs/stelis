@@ -170,7 +170,7 @@ export function useShallow<Input, Selected>(
   };
 }
 
-function selection<Whole, Selected>(
+export function selection<Whole, Selected>(
   get: () => Whole,
   select: (whole: Whole) => Selected,
 ): () => Selected {

@@ -9,6 +9,7 @@ import { AttachmentUrls } from "../../core/bots/services/attachment-urls.js";
 import type { ResolvedStelisConfig } from "../../core/config/services/config.js";
 import { Queries } from "../../core/eventsourcing/services/queries.js";
 import { registryHandler } from "../../core/eventsourcing/handlers/registry-handler.js";
+import { listWorkflowsHandler } from "../../core/workflows/definitions/workflow.js";
 import { PtyProcessHost } from "../../adapters/pty/pty-process-host.js";
 import {
   ReactionRouter,
@@ -221,6 +222,7 @@ export async function start(
         commands: base.commands,
         queries: base.queries,
       }),
+      listWorkflowsHandler(config.workflows),
     ];
     assertEveryCommandHandled(base.commands, handlers);
 

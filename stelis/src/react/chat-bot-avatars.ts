@@ -1,5 +1,6 @@
 import {
   BOT_AVATAR_IDS,
+  defaultBotAvatar,
   type BotAvatarId,
 } from "../core/bots/definitions/bot-avatars.js";
 import type { SquishExpression, SquishShape } from "./squishmoji/catalog.js";
@@ -62,6 +63,8 @@ export const CHAT_BOT_AVATARS = BOT_AVATAR_IDS.map((id) => {
   };
 });
 
-export function botAvatar(id: BotAvatarId): ChatSquishmoji {
-  return CHAT_BOT_AVATARS.find((avatar) => avatar.id === id)!.face;
+/** The face the chat shows for `bot`: its `avatar`, or else one its name picks. */
+export function botAvatar(bot: string, avatar?: BotAvatarId): ChatSquishmoji {
+  const id = avatar ?? defaultBotAvatar(bot);
+  return CHAT_BOT_AVATARS.find((each) => each.id === id)!.face;
 }

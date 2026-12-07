@@ -25,7 +25,6 @@ import {
   AdvanceWorkflow,
   AnswerStage,
   FinishStage,
-  ListWorkflows,
   RunAgentSession,
   OpenChannel,
   ReadRegistry,
@@ -539,7 +538,6 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     AdvanceWorkflow.name,
     FinishStage.name,
     AnswerStage.name,
-    ListWorkflows.name,
   ];
   const triggers = (handlers: HandlerList) =>
     handlers.map((def) => def.trigger.name);

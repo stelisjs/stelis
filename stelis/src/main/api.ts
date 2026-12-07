@@ -50,6 +50,7 @@ import {
   type ResolvedStelisConfig,
 } from "../core/config/services/config.js";
 import { registryHandler } from "../core/eventsourcing/handlers/registry-handler.js";
+import { listWorkflowsHandler } from "../core/workflows/definitions/workflow.js";
 import {
   FULL_ACCESS,
   roleAccess,
@@ -220,6 +221,7 @@ export function checkApi(
           machines,
         }),
         registryHandler({ events, commands, queries: queryRegistry }),
+        listWorkflowsHandler(resolved.workflows),
       ];
       assertEveryCommandHandled(commands, handlers);
       const files = new BucketAttachments(bucket, resolved.uploads);

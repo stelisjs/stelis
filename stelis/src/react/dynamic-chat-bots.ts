@@ -15,10 +15,7 @@ import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
-import {
-  defaultBotAvatar,
-  type BotAvatarId,
-} from "../core/bots/definitions/bot-avatars.js";
+import type { BotAvatarId } from "../core/bots/definitions/bot-avatars.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {
@@ -155,7 +152,7 @@ function listProfiles(
             {
               bot: id,
               title: name ?? id,
-              avatar: botAvatar(avatar ?? defaultBotAvatar(id)),
+              avatar: botAvatar(id, avatar),
               ...(description === undefined ? {} : { description }),
             },
           ]),
@@ -195,7 +192,7 @@ export const profileOf = (
   profiles.get(bot) ?? {
     bot,
     title: bot,
-    avatar: botAvatar(defaultBotAvatar(bot)),
+    avatar: botAvatar(bot),
   };
 
 export function useChatBot(
@@ -401,9 +398,8 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           ...bot,
           title: instances[bot.bot]?.name ?? available[bot.bot] ?? bot.bot,
           avatar: botAvatar(
-            instances[bot.bot]?.avatar ??
-              profiles[bot.bot]?.avatar ??
-              defaultBotAvatar(bot.bot),
+            bot.bot,
+            instances[bot.bot]?.avatar ?? profiles[bot.bot]?.avatar,
           ),
           ...(profiles[bot.bot]?.description === undefined
             ? {}
