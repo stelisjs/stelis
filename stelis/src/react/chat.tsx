@@ -205,6 +205,7 @@ export interface ChatLabels
   invalidConfigJson: string;
   checkBotSettings: string;
   botNameRequired: string;
+  botSettingRequired: string;
   createBotFailed: string;
   botTemplatesFailed: string;
   retryBotTemplates: string;
@@ -326,6 +327,7 @@ const defaultLabels: ChatLabels = {
   invalidConfigJson: "Enter a valid JSON value.",
   checkBotSettings: "Check the highlighted settings.",
   botNameRequired: "Enter a bot name.",
+  botSettingRequired: "Choose one.",
   createBotFailed: "Could not create the bot. Try again.",
   botTemplatesFailed: "Could not load bot templates.",
   retryBotTemplates: "Retry",

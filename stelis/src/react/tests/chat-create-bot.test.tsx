@@ -492,7 +492,7 @@ test("a preview validation failure clears old commands and recovers on valid inp
   expect(command("CLI command executed on new session")).not.toBeNull();
 });
 
-test("a template whose required settings have no default asks for no preview until they are chosen, and says so", async () => {
+test("a template whose required settings have no default asks for no preview and creates no bot until they are chosen, and says so", async () => {
   const fetch = mockApi();
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) =>
@@ -536,6 +536,14 @@ test("a template whose required settings have no default asks for no preview unt
   );
   expect(preview()?.querySelector(".stelis-chat-config-error")).toBeNull();
 
+  await typeInput(nameInput(), "Scout");
+  await submit(form());
+  expect(payloads(fetch, "stelis.CreateDynamicBot")).toEqual([]);
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe(
+    "Check the highlighted settings.",
+  );
+  expect(chatRoot().textContent).toContain("Choose one.");
+
   for (const [field, value] of [
     ["Model", "opus"],
     ["Effort", "low"],
@@ -558,7 +566,7 @@ test("a template whose required settings have no default asks for no preview unt
   );
 });
 
-test("the side menu shows one panel at a time and opens the panel with the first issue", async () => {
+test("the side menu shows one panel at a time and opens the profile with the first issue", async () => {
   mockApi();
   await render();
   await click(buttons("New bot"));
@@ -583,11 +591,12 @@ test("the side menu shows one panel at a time and opens the panel with the first
   expect(current()).toBe("CLI commands");
   expect(panel("Bot profile").closest("[hidden]")).not.toBeNull();
   expect(panel("CLI commands").closest("[hidden]")).toBeNull();
-  await typeInput(inputFor("Extra")!, "{");
   await click(menu("Bot profile"));
+  await typeInput(inputFor("Extra")!, "{");
+  await click(menu("CLI commands"));
   await submit(form());
-  expect(current()).toBe("CLI commands");
-  expect(panel("CLI commands").closest("[hidden]")).toBeNull();
+  expect(current()).toBe("Bot profile");
+  expect(panel("Bot profile").closest("[hidden]")).toBeNull();
 });
 
 test("assigns a random avatar once per new form and preserves it while changing settings", async () => {

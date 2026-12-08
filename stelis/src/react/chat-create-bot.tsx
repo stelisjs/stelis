@@ -39,11 +39,6 @@ type Tab = "profile" | "commands";
 
 const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 
-const tabFor = (key: string): Tab =>
-  key === "name" || key === "avatar" || key === "prompt"
-    ? "profile"
-    : "commands";
-
 export function ChatCreateBot({
   templates,
   labels,
@@ -135,6 +130,12 @@ export function ChatCreateBot({
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
+    for (const key of required) {
+      const value = parsedConfig.config[key];
+      if (key in properties && (value === undefined || value === "")) {
+        invalid[key] ??= labels.botSettingRequired;
+      }
+    }
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));
@@ -144,7 +145,7 @@ export function ChatCreateBot({
     if (Object.keys(invalid).length) {
       setIssues(invalid);
       setError(labels.checkBotSettings);
-      setTab(tabFor(Object.keys(invalid)[0]!));
+      setTab("profile");
       return;
     }
     submitting.current = true;
@@ -170,9 +171,8 @@ export function ChatCreateBot({
     }
     const invalid = detailIssues(failure.details);
     setIssues(invalid);
-    const first = Object.keys(invalid)[0];
-    if (first !== undefined) {
-      setTab(tabFor(first));
+    if (Object.keys(invalid).length > 0) {
+      setTab("profile");
     }
   };
   return (
@@ -249,6 +249,34 @@ export function ChatCreateBot({
                   </div>
                 </div>
                 <div className="stelis-chat-config-field">
+                  <Label htmlFor={`${id}-template`}>{labels.botTemplate}</Label>
+                  <ChatBotSelect
+                    id={`${id}-template`}
+                    choices={templates.map((entry) => entry.name)}
+                    value={templateName}
+                    onChange={(name) =>
+                      choose(templates.find((entry) => entry.name === name)!)
+                    }
+                    required
+                  />
+                </div>
+                {Object.entries(properties).map(([key, schema]) => (
+                  <ChatBotConfigField
+                    key={`${templateName}:${key}`}
+                    name={key}
+                    schema={schema}
+                    required={required.includes(key)}
+                    value={values[key]}
+                    onChange={(value) =>
+                      setValues((previous) => ({ ...previous, [key]: value }))
+                    }
+                    error={issues[key]}
+                    optionalLabel={labels.optionalBotSetting}
+                    jsonLabel={labels.botSettingJson}
+                    moreLabel={labels.moreSettingOptions}
+                  />
+                ))}
+                <div className="stelis-chat-config-field">
                   <Label htmlFor={`${id}-new-prompt`}>{labels.botPrompt}</Label>
                   <Textarea
                     id={`${id}-new-prompt`}
@@ -265,38 +293,6 @@ export function ChatCreateBot({
                 aria-label={labels.cliCommands}
                 hidden={tab !== "commands"}
               >
-                <section className="stelis-chat-create-section stelis-chat-create-compact">
-                  <div className="stelis-chat-config-field">
-                    <Label htmlFor={`${id}-template`}>
-                      {labels.botTemplate}
-                    </Label>
-                    <ChatBotSelect
-                      id={`${id}-template`}
-                      choices={templates.map((entry) => entry.name)}
-                      value={templateName}
-                      onChange={(name) =>
-                        choose(templates.find((entry) => entry.name === name)!)
-                      }
-                      required
-                    />
-                  </div>
-                  {Object.entries(properties).map(([key, schema]) => (
-                    <ChatBotConfigField
-                      key={`${templateName}:${key}`}
-                      name={key}
-                      schema={schema}
-                      required={required.includes(key)}
-                      value={values[key]}
-                      onChange={(value) =>
-                        setValues((previous) => ({ ...previous, [key]: value }))
-                      }
-                      error={issues[key]}
-                      optionalLabel={labels.optionalBotSetting}
-                      jsonLabel={labels.botSettingJson}
-                      moreLabel={labels.moreSettingOptions}
-                    />
-                  ))}
-                </section>
                 <ChatBotCommandPreview preview={preview} labels={labels} />
               </div>
             </fieldset>
