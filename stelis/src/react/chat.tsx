@@ -85,8 +85,10 @@ import {
 } from "../core/system/events/stelis-events.js";
 import {
   ChatFolderForm,
+  FolderPicker,
   folderLabels,
   type FolderLabels,
+  type PickFolder,
 } from "./chat-folder-form.js";
 import { stepLineLabels, type StepLineLabels } from "./step-line.js";
 import { Textarea } from "./ui/textarea.js";
@@ -454,6 +456,8 @@ export interface ChatWidgetProps {
    */
   launcher?: "button" | "bar" | "none" | "page" | "dock";
   labels?: Partial<ChatLabels>;
+  /** Offers a folder picker where the chat asks which folder a conversation works in, with typing a path as the other way. It resolves to the folder's full path, or to `undefined` when the person cancels. */
+  pickFolder?: PickFolder;
 }
 
 /** Discover saved bots with dynamicBots, or supply props for one or more bots. */
@@ -470,7 +474,9 @@ export function Chat(props: ChatProps) {
   return (
     <ChatShadow inline={props.launcher === "bar"}>
       <chatStore.StoreProvider>
-        <ChatWidget {...props} />
+        <FolderPicker.Provider value={props.pickFolder}>
+          <ChatWidget {...props} />
+        </FolderPicker.Provider>
       </chatStore.StoreProvider>
     </ChatShadow>
   );

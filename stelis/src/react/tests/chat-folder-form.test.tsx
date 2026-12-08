@@ -121,6 +121,7 @@ const input = (root: ParentNode) =>
 test("the chat's question for a folder takes a path, shows why the server refused it, and shows the folder once it is set", async () => {
   const root = await render();
   expect(root.textContent).toContain("Which folder does Scout work in?");
+  expect(root.textContent).not.toContain("Choose folder…");
   const button = form(root)?.querySelector('button[type="submit"]');
   expect(button?.hasAttribute("disabled")).toBe(true);
 
