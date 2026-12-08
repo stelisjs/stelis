@@ -24,6 +24,7 @@ import readJobFile from "./handlers/readJobFile.ts";
 import runSearches from "./handlers/runSearches.ts";
 import saveSearch from "./handlers/saveSearch.ts";
 import searchJobAds from "./handlers/searchJobAds.ts";
+import setJobAdInterest from "./handlers/setJobAdInterest.ts";
 import setJobAdStatus from "./handlers/setJobAdStatus.ts";
 import startApplication from "./handlers/startApplication.ts";
 import uploadCv from "./handlers/uploadCv.ts";
@@ -31,6 +32,7 @@ import commitHandler from "./handlers/commit.ts";
 import compileHandler from "./handlers/compile.ts";
 import { assistant } from "./bots/bots.ts";
 import { jobSearch } from "./job-search.config.ts";
+import { researchInterestingJobs } from "./process-managers/research.ts";
 import { runSchedule } from "./process-managers/searches.ts";
 import { jobNumbers } from "./projections/jobNumbers.ts";
 import { jobSearchProjection } from "./projections/jobSearch.ts";
@@ -52,6 +54,7 @@ export default {
     addJobAd,
     checkJobAd,
     setJobAdStatus,
+    setJobAdInterest,
     searchJobAds,
     listUncheckedJobAds,
     listJobAds,
@@ -68,7 +71,7 @@ export default {
     compileHandler,
     commitHandler,
   ],
-  processManagers: { runSchedule },
+  processManagers: { runSchedule, researchInterestingJobs },
   readModels: { jobs },
   cacheProjections: [jobSearchProjection, jobNumbers],
   agents: {

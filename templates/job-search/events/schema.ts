@@ -288,6 +288,7 @@ export const JobAd = z.object({
   duplicateOf: JobNum.optional(),
   description: z.string(),
   checked: z.boolean(),
+  interested: z.boolean(),
   directory: z
     .string()
     .optional()

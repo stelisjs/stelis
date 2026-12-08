@@ -38,6 +38,7 @@ export async function expectAnswers() {
       company: "Acme",
       status: "shortlisted",
       checked: false,
+      interested: false,
     },
   });
   expect(await jobOf(2)).toMatchObject({

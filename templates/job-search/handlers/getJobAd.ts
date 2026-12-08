@@ -33,6 +33,7 @@ export default defineHandler({
       ...rowOf(record),
       description: record.description,
       checked: record.checked === 1,
+      interested: record.interested === 1,
       ...(workspace === undefined
         ? {}
         : { directory: jobDirectoryOf(workspace) }),

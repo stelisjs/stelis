@@ -46,6 +46,12 @@ export const JobAdStatusSet = event(
   { stream: ({ jobNum }) => jobStream(jobNum) },
 );
 
+export const JobAdInterestSet = event(
+  "JobAdInterestSet",
+  z.object({ jobNum: JobNum, interested: z.boolean() }),
+  { stream: ({ jobNum }) => jobStream(jobNum) },
+);
+
 export const JobWorktreeAdded = event(
   "JobWorktreeAdded",
   z.object({

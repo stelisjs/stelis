@@ -3,7 +3,12 @@ import {
   type SqliteReadModelDb,
   type SqlValue,
 } from "stelisjs/read-model/sqlite";
-import { JobAdChecked, JobAdFound, JobAdStatusSet } from "../events/events.ts";
+import {
+  JobAdChecked,
+  JobAdFound,
+  JobAdInterestSet,
+  JobAdStatusSet,
+} from "../events/events.ts";
 import {
   Seniority,
   type Employment,
@@ -28,7 +33,7 @@ const yearlyOf = (salary: Salary) =>
 
 export const jobs = defineReadModel({
   file: "data/jobs.db",
-  events: [JobAdFound, JobAdChecked, JobAdStatusSet],
+  events: [JobAdFound, JobAdChecked, JobAdStatusSet, JobAdInterestSet],
   schema: `
     create table job_ads (
       job_num integer primary key,
@@ -58,6 +63,7 @@ export const jobs = defineReadModel({
       found_at text not null,
       status text not null,
       checked integer not null,
+      interested integer not null default 0,
       duplicate_of integer,
       description text not null
     );
@@ -126,6 +132,12 @@ export const jobs = defineReadModel({
         status,
         jobNum,
       ]);
+    } else if (JobAdInterestSet.is(event)) {
+      const { jobNum, interested } = event.payload;
+      db.query("update job_ads set interested = ? where job_num = ?", [
+        interested ? 1 : 0,
+        jobNum,
+      ]);
     }
   },
 });
@@ -158,6 +170,7 @@ export interface JobAdRecord {
   found_at: string;
   status: JobStatus;
   checked: number;
+  interested: number;
   duplicate_of: number | null;
   description: string;
 }

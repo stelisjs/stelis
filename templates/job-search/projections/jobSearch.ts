@@ -14,6 +14,7 @@ import {
   CvUploaded,
   JobAdChecked,
   JobAdFound,
+  JobAdInterestSet,
   JobAdStatusSet,
   JobWorktreeAdded,
   SearchSaved,
@@ -32,6 +33,7 @@ export const JobSearchEvent = eventUnion(
   JobAdFound,
   JobAdChecked,
   JobAdStatusSet,
+  JobAdInterestSet,
   JobWorktreeAdded,
   ChannelOpened,
   ...workflowEntries,
@@ -116,6 +118,7 @@ const counted = new Set<string>([
   JobAdFound.name,
   JobAdChecked.name,
   JobAdStatusSet.name,
+  JobAdInterestSet.name,
 ]);
 
 export function reduceJobSearch(

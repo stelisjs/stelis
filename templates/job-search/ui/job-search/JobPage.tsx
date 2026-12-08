@@ -14,6 +14,7 @@ import {
   FlagIcon,
   LinkIcon,
   MapPinIcon,
+  StarIcon,
 } from "lucide-react";
 import { useEffect, type ComponentType } from "react";
 import {
@@ -144,6 +145,22 @@ function Facts({ ad }: { ad: JobAd }) {
         );
       })}
     </dl>
+  );
+}
+
+function InterestToggle({ ad }: { ad: JobAd }) {
+  const { SetJobAdInterest } = useCommands();
+  return (
+    <Button
+      variant={ad.interested ? "default" : "outline"}
+      aria-pressed={ad.interested}
+      onClick={() =>
+        SetJobAdInterest({ jobNum: ad.jobNum, interested: !ad.interested })
+      }
+    >
+      <StarIcon className={ad.interested ? "fill-current" : undefined} />
+      Interested
+    </Button>
   );
 }
 
@@ -278,16 +295,18 @@ export function JobPage({ jobNum }: { jobNum: number }) {
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-[52rem] content-start gap-5 px-6 pt-4 pb-24">
           <JobNav jobNum={jobNum} />
-          <h2 className="text-xl leading-7 font-semibold tracking-tight">
-            {ad.title}{" "}
-            <span className="font-normal text-muted-foreground">
-              #{ad.jobNum}
-            </span>
-          </h2>
+          <div className="flex items-start justify-between gap-4">
+            <h2 className="text-xl leading-7 font-semibold tracking-tight">
+              {ad.title}{" "}
+              <span className="font-normal text-muted-foreground">
+                #{ad.jobNum}
+              </span>
+            </h2>
+            <InterestToggle ad={ad} />
+          </div>
           <WorkflowBar
             workflow={JOB_WORKFLOW}
             run={run}
-            onStart={() => StartApplication({ jobNum })}
             onContinue={(from) => StartApplication({ jobNum, from })}
           />
           <Tabs.Root

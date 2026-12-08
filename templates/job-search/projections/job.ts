@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   JobAdChecked,
   JobAdFound,
+  JobAdInterestSet,
   JobAdStatusSet,
   JobWorktreeAdded,
 } from "../events/events.ts";
@@ -13,6 +14,7 @@ export const JobEvent = eventUnion(
   JobAdFound,
   JobAdChecked,
   JobAdStatusSet,
+  JobAdInterestSet,
   JobWorktreeAdded,
 );
 export type JobEvent = z.infer<typeof JobEvent>;
@@ -22,6 +24,7 @@ export interface Ad {
   company: string;
   status: JobStatus;
   checked: boolean;
+  interested: boolean;
   duplicateOf?: number;
 }
 
@@ -37,7 +40,13 @@ export function reduceJob(state: JobState, event: JobEvent): JobState {
       const { title, company } = event.payload;
       return {
         ...state,
-        ad: { title, company, status: "new", checked: false },
+        ad: {
+          title,
+          company,
+          status: "new",
+          checked: false,
+          interested: false,
+        },
       };
     }
     case "JobAdChecked": {
@@ -59,6 +68,10 @@ export function reduceJob(state: JobState, event: JobEvent): JobState {
       return ad === undefined
         ? state
         : { ...state, ad: { ...ad, status: event.payload.status } };
+    case "JobAdInterestSet":
+      return ad === undefined
+        ? state
+        : { ...state, ad: { ...ad, interested: event.payload.interested } };
     case "JobWorktreeAdded":
       return { ...state, job: event.payload };
   }

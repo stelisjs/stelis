@@ -75,7 +75,7 @@ export function WorkflowBar({
 }: {
   workflow: string;
   run: WorkflowRun | undefined;
-  onStart: () => void;
+  onStart?: () => void;
   onContinue?: (from: { part: string; stage: string }) => void;
 }) {
   const described = useStore((state) => state.described[workflow]);
@@ -140,12 +140,12 @@ export function WorkflowBar({
             <PlayIcon />
             Continue
           </Button>
-        ) : (
+        ) : onStart !== undefined ? (
           <Button size="sm" onClick={onStart}>
             <PlayIcon />
             {run === undefined ? "Start" : "Start again"}
           </Button>
-        )}
+        ) : null}
         {run === undefined ? null : (
           <Button
             size="sm"

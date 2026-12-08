@@ -165,6 +165,11 @@ export const SetJobAdStatus = command(
   z.object({ jobNum: JobNum, status: JobStatus }),
 );
 
+export const SetJobAdInterest = command(
+  "SetJobAdInterest",
+  z.object({ jobNum: JobNum, interested: z.boolean() }),
+);
+
 export const StartApplication = command("StartApplication", JobStart);
 
 export const AddJobWorktree = command("AddJobWorktree", JobRef);

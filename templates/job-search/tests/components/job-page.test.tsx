@@ -65,6 +65,7 @@ const ad: JobAd = {
   status: "shortlisted",
   description: "## About the role\n\nBuild the **editor**.",
   checked: true,
+  interested: false,
   directory: "jobs/42-acme-senior-frontend-engineer",
   duplicates: [
     {
@@ -397,7 +398,6 @@ test("the job page shows the application's row with the state of each part", () 
     ["Not run", "Answer form questions"],
   ]);
   expect(status()).toBe("Not started");
-  expect(named("Start")).toBeDefined();
   expect(named("Check progress")).toBeUndefined();
 
   rerender({
@@ -436,13 +436,26 @@ test("the job page shows the application's row with the state of each part", () 
   expect(named("Continue")).toBeDefined();
 });
 
-test("Start sends StartApplication, Continue sends it from the stage that stopped, and Stop stops the run", async () => {
+test("Interested sends SetJobAdInterest, and the pressed toggle sends it off again", async () => {
   renderPage();
-  await act(async () => named("Start").click());
-  expect(sent).toContainEqual(["StartApplication", { jobNum: 42 }]);
+  expect(application().querySelector("button")).toBeNull();
+  expect(named("Interested").getAttribute("aria-pressed")).toBe("false");
+  await act(async () => named("Interested").click());
+  expect(sentAs("SetJobAdInterest")).toEqual([
+    ["SetJobAdInterest", { jobNum: 42, interested: true }],
+  ]);
 
   sent.length = 0;
-  rerender({
+  rerender({ ads: { 42: { ...ad, interested: true } } });
+  expect(named("Interested").getAttribute("aria-pressed")).toBe("true");
+  await act(async () => named("Interested").click());
+  expect(sentAs("SetJobAdInterest")).toEqual([
+    ["SetJobAdInterest", { jobNum: 42, interested: false }],
+  ]);
+});
+
+test("Continue sends StartApplication from the stage that stopped, and Stop stops the run", async () => {
+  renderPage({
     workflows: workflows({
       status: "failed",
       steps: [
@@ -462,12 +475,8 @@ test("Start sends StartApplication, Continue sends it from the stage that stoppe
 
   sent.length = 0;
   rerender({ workflows: workflows({ status: "succeeded" }) });
-  await act(async () => named("Start again").click());
-  expect(sentAs("StartApplication")).toEqual([
-    ["StartApplication", { jobNum: 42 }],
-  ]);
+  expect(named("Start again")).toBeUndefined();
 
-  sent.length = 0;
   rerender({
     workflows: workflows({
       status: "running",
