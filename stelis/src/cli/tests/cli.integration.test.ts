@@ -189,21 +189,19 @@ describe("integration: stelis start", () => {
       cwd: groupsProject,
       env,
     });
-    await waitForOutput(
-      api,
-      /local\s+process managers startNextStage\n\s+handlers StartStage/,
-    );
-    expect(api.output()).not.toContain("listenForMessages");
+    await waitForOutput(api, /watching stages/);
     const laptop = spawnCli(["start", "myMac", "--name", "laptop"], {
       cwd: groupsProject,
       env,
     });
-    await waitForOutput(laptop, /myMac\s+process managers listenForMessages/);
-    expect(laptop.output()).not.toContain("startNextStage");
+    await waitForOutput(laptop, /event log/);
 
     expect(await stopCli(api)).toBe(0);
     api = spawnCli(["start", "--api", "local"], { cwd: groupsProject, env });
     await waitForOutput(laptop, /listening for messages/);
+    await waitForOutput(api, /watching stages/);
+    expect(api.output()).not.toContain("listening for messages");
+    expect(laptop.output()).not.toContain("watching stages");
 
     const desktop = spawnCli(["start", "myMac", "--name", "desktop"], {
       cwd: groupsProject,
@@ -228,13 +226,12 @@ describe("integration: stelis start", () => {
       api,
       /stelis server\s+http:\/\/localhost:(\d+)/,
     );
-    await waitForOutput(api, /local\s+process managers startNextStage/);
-    expect(api.output()).not.toMatch(/^bots/m);
+    await waitForOutput(api, /watching stages/);
     const laptop = spawnCli(["start", "myMac", "--name", "laptop"], {
       cwd: groupsProject,
       env,
     });
-    await waitForOutput(laptop, /bots\s+echo/);
+    await waitForOutput(laptop, /event log/);
 
     expect(await chat(`http://localhost:${port}`, "ping")).toEqual([
       "user:ping",
@@ -251,7 +248,7 @@ describe("integration: stelis start", () => {
       cwd: groupsProject,
       env: splitEnv(port),
     });
-    await waitForOutput(api, /local\s+process managers startNextStage/);
+    await waitForOutput(api, /watching stages/);
     const laptop = spawnCli(["start", "myMac", "--name", "laptop"], {
       cwd: groupsProject,
       env: {
@@ -260,7 +257,7 @@ describe("integration: stelis start", () => {
         STELIS_API_URL: `http://127.0.0.1:${port}`,
       },
     });
-    await waitForOutput(laptop, /bots\s+echo/);
+    await waitForOutput(laptop, /event log/);
 
     expect(await chat(`http://localhost:${port}`, "ping")).toEqual([
       "user:ping",

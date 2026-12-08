@@ -90,76 +90,12 @@ export function explained(err: unknown): unknown {
   return err;
 }
 
-function printSummary({
-  port,
-  log,
-  uis,
-  config,
-  api,
-  groups,
-  split,
-  hostsBots,
-  machine,
-}: RunningStelis): void {
+function printSummary({ port, log, uis }: RunningStelis): void {
   console.log(
     `stelis server    http://localhost:${port}        (api + live stream)`,
   );
   console.log(`${"event log".padEnd(16)} ${describeLog(log)}`);
-  if (split) {
-    const runs = [...(api ? ["api"] : []), ...groups].join(", ");
-    console.log(
-      `${"process".padEnd(16)} ${runs}${machine === undefined ? "" : ` (${machine})`}`,
-    );
-  }
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
-  }
-  const members = Object.values(config.groups);
-  const groupedHandlers = new Set(members.flatMap((member) => member.handlers));
-  const groupedManagers = new Set(
-    members.flatMap((member) => Object.keys(member.processManagers)),
-  );
-  const sections: readonly (readonly [string, string, readonly string[]])[] = [
-    [
-      "process managers",
-      "",
-      api
-        ? Object.keys(config.processManagers).filter(
-            (name) => !groupedManagers.has(name),
-          )
-        : [],
-    ],
-    [
-      "handlers",
-      "",
-      api
-        ? config.handlers
-            .filter((def) => !groupedHandlers.has(def))
-            .map((def) => def.trigger.name)
-        : [],
-    ],
-    ...groups.flatMap((group) => {
-      const { handlers, processManagers } = config.groups[group]!;
-      return [
-        [group, "process managers ", Object.keys(processManagers)],
-        [group, "handlers ", handlers.map((def) => def.trigger.name)],
-      ] as const;
-    }),
-    ["bots", "", hostsBots ? config.bots.map((bot) => bot.name) : []],
-    [
-      "bot templates",
-      "",
-      hostsBots
-        ? config.dynamicBotTemplates.map((template) => template.name)
-        : [],
-    ],
-  ];
-  let previous: string | undefined;
-  for (const [label, kind, values] of sections) {
-    if (values.length > 0) {
-      const shown = label === previous ? "" : label;
-      previous = label;
-      console.log(`${shown.padEnd(16)} ${kind}${values.join(", ")}`);
-    }
   }
 }

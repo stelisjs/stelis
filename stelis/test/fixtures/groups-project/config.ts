@@ -4,7 +4,6 @@ import {
   defineBot,
   defineHandler,
   defineProcessManager,
-  event,
   channelHandlers,
   executeCliCommandHandler,
   readSessionTitleHandler,
@@ -15,7 +14,6 @@ import {
 } from "stelisjs";
 import { z } from "zod";
 
-const StageEnded = event("StageEnded", z.object({}));
 const StartStage = command("StartStage", z.object({}));
 
 export default {
@@ -23,7 +21,7 @@ export default {
     db: process.env.STELIS_DB,
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
-  events: { StageEnded },
+  events: {},
   commands: { StartStage },
   bots: [
     defineBot({
@@ -38,10 +36,10 @@ export default {
         defineHandler({ trigger: StartStage, handler: async () => {} }),
       ],
       processManagers: {
-        startNextStage: defineProcessManager({
-          trigger: StageEnded,
-          async handler(_, { sendCommand }) {
-            await sendCommand(StartStage.create({}));
+        watchStages: defineProcessManager({
+          trigger: Started,
+          async handler() {
+            console.log("watching stages");
           },
         }),
       },
