@@ -114,7 +114,7 @@ export function RepliesButton({
   return replies > 0 && onOpenThread !== undefined ? (
     <button
       type="button"
-      className="st:justify-self-start st:rounded st:text-[0.8125rem] st:font-medium st:text-primary st:underline-offset-2 st:outline-none st:hover:underline st:focus-visible:ring-2 st:focus-visible:ring-ring/50"
+      className="st:rounded st:text-[0.8125rem] st:font-medium st:text-primary st:underline-offset-2 st:outline-none st:hover:underline st:focus-visible:ring-2 st:focus-visible:ring-ring/50"
       onClick={onOpenThread}
     >
       {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
@@ -445,13 +445,11 @@ export function SystemNote({
       <p className={cn(STATUS_NOTE, "st:text-center")}>{children}</p>
       {answer}
       {replies > 0 && onOpenThread !== undefined ? (
-        <span>
-          <RepliesButton
-            replies={replies}
-            labels={labels}
-            onOpenThread={onOpenThread}
-          />
-        </span>
+        <RepliesButton
+          replies={replies}
+          labels={labels}
+          onOpenThread={onOpenThread}
+        />
       ) : null}
     </div>
   );

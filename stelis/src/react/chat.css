@@ -134,7 +134,7 @@
   height: 100dvh;
   background: var(--stelis-chat-surface);
 }
-.stelis-chat-page .stelis-chat-close {
+.stelis-chat-page .stelis-chat-close:not(.stelis-chat-thread *) {
   display: none;
 }
 .stelis-chat-panel
