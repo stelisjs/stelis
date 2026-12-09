@@ -195,12 +195,12 @@ test("opens a subscribed bot's settings from the channel header and returns to t
       (label) => label.textContent === "Profile prompt",
     ),
   ).toBe(true);
+  expect(
+    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+  ).toBe("Issues");
 
-  await click(
-    [...chatRoot().querySelectorAll("button")].find(
-      (button) => button.textContent === "Cancel",
-    ) ?? null,
-  );
+  await click(chatRoot().querySelector('button[aria-label="Close settings"]'));
+  expect(chatRoot().querySelector(".stelis-chat-side")).toBeNull();
   expect(
     header()?.querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("Issues");

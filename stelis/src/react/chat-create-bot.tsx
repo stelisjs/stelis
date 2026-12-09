@@ -29,6 +29,7 @@ import {
   randomBotAvatar,
 } from "../core/bots/definitions/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
+import { useAutosave } from "./chat-autosave.js";
 import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
 
 export function ChatCreateBot({
@@ -113,10 +114,15 @@ export function ChatCreateBot({
     setError("");
     setIssues({});
   };
-  const submit = async () => {
-    if (submitting.current || !template) {
+  const rejected = (failure: unknown) => {
+    const fallback = instance ? labels.editBotFailed : labels.createBotFailed;
+    setError(failure instanceof Error ? failure.message : fallback);
+    if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) {
       return;
     }
+    setIssues(detailIssues(failure.details));
+  };
+  const check = (focusName: boolean) => {
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
@@ -128,18 +134,46 @@ export function ChatCreateBot({
     }
     if (!name.trim()) {
       setError(labels.botNameRequired);
-      nameInput.current?.focus();
-      return;
+      if (focusName) {
+        nameInput.current?.focus();
+      }
+      return false;
     }
     if (Object.keys(invalid).length) {
       setIssues(invalid);
       setError(labels.checkBotSettings);
+      return false;
+    }
+    return true;
+  };
+  const version = useRef(instance?.version ?? 0);
+  const flush = useAutosave({ ...settings, plugins: ticked }, async () => {
+    if (!instance || !template || !check(false)) {
+      return false;
+    }
+    try {
+      const saved = await saveBot(client, settings, {
+        id: instance.id,
+        version: version.current,
+      });
+      version.current = saved.version;
+      onSaved(saved);
+      return true;
+    } catch (failure) {
+      if (mounted.current) {
+        rejected(failure);
+      }
+      return false;
+    }
+  });
+  const submit = async () => {
+    if (submitting.current || !template || !check(true)) {
       return;
     }
     submitting.current = true;
     setSaving(true);
     try {
-      onSaved(await saveBot(client, settings, instance));
+      onSaved(await saveBot(client, settings));
     } catch (failure) {
       if (mounted.current) {
         rejected(failure);
@@ -151,28 +185,22 @@ export function ChatCreateBot({
       }
     }
   };
-  const rejected = (failure: unknown) => {
-    const fallback = instance ? labels.editBotFailed : labels.createBotFailed;
-    setError(failure instanceof Error ? failure.message : fallback);
-    if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) {
-      return;
-    }
-    setIssues(detailIssues(failure.details));
-  };
   return (
     <>
-      <header className="stelis-chat-header stelis-chat-toolbar">
-        <ChatBackButton
-          label={labels.back}
-          disabled={saving}
-          onClick={onCancel}
-        />
-        <div className="stelis-chat-title">
-          <strong>{instance ? labels.editBot : labels.newBot}</strong>
-          <small>{instance ? labels.editBotHelp : labels.createBotHelp}</small>
-        </div>
-        <ChatCloseButton label={labels.close} onClick={onClose} />
-      </header>
+      {instance ? null : (
+        <header className="stelis-chat-header stelis-chat-toolbar">
+          <ChatBackButton
+            label={labels.back}
+            disabled={saving}
+            onClick={onCancel}
+          />
+          <div className="stelis-chat-title">
+            <strong>{labels.newBot}</strong>
+            <small>{labels.createBotHelp}</small>
+          </div>
+          <ChatCloseButton label={labels.close} onClick={onClose} />
+        </header>
+      )}
       <div className="stelis-chat-create-layout">
         <form
           id={`${id}-form`}
@@ -180,7 +208,7 @@ export function ChatCreateBot({
           aria-label={instance ? labels.editBot : labels.newBot}
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void (instance ? flush() : submit());
           }}
         >
           <div className="stelis-chat-create-scroll">
@@ -290,37 +318,38 @@ export function ChatCreateBot({
                   </p>
                 </div>
               </section>
+              {instance && error ? (
+                <p className="stelis-chat-config-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
             </fieldset>
           </div>
         </form>
-        <footer className="stelis-chat-create-actions">
-          {error && (
-            <p className="stelis-chat-config-error" role="alert">
-              {error}
-            </p>
-          )}
-          <Button
-            variant="ghost"
-            type="button"
-            disabled={saving}
-            onClick={onCancel}
-          >
-            {labels.cancelCreateBot}
-          </Button>
-          <Button
-            type="submit"
-            form={`${id}-form`}
-            disabled={saving || !template || !name.trim()}
-          >
-            {saving
-              ? instance
-                ? labels.savingBot
-                : labels.creatingBot
-              : instance
-                ? labels.saveBot
-                : labels.createBot}
-          </Button>
-        </footer>
+        {instance ? null : (
+          <footer className="stelis-chat-create-actions">
+            {error && (
+              <p className="stelis-chat-config-error" role="alert">
+                {error}
+              </p>
+            )}
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={saving}
+              onClick={onCancel}
+            >
+              {labels.cancelCreateBot}
+            </Button>
+            <Button
+              type="submit"
+              form={`${id}-form`}
+              disabled={saving || !template || !name.trim()}
+            >
+              {saving ? labels.creatingBot : labels.createBot}
+            </Button>
+          </footer>
+        )}
       </div>
     </>
   );
@@ -329,7 +358,7 @@ export function ChatCreateBot({
 async function saveBot(
   client: StelisClient,
   settings: Record<string, unknown>,
-  instance?: DynamicBotInstance,
+  instance?: Pick<DynamicBotInstance, "id" | "version">,
 ) {
   const saved = await sendForResult(client, {
     kind: "command",

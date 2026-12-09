@@ -54,10 +54,10 @@ const inputFor = (text: string) => {
   return chatRoot().getElementById(label.htmlFor)!;
 };
 
-const button = (text: string) =>
-  [...chatRoot().querySelectorAll("button")].find(
-    (node) => node.textContent === text,
-  )!;
+const button = (label: string) =>
+  chatRoot().querySelector<HTMLButtonElement>(
+    `.stelis-chat-toolbar button[aria-label="${label}"]`,
+  ) ?? undefined;
 
 test("edits a configured bot's settings from its conversation header", async () => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -89,20 +89,36 @@ test("edits a configured bot's settings from its conversation header", async () 
   await click(chatRoot().querySelectorAll(".stelis-chat-bot-row")[1]!);
   expect(button("Settings")).toBeUndefined();
   await click(chatRoot().querySelectorAll(".stelis-chat-bot-row")[0]!);
-  await click(button("Settings"));
+  await click(button("Settings")!);
 
+  expect(button("Settings")!.getAttribute("aria-pressed")).toBe("true");
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
-  ).toBe("Agent · Settings");
-  expect(inputFor("Effort").textContent).toBe("high");
-  await pick(inputFor("Model"), "sonnet");
-  await submit(chatRoot().querySelector(".stelis-chat-create"));
-
-  expect(payloads(fetch, "stelis.UpdateBotSettings")).toEqual([
-    { bot: "agent", config: { model: "sonnet", effort: "high" }, version: 2 },
-  ]);
+    chatRoot().querySelector(".stelis-chat-side-identity strong")?.textContent,
+  ).toBe("Agent");
   expect(chatRoot().querySelector("textarea")).not.toBeNull();
+  expect(inputFor("Effort").textContent).toBe("high");
+  expect(
+    chatRoot().querySelector(".stelis-chat-side button[type=submit]"),
+  ).toBeNull();
+  await pick(inputFor("Model"), "sonnet");
+  await vi.waitFor(() =>
+    expect(payloads(fetch, "stelis.UpdateBotSettings")).toEqual([
+      { bot: "agent", config: { model: "sonnet", effort: "high" }, version: 2 },
+    ]),
+  );
+  await settle();
+  await pick(inputFor("Effort"), "low");
+  await submit(chatRoot().querySelector(".stelis-chat-create"));
+  await settle();
+  expect(payloads(fetch, "stelis.UpdateBotSettings")[1]).toEqual({
+    bot: "agent",
+    config: { model: "sonnet", effort: "low" },
+    version: 3,
+  });
 
-  await click(button("Settings"));
+  await click(button("Settings")!);
+  expect(chatRoot().querySelector(".stelis-chat-side")).toBeNull();
+  await click(button("Settings")!);
   expect(inputFor("Model").textContent).toBe("sonnet");
+  expect(inputFor("Effort").textContent).toBe("low");
 });

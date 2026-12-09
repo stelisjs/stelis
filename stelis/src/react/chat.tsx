@@ -180,10 +180,7 @@ export interface ChatLabels
   navigation: string;
   botAvatar: string;
   editBot: string;
-  editBotHelp: string;
-  botSettingsHelp: string;
-  saveBot: string;
-  savingBot: string;
+  closeSettings: string;
   editBotFailed: string;
   botPrompt: string;
   botPromptHelp: string;
@@ -297,10 +294,7 @@ const defaultLabels: ChatLabels = {
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
-  editBotHelp: "Update the avatar, prompts, and settings for this bot.",
-  botSettingsHelp: "Choose how this bot runs its sessions.",
-  saveBot: "Save changes",
-  savingBot: "Saving…",
+  closeSettings: "Close settings",
   editBotFailed: "Could not save the bot. Try again.",
   botPrompt: "Profile prompt",
   botPromptHelp:
@@ -578,10 +572,10 @@ function ChatWidget(props: ChatProps) {
     view.chat.settings && !editing && selected && botSettings.settings[selected]
       ? bots.find((bot) => bot.bot === selected)
       : undefined;
-  const form = creating || editing || configured;
-  const active = form ? undefined : current;
+  const settingsFor = editing || configured ? selected : undefined;
+  const active = creating ? undefined : current;
   const activeBot = active?.bot;
-  const activeChannel = form ? undefined : currentChannel;
+  const activeChannel = creating ? undefined : currentChannel;
   const activeChannelId = activeChannel?.channelId;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -624,7 +618,10 @@ function ChatWidget(props: ChatProps) {
   };
   const editBot = (bot: string, channel?: string) =>
     dynamic.editable[bot] || botSettings.settings[bot]
-      ? () => ShowChat({ screen: "chat", bot, channel, settings: true })
+      ? () =>
+          settingsFor === bot
+            ? backFromForm(bot)
+            : ShowChat({ screen: "chat", bot, channel, settings: true })
       : undefined;
   const setOpen = (value: boolean) => {
     openedFromLauncher.current = value;
@@ -668,11 +665,15 @@ function ChatWidget(props: ChatProps) {
       const target =
         panel.current?.querySelector<HTMLElement>(
           screen === "chat"
-            ? creating || editing || configured
-              ? ".stelis-chat-create input, .stelis-chat-bot-settings button"
-              : activeBot === undefined && activeChannelId === undefined
-                ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
-                : "textarea"
+            ? creating
+              ? ".stelis-chat-create input"
+              : editing
+                ? ".stelis-chat-side input"
+                : configured
+                  ? ".stelis-chat-side .stelis-chat-create button"
+                  : activeBot === undefined && activeChannelId === undefined
+                    ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
+                    : "textarea"
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
                 workflows: ".stelis-chat-workflows-screen .stelis-chat-bot-row",
@@ -756,49 +757,85 @@ function ChatWidget(props: ChatProps) {
           onCreateChannel={() => ShowChat({ screen: "chat", newChannel: true })}
           onRetry={dynamic.retry}
         />
-        <div ref={setWorkspace} className="stelis-chat-workspace">
-          {newChannel ? (
-            <ChatCreateChannel
-              bots={bots}
-              labels={labels}
-              onCancel={() => backFromForm()}
-              onClose={() => setOpen(false)}
-              onCreated={showChannel}
-            />
-          ) : newBot || editing ? (
-            <ChatCreateBot
-              key={editing?.id ?? "create"}
-              instance={editing}
-              templates={dynamic.templates}
-              labels={labels}
-              onCancel={() => backFromForm(editing?.id)}
-              onClose={() => setOpen(false)}
-              onSaved={(instance) => {
-                dynamic.saved(instance);
-                leaveForm(instance.id);
-              }}
-            />
-          ) : configured ? (
-            <ChatBotSettings
-              key={configured.bot}
-              bot={configured}
-              settings={botSettings.settings[configured.bot]!}
-              labels={labels}
-              onCancel={() => backFromForm(configured.bot)}
-              onClose={() => setOpen(false)}
-              onSaved={(saved) => {
-                botSettings.saved(configured.bot, saved);
-                leaveForm(configured.bot);
-              }}
-            />
-          ) : active === undefined && activeChannel === undefined ? (
-            <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-              <ChatCloseButton
-                label={labels.close}
-                onClick={() => setOpen(false)}
+        <div className="stelis-chat-split">
+          <div ref={setWorkspace} className="stelis-chat-workspace">
+            {newChannel ? (
+              <ChatCreateChannel
+                bots={bots}
+                labels={labels}
+                onCancel={() => backFromForm()}
+                onClose={() => setOpen(false)}
+                onCreated={showChannel}
               />
-            </header>
-          ) : null}
+            ) : newBot ? (
+              <ChatCreateBot
+                key="create"
+                templates={dynamic.templates}
+                labels={labels}
+                onCancel={() => backFromForm()}
+                onClose={() => setOpen(false)}
+                onSaved={(instance) => {
+                  dynamic.saved(instance);
+                  leaveForm(instance.id);
+                }}
+              />
+            ) : active === undefined && activeChannel === undefined ? (
+              <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
+                <ChatCloseButton
+                  label={labels.close}
+                  onClick={() => setOpen(false)}
+                />
+              </header>
+            ) : null}
+          </div>
+          {settingsFor === undefined ? null : (
+            <aside className="stelis-chat-side" aria-label={labels.editBot}>
+              <header className="stelis-chat-side-header">
+                <SettingsIcon aria-hidden="true" />
+                <strong>{labels.editBot}</strong>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="stelis-chat-side-close"
+                  title={labels.closeSettings}
+                  aria-label={labels.closeSettings}
+                  onClick={() => backFromForm(settingsFor)}
+                >
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </header>
+              {editing ? (
+                <ChatCreateBot
+                  key={editing.id}
+                  instance={editing}
+                  templates={dynamic.templates}
+                  labels={labels}
+                  onCancel={() => backFromForm(editing.id)}
+                  onClose={() => setOpen(false)}
+                  onSaved={dynamic.saved}
+                />
+              ) : configured ? (
+                <ChatBotSettings
+                  key={configured.bot}
+                  bot={configured.bot}
+                  title={configured.title ?? configured.bot}
+                  identity={
+                    <div className="stelis-chat-side-identity">
+                      <ChatAvatar
+                        bot={configured.bot}
+                        avatar={configured.avatar}
+                        title={configured.title ?? configured.bot}
+                      />
+                      <strong>{configured.title ?? configured.bot}</strong>
+                    </div>
+                  }
+                  settings={botSettings.settings[configured.bot]!}
+                  labels={labels}
+                  onSaved={(saved) => botSettings.saved(configured.bot, saved)}
+                />
+              ) : null}
+            </aside>
+          )}
         </div>
       </div>
       {screen === "workflows" ? (
@@ -851,6 +888,7 @@ function ChatWidget(props: ChatProps) {
       onSelect={() => showBot(bot.bot)}
       onShowRun={showRun}
       onEdit={editBot(bot.bot)}
+      settingsOpen={settingsFor === bot.bot && currentChannel === undefined}
       onClose={() => setOpen(false)}
       onUnreadChange={reportUnread}
     />
@@ -863,6 +901,7 @@ function ChatWidget(props: ChatProps) {
         title: bot?.title ?? id,
         avatar: bot?.avatar,
         onEdit: editBot(id, channel),
+        settingsOpen: settingsFor === id,
       };
     });
   const channelChats = channels.map(({ bots: subscribed, ...channel }) => (
@@ -1282,6 +1321,7 @@ interface BotChatProps extends ChatBot {
   workspace: HTMLDivElement | null;
   rows: HTMLDivElement | null;
   onEdit?(): void;
+  settingsOpen: boolean;
   onSelect(): void;
   onShowRun(workflow: string, run: string): void;
   onClose(): void;
@@ -1333,6 +1373,7 @@ function BotChat({
   labels: overrides,
   readStoragePrefix = `stelis.chat.${bot}.read`,
   onEdit,
+  settingsOpen,
   ...conversation
 }: BotChatProps) {
   const labels = { ...defaultLabels, ...overrides };
@@ -1350,8 +1391,16 @@ function BotChat({
       readStoragePrefix={readStoragePrefix}
       actions={
         onEdit && (
-          <Button variant="ghost" type="button" onClick={onEdit}>
-            {labels.editBot}
+          <Button
+            variant="ghost"
+            type="button"
+            className="stelis-chat-settings-toggle"
+            title={labels.editBot}
+            aria-label={labels.editBot}
+            aria-pressed={settingsOpen}
+            onClick={onEdit}
+          >
+            <SettingsIcon aria-hidden="true" />
           </Button>
         )
       }
@@ -1364,6 +1413,7 @@ interface ChannelMember {
   title: string;
   avatar?: string | ChatSquishmoji;
   onEdit?(): void;
+  settingsOpen?: boolean;
 }
 
 interface ChannelChatProps extends Omit<ChatChannelView, "bots"> {
@@ -1410,7 +1460,7 @@ function ChannelChat({
           role="group"
           aria-label={labels.channelBots}
         >
-          {members.map(({ bot, title, avatar, onEdit }) =>
+          {members.map(({ bot, title, avatar, onEdit, settingsOpen }) =>
             onEdit ? (
               <Button
                 key={bot}
@@ -1418,6 +1468,7 @@ function ChannelChat({
                 type="button"
                 className="stelis-chat-channel-bot"
                 aria-label={`${title}, ${labels.editBot}`}
+                aria-pressed={settingsOpen}
                 title={labels.editBot}
                 onClick={onEdit}
               >

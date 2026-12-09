@@ -97,9 +97,9 @@ const inputFor = (text: string) => {
 };
 const form = () => chatRoot().querySelector('form[aria-label="New bot"]');
 const botSettings = () =>
-  [...chatRoot().querySelectorAll(".stelis-chat-toolbar button")].find(
-    (node) => node.textContent === "Settings",
-  ) ?? null;
+  chatRoot().querySelector(
+    '.stelis-chat-toolbar button[aria-label="Settings"]',
+  );
 const nameInput = () => inputFor("Bot");
 async function chooseTemplate(name: string) {
   await click(inputFor("Template"));
@@ -602,7 +602,8 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   );
   fail = false;
   await submit(editForm());
-  expect(editForm()).toBeNull();
+  expect(editForm()).not.toBeNull();
+  expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
   expect(
     chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
   ).toBe("Renamed");
@@ -625,21 +626,22 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     ).value,
   ).toBe("Unsent draft");
   expect(avatarIn(".stelis-chat-toolbar")).toBe("proud-square");
-  await click(botSettings());
-  await typeInput(inputFor("Profile prompt")!, "Discard this");
-  await click(buttons("Cancel"));
-  expect(saved.prompt).toBe("Edited prompt");
+  await typeInput(inputFor("Profile prompt")!, "Kept on close");
+  await click(buttons("Close settings"));
+  await settle();
+  expect(editForm()).toBeNull();
+  expect(saved).toMatchObject({ prompt: "Kept on close", version: 3 });
   saved = {
     ...saved,
     name: "Remote name",
-    version: 3,
+    version: 4,
     avatar: "suspicious-drop",
     prompt: "Remote edit",
   };
   await act(async () => {
     MockWebSocket.last.deliver({
       ...envelope(4, "stelis.DynamicBotUpdated", saved),
-      version: 3,
+      version: 4,
     });
   });
   await settle();
@@ -766,8 +768,11 @@ test("saves the editor's original version and preserves input on a stale-save co
     "My unsaved prompt",
   );
   expect(saved).toMatchObject({ avatar: "suspicious-drop", version: 2 });
-  await click(buttons("Cancel"));
   await click(botSettings());
+  await settle();
+  expect(chatRoot().querySelector('form[aria-label="Settings"]')).toBeNull();
+  await click(botSettings());
+  await typeInput(inputFor("Profile prompt")!, "My unsaved prompt");
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
   const saves = payloads(fetch, "stelis.UpdateDynamicBot");
   expect(saves.map((payload) => payload.version)).toEqual([1, 2]);
@@ -847,7 +852,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(payloads(fetch, "stelis.OpenChannel")).toHaveLength(0);
   await click(botSettings());
   expect((nameInput() as HTMLInputElement).value).toBe("My chef");
-  await click(buttons("Cancel"));
+  await click(buttons("Close settings"));
   saved = {
     ...saved,
     name: "Renamed chef",
