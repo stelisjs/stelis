@@ -14,6 +14,7 @@ import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChannelBoard } from "../core/bots/services/channel-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
+import { pluginTools } from "../core/config/definitions/plugin.js";
 import { channelHandlers } from "../core/bots/handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
@@ -318,6 +319,7 @@ export async function testApp(
     log,
     bots: resolved.bots,
     templates: resolved.dynamicBotTemplates,
+    pluginTools: pluginTools(resolved.plugins),
   });
   await botRegistry.start();
   started.push(() => botRegistry.stop());

@@ -6,6 +6,8 @@ import { MemoryStore } from "../../../testing/memory-store.js";
 import {
   buildCommandRegistry,
   buildQueryRegistry,
+  command,
+  query,
   type PendingCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
@@ -27,9 +29,12 @@ import {
   stelisQueries,
   UpdateDynamicBot,
 } from "../../system/commands/stelis-commands.js";
-import { stelisEvents } from "../../system/events/stelis-events.js";
+import {
+  DynamicBotCreated,
+  stelisEvents,
+} from "../../system/events/stelis-events.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import { defineBot, type BotDef } from "../definitions/bot.js";
+import { defineBot, toolName, type BotDef } from "../definitions/bot.js";
 import { BotSessionHost } from "../services/bot-session-host.js";
 import { ChannelBoard } from "../services/channel-board.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
@@ -653,5 +658,176 @@ test("renames a bot by stable ID and keeps its channel's history", async () => {
     chats.stop();
     bots.stop();
     board.stop();
+  }
+});
+
+const Notes = command("notes.Write", z.object({}));
+const SaveEntries = command("catalogue.SaveEntries", z.object({}));
+const Query = query("catalogue.Query", z.object({}));
+const toolTemplate = defineDynamicBotTemplate({
+  name: "tools",
+  configurable: {},
+  newSession: "true",
+  mcpTools: [Notes, Query],
+});
+
+function pluginRegistry(
+  log: EventLog,
+  extra: Partial<ConstructorParameters<typeof DynamicBotRegistry>[0]> = {},
+) {
+  return registry(log, {
+    templates: [toolTemplate],
+    pluginTools: new Map([
+      ["catalogue", [SaveEntries, Query]],
+      ["discord", []],
+    ]),
+    ...extra,
+  });
+}
+
+const toolsOf = (bot: BotDef | undefined) => bot?.mcpTools.map(toolName);
+
+test("a bot has the tools of its template and then of each plugin it names, each once", async () => {
+  const log = makeLog();
+  const bots = pluginRegistry(log);
+  await bots.start();
+  try {
+    const scout = await bots.create(
+      { name: "Scout", template: "tools", plugins: ["catalogue"] },
+      emitTo(log),
+    );
+    const critic = await bots.create(
+      { name: "Critic", template: "tools" },
+      emitTo(log),
+    );
+    expect(toolsOf(bots.get(scout.id))).toEqual([
+      "notes.Write",
+      "catalogue.Query",
+      "catalogue.SaveEntries",
+    ]);
+    expect(bots.instance(scout.id)?.plugins).toEqual(["catalogue"]);
+    expect(toolsOf(bots.get(critic.id))).toEqual([
+      "notes.Write",
+      "catalogue.Query",
+    ]);
+    expect(bots.instance(critic.id)?.plugins).toEqual([]);
+  } finally {
+    bots.stop();
+  }
+});
+
+test("refuses a plugin that is not configured or is named twice", async () => {
+  const log = makeLog();
+  const bots = pluginRegistry(log);
+  await expect(
+    bots.create(
+      { name: "Scout", template: "tools", plugins: ["catalog"] },
+      emitTo(log),
+    ),
+  ).rejects.toMatchObject({
+    code: "unknown_bot_plugin",
+    message: 'Unknown plugin "catalog". The plugins are: catalogue, discord.',
+  });
+  await expect(
+    bots.create(
+      {
+        name: "Scout",
+        template: "tools",
+        plugins: ["catalogue", "catalogue"],
+      },
+      emitTo(log),
+    ),
+  ).rejects.toMatchObject({ code: "invalid_bot_config" });
+  expect(() =>
+    bots.preview({ name: "Scout", template: "tools", plugins: ["catalog"] }),
+  ).toThrow(expect.objectContaining({ code: "unknown_bot_plugin" }));
+  const events = [];
+  for await (const event of log.read()) {
+    events.push(event);
+  }
+  expect(events).toEqual([]);
+});
+
+test("an update that drops a plugin drops its tools, and a replay gives the same bot", async () => {
+  const log = makeLog();
+  const bots = pluginRegistry(log);
+  await bots.start();
+  let id: string;
+  try {
+    const created = await bots.create(
+      { name: "Scout", template: "tools", plugins: ["catalogue"] },
+      emitTo(log),
+    );
+    id = created.id;
+    await bots.update(id, { ...created, plugins: [] }, emitTo(log));
+    expect(toolsOf(bots.get(id))).toEqual(["notes.Write", "catalogue.Query"]);
+    expect(bots.instance(id)?.plugins).toEqual([]);
+  } finally {
+    bots.stop();
+  }
+  const restored = pluginRegistry(log);
+  await restored.start();
+  try {
+    expect(toolsOf(restored.get(id))).toEqual([
+      "notes.Write",
+      "catalogue.Query",
+    ]);
+    expect(restored.instance(id)).toEqual(bots.instance(id));
+  } finally {
+    restored.stop();
+  }
+});
+
+test("a stored bot without plugins has the tools of its template", async () => {
+  const log = makeLog();
+  await log.append(
+    DynamicBotCreated.create({
+      id: "old",
+      name: "Old",
+      template: "tools",
+      config: {},
+    }),
+    { origin: "test" },
+  );
+  const bots = pluginRegistry(log);
+  await bots.start();
+  try {
+    expect(toolsOf(bots.get("old"))).toEqual([
+      "notes.Write",
+      "catalogue.Query",
+    ]);
+    expect(bots.instance("old")?.plugins).toEqual([]);
+  } finally {
+    bots.stop();
+  }
+});
+
+test("a stored bot that names a plugin the config lacks runs without its tools and warns once", async () => {
+  const log = makeLog();
+  const saving = pluginRegistry(log);
+  await saving.start();
+  const created = await saving.create(
+    { name: "Scout", template: "tools", plugins: ["catalogue"] },
+    emitTo(log),
+  );
+  await saving.update(
+    created.id,
+    { ...created, prompt: "Research." },
+    emitTo(log),
+  );
+  saving.stop();
+  const warn = vi.fn();
+  const bots = pluginRegistry(log, { pluginTools: new Map(), warn });
+  await bots.start();
+  try {
+    expect(toolsOf(bots.get(created.id))).toEqual([
+      "notes.Write",
+      "catalogue.Query",
+    ]);
+    expect(warn.mock.calls).toEqual([
+      ['Bot "Scout" names plugin "catalogue", which is not configured.'],
+    ]);
+  } finally {
+    bots.stop();
   }
 });

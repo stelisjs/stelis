@@ -313,7 +313,12 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
     const { id } = event.payload;
     const version = event.version ?? (state.instances[id]?.version ?? 0) + 1;
-    const instance = { ...event.payload, id, version } as DynamicBotInstance;
+    const instance = {
+      plugins: [],
+      ...event.payload,
+      id,
+      version,
+    } as DynamicBotInstance;
     return withBot(
       { ...state, instances: { ...state.instances, [id]: instance } },
       id,

@@ -70,11 +70,17 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
   id: string,
   name: string,
   input: z.input<z.ZodObject<Shape>>,
-  options: { prompt?: string } = {},
+  options: { prompt?: string; pluginTools?: readonly BotTool[] } = {},
 ): BotDef {
   const config = z
     .strictObject(template.configurable)
     .parse(input) as BotConfig<Shape>;
+  const mcpTools = [...template.mcpTools];
+  for (const tool of options.pluginTools ?? []) {
+    if (!mcpTools.some((each) => toolName(each) === toolName(tool))) {
+      mcpTools.push(tool);
+    }
+  }
   return {
     ...defineBot<Shape>({
       id,
@@ -85,7 +91,7 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
         : { maxTurns: template.maxTurns }),
       newSession: template.newSession,
       reopenTerminal: template.reopenTerminal,
-      mcpTools: template.mcpTools,
+      mcpTools,
       ...(template.agent === undefined ? {} : { agent: template.agent }),
     }),
     configurable: template.configurable,

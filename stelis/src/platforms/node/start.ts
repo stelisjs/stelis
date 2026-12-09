@@ -48,6 +48,7 @@ import { chatQueryHandlers } from "../../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../../core/plugins/handlers/plugin-handlers.js";
 import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
+import { pluginTools } from "../../core/config/definitions/plugin.js";
 import {
   buildRoleSnapshots,
   buildSnapshots,
@@ -264,6 +265,7 @@ export async function start(
       log,
       bots: config.bots,
       templates: config.dynamicBotTemplates,
+      pluginTools: pluginTools(config.plugins),
       warn,
     });
     await botRegistry.start();

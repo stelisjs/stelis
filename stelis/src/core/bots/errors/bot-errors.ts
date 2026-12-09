@@ -118,6 +118,7 @@ export class UploadRefused extends Error {
 export type DynamicBotRefusal =
   | "unknown_dynamic_bot"
   | "unknown_bot_template"
+  | "unknown_bot_plugin"
   | "no_bot_settings"
   | "invalid_bot_config"
   | "bot_update_conflict"

@@ -3,6 +3,7 @@ import {
   pluginTree,
   type StelisPlugin,
 } from "../../config/definitions/plugin.js";
+import { toolName } from "../../bots/definitions/bot.js";
 import type { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
   PluginSettingsRefused,
@@ -59,6 +60,7 @@ export class PluginSettings {
       description: plugin.description,
       icon: plugin.icon,
       setupGuide: plugin.setupGuide,
+      tools: (plugin.mcp?.tools ?? []).map(toolName),
       schema: schema ?? null,
       values: Object.fromEntries(
         Object.entries(values).filter(([key]) =>

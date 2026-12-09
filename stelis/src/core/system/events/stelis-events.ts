@@ -400,6 +400,7 @@ export const DynamicBotCreated = systemEvent(
     config: z.record(z.string(), z.json()),
     prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
+    plugins: z.array(z.string()).optional(),
   }),
 );
 

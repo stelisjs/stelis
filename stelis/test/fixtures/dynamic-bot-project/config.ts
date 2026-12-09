@@ -1,7 +1,10 @@
 import { z } from "zod";
 import {
   local,
+  command,
   defineDynamicBotTemplate,
+  defineHandler,
+  definePlugin,
   shellQuote,
   type StelisConfig,
   channelHandlers,
@@ -38,13 +41,39 @@ const echoTemplate = defineDynamicBotTemplate({
     `stelis say ${shellQuote(`${config.prefix}: ${newMessages(prompt).join(",")}${config.suffix}`)}`,
 });
 
+const SaveEntries = command(
+  "catalogue.SaveEntries",
+  z.object({ entries: z.array(z.string()) }),
+);
+const catalogue = definePlugin({
+  name: "catalogue",
+  description: "Lists that bots share and fill",
+  events: {},
+  commands: { SaveEntries },
+  handlers: [
+    defineHandler({
+      trigger: SaveEntries,
+      handler: async ({ payload }) => ({ saved: payload.entries.length }),
+    }),
+  ],
+  mcp: { tools: [SaveEntries] },
+});
+
+const listerTemplate = defineDynamicBotTemplate({
+  name: "lister",
+  configurable: {},
+  newSession: ({ mcpTools }) =>
+    `echo --allowedTools ${mcpTools.map(({ name }) => `mcp__stelis__${name}`).join(",")} && sleep 600`,
+});
+
 export default {
   api: local({
     db: process.env.STELIS_DB,
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
   events: {},
-  dynamicBotTemplates: [echoTemplate],
+  dynamicBotTemplates: [echoTemplate, listerTemplate],
+  plugins: [catalogue],
   handlers: [
     executeCliCommandHandler,
     reopenRunHandler,

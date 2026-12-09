@@ -14,7 +14,7 @@ import {
   defaultBotAvatar,
   randomBotAvatar,
 } from "../definitions/bot-avatars.js";
-import { configureBot, type BotDef } from "../definitions/bot.js";
+import { configureBot, type BotDef, type BotTool } from "../definitions/bot.js";
 import {
   instantiateDynamicBot,
   type DynamicBotTemplateDef,
@@ -39,6 +39,7 @@ const updateDynamicBotInput = z.strictObject({
   config: z.record(z.string(), z.json()).default({}),
   prompt: z.string().optional(),
   avatar: z.enum(BOT_AVATAR_IDS).optional(),
+  plugins: z.array(z.string().min(1)).default([]),
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
 });
@@ -68,7 +69,10 @@ export class DynamicBotRegistry {
   readonly #records = new Map<
     string,
     {
-      settings: DynamicBotSettings & { id: string };
+      settings: Omit<DynamicBotSettings, "plugins"> & {
+        id: string;
+        plugins?: string[];
+      };
       position: number;
       version: number;
     }
@@ -76,6 +80,8 @@ export class DynamicBotRegistry {
   readonly #defined: ReadonlyMap<string, BotDef>;
   readonly #configSchemas: ReadonlyMap<string, ReturnType<typeof configSchema>>;
   readonly #settings = new Map<string, { position: number; version: number }>();
+  readonly #pluginTools: ReadonlyMap<string, readonly BotTool[]>;
+  readonly #missingPlugins = new Set<string>();
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
   #unsubscribe?: () => void;
@@ -84,9 +90,11 @@ export class DynamicBotRegistry {
     log: EventLog;
     bots: readonly BotDef[];
     templates: readonly DynamicBotTemplateDef[];
+    pluginTools?: ReadonlyMap<string, readonly BotTool[]>;
     warn?: (message: string) => void;
   }) {
     this.#log = options.log;
+    this.#pluginTools = options.pluginTools ?? new Map();
     this.#warn = options.warn ?? (() => {});
     this.#defined = new Map(options.bots.map((bot) => [bot.id, bot]));
     this.#configSchemas = new Map(
@@ -158,6 +166,7 @@ export class DynamicBotRegistry {
       record && {
         ...record.settings,
         avatar: record.settings.avatar ?? defaultBotAvatar(id),
+        plugins: record.settings.plugins ?? [],
         version: record.version,
       }
     );
@@ -326,6 +335,27 @@ export class DynamicBotRegistry {
         `Unknown dynamic bot template "${instance.template}".`,
       );
     }
+    const unknown = instance.plugins.find(
+      (plugin) => !this.#pluginTools.has(plugin),
+    );
+    if (unknown !== undefined) {
+      const names = [...this.#pluginTools.keys()];
+      throw new DynamicBotError(
+        "unknown_bot_plugin",
+        names.length === 0
+          ? `Unknown plugin "${unknown}". There are no plugins.`
+          : `Unknown plugin "${unknown}". The plugins are: ${names.join(", ")}.`,
+      );
+    }
+    const repeated = instance.plugins.find(
+      (plugin, index) => instance.plugins.indexOf(plugin) !== index,
+    );
+    if (repeated !== undefined) {
+      throw new DynamicBotError(
+        "invalid_bot_config",
+        `Plugin "${repeated}" is named twice.`,
+      );
+    }
     try {
       return {
         instance,
@@ -334,7 +364,10 @@ export class DynamicBotRegistry {
           "preview",
           instance.name,
           instance.config,
-          instance,
+          {
+            prompt: instance.prompt,
+            pluginTools: this.#toolsOf(instance.plugins),
+          },
         ),
       };
     } catch (error) {
@@ -347,6 +380,30 @@ export class DynamicBotRegistry {
         error.issues,
       );
     }
+  }
+
+  #toolsOf(plugins: readonly string[]): BotTool[] {
+    return plugins.flatMap((plugin) => this.#pluginTools.get(plugin) ?? []);
+  }
+
+  #configuredPlugins(bot: {
+    id: string;
+    name: string;
+    plugins?: readonly string[];
+  }): string[] {
+    return (bot.plugins ?? []).filter((plugin) => {
+      if (this.#pluginTools.has(plugin)) {
+        return true;
+      }
+      const key = JSON.stringify([bot.id, plugin]);
+      if (!this.#missingPlugins.has(key)) {
+        this.#missingPlugins.add(key);
+        this.#warn(
+          `Bot "${bot.name}" names plugin "${plugin}", which is not configured.`,
+        );
+      }
+      return false;
+    });
   }
 
   #duplicate(id: string): Error {
@@ -410,13 +467,10 @@ export class DynamicBotRegistry {
       }
       this.#bots.set(
         id,
-        instantiateDynamicBot(
-          template,
-          id,
-          instance.name,
-          instance.config,
-          instance,
-        ),
+        instantiateDynamicBot(template, id, instance.name, instance.config, {
+          prompt: instance.prompt,
+          pluginTools: this.#toolsOf(this.#configuredPlugins(instance)),
+        }),
       );
     } catch (error) {
       if (existing && !this.#defined.has(id)) {

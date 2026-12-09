@@ -186,6 +186,7 @@ export interface ChatLabels
   savingBot: string;
   editBotFailed: string;
   botPrompt: string;
+  botPlugins: string;
   commandPreview: string;
   commandPreviewFailed: string;
   /** `{settings}` is replaced with the required settings still unset, as `Model and Effort`. */
@@ -309,6 +310,7 @@ const defaultLabels: ChatLabels = {
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
   botPrompt: "Profile prompt",
+  botPlugins: "Plugins",
   commandPreview: "Commands",
   commandPreviewFailed: "Could not generate commands.",
   previewNeeds: "Choose {settings} to see the commands.",

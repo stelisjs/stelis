@@ -10,6 +10,7 @@ import {
 } from "../../eventsourcing/definitions/event.js";
 import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js";
 import { z } from "zod";
+import type { BotTool } from "../../bots/definitions/bot.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 
 export interface PluginSetupGuide {
@@ -163,4 +164,15 @@ export function* pluginTree(
     yield* pluginTree(plugin.plugins ?? []);
     yield plugin;
   }
+}
+
+export function pluginTools(
+  plugins: readonly StelisPlugin[],
+): Map<string, readonly BotTool[]> {
+  return new Map(
+    [...pluginTree(plugins)].map((plugin) => [
+      plugin.name,
+      plugin.mcp?.tools ?? [],
+    ]),
+  );
 }

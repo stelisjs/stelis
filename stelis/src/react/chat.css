@@ -1010,6 +1010,37 @@
 .stelis-chat-config-field [aria-invalid="true"] {
   border-color: var(--stelis-chat-unread);
 }
+.stelis-chat-bot-plugins {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stelis-chat-bot-plugins label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.stelis-chat-bot-plugins .stelis-chat-plugin-icon {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.stelis-chat-bot-plugins label > span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.stelis-chat-bot-plugins strong {
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
 
 .stelis-chat-create-actions {
   position: relative;

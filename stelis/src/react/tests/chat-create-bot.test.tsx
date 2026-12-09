@@ -224,6 +224,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
       enabled: false,
       extra: { tone: "brief" },
     },
+    plugins: [],
   });
   expect(form()).toBeNull();
   expect(
@@ -1057,4 +1058,121 @@ test("a bot saved after the editor was closed still joins the list", async () =>
   expect(
     chatRoot().querySelector(".stelis-chat-bot-row")?.textContent,
   ).toContain("Closer");
+});
+
+const plugin = (name: string, tools: string[], description?: string) => ({
+  name,
+  description,
+  tools,
+  schema: null,
+  values: {},
+  configured: true,
+});
+
+function mockPlugins(plugins: ReturnType<typeof plugin>[], names?: string[]) {
+  const fetch = mockApi(names);
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, options) =>
+    is("stelis.ListPlugins", url, options)
+      ? json({ plugins })
+      : original(url, options),
+  );
+  return fetch;
+}
+
+const pluginGroup = () =>
+  chatRoot().querySelector('[role="group"][aria-labelledby$="-plugins"]');
+const pluginLabel = (name: string) =>
+  [...(pluginGroup()?.querySelectorAll("label") ?? [])].find(
+    (label) => label.querySelector("strong")?.textContent === name,
+  );
+const pluginBox = (name: string) =>
+  pluginLabel(name)?.querySelector('[role="checkbox"]') ?? null;
+const tick = (name: string) =>
+  click(pluginLabel(name)?.querySelector('input[type="checkbox"]') ?? null);
+
+test("the form lists the plugins that have a tool and sends the ticked ones", async () => {
+  const fetch = mockPlugins([
+    plugin("catalogue", ["catalogue.SaveEntries"], "Lists that bots share"),
+    plugin("discord", ["discord.Post"]),
+    plugin("quiet", []),
+  ]);
+  await render();
+  await act(async () => MockWebSocket.last.caughtUp());
+  await settle();
+  await click(buttons("New bot"));
+  await settle();
+  expect(
+    [...pluginGroup()!.querySelectorAll("strong")].map(
+      (node) => node.textContent,
+    ),
+  ).toEqual(["catalogue", "discord"]);
+  expect(pluginGroup()!.textContent).toContain("Lists that bots share");
+  await typeInput(nameInput(), "Scout");
+  await tick("catalogue");
+  await vi.waitFor(() =>
+    expect(payloads(fetch, "stelis.PreviewDynamicBot").at(-1)).toMatchObject({
+      plugins: ["catalogue"],
+    }),
+  );
+  await submit(form());
+  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
+    name: "Scout",
+    plugins: ["catalogue"],
+  });
+});
+
+test("editing a bot ticks the plugins it names", async () => {
+  const fetch = mockPlugins(
+    [
+      plugin("catalogue", ["catalogue.Query"]),
+      plugin("discord", ["discord.Post"]),
+    ],
+    ["Scout"],
+  );
+  const original = fetch.getMockImplementation()!;
+  const saved = {
+    id: "bot-Scout",
+    name: "Scout",
+    template: "claude",
+    version: 1,
+    config: {},
+    plugins: ["discord"],
+  };
+  fetch.mockImplementation(async (url, options) => {
+    const request = systemRequest(url, options);
+    if (request?.type === "stelis.UpdateDynamicBot") {
+      return done({ ...request.payload, version: 2 });
+    }
+    return original(url, options);
+  });
+  await render();
+  await act(async () => {
+    MockWebSocket.last.deliver(envelope(1, "stelis.DynamicBotCreated", saved));
+    MockWebSocket.last.caughtUp();
+  });
+  await settle();
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await click(botSettings());
+  await settle();
+  expect(pluginBox("discord")?.getAttribute("aria-checked")).toBe("true");
+  expect(pluginBox("catalogue")?.getAttribute("aria-checked")).toBe("false");
+  await tick("discord");
+  await tick("catalogue");
+  await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
+  expect(payloads(fetch, "stelis.UpdateDynamicBot")[0]).toMatchObject({
+    id: "bot-Scout",
+    plugins: ["catalogue"],
+  });
+});
+
+test("the form shows no plugin group when no plugin has a tool", async () => {
+  mockPlugins([plugin("quiet", [])]);
+  await render();
+  await act(async () => MockWebSocket.last.caughtUp());
+  await settle();
+  await click(buttons("New bot"));
+  await settle();
+  expect(form()).not.toBeNull();
+  expect(pluginGroup()).toBeNull();
 });

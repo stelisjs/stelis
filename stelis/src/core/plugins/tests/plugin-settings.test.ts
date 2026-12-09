@@ -8,7 +8,7 @@ import {
   buildEventRegistry,
   event,
 } from "../../eventsourcing/definitions/event.js";
-import { command } from "../../eventsourcing/definitions/command.js";
+import { command, query } from "../../eventsourcing/definitions/command.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { local } from "../../config/definitions/api.js";
 
@@ -230,4 +230,28 @@ test("requires a registered plugin event with an object schema", () => {
   expect(() =>
     definePlugin({ name: "demo", events: { foreign }, userSettings: foreign }),
   ).toThrow('must use the "demo." namespace');
+});
+
+test("lists the names of each plugin's tools", async () => {
+  const SaveEntries = command("catalogue.SaveEntries", z.object({}));
+  const Query = query("catalogue.Query", z.object({}));
+  const plugins = [
+    definePlugin({
+      name: "catalogue",
+      events: {},
+      commands: { SaveEntries },
+      mcp: { tools: [SaveEntries, Query] },
+    }),
+    definePlugin({ name: "quiet", events: {} }),
+  ];
+  const settings = new PluginSettings(
+    plugins,
+    new EventLog({ store: new MemoryStore(), registry: new Map() }),
+  );
+  expect(
+    (await settings.list()).map(({ name, tools }) => ({ name, tools })),
+  ).toEqual([
+    { name: "catalogue", tools: ["catalogue.SaveEntries", "catalogue.Query"] },
+    { name: "quiet", tools: [] },
+  ]);
 });

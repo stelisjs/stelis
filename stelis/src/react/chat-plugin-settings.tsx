@@ -44,6 +44,7 @@ export interface PluginView {
   description?: string;
   icon?: string;
   setupGuide?: { title: string; steps: string[] };
+  tools: string[];
   schema: BotConfigSchema | null;
   values: Record<string, unknown>;
   configured: boolean;
@@ -185,7 +186,7 @@ export function ChatPluginSettings({
   );
 }
 
-function PluginIcon({
+export function PluginIcon({
   name,
   icon,
   attention,

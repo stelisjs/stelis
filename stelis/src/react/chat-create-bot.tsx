@@ -3,6 +3,7 @@ import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Input } from "./ui/input.js";
 import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
+import { Checkbox } from "./ui/checkbox.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { StelisError } from "../client/http.js";
@@ -34,6 +35,7 @@ import {
   randomBotAvatar,
 } from "../core/bots/definitions/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
+import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
 
 type Tab = "profile" | "commands";
 
@@ -76,6 +78,14 @@ export function ChatCreateBot({
     instance?.prompt ?? template?.prompt ?? "",
   );
   const [tab, setTab] = useState<Tab>("profile");
+  const listed = usePluginList(true).plugins;
+  const choices = listed?.filter((plugin) => plugin.tools.length > 0) ?? [];
+  const [ticked, setTicked] = useState<readonly string[]>(
+    instance?.plugins ?? [],
+  );
+  const plugins = listed
+    ? ticked.filter((name) => choices.some((plugin) => plugin.name === name))
+    : ticked;
   const parsedConfig = parseConfigFields(
     properties,
     required,
@@ -88,6 +98,7 @@ export function ChatCreateBot({
     template: templateName,
     config: parsedConfig.config,
     prompt,
+    plugins,
   };
   const unset = unsetConfigFields(properties, required, parsedConfig.config);
   const preview = useBotCommandPreview(
@@ -276,6 +287,46 @@ export function ChatCreateBot({
                     moreLabel={labels.moreSettingOptions}
                   />
                 ))}
+                {choices.length > 0 && (
+                  <div
+                    className="stelis-chat-config-field"
+                    role="group"
+                    aria-labelledby={`${id}-plugins`}
+                  >
+                    <Label id={`${id}-plugins`}>{labels.botPlugins}</Label>
+                    <ul className="stelis-chat-bot-plugins">
+                      {choices.map((plugin) => (
+                        <li key={plugin.name}>
+                          <Label>
+                            <Checkbox
+                              checked={ticked.includes(plugin.name)}
+                              onCheckedChange={(checked) =>
+                                setTicked((previous) =>
+                                  checked
+                                    ? [...previous, plugin.name]
+                                    : previous.filter(
+                                        (name) => name !== plugin.name,
+                                      ),
+                                )
+                              }
+                            />
+                            <PluginIcon
+                              name={plugin.name}
+                              icon={plugin.icon}
+                              attention={false}
+                            />
+                            <span>
+                              <strong>{plugin.name}</strong>
+                              {plugin.description && (
+                                <small>{plugin.description}</small>
+                              )}
+                            </span>
+                          </Label>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="stelis-chat-config-field">
                   <Label htmlFor={`${id}-new-prompt`}>{labels.botPrompt}</Label>
                   <Textarea

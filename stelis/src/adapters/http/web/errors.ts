@@ -89,6 +89,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
 const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
   unknown_dynamic_bot: 404,
   unknown_bot_template: 404,
+  unknown_bot_plugin: 404,
   no_bot_settings: 404,
   invalid_bot_config: 400,
   bot_update_conflict: 409,

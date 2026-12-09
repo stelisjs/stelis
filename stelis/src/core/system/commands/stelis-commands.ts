@@ -196,6 +196,7 @@ export const CreateDynamicBot = systemCommand(
     config: z.record(z.string(), z.json()).default({}),
     prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
+    plugins: z.array(z.string().min(1)).default([]),
   }),
 );
 
@@ -208,6 +209,7 @@ export const UpdateDynamicBot = systemCommand(
     config: z.record(z.string(), z.json()).default({}),
     prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
+    plugins: z.array(z.string().min(1)).default([]),
     version: z.number().int().positive(),
   }),
 );
