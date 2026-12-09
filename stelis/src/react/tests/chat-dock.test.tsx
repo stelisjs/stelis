@@ -353,7 +353,7 @@ const noticed = [
       channelId: DIRECT,
       messageId: "notice-1",
       content:
-        'Stage "Answer form" of the workflow run "Job #12" (`run-12`) ended its turn without finishing:\n\nWhat is your notice period?',
+        'Stage "Answer form" of the workflow run "Job #12" ended its turn without finishing:\n\nWhat is your notice period?',
       mentions: ["writer"],
       data: NOTICE,
     },
@@ -472,7 +472,7 @@ test("a workflow notice in a window opens its run on Workflows", async () => {
     ...windowOf("Writer").querySelectorAll(".stelis-chat-note"),
   ].find((note) => note.textContent?.includes("Answer form"))!;
   expect(notice.textContent).toBe(
-    'Stage "Answer form" of the workflow run "Job #12" (`run-12`) ended its turn without finishing Open the run',
+    'Stage "Answer form" of the workflow run "Job #12" ended its turn without finishing Open the run',
   );
   await click(notice.querySelector("button"));
   const panel = chatRoot().querySelector(".stelis-chat-panel")!;

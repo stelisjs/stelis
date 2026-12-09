@@ -860,7 +860,7 @@ test("a failed command stage ends the workflow as failed, starts no later stage 
       channelId: direct[0]?.channelId,
       messageId: expect.any(String),
       content: [
-        `Stage "Compile" of the workflow run "Job #1" (\`${run.workflowRunId}\`) failed:`,
+        `Stage "Compile" of the workflow run "Job #1" failed:`,
         "cv.typ:3: unknown variable",
       ].join("\n\n"),
       mentions: ["assistant"],
@@ -1105,7 +1105,7 @@ test("a turn that ends without finishing leaves the stage waiting with what the 
   expect(told()).toMatchObject([
     {
       content: [
-        `Stage "Write cv" of the workflow run "Job #1" (\`${run.workflowRunId}\`) ended its turn without finishing:`,
+        `Stage "Write cv" of the workflow run "Job #1" ended its turn without finishing:`,
         ASKED,
         `Answer it with \`answerStage\` and the step id \`${stepId}\`, or ask the user here for what you need.`,
       ].join("\n\n"),
@@ -1433,7 +1433,7 @@ test("a session that ends without finishStage fails its stage and the workflow, 
   expect(told()).toMatchObject([
     {
       content: [
-        `Stage "Write cv" of the workflow run "Job #1" (\`${run.workflowRunId}\`) failed:`,
+        `Stage "Write cv" of the workflow run "Job #1" failed:`,
         reason,
       ].join("\n\n"),
       mentions: ["assistant"],

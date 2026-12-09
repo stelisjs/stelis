@@ -382,7 +382,7 @@ class WorkflowAdvance {
         bot: supervisor,
         mentions: [supervisor],
         content: [
-          `Stage "${stageLabel(stage)}" of the workflow run "${title}" (\`${workflowRunId}\`) ${what[0]}`,
+          `Stage "${stageLabel(stage)}" of the workflow run "${title}" ${what[0]}`,
           ...what.slice(1),
         ].join("\n\n"),
         data,

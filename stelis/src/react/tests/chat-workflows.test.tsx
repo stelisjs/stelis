@@ -824,7 +824,7 @@ test("a step its bot was told about links to the message sent, which opens in a 
         channelId: "direct-researcher",
         messageId: "notice-1",
         content:
-          'Stage "Find ads" of the workflow run "Search" (`run-search`) ended its turn without finishing:\n\nWhat is your notice period?',
+          'Stage "Find ads" of the workflow run "Search" ended its turn without finishing:\n\nWhat is your notice period?',
         mentions: ["researcher"],
         data: {
           workflowRunId: "run-search",
@@ -843,7 +843,7 @@ test("a step its bot was told about links to the message sent, which opens in a 
   expect(runButtons()).toEqual(["Rerun", "notified @researcher"]);
   await click(named("notified @researcher"));
   expect(message()?.textContent).toBe(
-    'notified @researcherStage "Find ads" of the workflow run "Search" (run-search) ended its turn without finishing:What is your notice period?',
+    'notified @researcherStage "Find ads" of the workflow run "Search" ended its turn without finishing:What is your notice period?',
   );
 });
 
