@@ -174,6 +174,7 @@ export {
   parseMentions,
   tool,
   toolName,
+  claudeToolName,
   BOT_ORIGIN_PREFIX,
 } from "./core/bots/definitions/bot.js";
 export type {

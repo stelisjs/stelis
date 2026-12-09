@@ -440,3 +440,16 @@ test("the turn hooks record turns of session runs and refuse other runs", async 
     await close();
   }
 });
+
+test("a session allows a tool whose name has a dot under the name Claude Code gives it", () => {
+  const Find = query("catalogue.Find", z.object({}));
+  const command = sessionCommand(
+    STELIS_URL,
+    "run-1",
+    { tools: [Find], flags: [] },
+    [],
+  );
+
+  expect(command).toContain('"mcp__stelis__catalogue_Find"');
+  expect(command).not.toContain("mcp__stelis__catalogue.Find");
+});

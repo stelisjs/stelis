@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import {
+  claudeToolName,
   defineBot as defineStelisBot,
   shellQuote,
   type BotAvatarId,
@@ -92,7 +93,7 @@ function claudeCli({
       ? allowedTools(session)
       : allowedTools),
     ...STELIS_TOOLS,
-    ...session.mcpTools.map((tool) => `mcp__stelis__${tool.name}`),
+    ...session.mcpTools.map((tool) => claudeToolName("stelis", tool.name)),
   ];
   return {
     newSession: (session: BotSession, config: ClaudeConfig) =>

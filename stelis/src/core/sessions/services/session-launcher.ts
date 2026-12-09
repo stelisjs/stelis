@@ -17,6 +17,7 @@ import {
   StepExited,
 } from "../../system/events/stelis-events.js";
 import { sh } from "../../../shared/shell-quote.js";
+import { claudeToolName } from "../../bots/definitions/bot.js";
 import type { ClaudeAgentConfig } from "../../config/definitions/agents.js";
 import {
   sessionTagOf,
@@ -352,8 +353,8 @@ export function sessionCommand(
   const settings = {
     hooks: { UserPromptSubmit: hook("turn-start"), Stop: hook("turn-end") },
     permissions: {
-      allow: access.tools.map(
-        ({ name }) => `mcp__${SESSION_MCP_SERVER}__${name}`,
+      allow: access.tools.map(({ name }) =>
+        claudeToolName(SESSION_MCP_SERVER, name),
       ),
     },
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },

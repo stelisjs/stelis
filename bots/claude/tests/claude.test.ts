@@ -128,3 +128,11 @@ test("every plugin goes to --plugin-dir, a relative one from the app's root", ()
     `--strict-mcp-config --plugin-dir ${appFile("plugin")} --plugin-dir /home/me/skills --allowedTools`,
   );
 });
+
+test("a session allows a tool whose name has a dot under the name Claude Code gives it", () => {
+  const Query = command("catalogue.Query", z.object({}));
+  const started = newSession({ ...session, mcpTools: [Query] });
+
+  expect(started).toContain("mcp__stelis__catalogue_Query");
+  expect(started).not.toContain("mcp__stelis__catalogue.Query");
+});

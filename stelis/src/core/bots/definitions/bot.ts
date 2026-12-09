@@ -258,6 +258,16 @@ export function toolName(tool: BotTool): string {
   return tool.name;
 }
 
+/**
+ * The name Claude Code gives a tool of an MCP server, as `--allowedTools` and
+ * a settings file's `permissions.allow` must spell it: Claude Code turns each
+ * character outside `[a-zA-Z0-9_-]`, such as the dot of `catalogue.Query`, into `_`.
+ */
+export function claudeToolName(server: string, name: string): string {
+  const safe = (part: string) => part.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `mcp__${safe(server)}__${safe(name)}`;
+}
+
 export function parseToolInput(
   tool: BotTool,
   input: unknown,
