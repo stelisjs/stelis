@@ -15,7 +15,7 @@ import {
 } from "../commands/stelis-commands.js";
 
 export type ChatScreen = ChatView["screen"];
-export type SettingsSection = "plugins";
+export type SettingsSection = "plugins" | "chat";
 
 export interface ChatWindow extends ChatPlace {
   minimized: boolean;
@@ -176,7 +176,7 @@ function shown(state: ChatState, view: ChatView): ChatState {
   if (view.screen === "settings") {
     return {
       ...open,
-      settings: { section: "plugins", plugin: view.plugin },
+      settings: { section: view.section ?? "plugins", plugin: view.plugin },
     };
   }
   return open;

@@ -22,6 +22,7 @@ let mounted: Mounted | undefined;
 beforeEach(() => {
   MockWebSocket.install();
   vi.stubGlobal("localStorage", new Storage());
+  localStorage.setItem("stelis.chat.showSystemMessages", "true");
 });
 afterEach(async () => {
   await mounted?.unmount();
@@ -145,6 +146,42 @@ test("lists the channels with their bots and unread count apart from each bot's 
       (each) => each.querySelector("strong")?.textContent,
     ),
   ).toEqual(["project-manager", "issue-router"]);
+});
+
+test("hides the app's system messages until the Chat settings show them", async () => {
+  localStorage.clear();
+  server();
+  await render();
+  await click(row("Channels", "Issues"));
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).not.toContain(
+    "Issue #1",
+  );
+
+  await click(
+    chatRoot().querySelector(
+      '.stelis-chat-navigation [aria-label^="Settings"]',
+    ),
+  );
+  await click(
+    [...chatRoot().querySelectorAll(".stelis-chat-settings-section")].find(
+      (each) => each.textContent === "Chat",
+    ) ?? null,
+  );
+  const show = chatRoot().querySelector(
+    '.stelis-chat-preference [role="checkbox"]',
+  );
+  expect(show?.getAttribute("aria-checked")).toBe("false");
+  await click(
+    chatRoot().querySelector('.stelis-chat-preference input[type="checkbox"]'),
+  );
+  expect(show?.getAttribute("aria-checked")).toBe("true");
+
+  await click(
+    chatRoot().querySelector('.stelis-chat-navigation [aria-label="Chat"]'),
+  );
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
+    "Issue #1",
+  );
 });
 
 test("a message sent in a channel goes to the channel, and one in a direct message to its bot", async () => {

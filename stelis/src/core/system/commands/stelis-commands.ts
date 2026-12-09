@@ -390,7 +390,7 @@ export const ChatView = z.discriminatedUnion("screen", [
   }),
   z.object({
     screen: z.literal("settings"),
-    section: z.enum(["plugins"]).optional(),
+    section: z.enum(["plugins", "chat"]).optional(),
     plugin: z.string().min(1).optional(),
   }),
 ]);

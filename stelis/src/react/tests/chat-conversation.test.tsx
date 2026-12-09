@@ -172,6 +172,7 @@ test("Cancel reply leaves the message to send replying to nothing", async () => 
 });
 
 test("shows and sends into the channel it is given in place of the bot's direct message", async () => {
+  localStorage.setItem("stelis.chat.showSystemMessages", "true");
   const root = await render({ channelId: "issues" }, [
     ...history,
     ...[

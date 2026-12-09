@@ -15,6 +15,7 @@ import {
   type ChatLabels,
 } from "./chat.js";
 import { BotFace } from "./chat-notes.js";
+import { useShowSystemMessages } from "./chat-preferences.js";
 import { useChatStatus } from "./chat-status.js";
 import { ATTENTION_COLOR } from "./chat-workflows.js";
 import {
@@ -202,7 +203,7 @@ function DockConversation({
   onShowRun(workflow: string, run: string): void;
 }) {
   const { channel } = chat;
-  const entries = shownEntries(channel.entries);
+  const entries = shownEntries(channel.entries, useShowSystemMessages());
   const status = useChatStatus(channel.channelId, channel.thinking === true);
   const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId: channel.channelId,

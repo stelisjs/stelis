@@ -116,6 +116,12 @@ import {
   type ChatChannelView,
 } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import {
+  ChatPreferences,
+  preferenceLabels,
+  useShowSystemMessages,
+  type PreferenceLabels,
+} from "./chat-preferences.js";
 import { ChatCreateChannel } from "./chat-create-channel.js";
 import {
   needingUser,
@@ -164,6 +170,7 @@ export type {
 export interface ChatLabels
   extends
     PluginSettingsLabels,
+    PreferenceLabels,
     FieldOptionsLabels,
     StepLineLabels,
     WorkflowLabels,
@@ -277,6 +284,7 @@ const defaultLabels: ChatLabels = {
   chat: "Chat",
   settings: "Settings",
   ...pluginSettingsLabels,
+  ...preferenceLabels,
   ...fieldOptionsLabels,
   ...stepLineLabels,
   ...workflowLabels,
@@ -490,7 +498,10 @@ function ChatWidget(props: ChatProps) {
     ["settings", labels.settings, SettingsIcon],
   ];
   const { section, plugin } = view.settings;
-  const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
+  const sections: [SettingsSection, string][] = [
+    ["plugins", labels.plugins],
+    ["chat", labels.chatSettings],
+  ];
   const pluginList = usePluginList(open);
   const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
   const { newBot, newChannel } = view.chat;
@@ -1297,12 +1308,16 @@ function ChatSettings({
           </div>
           <ChatCloseButton label={labels.close} onClick={onClose} />
         </header>
-        <ChatPluginSettings
-          list={pluginList}
-          labels={labels}
-          selected={plugin}
-          onSelect={onPlugin}
-        />
+        {section === "chat" ? (
+          <ChatPreferences labels={labels} />
+        ) : (
+          <ChatPluginSettings
+            list={pluginList}
+            labels={labels}
+            selected={plugin}
+            onSelect={onPlugin}
+          />
+        )}
       </div>
     </div>
   );
@@ -1573,7 +1588,7 @@ function Conversation({
   onClose,
   onUnreadChange,
 }: ConversationProps) {
-  const entries = shownEntries(projectedEntries);
+  const entries = shownEntries(projectedEntries, useShowSystemMessages());
   const client = useStelisClient();
   const [channelId, setOpened] = useOpenedChat(projectedChannelId);
   const [localDraft, setLocalDraft] = useState("");
@@ -1714,12 +1729,19 @@ function Conversation({
   );
 }
 
-export function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
-  return entries.filter(
-    (entry) =>
-      entry.from !== "bot" ||
-      entry.text.trim().length > 0 ||
-      (entry.attachments?.length ?? 0) > 0,
+export function shownEntries(
+  entries: readonly ChatEntry[],
+  showSystem: boolean,
+): ChatEntry[] {
+  return entries.filter((entry) =>
+    entry.from === "bot"
+      ? entry.text.trim().length > 0 || (entry.attachments?.length ?? 0) > 0
+      : entry.from !== "system" ||
+        showSystem ||
+        entry.status !== undefined ||
+        entry.notice !== undefined ||
+        DirectoryAsked.safeParse(entry.data).success ||
+        StageAttention.safeParse(entry.data).success,
   );
 }
 
@@ -1835,7 +1857,7 @@ function EmbeddedConversation({
   useImperativeHandle(ref, () => ({
     focus: () => box.current?.querySelector("textarea")?.focus(),
   }));
-  const entries = shownEntries(projected.entries);
+  const entries = shownEntries(projected.entries, useShowSystemMessages());
   const status = useChatStatus(channelId, projected.thinking === true);
   const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId,
