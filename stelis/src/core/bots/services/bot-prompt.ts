@@ -18,7 +18,6 @@ export interface BotPromptInput {
   resumed?: BotSessionEntry;
   /** Every channel the bot is subscribed to. */
   subscribed: readonly ChannelState[];
-  now: number;
   forBot(message: ChannelMessage): BotChannelMessage;
 }
 
@@ -44,6 +43,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
   );
   const replyTo = `reply in the channel with sendMessage("${channel.channelId}", message)`;
   const lastSeenMessageId = all.at(-1)?.messageId;
+  const meantime = elsewhere(input);
 
   if (resumed !== undefined) {
     const seen = all.findIndex(
@@ -63,6 +63,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
           since,
           HISTORY_CAP,
         ),
+        ...meantime,
         replyTo,
       ].join("\n\n"),
       ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
@@ -84,18 +85,51 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
         earlier,
         HISTORY_CAP,
       ),
-      block(
-        "you are subscribed to",
-        input.subscribed.map((each) => subscription(each, input.now)),
-      ),
+      ...meantime,
       [
         "if a message is trimmed, use getMessage(messageId) to get the full content",
         `for older messages, use ${olderMessages}`,
+        "to read another channel you are subscribed to, use getMessages(channelId, { size: 10 })",
         replyTo,
       ].join("\n"),
     ].join("\n\n"),
     ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
   };
+}
+
+function elsewhere({
+  bot,
+  channel,
+  messages,
+  subscribed,
+}: BotPromptInput): string[] {
+  const first = channel.messages.findIndex(
+    (message) => message.messageId === messages[0]?.messageId,
+  );
+  const previous = channel.messages[first - 1];
+  if (previous === undefined) {
+    return [];
+  }
+  const since = Date.parse(previous.at);
+  const lines = subscribed.flatMap((other) => {
+    if (other.channelId === channel.channelId) {
+      return [];
+    }
+    const count = other.messages.filter(
+      (message) =>
+        message.authorId !== bot.id && Date.parse(message.at) > since,
+    ).length;
+    return count === 0
+      ? []
+      : [
+          indent(
+            `${count} new message${count === 1 ? "" : "s"} in channel ${other.channelId} "${other.name}"; read them with getMessages("${other.channelId}", { size: ${count} }) if you need them`,
+          ),
+        ];
+  });
+  return lines.length === 0
+    ? []
+    : [block("in the meantime, in your other channels", lines)];
 }
 
 function block(title: string, lines: readonly string[]): string {
@@ -164,29 +198,4 @@ function history(
   return lines.length === 0
     ? []
     : [block(`${title} (capped at ${cap / 1024}kb)`, lines)];
-}
-
-function subscription(channel: ChannelState, now: number): string {
-  const last = channel.messages.at(-1);
-  const when =
-    last === undefined
-      ? "no messages yet"
-      : `last message ${ago(now - Date.parse(last.at))}`;
-  return indent(`channel ${channel.channelId} "${channel.name}" (${when})`);
-}
-
-function ago(ms: number): string {
-  const minutes = Math.floor(Math.max(0, ms) / 60_000);
-  if (minutes < 1) {
-    return "just now";
-  }
-  if (minutes < 60) {
-    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  }
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
 }

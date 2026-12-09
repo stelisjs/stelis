@@ -599,7 +599,6 @@ export class BotSessionHost {
         messages,
         ...(resumed === undefined ? {} : { resumed }),
         subscribed: channels.forBot(bot.id),
-        now: Date.now(),
         forBot: (each) => this.#attachmentUrls.forBot(each),
       });
       lastMessageId = rendered.lastSeenMessageId;

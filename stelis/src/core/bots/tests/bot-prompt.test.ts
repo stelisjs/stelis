@@ -52,32 +52,23 @@ function render(
   return renderBotPrompt({
     bot: { id: "project-manager", instructions: "You keep the issues." },
     subscribed: [input.channel],
-    now: NOW,
     forBot: (each) => each as BotChannelMessage,
     ...input,
   });
 }
 
 describe("renderBotPrompt", () => {
-  test("a new session in a channel: instructions, new messages, history, subscriptions and the tools", () => {
+  test("a new session in a channel: instructions, new messages, history and the tools", () => {
     const earlier = [
       message("m1", "user", "add dark mode"),
       message("m2", "project-manager", "Wrote issue #3."),
     ];
     const asked = message("m3", "user", "and a light mode");
     const issues = channel([...earlier, asked]);
-    const other = channel(
-      [message("o1", "user", "hi", { at: minutesAgo(120) })],
-      {
-        channelId: "ops",
-        name: "Ops",
-      },
-    );
 
     const { prompt, lastSeenMessageId } = render({
       channel: issues,
       messages: [asked],
-      subscribed: [issues, other],
     });
 
     expect(prompt).toBe(
@@ -85,10 +76,10 @@ describe("renderBotPrompt", () => {
         "You keep the issues.",
         "new messages in channel issues\n    from:user and a light mode",
         "message history for channel issues (capped at 5kb)\n    from:user add dark mode\n    from:project-manager Wrote issue #3.",
-        'you are subscribed to\n    channel issues "Issues" (last message 3 minutes ago)\n    channel ops "Ops" (last message 2 hours ago)',
         [
           "if a message is trimmed, use getMessage(messageId) to get the full content",
           'for older messages, use getMessages("issues", { before: messageId, size: 10 })',
+          "to read another channel you are subscribed to, use getMessages(channelId, { size: 10 })",
           'reply in the channel with sendMessage("issues", message)',
         ].join("\n"),
       ].join("\n\n"),
@@ -177,5 +168,77 @@ describe("renderBotPrompt", () => {
     expect(prompt.split("\n\n")[1]).toBe(
       `new messages in channel issues\n    from:user ${"y".repeat(600)}\n        attachments (read each local path with your file tools; link its url): ${JSON.stringify([file])}`,
     );
+  });
+
+  test("counts what others posted in the bot's other channels since the message before the new ones", () => {
+    const before = message("d1", "project-manager", "Done.", {
+      channelId: "dm",
+      at: minutesAgo(30),
+    });
+    const asked = message("d2", "user", "what now?", { channelId: "dm" });
+    const direct = channel([before, asked], {
+      channelId: "dm",
+      name: "Direct",
+      direct: true,
+    });
+    const ops = channel(
+      [
+        message("o1", "user", "old", { channelId: "ops", at: minutesAgo(40) }),
+        message("o2", "user", "deploy failed", {
+          channelId: "ops",
+          at: minutesAgo(20),
+        }),
+        message("o3", "project-manager", "Looking.", {
+          channelId: "ops",
+          at: minutesAgo(19),
+        }),
+        message("o4", "system", "retrying", {
+          channelId: "ops",
+          at: minutesAgo(10),
+        }),
+      ],
+      { channelId: "ops", name: "Ops" },
+    );
+    const quiet = channel(
+      [message("q1", "user", "hi", { channelId: "quiet", at: minutesAgo(50) })],
+      { channelId: "quiet", name: "Quiet" },
+    );
+    const meantime =
+      'in the meantime, in your other channels\n    2 new messages in channel ops "Ops"; read them with getMessages("ops", { size: 2 }) if you need them';
+
+    const fresh = render({
+      channel: direct,
+      messages: [asked],
+      subscribed: [direct, ops, quiet],
+    });
+    const resumed = render({
+      channel: direct,
+      messages: [asked],
+      subscribed: [direct, ops, quiet],
+      resumed: { sessionId: "run-1", turns: 1, lastSeenMessageId: "d1" },
+    });
+
+    expect(fresh.prompt.split("\n\n")[3]).toBe(meantime);
+    expect(resumed.prompt.split("\n\n")).toEqual([
+      "new messages in channel dm\n    from:user what now?",
+      meantime,
+      'reply in the channel with sendMessage("dm", message)',
+    ]);
+  });
+
+  test("the first message in a channel says nothing about other channels", () => {
+    const asked = message("d1", "user", "hello", { channelId: "dm" });
+    const direct = channel([asked], { channelId: "dm", direct: true });
+    const ops = channel([message("o1", "user", "deploy failed")], {
+      channelId: "ops",
+    });
+
+    const { prompt } = render({
+      channel: direct,
+      messages: [asked],
+      subscribed: [direct, ops],
+    });
+
+    expect(prompt).not.toContain("in the meantime");
   });
 });
