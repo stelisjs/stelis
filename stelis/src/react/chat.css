@@ -752,27 +752,32 @@
       calc((100% - var(--stelis-chat-column, 100%)) / 2)
     )
     16px;
-  padding: 5px;
-  border: 1px solid color-mix(in srgb, var(--stelis-chat-text) 20%, transparent);
-  border-radius: 24px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--stelis-chat-text) 16%, transparent);
+  border-radius: 21px;
   background: var(--stelis-chat-surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 4px 12px rgb(0 0 0 / 3%);
 }
 .stelis-chat-compose:focus-within {
-  border-color: color-mix(in srgb, var(--stelis-chat-text) 40%, transparent);
+  border-color: color-mix(in srgb, var(--stelis-chat-text) 28%, transparent);
 }
 .stelis-chat-compose textarea {
   min-width: 0;
   flex: 1;
   resize: none;
   max-height: 120px;
-  min-height: 36px;
-  padding: 7px 8px;
+  min-height: 32px;
+  padding: 5px 8px;
   border: 0;
   background: transparent;
   box-shadow: none;
   font-size: 15px;
   line-height: 22px;
+}
+.stelis-chat-compose textarea::placeholder {
+  color: color-mix(in srgb, var(--stelis-chat-text) 42%, transparent);
 }
 .stelis-chat-compose textarea:focus-visible {
   outline: none;
@@ -782,12 +787,15 @@
   padding: 0 14px;
 }
 .stelis-chat-compose button[type="submit"] {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: 50%;
-  background: var(--stelis-chat-user-bubble);
-  color: #fff;
+  background: var(--stelis-chat-text);
+  color: var(--stelis-chat-surface);
+}
+.stelis-chat-compose button[type="submit"]:disabled {
+  opacity: 1;
 }
 .stelis-chat-compose .stelis-chat-pending-files {
   padding: 4px 8px;
@@ -821,20 +829,26 @@
   border-radius: 50%;
 }
 .stelis-chat-compose .stelis-chat-add {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
+  border: 1px solid color-mix(in srgb, var(--stelis-chat-text) 8%, transparent);
   border-radius: 50%;
-  background: var(--stelis-chat-inset);
-  color: var(--stelis-chat-text);
+  background: color-mix(
+    in srgb,
+    var(--stelis-chat-text) 5%,
+    var(--stelis-chat-surface)
+  );
+  color: color-mix(in srgb, var(--stelis-chat-text) 70%, transparent);
 }
 .stelis-chat-compose .stelis-chat-add:hover,
 .stelis-chat-compose .stelis-chat-add[aria-expanded="true"] {
   background: color-mix(
     in srgb,
-    var(--stelis-chat-text) 12%,
+    var(--stelis-chat-text) 10%,
     var(--stelis-chat-surface)
   );
+  color: var(--stelis-chat-text);
 }
 
 .stelis-chat-actions {
