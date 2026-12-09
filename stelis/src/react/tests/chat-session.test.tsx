@@ -111,8 +111,7 @@ const watch = () =>
 const noteText = (note: Element) =>
   note.tagName === "ARTICLE"
     ? [...note.querySelectorAll("p")].map((line) => line.textContent).join("\n")
-    : note.querySelector(":scope > div:not(.stelis-chat-note-actions)")
-        ?.textContent;
+    : note.querySelector(".stelis-chat-note-bubble")?.textContent;
 
 async function render(props: {
   entries?: ChatEntry[];

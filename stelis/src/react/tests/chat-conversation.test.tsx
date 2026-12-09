@@ -25,6 +25,8 @@ import {
   type ChatConversationHandle,
   type ChatConversationProps,
 } from "../index.js";
+import { botAvatar } from "../chat-bot-avatars.js";
+import { bodyColor } from "../squishmoji/color.js";
 import { done, json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
@@ -177,7 +179,7 @@ test("offers no thread link without onOpenThread", async () => {
 test("shows a thread's message and its replies, and sends into the thread", async () => {
   const root = await render({ threadId: "issue-1" });
 
-  expect(log(root)).toBe("stelisIssue #1Fix the titlestelisDone");
+  expect(log(root)).toBe("Issue #1Fix the titleDone");
   expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
   await type(root.querySelector("textarea"), "Rename it");
   await submit(root.querySelector("form"));
@@ -214,7 +216,7 @@ test("with onSend, shows no messages, offers nothing to add, and sends through o
   );
 });
 
-test("lays a thread out as notes: the bot's as cards under its name, the user's as bubbles, each with the actions it offers", async () => {
+test("lays a thread of a direct message out as notes: the bot's as bubbles without its name, the user's in the bot's colour, each with the actions it offers", async () => {
   const root = await render({ threadId: "issue-1" });
   const notes = [...root.querySelectorAll(".stelis-chat-note")];
 
@@ -229,8 +231,15 @@ test("lays a thread out as notes: the bot's as cards under its name, the user's 
     "stelis",
   ]);
   expect(notes[1]!.textContent).toBe("Fix the title");
-  expect(notes[2]!.querySelector("strong")?.textContent).toBe("stelis");
-  expect(notes[2]!.querySelector(".st\\:border p")?.textContent).toBe("Done");
+  expect(
+    notes[1]!.querySelector<HTMLElement>(".stelis-chat-note-bubble")!.style
+      .backgroundImage,
+  ).toContain(bodyColor(botAvatar("stelis").seed));
+  expect(notes[2]!.querySelector(".stelis-chat-note-author")).toBeNull();
+  expect(notes[2]!.querySelector(".stelis-chat-note-face")).toBeNull();
+  expect(
+    notes[2]!.querySelector(".stelis-chat-note-bubble p")?.textContent,
+  ).toBe("Done");
   expect(
     notes.map((note) =>
       [...note.querySelectorAll(".stelis-chat-note-actions button")].map(
@@ -260,7 +269,7 @@ test("divides the top-level messages where a new session starts, and starts one 
   ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
   const root = await render({ offerNewSession: true }, reset);
 
-  expect(log(root)).toBe("stelisIssue #1HelloNew session from hereAgain");
+  expect(log(root)).toBe("Issue #1HelloNew session from hereAgain");
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
@@ -286,7 +295,7 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
       entry.id === "ask" ? <article>{entry.text} card</article> : undefined,
   });
 
-  expect(log(root)).toBe("stelisIssue #1stelisDone");
+  expect(log(root)).toBe("Issue #1Done");
   expect(root.querySelector(".stelis-chat-scroller")).toBeNull();
   const [, second] = root.querySelector('[role="log"]')!.children;
   expect(second!.matches('slot[name="ask"]')).toBe(true);
@@ -329,7 +338,7 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
     },
   });
 
-  expect(log(root)).toBe("stelisIssue #1");
+  expect(log(root)).toBe("Issue #1");
   expect(root.querySelector('slot[name="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
@@ -348,7 +357,7 @@ test("draws a bot message renderEntry answers for in the page in place of its no
 
   const notes = [...root.querySelectorAll(".stelis-chat-note")];
   expect(notes.map((note) => note.textContent)).toEqual([
-    "stelisIssue #1",
+    "Issue #1",
     "Fix the title",
   ]);
   expect(

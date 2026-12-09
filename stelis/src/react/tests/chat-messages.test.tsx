@@ -11,7 +11,9 @@ import {
   settle,
   type Mounted,
 } from "../../../test/helpers/react.js";
+import { botAvatar } from "../chat-bot-avatars.js";
 import { Chat, StelisProvider, type ChatEntry } from "../index.js";
+import { bodyColor } from "../squishmoji/color.js";
 import { json } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
@@ -65,36 +67,27 @@ const attachment = {
   size: 42,
 };
 
-test("a user message is a bubble on the right and a bot message is a card under the bot's face and name, drawn as markdown", async () => {
+test("in a direct message the user's message is a bubble in the bot's colour and the bot's is a bubble without its face or name, drawn as markdown", async () => {
   const log = await render([
     { id: "u", from: "user", text: "Add an image viewer" },
     { id: "b", from: "bot", text: "Done.\n\n- **Toolbar** with a button" },
   ]);
   const [user, bot] = notes(log);
 
+  const bubble = user!.querySelector<HTMLElement>(".stelis-chat-note-bubble");
   expect(user!.tagName).toBe("DIV");
-  expect(user!.querySelector(".st\\:bg-primary")?.textContent).toBe(
-    "Add an image viewer",
+  expect(bubble?.textContent).toBe("Add an image viewer");
+  expect(bubble?.style.backgroundImage).toContain(
+    bodyColor(botAvatar("notes").seed),
   );
   expect(bot!.tagName).toBe("ARTICLE");
   expect(bot!.getAttribute("aria-label")).toBe("notes");
-  expect(bot!.querySelector("strong")?.textContent).toBe("notes");
-  expect(bot!.querySelector("svg, img")).not.toBeNull();
+  expect(bot!.querySelector(".stelis-chat-note-author")).toBeNull();
+  expect(bot!.querySelector(".stelis-chat-note-face")).toBeNull();
   expect(bot!.querySelector("p")?.textContent).toBe("Done.");
   expect(bot!.querySelector("li")?.innerHTML).toBe(
     "<strong>Toolbar</strong> with a button",
   );
-});
-
-test("a bot's messages that follow each other share its face and name", async () => {
-  const log = await render([
-    { id: "b1", from: "bot", text: "First" },
-    { id: "b2", from: "bot", text: "Second" },
-  ]);
-  const [first, second] = notes(log);
-
-  expect(first!.querySelector("strong")?.textContent).toBe("notes");
-  expect(second!.querySelector("strong")).toBeNull();
 });
 
 test("attachments stay inside the message that carries them", async () => {
@@ -105,10 +98,10 @@ test("attachments stay inside the message that carries them", async () => {
   const [user, bot] = notes(log);
 
   expect(
-    user!.querySelector(".st\\:bg-primary .stelis-chat-attachment"),
+    user!.querySelector(".stelis-chat-note-bubble .stelis-chat-attachment"),
   ).not.toBeNull();
   expect(
-    bot!.querySelector(".st\\:rounded-tl-md .stelis-chat-attachment"),
+    bot!.querySelector(".stelis-chat-note-bubble .stelis-chat-attachment"),
   ).not.toBeNull();
 });
 

@@ -71,6 +71,7 @@ import {
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { ChatStep } from "./chat-step.js";
 import {
+  botColor,
   BotNote,
   SystemNote,
   UserNote,
@@ -78,7 +79,7 @@ import {
   type BotNoteSession,
   type NoteAuthor,
 } from "./chat-notes.js";
-import { noteBefore, toolsBefore } from "./chat-note-order.js";
+import { noteAfter, noteBefore, toolsBefore } from "./chat-note-order.js";
 import {
   DirectoryAsked,
   StageAttention,
@@ -1649,6 +1650,7 @@ function Conversation({
 
   const pane = {
     bot,
+    directBot: bot,
     authors,
     catchingUp,
     labels,
@@ -1929,6 +1931,7 @@ function EmbeddedConversation({
     <div ref={box} className="stelis-chat-embedded">
       <ChatPane
         bot={bot}
+        directBot={channel === undefined ? bot : undefined}
         channelId={channelId}
         threadId={threadId}
         entries={entries}
@@ -1975,6 +1978,7 @@ const EMPTY_SLOT = "stelis-chat-empty";
 
 interface ChatPaneProps {
   bot?: string;
+  directBot?: string;
   authors?: readonly ChannelMember[];
   channelId?: string;
   threadId?: string;
@@ -2008,6 +2012,7 @@ interface ChatPaneProps {
 
 export function ChatPane({
   bot,
+  directBot,
   authors,
   channelId,
   threadId,
@@ -2225,6 +2230,8 @@ export function ChatPane({
 
   const authorOf = (bot: string): NoteAuthor =>
     authors?.find((member) => member.bot === bot) ?? { bot, title: bot };
+  const directColor =
+    directBot === undefined ? undefined : botColor(authorOf(directBot));
   const atWork = workingBot ?? bot;
   const workingAuthor =
     atWork === undefined ? undefined : authorOf(atWork).title;
@@ -2321,6 +2328,7 @@ export function ChatPane({
         key={entry.id}
         text={entryText(labels, entry) ?? ""}
         afterBot={noteBefore(list, index)?.from === "bot"}
+        color={directColor}
         attachments={attachmentCards(entry)}
         replies={replies?.get(entry.id) ?? 0}
         notice={unheard(entry)}
@@ -2332,10 +2340,15 @@ export function ChatPane({
         key={entry.id}
         author={authorOf(entry.authorId ?? bot ?? "")}
         text={entryText(labels, entry) ?? ""}
-        follows={
-          noteBefore(list, index)?.from === "bot" &&
-          noteBefore(list, index)?.authorId === entry.authorId
+        authorship={
+          directBot === undefined
+            ? {
+                named: !sameAuthor(entry, noteBefore(list, index)),
+                faced: !sameAuthor(entry, noteAfter(list, index)),
+              }
+            : "direct"
         }
+        afterUser={noteBefore(list, index)?.from === "user"}
         tools={toolsBefore(list, index)}
         attachments={attachmentCards(entry)}
         replies={replies?.get(entry.id) ?? 0}
@@ -2560,6 +2573,9 @@ export function ChatPane({
     </div>
   );
 }
+
+const sameAuthor = (entry: ChatEntry, other?: ChatEntry) =>
+  other?.from === "bot" && other.authorId === entry.authorId;
 
 function unnotified(
   entry: ChatEntry,

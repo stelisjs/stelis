@@ -269,7 +269,7 @@ const notes = () => [
 ];
 
 const faceOf = (note: Element) =>
-  note.querySelector(":scope > svg path, :scope > span svg path")?.outerHTML;
+  note.querySelector(".stelis-chat-note-face svg path")?.outerHTML;
 
 const headerAvatar = (title: string) =>
   [
@@ -282,7 +282,7 @@ const headerAvatar = (title: string) =>
 
 const authorsOnNotes = () =>
   notes().map((note) => [
-    note.querySelector("strong")?.textContent,
+    note.querySelector(".stelis-chat-note-author")?.textContent,
     [...note.querySelectorAll("p")].map((text) => text.textContent).join(),
   ]);
 
@@ -318,7 +318,7 @@ test("shows each bot's name and face on its own message in a channel", async () 
   expect(headerAvatar("project-manager")).toBeTruthy();
 });
 
-test("a message that follows one of the same bot leaves out the bot's face and name", async () => {
+test("a bot's messages in a row carry its name on the first and its face on the last", async () => {
   server();
   await render();
   await click(row("Channels", "Issues"));
@@ -340,8 +340,8 @@ test("a message that follows one of the same bot leaves out the bot's face and n
     [undefined, "Routed"],
   ]);
   expect(notes().map((note) => faceOf(note) !== undefined)).toEqual([
-    true,
     false,
+    true,
   ]);
 });
 

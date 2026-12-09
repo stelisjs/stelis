@@ -163,8 +163,7 @@ const conversation = () =>
           .map((line) => line.textContent)
           .join("\n")
       : shown.matches(".stelis-chat-note")
-        ? shown.querySelector(":scope > div:not(.stelis-chat-note-actions)")
-            ?.textContent
+        ? shown.querySelector(".stelis-chat-note-bubble")?.textContent
         : shown.textContent,
   );
 

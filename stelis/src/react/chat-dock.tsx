@@ -254,6 +254,7 @@ function DockConversation({
   return (
     <div className="stelis-chat-embedded">
       <ChatPane
+        directBot={channel.direct ? chat.members[0]?.bot : undefined}
         channelId={channel.channelId}
         threadId={threadId}
         entries={entries}

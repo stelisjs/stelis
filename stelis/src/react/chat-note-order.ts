@@ -28,3 +28,6 @@ export function toolsBefore(
 
 export const noteBefore = (entries: readonly ChatEntry[], index: number) =>
   entries.slice(0, index).findLast(({ from }) => from !== "tool");
+
+export const noteAfter = (entries: readonly ChatEntry[], index: number) =>
+  entries.slice(index + 1).find(({ from }) => from !== "tool");

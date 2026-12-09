@@ -15,6 +15,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ChatEntry } from "../core/bots/projections/chat-projection.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatMarkdown } from "./chat-markdown.js";
+import { bodyColor } from "./squishmoji/color.js";
 import { Squishmoji } from "./squishmoji/squishmoji.js";
 import { Button } from "./ui/button.js";
 import {
@@ -47,10 +48,36 @@ export interface NoteAuthor {
   avatar?: string | ChatSquishmoji;
 }
 
-export const NOTE_ROW =
-  "st:grid st:grid-cols-[2rem_minmax(0,1fr)] st:gap-x-2.5";
-const STATUS_NOTE =
-  "st:m-0 st:pl-[2.625rem] st:text-[0.8125rem] st:text-muted-foreground st:opacity-75";
+const STATUS_NOTE = "st:m-0 st:text-[0.8125rem] st:text-muted-foreground";
+const BUBBLE =
+  "stelis-chat-note-bubble st:grid st:max-w-[35rem] st:min-w-0 st:gap-2 st:rounded-[1.125rem] st:px-3 st:py-1.5 st:text-[0.9375rem] st:leading-[1.375rem]";
+
+export function botColor(author: NoteAuthor): string | undefined {
+  return typeof author.avatar === "string"
+    ? undefined
+    : bodyColor((author.avatar ?? botAvatar(author.bot)).seed);
+}
+
+function lightness(hex: string): number {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
+    const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363015187 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return 0.2104542553 * l + 0.793617785 * m - 0.0040720453 * s;
+}
+
+export function textOn(background: string): string {
+  return lightness(background) > WHITE_TEXT_MAX_LIGHTNESS
+    ? "var(--stelis-chat-text)"
+    : "#fff";
+}
+
+const WHITE_TEXT_MAX_LIGHTNESS = 0.72;
 
 export function BotFace({
   bot,
@@ -98,6 +125,7 @@ export function RepliesButton({
 export function UserNote({
   text,
   afterBot,
+  color,
   attachments,
   replies,
   notice,
@@ -106,6 +134,7 @@ export function UserNote({
 }: {
   text: string;
   afterBot: boolean;
+  color?: string;
   attachments?: ReactNode;
   replies: number;
   notice?: ReactNode;
@@ -115,19 +144,31 @@ export function UserNote({
   return (
     <div
       className={cn(
-        "stelis-chat-note st:group/note st:relative st:grid st:justify-items-end st:gap-1 st:text-sm",
-        afterBot && "st:mt-5",
+        "stelis-chat-note st:group/note st:grid st:justify-items-end st:gap-1",
+        afterBot && "st:mt-2.5",
       )}
     >
-      <NoteActions
-        text={text}
-        labels={labels}
-        className="st:left-0"
-        onOpenThread={onOpenThread}
-      />
-      <div className="st:grid st:max-w-[85%] st:gap-2 st:rounded-2xl st:rounded-br-md st:bg-primary st:px-3.5 st:py-2 st:wrap-anywhere st:whitespace-pre-wrap st:text-primary-foreground">
-        {text}
-        {attachments}
+      <div className="st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
+        <NoteActions text={text} labels={labels} onOpenThread={onOpenThread} />
+        <div
+          className={cn(
+            BUBBLE,
+            "st:wrap-anywhere st:whitespace-pre-wrap",
+            color === undefined &&
+              "st:bg-(--stelis-chat-user-bubble) st:text-white",
+          )}
+          style={
+            color === undefined
+              ? undefined
+              : {
+                  backgroundImage: `linear-gradient(color-mix(in oklab, ${color}, #fff 10%), color-mix(in oklab, ${color}, #000 6%))`,
+                  color: textOn(color),
+                }
+          }
+        >
+          {text}
+          {attachments}
+        </div>
       </div>
       <RepliesButton
         replies={replies}
@@ -229,13 +270,11 @@ function CopyButton({ text, labels }: { text: string; labels: NoteLabels }) {
 function NoteActions({
   text,
   labels,
-  className,
   onOpenThread,
   children,
 }: {
   text: string;
   labels: NoteLabels;
-  className: string;
   onOpenThread?(): void;
   children?: ReactNode;
 }) {
@@ -243,12 +282,7 @@ function NoteActions({
     return null;
   }
   return (
-    <div
-      className={cn(
-        "stelis-chat-note-actions st:absolute st:-top-2 st:z-10 st:flex st:gap-0.5 st:rounded-lg st:border st:bg-card st:p-0.5 st:opacity-0 st:shadow-xs st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100",
-        className,
-      )}
-    >
+    <div className="stelis-chat-note-actions st:flex st:shrink-0 st:gap-0.5 st:text-muted-foreground st:opacity-0 st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100">
       {text.trim() === "" ? null : <CopyButton text={text} labels={labels} />}
       {onOpenThread === undefined ? null : (
         <Button
@@ -274,10 +308,13 @@ export interface BotNoteSession {
   onReopen(trigger: HTMLElement): void;
 }
 
+export type BotNoteAuthorship = "direct" | { named: boolean; faced: boolean };
+
 export function BotNote({
   author,
+  authorship,
+  afterUser,
   text,
-  follows,
   tools,
   attachments,
   replies,
@@ -286,8 +323,9 @@ export function BotNote({
   onOpenThread,
 }: {
   author: NoteAuthor;
+  authorship: BotNoteAuthorship;
+  afterUser: boolean;
   text: string;
-  follows: boolean;
   tools: readonly ChatEntry[];
   attachments?: ReactNode;
   replies: number;
@@ -297,90 +335,94 @@ export function BotNote({
 }) {
   const [shown, setShown] = useState(false);
   const options = tools.length > 0 || session !== undefined;
+  const group = authorship === "direct" ? undefined : authorship;
+  const color = botColor(author);
   return (
     <article
       aria-label={author.title}
       className={cn(
-        NOTE_ROW,
-        "stelis-chat-note st:group/note st:relative st:text-sm st:text-foreground",
-        follows && "st:-mt-2",
+        "stelis-chat-note st:group/note st:grid st:justify-items-start st:gap-1 st:text-foreground",
+        group !== undefined && "st:pl-8",
+        group?.named === false && "st:-mt-1",
+        (group === undefined ? afterUser : group.named) && "st:mt-2.5",
       )}
     >
-      {follows ? (
-        <span />
-      ) : (
-        <BotFace
-          bot={author.bot}
-          avatar={author.avatar}
-          className="st:size-8"
-        />
-      )}
-      <div className="st:grid st:min-w-0 st:justify-items-start st:gap-1">
-        {follows ? null : (
-          <strong className="st:text-[0.8125rem] st:leading-4 st:font-semibold">
-            {author.title}
-          </strong>
-        )}
-        <div className="st:grid st:max-w-full st:gap-2 st:rounded-2xl st:rounded-tl-md st:border st:bg-card st:px-3.5 st:py-2">
+      {group?.named ? (
+        <span
+          className="stelis-chat-note-author st:pl-3 st:text-[0.8125rem] st:leading-4"
+          style={{
+            color:
+              color === undefined
+                ? "var(--stelis-chat-muted)"
+                : `oklch(from ${color} min(l, 0.55) c h)`,
+          }}
+        >
+          {author.title}
+        </span>
+      ) : null}
+      <div className="st:relative st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
+        {group?.faced ? (
+          <BotFace
+            bot={author.bot}
+            avatar={author.avatar}
+            className="stelis-chat-note-face st:absolute st:bottom-0 st:-left-8 st:size-6"
+          />
+        ) : null}
+        <div className={cn(BUBBLE, "st:border st:bg-muted")}>
           <ChatMarkdown text={text} className="st:leading-normal" />
           {attachments}
           {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
         </div>
-        <RepliesButton
-          replies={replies}
-          labels={labels}
-          onOpenThread={onOpenThread}
-        />
+        <NoteActions text={text} labels={labels} onOpenThread={onOpenThread}>
+          {options ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    aria-label={labels.messageOptions}
+                    title={labels.messageOptions}
+                  />
+                }
+              >
+                <EllipsisIcon aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {tools.length > 0 ? (
+                  <DropdownMenuItem onClick={() => setShown(!shown)}>
+                    <WrenchIcon aria-hidden="true" />
+                    {shown ? labels.hideUsedTools : labels.usedTools}
+                  </DropdownMenuItem>
+                ) : null}
+                {session === undefined ? null : session.live ||
+                  !session.reopenable ? (
+                  <DropdownMenuItem
+                    disabled={!session.live}
+                    onClick={(event) => session.onWatch(event.currentTarget)}
+                  >
+                    <SquareTerminalIcon aria-hidden="true" />
+                    {labels.watchSession}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    onClick={(event) => session.onReopen(event.currentTarget)}
+                  >
+                    <RotateCcwIcon aria-hidden="true" />
+                    {labels.reopenTerminal}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </NoteActions>
       </div>
-      <NoteActions
-        text={text}
+      <RepliesButton
+        replies={replies}
         labels={labels}
-        className="st:right-0"
         onOpenThread={onOpenThread}
-      >
-        {options ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  type="button"
-                  aria-label={labels.messageOptions}
-                  title={labels.messageOptions}
-                />
-              }
-            >
-              <EllipsisIcon aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {tools.length > 0 ? (
-                <DropdownMenuItem onClick={() => setShown(!shown)}>
-                  <WrenchIcon aria-hidden="true" />
-                  {shown ? labels.hideUsedTools : labels.usedTools}
-                </DropdownMenuItem>
-              ) : null}
-              {session === undefined ? null : session.live ||
-                !session.reopenable ? (
-                <DropdownMenuItem
-                  disabled={!session.live}
-                  onClick={(event) => session.onWatch(event.currentTarget)}
-                >
-                  <SquareTerminalIcon aria-hidden="true" />
-                  {labels.watchSession}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  onClick={(event) => session.onReopen(event.currentTarget)}
-                >
-                  <RotateCcwIcon aria-hidden="true" />
-                  {labels.reopenTerminal}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
-      </NoteActions>
+      />
     </article>
   );
 }
@@ -399,13 +441,11 @@ export function SystemNote({
   onOpenThread?(): void;
 }) {
   return (
-    <div className="stelis-chat-note st:my-2 st:grid st:gap-1">
-      <p className={STATUS_NOTE}>{children}</p>
-      {answer === undefined ? null : (
-        <div className="st:pl-[2.625rem]">{answer}</div>
-      )}
+    <div className="stelis-chat-note st:my-2 st:grid st:justify-items-center st:gap-1">
+      <p className={cn(STATUS_NOTE, "st:text-center")}>{children}</p>
+      {answer}
       {replies > 0 && onOpenThread !== undefined ? (
-        <span className="st:pl-[2.625rem]">
+        <span>
           <RepliesButton
             replies={replies}
             labels={labels}
@@ -434,7 +474,7 @@ export function WorkNote({
 }) {
   const session = cli === undefined ? labels.session : `${cli} session`;
   return (
-    <p className={cn("stelis-chat-status-line", STATUS_NOTE)}>
+    <p className={cn("stelis-chat-status-line", STATUS_NOTE, "st:pl-11")}>
       {author === undefined ? null : (
         <>
           <span className="st:shimmer">

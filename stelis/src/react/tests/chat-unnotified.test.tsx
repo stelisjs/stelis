@@ -95,7 +95,7 @@ const channelRow = (title: string) =>
 
 const messages = () =>
   [...chatRoot().querySelectorAll("div.stelis-chat-note")].map((message) => [
-    message.querySelector(".st\\:bg-primary")?.textContent,
+    message.querySelector(".stelis-chat-note-bubble")?.textContent,
     message.querySelector(".stelis-chat-unnotified")?.textContent,
   ]);
 

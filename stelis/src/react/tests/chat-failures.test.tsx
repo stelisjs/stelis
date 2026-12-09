@@ -31,9 +31,8 @@ const failureMessage = "The bot could not finish. Send a message to try again.";
 const notes = () =>
   [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-note')].map(
     (note) =>
-      note.querySelector(
-        ".st\\:rounded-br-md, .st\\:rounded-tl-md, p:not([role])",
-      )?.textContent,
+      note.querySelector(".stelis-chat-note-bubble, p:not([role])")
+        ?.textContent,
   );
 const working = () =>
   chatRoot().querySelector('[role="log"] .stelis-chat-status-line');
@@ -188,7 +187,7 @@ test.each([false, true])(
 );
 
 test.each([false, true])(
-  "a persisted completion follows the reply of its run under one name and does not hide a newer run, replay: %s",
+  "a persisted completion follows the reply of its run without naming the bot of the direct message, and does not hide a newer run, replay: %s",
   async (replay) => {
     mounted = await mount(
       <StelisProvider url="http://stelis.test">
@@ -248,8 +247,8 @@ test.each([false, true])(
     await settle();
     expect(notes()).toEqual(["Final answer", "Session finished"]);
     expect(
-      chatRoot().querySelectorAll('[role="log"] article strong'),
-    ).toHaveLength(1);
+      chatRoot().querySelectorAll('[role="log"] .stelis-chat-note-author'),
+    ).toHaveLength(0);
     expect(working()).not.toBeNull();
   },
 );

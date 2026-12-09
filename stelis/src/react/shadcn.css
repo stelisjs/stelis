@@ -57,11 +57,15 @@
 
 @layer base {
   [data-stelis-chat-root] {
-    --stelis-chat-text: #111827;
-    --stelis-chat-muted: #6b7280;
+    --stelis-chat-text: #1c1c1c;
+    --stelis-chat-muted: #646464;
     --stelis-chat-surface: #fff;
-    --stelis-chat-inset: #f3f4f6;
-    --stelis-chat-border: #e5e7eb;
+    --stelis-chat-canvas: #fcfcfc;
+    --stelis-chat-sidebar: #f5f5f5;
+    --stelis-chat-inset: #f0f0f0;
+    --stelis-chat-selected: #e4e4e4;
+    --stelis-chat-border: #e4e4e4;
+    --stelis-chat-user-bubble: #262626;
     --stelis-chat-accent: #2563eb;
     --stelis-chat-focus: #93c5fd;
     --stelis-chat-unread: #e11d48;
@@ -100,7 +104,7 @@
   font:
     14px/1.4 system-ui,
     sans-serif;
-  color: #111827;
+  color: #1c1c1c;
   direction: ltr;
   text-align: left;
   color-scheme: light;
