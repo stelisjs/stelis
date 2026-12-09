@@ -5,7 +5,6 @@ import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { Checkbox } from "./ui/checkbox.js";
 import { useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { StelisError } from "../client/http.js";
 import {
   CreateDynamicBot,
@@ -22,13 +21,8 @@ import {
   configFormValues,
   detailIssues,
   parseConfigFields,
-  unsetConfigFields,
 } from "./chat-bot-config-field.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
-import {
-  ChatBotCommandPreview,
-  useBotCommandPreview,
-} from "./chat-bot-command-preview.js";
 import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
 import {
   defaultBotAvatar,
@@ -36,10 +30,6 @@ import {
 } from "../core/bots/definitions/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
-
-type Tab = "profile" | "commands";
-
-const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 
 export function ChatCreateBot({
   templates,
@@ -77,7 +67,6 @@ export function ChatCreateBot({
   const [prompt, setPrompt] = useState(
     instance?.prompt ?? template?.prompt ?? "",
   );
-  const [tab, setTab] = useState<Tab>("profile");
   const listed = usePluginList(true).plugins;
   const choices = listed?.filter((plugin) => plugin.tools.length > 0) ?? [];
   const [ticked, setTicked] = useState<readonly string[]>(
@@ -100,16 +89,6 @@ export function ChatCreateBot({
     prompt,
     plugins,
   };
-  const unset = unsetConfigFields(properties, required, parsedConfig.config);
-  const preview = useBotCommandPreview(
-    Object.keys(parsedConfig.issues).length || !template || unset.length > 0
-      ? null
-      : settings,
-    labels,
-    unset.length > 0 && Object.keys(parsedConfig.issues).length === 0
-      ? labels.previewNeeds.replace("{settings}", () => NAMES.format(unset))
-      : undefined,
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [issues, setIssues] = useState<Record<string, string>>({});
@@ -149,14 +128,12 @@ export function ChatCreateBot({
     }
     if (!name.trim()) {
       setError(labels.botNameRequired);
-      flushSync(() => setTab("profile"));
       nameInput.current?.focus();
       return;
     }
     if (Object.keys(invalid).length) {
       setIssues(invalid);
       setError(labels.checkBotSettings);
-      setTab("profile");
       return;
     }
     submitting.current = true;
@@ -180,11 +157,7 @@ export function ChatCreateBot({
     if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) {
       return;
     }
-    const invalid = detailIssues(failure.details);
-    setIssues(invalid);
-    if (Object.keys(invalid).length > 0) {
-      setTab("profile");
-    }
+    setIssues(detailIssues(failure.details));
   };
   return (
     <>
@@ -201,28 +174,6 @@ export function ChatCreateBot({
         <ChatCloseButton label={labels.close} onClick={onClose} />
       </header>
       <div className="stelis-chat-create-layout">
-        <nav
-          className="stelis-chat-create-nav"
-          aria-label={instance ? labels.editBot : labels.newBot}
-        >
-          {(
-            [
-              ["profile", labels.botProfile],
-              ["commands", labels.cliCommands],
-            ] as const
-          ).map(([value, label]) => (
-            <Button
-              variant="ghost"
-              key={value}
-              type="button"
-              aria-current={tab === value ? "true" : undefined}
-              aria-controls={`${id}-${value}`}
-              onClick={() => setTab(value)}
-            >
-              {label}
-            </Button>
-          ))}
-        </nav>
         <form
           id={`${id}-form`}
           className="stelis-chat-create"
@@ -234,12 +185,7 @@ export function ChatCreateBot({
         >
           <div className="stelis-chat-create-scroll">
             <fieldset disabled={saving} className="stelis-chat-create-fields">
-              <section
-                id={`${id}-profile`}
-                className="stelis-chat-create-section"
-                aria-label={labels.botProfile}
-                hidden={tab !== "profile"}
-              >
+              <section className="stelis-chat-create-section">
                 <div className="stelis-chat-config-field">
                   <Label htmlFor={id}>{labels.botName}</Label>
                   <div className="stelis-chat-bot-identity">
@@ -337,15 +283,6 @@ export function ChatCreateBot({
                   />
                 </div>
               </section>
-              <div
-                id={`${id}-commands`}
-                className="stelis-chat-create-panel"
-                role="group"
-                aria-label={labels.cliCommands}
-                hidden={tab !== "commands"}
-              >
-                <ChatBotCommandPreview preview={preview} labels={labels} />
-              </div>
             </fieldset>
           </div>
         </form>

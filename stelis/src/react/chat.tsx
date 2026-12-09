@@ -180,18 +180,11 @@ export interface ChatLabels
   editBot: string;
   editBotHelp: string;
   botSettingsHelp: string;
-  botProfile: string;
-  cliCommands: string;
   saveBot: string;
   savingBot: string;
   editBotFailed: string;
   botPrompt: string;
   botPlugins: string;
-  commandPreview: string;
-  commandPreviewFailed: string;
-  /** `{settings}` is replaced with the required settings still unset, as `Model and Effort`. */
-  previewNeeds: string;
-  newSessionCommand: string;
 
   newBot: string;
   createBot: string;
@@ -304,17 +297,11 @@ const defaultLabels: ChatLabels = {
   editBot: "Settings",
   editBotHelp: "Update the avatar, prompts, and settings for this bot.",
   botSettingsHelp: "Choose how this bot runs its sessions.",
-  botProfile: "Bot profile",
-  cliCommands: "CLI commands",
   saveBot: "Save changes",
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
   botPrompt: "Profile prompt",
   botPlugins: "Plugins",
-  commandPreview: "Commands",
-  commandPreviewFailed: "Could not generate commands.",
-  previewNeeds: "Choose {settings} to see the commands.",
-  newSessionCommand: "CLI command executed on new session",
 
   newBot: "New bot",
   createBot: "Create bot",

@@ -100,17 +100,7 @@ const botSettings = () =>
   [...chatRoot().querySelectorAll(".stelis-chat-toolbar button")].find(
     (node) => node.textContent === "Settings",
   ) ?? null;
-const menu = (text: string) =>
-  [...chatRoot().querySelectorAll(".stelis-chat-create-nav button")].find(
-    (node) => node.textContent === text,
-  ) ?? null;
 const nameInput = () => inputFor("Bot");
-const command = (caption: string) =>
-  [...chatRoot().querySelectorAll(".stelis-chat-command")]
-    .find(
-      (node) => node.querySelector(":scope > span")?.textContent === caption,
-    )
-    ?.querySelector("code") ?? null;
 async function chooseTemplate(name: string) {
   await click(inputFor("Template"));
   await click(
@@ -127,18 +117,12 @@ async function render() {
   );
 }
 
-function preview(input: { template: string; config: { model?: string } }) {
-  return { newSession: `claude --model ${input.config.model} {{prompt}}` };
-}
-
 function mockApi(names: string[] = []) {
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     const request = systemRequest(url, options);
     switch (request?.type) {
       case "stelis.ListDynamicBotTemplates":
         return json({ templates });
-      case "stelis.PreviewDynamicBot":
-        return json(preview(request.payload as Parameters<typeof preview>[0]));
       case "stelis.CreateDynamicBot": {
         const name = String(request.payload.name);
         names.push(name);
@@ -407,93 +391,7 @@ test("discovery errors offer retry, while an empty template list has no create b
   expect(buttons("New bot")).toBeNull();
 });
 
-test("previews option and prompt edits, ignores stale responses, and saves the edited prompts", async () => {
-  const fetch = mockApi();
-  const original = fetch.getMockImplementation()!;
-  let first: ((value: Response) => void) | undefined;
-  let previews = 0;
-  fetch.mockImplementation(async (url, options) => {
-    if (is("stelis.PreviewDynamicBot", url, options) && ++previews === 1) {
-      return new Promise<Response>((resolve) => {
-        first = resolve;
-      });
-    }
-    return original(url, options);
-  });
-  await render();
-  await click(buttons("New bot"));
-  await vi.waitFor(() => expect(first).toBeDefined());
-  await typeInput(nameInput(), "Editor");
-  await click(inputFor("Model"));
-  await click(
-    [...chatRoot().querySelectorAll('[role="option"]')].find(
-      (node) => node.textContent === "opus",
-    )!,
-  );
-  await typeInput(inputFor("Profile prompt")!, "Be concise.");
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  const commands = chatRoot().querySelector('section[aria-label="Commands"]')!;
-  expect(commands.closest('[aria-label="CLI commands"]')).not.toBeNull();
-  expect(
-    commands.contains(command("CLI command executed on new session")),
-  ).toBe(true);
-  expect(command("CLI command executed on new session")?.textContent).toBe(
-    "claude --model opus {{prompt}}",
-  );
-  const toggle = command("CLI command executed on new session")!.closest(
-    "button",
-  )!;
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  await click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(payloads(fetch, "stelis.PreviewDynamicBot").at(-1)).toMatchObject({
-    prompt: "Be concise.",
-  });
-  await act(async () => {
-    first!(json({ newSession: "stale" }));
-  });
-  expect(
-    command("CLI command executed on new session")?.textContent,
-  ).not.toContain("stale");
-  await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
-    prompt: "Be concise.",
-  });
-});
-
-test("a preview validation failure clears old commands and recovers on valid input", async () => {
-  const fetch = mockApi();
-  const original = fetch.getMockImplementation()!;
-  fetch.mockImplementation(async (url, options) => {
-    const request = systemRequest(url, options);
-    if (
-      request?.type === "stelis.PreviewDynamicBot" &&
-      request.payload.prompt === "fail"
-    ) {
-      return json({ error: { message: "Preview unavailable" } }, 400);
-    }
-    return original(url, options);
-  });
-  await render();
-  await click(buttons("New bot"));
-  await typeInput(inputFor("Profile prompt")!, "fail");
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  expect(
-    chatRoot().querySelector(".stelis-chat-command-preview")?.textContent,
-  ).toContain("Preview unavailable");
-  expect(chatRoot().querySelector(".stelis-chat-command")).toBeNull();
-  await chooseTemplate("plain");
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  expect(command("CLI command executed on new session")).not.toBeNull();
-});
-
-test("a template whose required settings have no default asks for no preview and creates no bot until they are chosen, and says so", async () => {
+test("a template whose required settings have no default creates no bot until they are chosen", async () => {
   const fetch = mockApi();
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) =>
@@ -526,17 +424,6 @@ test("a template whose required settings have no default asks for no preview and
   );
   await render();
   await click(buttons("New bot"));
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  const preview = () =>
-    chatRoot().querySelector(".stelis-chat-command-preview");
-  expect(payloads(fetch, "stelis.PreviewDynamicBot")).toEqual([]);
-  expect(preview()?.textContent).toBe(
-    "Choose Model and Effort to see the commands.",
-  );
-  expect(preview()?.querySelector(".stelis-chat-config-error")).toBeNull();
-
   await typeInput(nameInput(), "Scout");
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")).toEqual([]);
@@ -556,48 +443,10 @@ test("a template whose required settings have no default asks for no preview and
       )!,
     );
   }
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  expect(payloads(fetch, "stelis.PreviewDynamicBot")).toMatchObject([
-    { config: { model: "opus", effort: "low" } },
-  ]);
-  expect(command("CLI command executed on new session")?.textContent).toBe(
-    "claude --model opus {{prompt}}",
-  );
-});
-
-test("the side menu shows one panel at a time and opens the profile with the first issue", async () => {
-  mockApi();
-  await render();
-  await click(buttons("New bot"));
-  const panel = (label: string) =>
-    chatRoot().querySelector(
-      `.stelis-chat-create-layout [aria-label="${label}"]:not(form)`,
-    )!;
-  const current = () =>
-    chatRoot().querySelector(
-      '.stelis-chat-create-nav button[aria-current="true"]',
-    )?.textContent;
-  expect(
-    [...chatRoot().querySelectorAll(".stelis-chat-create-nav button")].map(
-      (node) => node.textContent,
-    ),
-  ).toEqual(["Bot profile", "CLI commands"]);
-  expect(current()).toBe("Bot profile");
-  expect(panel("Bot profile").closest("[hidden]")).toBeNull();
-  expect(panel("CLI commands").closest("[hidden]")).not.toBeNull();
-  await typeInput(nameInput(), "Tabs");
-  await click(menu("CLI commands"));
-  expect(current()).toBe("CLI commands");
-  expect(panel("Bot profile").closest("[hidden]")).not.toBeNull();
-  expect(panel("CLI commands").closest("[hidden]")).toBeNull();
-  await click(menu("Bot profile"));
-  await typeInput(inputFor("Extra")!, "{");
-  await click(menu("CLI commands"));
   await submit(form());
-  expect(current()).toBe("Bot profile");
-  expect(panel("Bot profile").closest("[hidden]")).toBeNull();
+  expect(payloads(fetch, "stelis.CreateDynamicBot")).toMatchObject([
+    { name: "Scout", config: { model: "opus", effort: "low" } },
+  ]);
 });
 
 test("assigns a random avatar once per new form and preserves it while changing settings", async () => {
@@ -923,9 +772,6 @@ test("saves the editor's original version and preserves input on a stale-save co
   const saves = payloads(fetch, "stelis.UpdateDynamicBot");
   expect(saves.map((payload) => payload.version)).toEqual([1, 2]);
   expect(saved).toMatchObject({ avatar: "suspicious-drop", version: 3 });
-  for (const payload of payloads(fetch, "stelis.PreviewDynamicBot")) {
-    expect(payload).not.toHaveProperty("version");
-  }
 });
 
 test("saved events supply the bot and conversation while app suggestions prepare drafts", async () => {
@@ -1110,11 +956,6 @@ test("the form lists the plugins that have a tool and sends the ticked ones", as
   expect(pluginGroup()!.textContent).toContain("Lists that bots share");
   await typeInput(nameInput(), "Scout");
   await tick("catalogue");
-  await vi.waitFor(() =>
-    expect(payloads(fetch, "stelis.PreviewDynamicBot").at(-1)).toMatchObject({
-      plugins: ["catalogue"],
-    }),
-  );
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
     name: "Scout",

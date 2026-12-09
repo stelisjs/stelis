@@ -56,8 +56,6 @@ function server() {
             },
           ],
         });
-      case "stelis.PreviewDynamicBot":
-        return json({ newSession: "claude" });
       case "stelis.SendChannelMessage":
         return done({ channelId: request.payload.channelId, messageId: "m" });
     }
