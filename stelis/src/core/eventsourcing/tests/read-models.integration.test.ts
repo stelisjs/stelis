@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,9 +12,10 @@ import {
   type TestLog,
 } from "../../../../test/helpers/cli.js";
 
-const project = fileURLToPath(
-  new URL("../../../../test/fixtures/read-model-project", import.meta.url),
-);
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`../../../../test/fixtures/${name}`, import.meta.url));
+const project = fixture("read-model-project");
+const pluginProject = fixture("plugin-read-model-project");
 
 let log!: TestLog;
 let dir!: string;
@@ -74,4 +75,40 @@ test("stelis start keeps a read model file up to date and a query handler reads 
   expect(await listOrders(second)).toEqual(["a", "seeded"]);
   await placeOrder(second, "b");
   await expect.poll(() => listOrders(second)).toEqual(["a", "b", "seeded"]);
+});
+
+test("stelis start builds a plugin's read model file and the plugin's query handler reads it", async () => {
+  const companiesDb = join(dir, "companies.db");
+  const server = await startServer(
+    {
+      STELIS_DB: log.file,
+      STELIS_PORT: "0",
+      COMPANIES_DB: companiesDb,
+    },
+    pluginProject,
+  );
+  const findCompanies = async () => {
+    const input = encodeURIComponent(JSON.stringify({}));
+    const response = await fetch(
+      `http://localhost:${server.port}/api/queries/catalogue.FindCompanies?input=${input}`,
+    );
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { names: string[] }).names;
+  };
+  expect(existsSync(companiesDb)).toBe(true);
+  expect(await findCompanies()).toEqual([]);
+
+  const response = await fetch(
+    `http://localhost:${server.port}/api/commands?await=1`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "catalogue.SaveCompany",
+        payload: { id: "acme", name: "Acme" },
+      }),
+    },
+  );
+  expect(((await response.json()) as { status: string }).status).toBe("done");
+  await expect.poll(findCompanies).toEqual(["Acme"]);
 });

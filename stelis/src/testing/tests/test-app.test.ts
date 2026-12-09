@@ -17,6 +17,7 @@ import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-c
 import { testApp, type TestApp, type TestStep } from "../test-app.js";
 import { local } from "../../core/config/definitions/api.js";
 import { defineReadModel } from "../../read-model/sqlite.js";
+import { definePlugin } from "../../core/config/definitions/plugin.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Ask = command("Ask", z.object({ question: z.string() }));
@@ -292,5 +293,57 @@ test("a query handler reads a read model kept in memory, with the rows of every 
 
   expect(await app.query(ListAnswers.create({}))).toEqual({
     texts: ["one", "two"],
+  });
+});
+
+test("a plugin's query handler reads the plugin's read model, with the rows of every event appended before the query", async () => {
+  const CompanySaved = event(
+    "catalogue.CompanySaved",
+    z.object({ name: z.string() }),
+  );
+  const FindCompanies = query("catalogue.FindCompanies", z.object({}), {
+    result: z.object({ names: z.array(z.string()) }),
+  });
+  const companies = defineReadModel({
+    file: "data/companies.db",
+    events: [CompanySaved],
+    schema: "create table companies (name text primary key)",
+    apply(event, db) {
+      if (CompanySaved.is(event)) {
+        db.query("insert into companies (name) values (?)", [
+          event.payload.name,
+        ]);
+      }
+    },
+  });
+  const catalogue = definePlugin({
+    name: "catalogue",
+    events: { CompanySaved },
+    commands: { FindCompanies },
+    readModels: { companies },
+    handlers: [
+      defineHandler({
+        trigger: FindCompanies,
+        handler: async (_query, { readModel }) => {
+          const db = await readModel(companies);
+          const rows = db.query<{ name: string }>(
+            "select name from companies order by name",
+          );
+          return { names: rows.map((row) => row.name) };
+        },
+      }),
+    ],
+  });
+  app = await testApp({
+    api: local({ db: "postgres://unused" }),
+    events: {},
+    plugins: [catalogue],
+  });
+
+  await app.emit(CompanySaved.create({ name: "Acme" }));
+  await app.emit(CompanySaved.create({ name: "Bolt" }));
+
+  expect(await app.query(FindCompanies.create({}))).toEqual({
+    names: ["Acme", "Bolt"],
   });
 });

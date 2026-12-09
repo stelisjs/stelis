@@ -163,7 +163,7 @@ export type ResolvedStelisConfig = Omit<
     handlers: HandlerList;
     /** Every process manager, from every group and plugin. */
     processManagers: ProcessManagerRecord;
-    /** Every read model, from the top level and every group. */
+    /** Every read model, from the top level, every group and every plugin. */
     readModels: ReadModelRecord;
     /** Empty when the config names no group. */
     groups: Record<string, ResolvedGroup>;
@@ -339,7 +339,6 @@ const configSchema = z.strictObject({
 
 export type HostOnlyKey =
   | "api"
-  | "readModels"
   | "uploads"
   | "roles"
   | "channels"
@@ -352,6 +351,7 @@ const pluginSchema = z.strictObject({
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   processManagers: processManagerRecord.default({}),
   handlers: handlerList.default([]),
+  readModels: readModelRecord,
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   cacheProjections,

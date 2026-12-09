@@ -53,6 +53,7 @@ import {
   type WorkflowDef,
 } from "../../workflows/definitions/workflow.js";
 import { defineReadModel } from "../../../read-model/sqlite.js";
+import { definePlugin } from "../definitions/plugin.js";
 
 const fixtures = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -1015,6 +1016,22 @@ describe("readModels", () => {
 
     expect(config.readModels).toEqual({ totals, builds });
     expect(config.groups.macOs!.readModels).toEqual({ builds });
+  });
+
+  test("with groups, a plugin's read model is in the config's read models and in no group's", () => {
+    const shop = definePlugin({ name: "shop", events: {} });
+    const orders = readModelIn("data/orders.db");
+    const { config } = resolveConfig(
+      {
+        ...base,
+        groups: { macOs: { handlers: [build] } },
+        plugins: [{ ...shop, readModels: { orders } }],
+      },
+      "config.ts",
+    );
+
+    expect(config.readModels).toEqual({ "shop.orders": orders });
+    expect(config.groups.macOs!.readModels).toEqual({});
   });
 
   test("a read model name is in one place only", () => {

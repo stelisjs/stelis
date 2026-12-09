@@ -76,6 +76,15 @@ test("a process without the API runs only its groups", () => {
   );
 });
 
+test("a process with the API runs a read model that no group lists, and a process without the API does not", () => {
+  expect(
+    placeProcess(grouped, { api: true }).runsReadModel("shop.orders"),
+  ).toBe(true);
+  expect(
+    placeProcess(grouped, { groups: ["macOs"] }).runsReadModel("shop.orders"),
+  ).toBe(false);
+});
+
 test("a group the config does not name fails and lists the ones it does", () => {
   expect(() => placeProcess(grouped, { groups: ["linux"] })).toThrow(
     'Group "linux" is not in `groups`. The groups are: local, macOs.',

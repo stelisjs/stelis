@@ -463,7 +463,7 @@ function refuseWhatTheWorkerCannotRun(
   if (readModel !== undefined) {
     throw new ConfigError(
       `Read model "${readModel}" would run on the Cloudflare Worker, which cannot run read models. ` +
-        `List it in a group that a machine runs.`,
+        `A read model of the config goes in a group that a machine runs. A read model of a plugin runs with the API.`,
     );
   }
   for (const [where, handlers] of places) {

@@ -89,6 +89,7 @@ export function mergePlugins(
     commands: { ...host.commands },
     seedData: [...host.seedData],
     processManagers: { ...host.processManagers },
+    readModels: { ...host.readModels },
     handlers: [...host.handlers],
     bots: [...host.bots],
     dynamicBotTemplates: [...host.dynamicBotTemplates],
@@ -114,7 +115,12 @@ export function mergePlugins(
     for (const child of plugin.plugins) {
       visit(child);
     }
-    for (const section of ["events", "commands", "processManagers"] as const) {
+    for (const section of [
+      "events",
+      "commands",
+      "processManagers",
+      "readModels",
+    ] as const) {
       for (const [key, value] of Object.entries(plugin[section])) {
         const targetKey = `${plugin.name}.${key}`;
         if (Object.hasOwn(merged[section], targetKey)) {

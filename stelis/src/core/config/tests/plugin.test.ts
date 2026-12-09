@@ -15,6 +15,7 @@ import {
 import { defineBot } from "../../bots/definitions/bot.js";
 import { testGetState, testLog } from "../../../testing/index.js";
 import { local } from "../definitions/api.js";
+import { defineReadModel } from "../../../read-model/sqlite.js";
 
 const shape = z.object({ value: z.string() });
 function plugin(name = "demo") {
@@ -150,6 +151,58 @@ describe("plugins", () => {
       cacheProjections: [hostCount],
     });
     expect(loaded.config.cacheProjections).toEqual([hostCount, pluginCount]);
+  });
+
+  test("a plugin's read models join the host's under the plugin's name, a nested plugin's under its own", () => {
+    const child = plugin("child");
+    const parent = plugin("parent");
+    const readModelOf = (spec: ReturnType<typeof plugin>, file: string) =>
+      defineReadModel({
+        file,
+        events: [spec.events.Happened],
+        schema: "create table happened (value text)",
+        apply: () => {},
+      });
+    const totals = readModelOf(parent, "data/totals.db");
+    const values = readModelOf(child, "data/values.db");
+    const counts = readModelOf(parent, "data/counts.db");
+
+    const { config } = resolve(
+      [
+        {
+          ...parent,
+          readModels: { counts },
+          plugins: [{ ...child, readModels: { values } }],
+        },
+      ],
+      { readModels: { totals } },
+    );
+
+    expect(config.readModels).toEqual({
+      totals,
+      "child.values": values,
+      "parent.counts": counts,
+    });
+  });
+
+  test("rejects a plugin read model whose key the host already has, and an entry that is not a read model", () => {
+    const spec = plugin();
+    const orders = defineReadModel({
+      file: "data/orders.db",
+      events: [spec.events.Happened],
+      schema: "create table orders (value text)",
+      apply: () => {},
+    });
+    expect(() =>
+      resolve([{ ...spec, readModels: { orders } }], {
+        readModels: { "demo.orders": orders },
+      }),
+    ).toThrow('Plugin "demo" duplicates readModels entry "demo.orders".');
+    expect(() =>
+      resolve([
+        { ...spec, readModels: { orders: {} } } as unknown as StelisPlugin,
+      ]),
+    ).toThrow(/"readModels".*must be a read model from `defineReadModel`/s);
   });
 
   test("loads nested plugins before their parent", () => {
