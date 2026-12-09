@@ -148,15 +148,12 @@ test("the status line names the working bot and its session, which opens its ter
   expect(watch()?.disabled).toBe(false);
   await click(watch());
   expect(modal()?.hasAttribute("data-open")).toBe(true);
-  expect(modal()?.querySelector("header")?.textContent).toContain(
-    "Bot session · running",
-  );
   expect(terminal("data-terminal")).toBe("run");
   expect(terminal("data-running")).toBe("true");
   runs[0]!.status = "exited";
   await publish();
   expect(terminal("data-running")).toBe("false");
-  await click(modal()!.querySelector('[aria-label="close terminal"]'));
+  await press(modal()!, "Escape");
   expect(modal()).toBeNull();
   await poll(1);
   expect(chatRoot().activeElement).toBe(
@@ -241,7 +238,6 @@ test("a finished session's reply reopens its terminal when the run declared how"
   await poll(20);
   expect(payloads(fetch, "stelis.ReopenRun")).toEqual([{ runId: "done" }]);
   expect(terminal("data-terminal")).toBe("done");
-  expect(modal()?.querySelector("pre")?.textContent).toBe("claude");
   await publish();
   expect(terminal("data-running")).toBe("true");
 });

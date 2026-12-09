@@ -101,18 +101,29 @@ export function BotFace({
   );
 }
 
-function Quote({ text, labels }: { text: string; labels: NoteLabels }) {
+function Quote({
+  text,
+  labels,
+  onOpen,
+}: {
+  text: string;
+  labels: NoteLabels;
+  onOpen(): void;
+}) {
   return (
-    <p
+    <button
+      type="button"
       aria-label={`${labels.inReplyTo}: ${text}`}
-      className="st:m-0 st:max-w-[min(85%,20rem)] st:truncate st:rounded-full st:border st:px-3 st:py-1 st:text-[0.8125rem] st:leading-5 st:text-muted-foreground"
+      className="st:m-0 st:max-w-[min(85%,20rem)] st:cursor-pointer st:truncate st:rounded-full st:border st:bg-transparent st:px-3 st:py-1 st:text-[0.8125rem] st:leading-5 st:text-muted-foreground st:hover:bg-muted st:hover:text-foreground"
+      onClick={onOpen}
     >
       {text}
-    </p>
+    </button>
   );
 }
 
 export function UserNote({
+  entryId,
   text,
   afterBot,
   color,
@@ -122,23 +133,27 @@ export function UserNote({
   labels,
   onReply,
 }: {
+  entryId?: string;
   text: string;
   afterBot: boolean;
   color?: string;
   attachments?: ReactNode;
-  quote?: string;
+  quote?: { text: string; onOpen(): void };
   notice?: ReactNode;
   labels: NoteLabels;
   onReply?(): void;
 }) {
   return (
     <div
+      data-entry-id={entryId}
       className={cn(
         "stelis-chat-note st:group/note st:grid st:justify-items-end st:gap-1",
         afterBot && "st:mt-2.5",
       )}
     >
-      {quote === undefined ? null : <Quote text={quote} labels={labels} />}
+      {quote === undefined ? null : (
+        <Quote text={quote.text} labels={labels} onOpen={quote.onOpen} />
+      )}
       <div className="st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
         <NoteActions text={text} labels={labels} onReply={onReply} />
         <div
@@ -297,6 +312,7 @@ export interface BotNoteSession {
 export type BotNoteAuthorship = "direct" | { named: boolean; faced: boolean };
 
 export function BotNote({
+  entryId,
   author,
   authorship,
   afterUser,
@@ -307,6 +323,7 @@ export function BotNote({
   labels,
   onReply,
 }: {
+  entryId?: string;
   author: NoteAuthor;
   authorship: BotNoteAuthorship;
   afterUser: boolean;
@@ -323,6 +340,7 @@ export function BotNote({
   const color = botColor(author);
   return (
     <article
+      data-entry-id={entryId}
       aria-label={author.title}
       className={cn(
         "stelis-chat-note st:group/note st:grid st:justify-items-start st:gap-1 st:text-foreground",

@@ -1141,6 +1141,11 @@ test("a reply quotes the message it answers above its own, and Reply sends the n
   ).toBe("In reply to: Which dates?");
 
   const [, ask] = container.querySelectorAll(".stelis-chat-note");
+  const scrolled = vi.fn();
+  ask!.scrollIntoView = scrolled;
+  await click(container.querySelector('[aria-label^="In reply to"]'));
+  expect(scrolled).toHaveBeenCalledOnce();
+
   await click(ask!.querySelector('[aria-label="Reply"]'));
   expect(container.querySelector(".stelis-chat-replying")?.textContent).toBe(
     "Replying to notes Which dates?",

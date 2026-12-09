@@ -380,7 +380,6 @@ test("a row opens to its facts and recorded data, and a live run offers its term
   expect(
     modal?.querySelector("[data-terminal]")?.getAttribute("data-terminal"),
   ).toBe("session-1");
-  expect(modal?.textContent).toContain("Bot session · running");
 });
 
 test("a run that succeeds after a rejected completion is flagged without reading as failed", async () => {

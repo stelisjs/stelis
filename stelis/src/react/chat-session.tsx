@@ -9,18 +9,10 @@ import { Button } from "./ui/button.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.js";
 import { useEffect, useRef, useState } from "react";
 import type { ChatLabels } from "./chat.js";
-import type { ChatSession } from "../core/runs/projections/run-session.js";
 import { useStelisClient } from "./provider.js";
 import type { TerminalRun } from "./client.js";
 
 const none: ReadonlyMap<string, TerminalRun> = new Map();
-
-export function describeSession(
-  session: ChatSession,
-  labels: ChatLabels,
-): string {
-  return `${session.handler ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
-}
 
 export function TerminalIcon() {
   return (

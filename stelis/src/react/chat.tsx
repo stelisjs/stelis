@@ -5,6 +5,7 @@ import {
 import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
+  ArrowUpIcon,
   BotMessageSquareIcon,
   CheckIcon,
   CircleCheckIcon,
@@ -221,7 +222,6 @@ export interface ChatLabels
   idle: string;
   failed: string;
   terminal: string;
-  closeTerminal: string;
   session: string;
   botSession: string;
   step: string;
@@ -235,8 +235,6 @@ export interface ChatLabels
   oneToolRan: string;
   toolsRunning: string;
   toolsRan: string;
-  exited: string;
-  sessionDetails: string;
   sessionOptions: string;
   watchSession: string;
   attachSession: string;
@@ -345,15 +343,12 @@ const defaultLabels: ChatLabels = {
   close: "close chat",
   open: "open chat",
   unread: "unread",
-  closeTerminal: "close terminal",
   viewImage: "View image",
   closeImage: "Close image",
   session: "Session",
   botSession: "Bot session",
   step: "step",
   running: "running",
-  exited: "exited",
-  sessionDetails: "Session details",
   sessionOptions: "Session options",
   watchSession: "Watch session",
   attachSession: "Attach to session",
@@ -2086,7 +2081,15 @@ export function ChatPane({
       entry.replyTo === undefined
         ? undefined
         : entries.find(({ id }) => id === entry.replyTo);
-    return quoted === undefined ? undefined : firstLine(labels, quoted);
+    return quoted === undefined
+      ? undefined
+      : {
+          text: firstLine(labels, quoted),
+          onOpen: () =>
+            messages.current
+              ?.querySelector(`[data-entry-id="${CSS.escape(quoted.id)}"]`)
+              ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+        };
   };
 
   const systemText = (entry: ChatEntry): ReactNode => {
@@ -2172,6 +2175,7 @@ export function ChatPane({
     ) : entry.from === "user" ? (
       <UserNote
         key={entry.id}
+        entryId={entry.id}
         text={entryText(labels, entry) ?? ""}
         afterBot={noteBefore(list, index)?.from === "bot"}
         color={directColor}
@@ -2184,6 +2188,7 @@ export function ChatPane({
     ) : entry.from === "bot" ? (
       <BotNote
         key={entry.id}
+        entryId={entry.id}
         author={authorOf(entry.authorId ?? bot ?? "")}
         text={entryText(labels, entry) ?? ""}
         authorship={
@@ -2403,11 +2408,14 @@ export function ChatPane({
         />
         <Button
           type="submit"
+          size="icon"
+          aria-label={labels.send}
+          title={labels.send}
           disabled={
             sending || catchingUp || (draft.trim() === "" && files.length === 0)
           }
         >
-          {labels.send}
+          <ArrowUpIcon className="st:size-5" aria-hidden="true" />
         </Button>
       </form>
       {createPortal(
