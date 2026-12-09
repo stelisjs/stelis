@@ -257,9 +257,6 @@ export interface ChatLabels
   noMatches: string;
   resizeBots: string;
   back: string;
-  copyMessage: string;
-  copied: string;
-  copyFailed: string;
   reply: string;
   /** Names the message a reply quotes. */
   inReplyTo: string;
@@ -372,9 +369,6 @@ const defaultLabels: ChatLabels = {
   noMatches: "No bots found.",
   resizeBots: "Resize bots panel",
   back: "Back",
-  copyMessage: "Copy",
-  copied: "Copied",
-  copyFailed: "Copy failed",
   reply: "Reply",
   inReplyTo: "In reply to",
   replyingTo: "Replying to {author}",

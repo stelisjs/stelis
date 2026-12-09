@@ -1,17 +1,14 @@
 import {
-  CheckIcon,
   CircleCheckIcon,
   CircleXIcon,
-  CopyIcon,
   EllipsisIcon,
   LoaderCircleIcon,
   ReplyIcon,
   RotateCcwIcon,
   SquareTerminalIcon,
   WrenchIcon,
-  XIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ChatEntry } from "../core/bots/projections/chat-projection.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatMarkdown } from "./chat-markdown.js";
@@ -27,9 +24,6 @@ import {
 import { cn } from "./ui/utils.js";
 
 export interface NoteLabels {
-  copyMessage: string;
-  copied: string;
-  copyFailed: string;
   reply: string;
   inReplyTo: string;
   messageOptions: string;
@@ -154,8 +148,8 @@ export function UserNote({
       {quote === undefined ? null : (
         <Quote text={quote.text} labels={labels} onOpen={quote.onOpen} />
       )}
-      <div className="st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
-        <NoteActions text={text} labels={labels} onReply={onReply} />
+      <div className="st:flex st:max-w-full st:min-w-0 st:items-center st:gap-2">
+        <NoteActions labels={labels} onReply={onReply} />
         <div
           className={cn(
             BUBBLE,
@@ -224,67 +218,20 @@ function UsedTools({
   );
 }
 
-const COPY_FEEDBACK_MS = 2000;
-
-function CopyButton({ text, labels }: { text: string; labels: NoteLabels }) {
-  const [outcome, setOutcome] = useState<"copied" | "failed">();
-  useEffect(() => {
-    if (outcome === undefined) {
-      return;
-    }
-    const timer = setTimeout(() => setOutcome(undefined), COPY_FEEDBACK_MS);
-    return () => clearTimeout(timer);
-  }, [outcome]);
-  const hint =
-    outcome === "copied"
-      ? labels.copied
-      : outcome === "failed"
-        ? labels.copyFailed
-        : labels.copyMessage;
-  const Mark =
-    outcome === "copied" ? CheckIcon : outcome === "failed" ? XIcon : CopyIcon;
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        type="button"
-        aria-label={labels.copyMessage}
-        title={hint}
-        data-outcome={outcome}
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(text)
-            .then(() => setOutcome("copied"))
-            .catch(() => setOutcome("failed"));
-        }}
-      >
-        <Mark aria-hidden="true" />
-      </Button>
-      <span role="status" className="st:sr-only">
-        {outcome === undefined ? undefined : hint}
-      </span>
-    </>
-  );
-}
-
 function NoteActions({
-  text,
   labels,
   onReply,
   children,
 }: {
-  text: string;
   labels: NoteLabels;
   onReply?(): void;
   children?: ReactNode;
 }) {
-  if (text.trim() === "" && onReply === undefined && !children) {
+  if (onReply === undefined && !children) {
     return null;
   }
   return (
     <div className="stelis-chat-note-actions st:flex st:shrink-0 st:gap-0.5 st:text-muted-foreground st:opacity-0 st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100">
-      {text.trim() === "" ? null : <CopyButton text={text} labels={labels} />}
       {onReply === undefined ? null : (
         <Button
           variant="ghost"
@@ -362,7 +309,7 @@ export function BotNote({
           {author.title}
         </span>
       ) : null}
-      <div className="st:relative st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
+      <div className="st:relative st:flex st:max-w-full st:min-w-0 st:items-center st:gap-2">
         {group?.faced ? (
           <BotFace
             bot={author.bot}
@@ -375,7 +322,7 @@ export function BotNote({
           {attachments}
           {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
         </div>
-        <NoteActions text={text} labels={labels} onReply={onReply}>
+        <NoteActions labels={labels} onReply={onReply}>
           {options ? (
             <DropdownMenu>
               <DropdownMenuTrigger

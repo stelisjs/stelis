@@ -231,12 +231,7 @@ test("lays a direct message out as notes: the bot's as bubbles without its name,
         (button) => button.getAttribute("aria-label"),
       ),
     ),
-  ).toEqual([
-    ["Copy", "Reply"],
-    ["Copy", "Reply"],
-    ["Copy", "Reply"],
-    ["Copy", "Reply"],
-  ]);
+  ).toEqual([["Reply"], ["Reply"], ["Reply"], ["Reply"]]);
 });
 
 test("focus puts the cursor in the composer", async () => {

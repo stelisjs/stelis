@@ -1,16 +1,10 @@
 // @vitest-environment happy-dom
 
 import { chatRoot } from "./chat-test-root.js";
-import { act } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
-import {
-  click,
-  mount,
-  settle,
-  type Mounted,
-} from "../../../test/helpers/react.js";
+import { click, mount, type Mounted } from "../../../test/helpers/react.js";
 import { botAvatar } from "../chat-bot-avatars.js";
 import { Chat, StelisProvider, type ChatEntry } from "../index.js";
 import { bodyColor } from "../squishmoji/color.js";
@@ -112,53 +106,12 @@ test("each message offers its actions, each with a label and a title", async () 
   ]);
   const [user, bot] = notes(log);
 
-  expect(labelsOf(user!)).toEqual(["Copy", "Reply"]);
-  expect(labelsOf(bot!)).toEqual(["Copy", "Reply", "Message options"]);
+  expect(labelsOf(user!)).toEqual(["Reply"]);
+  expect(labelsOf(bot!)).toEqual(["Reply", "Message options"]);
   for (const button of actionsOf(bot!)) {
     expect(button.disabled).toBe(false);
     expect(button.title).toBe(button.getAttribute("aria-label"));
   }
-});
-
-test("a message with no text has nothing to copy", async () => {
-  const log = await render([
-    { id: "b", from: "bot", text: "", attachments: [attachment] },
-  ]);
-  expect(labelsOf(notes(log)[0]!)).toEqual(["Reply"]);
-});
-
-test("Copy puts the text of the message on the clipboard and reports it", async () => {
-  const writeText = vi
-    .spyOn(navigator.clipboard, "writeText")
-    .mockResolvedValue(undefined);
-  const log = await render([
-    { id: "u", from: "user", text: "Add soup" },
-    { id: "b", from: "bot", text: "Soup saved" },
-  ]);
-  const bot = log.querySelector("article.stelis-chat-note")!;
-  const copy = bot.querySelector('[aria-label="Copy"]')!;
-  expect(copy.hasAttribute("data-outcome")).toBe(false);
-
-  await click(copy);
-  await settle();
-
-  expect(writeText).toHaveBeenCalledWith("Soup saved");
-  expect(copy.getAttribute("data-outcome")).toBe("copied");
-  expect(bot.querySelector('[role="status"]')?.textContent).toBe("Copied");
-});
-
-test("a refused clipboard write is reported on the message", async () => {
-  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
-    new Error("denied"),
-  );
-  const log = await render([{ id: "b", from: "bot", text: "Soup saved" }]);
-  const copy = log.querySelector('[aria-label="Copy"]')!;
-
-  await click(copy);
-  await settle();
-
-  expect(copy.getAttribute("data-outcome")).toBe("failed");
-  expect(log.querySelector('[role="status"]')?.textContent).toBe("Copy failed");
 });
 
 test("while a bot works, a line under the last message names it and says its session is in progress", async () => {
