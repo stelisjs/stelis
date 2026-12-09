@@ -71,11 +71,14 @@ test("shows a configured avatar in the bot list and conversation header", async 
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(
     container
-      .querySelector(".stelis-chat-header .stelis-chat-avatar img")
+      .querySelector(
+        '.stelis-chat-bot-row[aria-current="true"] .stelis-chat-avatar img',
+      )
       ?.getAttribute("src"),
   ).toBe("/chef.svg");
   expect(
-    container.querySelector(".stelis-chat-title strong")?.textContent,
+    container.querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Guesteau");
 });
 
@@ -105,9 +108,11 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
     "HelloHinotes: session in progress…",
   );
-  expect(container.querySelector('[role="status"]')?.textContent).toBe(
-    "thinking…",
-  );
+  expect(
+    container.querySelector(
+      '.stelis-chat-bot-row[aria-current="true"] .stelis-chat-preview',
+    )?.textContent,
+  ).toBe("thinking…");
   await click(container.querySelector('[title="terminal"]'));
   expect(onWatch).toHaveBeenCalledOnce();
   await click(container.querySelector('[title="close chat"]'));
@@ -136,9 +141,11 @@ test("shows what the bot is doing as the status, and the bot at work under the l
   });
   await click(container.querySelector(".stelis-chat-bot-row"));
   await vi.waitFor(() =>
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(
-      "Bash: npm test",
-    ),
+    expect(
+      container.querySelector(
+        '.stelis-chat-bot-row[aria-current="true"] .stelis-chat-preview',
+      )?.textContent,
+    ).toBe("Bash: npm test"),
   );
   expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
     "Bash: npm test",
@@ -179,9 +186,11 @@ test("a running tool call is the status, and the bot's message lists the tools i
   expect(container.querySelector(".stelis-chat-badge")).toBeNull();
   await click(container.querySelector(".stelis-chat-bot-row"));
   await vi.waitFor(() =>
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(
-      "Bash: npm test",
-    ),
+    expect(
+      container.querySelector(
+        '.stelis-chat-bot-row[aria-current="true"] .stelis-chat-preview',
+      )?.textContent,
+    ).toBe("Bash: npm test"),
   );
   expect(container.querySelector('[role="log"]')?.textContent).toBe(
     "Run the testsnotes: session in progress…",
@@ -774,13 +783,10 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   const navigation = container.querySelector(".stelis-chat-navigation")!;
-  const [chat, runs, monitoring, settings] =
-    navigation.querySelectorAll("button");
+  const [chat, runs, settings] = navigation.querySelectorAll("button");
   expect(
-    [chat, runs, monitoring, settings].map((button) =>
-      button.getAttribute("aria-label"),
-    ),
-  ).toEqual(["Chat", "Workflows", "History", "Settings"]);
+    [chat, runs, settings].map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Chat", "Workflows", "Settings"]);
   expect(chat.getAttribute("aria-current")).toBe("page");
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "Keep this draft");
@@ -798,7 +804,8 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   ).toBe(false);
   expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
   expect(
-    container.querySelector(".stelis-chat-title strong")?.textContent,
+    container.querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("notes");
   await click(settings);
   await click(

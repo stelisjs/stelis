@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { chatRoot, pick } from "./chat-test-root.js";
+import { chatRoot, create, pick } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -78,7 +78,7 @@ const createButton = () =>
   )!;
 
 async function fill() {
-  await click(channels()!.querySelector('button[aria-label="New channel"]'));
+  await create("New channel");
   expect(chatRoot().activeElement).toBe(form()!.querySelector("input"));
   await type(form()!.querySelector("input"), "research");
   expect(createButton().disabled).toBe(true);
@@ -90,11 +90,10 @@ async function fill() {
   );
 }
 
-test("makes a channel of the chosen bots from the Channels section, then opens it", async () => {
+test("makes a channel of the chosen bots from the create menu, then opens it", async () => {
   const fetch = server();
   await render();
-  expect(channels()).not.toBeNull();
-  expect(channels()!.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
+  expect(channels()).toBeNull();
 
   await fill();
   expect(subscription("Critic").textContent).toContain("Only when mentioned");
@@ -129,7 +128,7 @@ test("makes a channel of the chosen bots from the Channels section, then opens i
     ),
   ).toEqual(["research"]);
   expect(
-    chatRoot().querySelector(".stelis-chat-toolbar .stelis-chat-title strong")
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
       ?.textContent,
   ).toBe("research");
 });

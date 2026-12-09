@@ -6,6 +6,7 @@ import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
   ArrowUpIcon,
+  BotIcon,
   BotMessageSquareIcon,
   CheckIcon,
   CircleCheckIcon,
@@ -17,7 +18,6 @@ import {
   PaperclipIcon,
   PlusIcon,
   ReplyIcon,
-  RotateCcwClockIcon,
   SettingsIcon,
   WorkflowIcon,
   WrenchIcon,
@@ -133,11 +133,6 @@ import type { ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import { Squishmoji } from "./squishmoji/squishmoji.js";
 import {
-  ChatMonitoring,
-  monitoringLabels,
-  type MonitoringLabels,
-} from "./chat-monitoring.js";
-import {
   ChatPluginSettings,
   pluginNeedsSettings,
   pluginSettingsLabels,
@@ -170,7 +165,6 @@ export interface ChatLabels
   extends
     PluginSettingsLabels,
     FieldOptionsLabels,
-    MonitoringLabels,
     StepLineLabels,
     WorkflowLabels,
     DockLabels,
@@ -186,6 +180,7 @@ export interface ChatLabels
   botPromptHelp: string;
   botPlugins: string;
 
+  create: string;
   newBot: string;
   createBot: string;
   creatingBot: string;
@@ -283,7 +278,6 @@ const defaultLabels: ChatLabels = {
   settings: "Settings",
   ...pluginSettingsLabels,
   ...fieldOptionsLabels,
-  ...monitoringLabels,
   ...stepLineLabels,
   ...workflowLabels,
   ...dockLabels,
@@ -298,6 +292,7 @@ const defaultLabels: ChatLabels = {
     "Leave it empty and the bot asks you what it should do, then writes its profile. Ask the bot to change its profile at any time.",
   botPlugins: "Plugins",
 
+  create: "Create",
   newBot: "New bot",
   createBot: "Create bot",
   creatingBot: "Creating…",
@@ -492,7 +487,6 @@ function ChatWidget(props: ChatProps) {
   const screens: [ChatScreen, string, LucideIcon][] = [
     ["chat", labels.chat, BotMessageSquareIcon],
     ["workflows", labels.workflows, WorkflowIcon],
-    ["monitoring", labels.monitoring, RotateCcwClockIcon],
     ["settings", labels.settings, SettingsIcon],
   ];
   const { section, plugin } = view.settings;
@@ -666,12 +660,13 @@ function ChatWidget(props: ChatProps) {
                 : configured
                   ? ".stelis-chat-side .stelis-chat-create button"
                   : activeBot === undefined && activeChannelId === undefined
-                    ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
+                    ? panel.current?.querySelector(".stelis-chat-bot-row")
+                      ? ".stelis-chat-bot-row"
+                      : ".stelis-chat-create-menu"
                     : "textarea"
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
                 workflows: ".stelis-chat-workflows-screen .stelis-chat-bot-row",
-                monitoring: '.stelis-chat-monitoring-filter [role="checkbox"]',
               }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
@@ -843,9 +838,6 @@ function ChatWidget(props: ChatProps) {
           onShow={(shown) => ShowChat({ screen: "workflows", ...shown })}
           onClose={() => setOpen(false)}
         />
-      ) : null}
-      {screen === "monitoring" ? (
-        <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
       ) : null}
       {screen === "settings" ? (
         <ChatSettings
@@ -1179,26 +1171,48 @@ function ChatBotsSidebar({
   onRetry(): void;
 }) {
   return (
-    <aside className="stelis-chat-sidebar" aria-label={labels.chat}>
+    <aside
+      className="stelis-chat-sidebar stelis-chat-rail"
+      aria-label={labels.chat}
+    >
       <ChatResizeHandle label={labels.resizeBots} />
-      <div className="stelis-chat-sections">
-        {hasChannels || canCreateChannel ? (
-          <section className="stelis-chat-section" aria-label={labels.channels}>
-            <header className="stelis-chat-header stelis-chat-list-header">
-              <strong>{labels.channels}</strong>
-              {canCreateChannel ? (
+      <header className="stelis-chat-header stelis-chat-list-header">
+        <strong>{labels.chat}</strong>
+        {canCreate || canCreateChannel ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
                 <Button
                   variant="ghost"
                   type="button"
-                  className="stelis-chat-new-channel"
-                  aria-label={labels.newChannel}
-                  title={labels.newChannel}
-                  onClick={onCreateChannel}
-                >
-                  <PlusIcon strokeWidth={1.7} aria-hidden="true" />
-                </Button>
+                  className="stelis-chat-create-menu"
+                  aria-label={labels.create}
+                  title={labels.create}
+                />
+              }
+            >
+              <PlusIcon strokeWidth={1.7} aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" aria-label={labels.create}>
+              {canCreate ? (
+                <DropdownMenuItem onClick={onCreate}>
+                  <BotIcon aria-hidden="true" />
+                  {labels.newBot}
+                </DropdownMenuItem>
               ) : null}
-            </header>
+              {canCreateChannel ? (
+                <DropdownMenuItem onClick={onCreateChannel}>
+                  <HashIcon aria-hidden="true" />
+                  {labels.newChannel}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </header>
+      <div className="stelis-chat-sections">
+        {hasChannels ? (
+          <section className="stelis-chat-section" aria-label={labels.channels}>
             <div ref={channelList} className="stelis-chat-bots" />
           </section>
         ) : null}
@@ -1206,21 +1220,6 @@ function ChatBotsSidebar({
           className="stelis-chat-section"
           aria-label={labels.directMessages}
         >
-          <header className="stelis-chat-header stelis-chat-list-header">
-            <strong>{labels.directMessages}</strong>
-            {canCreate ? (
-              <Button
-                variant="ghost"
-                type="button"
-                className="stelis-chat-new-bot"
-                aria-label={labels.newBot}
-                title={labels.newBot}
-                onClick={onCreate}
-              >
-                <PlusIcon strokeWidth={1.7} aria-hidden="true" />
-              </Button>
-            ) : null}
-          </header>
           {failed ? (
             <div className="stelis-chat-discovery-error" role="alert">
               <p>{labels.botTemplatesFailed}</p>
@@ -1438,10 +1437,21 @@ function ChannelChat({
       channelId={channelId}
       authors={members}
       title={name}
-      icon={
-        <span className="stelis-chat-avatar stelis-chat-channel-icon">
-          <HashIcon strokeWidth={1.7} aria-hidden="true" />
-        </span>
+      icon={<ChannelIcon />}
+      rowIcon={
+        <>
+          <ChannelIcon />
+          <span className="stelis-chat-channel-stack" aria-hidden="true">
+            {members.slice(0, 3).map(({ bot, title, avatar }) => (
+              <ChatAvatar key={bot} bot={bot} avatar={avatar} title={title} />
+            ))}
+            {members.length < 2 ? (
+              <span className="stelis-chat-avatar stelis-chat-channel-hash">
+                <HashIcon strokeWidth={2} />
+              </span>
+            ) : null}
+          </span>
+        </>
       }
       detail={members.map((member) => member.title).join(", ")}
       emptyMessage={labels.emptyChannel}
@@ -1463,22 +1473,34 @@ function ChannelChat({
                 className="stelis-chat-channel-bot"
                 aria-label={`${title}, ${labels.editBot}`}
                 aria-pressed={settingsOpen}
-                title={labels.editBot}
+                title={`${title}, ${labels.editBot}`}
                 onClick={onEdit}
               >
                 <ChatAvatar bot={bot} avatar={avatar} title={title} />
-                {title}
               </Button>
             ) : (
-              <span key={bot} className="stelis-chat-channel-bot">
+              <span
+                key={bot}
+                className="stelis-chat-channel-bot"
+                role="img"
+                aria-label={title}
+                title={title}
+              >
                 <ChatAvatar bot={bot} avatar={avatar} title={title} />
-                {title}
               </span>
             ),
           )}
         </div>
       }
     />
+  );
+}
+
+function ChannelIcon() {
+  return (
+    <span className="stelis-chat-avatar stelis-chat-channel-icon">
+      <HashIcon strokeWidth={1.7} aria-hidden="true" />
+    </span>
   );
 }
 
@@ -1492,6 +1514,7 @@ interface ConversationProps {
   thinking?: boolean;
   title: string;
   icon: ReactNode;
+  rowIcon?: ReactNode;
   detail?: string;
   actions?: ReactNode;
   emptyMessage: string;
@@ -1526,6 +1549,7 @@ function Conversation({
   thinking: running = false,
   title,
   icon,
+  rowIcon = icon,
   detail,
   actions,
   emptyMessage,
@@ -1607,10 +1631,11 @@ function Conversation({
       <Button
         variant="ghost"
         className="stelis-chat-bot-row"
+        title={title}
         aria-current={selected ? "true" : undefined}
         onClick={onSelect}
       >
-        {icon}
+        {rowIcon}
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
           <span
@@ -1655,18 +1680,7 @@ function Conversation({
       {row}
       {createPortal(
         <>
-          <header className="stelis-chat-header stelis-chat-toolbar">
-            {icon}
-            <div className="stelis-chat-title">
-              <strong>{title}</strong>
-              <small role="status">
-                <span
-                  className={`stelis-chat-dot${status.thinking ? " thinking" : ""}`}
-                  aria-hidden="true"
-                />
-                {statusText ?? labels.idle}
-              </small>
-            </div>
+          <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-floating">
             {actions}
             {onWatch !== undefined ? (
               <Button variant="ghost" title={labels.terminal} onClick={onWatch}>

@@ -70,7 +70,7 @@ export function textOn(background: string): string {
     : "#fff";
 }
 
-const WHITE_TEXT_MAX_LIGHTNESS = 0.72;
+const WHITE_TEXT_MAX_LIGHTNESS = 0.75;
 
 export function BotFace({
   bot,

@@ -388,7 +388,6 @@ export const ChatView = z.discriminatedUnion("screen", [
     /** The key of the run shown in place of the list. */
     run: z.string().min(1).optional(),
   }),
-  z.object({ screen: z.literal("monitoring") }),
   z.object({
     screen: z.literal("settings"),
     section: z.enum(["plugins"]).optional(),

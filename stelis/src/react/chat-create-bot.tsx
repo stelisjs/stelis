@@ -70,9 +70,10 @@ export function ChatCreateBot({
   );
   const listed = usePluginList(true).plugins;
   const choices = listed?.filter((plugin) => plugin.tools.length > 0) ?? [];
-  const [ticked, setTicked] = useState<readonly string[]>(
-    instance?.plugins ?? [],
+  const [picked, setPicked] = useState<readonly string[] | undefined>(
+    instance ? (instance.plugins ?? []) : undefined,
   );
+  const ticked = picked ?? choices.map((plugin) => plugin.name);
   const plugins = listed
     ? ticked.filter((name) => choices.some((plugin) => plugin.name === name))
     : ticked;
@@ -275,10 +276,10 @@ export function ChatCreateBot({
                             <Checkbox
                               checked={ticked.includes(plugin.name)}
                               onCheckedChange={(checked) =>
-                                setTicked((previous) =>
+                                setPicked(
                                   checked
-                                    ? [...previous, plugin.name]
-                                    : previous.filter(
+                                    ? [...ticked, plugin.name]
+                                    : ticked.filter(
                                         (name) => name !== plugin.name,
                                       ),
                                 )
@@ -301,22 +302,26 @@ export function ChatCreateBot({
                     </ul>
                   </div>
                 )}
-                <div className="stelis-chat-config-field">
-                  <Label htmlFor={`${id}-new-prompt`}>{labels.botPrompt}</Label>
-                  <Textarea
-                    id={`${id}-new-prompt`}
-                    rows={14}
-                    value={prompt}
-                    aria-describedby={`${id}-prompt-help`}
-                    onChange={(event) => setPrompt(event.target.value)}
-                  />
-                  <p
-                    id={`${id}-prompt-help`}
-                    className="stelis-chat-config-help"
-                  >
-                    {labels.botPromptHelp}
-                  </p>
-                </div>
+                {instance && (
+                  <div className="stelis-chat-config-field">
+                    <Label htmlFor={`${id}-new-prompt`}>
+                      {labels.botPrompt}
+                    </Label>
+                    <Textarea
+                      id={`${id}-new-prompt`}
+                      rows={14}
+                      value={prompt}
+                      aria-describedby={`${id}-prompt-help`}
+                      onChange={(event) => setPrompt(event.target.value)}
+                    />
+                    <p
+                      id={`${id}-prompt-help`}
+                      className="stelis-chat-config-help"
+                    >
+                      {labels.botPromptHelp}
+                    </p>
+                  </div>
+                )}
               </section>
               {instance && error ? (
                 <p className="stelis-chat-config-error" role="alert">

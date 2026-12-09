@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, create, createMenuItem } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -146,7 +146,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   await render();
   await act(async () => MockWebSocket.last.caughtUp());
   await settle();
-  await click(buttons("New bot"));
+  await create("New bot");
   expect(chatRoot().activeElement).toBe(nameInput());
   expect(chatRoot().querySelector(".stelis-chat-avatar-options")).toBeNull();
   expect(
@@ -212,7 +212,8 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   });
   expect(form()).toBeNull();
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Researcher");
   await typeInput(
     chatRoot().querySelector(".stelis-chat-compose textarea")!,
@@ -303,7 +304,7 @@ test("restores existing bots and conversations from replay without showing unava
 test("switching templates resets settings; cancel makes no write", async () => {
   const fetch = mockApi();
   await render();
-  await click(buttons("New bot"));
+  await create("New bot");
   await typeInput(nameInput(), "Notes");
   await chooseTemplate("plain");
   expect(inputFor("Template")?.textContent).toBe("plain");
@@ -312,7 +313,7 @@ test("switching templates resets settings; cancel makes no write", async () => {
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]?.config).toEqual({
     instructions: "Help",
   });
-  await click(buttons("New bot"));
+  await create("New bot");
   await click(buttons("Cancel"));
   expect(form()).toBeNull();
   expect(payloads(fetch, "stelis.CreateDynamicBot")).toHaveLength(1);
@@ -326,12 +327,12 @@ test("the editor's back button returns to the conversation and its close button 
       <Chat dynamicBots open onOpenChange={onOpenChange} />
     </StelisProvider>,
   );
-  await click(buttons("New bot"));
+  await create("New bot");
   expect(form()).not.toBeNull();
   await click(buttons("Back"));
   expect(form()).toBeNull();
   expect(onOpenChange).not.toHaveBeenCalled();
-  await click(buttons("New bot"));
+  await create("New bot");
   await click(buttons("close chat"));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
@@ -356,7 +357,7 @@ test("keeps values on server validation errors and blocks malformed JSON locally
       : original(url, options),
   );
   await render();
-  await click(buttons("New bot"));
+  await create("New bot");
   await typeInput(nameInput(), "Kept");
   await typeInput(
     form()!.querySelector(".stelis-chat-config-json")!,
@@ -388,7 +389,9 @@ test("discovery errors offer retry, while an empty template list has no create b
   );
   await click(buttons("Retry"));
   expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
-  expect(buttons("New bot")).toBeNull();
+  await click(buttons("Create"));
+  expect(createMenuItem("New bot")).toBeNull();
+  expect(createMenuItem("New channel")).not.toBeNull();
 });
 
 test("a template whose required settings have no default creates no bot until they are chosen", async () => {
@@ -423,7 +426,7 @@ test("a template whose required settings have no default creates no bot until th
       : original(url, options),
   );
   await render();
-  await click(buttons("New bot"));
+  await create("New bot");
   await typeInput(nameInput(), "Scout");
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")).toEqual([]);
@@ -453,7 +456,7 @@ test("assigns a random avatar once per new form and preserves it while changing 
   mockApi();
   vi.spyOn(Math, "random").mockReturnValue(0.999);
   await render();
-  await click(buttons("New bot"));
+  await create("New bot");
   const selected = () =>
     (
       chatRoot().querySelector(
@@ -494,7 +497,7 @@ test("assigns a random avatar once per new form and preserves it while changing 
   await chooseTemplate("plain");
   expect(selected()).toBe(CHAT_BOT_AVATARS.at(-1)!.id);
   await click(buttons("Cancel"));
-  await click(buttons("New bot"));
+  await create("New bot");
   expect(selected()).toBe("amazed-pebble");
 });
 
@@ -605,7 +608,8 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect(editForm()).not.toBeNull();
   expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Renamed");
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(saved).toMatchObject({
@@ -625,7 +629,9 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       ) as HTMLTextAreaElement
     ).value,
   ).toBe("Unsent draft");
-  expect(avatarIn(".stelis-chat-toolbar")).toBe("proud-square");
+  expect(avatarIn('.stelis-chat-bot-row[aria-current="true"]')).toBe(
+    "proud-square",
+  );
   await typeInput(inputFor("Profile prompt")!, "Kept on close");
   await click(buttons("Close settings"));
   await settle();
@@ -646,10 +652,13 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   });
   await settle();
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Remote name");
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  expect(avatarIn(".stelis-chat-toolbar")).toBe("suspicious-drop");
+  expect(avatarIn('.stelis-chat-bot-row[aria-current="true"]')).toBe(
+    "suspicious-drop",
+  );
   await click(botSettings());
   expect((inputFor("Profile prompt") as HTMLTextAreaElement).value).toBe(
     "Remote edit",
@@ -831,9 +840,12 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("My chef");
-  expect(avatarIn(".stelis-chat-toolbar")).toBe("amazed-pebble");
+  expect(avatarIn('.stelis-chat-bot-row[aria-current="true"]')).toBe(
+    "amazed-pebble",
+  );
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
     "Recipe saved",
   );
@@ -868,9 +880,12 @@ test("saved events supply the bot and conversation while app suggestions prepare
   await settle();
   expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(
-    chatRoot().querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Renamed chef");
-  expect(avatarIn(".stelis-chat-toolbar")).toBe("proud-square");
+  expect(avatarIn('.stelis-chat-bot-row[aria-current="true"]')).toBe(
+    "proud-square",
+  );
 });
 
 test("a bot saved after the editor was closed still joins the list", async () => {
@@ -894,7 +909,7 @@ test("a bot saved after the editor was closed still joins the list", async () =>
   await act(async () => MockWebSocket.last.caughtUp());
   await click(chatRoot().querySelector(".stelis-chat-launcher"));
   await settle();
-  await click(buttons("New bot"));
+  await create("New bot");
   await typeInput(nameInput(), "Closer");
   await submit(form());
   await click(
@@ -942,7 +957,7 @@ const pluginBox = (name: string) =>
 const tick = (name: string) =>
   click(pluginLabel(name)?.querySelector('input[type="checkbox"]') ?? null);
 
-test("the form lists the plugins that have a tool and sends the ticked ones", async () => {
+test("the new-bot form ticks every plugin that has a tool and sends the ones left ticked", async () => {
   const fetch = mockPlugins([
     plugin("catalogue", ["catalogue.SaveEntries"], "Lists that bots share"),
     plugin("discord", ["discord.Post"]),
@@ -951,7 +966,7 @@ test("the form lists the plugins that have a tool and sends the ticked ones", as
   await render();
   await act(async () => MockWebSocket.last.caughtUp());
   await settle();
-  await click(buttons("New bot"));
+  await create("New bot");
   await settle();
   expect(
     [...pluginGroup()!.querySelectorAll("strong")].map(
@@ -959,8 +974,11 @@ test("the form lists the plugins that have a tool and sends the ticked ones", as
     ),
   ).toEqual(["catalogue", "discord"]);
   expect(pluginGroup()!.textContent).toContain("Lists that bots share");
+  expect(pluginBox("catalogue")?.getAttribute("aria-checked")).toBe("true");
+  expect(pluginBox("discord")?.getAttribute("aria-checked")).toBe("true");
+  expect(form()!.textContent).not.toContain("Profile prompt");
   await typeInput(nameInput(), "Scout");
-  await tick("catalogue");
+  await tick("discord");
   await submit(form());
   expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
     name: "Scout",
@@ -1017,7 +1035,7 @@ test("the form shows no plugin group when no plugin has a tool", async () => {
   await render();
   await act(async () => MockWebSocket.last.caughtUp());
   await settle();
-  await click(buttons("New bot"));
+  await create("New bot");
   await settle();
   expect(form()).not.toBeNull();
   expect(pluginGroup()).toBeNull();

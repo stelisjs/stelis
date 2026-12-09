@@ -25,6 +25,16 @@ export async function pick(trigger: Element, option: string): Promise<void> {
   );
 }
 
+export const createMenuItem = (item: string): Element | null =>
+  [...chatRoot().querySelectorAll('[role="menuitem"]')].find(
+    (node) => node.textContent === item,
+  ) ?? null;
+
+export async function create(item: "New bot" | "New channel"): Promise<void> {
+  await click(chatRoot().querySelector('button[aria-label="Create"]'));
+  await click(createMenuItem(item));
+}
+
 export async function dispatchChat(
   type: "stelis.ShowChat" | "stelis.CloseChat",
   payload: ChatView | Record<string, never> = {},

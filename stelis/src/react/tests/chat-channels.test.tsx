@@ -153,14 +153,15 @@ test("a message sent in a channel goes to the channel, and one in a direct messa
 
   await click(row("Channels", "Issues"));
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Issues");
   expect(
     [
       ...header()!.querySelectorAll(
         '[aria-label="Bots in this channel"] .stelis-chat-channel-bot',
       ),
-    ].map((each) => each.textContent),
+    ].map((each) => each.getAttribute("aria-label")?.split(",")[0]),
   ).toEqual(["project-manager", "issue-router"]);
   expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
     "Issue #1",
@@ -169,7 +170,8 @@ test("a message sent in a channel goes to the channel, and one in a direct messa
 
   await click(row("Direct messages", "issue-router"));
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("issue-router");
   await send("Route this");
 
@@ -196,13 +198,15 @@ test("opens a subscribed bot's settings from the channel header and returns to t
     ),
   ).toBe(true);
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Issues");
 
   await click(chatRoot().querySelector('button[aria-label="Close settings"]'));
   expect(chatRoot().querySelector(".stelis-chat-side")).toBeNull();
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Issues");
 });
 
@@ -216,7 +220,8 @@ test("keeps the open channel or direct message across reloads", async () => {
     row("Direct messages", "issue-router")?.getAttribute("aria-current"),
   ).toBe("true");
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("issue-router");
 
   await click(row("Channels", "Issues"));
@@ -224,7 +229,8 @@ test("keeps the open channel or direct message across reloads", async () => {
   await render();
   expect(row("Channels", "Issues")?.getAttribute("aria-current")).toBe("true");
   expect(
-    header()?.querySelector(".stelis-chat-title strong")?.textContent,
+    chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
+      ?.textContent,
   ).toBe("Issues");
 });
 
@@ -277,7 +283,7 @@ const headerAvatar = (title: string) =>
       '[aria-label="Bots in this channel"] .stelis-chat-channel-bot',
     ),
   ]
-    .find((bot) => bot.textContent === title)
+    .find((bot) => bot.getAttribute("aria-label")?.split(",")[0] === title)
     ?.querySelector(".stelis-chat-avatar svg path")?.outerHTML;
 
 const authorsOnNotes = () =>

@@ -69,10 +69,6 @@
     --stelis-chat-accent: #2563eb;
     --stelis-chat-focus: #93c5fd;
     --stelis-chat-unread: #e11d48;
-    --stelis-chat-event: #0d9488;
-    --stelis-chat-command: #d97706;
-    --stelis-chat-run: #7c3aed;
-    --stelis-chat-log: #475569;
     font:
       14px/1.4 system-ui,
       sans-serif;
