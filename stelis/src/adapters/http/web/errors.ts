@@ -93,6 +93,7 @@ const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
   no_bot_settings: 404,
   invalid_bot_config: 400,
   bot_update_conflict: 409,
+  bot_defined_in_code: 409,
   bot_preview_failed: 400,
 };
 

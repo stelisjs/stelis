@@ -184,6 +184,7 @@ export interface ChatLabels
   savingBot: string;
   editBotFailed: string;
   botPrompt: string;
+  botPromptHelp: string;
   botPlugins: string;
 
   newBot: string;
@@ -301,6 +302,8 @@ const defaultLabels: ChatLabels = {
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
   botPrompt: "Profile prompt",
+  botPromptHelp:
+    "Leave it empty and the bot asks you what it should do, then writes its profile. Ask the bot to change its profile at any time.",
   botPlugins: "Plugins",
 
   newBot: "New bot",

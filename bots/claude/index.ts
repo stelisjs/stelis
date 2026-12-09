@@ -46,7 +46,7 @@ export interface ClaudeBotTemplateSpec extends ClaudeCliSpec {
   effort?: SessionEffort;
   /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
   tools: readonly (BotTool | string)[];
-  /** The start of each bot's instructions, which the person making it edits. */
+  /** The profile the chat's form starts with. */
   prompt?: string;
 }
 
@@ -61,6 +61,7 @@ const STELIS_TOOLS = [
   "mcp__stelis__getMessages",
   "mcp__stelis__finishStage",
   "mcp__stelis__answerStage",
+  "mcp__stelis__writeProfile",
 ];
 
 const appFile = (path: string) => shellQuote(resolve(process.cwd(), path));
@@ -159,7 +160,6 @@ export function defineBot({
  * export const claude = defineBotTemplate({
  *   name: "claude",
  *   tools: [PostToFeed.name],
- *   prompt: "Help the user with their requests.",
  * });
  * ```
  */

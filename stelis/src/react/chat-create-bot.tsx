@@ -279,8 +279,15 @@ export function ChatCreateBot({
                     id={`${id}-new-prompt`}
                     rows={14}
                     value={prompt}
+                    aria-describedby={`${id}-prompt-help`}
                     onChange={(event) => setPrompt(event.target.value)}
                   />
+                  <p
+                    id={`${id}-prompt-help`}
+                    className="stelis-chat-config-help"
+                  >
+                    {labels.botPromptHelp}
+                  </p>
                 </div>
               </section>
             </fieldset>

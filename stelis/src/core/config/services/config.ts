@@ -91,6 +91,7 @@ import {
   StopWorkflow,
   UpdateBotSettings,
   UpdateDynamicBot,
+  WriteBotProfile,
   stelisCommands,
   stelisQueries,
 } from "../../system/commands/stelis-commands.js";
@@ -799,6 +800,7 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [CreateDynamicBot.name]: "channelHandlers",
   [UpdateDynamicBot.name]: "channelHandlers",
   [UpdateBotSettings.name]: "channelHandlers",
+  [WriteBotProfile.name]: "channelHandlers",
 };
 
 const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([

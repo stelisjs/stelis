@@ -28,7 +28,10 @@ import {
   stelisCommands,
   stelisQueries,
   UpdateDynamicBot,
+  WriteBotProfile,
 } from "../../system/commands/stelis-commands.js";
+import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
+import type { RunState } from "../../runs/projections/run-fold.js";
 import {
   DynamicBotCreated,
   stelisEvents,
@@ -128,7 +131,7 @@ test("binds independently validated settings for each instance", () => {
   const second = instantiateDynamicBot(template, "second", "second", {});
   expect(commandOf(first)).toBe("new opus-5 Read 7 p");
   expect(commandOf(second)).toBe("new sonnet-5 Read 2 p");
-  expect(first.instructions).toBe("Take notes.");
+  expect(first.instructions).toContain("You have no profile yet");
   expect(() =>
     instantiateDynamicBot(template, "bad", "bad", {
       model: "invalid",
@@ -270,7 +273,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
       config: { model: "opus-5", limit: "8" },
     });
     const bot = restored.get(created.id)!;
-    expect(bot.instructions).toBe("Write notes");
+    expect(bot.instructions).toMatch(/^Write notes\n\nThis is your profile\./);
     expect(commandOf(bot)).toBe("new opus-5 Read 8 p");
     const current = restored.instance(created.id)!;
     const results = await Promise.allSettled([
@@ -485,6 +488,98 @@ test("creates bots through commands and starts a new session with their settings
   }
 });
 
+test("a bot made without a profile asks for one and writes it from its session, which a bot defined in code cannot", async () => {
+  const log = makeLog();
+  const bots = registry(log, {
+    bots: [
+      defineBot({
+        id: "coded",
+        name: "coded",
+        instructions: "Review diffs.",
+        newSession: "true",
+      }),
+    ],
+  });
+  await bots.start();
+  const board = new ChannelBoard({ log });
+  await board.start();
+  const sessions = new Map([["coded-run", "coded"]]);
+  const chats = new ChatService({
+    attachments: new MemoryAttachmentStore(),
+    log,
+    board,
+    bots: [],
+    botRegistry: bots,
+    runBoard: {
+      get: (runId) => {
+        const bot = sessions.get(runId);
+        return bot === undefined
+          ? undefined
+          : ({
+              runType: BOT_SESSION_RUN_TYPE,
+              tags: { bot, channelId: "chat" },
+            } as unknown as RunState);
+      },
+      all: () => [],
+      onChange: () => () => {},
+    },
+  });
+  const router = new ReactionRouter({
+    log,
+    handlers: channelHandlers,
+    host: { chats },
+    executor: {
+      run: () => Promise.reject(new Error("no steps here")),
+      kill: async () => {},
+    },
+  });
+  await router.start();
+  const send = async (pending: PendingCommand, runId?: string) => {
+    const [command] = await log.append(pending, { origin: "test", runId });
+    return router.awaitCommand(command!, AbortSignal.timeout(5_000));
+  };
+  try {
+    const created = await send(
+      CreateDynamicBot.create({ name: "helper", template: "claude" }),
+    );
+    const { id } = created.result as { id: string };
+    expect(bots.get(id)!.instructions).toContain("You have no profile yet");
+    sessions.set("helper-run", id);
+
+    expect(
+      await send(
+        WriteBotProfile.create({ profile: "Track my reading list." }),
+        "helper-run",
+      ),
+    ).toMatchObject({ status: "done" });
+    expect(bots.instance(id)).toMatchObject({
+      name: "helper",
+      prompt: "Track my reading list.",
+      version: 2,
+    });
+    expect(bots.get(id)!.instructions).toMatch(
+      /^Track my reading list\.\n\nThis is your profile\./,
+    );
+
+    expect(
+      await send(
+        WriteBotProfile.create({ profile: "Approve it." }),
+        "coded-run",
+      ),
+    ).toMatchObject({
+      status: "rejected",
+      reason:
+        'Bot "coded" is defined in code, so its profile cannot change in the app.',
+    });
+    expect(bots.get("coded")!.instructions).toBe("Review diffs.");
+  } finally {
+    chats.stop();
+    await router.stop();
+    board.stop();
+    bots.stop();
+  }
+});
+
 test("saves a prompt override and replays it", async () => {
   const log = makeLog();
   const bots = registry(log);
@@ -504,8 +599,8 @@ test("saves a prompt override and replays it", async () => {
   const restored = registry(log);
   await restored.start();
   try {
-    expect(restored.get(created.id)!.instructions).toBe(
-      "Write notes for the owner.",
+    expect(restored.get(created.id)!.instructions).toMatch(
+      /^Write notes for the owner\.\n\nThis is your profile\./,
     );
     await expect(
       restored.create(
@@ -527,7 +622,7 @@ test("previews validate settings and do not append events", async () => {
   });
   const bots = registry(log, { templates: [simple] });
   const definitions = bots.templates();
-  expect(definitions[0].prompt).toBe("Help the user with their requests.");
+  expect(definitions[0].prompt).toBeUndefined();
   expect(
     bots.preview({ name: "example", template: "simple", prompt: "" }),
   ).toEqual({ newSession: "echo {{prompt}}" });

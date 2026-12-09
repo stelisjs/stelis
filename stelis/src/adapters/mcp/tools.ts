@@ -57,7 +57,9 @@ import { reason } from "../../shared/reason.js";
 import {
   AnswerStage,
   FinishStage,
+  WriteBotProfile,
 } from "../../core/system/commands/stelis-commands.js";
+import { PROFILE_TOOL } from "../../core/bots/definitions/dynamic-bot.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
 export const STELIS_MCP_TOOL_NAMES = [
@@ -250,7 +252,8 @@ export function createStelisMcpServer(
       ),
   );
 
-  const stageTools: [string, McpTool, string][] = [
+  const botRunId = botSessionRun(options);
+  const sessionTools: [string, McpTool, string][] = [
     [
       "finishStage",
       FinishStage,
@@ -261,8 +264,18 @@ export function createStelisMcpServer(
       AnswerStage,
       "Answer the session of a workflow stage that ended its turn without finishing, by the step id the message about it names. The session resumes with your message.",
     ],
+    ...(botRunId !== undefined &&
+    writesProfile(requireChats(options.chats), botRunId)
+      ? [
+          [
+            PROFILE_TOOL,
+            WriteBotProfile,
+            "Save your profile: the instructions that start every session you begin from now on. Pass the whole profile; it replaces the one before.",
+          ] as [string, McpTool, string],
+        ]
+      : []),
   ];
-  for (const [name, tool, description] of stageTools) {
+  for (const [name, tool, description] of sessionTools) {
     server.registerTool(
       name,
       {
@@ -300,7 +313,6 @@ export function createStelisMcpServer(
     );
   }
 
-  const botRunId = botSessionRun(options);
   const allowed =
     botRunId === undefined
       ? undefined
@@ -382,6 +394,10 @@ function botSessionRun(options: StelisMcpToolsOptions): string | undefined {
     }
     throw error;
   }
+}
+
+function writesProfile(chats: ChatService, runId: string): boolean {
+  return chats.dynamicBotInstance(chats.sessionOf(runId).bot) !== undefined;
 }
 
 function defaultDescription(tool: McpTool): string {

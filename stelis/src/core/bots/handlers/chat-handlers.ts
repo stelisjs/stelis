@@ -19,6 +19,7 @@ import {
   StopChannel,
   UpdateBotSettings,
   UpdateDynamicBot,
+  WriteBotProfile,
 } from "../../system/commands/stelis-commands.js";
 
 const attachmentsSchema = attachmentSchema.array();
@@ -159,6 +160,13 @@ export const updateBotSettingsHandler = defineHandler({
   }),
 });
 
+export const writeBotProfileHandler = defineHandler({
+  trigger: WriteBotProfile,
+  handler: async ({ runId, payload: { profile } }, ctx) => {
+    await chatService(ctx).writeBotProfile(runId, profile, ctx.emit);
+  },
+});
+
 /** The process that runs the group listing these hosts the bots. */
 export const channelHandlers: readonly HandlerDef[] = [
   sendChannelMessageHandler,
@@ -173,6 +181,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   createDynamicBotHandler,
   updateDynamicBotHandler,
   updateBotSettingsHandler,
+  writeBotProfileHandler,
 ];
 
 const chatCommands = new Set(channelHandlers.map((def) => def.trigger.name));

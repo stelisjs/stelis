@@ -290,6 +290,29 @@ export class ChatService {
     return this.#botRegistry.create(input, emit);
   }
 
+  async writeBotProfile(
+    runId: string | undefined,
+    profile: string,
+    emit: Emit,
+  ): Promise<DynamicBotInstance> {
+    if (runId === undefined) {
+      throw new Error("Only a bot's session writes its profile.");
+    }
+    const { bot } = this.sessionOf(runId);
+    const instance = this.#botRegistry?.instance(bot);
+    if (this.#botRegistry === undefined || instance === undefined) {
+      throw new DynamicBotError(
+        "bot_defined_in_code",
+        `Bot "${bot}" is defined in code, so its profile cannot change in the app.`,
+      );
+    }
+    return this.#botRegistry.update(
+      bot,
+      { ...instance, prompt: profile },
+      emit,
+    );
+  }
+
   previewDynamicBot(input: unknown) {
     if (!this.#botRegistry) {
       throw new DynamicBotError(

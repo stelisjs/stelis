@@ -122,6 +122,7 @@ export type DynamicBotRefusal =
   | "no_bot_settings"
   | "invalid_bot_config"
   | "bot_update_conflict"
+  | "bot_defined_in_code"
   | "bot_preview_failed";
 
 export class DynamicBotError extends Error {

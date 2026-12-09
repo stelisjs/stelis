@@ -42,7 +42,7 @@ export interface BotConfigSchema {
 }
 
 export interface ChatBotTemplate {
-  prompt: string;
+  prompt?: string;
   name: string;
   configurable: BotConfigSchema;
 }

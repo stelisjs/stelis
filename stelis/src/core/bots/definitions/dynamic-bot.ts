@@ -10,7 +10,20 @@ import {
   type BotTool,
 } from "./bot.js";
 
-export const DEFAULT_DYNAMIC_BOT_PROMPT = "Help the user with their requests.";
+export const PROFILE_TOOL = "writeProfile";
+
+const ONBOARDING_INSTRUCTIONS = [
+  "You have no profile yet, so no one has told you what you are for.",
+  "Before anything else, find out from the user what you should do: the work you take on, who it is for and how they want it done. Ask one or two short questions at a time.",
+  `Once you know enough, call ${PROFILE_TOOL} with your profile: instructions to yourself, in the second person, that start every session you begin from then on. Then tell the user it is saved and that they can ask you to change it.`,
+].join("\n");
+
+function profileInstructions(profile: string | undefined): string {
+  const written = profile?.trim();
+  return written
+    ? `${written}\n\nThis is your profile. When the user asks you to change what you do or how you do it, call ${PROFILE_TOOL} with the whole new profile, then tell them.`
+    : ONBOARDING_INSTRUCTIONS;
+}
 
 export interface DynamicBotTemplateSpec<
   Shape extends z.ZodRawShape = z.ZodRawShape,
@@ -19,7 +32,7 @@ export interface DynamicBotTemplateSpec<
   "id" | "configurable" | "instructions" | "mcpTools"
 > {
   configurable: Shape;
-  /** The instructions of every bot made from this template, until the user edits them. */
+  /** The profile the chat's form starts with. */
   prompt?: string;
   /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
   mcpTools?: readonly (BotTool | string)[];
@@ -28,7 +41,6 @@ export interface DynamicBotTemplateSpec<
 export interface DynamicBotTemplateDef<
   Shape extends z.ZodRawShape = any,
 > extends Readonly<Omit<DynamicBotTemplateSpec<Shape>, "mcpTools">> {
-  readonly prompt: string;
   readonly mcpTools: readonly BotTool[];
 }
 
@@ -44,7 +56,6 @@ export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
   validateConfigurable(spec.name, spec.configurable);
   return {
     ...spec,
-    prompt: spec.prompt ?? DEFAULT_DYNAMIC_BOT_PROMPT,
     mcpTools: (spec.mcpTools ?? []).map((tool) =>
       typeof tool === "string" ? listedTool(spec.name, tool, listed) : tool,
     ),
@@ -85,7 +96,7 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
     ...defineBot<Shape>({
       id,
       name,
-      instructions: options.prompt ?? template.prompt,
+      instructions: profileInstructions(options.prompt),
       ...(template.maxTurns === undefined
         ? {}
         : { maxTurns: template.maxTurns }),

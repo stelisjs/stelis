@@ -50,7 +50,10 @@ describe("the MCP HTTP endpoint", () => {
       if (!runId.startsWith("run-")) {
         throw new NotABotSession(runId);
       }
-      return { bot: "helper", channelId: "chat" };
+      return {
+        bot: runId === "run-made" ? "made" : "helper",
+        channelId: "chat",
+      };
     });
     const message = {
       messageId: "m1",
@@ -70,6 +73,8 @@ describe("the MCP HTTP endpoint", () => {
         runTool,
         sessionOf,
         toolsForRun: () => [],
+        dynamicBotInstance: (bot: string) =>
+          bot === "made" ? { id: "made" } : undefined,
       } as unknown as ChatService,
     });
     const port = await server.listen(0);
@@ -108,6 +113,13 @@ describe("the MCP HTTP endpoint", () => {
         listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
           .required,
       ).toContain("runId");
+      expect(listed.map(({ name }) => name)).not.toContain("writeProfile");
+      const made = await connect({ "X-Stelis-Run-Id": "run-made" });
+      expect(
+        (await made.listTools()).tools.find(
+          ({ name }) => name === "writeProfile",
+        )?.inputSchema.required,
+      ).toEqual(["profile"]);
       for (const name of ["finishStage", "answerStage"]) {
         expect(
           listed.find((tool) => tool.name === name)!.inputSchema.properties,

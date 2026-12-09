@@ -57,6 +57,7 @@
 | **Session**           | One Claude Code conversation, started or resumed as a Step                                                                | Agent session             |
 | **Bot**               | A configured chat participant that runs an agent per batch of messages                                                    | Agent, assistant          |
 | **Bot session**       | The Run that answers one batch of a Bot's notifications in one conversation, resuming that Bot's agent conversation there | Session                   |
+| **Profile**           | What a Bot made in the chat is told at the start of each new Bot session, which it writes by asking the user              | Persona                   |
 | **Channel**           | A conversation of users, Bots and the system, which Bots subscribe to                                                     | Chat                      |
 | **Direct message**    | A Channel between the user and one Bot, opened for that Bot                                                               | DM, private chat          |
 | **Subscription**      | A Bot's place in a Channel: notified by every user message, or only when mentioned                                        | Membership                |

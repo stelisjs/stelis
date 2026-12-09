@@ -223,6 +223,20 @@ export const UpdateBotSettings = systemCommand(
   }),
 );
 
+/** Sent by a session of a bot made in the chat; a bot defined in code keeps its instructions. */
+export const WriteBotProfile = systemCommand(
+  "stelis.WriteBotProfile",
+  z.object({
+    profile: z
+      .string()
+      .trim()
+      .min(1)
+      .describe(
+        "The whole profile, which replaces the one before: instructions to yourself, in the second person.",
+      ),
+  }),
+);
+
 export const OpenChannel = systemCommand(
   "stelis.OpenChannel",
   z.object({ bot: z.string().min(1) }),
@@ -453,6 +467,7 @@ export const stelisCommands = {
   CreateDynamicBot,
   UpdateDynamicBot,
   UpdateBotSettings,
+  WriteBotProfile,
   OpenChannel,
   CreateChannel,
   StopChannel,

@@ -4,6 +4,7 @@ import {
   isCommandDef,
   isQueryDef,
 } from "../../eventsourcing/definitions/command.js";
+import { PROFILE_TOOL } from "../../bots/definitions/dynamic-bot.js";
 import { inspectInputSchema } from "../../runs/services/schema-inspection.js";
 
 export type { McpTool };
@@ -12,7 +13,12 @@ export interface StelisMcpConfig {
   tools: readonly McpTool[];
 }
 
-const CHANNEL_TOOL_NAMES = ["sendMessage", "getMessage", "getMessages"];
+const BOT_SESSION_TOOL_NAMES = [
+  "sendMessage",
+  "getMessage",
+  "getMessages",
+  PROFILE_TOOL,
+];
 
 export function validateMcpTools(tools: readonly McpTool[]): void {
   const names = new Set<string>();
@@ -26,9 +32,9 @@ export function validateMcpTools(tools: readonly McpTool[]): void {
         `MCP tool name "${name}" must use 1-128 letters, digits, underscores, dots or hyphens and cannot start with "stelis_".`,
       );
     }
-    if (CHANNEL_TOOL_NAMES.includes(name)) {
+    if (BOT_SESSION_TOOL_NAMES.includes(name)) {
       throw new TypeError(
-        `MCP tool name "${name}" is taken by the built-in channel tool of that name.`,
+        `MCP tool name "${name}" is taken by the built-in bot session tool of that name.`,
       );
     }
     if (names.has(name)) {
