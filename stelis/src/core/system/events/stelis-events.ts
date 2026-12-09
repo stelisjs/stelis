@@ -168,7 +168,8 @@ export const ChannelMessageReceived = systemEvent(
   z.object({
     channelId: z.string(),
     messageId: z.string(),
-    threadId: z.string().optional(),
+    /** The message this one replies to, which the chat quotes above it. */
+    replyTo: z.string().optional(),
     content: z.string(),
     mentions,
     attachments: z.array(attachmentSchema).optional(),
@@ -181,7 +182,6 @@ export const ChannelMessageSent = systemEvent(
     channelId: z.string(),
     authorId: z.string(),
     messageId: z.string(),
-    threadId: z.string().optional(),
     content: z.string(),
     mentions,
     notice: z.literal("session-finished").optional(),
@@ -195,27 +195,22 @@ export const ChannelSystemMessagePosted = systemEvent(
   z.object({
     channelId: z.string(),
     messageId: z.string(),
-    threadId: z.string().optional(),
     content: z.string(),
     mentions,
     data: inputObject.optional(),
   }),
 );
 
-/** The next notification in the conversation starts a new session for every bot in it. */
+/** The next notification in the channel starts a new session for every bot in it. */
 export const ChannelSessionReset = systemEvent(
   "stelis.ChannelSessionReset",
-  z.object({ channelId: z.string(), threadId: z.string().optional() }),
+  z.object({ channelId: z.string() }),
 );
 
-/** Without `threadId`, the directory of the channel's top-level messages and of each thread that has none of its own. */
-export const ThreadDirectorySet = systemEvent(
-  "stelis.ThreadDirectorySet",
-  z.object({
-    channelId: z.string(),
-    threadId: z.string().optional(),
-    cwd: z.string(),
-  }),
+/** The directory the channel's bot sessions run in. */
+export const ChannelDirectorySet = systemEvent(
+  "stelis.ChannelDirectorySet",
+  z.object({ channelId: z.string(), cwd: z.string() }),
 );
 
 export const channelEvents = {
@@ -224,7 +219,7 @@ export const channelEvents = {
   ChannelMessageSent,
   ChannelSystemMessagePosted,
   ChannelSessionReset,
-  ThreadDirectorySet,
+  ChannelDirectorySet,
 } as const;
 
 export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
@@ -366,7 +361,6 @@ export const ChannelToolStarted = systemEvent(
   z.object({
     channelId: z.string(),
     bot: z.string(),
-    threadId: z.string().optional(),
     callId: z.string().min(1),
     tool: z.string().min(1),
     summary: z.string(),

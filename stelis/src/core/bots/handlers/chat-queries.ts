@@ -51,11 +51,9 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
     }),
     defineHandler({
       trigger: ReadChannel,
-      handler: async ({
-        payload: { channelId, threadId, after, authorId },
-      }) => ({
-        channel: chats().get(channelId, threadId),
-        messages: chats().messages(channelId, after, authorId, threadId),
+      handler: async ({ payload: { channelId, after, authorId } }) => ({
+        channel: chats().get(channelId),
+        messages: chats().messages(channelId, after, authorId),
       }),
     }),
   ];

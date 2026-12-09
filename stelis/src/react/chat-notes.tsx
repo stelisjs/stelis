@@ -5,7 +5,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   LoaderCircleIcon,
-  MessageSquareReplyIcon,
+  ReplyIcon,
   RotateCcwIcon,
   SquareTerminalIcon,
   WrenchIcon,
@@ -30,7 +30,8 @@ export interface NoteLabels {
   copyMessage: string;
   copied: string;
   copyFailed: string;
-  replyInThread: string;
+  reply: string;
+  inReplyTo: string;
   messageOptions: string;
   usedTools: string;
   hideUsedTools: string;
@@ -38,8 +39,6 @@ export interface NoteLabels {
   reopenTerminal: string;
   session: string;
   inProgress: string;
-  reply: string;
-  replies: string;
 }
 
 export interface NoteAuthor {
@@ -102,24 +101,15 @@ export function BotFace({
   );
 }
 
-export function RepliesButton({
-  replies,
-  labels,
-  onOpenThread,
-}: {
-  replies: number;
-  labels: Pick<NoteLabels, "reply" | "replies">;
-  onOpenThread?(): void;
-}) {
-  return replies > 0 && onOpenThread !== undefined ? (
-    <button
-      type="button"
-      className="st:rounded st:text-[0.8125rem] st:font-medium st:text-primary st:underline-offset-2 st:outline-none st:hover:underline st:focus-visible:ring-2 st:focus-visible:ring-ring/50"
-      onClick={onOpenThread}
+function Quote({ text, labels }: { text: string; labels: NoteLabels }) {
+  return (
+    <p
+      aria-label={`${labels.inReplyTo}: ${text}`}
+      className="st:m-0 st:max-w-[min(85%,20rem)] st:truncate st:rounded-full st:border st:px-3 st:py-1 st:text-[0.8125rem] st:leading-5 st:text-muted-foreground"
     >
-      {`${replies} ${replies === 1 ? labels.reply : labels.replies}`}
-    </button>
-  ) : null;
+      {text}
+    </p>
+  );
 }
 
 export function UserNote({
@@ -127,19 +117,19 @@ export function UserNote({
   afterBot,
   color,
   attachments,
-  replies,
+  quote,
   notice,
   labels,
-  onOpenThread,
+  onReply,
 }: {
   text: string;
   afterBot: boolean;
   color?: string;
   attachments?: ReactNode;
-  replies: number;
+  quote?: string;
   notice?: ReactNode;
   labels: NoteLabels;
-  onOpenThread?(): void;
+  onReply?(): void;
 }) {
   return (
     <div
@@ -148,8 +138,9 @@ export function UserNote({
         afterBot && "st:mt-2.5",
       )}
     >
+      {quote === undefined ? null : <Quote text={quote} labels={labels} />}
       <div className="st:flex st:max-w-[85%] st:min-w-0 st:items-center st:gap-2">
-        <NoteActions text={text} labels={labels} onOpenThread={onOpenThread} />
+        <NoteActions text={text} labels={labels} onReply={onReply} />
         <div
           className={cn(
             BUBBLE,
@@ -170,11 +161,6 @@ export function UserNote({
           {attachments}
         </div>
       </div>
-      <RepliesButton
-        replies={replies}
-        labels={labels}
-        onOpenThread={onOpenThread}
-      />
       {notice}
     </div>
   );
@@ -270,30 +256,30 @@ function CopyButton({ text, labels }: { text: string; labels: NoteLabels }) {
 function NoteActions({
   text,
   labels,
-  onOpenThread,
+  onReply,
   children,
 }: {
   text: string;
   labels: NoteLabels;
-  onOpenThread?(): void;
+  onReply?(): void;
   children?: ReactNode;
 }) {
-  if (text.trim() === "" && onOpenThread === undefined && !children) {
+  if (text.trim() === "" && onReply === undefined && !children) {
     return null;
   }
   return (
     <div className="stelis-chat-note-actions st:flex st:shrink-0 st:gap-0.5 st:text-muted-foreground st:opacity-0 st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100">
       {text.trim() === "" ? null : <CopyButton text={text} labels={labels} />}
-      {onOpenThread === undefined ? null : (
+      {onReply === undefined ? null : (
         <Button
           variant="ghost"
           size="icon-sm"
           type="button"
-          aria-label={labels.replyInThread}
-          title={labels.replyInThread}
-          onClick={onOpenThread}
+          aria-label={labels.reply}
+          title={labels.reply}
+          onClick={onReply}
         >
-          <MessageSquareReplyIcon aria-hidden="true" />
+          <ReplyIcon aria-hidden="true" />
         </Button>
       )}
       {children}
@@ -317,10 +303,9 @@ export function BotNote({
   text,
   tools,
   attachments,
-  replies,
   session,
   labels,
-  onOpenThread,
+  onReply,
 }: {
   author: NoteAuthor;
   authorship: BotNoteAuthorship;
@@ -328,10 +313,9 @@ export function BotNote({
   text: string;
   tools: readonly ChatEntry[];
   attachments?: ReactNode;
-  replies: number;
   session?: BotNoteSession;
   labels: NoteLabels;
-  onOpenThread?(): void;
+  onReply?(): void;
 }) {
   const [shown, setShown] = useState(false);
   const options = tools.length > 0 || session !== undefined;
@@ -373,7 +357,7 @@ export function BotNote({
           {attachments}
           {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
         </div>
-        <NoteActions text={text} labels={labels} onOpenThread={onOpenThread}>
+        <NoteActions text={text} labels={labels} onReply={onReply}>
           {options ? (
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -418,11 +402,6 @@ export function BotNote({
           ) : null}
         </NoteActions>
       </div>
-      <RepliesButton
-        replies={replies}
-        labels={labels}
-        onOpenThread={onOpenThread}
-      />
     </article>
   );
 }
@@ -430,27 +409,14 @@ export function BotNote({
 export function SystemNote({
   children,
   answer,
-  replies,
-  labels,
-  onOpenThread,
 }: {
   children: ReactNode;
   answer?: ReactNode;
-  replies: number;
-  labels: NoteLabels;
-  onOpenThread?(): void;
 }) {
   return (
     <div className="stelis-chat-note st:my-2 st:grid st:justify-items-center st:gap-1">
       <p className={cn(STATUS_NOTE, "st:text-center")}>{children}</p>
       {answer}
-      {replies > 0 && onOpenThread !== undefined ? (
-        <RepliesButton
-          replies={replies}
-          labels={labels}
-          onOpenThread={onOpenThread}
-        />
-      ) : null}
     </div>
   );
 }

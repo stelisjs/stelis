@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useState } from "react";
-import { SetThreadDirectory } from "../core/system/commands/stelis-commands.js";
+import { SetChannelDirectory } from "../core/system/commands/stelis-commands.js";
 import { reason } from "../shared/reason.js";
 import { useChats } from "./chats.js";
 import { useStelisClient } from "./provider.js";
@@ -33,20 +33,14 @@ export const FolderPicker = createContext<PickFolder | undefined>(undefined);
 
 export function ChatFolderForm({
   channelId,
-  threadId,
   labels,
 }: {
   channelId: string;
-  threadId?: string;
   labels: FolderLabels;
 }) {
   const client = useStelisClient();
   const pickFolder = useContext(FolderPicker);
-  const folder = useChats(
-    ({ directories }) =>
-      (threadId === undefined ? undefined : directories[threadId]) ??
-      directories[channelId],
-  );
+  const folder = useChats(({ directories }) => directories[channelId]);
   const [path, setPath] = useState("");
   const [typing, setTyping] = useState(pickFolder === undefined);
   const [saving, setSaving] = useState(false);
@@ -65,11 +59,7 @@ export function ChatFolderForm({
     try {
       await sendForResult(
         client,
-        SetThreadDirectory.create({
-          channelId,
-          ...(threadId === undefined ? {} : { threadId }),
-          cwd,
-        }),
+        SetChannelDirectory.create({ channelId, cwd }),
       );
     } catch (err) {
       setError(reason(err));

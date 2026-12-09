@@ -10,7 +10,7 @@ import { defineHandler } from "../../core/runs/definitions/reaction.js";
 import {
   ExecuteCliCommand,
   SendChannelMessage,
-  SetThreadDirectory,
+  SetChannelDirectory,
 } from "../../core/system/commands/stelis-commands.js";
 import { RunStarted } from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
@@ -233,7 +233,7 @@ test("a bot whose agent has no directory is asked for one in its chat, and works
 
   const { channelId } = asked.payload as { channelId: string };
   expect(
-    await app.send(SetThreadDirectory.create({ channelId, cwd: "/work" })),
+    await app.send(SetChannelDirectory.create({ channelId, cwd: "/work" })),
   ).toMatchObject({ status: "done" });
   await app.settled();
   expect(app.sessions.specs.map(({ cwd }) => cwd)).toEqual(["/work"]);

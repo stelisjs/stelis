@@ -63,7 +63,7 @@
 | **Subscription**      | A Bot's place in a Channel: notified by every user message, or only when mentioned                                        | Membership                |
 | **Mention**           | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                              | Tag, ping                 |
 | **Done message**      | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                      | Final message, completion |
-| **Thread**            | The replies under one Channel message, which each Bot answers in a conversation of its own                                | Reply chain               |
+| **Reply**             | A Channel message that quotes an earlier message of the same Channel                                                      | Thread                    |
 | **Workflow**          | A set of Parts stelis runs in a Workflow run, each once the Parts it requires are done                                    |                           |
 | **Workflow run**      | One pass of a Workflow through the Stages of its Parts for one key, such as one job; a key has one at a time              |                           |
 | **Workflow progress** | What the Stream of a Workflow and key holds of its latest Workflow run: its Stages and how each ended                     |                           |
@@ -71,7 +71,7 @@
 | **Stage**             | One unit of a Part: a Command the Workflow sends with a payload                                                           |                           |
 | **Stage session**     | The Session of a Stage whose Command is `stelis.RunAgentSession`, until it finishes the Stage                             |                           |
 | **Supervisor**        | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something           |                           |
-| **Chat window**       | A Channel or Thread open in the Chat's dock, beside the page, or minimized to a bubble                                    | Popup, panel              |
+| **Chat window**       | A Channel open in the Chat's dock, beside the page, or minimized to a bubble                                              | Popup, panel              |
 | **Attachment**        | A file uploaded onto a Channel message                                                                                    | Blob                      |
 | **Bucket**            | Storage beside the Log's database, such as R2, for Attachments and Run logs                                               | Blob store                |
 | **Tool**              | A Command or Query an agent may call over MCP                                                                             | Function, skill           |

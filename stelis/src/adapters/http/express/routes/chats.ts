@@ -64,7 +64,7 @@ export function chatRoutes(
     const service = chatService();
     const controller = new AbortController();
     res.on("close", () => controller.abort());
-    const threadId = single(req.query.threadId);
+    const replyTo = single(req.query.replyTo);
     const timeoutMs = waitTimeout(req.query.timeoutMs);
     res.status(202).json(
       await sendChatUpload(
@@ -80,7 +80,7 @@ export function chatRoutes(
         req.params.id,
         readMultipart(req, uploads),
         {
-          ...(threadId === undefined ? {} : { threadId }),
+          ...(replyTo === undefined ? {} : { replyTo }),
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(timeoutMs),

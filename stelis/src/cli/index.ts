@@ -203,18 +203,12 @@ const chatCommand = program
 chatCommand
   .command("history")
   .description("print a channel, oldest first")
-  .usage("<channel-id> [--thread <message-id>]")
+  .usage("<channel-id>")
   .argument("[channel-id]", "the channel to print")
-  .option(
-    "--thread <message-id>",
-    "print the thread under this message instead",
-  )
   .option("--server <url>", SERVER_FLAG)
   .action(
-    async (
-      channelId: string | undefined,
-      options: { server?: string; thread?: string },
-    ) => await chatHistory(channelId, options),
+    async (channelId: string | undefined, options: { server?: string }) =>
+      await chatHistory(channelId, options),
   );
 
 program
@@ -227,7 +221,7 @@ program
 
 program
   .command("say")
-  .description("from a bot session: send a message into its thread or channel")
+  .description("from a bot session: send a message into its channel")
   .usage('[--channel <id>] "text"')
   .argument("[text]", "the message")
   .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")

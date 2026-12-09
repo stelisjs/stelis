@@ -30,11 +30,11 @@ export const SendChannelMessage = systemCommand(
       .optional()
       .describe("The bot whose direct message gets the message."),
     content: z.string(),
-    threadId: z
+    replyTo: z
       .string()
       .min(1)
       .optional()
-      .describe("The message whose thread this replies in."),
+      .describe("The message of the channel this one replies to."),
     attachments: z.unknown().optional(),
   }),
 );
@@ -43,7 +43,6 @@ export const SendBotReply = systemCommand(
   "stelis.SendBotReply",
   z.object({
     channelId: z.string().min(1),
-    threadId: z.string().min(1).optional(),
     runId: z.string().min(1),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
@@ -62,11 +61,6 @@ export const PostBotMessage = systemCommand(
       .min(1)
       .optional()
       .describe("Defaults to the bot's direct message."),
-    threadId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("The message whose thread this is posted in."),
   }),
   { result: z.object({ channelId: z.string(), messageId: z.string() }) },
 );
@@ -83,11 +77,6 @@ export const PostSystemMessage = systemCommand(
         "The bot whose direct message gets the message, in place of `channelId`.",
       ),
     content: z.string().min(1),
-    threadId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("The message whose thread this is posted in."),
     mentions: z
       .array(z.string().min(1))
       .optional()
@@ -258,28 +247,20 @@ export const CreateChannel = systemCommand(
 
 export const StopChannel = systemCommand(
   "stelis.StopChannel",
-  z.object({
-    channelId: z.string().min(1),
-    threadId: z.string().min(1).optional(),
-  }),
+  z.object({ channelId: z.string().min(1) }),
   { result: z.object({ stopped: z.boolean() }) },
 );
 
 export const ResetChannelSession = systemCommand(
   "stelis.ResetChannelSession",
-  z.object({
-    channelId: z.string().min(1),
-    threadId: z.string().min(1).optional(),
-  }),
+  z.object({ channelId: z.string().min(1) }),
   { result: z.object({ reset: z.boolean() }) },
 );
 
-/** Without `threadId`, sets the directory of the channel's top-level messages and of each thread that has none of its own. */
-export const SetThreadDirectory = systemCommand(
-  "stelis.SetThreadDirectory",
+export const SetChannelDirectory = systemCommand(
+  "stelis.SetChannelDirectory",
   z.object({
     channelId: z.string().min(1),
-    threadId: z.string().min(1).optional(),
     cwd: z.string().trim().min(1),
   }),
 );
@@ -395,8 +376,6 @@ export const ChatView = z.discriminatedUnion("screen", [
     bot: z.string().min(1).optional(),
     /** The channel's conversation, which the bot's settings return to. */
     channel: z.string().min(1).optional(),
-    /** The thread of the channel open beside its conversation. */
-    thread: z.string().min(1).optional(),
     /** The bot's settings instead of its conversation. */
     settings: z.boolean().optional(),
     newBot: z.boolean().optional(),
@@ -423,11 +402,8 @@ export const ShowChat = uiCommand("stelis.ShowChat", ChatView);
 
 export const CloseChat = uiCommand("stelis.CloseChat", z.object({}));
 
-/** A channel, or one of its threads, in a window of the `Chat` widget's dock. */
-export const ChatPlace = z.object({
-  channel: z.string().min(1),
-  thread: z.string().min(1).optional(),
-});
+/** A channel in a window of the `Chat` widget's dock. */
+export const ChatPlace = z.object({ channel: z.string().min(1) });
 export type ChatPlace = z.infer<typeof ChatPlace>;
 
 /** Opens the place's window in the dock, or minimizes it to a bubble beside the windows. */
@@ -435,7 +411,6 @@ export const OpenChatWindow = uiCommand(
   "stelis.OpenChatWindow",
   z.object({
     channel: z.string().min(1),
-    thread: z.string().min(1).optional(),
     minimized: z.boolean().optional(),
   }),
 );
@@ -472,7 +447,7 @@ export const stelisCommands = {
   CreateChannel,
   StopChannel,
   ResetChannelSession,
-  SetThreadDirectory,
+  SetChannelDirectory,
   ReopenRun,
   ReadSessionTitle,
   StartWorkflow,
@@ -504,11 +479,6 @@ export const ReadChannel = systemQuery(
   "stelis.ReadChannel",
   z.object({
     channelId: z.string().min(1),
-    threadId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Read this thread instead of the top-level messages."),
     after: z
       .string()
       .min(1)

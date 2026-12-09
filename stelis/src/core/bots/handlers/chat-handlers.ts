@@ -15,7 +15,7 @@ import {
   ResetChannelSession,
   SendBotReply,
   SendChannelMessage,
-  SetThreadDirectory,
+  SetChannelDirectory,
   StopChannel,
   UpdateBotSettings,
   UpdateDynamicBot,
@@ -35,11 +35,11 @@ function chatService(ctx: HandlerContext): ChatService {
 export const sendChannelMessageHandler = defineHandler({
   trigger: SendChannelMessage,
   handler: async (command, ctx) => {
-    const { bot, content, attachments, threadId } = command.payload;
+    const { bot, content, attachments, replyTo } = command.payload;
     const chats = chatService(ctx);
     const channelId =
       command.payload.channelId ??
-      (threadId === undefined ? undefined : chats.channelOf(threadId));
+      (replyTo === undefined ? undefined : chats.channelOf(replyTo));
     let files;
     if (attachments !== undefined) {
       const parsed = attachmentsSchema.safeParse(attachments);
@@ -55,13 +55,13 @@ export const sendChannelMessageHandler = defineHandler({
       const result = await chats.receive(channelId, content, {
         attachments: files,
         emit: ctx.emit,
-        threadId,
+        replyTo,
       });
       return { channelId, ...result };
     }
     if (bot === undefined) {
       throw new Error(
-        `${SendChannelMessage.name} needs a channelId, a threadId or a bot.`,
+        `${SendChannelMessage.name} needs a channelId, a replyTo or a bot.`,
       );
     }
     return await chats.receiveForBot(bot, content, {
@@ -78,22 +78,18 @@ export const sendBotReplyHandler = defineHandler({
 
 export const postBotMessageHandler = defineHandler({
   trigger: PostBotMessage,
-  handler: ({ payload: { bot, content, channelId, threadId } }, ctx) =>
-    chatService(ctx).post(bot, content, {
-      channelId,
-      threadId,
-      emit: ctx.emit,
-    }),
+  handler: ({ payload: { bot, content, channelId } }, ctx) =>
+    chatService(ctx).post(bot, content, { channelId, emit: ctx.emit }),
 });
 
 export const postSystemMessageHandler = defineHandler({
   trigger: PostSystemMessage,
   handler: async (
-    { payload: { channelId, bot, content, threadId, mentions, data } },
+    { payload: { channelId, bot, content, mentions, data } },
     ctx,
   ) => {
     const chats = chatService(ctx);
-    const options = { threadId, mentions, data, emit: ctx.emit };
+    const options = { mentions, data, emit: ctx.emit };
     if (channelId !== undefined) {
       return await chats.postSystem(channelId, content, options);
     }
@@ -117,25 +113,20 @@ export const createChannelHandler = defineHandler({
 
 export const stopChannelHandler = defineHandler({
   trigger: StopChannel,
-  handler: async ({ payload: { channelId, threadId } }, ctx) =>
-    chatService(ctx).stopChannel(channelId, threadId),
+  handler: async ({ payload: { channelId } }, ctx) =>
+    chatService(ctx).stopChannel(channelId),
 });
 
 export const resetChannelSessionHandler = defineHandler({
   trigger: ResetChannelSession,
-  handler: ({ payload: { channelId, threadId } }, ctx) =>
-    chatService(ctx).resetSession(channelId, threadId, ctx.emit),
+  handler: ({ payload: { channelId } }, ctx) =>
+    chatService(ctx).resetSession(channelId, ctx.emit),
 });
 
-export const setThreadDirectoryHandler = defineHandler({
-  trigger: SetThreadDirectory,
-  handler: async ({ payload: { channelId, threadId, cwd } }, ctx) => {
-    await chatService(ctx).setThreadDirectory(
-      channelId,
-      threadId,
-      cwd,
-      ctx.emit,
-    );
+export const setChannelDirectoryHandler = defineHandler({
+  trigger: SetChannelDirectory,
+  handler: async ({ payload: { channelId, cwd } }, ctx) => {
+    await chatService(ctx).setDirectory(channelId, cwd, ctx.emit);
   },
 });
 
@@ -177,7 +168,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   createChannelHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
-  setThreadDirectoryHandler,
+  setChannelDirectoryHandler,
   createDynamicBotHandler,
   updateDynamicBotHandler,
   updateBotSettingsHandler,

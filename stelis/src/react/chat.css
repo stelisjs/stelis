@@ -134,7 +134,7 @@
   height: 100dvh;
   background: var(--stelis-chat-surface);
 }
-.stelis-chat-page .stelis-chat-close:not(.stelis-chat-thread *) {
+.stelis-chat-page .stelis-chat-close {
   display: none;
 }
 .stelis-chat-panel
@@ -172,22 +172,6 @@
 }
 .stelis-chat-toolbar-empty {
   justify-content: flex-end;
-}
-.stelis-chat-workspace:has(> .stelis-chat-thread) {
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 40%, 480px);
-}
-.stelis-chat-workspace:has(> .stelis-chat-thread)
-  > :is(.stelis-chat-toolbar, .stelis-chat-conversation) {
-  grid-column: 1;
-}
-.stelis-chat-thread {
-  grid-column: 2;
-  grid-row: 1 / -1;
-  display: grid;
-  grid-template-rows: var(--stelis-chat-toolbar-height) minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  border-left: 1px solid var(--stelis-chat-border);
 }
 .stelis-chat-conversation {
   --stelis-chat-column: 768px;
@@ -695,6 +679,34 @@
 .stelis-chat-compose .stelis-chat-pending-files {
   padding: 4px 8px;
 }
+.stelis-chat-replying {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 2px 2px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--stelis-chat-muted);
+}
+.stelis-chat-replying span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stelis-chat-replying strong {
+  font-weight: 500;
+  color: var(--stelis-chat-text);
+}
+.stelis-chat-compose .stelis-chat-replying button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
 .stelis-chat-compose .stelis-chat-add {
   width: 36px;
   height: 36px;
@@ -746,17 +758,6 @@
   }
 }
 @media (max-width: 800px) {
-  .stelis-chat-workspace:has(> .stelis-chat-thread) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .stelis-chat-workspace:has(> .stelis-chat-thread)
-    > :is(.stelis-chat-toolbar, .stelis-chat-conversation) {
-    display: none;
-  }
-  .stelis-chat-thread {
-    grid-column: 1;
-    border-left: 0;
-  }
   .stelis-chat-screen {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

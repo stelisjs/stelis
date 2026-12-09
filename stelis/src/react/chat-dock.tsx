@@ -6,17 +6,14 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
-import type { ChatEntry } from "../core/bots/projections/chat-projection.js";
 import type { ChatWindow } from "../core/system/ui/chat-navigation.js";
 import type { ChatPlace } from "../core/system/commands/stelis-commands.js";
 import {
   ChatPane,
-  replyCounts,
   shownEntries,
   usePaneSupport,
   type ChatLabels,
 } from "./chat.js";
-import { markdownFirstLine } from "./chat-markdown.js";
 import { BotFace } from "./chat-notes.js";
 import { useChatStatus } from "./chat-status.js";
 import { ATTENTION_COLOR } from "./chat-workflows.js";
@@ -45,9 +42,7 @@ export interface DockLabels {
   openChatNamed: string;
   closeChatNamed: string;
   inChannel: string;
-  inThread: string;
   channelMembersHint: string;
-  threadMembersHint: string;
   noChats: string;
 }
 
@@ -60,9 +55,7 @@ export const dockLabels: DockLabels = {
   openChatNamed: "Open chat: {title}",
   closeChatNamed: "Close chat: {title}",
   inChannel: "In this channel",
-  inThread: "In this thread",
   channelMembersHint: "Mention a bot to ask it something.",
-  threadMembersHint: "Mention a bot to ask it about this thread.",
   noChats: "No chats yet.",
 };
 
@@ -82,7 +75,6 @@ interface DockProps {
 interface Resolved {
   place: ChatPlace;
   channel: ChatChannelView;
-  root?: ChatEntry;
   title: string;
   subtitle: string;
   members: ChatBotProfile[];
@@ -101,24 +93,11 @@ function resolve(
   }
   const members = channel.bots.map((bot) => profileOf(profiles, bot));
   const names = NAMES.format(members.map(({ title }) => title));
-  if (place.thread === undefined) {
-    return {
-      place,
-      channel,
-      title: channel.name,
-      subtitle: channel.direct ? (members[0]?.description ?? "") : names,
-      members,
-    };
-  }
-  const root = channel.entries.find(
-    ({ id, threadId }) => id === place.thread && threadId === undefined,
-  );
   return {
     place,
     channel,
-    ...(root === undefined ? {} : { root }),
-    title: markdownFirstLine(root?.text ?? "") || channel.name,
-    subtitle: channel.direct ? channel.name : `#${channel.name}`,
+    title: channel.name,
+    subtitle: channel.direct ? (members[0]?.description ?? "") : names,
     members,
   };
 }
@@ -216,33 +195,15 @@ function Members({
 function DockConversation({
   chat,
   labels,
-  onOpenThread,
   onShowRun,
 }: {
   chat: Resolved;
   labels: ChatLabels;
-  onOpenThread(threadId: string): void;
   onShowRun(workflow: string, run: string): void;
 }) {
-  const { channel, place, root } = chat;
-  const all = shownEntries(channel.entries);
-  const threadId = place.thread;
-  const entries =
-    threadId === undefined
-      ? all.filter((entry) => entry.threadId === undefined)
-      : [
-          ...(root === undefined ? [] : [root]),
-          ...all.filter((entry) => entry.threadId === threadId),
-        ];
-  const threadRunId =
-    threadId === undefined ? undefined : channel.threadRuns?.[threadId];
-  const status = useChatStatus(
-    channel.channelId,
-    threadId === undefined
-      ? channel.thinking === true
-      : threadRunId !== undefined,
-    threadId,
-  );
+  const { channel } = chat;
+  const entries = shownEntries(channel.entries);
+  const status = useChatStatus(channel.channelId, channel.thinking === true);
   const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId: channel.channelId,
     visible: true,
@@ -256,22 +217,16 @@ function DockConversation({
       <ChatPane
         directBot={channel.direct ? chat.members[0]?.bot : undefined}
         channelId={channel.channelId}
-        threadId={threadId}
         entries={entries}
         status={status}
-        workingRunId={
-          (threadId === undefined ? channel.terminalRunId : threadRunId) ??
-          status.runningRunId
-        }
+        workingRunId={channel.terminalRunId ?? status.runningRunId}
         catchingUp={channel.catchingUp}
         title={chat.title}
         emptyMessage={labels.emptyChannel}
         placeholder={
-          threadId !== undefined
-            ? labels.threadMessage
-            : channel.direct
-              ? labels.message
-              : labels.channelMessage.replace("{channel}", () => channel.name)
+          channel.direct
+            ? labels.message
+            : labels.channelMessage.replace("{channel}", () => channel.name)
         }
         labels={labels}
         draft={draft}
@@ -281,9 +236,6 @@ function DockConversation({
         watch={watch}
         authors={chat.members}
         subscriptions={channel.subscriptions}
-        {...(threadId === undefined
-          ? { replies: replyCounts(all), onOpenThread }
-          : {})}
         onShowRun={onShowRun}
       />
       {terminal}
@@ -294,14 +246,13 @@ function DockConversation({
 function DockWindow({
   chat,
   labels,
-  onOpen,
   onMinimize,
   onClose,
   onExpand,
   onShowRun,
 }: { chat: Resolved } & Omit<
   DockProps,
-  "windows" | "channels" | "profiles" | "unanswered"
+  "windows" | "channels" | "profiles" | "unanswered" | "onOpen"
 >) {
   const { place, title, subtitle, members } = chat;
   return (
@@ -319,14 +270,8 @@ function DockWindow({
           </span>
         </span>
         <Members
-          title={
-            place.thread === undefined ? labels.inChannel : labels.inThread
-          }
-          hint={
-            place.thread === undefined
-              ? labels.channelMembersHint
-              : labels.threadMembersHint
-          }
+          title={labels.inChannel}
+          hint={labels.channelMembersHint}
           members={members}
         />
         <Button
@@ -361,12 +306,7 @@ function DockWindow({
         </Button>
       </header>
       <div className="st:min-h-0 st:flex-1">
-        <DockConversation
-          chat={chat}
-          labels={labels}
-          onOpenThread={(thread) => onOpen({ channel: place.channel, thread })}
-          onShowRun={onShowRun}
-        />
+        <DockConversation chat={chat} labels={labels} onShowRun={onShowRun} />
       </div>
     </section>
   );
@@ -432,17 +372,6 @@ function DockBubble({
   );
 }
 
-function threadsOf(channel: ChatChannelView): ChatPlace[] {
-  const replies = replyCounts(channel.entries);
-  return channel.entries
-    .filter(
-      ({ id, threadId }) =>
-        threadId === undefined && (replies.get(id) ?? 0) > 0,
-    )
-    .reverse()
-    .map(({ id }) => ({ channel: channel.channelId, thread: id }));
-}
-
 function Messages({
   channels,
   profiles,
@@ -454,15 +383,10 @@ function Messages({
   "channels" | "profiles" | "labels" | "onOpen" | "onExpand"
 >) {
   const [open, setOpen] = useState(false);
-  const chats = channels
-    .flatMap((channel) => [
-      { channel: channel.channelId },
-      ...threadsOf(channel),
-    ])
-    .flatMap((place) => {
-      const chat = resolve(place, channels, profiles);
-      return chat === undefined ? [] : [chat];
-    });
+  const chats = channels.flatMap(({ channelId }) => {
+    const chat = resolve({ channel: channelId }, channels, profiles);
+    return chat === undefined ? [] : [chat];
+  });
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -507,7 +431,7 @@ function Messages({
         ) : (
           <ul className="st:m-0 st:grid st:list-none st:max-h-[min(28rem,calc(100dvh-8rem))] st:overflow-y-auto st:p-1.5">
             {chats.map((chat) => (
-              <li key={`${chat.place.channel}/${chat.place.thread ?? ""}`}>
+              <li key={chat.place.channel}>
                 <button
                   type="button"
                   className="st:flex st:w-full st:items-center st:gap-3 st:rounded-lg st:p-2 st:text-left st:outline-none st:hover:bg-muted st:focus-visible:bg-muted"
@@ -548,10 +472,9 @@ export function ChatDock(props: DockProps) {
           .filter(({ window }) => !window.minimized)
           .map(({ window, chat }) => (
             <DockWindow
-              key={`${window.channel}/${window.thread ?? ""}`}
+              key={window.channel}
               chat={chat}
               labels={props.labels}
-              onOpen={props.onOpen}
               onMinimize={props.onMinimize}
               onClose={props.onClose}
               onExpand={props.onExpand}
@@ -564,12 +487,9 @@ export function ChatDock(props: DockProps) {
           .filter(({ window }) => window.minimized)
           .map(({ window, chat }) => (
             <DockBubble
-              key={`${window.channel}/${window.thread ?? ""}`}
+              key={window.channel}
               chat={chat}
-              attention={
-                window.thread === undefined &&
-                props.unanswered.includes(window.channel)
-              }
+              attention={props.unanswered.includes(window.channel)}
               labels={props.labels}
               onOpen={() => props.onOpen(window)}
               onClose={() => props.onClose(window)}

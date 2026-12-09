@@ -240,7 +240,7 @@ describe("Discord plugin", () => {
     channelMessage: z.input<typeof MessageSent.schema>["channelMessage"],
   ) => MessageSent.create({ ...toPayload(message(id, true)), channelMessage });
 
-  test("forwards a reply to a bot post into that post's thread from any channel", async () => {
+  test("forwards a reply to a bot post as a reply to that post's message, from any channel", async () => {
     const { router, append, sent } = await forwarding({
       channelId: "42",
       bot: "reader",
@@ -256,7 +256,6 @@ describe("Discord plugin", () => {
           bot: "helper",
           channelId: "channel-1",
           messageId: "answer",
-          threadId: "root",
         }),
         posted("100", { replyTo: "200", content: "to the root" }),
         posted("101", { replyTo: "201", content: "to the answer" }),
@@ -268,15 +267,11 @@ describe("Discord plugin", () => {
         posted("103", { replyTo: "99", content: "to someone" }),
         posted("104", { content: "not a reply" }),
       );
-      const thread = {
-        bot: "helper",
-        channelId: "channel-1",
-        threadId: "root",
-      };
+      const toRoot = { channelId: "channel-1", replyTo: "root" };
       await expect.poll(sent).toEqual([
-        { ...thread, content: "to the root" },
-        { ...thread, content: "to the answer" },
-        { ...thread, content: "elsewhere" },
+        { ...toRoot, content: "to the root" },
+        { channelId: "channel-1", replyTo: "answer", content: "to the answer" },
+        { ...toRoot, content: "elsewhere" },
         { bot: "reader", content: "to someone" },
         { bot: "reader", content: "not a reply" },
       ]);
@@ -553,7 +548,6 @@ describe("Discord plugin", () => {
             bot: "helper",
             channelId: "channel-1",
             messageId: "answer",
-            threadId: "root",
           },
         }),
       ),
@@ -578,7 +572,6 @@ describe("Discord plugin", () => {
             bot: "helper",
             channelId: "channel-1",
             messageId: "answer",
-            threadId: "root",
           },
         },
       },

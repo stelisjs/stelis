@@ -139,7 +139,7 @@ describe("defineChannel", () => {
           {
             bot: helper,
             notify: "all",
-            instructions: "Each thread is an issue.",
+            instructions: "Each message is an issue.",
           },
           { bot: "router", notify: "mentions" },
         ],
@@ -151,7 +151,7 @@ describe("defineChannel", () => {
         {
           bot: "helper",
           notify: "all",
-          instructions: "Each thread is an issue.",
+          instructions: "Each message is an issue.",
         },
         { bot: "router", notify: "mentions" },
       ],
@@ -222,7 +222,7 @@ describe("botInChannel", () => {
         {
           bot: helper,
           notify: "all",
-          instructions: "Each thread is an issue.",
+          instructions: "Each message is an issue.",
           mcpTools: [],
           config: { model: "opus" },
         },
@@ -230,7 +230,7 @@ describe("botInChannel", () => {
     });
 
     expect(botInChannel(helper, channel)).toMatchObject({
-      instructions: "Each thread is an issue.",
+      instructions: "Each message is an issue.",
       mcpTools: [],
       config: { model: "opus", effort: "low" },
     });

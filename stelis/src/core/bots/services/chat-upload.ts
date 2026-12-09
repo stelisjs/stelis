@@ -27,7 +27,7 @@ export async function sendChatUpload(
   deps: ChatUploadDeps,
   channelId: string,
   upload: ChatUpload,
-  options: { threadId?: string; signal: AbortSignal },
+  options: { replyTo?: string; signal: AbortSignal },
 ): Promise<ChatUploadAnswer> {
   if (!(await deps.isOpen(channelId))) {
     throw new UnknownChannel(channelId);
@@ -44,9 +44,7 @@ export async function sendChatUpload(
       SendChannelMessage.create({
         channelId,
         content: upload.content,
-        ...(options.threadId === undefined
-          ? {}
-          : { threadId: options.threadId }),
+        ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
         attachments,
       }),
       { origin: "api", correlationId: channelId },

@@ -357,47 +357,35 @@ describe("ChatService", () => {
     );
   });
 
-  test("a reply goes under a top-level message of its own chat", async () => {
+  test("a reply keeps the message of its channel it answers, and refuses one the channel does not hold", async () => {
     const { channelId } = await service.open("helper");
     const other = await service.open("helper");
-    const { messageId: root } = await service.receive(channelId, "question");
+    const { messageId: question } = await service.receive(
+      channelId,
+      "question",
+    );
     const { messageId: foreign } = await service.receive(
       other.channelId,
       "elsewhere",
     );
     const { messageId: reply } = await service.receive(channelId, "more", {
-      threadId: root,
+      replyTo: question,
     });
-    const thread = () =>
-      service.messages(channelId, undefined, undefined, root);
-    await until(() => thread().length === 2, "the reply to fold");
-
-    expect(thread()[1]).toMatchObject({ messageId: reply, threadId: root });
-    for (const threadId of ["missing", foreign, reply]) {
-      await expect(
-        service.receive(channelId, "lost", { threadId }),
-      ).rejects.toThrow(UnknownMessage);
-    }
-    expect(thread()).toHaveLength(2);
-  });
-
-  test("say from a thread's session, running or finished, replies in the thread", async () => {
-    const { channelId } = await service.open("helper");
-    const { messageId: root } = await service.receive(channelId, "question");
-    sessions.run({ runId: "s1", channelId, threadId: root, bot: "helper" });
-    await service.reply("s1", "answer");
-    await startSession(channelId, "old", { threadId: root });
-    await service.reply("old", "late");
     await until(
-      () => service.messages(channelId, undefined, "helper", root).length === 2,
-      "reply delivery",
+      () => service.messages(channelId).length === 2,
+      "the reply to fold",
     );
 
-    const sent = (await logged()).filter((e) => ChannelMessageSent.is(e));
-    expect(sent.map((e) => [e.payload.content, e.payload.threadId])).toEqual([
-      ["answer", root],
-      ["late", root],
-    ]);
+    expect(service.messages(channelId)[1]).toMatchObject({
+      messageId: reply,
+      replyTo: question,
+    });
+    for (const replyTo of ["missing", foreign]) {
+      await expect(
+        service.receive(channelId, "lost", { replyTo }),
+      ).rejects.toThrow(UnknownMessage);
+    }
+    expect(service.messages(channelId)).toHaveLength(2);
   });
 
   test("a tool's handler replies in the chat with a file it wrote", async () => {
@@ -1139,7 +1127,7 @@ describe("ChatService in a channel with several bots", () => {
       {
         bot: "project-manager",
         notify: "all",
-        instructions: "Threads are issues.",
+        instructions: "Messages are issues.",
       },
       { bot: "issue-router", notify: "mentions" },
     ],
@@ -1199,17 +1187,12 @@ describe("ChatService in a channel with several bots", () => {
     await tick();
   }
 
-  async function session(runId: string, botId: string, threadId?: string) {
+  async function session(runId: string, botId: string) {
     await log.append(
       RunStarted.create({
         runId,
         runType: BOT_SESSION_RUN_TYPE,
-        tags: {
-          bot: botId,
-          channelId: "issues",
-          ...(threadId === undefined ? {} : { threadId }),
-          sessionId: runId,
-        },
+        tags: { bot: botId, channelId: "issues", sessionId: runId },
       }),
       { origin: "test", runId },
     );
@@ -1295,9 +1278,8 @@ describe("ChatService in a channel with several bots", () => {
   });
 
   test("system and bot messages notify only the bots they mention, never their author", async () => {
-    const { messageId: root } = await service.postSystem("issues", "Issue #12");
+    await service.postSystem("issues", "Issue #12");
     await service.postSystem("issues", "Lint failed", {
-      threadId: root,
       mentions: ["issue-router"],
     });
     await service.post("project-manager", "noted");
@@ -1311,14 +1293,12 @@ describe("ChatService in a channel with several bots", () => {
       ["issue-router", "Lint failed"],
       ["issue-router", "@project-manager @issue-router please look"],
     ]);
-    expect(sessions.handed[0]!.message.threadId).toBe(root);
   });
 
-  test("sendMessage posts to a channel or a thread the bot is subscribed to, and mentions notify", async () => {
-    const { messageId: root } = await service.postSystem("issues", "Issue #12");
-    await session("r1", "issue-router", root);
-    await service.sendMessage("r1", root, "Sent it to @project-manager");
-    await service.sendMessage("r1", "issues", "at the top");
+  test("sendMessage posts to a channel the bot is subscribed to, and mentions notify", async () => {
+    await service.postSystem("issues", "Issue #12");
+    await session("r1", "issue-router");
+    await service.sendMessage("r1", "issues", "Sent it to @project-manager");
     await vi.waitFor(() =>
       expect(
         service.messages("issues", undefined, "issue-router"),
@@ -1326,7 +1306,7 @@ describe("ChatService in a channel with several bots", () => {
     );
     expect(
       service
-        .messages("issues", undefined, "issue-router", root)
+        .messages("issues", undefined, "issue-router")
         .map(({ content, mentions }) => [content, mentions]),
     ).toEqual([["Sent it to @project-manager", ["project-manager"]]]);
     await settle(1);
@@ -1335,7 +1315,7 @@ describe("ChatService in a channel with several bots", () => {
     ]);
 
     await expect(service.sendMessage("r1", "nowhere", "x")).rejects.toThrow(
-      UnknownMessage,
+      UnknownChannel,
     );
     const { channelId: own } = await service.open("outsider");
     await expect(service.sendMessage("r1", own, "x")).rejects.toThrow(
@@ -1344,13 +1324,13 @@ describe("ChatService in a channel with several bots", () => {
   });
 
   test("a message sent as done is recorded and read with done: true, and one sent without it has no done", async () => {
-    const { messageId: root } = await service.postSystem("issues", "Issue #12");
-    await session("r1", "issue-router", root);
-    await service.sendMessage("r1", root, "Which branch?");
+    await service.postSystem("issues", "Issue #12");
+    await session("r1", "issue-router");
+    await service.sendMessage("r1", "issues", "Which branch?");
     await service.reply("r1", "Routed it.", true);
     await vi.waitFor(() =>
       expect(
-        service.messages("issues", undefined, "issue-router", root),
+        service.messages("issues", undefined, "issue-router"),
       ).toHaveLength(2),
     );
 
@@ -1363,10 +1343,7 @@ describe("ChatService in a channel with several bots", () => {
       expect.objectContaining({ content: "Routed it.", done: true }),
     ]);
     const [asked, finished] = service
-      .getMessages("r1", "issues", {
-        threadId: root,
-        size: 10,
-      })
+      .getMessages("r1", "issues", { size: 10 })
       .slice(1);
     expect(asked).toMatchObject({ content: "Which branch?" });
     expect(asked).not.toHaveProperty("done");
@@ -1377,17 +1354,13 @@ describe("ChatService in a channel with several bots", () => {
   test("getMessage and getMessages read only channels the bot is subscribed to", async () => {
     const { messageId: root } = await service.postSystem("issues", "Issue #12");
     for (const content of ["one", "two", "three"]) {
-      await service.receive("issues", content, { threadId: root });
+      await service.receive("issues", content);
     }
-    await service.receive("issues", "top");
     await session("r1", "issue-router");
 
     expect(service.getMessage("r1", root).content).toBe("Issue #12");
-    const thread = service.getMessages("r1", "issues", {
-      threadId: root,
-      size: 10,
-    });
-    expect(thread.map((m) => m.content)).toEqual([
+    const all = service.getMessages("r1", "issues", { size: 10 });
+    expect(all.map((m) => m.content)).toEqual([
       "Issue #12",
       "one",
       "two",
@@ -1396,15 +1369,11 @@ describe("ChatService in a channel with several bots", () => {
     expect(
       service
         .getMessages("r1", "issues", {
-          threadId: root,
-          before: thread[3]!.messageId,
+          before: all[3]!.messageId,
           size: 2,
         })
         .map((m) => m.content),
     ).toEqual(["one", "two"]);
-    expect(
-      service.getMessages("r1", "issues", { size: 10 }).map((m) => m.content),
-    ).toEqual(["Issue #12", "top"]);
 
     const { channelId: own } = await service.open("outsider");
     expect(() => service.getMessages("r1", own, { size: 10 })).toThrow(
@@ -1412,39 +1381,32 @@ describe("ChatService in a channel with several bots", () => {
     );
   });
 
-  test("a reset removes every bot's session in the conversation; without one there is nothing to reset", async () => {
+  test("a reset removes every bot's session in the channel; without one there is nothing to reset", async () => {
     const emit: Emit = async (pending, options) =>
       (await log.append(pending, { origin: "test", ...options }))[0]!;
-    const { messageId: root } = await service.postSystem("issues", "Issue #12");
-    expect(await service.resetSession("issues", root, emit)).toEqual({
+    expect(await service.resetSession("issues", emit)).toEqual({
       reset: false,
     });
-    await session("p1", "project-manager", root);
-    await session("r1", "issue-router", root);
-    await session("p2", "project-manager");
+    await session("p1", "project-manager");
+    await session("r1", "issue-router");
 
-    expect(await service.resetSession("issues", root, emit)).toEqual({
+    expect(await service.resetSession("issues", emit)).toEqual({
       reset: true,
     });
-    expect(board.session("project-manager", "issues", root)).toBeUndefined();
-    expect(board.session("issue-router", "issues", root)).toBeUndefined();
-    expect(board.session("project-manager", "issues")).toBeDefined();
+    expect(board.session("project-manager", "issues")).toBeUndefined();
+    expect(board.session("issue-router", "issues")).toBeUndefined();
   });
 
-  test("a thread's directory is recorded for its root and refused for anything else", async () => {
+  test("setting the channel's directory records it and starts its bots' next sessions afresh", async () => {
     const emit: Emit = async (pending, options) =>
       (await log.append(pending, { origin: "test", ...options }))[0]!;
-    const { messageId: root } = await service.postSystem("issues", "Issue #12");
-    const { messageId: reply } = await service.receive("issues", "hi", {
-      threadId: root,
-    });
-    await session("p1", "project-manager", root);
+    await session("p1", "project-manager");
 
-    await service.setThreadDirectory("issues", root, "/work/12", emit);
-    expect(board.get("issues")?.directories).toEqual({ [root]: "/work/12" });
-    expect(board.session("project-manager", "issues", root)).toBeUndefined();
+    await service.setDirectory("issues", "/work/12", emit);
+    expect(board.get("issues")?.directory).toBe("/work/12");
+    expect(board.session("project-manager", "issues")).toBeUndefined();
     await expect(
-      service.setThreadDirectory("issues", reply, "/x", emit),
-    ).rejects.toThrow(UnknownMessage);
+      service.setDirectory("nope", "/work/12", emit),
+    ).rejects.toThrow(UnknownChannel);
   });
 });

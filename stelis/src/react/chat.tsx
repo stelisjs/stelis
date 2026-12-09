@@ -13,9 +13,9 @@ import {
   HashIcon,
   LoaderCircleIcon,
   MessageSquarePlusIcon,
-  MessageSquareReplyIcon,
   PaperclipIcon,
   PlusIcon,
+  ReplyIcon,
   RotateCcwClockIcon,
   SettingsIcon,
   WorkflowIcon,
@@ -262,15 +262,17 @@ export interface ChatLabels
   noMatches: string;
   resizeBots: string;
   back: string;
-  thread: string;
-  closeThread: string;
-  replyInThread: string;
   copyMessage: string;
   copied: string;
   copyFailed: string;
   reply: string;
-  replies: string;
-  threadMessage: string;
+  /** Names the message a reply quotes. */
+  inReplyTo: string;
+  /** `{author}` is replaced with who wrote the message the draft replies to. */
+  replyingTo: string;
+  /** Who wrote a message of the user's own, in `replyingTo`. */
+  you: string;
+  cancelReply: string;
   newSession: string;
   newSessionDivider: string;
   /** `{bots}` is replaced with the channel's bots, as `@a, @b or @c`. */
@@ -381,15 +383,14 @@ const defaultLabels: ChatLabels = {
   noMatches: "No bots found.",
   resizeBots: "Resize bots panel",
   back: "Back",
-  thread: "Thread",
-  closeThread: "close thread",
-  replyInThread: "Reply in thread",
   copyMessage: "Copy",
   copied: "Copied",
   copyFailed: "Copy failed",
-  reply: "reply",
-  replies: "replies",
-  threadMessage: "Reply…",
+  reply: "Reply",
+  inReplyTo: "In reply to",
+  replyingTo: "Replying to {author}",
+  you: "yourself",
+  cancelReply: "Cancel reply",
   newSession: "New session",
   newSessionDivider: "New session from here",
   nobodyNotified: "Nobody was notified. Mention {bots}.",
@@ -419,8 +420,6 @@ export interface ChatBot {
   onWatch?(): void;
   /** The run doing this bot's work. Offered beside the thinking dots once it is available. */
   terminalRunId?: string;
-  /** The running run of each thread, keyed by the thread's root message id. */
-  threadRuns?: Readonly<Record<string, string>>;
   /** The bots of the channel shown, when it is not a direct message. */
   subscriptions?: readonly Subscription[];
   /** A controlled draft lets app actions prepare a message. */
@@ -444,7 +443,7 @@ export interface ChatWidgetProps {
    * the chat is placed, with the stelis version on the left and the launcher on the right; the
    * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
    * an app that opens the chat with `open`. `page` fills the page with the chat, with no launcher,
-   * dialog or close buttons. `dock` keeps chat windows of channels and threads in the bottom-right
+   * dialog or close buttons. `dock` keeps chat windows of channels in the bottom-right
    * corner, opened with `stelis.OpenChatWindow`, each of which expands into the dialog, and opens
    * the window of a bot's direct message when the bot writes there about a workflow. Defaults to
    * `button`.
@@ -541,9 +540,6 @@ function ChatWidget(props: ChatProps) {
             ...(bot.terminalRunId === undefined
               ? {}
               : { terminalRunId: bot.terminalRunId }),
-            ...(bot.threadRuns === undefined
-              ? {}
-              : { threadRuns: bot.threadRuns }),
             ...(bot.subscriptions === undefined
               ? {}
               : { subscriptions: bot.subscriptions }),
@@ -885,9 +881,6 @@ function ChatWidget(props: ChatProps) {
         open && screen === "chat" && activeChannelId === channel.channelId
       }
       selected={!creating && currentChannel?.channelId === channel.channelId}
-      thread={
-        activeChannelId === channel.channelId ? view.chat.thread : undefined
-      }
       workspace={workspace}
       rows={channelRows}
       onSelect={() => showChannel(channel.channelId)}
@@ -950,24 +943,9 @@ function ChatWidget(props: ChatProps) {
             unanswered={unanswered.map(({ channel }) => channel)}
             labels={labels}
             onShowRun={showRun}
-            onOpen={({ channel, thread }) =>
-              OpenChatWindow({
-                channel,
-                ...(thread === undefined ? {} : { thread }),
-              })
-            }
-            onMinimize={({ channel, thread }) =>
-              MinimizeChatWindow({
-                channel,
-                ...(thread === undefined ? {} : { thread }),
-              })
-            }
-            onClose={({ channel, thread }) =>
-              CloseChatWindow({
-                channel,
-                ...(thread === undefined ? {} : { thread }),
-              })
-            }
+            onOpen={({ channel }) => OpenChatWindow({ channel })}
+            onMinimize={({ channel }) => MinimizeChatWindow({ channel })}
+            onClose={({ channel }) => CloseChatWindow({ channel })}
             onExpand={(place) => {
               if (place === undefined) {
                 ShowChat({ screen: "chat" });
@@ -978,13 +956,7 @@ function ChatWidget(props: ChatProps) {
               );
               ShowChat(
                 direct === undefined
-                  ? {
-                      screen: "chat",
-                      channel: place.channel,
-                      ...(place.thread === undefined
-                        ? {}
-                        : { thread: place.thread }),
-                    }
+                  ? { screen: "chat", channel: place.channel }
                   : { screen: "chat", bot: direct.bots[0] },
               );
             }}
@@ -1401,7 +1373,6 @@ interface ChannelMember {
 
 interface ChannelChatProps extends Omit<ChatChannelView, "bots"> {
   members: readonly ChannelMember[];
-  thread?: string;
   labels: ChatLabels;
   sendError?: string;
   visible: boolean;
@@ -1473,7 +1444,6 @@ function ChannelChat({
 
 interface ConversationProps {
   unreadKey: string;
-  thread?: string;
   bot?: string;
   channelId?: string;
   authors?: readonly ChannelMember[];
@@ -1491,7 +1461,6 @@ interface ConversationProps {
   openChat?(): Promise<string>;
   onWatch?(): void;
   terminalRunId?: string;
-  threadRuns?: Readonly<Record<string, string>>;
   subscriptions?: readonly Subscription[];
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -1509,7 +1478,6 @@ interface ConversationProps {
 
 function Conversation({
   unreadKey,
-  thread,
   bot,
   channelId: projectedChannelId,
   authors,
@@ -1527,7 +1495,6 @@ function Conversation({
   openChat: createChat,
   onWatch,
   terminalRunId,
-  threadRuns,
   subscriptions,
   draft: controlledDraft,
   onDraftChange,
@@ -1543,45 +1510,27 @@ function Conversation({
   onUnreadChange,
 }: ConversationProps) {
   const entries = shownEntries(projectedEntries);
-  const topLevel = entries.filter((entry) => entry.threadId === undefined);
   const client = useStelisClient();
   const [channelId, setOpened] = useOpenedChat(projectedChannelId);
-  const [openThread, setOpenThread] = useState(thread);
-  const [requested, setRequested] = useState(thread);
-  if (requested !== thread) {
-    setRequested(thread);
-    setOpenThread(thread);
-  }
   const [localDraft, setLocalDraft] = useState("");
-  const [threadDrafts, setThreadDrafts] = useState<
-    Readonly<Record<string, string>>
-  >({});
-  const root = topLevel.find((entry) => entry.id === openThread);
-  const threadRunId = root === undefined ? undefined : threadRuns?.[root.id];
 
   const status = useChatStatus(channelId, running);
-  const threadStatus = useChatStatus(
-    channelId,
-    threadRunId !== undefined,
-    root?.id,
-  );
   const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId,
     visible,
     entries,
-    statuses: [status, threadStatus],
+    statuses: [status],
     labels,
   });
   const arrived = entries.filter(
     (entry) => entry.from === "bot" || entry.from === "system",
   ).length;
-  const runningTool = topLevel.findLast(
+  const runningTool = entries.findLast(
     (entry) => entry.tool?.status === "running",
   );
-  const lastMessage = topLevel.findLast(
+  const lastMessage = entries.findLast(
     (entry) => entry.from !== "tool" && entry.from !== "step",
   );
-  const replies = replyCounts(entries);
 
   const read = useReadCount(
     channelId === undefined ? undefined : `${readStoragePrefix}:${channelId}`,
@@ -1689,7 +1638,7 @@ function Conversation({
           <ChatPane
             {...pane}
             channelId={channelId}
-            entries={topLevel}
+            entries={entries}
             status={status}
             workingRunId={terminalRunId ?? status.runningRunId}
             title={title}
@@ -1702,43 +1651,7 @@ function Conversation({
             }}
             suggestions={suggestions}
             openChat={openChat}
-            replies={replies}
-            onOpenThread={setOpenThread}
           />
-          {root !== undefined && channelId !== undefined ? (
-            <aside className="stelis-chat-thread" aria-label={labels.thread}>
-              <header className="stelis-chat-header stelis-chat-toolbar">
-                <div className="stelis-chat-title">
-                  <strong>{labels.thread}</strong>
-                </div>
-                <ChatCloseButton
-                  label={labels.closeThread}
-                  onClick={() => setOpenThread(undefined)}
-                />
-              </header>
-              <ChatPane
-                {...pane}
-                key={root.id}
-                channelId={channelId}
-                threadId={root.id}
-                entries={[
-                  root,
-                  ...entries.filter((entry) => entry.threadId === root.id),
-                ]}
-                status={threadStatus}
-                workingRunId={threadRunId ?? threadStatus.runningRunId}
-                title={labels.thread}
-                placeholder={labels.threadMessage}
-                draft={threadDrafts[root.id] ?? ""}
-                onDraftChange={(value) =>
-                  setThreadDrafts((previous) => ({
-                    ...previous,
-                    [root.id]: value,
-                  }))
-                }
-              />
-            </aside>
-          ) : null}
           {terminal}
         </>,
         workspace,
@@ -1754,21 +1667,6 @@ export function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
       entry.text.trim().length > 0 ||
       (entry.attachments?.length ?? 0) > 0,
   );
-}
-
-export function replyCounts(
-  entries: readonly ChatEntry[],
-): Map<string, number> {
-  const replies = new Map<string, number>();
-  for (const { threadId, from } of entries) {
-    if (
-      threadId !== undefined &&
-      (from === "user" || from === "bot" || from === "system")
-    ) {
-      replies.set(threadId, (replies.get(threadId) ?? 0) + 1);
-    }
-  }
-  return replies;
 }
 
 export function usePaneSupport({
@@ -1834,10 +1732,6 @@ export interface ChatConversationProps {
   bot: string;
   /** The channel shown; without it, the bot's direct message. */
   channelId?: string;
-  /** Shows this message and its replies, and sends into its thread. Without it, the top-level messages. */
-  threadId?: string;
-  /** Called with a message's id when the user opens its thread; without it, messages offer no thread. */
-  onOpenThread?: (messageId: string) => void;
   /** Offers "New session" in the composer's add menu, for a bot that `continuesRootChat`. */
   offerNewSession?: boolean;
   /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns `undefined` for stays a message, as a queued message does unasked, and one it returns `null` for is left out. */
@@ -1852,8 +1746,6 @@ export interface ChatConversationProps {
   emptyMessage?: ReactNode;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
-  /** Sends each message through this in place of the bot's chat, which the conversation then leaves out: for a thread that does not exist yet. */
-  onSend?: (content: string) => Promise<void>;
 }
 
 /** One conversation of the bot's chat, filling the element it is mounted in. */
@@ -1861,7 +1753,7 @@ export function ChatConversation(props: ChatConversationProps) {
   return (
     <ChatShadow fill>
       <TooltipProvider>
-        <EmbeddedConversation key={props.threadId ?? ""} {...props} />
+        <EmbeddedConversation {...props} />
       </TooltipProvider>
     </ChatShadow>
   );
@@ -1870,8 +1762,6 @@ export function ChatConversation(props: ChatConversationProps) {
 function EmbeddedConversation({
   bot,
   channelId: channel,
-  threadId,
-  onOpenThread,
   offerNewSession,
   renderEntry,
   renderStatus,
@@ -1880,11 +1770,10 @@ function EmbeddedConversation({
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   ref,
-  onSend,
 }: ChatConversationProps) {
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
-  const projected = useChatBot(bot, threadId, channel);
+  const projected = useChatBot(bot, channel);
   const profiles = useBotProfiles();
   const [channelId, setOpened] = useOpenedChat(projected.channelId);
   const [draft, setDraft] = useState("");
@@ -1892,28 +1781,8 @@ function EmbeddedConversation({
   useImperativeHandle(ref, () => ({
     focus: () => box.current?.querySelector("textarea")?.focus(),
   }));
-  const inThread = threadId !== undefined || onSend !== undefined;
-  const all = onSend === undefined ? shownEntries(projected.entries) : [];
-  const root = all.find(
-    (entry) => entry.id === threadId && entry.threadId === undefined,
-  );
-  const entries =
-    threadId === undefined
-      ? all.filter((entry) => entry.threadId === undefined)
-      : [
-          ...(root === undefined ? [] : [root]),
-          ...all.filter((entry) => entry.threadId === threadId),
-        ];
-  const threadRunId =
-    threadId === undefined ? undefined : projected.threadRuns?.[threadId];
-  const status = useChatStatus(
-    channelId,
-    onSend === undefined &&
-      (threadId === undefined
-        ? projected.thinking === true
-        : threadRunId !== undefined),
-    threadId,
-  );
+  const entries = shownEntries(projected.entries);
+  const status = useChatStatus(channelId, projected.thinking === true);
   const { sessions, runs, watch, terminal } = usePaneSupport({
     channelId,
     visible: true,
@@ -1933,20 +1802,13 @@ function EmbeddedConversation({
         bot={bot}
         directBot={channel === undefined ? bot : undefined}
         channelId={channelId}
-        threadId={threadId}
         entries={entries}
         status={status}
-        workingRunId={
-          onSend === undefined
-            ? ((threadId === undefined
-                ? projected.terminalRunId
-                : threadRunId) ?? status.runningRunId)
-            : undefined
-        }
+        workingRunId={projected.terminalRunId ?? status.runningRunId}
         catchingUp={projected.catchingUp}
-        title={inThread ? labels.thread : bot}
+        title={bot}
         emptyMessage={emptyMessage}
-        placeholder={inThread ? labels.threadMessage : labels.message}
+        placeholder={labels.message}
         labels={labels}
         draft={draft}
         onDraftChange={setDraft}
@@ -1954,15 +1816,11 @@ function EmbeddedConversation({
         runs={runs}
         watch={watch}
         openChat={openChat}
-        {...(threadId === undefined && onOpenThread !== undefined
-          ? { replies: replyCounts(all), onOpenThread }
-          : {})}
-        offerNewSession={threadId === undefined && offerNewSession}
+        offerNewSession={offerNewSession}
         renderEntry={renderEntry}
         renderStatus={renderStatus}
         aside={aside}
         footer={footer}
-        onSend={onSend}
         subscriptions={projected.subscriptions}
         authors={[...profiles.values()]}
       />
@@ -1981,7 +1839,6 @@ interface ChatPaneProps {
   directBot?: string;
   authors?: readonly ChannelMember[];
   channelId?: string;
-  threadId?: string;
   entries: readonly ChatEntry[];
   status: ReturnType<typeof useChatStatus>;
   workingRunId?: string;
@@ -1998,14 +1855,11 @@ interface ChatPaneProps {
   runs: ReadonlyMap<string, TerminalRun>;
   watch(runId: string, trigger: HTMLElement): void;
   openChat?(): Promise<string>;
-  replies?: ReadonlyMap<string, number>;
-  onOpenThread?(threadId: string): void;
   offerNewSession?: boolean;
   renderEntry?: RenderChatEntry;
   renderStatus?: (work: ChatWork) => ReactNode;
   aside?: ReactNode;
   footer?: ReactNode;
-  onSend?(content: string): Promise<void>;
   onShowRun?(workflow: string, run: string): void;
   subscriptions?: readonly Subscription[];
 }
@@ -2015,7 +1869,6 @@ export function ChatPane({
   directBot,
   authors,
   channelId,
-  threadId,
   entries,
   status: { thinking, activity, queued },
   workingRunId,
@@ -2032,14 +1885,11 @@ export function ChatPane({
   runs,
   watch,
   openChat,
-  replies,
-  onOpenThread,
   offerNewSession,
   renderEntry,
   renderStatus,
   aside,
   footer,
-  onSend,
   onShowRun,
   subscriptions,
 }: ChatPaneProps) {
@@ -2059,6 +1909,7 @@ export function ChatPane({
   const [files, setFiles] = useState<File[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
+  const [replyingTo, setReplyingTo] = useState<ChatEntry>();
   const messages = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const live = (runId: string) => runs.get(runId)?.status === "running";
@@ -2077,7 +1928,6 @@ export function ChatPane({
         })
       : undefined;
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
-  const thread = threadId === undefined ? {} : { threadId };
   const sessionStart = entries.findLastIndex(
     (entry) => entry.notice === "new-session",
   );
@@ -2093,13 +1943,6 @@ export function ChatPane({
     emptyMessage !== undefined &&
     emptyMessage !== null &&
     typeof emptyMessage !== "string";
-
-  const sendsAside = onSend !== undefined;
-  useEffect(() => {
-    if (threadId !== undefined || sendsAside) {
-      textarea.current?.focus();
-    }
-  }, [threadId, sendsAside]);
 
   const attachmentCards = (entry: ChatEntry) =>
     entry.attachments?.map((file) => (
@@ -2123,33 +1966,31 @@ export function ChatPane({
     lock.current = true;
     setSending(true);
     try {
-      if (onSend !== undefined) {
-        await onSend(content);
+      const id = channelId ?? (await openChat!());
+      const replyTo = replyingTo?.id;
+      if (files.length > 0) {
+        const query =
+          replyTo === undefined
+            ? ""
+            : `?replyTo=${encodeURIComponent(replyTo)}`;
+        await client.postForm(
+          `/api/channels/${encodeURIComponent(id)}/messages${query}`,
+          messageForm(content, files),
+        );
       } else {
-        const id = channelId ?? (await openChat!());
-        if (files.length > 0) {
-          const query =
-            threadId === undefined
-              ? ""
-              : `?threadId=${encodeURIComponent(threadId)}`;
-          await client.postForm(
-            `/api/channels/${encodeURIComponent(id)}/messages${query}`,
-            messageForm(content, files),
-          );
-        } else {
-          await sendForResult(
-            client,
-            SendChannelMessage.create({
-              bot,
-              channelId: id,
-              content,
-              ...thread,
-            }),
-          );
-        }
+        await sendForResult(
+          client,
+          SendChannelMessage.create({
+            bot,
+            channelId: id,
+            content,
+            ...(replyTo === undefined ? {} : { replyTo }),
+          }),
+        );
       }
       setDraft("");
       setFiles([]);
+      setReplyingTo(undefined);
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -2164,7 +2005,7 @@ export function ChatPane({
       return;
     }
     try {
-      await sendForResult(client, StopChannel.create({ channelId, ...thread }));
+      await sendForResult(client, StopChannel.create({ channelId }));
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -2236,8 +2077,17 @@ export function ChatPane({
   const workingAuthor =
     atWork === undefined ? undefined : authorOf(atWork).title;
   const noteLabels = { ...labels, session: labels.workSession };
-  const threadOf = (entry: ChatEntry) =>
-    onOpenThread && (() => onOpenThread(entry.id));
+  const replyTo = (entry: ChatEntry) => () => {
+    setReplyingTo(entry);
+    textarea.current?.focus();
+  };
+  const quoteOf = (entry: ChatEntry) => {
+    const quoted =
+      entry.replyTo === undefined
+        ? undefined
+        : entries.find(({ id }) => id === entry.replyTo);
+    return quoted === undefined ? undefined : firstLine(labels, quoted);
+  };
 
   const systemText = (entry: ChatEntry): ReactNode => {
     const notice = StageAttention.safeParse(entry.data);
@@ -2267,11 +2117,7 @@ export function ChatPane({
   const folderAnswer = (entry: ChatEntry) =>
     channelId === undefined ||
     !DirectoryAsked.safeParse(entry.data).success ? undefined : (
-      <ChatFolderForm
-        channelId={channelId}
-        {...(entry.threadId === undefined ? {} : { threadId: entry.threadId })}
-        labels={labels}
-      />
+      <ChatFolderForm channelId={channelId} labels={labels} />
     );
 
   const sessionOf = (runId: string): BotNoteSession => ({
@@ -2330,10 +2176,10 @@ export function ChatPane({
         afterBot={noteBefore(list, index)?.from === "bot"}
         color={directColor}
         attachments={attachmentCards(entry)}
-        replies={replies?.get(entry.id) ?? 0}
+        quote={quoteOf(entry)}
         notice={unheard(entry)}
         labels={noteLabels}
-        onOpenThread={threadOf(entry)}
+        onReply={replyTo(entry)}
       />
     ) : entry.from === "bot" ? (
       <BotNote
@@ -2351,21 +2197,14 @@ export function ChatPane({
         afterUser={noteBefore(list, index)?.from === "user"}
         tools={toolsBefore(list, index)}
         attachments={attachmentCards(entry)}
-        replies={replies?.get(entry.id) ?? 0}
         {...(entry.runId === undefined
           ? {}
           : { session: sessionOf(entry.runId) })}
         labels={noteLabels}
-        onOpenThread={threadOf(entry)}
+        onReply={replyTo(entry)}
       />
     ) : entry.from === "tool" ? null : entry.from === "system" ? (
-      <SystemNote
-        key={entry.id}
-        answer={folderAnswer(entry)}
-        replies={replies?.get(entry.id) ?? 0}
-        labels={noteLabels}
-        onOpenThread={threadOf(entry)}
-      >
+      <SystemNote key={entry.id} answer={folderAnswer(entry)}>
         {systemText(entry)}
       </SystemNote>
     ) : (
@@ -2471,6 +2310,30 @@ export function ChatPane({
           void send();
         }}
       >
+        {replyingTo === undefined ? null : (
+          <div className="stelis-chat-replying">
+            <ReplyIcon className="st:size-4 st:shrink-0" aria-hidden="true" />
+            <span>
+              <strong>
+                {labels.replyingTo.replace("{author}", () =>
+                  replyingTo.from === "user"
+                    ? labels.you
+                    : authorOf(replyingTo.authorId ?? bot ?? "").title,
+                )}
+              </strong>{" "}
+              {firstLine(labels, replyingTo)}
+            </span>
+            <Button
+              variant="ghost"
+              type="button"
+              aria-label={labels.cancelReply}
+              title={labels.cancelReply}
+              onClick={() => setReplyingTo(undefined)}
+            >
+              <XIcon className="st:size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
         <PendingFiles
           files={files}
           disabled={sending}
@@ -2492,44 +2355,42 @@ export function ChatPane({
             event.target.value = "";
           }}
         />
-        {onSend === undefined ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={sending}
-              render={
-                <Button
-                  className="stelis-chat-add"
-                  variant="ghost"
-                  size="icon"
-                  type="button"
-                  aria-label={labels.addToMessage}
-                  title={labels.addToMessage}
-                />
-              }
-            >
-              <PlusIcon className="st:size-5" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side="top"
-              align="start"
-              aria-label={labels.addToMessage}
-            >
-              <DropdownMenuItem onClick={() => fileInput.current?.click()}>
-                <PaperclipIcon aria-hidden="true" />
-                {labels.attachFiles}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={sending}
+            render={
+              <Button
+                className="stelis-chat-add"
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={labels.addToMessage}
+                title={labels.addToMessage}
+              />
+            }
+          >
+            <PlusIcon className="st:size-5" aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            aria-label={labels.addToMessage}
+          >
+            <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+              <PaperclipIcon aria-hidden="true" />
+              {labels.attachFiles}
+            </DropdownMenuItem>
+            {offerNewSession ? (
+              <DropdownMenuItem
+                disabled={!inSession}
+                onClick={() => void resetSession()}
+              >
+                <MessageSquarePlusIcon aria-hidden="true" />
+                {labels.newSession}
               </DropdownMenuItem>
-              {offerNewSession ? (
-                <DropdownMenuItem
-                  disabled={!inSession}
-                  onClick={() => void resetSession()}
-                >
-                  <MessageSquarePlusIcon aria-hidden="true" />
-                  {labels.newSession}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Textarea
           ref={textarea}
           rows={1}
@@ -2597,6 +2458,13 @@ function mentionList(bots: readonly string[], or: string): string {
   const named = bots.map((bot) => `@${bot}`);
   const last = named.pop()!;
   return named.length === 0 ? last : `${named.join(", ")} ${or} ${last}`;
+}
+
+function firstLine(labels: ChatLabels, entry: ChatEntry): string {
+  const text = entryText(labels, entry)?.trim() ?? "";
+  return text === ""
+    ? (entry.attachments?.map(({ filename }) => filename).join(", ") ?? "")
+    : text.split("\n", 1)[0]!;
 }
 
 function entryText(labels: ChatLabels, entry?: ChatEntry) {
@@ -2755,9 +2623,8 @@ export function workflowNotice(
   entries: readonly ChatEntry[],
 ): string | undefined {
   const top = entries.filter(
-    ({ threadId, from, text }) =>
-      threadId === undefined &&
-      (from === "user" || from === "system" || (from === "bot" && text.trim())),
+    ({ from, text }) =>
+      from === "user" || from === "system" || (from === "bot" && text.trim()),
   );
   const last = top.at(-1);
   const asked = top.findLast(({ from }) => from !== "bot");

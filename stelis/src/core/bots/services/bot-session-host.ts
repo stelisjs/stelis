@@ -17,10 +17,7 @@ import {
   type ChannelMessage,
 } from "../definitions/bot.js";
 import { botInChannel, type ChannelDef } from "../definitions/channel.js";
-import {
-  conversationDirectory,
-  type ChannelState,
-} from "../projections/channel-fold.js";
+import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
 import { reason } from "../../../shared/reason.js";
@@ -34,7 +31,6 @@ export interface BotSessionLog {
       tags: {
         bot: string;
         channelId: string;
-        threadId?: string;
         sessionId?: string;
         lastMessageId?: string;
         command: string;
@@ -51,11 +47,7 @@ export interface BotSessionLog {
 export interface BotSessionChannels {
   get(channelId: string): ChannelState | undefined;
   forBot(bot: string): ChannelState[];
-  session(
-    bot: string,
-    channelId: string,
-    threadId?: string,
-  ): BotSessionEntry | undefined;
+  session(bot: string, channelId: string): BotSessionEntry | undefined;
   eventIdOf(messageId: string): string | undefined;
 }
 
@@ -94,7 +86,6 @@ const BLANK_INHERITED_RUN_ENV = {
 export interface RunningSession {
   runId: string;
   channelId: string;
-  threadId?: string;
   bot: string;
   lastMessageId: string;
 }
@@ -102,7 +93,6 @@ export interface RunningSession {
 interface Session {
   runId: string;
   channelId: string;
-  threadId?: string;
   bot: BotDef;
   messages: readonly ChannelMessage[];
   prompt?: string;
@@ -121,17 +111,12 @@ interface Session {
 interface Conversation {
   bot: string;
   channelId: string;
-  threadId?: string;
   running?: Session;
   queue: ChannelMessage[];
 }
 
-function conversationKey(
-  bot: string,
-  channelId: string,
-  threadId?: string,
-): string {
-  return `${bot}\n${threadId ?? channelId}`;
+function conversationKey(bot: string, channelId: string): string {
+  return `${bot}\n${channelId}`;
 }
 
 /**
@@ -234,11 +219,7 @@ export class BotSessionHost {
     message: ChannelMessage,
     ...more: ChannelMessage[]
   ): void {
-    const conversation = this.#conversation(
-      bot,
-      message.channelId,
-      message.threadId,
-    );
+    const conversation = this.#conversation(bot, message.channelId);
     if (conversation.running === undefined) {
       this.#start(conversation, [message, ...more]);
       return;
@@ -247,10 +228,10 @@ export class BotSessionHost {
     this.#notify();
   }
 
-  /** Stops every bot's running session in the conversation. */
-  stopSession(channelId: string, threadId?: string): boolean {
-    const running = this.#conversationsIn(channelId, threadId).flatMap(
-      ({ running }) => (running === undefined ? [] : [running]),
+  /** Stops every bot's running session in the channel. */
+  stopSession(channelId: string): boolean {
+    const running = this.#conversationsIn(channelId).flatMap(({ running }) =>
+      running === undefined ? [] : [running],
     );
     for (const session of running) {
       session.end = "stopped";
@@ -277,16 +258,13 @@ export class BotSessionHost {
     );
   }
 
-  status(
-    channelId: string,
-    threadId?: string,
-  ): {
+  status(channelId: string): {
     running?: string;
     queued: number;
     queuedMessageIds: string[];
     activity?: string;
   } {
-    const conversations = this.#conversationsIn(channelId, threadId);
+    const conversations = this.#conversationsIn(channelId);
     const running = conversations.find(({ running }) => running)?.running;
     const queuedMessageIds = [
       ...new Set(
@@ -328,7 +306,6 @@ export class BotSessionHost {
     return {
       runId,
       channelId: run.channelId,
-      ...(run.threadId === undefined ? {} : { threadId: run.threadId }),
       bot: run.bot.id,
       lastMessageId: run.lastMessageId,
     };
@@ -406,13 +383,9 @@ export class BotSessionHost {
         return "unavailable";
       }
       const recordedCwd = state.tags["cwd"];
-      const recordedThread = state.tags["threadId"];
       run = {
         runId,
         channelId: String(state.tags["channelId"]),
-        ...(typeof recordedThread === "string"
-          ? { threadId: recordedThread }
-          : {}),
         bot,
         messages: [],
         terminal: new RunTerminal(runId, this.#warn),
@@ -510,30 +483,19 @@ export class BotSessionHost {
     );
   }
 
-  #conversation(
-    bot: string,
-    channelId: string,
-    threadId?: string,
-  ): Conversation {
-    const key = conversationKey(bot, channelId, threadId);
+  #conversation(bot: string, channelId: string): Conversation {
+    const key = conversationKey(bot, channelId);
     let conversation = this.#conversations.get(key);
     if (conversation === undefined) {
-      conversation = {
-        bot,
-        channelId,
-        ...(threadId === undefined ? {} : { threadId }),
-        queue: [],
-      };
+      conversation = { bot, channelId, queue: [] };
       this.#conversations.set(key, conversation);
     }
     return conversation;
   }
 
-  #conversationsIn(channelId: string, threadId?: string): Conversation[] {
+  #conversationsIn(channelId: string): Conversation[] {
     return [...this.#conversations.values()].filter(
-      (conversation) =>
-        conversation.channelId === channelId &&
-        conversation.threadId === threadId,
+      (conversation) => conversation.channelId === channelId,
     );
   }
 
@@ -543,7 +505,7 @@ export class BotSessionHost {
       return undefined;
     }
     const conversation = this.#conversations.get(
-      conversationKey(session.bot.id, session.channelId, session.threadId),
+      conversationKey(session.bot.id, session.channelId),
     );
     return conversation?.running === session ? session : undefined;
   }
@@ -568,9 +530,6 @@ export class BotSessionHost {
     const session: Session = {
       runId,
       channelId: conversation.channelId,
-      ...(conversation.threadId === undefined
-        ? {}
-        : { threadId: conversation.threadId }),
       bot,
       terminal: new RunTerminal(runId, this.#warn),
       health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
@@ -614,7 +573,7 @@ export class BotSessionHost {
   }
 
   async #execute(session: Session, messages: ChannelMessage[]): Promise<void> {
-    const { bot, runId, channelId, threadId } = session;
+    const { bot, runId, channelId } = session;
     const { channels } = this.#options;
     const message = messages[messages.length - 1]!;
     let command = "";
@@ -626,18 +585,17 @@ export class BotSessionHost {
       if (channel === undefined) {
         throw new Error(`Channel "${channelId}" is not open.`);
       }
-      const directory = conversationDirectory(channel, threadId);
+      const { directory } = channel;
       const agent =
         bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
       const cwd = directory ?? agent?.cwd;
       session.cwd = cwd;
-      const entry = channels.session(bot.id, channelId, threadId);
+      const entry = channels.session(bot.id, channelId);
       const resumed =
         entry !== undefined && entry.turns < bot.maxTurns ? entry : undefined;
       const rendered = renderBotPrompt({
         bot,
         channel,
-        ...(threadId === undefined ? {} : { threadId }),
         messages,
         ...(resumed === undefined ? {} : { resumed }),
         subscribed: channels.forBot(bot.id),
@@ -652,7 +610,6 @@ export class BotSessionHost {
         ...(resumed === undefined ? {} : { resume: resumed.sessionId }),
         ...(cwd === undefined ? {} : { cwd }),
         channelId,
-        ...(threadId === undefined ? {} : { threadId }),
         mcpTools: bot.mcpTools,
         ...(agent === undefined ? {} : { agent }),
       };
@@ -660,12 +617,12 @@ export class BotSessionHost {
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
       if (cwd === undefined && bot.agent !== undefined) {
         throw new Error(
-          `Bot "${bot.id}" has no directory to work in: the conversation has none and agents.${bot.agent} has no cwd.`,
+          `Bot "${bot.id}" has no directory to work in: the channel has none and agents.${bot.agent} has no cwd.`,
         );
       }
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
         throw new Error(
-          `The ${directory !== undefined ? "conversation's" : "agent's"} directory "${cwd}" does not exist.`,
+          `The ${directory !== undefined ? "channel's" : "agent's"} directory "${cwd}" does not exist.`,
         );
       }
       sessionId = resumed?.sessionId ?? runId;
@@ -688,7 +645,6 @@ export class BotSessionHost {
         tags: {
           bot: bot.id,
           channelId,
-          ...(threadId === undefined ? {} : { threadId }),
           ...(sessionId === undefined ? {} : { sessionId }),
           ...(lastMessageId === undefined ? {} : { lastMessageId }),
           command,

@@ -68,8 +68,8 @@ test("a session adds the plugin directories, MCP config and allowed tools of the
   expect(notes.agent).toBe("claude");
 });
 
-test("a resumed session continues the earlier one with the extra tools of its thread", () => {
-  expect(newSession({ ...session, resume: "run-1", cwd: "/tmp/thread" })).toBe(
+test("a resumed session continues the earlier one with the extra tools of its channel", () => {
+  expect(newSession({ ...session, resume: "run-1", cwd: "/tmp/channel" })).toBe(
     [
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} --strict-mcp-config`,

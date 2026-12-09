@@ -44,7 +44,6 @@ const OpenChat = uiCommand(
   "OpenChat",
   z.object({
     channel: z.string(),
-    thread: z.string().optional(),
     minimized: z.boolean().optional(),
   }),
 );
@@ -92,7 +91,7 @@ function server() {
         return json({ templates: [] });
       case "stelis.ListWorkflows":
         return json({ workflows: [application] });
-      case "stelis.SetThreadDirectory":
+      case "stelis.SetChannelDirectory":
         return done();
     }
     return json({ plugins: [], queuedMessageIds: [] });
@@ -170,7 +169,6 @@ async function render(props: Pick<ChatWidgetProps, "pickFolder"> = {}) {
       "ChannelMessageSent",
       {
         channelId: "jobs",
-        threadId: "job-1",
         messageId: "reply-1",
         authorId: "writer",
         content: "Wrote the answers.",
@@ -226,58 +224,29 @@ test("an app opens a channel's window through its own store, and a minimized one
   );
 });
 
-test("a thread's window is titled by its first message under its channel, and the channel's window opens it from its replies", async () => {
-  server();
-  await render();
-  await send("OpenChat", { channel: "jobs" });
-
-  await click(
-    [...windowOf("Jobs").querySelectorAll("button")].find(
-      (each) => each.textContent === "1 reply",
-    ) ?? null,
-  );
-  expect(windows()).toEqual(["Jobs", "Job #1: Staff engineer at Globex"]);
-  const thread = windowOf("Job #1: Staff engineer at Globex");
-  expect(thread.querySelector("header")?.textContent).toContain("#Jobs");
-  expect(thread.querySelector('[role="log"]')?.textContent).toContain(
-    "Wrote the answers.",
-  );
-
-  await send("MinimizeChat", { channel: "jobs" });
-  expect(windows()).toEqual(["Job #1: Staff engineer at Globex"]);
-  expect(bubbles()).toEqual(["Open chat: Jobs"]);
-});
-
 test("three windows stay open, the oldest minimizes when a fourth opens, and − and × minimize and close", async () => {
   server();
   await render();
+  await writerDirectMessage();
   await send("OpenChat", { channel: "searches" });
   await send("OpenChat", { channel: "jobs" });
-  await send("OpenChat", { channel: "jobs", thread: "job-1" });
-  expect(windows()).toEqual([
-    "Searches",
-    "Jobs",
-    "Job #1: Staff engineer at Globex",
-  ]);
+  await send("OpenChat", { channel: DIRECT });
+  expect(windows()).toEqual(["Searches", "Jobs", "Writer"]);
 
   await click(button("Minimize chat", windowOf("Jobs")));
-  expect(windows()).toEqual(["Searches", "Job #1: Staff engineer at Globex"]);
+  expect(windows()).toEqual(["Searches", "Writer"]);
   expect(bubbles()).toEqual(["Open chat: Jobs"]);
 
   await click(button("Open chat: Jobs"));
-  expect(windows()).toEqual([
-    "Searches",
-    "Job #1: Staff engineer at Globex",
-    "Jobs",
-  ]);
+  expect(windows()).toEqual(["Searches", "Writer", "Jobs"]);
 
   await click(button("Close chat", windowOf("Searches")));
-  expect(windows()).toEqual(["Job #1: Staff engineer at Globex", "Jobs"]);
+  expect(windows()).toEqual(["Writer", "Jobs"]);
   await click(button("Close chat", windowOf("Jobs")));
-  expect(windows()).toEqual(["Job #1: Staff engineer at Globex"]);
+  expect(windows()).toEqual(["Writer"]);
 });
 
-test("Messages lists every channel and each thread with replies, and opens the one picked", async () => {
+test("Messages lists every channel, and opens the one picked", async () => {
   server();
   await render();
 
@@ -288,10 +257,9 @@ test("Messages lists every channel and each thread with replies, and opens the o
   expect(listed.map((each) => each.textContent)).toEqual([
     "SearchesResearcher and Deduplicator",
     "JobsWriter",
-    "Job #1: Staff engineer at Globex#Jobs",
   ]);
-  await click(listed[2]!);
-  expect(windows()).toEqual(["Job #1: Staff engineer at Globex"]);
+  await click(listed[1]!);
+  expect(windows()).toEqual(["Jobs"]);
 });
 
 test("the members of a window are listed with what each bot does", async () => {
@@ -311,17 +279,17 @@ test("the members of a window are listed with what each bot does", async () => {
   expect(dialog.textContent).toContain("Deduplicator @deduplicator");
 });
 
-test("expand opens the full chat on the window's channel with its thread beside it", async () => {
+test("expand opens the full chat on the window's channel", async () => {
   server();
   await render();
-  await send("OpenChat", { channel: "jobs", thread: "job-1" });
+  await send("OpenChat", { channel: "jobs" });
 
   await click(button("Expand chat"));
   const panel = chatRoot().querySelector(".stelis-chat-panel")!;
   expect(panel.getAttribute("aria-label")).toBe("Jobs");
-  expect(
-    panel.querySelector('.stelis-chat-thread [role="log"]')?.textContent,
-  ).toContain("Wrote the answers.");
+  expect(panel.querySelector('[role="log"]')?.textContent).toContain(
+    "Wrote the answers.",
+  );
 });
 
 const DIRECT = "direct-writer";
@@ -380,12 +348,7 @@ test("a bot's direct message opens in a window titled by the bot, and Messages l
     [
       ...chatRoot().querySelectorAll('[data-slot="popover-content"] li button'),
     ].map((each) => each.textContent),
-  ).toEqual([
-    "SearchesResearcher and Deduplicator",
-    "JobsWriter",
-    "Job #1: Staff engineer at Globex#Jobs",
-    "Writer",
-  ]);
+  ).toEqual(["SearchesResearcher and Deduplicator", "JobsWriter", "Writer"]);
   await send("OpenChat", { channel: DIRECT });
   expect(windows()).toEqual(["Writer"]);
   expect(
@@ -553,43 +516,6 @@ test("a bot made while the page is open is shown by its name in the dock's windo
   expect(payloads(fetch, "stelis.ListBots").length).toBeGreaterThan(listed);
 });
 
-test("a thread whose first message is Markdown is titled by its first line as plain text, in its window and in Messages", async () => {
-  server();
-  await render();
-  await deliver(
-    [
-      "ChannelMessageSent",
-      {
-        channelId: "jobs",
-        messageId: "pick",
-        authorId: "writer",
-        content:
-          "**Event sourcing pick of the week**\n\nArchiving old streams.",
-        mentions: [],
-      },
-    ],
-    [
-      "ChannelMessageReceived",
-      {
-        channelId: "jobs",
-        threadId: "pick",
-        messageId: "why",
-        content: "Why this one?",
-        mentions: [],
-      },
-    ],
-  );
-  await send("OpenChat", { channel: "jobs", thread: "pick" });
-  expect(windows()).toEqual(["Event sourcing pick of the week"]);
-
-  await click(button("Messages"));
-  expect(
-    [
-      ...chatRoot().querySelectorAll('[data-slot="popover-content"] li button'),
-    ].map((each) => each.textContent),
-  ).toContain("Event sourcing pick of the week#Jobs");
-});
-
 test("with a folder picker, a window's question for its conversation's folder sets the folder picked, says why picking failed, and still takes a typed path", async () => {
   const fetch = server();
   const picked: (string | Error | undefined)[] = [
@@ -629,7 +555,7 @@ test("with a folder picker, a window's question for its conversation's folder se
   await click(named("Choose folder…"));
   await settle();
   expect(pickFolder).toHaveBeenCalledTimes(1);
-  expect(payloads(fetch, "stelis.SetThreadDirectory")).toEqual([]);
+  expect(payloads(fetch, "stelis.SetChannelDirectory")).toEqual([]);
   expect(window.querySelector('[role="alert"]')).toBeNull();
 
   await click(named("Choose folder…"));
@@ -640,7 +566,7 @@ test("with a folder picker, a window's question for its conversation's folder se
 
   await click(named("Choose folder…"));
   await settle();
-  expect(payloads(fetch, "stelis.SetThreadDirectory")).toEqual([
+  expect(payloads(fetch, "stelis.SetChannelDirectory")).toEqual([
     { channelId: DIRECT, cwd: "/Users/me/notes" },
   ]);
   expect(window.querySelector('[role="alert"]')).toBeNull();

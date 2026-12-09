@@ -112,7 +112,6 @@ export interface FakeBotSession {
   runId: string;
   bot: string;
   channelId: string;
-  threadId?: string;
   /** The prompt the bot's command was given. */
   prompt: string;
   /** The messages the session was started to answer. */
@@ -122,11 +121,11 @@ export interface FakeBotSession {
     tool: CommandDef<string, Schema> | QueryDef<string, Schema>,
     input: z.input<Schema>,
   ): Promise<BotToolResult>;
-  /** Replies in the session's thread, or its channel outside a thread; `done` marks the work finished. */
+  /** Replies in the session's channel; `done` marks the work finished. */
   say(content: string, options?: { done?: true }): Promise<void>;
-  /** Sends to a channel id or a thread id, as the agent's `sendMessage` would. */
+  /** Sends to a channel id, as the agent's `sendMessage` would. */
   sendMessage(
-    target: string,
+    channelId: string,
     content: string,
     options?: { done?: true },
   ): Promise<void>;
@@ -339,7 +338,6 @@ export async function testApp(
       runId,
       bot: running.bot,
       channelId: running.channelId,
-      ...(running.threadId === undefined ? {} : { threadId: running.threadId }),
       prompt: botHost.prompt(runId) ?? "",
       messages: botHost
         .startedWith(runId)
@@ -352,8 +350,8 @@ export async function testApp(
           AbortSignal.timeout(10_000),
         ),
       say: (content, { done } = {}) => chats.reply(runId, content, done),
-      sendMessage: (target, content, { done } = {}) =>
-        chats.sendMessage(runId, target, content, done),
+      sendMessage: (channelId, content, { done } = {}) =>
+        chats.sendMessage(runId, channelId, content, done),
     };
     void Promise.resolve()
       .then(() => bot(session))

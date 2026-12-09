@@ -159,7 +159,7 @@ export function createStelisMcpServer(
     "sendMessage",
     {
       description:
-        "Send one whole message as this bot session to a channel or a thread: pass a channel id to post at its top level, or a thread id to reply in that thread. You send only to channels you are subscribed to. Returns accepted once the message is saved; it reaches the channel shortly after.",
+        "Send one whole message as this bot session to a channel you are subscribed to. Returns accepted once the message is saved; it reaches the channel shortly after.",
       inputSchema: sendMessageInput(ids),
       outputSchema: sendMessageOutput,
       annotations: {
@@ -168,11 +168,11 @@ export function createStelisMcpServer(
         openWorldHint: false,
       },
     },
-    ({ runId, target, message, done }) =>
+    ({ runId, channelId, message, done }) =>
       runTool(warn, async () => {
         await requireChats(options.chats).sendMessage(
           runId,
-          target,
+          channelId,
           message,
           done,
         );
@@ -205,7 +205,7 @@ export function createStelisMcpServer(
     "getMessages",
     {
       description:
-        "Read up to size messages of a channel you are subscribed to, oldest first: its top-level messages, or with threadId the thread's root and replies. Without before, the latest; with before, the ones before that message id. For older messages, pass the first returned messageId as before.",
+        "Read up to size messages of a channel you are subscribed to, oldest first. Without before, the latest; with before, the ones before that message id. For older messages, pass the first returned messageId as before.",
       inputSchema: getMessagesInput(ids),
       outputSchema: getMessagesOutput,
       annotations: {
@@ -214,11 +214,10 @@ export function createStelisMcpServer(
         openWorldHint: false,
       },
     },
-    ({ runId, channelId, threadId, before, size }) =>
+    ({ runId, channelId, before, size }) =>
       runTool(warn, () =>
         result({
           messages: requireChats(options.chats).getMessages(runId, channelId, {
-            ...(threadId === undefined ? {} : { threadId }),
             ...(before === undefined ? {} : { before }),
             size,
           }),

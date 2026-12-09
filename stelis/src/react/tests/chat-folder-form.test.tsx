@@ -18,11 +18,7 @@ import {
 import { reviveEnvelope } from "../../client/http.js";
 import { chatProjection } from "../../core/bots/projections/chat-projection.js";
 import type { Envelope } from "../../core/eventsourcing/definitions/event.js";
-import {
-  ChatConversation,
-  StelisProvider,
-  type ChatConversationProps,
-} from "../index.js";
+import { ChatConversation, StelisProvider } from "../index.js";
 import {
   done,
   json,
@@ -40,7 +36,7 @@ beforeEach(() => {
   refuse = undefined;
   fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const type = systemRequest(url, init)?.type;
-    if (type === "stelis.SetThreadDirectory") {
+    if (type === "stelis.SetChannelDirectory") {
       return refuse === undefined ? done() : rejected(refuse);
     }
     return json({ plugins: [], queuedMessageIds: [] });
@@ -53,11 +49,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const ask = (position: number, messageId: string, threadId?: string) =>
+const ask = (position: number, messageId: string) =>
   envelope(position, "stelis.ChannelSystemMessagePosted", {
     channelId: "dm",
     messageId,
-    ...(threadId === undefined ? {} : { threadId }),
     content: "Which folder does Scout work in?",
     mentions: [],
     data: { ask: "directory", bots: ["scout"] },
@@ -84,24 +79,16 @@ const history = [
     content: "A finding",
     mentions: [],
   }),
-  envelope(5, "stelis.ChannelMessageReceived", {
-    channelId: "dm",
-    messageId: "about",
-    threadId: "post",
-    content: "About this",
-    mentions: [],
-  }),
-  ask(6, "asked-in-thread", "post"),
 ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
 
-async function render(props: Partial<ChatConversationProps> = {}) {
+async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <ChatConversation bot="scout" {...props} />
+      <ChatConversation bot="scout" />
     </StelisProvider>,
   );
   await act(async () => {
-    MockWebSocket.last.snapshot(6, {
+    MockWebSocket.last.snapshot(4, {
       "stelis.chat": history.reduce(
         chatProjection.reduce,
         chatProjection.initial(),
@@ -139,36 +126,14 @@ test("the chat's question for a folder takes a path, shows why the server refuse
   expect(root.querySelector('[role="alert"]')).toBeNull();
   await submit(form(root));
   await settle();
-  expect(payloads(fetch, "stelis.SetThreadDirectory")).toEqual([
+  expect(payloads(fetch, "stelis.SetChannelDirectory")).toEqual([
     { channelId: "dm", cwd: "/gone" },
     { channelId: "dm", cwd: "/work" },
   ]);
 
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(7, "stelis.ThreadDirectorySet", {
-        channelId: "dm",
-        cwd: "/work",
-      }),
-    );
-  });
-  await settle();
-  expect(form(root)).toBeNull();
-  expect(root.textContent).toContain("Works in /work");
-});
-
-test("in a thread, the question sets the thread's folder, and the thread shows its conversation's folder once that is set", async () => {
-  const root = await render({ threadId: "post" });
-  await type(input(root), "/thread");
-  await submit(form(root));
-  await settle();
-  expect(payloads(fetch, "stelis.SetThreadDirectory")).toEqual([
-    { channelId: "dm", threadId: "post", cwd: "/thread" },
-  ]);
-
-  await act(async () => {
-    MockWebSocket.last.deliver(
-      envelope(7, "stelis.ThreadDirectorySet", {
+      envelope(7, "stelis.ChannelDirectorySet", {
         channelId: "dm",
         cwd: "/work",
       }),

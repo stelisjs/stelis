@@ -10,7 +10,6 @@ import {
 } from "../../system/events/stelis-events.js";
 import type { ChannelMessage } from "../definitions/bot.js";
 import {
-  conversation,
   foldChannel,
   type ChannelMap,
   type ChannelState,
@@ -166,28 +165,19 @@ export class ChannelBoard {
           ?.messages.find((message) => message.messageId === messageId);
   }
 
-  /** The bot's session entry for the thread, or the channel's top-level messages. */
-  session(
-    bot: string,
-    channelId: string,
-    threadId?: string,
-  ): BotSessionEntry | undefined {
-    return this.#sessions.get(threadId ?? channelId)?.get(bot);
+  session(bot: string, channelId: string): BotSessionEntry | undefined {
+    return this.#sessions.get(channelId)?.get(bot);
   }
 
   messagesAfter(
     channelId: string,
-    {
-      after,
-      authorId,
-      threadId,
-    }: { after?: string; authorId?: string; threadId?: string } = {},
+    { after, authorId }: { after?: string; authorId?: string } = {},
   ): ChannelMessage[] {
     const channel = this.#channels.get(channelId);
     if (channel === undefined) {
       return [];
     }
-    const messages = conversation(channel.messages, threadId);
+    const { messages } = channel;
     const index =
       after === undefined
         ? -1

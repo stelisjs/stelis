@@ -59,7 +59,6 @@ export const channelMessageRef = z.object({
   bot: z.string(),
   channelId: z.string(),
   messageId: z.string(),
-  threadId: z.string().optional(),
 });
 
 export const sentPayload = z.object({

@@ -51,21 +51,16 @@ const message = (
   ...extra,
 });
 
-const reply = (content: string, threadId: string) =>
-  message(content, { threadId });
-
 async function start(
   bots: BotDef[],
   {
     runs = [],
-    directories = {},
     directory,
     directoryExists,
     channelDefs,
     agents,
   }: {
     runs?: RunState[];
-    directories?: Record<string, string>;
     directory?: string;
     directoryExists?: (path: string) => boolean;
     channelDefs?: ChannelDef[];
@@ -80,18 +75,16 @@ async function start(
     openedAt: new Date(),
     openedPosition: 1,
     messages: [],
-    directories,
     ...(directory === undefined ? {} : { directory }),
   };
   const sessions = new Map<string, Map<string, BotSessionEntry>>();
   const sessionLog = {
     started: vi.fn<BotSessionLog["started"]>(async ({ tags }) => {
-      const { bot, channelId, threadId, sessionId, lastMessageId } = tags;
+      const { bot, channelId, sessionId, lastMessageId } = tags;
       if (sessionId === undefined) {
         return;
       }
-      const key = threadId ?? channelId;
-      const entries = sessions.get(key) ?? new Map();
+      const entries = sessions.get(channelId) ?? new Map();
       const previous = entries.get(bot);
       entries.set(bot, {
         sessionId,
@@ -100,7 +93,7 @@ async function start(
           ? {}
           : { lastSeenMessageId: lastMessageId }),
       });
-      sessions.set(key, entries);
+      sessions.set(channelId, entries);
     }),
     succeeded: vi.fn(async () => {}),
     failed: vi.fn(async () => {}),
@@ -112,8 +105,7 @@ async function start(
     channels: {
       get: (id) => (id === "chat" ? channel : undefined),
       forBot: () => [channel],
-      session: (bot, channelId, threadId) =>
-        sessions.get(threadId ?? channelId)?.get(bot),
+      session: (bot, channelId) => sessions.get(channelId)?.get(bot),
       eventIdOf: (id) => id,
     },
     runBoard: {
@@ -175,7 +167,7 @@ describe("a session per batch of notifications", () => {
             {
               bot: helper.bot,
               notify: "all",
-              instructions: "Threads are issues.",
+              instructions: "Messages are issues.",
               mcpTools: tools,
             },
             { bot: router.bot, notify: "all" },
@@ -190,7 +182,7 @@ describe("a session per batch of notifications", () => {
     await idle(host);
 
     expect(helper.sessions[0]!.prompt).toMatch(
-      /^Threads are issues\.\n\nnew messages/,
+      /^Messages are issues\.\n\nnew messages/,
     );
     expect(helper.sessions[0]!.mcpTools).toBe(tools);
     expect(router.sessions[0]!.prompt).toMatch(/^Be brief\.\n\nnew messages/);
@@ -315,7 +307,7 @@ describe("resuming a bot's session", () => {
     ]);
   });
 
-  test("each bot keeps its own session in a conversation, and each thread its own", async () => {
+  test("each bot keeps its own session in a channel", async () => {
     const helper = recording();
     const router = recording({ id: "router" });
     const { host, receive } = await start([helper.bot, router.bot]);
@@ -323,48 +315,33 @@ describe("resuming a bot's session", () => {
     await idle(host);
     receive(message("root"), "router");
     await idle(host);
-    receive(reply("in thread", "root"));
-    await idle(host);
     receive(message("again"));
     await idle(host);
 
-    expect(
-      helper.sessions.map(({ resume, threadId }) => ({ resume, threadId })),
-    ).toEqual([
-      { resume: undefined, threadId: undefined },
-      { resume: undefined, threadId: "root" },
-      { resume: helper.sessions[0]!.runId, threadId: undefined },
+    expect(helper.sessions.map(({ resume }) => resume)).toEqual([
+      undefined,
+      helper.sessions[0]!.runId,
     ]);
     expect(router.sessions[0]!.resume).toBeUndefined();
   });
 });
 
 describe("conversations", () => {
-  test("each thread and each bot runs beside the others; stopping a conversation stops every bot in it", async () => {
+  test("each bot runs beside the others; stopping a channel stops every bot in it", async () => {
     const helper = recording();
     const router = recording({ id: "router" });
     const { host, receive, sessionLog } = await start([helper.bot, router.bot]);
     processes.script = () => undefined;
     receive(message("a"));
     receive(message("a"), "router");
-    receive(reply("in a", "a"));
-    await vi.waitFor(() => expect(processes.processes).toHaveLength(3));
-    expect(
-      sessionLog.started.mock.calls.map(([run]) => [
-        run.tags.bot,
-        run.tags.threadId,
-      ]),
-    ).toEqual([
-      ["helper", undefined],
-      ["router", undefined],
-      ["helper", "a"],
+    await vi.waitFor(() => expect(processes.processes).toHaveLength(2));
+    expect(sessionLog.started.mock.calls.map(([run]) => run.tags.bot)).toEqual([
+      "helper",
+      "router",
     ]);
-    const thread = host.status("chat", "a").running;
-    expect(thread).toBeDefined();
 
     expect(host.stopSession("chat")).toBe(true);
     await vi.waitFor(() => expect(host.status("chat").running).toBeUndefined());
-    expect(host.status("chat", "a").running).toBe(thread);
     expect(sessionLog.failed).toHaveBeenCalledTimes(2);
   });
 
@@ -386,73 +363,42 @@ describe("conversations", () => {
   });
 });
 
-describe("thread directories", () => {
-  test("a thread's sessions run in its directory; the channel's top level in the project", async () => {
-    const { bot, sessions } = recording();
-    const { host, receive, sessionLog } = await start([bot], {
-      directories: { root: "worktree" },
-      directoryExists: () => true,
-    });
-    receive(message("root"));
-    await idle(host);
-    receive(reply("in thread", "root"));
-    await idle(host);
-
-    expect(sessions.map(({ cwd }) => cwd)).toEqual([undefined, "worktree"]);
-    expect(processes.specs.map(({ cwd }) => cwd)).toEqual([
-      undefined,
-      "worktree",
-    ]);
-    expect(sessionLog.started.mock.calls[1]![0].tags.cwd).toBe("worktree");
-  });
-
-  test("a session whose directory is missing fails its run with that reason", async () => {
-    const { bot } = recording();
-    const { host, receive, sessionLog } = await start([bot], {
-      directories: { root: "gone" },
-      directoryExists: () => false,
-    });
-    receive(message("root"));
-    await idle(host);
-    receive(reply("in thread", "root"));
-    await idle(host);
-
-    expect(processes.specs).toHaveLength(1);
-    expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
-      exitCode: 1,
-      reason:
-        'The session could not be prepared: The conversation\'s directory "gone" does not exist.',
-    });
-  });
-});
-
 describe("a channel's directory", () => {
-  test("the top-level messages and each thread without a directory of its own run in it", async () => {
+  test("the channel's sessions run in its directory, in place of their agent's", async () => {
     const { bot, sessions } = recording({ agent: "claude" });
-    const { host, receive } = await start([bot], {
+    const { host, receive, sessionLog } = await start([bot], {
       directory: "/work",
-      directories: { other: "/other" },
       directoryExists: () => true,
       agents: { claude: { cwd: "/target" } },
     });
     receive(message("root"));
     await idle(host);
-    receive(reply("in thread", "root"));
-    await idle(host);
-    receive(message("other"));
-    await idle(host);
-    receive(reply("in other", "other"));
+    receive(message("again"));
     await idle(host);
 
-    expect(sessions.map(({ cwd }) => cwd)).toEqual([
-      "/work",
-      "/work",
-      "/work",
-      "/other",
-    ]);
+    expect(sessions.map(({ cwd }) => cwd)).toEqual(["/work", "/work"]);
+    expect(processes.specs.map(({ cwd }) => cwd)).toEqual(["/work", "/work"]);
+    expect(sessionLog.started.mock.calls[1]![0].tags.cwd).toBe("/work");
   });
 
-  test("a bot whose agent has no directory fails its run in a conversation without one, and never runs in the project", async () => {
+  test("a session whose directory is missing fails its run with that reason", async () => {
+    const { bot } = recording();
+    const { host, receive, sessionLog } = await start([bot], {
+      directory: "gone",
+      directoryExists: () => false,
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(processes.specs).toHaveLength(0);
+    expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
+      exitCode: 1,
+      reason:
+        'The session could not be prepared: The channel\'s directory "gone" does not exist.',
+    });
+  });
+
+  test("a bot whose agent has no directory fails its run in a channel without one, and never runs in the project", async () => {
     const { bot } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
       agents: { claude: {} },
@@ -464,7 +410,7 @@ describe("a channel's directory", () => {
     expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
       exitCode: 1,
       reason:
-        'The session could not be prepared: Bot "helper" has no directory to work in: the conversation has none and agents.claude has no cwd.',
+        'The session could not be prepared: Bot "helper" has no directory to work in: the channel has none and agents.claude has no cwd.',
     });
   });
 
@@ -484,25 +430,19 @@ describe("a channel's directory", () => {
 });
 
 describe("an agent's directory", () => {
-  test("a session runs in its thread's directory, and in its agent's without one", async () => {
+  test("a session runs in its agent's directory when the channel has none", async () => {
     const { bot, sessions } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
-      directories: { root: "worktree" },
       directoryExists: () => true,
       agents: { claude: { cwd: "target" } },
     });
     receive(message("root"));
     await idle(host);
-    receive(reply("in thread", "root"));
-    await idle(host);
 
-    expect(sessions.map(({ cwd }) => cwd)).toEqual(["target", "worktree"]);
-    expect(processes.specs.map(({ cwd }) => cwd)).toEqual([
-      "target",
-      "worktree",
-    ]);
+    expect(sessions.map(({ cwd }) => cwd)).toEqual(["target"]);
+    expect(processes.specs.map(({ cwd }) => cwd)).toEqual(["target"]);
     expect(sessionLog.started.mock.calls.map(([{ tags }]) => tags.cwd)).toEqual(
-      ["target", "worktree"],
+      ["target"],
     );
   });
 

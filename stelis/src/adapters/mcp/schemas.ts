@@ -54,9 +54,7 @@ export const completionOutput = z.strictObject({
 export function sendMessageInput(ids: SessionIds) {
   return z.strictObject({
     runId: ids.runId,
-    target: nonempty.describe(
-      "A channel id to post at its top level, or a thread id to reply in that thread.",
-    ),
+    channelId: nonempty,
     message: z.string(),
     done: z
       .literal(true)
@@ -78,7 +76,7 @@ export function getMessageInput(ids: SessionIds) {
 const channelMessage = z.strictObject({
   messageId: z.string(),
   channelId: z.string(),
-  threadId: z.string().optional(),
+  replyTo: z.string().optional(),
   authorId: z.string(),
   mentions: z.array(z.string()),
   content: z.string(),
@@ -96,9 +94,6 @@ export function getMessagesInput(ids: SessionIds) {
   return z.strictObject({
     runId: ids.runId,
     channelId: nonempty,
-    threadId: nonempty
-      .optional()
-      .describe("Read this thread instead of the top-level messages."),
     before: nonempty
       .optional()
       .describe("Only messages before this message id."),

@@ -31,7 +31,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
-  ThreadDirectorySet,
+  ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -69,8 +69,8 @@ export interface ChatEntry {
   tool?: ChatToolCall;
   /** The command or session a "step" entry records, started under the chat's correlation id. */
   step?: StepLine;
-  /** The message whose thread this entry is in. */
-  threadId?: string;
+  /** The message a "user" entry replies to. */
+  replyTo?: string;
 }
 
 export interface ChatChannel {
@@ -90,14 +90,12 @@ export interface Chats {
   direct: Record<string, string>;
   /** The channel of each bot session still running. */
   running: Record<string, string>;
-  /** The thread each running bot session answers, for those that answer one. */
-  threadRuns: Record<string, string>;
   instances: Record<string, DynamicBotInstance>;
   /** The sessions and step runs started under each correlation id, which a channel's id is. */
   sessions: Record<string, ChatSession[]>;
   /** The channel of each running step line, by the id of its command. */
   steps: Record<string, string>;
-  /** The directory each conversation's bots work in, by thread id, or by channel id for its top-level messages and the threads without one. */
+  /** The directory each channel's bots work in, by channel id. */
   directories: Record<string, string>;
 }
 
@@ -107,7 +105,6 @@ const emptyChats = (): Chats => ({
   channels: [],
   direct: {},
   running: {},
-  threadRuns: {},
   instances: {},
   sessions: {},
   steps: {},
@@ -118,7 +115,7 @@ function chatMessage(
   event: Envelope,
 ): { channelId: string; entry: ChatEntry } | undefined {
   if (ChannelMessageReceived.is(event)) {
-    const { channelId, messageId, threadId, content, mentions, attachments } =
+    const { channelId, messageId, replyTo, content, mentions, attachments } =
       event.payload;
     return {
       channelId,
@@ -128,12 +125,12 @@ function chatMessage(
         text: content,
         ...(mentions.length > 0 ? { mentions } : {}),
         ...(attachments ? { attachments } : {}),
-        ...(threadId ? { threadId } : {}),
+        ...(replyTo ? { replyTo } : {}),
       },
     };
   }
   if (ChannelMessageSent.is(event)) {
-    const { channelId, authorId, messageId, threadId, content } = event.payload;
+    const { channelId, authorId, messageId, content } = event.payload;
     const { notice, attachments } = event.payload;
     return {
       channelId,
@@ -145,12 +142,11 @@ function chatMessage(
         ...(notice ? { notice } : {}),
         ...(attachments ? { attachments } : {}),
         ...(event.runId !== undefined ? { runId: event.runId } : {}),
-        ...(threadId ? { threadId } : {}),
       },
     };
   }
   if (ChannelSystemMessagePosted.is(event)) {
-    const { channelId, messageId, threadId, content, data } = event.payload;
+    const { channelId, messageId, content, data } = event.payload;
     return {
       channelId,
       entry: {
@@ -158,7 +154,6 @@ function chatMessage(
         from: "system",
         text: content,
         ...(data ? { data } : {}),
-        ...(threadId ? { threadId } : {}),
       },
     };
   }
@@ -183,7 +178,6 @@ function finishTools(
   channelId: string,
   callId: string | undefined,
   result: Partial<ChatToolCall>,
-  threadId?: string,
 ): Chats {
   const entries = state.chats[channelId];
   if (!entries) {
@@ -191,7 +185,7 @@ function finishTools(
   }
   const finished = entries.map((entry) =>
     entry.tool?.status === "running" &&
-    (callId === undefined ? entry.threadId === threadId : entry.id === callId)
+    (callId === undefined || entry.id === callId)
       ? { ...entry, tool: { ...entry.tool, ...result } }
       : entry,
   );
@@ -219,16 +213,11 @@ function stepTag(event: Envelope, name: string): string | undefined {
 
 function startStep(state: Chats, event: Envelope, step: StepLine): Chats {
   const channelId = stepTag(event, "channelId") ?? event.correlationId;
-  const caller = state.chats[channelId]?.findLast(
-    (entry) => entry.tool?.status === "running",
-  );
-  const threadId = stepTag(event, "threadId") ?? caller?.threadId;
   const appended = appendEntry(state, channelId, {
     id: step.id,
     from: "step",
     text: "",
     step,
-    ...(threadId ? { threadId } : {}),
   });
   return appended === state
     ? state
@@ -328,26 +317,23 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   if (message) {
     return appendEntry(state, message.channelId, message.entry);
   }
-  if (ThreadDirectorySet.is(event)) {
-    const { channelId, threadId, cwd } = event.payload;
+  if (ChannelDirectorySet.is(event)) {
+    const { channelId, cwd } = event.payload;
     return {
       ...state,
-      directories: { ...state.directories, [threadId ?? channelId]: cwd },
+      directories: { ...state.directories, [channelId]: cwd },
     };
   }
   if (ChannelSessionReset.is(event)) {
-    const { channelId, threadId } = event.payload;
-    return appendEntry(state, channelId, {
+    return appendEntry(state, event.payload.channelId, {
       id: event.id,
       from: "system",
       text: "",
       notice: "new-session",
-      ...(threadId ? { threadId } : {}),
     });
   }
   if (ChannelToolStarted.is(event)) {
-    const { channelId, bot, threadId, callId, tool, summary, input } =
-      event.payload;
+    const { channelId, bot, callId, tool, summary, input } = event.payload;
     return appendEntry(state, channelId, {
       id: callId,
       from: "tool",
@@ -355,7 +341,6 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       text: summary,
       tool: { name: tool, status: "running", ...(input ? { input } : {}) },
       ...(event.runId !== undefined ? { runId: event.runId } : {}),
-      ...(threadId ? { threadId } : {}),
     });
   }
   if (ChannelToolFinished.is(event)) {
@@ -379,13 +364,9 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     if (runType !== BOT_SESSION_RUN_TYPE) {
       return next;
     }
-    const threadId = tags.threadId;
     return {
       ...next,
       running: { ...next.running, [runId]: String(tags.channelId) },
-      ...(typeof threadId === "string"
-        ? { threadRuns: { ...next.threadRuns, [runId]: threadId } }
-        : {}),
     };
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
@@ -394,23 +375,16 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     if (channelId === undefined) {
       return state;
     }
-    const threadId = state.threadRuns[runId];
     const { [runId]: _, ...running } = state.running;
-    const { [runId]: __, ...threadRuns } = state.threadRuns;
-    const finished = finishTools(
-      { ...state, running, threadRuns },
-      channelId,
-      undefined,
-      { status: "done" },
-      threadId,
-    );
+    const finished = finishTools({ ...state, running }, channelId, undefined, {
+      status: "done",
+    });
     return RunFailed.is(event)
       ? appendEntry(finished, channelId, {
           id: event.id,
           from: "system",
           text: "",
           status: "failed",
-          ...(threadId ? { threadId } : {}),
         })
       : finished;
   }
@@ -425,7 +399,7 @@ export const chatProjection = projection(
     ChannelMessageSent,
     ChannelSystemMessagePosted,
     ChannelSessionReset,
-    ThreadDirectorySet,
+    ChannelDirectorySet,
     ChannelToolStarted,
     ChannelToolFinished,
     DynamicBotCreated,

@@ -51,7 +51,7 @@ export function uploadRoutes(deps: UploadRoutesDeps): ApiRoute[] {
       async handle(call) {
         await fullAccess(call);
         const params = call.url.searchParams;
-        const threadId = params.get("threadId") ?? undefined;
+        const replyTo = params.get("replyTo") ?? undefined;
         const timeoutMs = waitTimeout(params.get("timeoutMs") ?? undefined);
         return json(
           await sendChatUpload(
@@ -59,7 +59,7 @@ export function uploadRoutes(deps: UploadRoutesDeps): ApiRoute[] {
             call.params["id"]!,
             await readUploadForm(call.request, files),
             {
-              ...(threadId === undefined ? {} : { threadId }),
+              ...(replyTo === undefined ? {} : { replyTo }),
               signal: AbortSignal.any([
                 call.request.signal,
                 AbortSignal.timeout(timeoutMs),

@@ -80,23 +80,21 @@ test("posts a bot message at the top level of the bot's direct message and start
   expect(app.sessions.specs).toEqual([]);
 });
 
-test("a reply in the thread of a posted message starts a session under that message", async () => {
+test("a reply to a posted message lands in its channel and starts a session that sees the message it quotes", async () => {
   const { channelId, messageId } = await posted("Issue #1");
 
   const outcome = await app.send(
     SendChannelMessage.create({
-      threadId: messageId,
+      replyTo: messageId,
       content: "What is left?",
     }),
   );
   await app.settled();
 
   expect(outcome).toMatchObject({ status: "done", result: { channelId } });
-  expect(sessions).toEqual([
-    expect.objectContaining({ channelId, threadId: messageId }),
-  ]);
+  expect(sessions).toEqual([expect.objectContaining({ channelId })]);
   expect(sessions[0]!.prompt).toContain(
-    `message history for thread ${messageId} (capped at 5kb)\n    from:helper Issue #1`,
+    "from:user What is left?\n        in reply to from:helper Issue #1",
   );
 });
 

@@ -5,7 +5,7 @@ import {
   ChannelMessageSent,
   ChannelOpened,
   ChannelSystemMessagePosted,
-  ThreadDirectorySet,
+  ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -22,9 +22,7 @@ export interface ChannelState {
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
-  /** The directory each thread's bot sessions run in, by thread id. */
-  directories: Readonly<Record<string, string>>;
-  /** The directory the bot sessions of the top-level messages, and of each thread without one, run in. */
+  /** The directory the channel's bot sessions run in. */
   directory?: string;
 }
 
@@ -51,14 +49,13 @@ export function foldChannel(
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],
-            directories: {},
           }
         : { ...open, name, bots },
     );
   }
 
   if (ChannelMessageReceived.is(event)) {
-    const { channelId, messageId, threadId, content, mentions, attachments } =
+    const { channelId, messageId, replyTo, content, mentions, attachments } =
       event.payload;
     return appendMessage(
       state,
@@ -66,7 +63,7 @@ export function foldChannel(
       {
         messageId,
         channelId,
-        ...(threadId ? { threadId } : {}),
+        ...(replyTo ? { replyTo } : {}),
         authorId: USER_AUTHOR,
         mentions,
         content,
@@ -78,8 +75,7 @@ export function foldChannel(
   }
 
   if (ChannelMessageSent.is(event)) {
-    const { channelId, authorId, messageId, threadId, content, mentions } =
-      event.payload;
+    const { channelId, authorId, messageId, content, mentions } = event.payload;
     const { notice, attachments, done } = event.payload;
     return appendMessage(
       state,
@@ -87,7 +83,6 @@ export function foldChannel(
       {
         messageId,
         channelId,
-        ...(threadId ? { threadId } : {}),
         authorId,
         mentions,
         content,
@@ -102,15 +97,13 @@ export function foldChannel(
   }
 
   if (ChannelSystemMessagePosted.is(event)) {
-    const { channelId, messageId, threadId, content, mentions, data } =
-      event.payload;
+    const { channelId, messageId, content, mentions, data } = event.payload;
     return appendMessage(
       state,
       event,
       {
         messageId,
         channelId,
-        ...(threadId ? { threadId } : {}),
         authorId: SYSTEM_AUTHOR,
         mentions,
         content,
@@ -121,46 +114,17 @@ export function foldChannel(
     );
   }
 
-  if (ThreadDirectorySet.is(event)) {
-    const { channelId, threadId, cwd } = event.payload;
+  if (ChannelDirectorySet.is(event)) {
+    const { channelId, cwd } = event.payload;
     const channel = state.get(channelId);
     if (channel === undefined) {
       warn(`Ignoring ${event.type} for unknown channel "${channelId}".`);
       return state;
     }
-    return replace(
-      state,
-      threadId === undefined
-        ? { ...channel, directory: cwd }
-        : {
-            ...channel,
-            directories: { ...channel.directories, [threadId]: cwd },
-          },
-    );
+    return replace(state, { ...channel, directory: cwd });
   }
 
   return state;
-}
-
-export function conversationDirectory(
-  channel: ChannelState,
-  threadId?: string,
-): string | undefined {
-  return (
-    (threadId === undefined ? undefined : channel.directories[threadId]) ??
-    channel.directory
-  );
-}
-
-export function conversation<T extends ChannelMessage>(
-  messages: readonly T[],
-  threadId?: string,
-): T[] {
-  return messages.filter((message) =>
-    threadId === undefined
-      ? message.threadId === undefined
-      : message.messageId === threadId || message.threadId === threadId,
-  );
 }
 
 function appendMessage(

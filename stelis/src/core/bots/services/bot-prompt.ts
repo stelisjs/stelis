@@ -4,19 +4,14 @@ import type {
   ChannelMessage,
 } from "../definitions/bot.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
-import {
-  conversation,
-  type ChannelState,
-} from "../projections/channel-fold.js";
+import type { ChannelState } from "../projections/channel-fold.js";
 
 export const HISTORY_CAP = 5 * 1024;
-export const CHANNEL_HISTORY_IN_THREAD_CAP = 2 * 1024;
 export const TRIM_AT = 500;
 
 export interface BotPromptInput {
   bot: Pick<BotDef, "id" | "instructions">;
   channel: ChannelState;
-  threadId?: string;
   /** The messages that notified the bot, oldest first. */
   messages: readonly ChannelMessage[];
   /** The session this one resumes. */
@@ -34,13 +29,10 @@ export interface BotPrompt {
 }
 
 export function renderBotPrompt(input: BotPromptInput): BotPrompt {
-  const { bot, channel, threadId, messages, resumed } = input;
-  const all = conversation(channel.messages, threadId);
+  const { bot, channel, messages, resumed } = input;
+  const all = channel.messages;
   const fresh = new Set(messages.map((message) => message.messageId));
-  const where =
-    threadId === undefined
-      ? `channel ${channel.channelId}`
-      : `channel ${channel.channelId}, thread ${threadId}`;
+  const where = `channel ${channel.channelId}`;
   const mentioned = messages.every((message) =>
     message.mentions.includes(bot.id),
   );
@@ -48,12 +40,9 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
     mentioned
       ? `you have been mentioned in ${where}`
       : `new messages in ${where}`,
-    messages.flatMap((message) => newMessageLines(input.forBot(message))),
+    messages.flatMap((message) => newMessageLines(input.forBot(message), all)),
   );
-  const replyTo =
-    threadId === undefined
-      ? `reply in the channel with sendMessage("${channel.channelId}", message)`
-      : `reply in the thread with sendMessage("${threadId}", message)`;
+  const replyTo = `reply in the channel with sendMessage("${channel.channelId}", message)`;
   const lastSeenMessageId = all.at(-1)?.messageId;
 
   if (resumed !== undefined) {
@@ -70,9 +59,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
       prompt: [
         newMessages,
         ...history(
-          threadId === undefined
-            ? `since your last turn in channel ${channel.channelId}`
-            : `since your last turn in thread ${threadId}`,
+          `since your last turn in channel ${channel.channelId}`,
           since,
           HISTORY_CAP,
         ),
@@ -86,37 +73,17 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
   const earlier = all
     .slice(0, last < 0 ? all.length : last)
     .filter((message) => !fresh.has(message.messageId));
-  const histories =
-    threadId === undefined
-      ? history(
-          `message history for channel ${channel.channelId}`,
-          earlier,
-          HISTORY_CAP,
-        )
-      : [
-          ...history(
-            `message history for thread ${threadId}`,
-            earlier,
-            HISTORY_CAP,
-          ),
-          ...history(
-            `message history for channel ${channel.channelId}`,
-            conversation(channel.messages).filter(
-              (message) => message.messageId !== threadId,
-            ),
-            CHANNEL_HISTORY_IN_THREAD_CAP,
-          ),
-        ];
-  const olderMessages =
-    threadId === undefined
-      ? `getMessages("${channel.channelId}", { before: messageId, size: 10 })`
-      : `getMessages("${channel.channelId}", { threadId: "${threadId}", before: messageId, size: 10 })`;
+  const olderMessages = `getMessages("${channel.channelId}", { before: messageId, size: 10 })`;
   const instructions = bot.instructions?.trim();
   return {
     prompt: [
       ...(instructions ? [instructions] : []),
       newMessages,
-      ...histories,
+      ...history(
+        `message history for channel ${channel.channelId}`,
+        earlier,
+        HISTORY_CAP,
+      ),
       block(
         "you are subscribed to",
         input.subscribed.map((each) => subscription(each, input.now)),
@@ -143,9 +110,19 @@ function indent(text: string, depth = 1): string {
     .join("\n");
 }
 
-function newMessageLines(message: BotChannelMessage): string[] {
+function newMessageLines(
+  message: BotChannelMessage,
+  channel: readonly ChannelMessage[],
+): string[] {
+  const quoted =
+    message.replyTo === undefined
+      ? undefined
+      : channel.find(({ messageId }) => messageId === message.replyTo);
   return [
     indent(`from:${message.authorId} ${message.content}`),
+    ...(quoted === undefined
+      ? []
+      : [indent(`in reply to ${historyLine(quoted).trimStart()}`, 2)]),
     ...(message.attachments?.length
       ? [
           indent(
@@ -162,7 +139,11 @@ function historyLine(message: ChannelMessage): string {
     message.content.length > TRIM_AT
       ? `${message.content.slice(0, TRIM_AT)} (message "${message.messageId}" is trimmed)`
       : message.content;
-  return indent(`from:${message.authorId} ${content}`);
+  const reply =
+    message.replyTo === undefined
+      ? ""
+      : ` (in reply to message "${message.replyTo}")`;
+  return indent(`from:${message.authorId}${reply} ${content}`);
 }
 
 function history(

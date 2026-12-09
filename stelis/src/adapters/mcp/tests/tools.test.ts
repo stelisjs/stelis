@@ -132,7 +132,7 @@ describe("the MCP HTTP endpoint", () => {
         sendMessage.mockClear();
         const sent = await client.callTool({
           name: "sendMessage",
-          arguments: { target: "chat", message: "Hello" },
+          arguments: { channelId: "chat", message: "Hello" },
         });
         expect(sendMessage).toHaveBeenCalledTimes(1);
         expect(sent.isError).not.toBe(true);
@@ -147,7 +147,7 @@ describe("the MCP HTTP endpoint", () => {
       sendMessage.mockRejectedValueOnce(new NotSubscribed("helper", "other"));
       const rejected = await reopened.callTool({
         name: "sendMessage",
-        arguments: { target: "other", message: "refused" },
+        arguments: { channelId: "other", message: "refused" },
       });
       expect(rejected.isError).toBe(true);
       expect(rejected.content).toEqual([
@@ -157,7 +157,7 @@ describe("the MCP HTTP endpoint", () => {
       ]);
       const fromResumedHistory = await reopened.callTool({
         name: "sendMessage",
-        arguments: { runId: "old-run", target: "chat", message: "Hello" },
+        arguments: { runId: "old-run", channelId: "chat", message: "Hello" },
       });
       expect(fromResumedHistory.isError).not.toBe(true);
       expect(sendMessage).toHaveBeenLastCalledWith(
@@ -168,7 +168,7 @@ describe("the MCP HTTP endpoint", () => {
       );
       const finished = await reopened.callTool({
         name: "sendMessage",
-        arguments: { target: "chat", message: "Added 3 ads.", done: true },
+        arguments: { channelId: "chat", message: "Added 3 ads.", done: true },
       });
       expect(finished.isError).not.toBe(true);
       expect(sendMessage).toHaveBeenLastCalledWith(
@@ -211,7 +211,7 @@ describe("the MCP HTTP endpoint", () => {
         (
           await unbound.callTool({
             name: "sendMessage",
-            arguments: { target: "chat", message: "Hello" },
+            arguments: { channelId: "chat", message: "Hello" },
           })
         ).isError,
       ).toBe(true);
@@ -221,7 +221,7 @@ describe("the MCP HTTP endpoint", () => {
             name: "sendMessage",
             arguments: {
               runId: "run-manual",
-              target: "chat",
+              channelId: "chat",
               message: "Hello",
             },
           })
@@ -239,7 +239,7 @@ describe("the MCP HTTP endpoint", () => {
     }
   });
 
-  test("reads bounded channel and thread pages through MCP and validates cursors and sizes", async () => {
+  test("reads bounded channel pages through MCP and validates cursors and sizes", async () => {
     const events = buildEventRegistry(stelisEvents);
     const log = new EventLog({ store: new MemoryStore(), registry: events });
     const metadata = { origin: "test" };
@@ -280,20 +280,9 @@ describe("the MCP HTTP endpoint", () => {
     await log.append(
       ChannelMessageReceived.create({
         channelId: "chat",
-        messageId: "reply-1",
-        threadId: "chat-11",
-        content: "In the thread",
-        mentions: [],
-      }),
-      metadata,
-    );
-    await log.append(
-      ChannelMessageSent.create({
-        channelId: "chat",
-        authorId: "helper",
-        messageId: "reply-2",
-        threadId: "chat-11",
-        content: "In the thread",
+        messageId: "reply",
+        replyTo: "chat-11",
+        content: "About that",
         mentions: [],
       }),
       metadata,
@@ -340,13 +329,15 @@ describe("the MCP HTTP endpoint", () => {
         ).messages.map((message) => message.messageId);
       const first = await read({});
       expect(first.isError).not.toBe(true);
-      expect(ids(first)).toEqual(
-        Array.from({ length: 10 }, (_, index) => `chat-${index + 3}`),
-      );
+      expect(ids(first)).toEqual([
+        ...Array.from({ length: 9 }, (_, index) => `chat-${index + 4}`),
+        "reply",
+      ]);
       expect(first.structuredContent).toMatchObject({
         messages: expect.arrayContaining([
           expect.objectContaining({ messageId: "chat-11", authorId: "user" }),
           expect.objectContaining({ messageId: "chat-12", authorId: "helper" }),
+          expect.objectContaining({ messageId: "reply", replyTo: "chat-11" }),
         ]),
       });
       expect(ids(await read({ before: "chat-3", size: 10 }))).toEqual([
@@ -360,30 +351,6 @@ describe("the MCP HTTP endpoint", () => {
       const foreignCursor = await read({ before: "other-5" });
       expect(foreignCursor.isError).toBe(true);
       expect(foreignCursor.content).toEqual([
-        {
-          type: "text",
-          text: expect.stringContaining('"code": "unknown_message"'),
-        },
-      ]);
-      const thread = await read({ threadId: "chat-11" });
-      expect(thread.structuredContent).toEqual({
-        messages: [
-          expect.objectContaining({ messageId: "chat-11" }),
-          expect.objectContaining({
-            messageId: "reply-1",
-            threadId: "chat-11",
-            authorId: "user",
-          }),
-          expect.objectContaining({
-            messageId: "reply-2",
-            threadId: "chat-11",
-            authorId: "helper",
-          }),
-        ],
-      });
-      const foreignThread = await read({ threadId: "other-11" });
-      expect(foreignThread.isError).toBe(true);
-      expect(foreignThread.content).toEqual([
         {
           type: "text",
           text: expect.stringContaining('"code": "unknown_message"'),

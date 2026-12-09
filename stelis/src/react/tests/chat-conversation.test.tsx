@@ -67,7 +67,7 @@ const history = [
   envelope(3, "stelis.ChannelMessageReceived", {
     channelId: "book",
     messageId: "ask",
-    threadId: "issue-1",
+    replyTo: "issue-1",
     content: "Fix the title",
     mentions: [],
   }),
@@ -75,7 +75,6 @@ const history = [
     channelId: "book",
     authorId: "stelis",
     messageId: "answer",
-    threadId: "issue-1",
     content: "Done",
     mentions: [],
   }),
@@ -112,10 +111,8 @@ async function render(
 const log = (root: ParentNode) =>
   root.querySelector('[role="log"]')?.textContent;
 
-const repliesButton = (root: ParentNode) =>
-  [...root.querySelectorAll("button")].find((button) =>
-    /^\d+ repl(y|ies)$/.test(button.textContent ?? ""),
-  );
+const replying = (root: ParentNode) =>
+  root.querySelector(".stelis-chat-replying");
 
 async function newSession(root: ParentNode) {
   await click(root.querySelector('[aria-label="Add to message"]'));
@@ -127,20 +124,51 @@ async function newSession(root: ParentNode) {
   );
 }
 
-test("shows the top-level messages, and opens a message's thread through onOpenThread", async () => {
-  const onOpenThread = vi.fn();
-  const root = await render({ onOpenThread });
+test("shows every message, a reply quoting the first line of the message it answers above its own", async () => {
+  const root = await render();
 
-  expect(log(root)).toContain("Issue #1");
-  expect(log(root)).toContain("Hello");
-  expect(log(root)).not.toContain("Fix the title");
-  const replies = repliesButton(root);
-  expect(replies?.textContent).toBe("2 replies");
+  expect(log(root)).toBe("Issue #1Issue #1Fix the titleDoneHello");
+  const reply = root.querySelectorAll(".stelis-chat-note")[1]!;
+  const quote = reply.querySelector('[aria-label^="In reply to"]');
+  expect(quote?.getAttribute("aria-label")).toBe("In reply to: Issue #1");
+  expect(quote?.nextElementSibling?.textContent).toContain("Fix the title");
+});
 
-  await click(replies ?? null);
-  expect(onOpenThread).toHaveBeenCalledWith("issue-1");
-  await click(root.querySelectorAll('[aria-label="Reply in thread"]')[1]!);
-  expect(onOpenThread).toHaveBeenLastCalledWith("hello");
+test("Reply on a message quotes it in the composer, and the message sent replies to it", async () => {
+  const root = await render();
+  const issue = root.querySelectorAll(".stelis-chat-note")[0]!;
+
+  await click(issue.querySelector('[aria-label="Reply"]'));
+  expect(replying(root)?.textContent).toBe("Replying to stelis Issue #1");
+  expect(root.activeElement).toBe(root.querySelector("textarea"));
+  await type(root.querySelector("textarea"), "Which title?");
+  await submit(root.querySelector("form"));
+
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
+    {
+      bot: "stelis",
+      channelId: "book",
+      content: "Which title?",
+      replyTo: "issue-1",
+    },
+  ]);
+  expect(replying(root)).toBeNull();
+});
+
+test("Cancel reply leaves the message to send replying to nothing", async () => {
+  const root = await render();
+  const hello = root.querySelectorAll(".stelis-chat-note")[3]!;
+
+  await click(hello.querySelector('[aria-label="Reply"]'));
+  expect(replying(root)?.textContent).toBe("Replying to yourself Hello");
+  await click(root.querySelector('[aria-label="Cancel reply"]'));
+  expect(replying(root)).toBeNull();
+  await type(root.querySelector("textarea"), "Never mind");
+  await submit(root.querySelector("form"));
+
+  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
+    { bot: "stelis", channelId: "book", content: "Never mind" },
+  ]);
 });
 
 test("shows and sends into the channel it is given in place of the bot's direct message", async () => {
@@ -169,68 +197,25 @@ test("shows and sends into the channel it is given in place of the bot's direct 
   ]);
 });
 
-test("offers no thread link without onOpenThread", async () => {
+test("lays a direct message out as notes: the bot's as bubbles without its name, the user's in the bot's colour, each with the actions it offers", async () => {
   const root = await render();
-  expect(log(root)).toContain("Issue #1");
-  expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
-  expect(repliesButton(root)).toBeUndefined();
-});
-
-test("shows a thread's message and its replies, and sends into the thread", async () => {
-  const root = await render({ threadId: "issue-1" });
-
-  expect(log(root)).toBe("Issue #1Fix the titleDone");
-  expect(root.querySelector('[aria-label="Reply in thread"]')).toBeNull();
-  await type(root.querySelector("textarea"), "Rename it");
-  await submit(root.querySelector("form"));
-
-  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
-    {
-      bot: "stelis",
-      channelId: "book",
-      content: "Rename it",
-      threadId: "issue-1",
-    },
-  ]);
-});
-
-test("with onSend, shows no messages, offers nothing to add, and sends through onSend alone", async () => {
-  const onSend = vi.fn(async () => {});
-  const root = await render({
-    onSend,
-    emptyMessage: "Nothing yet.",
-    labels: { send: "Write an issue" },
-  });
-
-  expect(log(root)).toBe("Nothing yet.");
-  expect(root.querySelector('[aria-label="Add to message"]')).toBeNull();
-  expect(root.activeElement).toBe(root.querySelector("textarea"));
-  await type(root.querySelector("textarea"), "Log every call");
-  await submit(root.querySelector("form"));
-
-  expect(onSend).toHaveBeenCalledWith("Log every call");
-  expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([]);
-  expect(root.querySelector("textarea")?.value).toBe("");
-  expect(root.querySelector('button[type="submit"]')?.textContent).toBe(
-    "Write an issue",
-  );
-});
-
-test("lays a thread of a direct message out as notes: the bot's as bubbles without its name, the user's in the bot's colour, each with the actions it offers", async () => {
-  const root = await render({ threadId: "issue-1" });
   const notes = [...root.querySelectorAll(".stelis-chat-note")];
 
   expect(notes.map((note) => note.tagName)).toEqual([
     "ARTICLE",
     "DIV",
     "ARTICLE",
+    "DIV",
   ]);
   expect(notes.map((note) => note.getAttribute("aria-label"))).toEqual([
     "stelis",
     null,
     "stelis",
+    null,
   ]);
-  expect(notes[1]!.textContent).toBe("Fix the title");
+  expect(notes[1]!.querySelector(".stelis-chat-note-bubble")?.textContent).toBe(
+    "Fix the title",
+  );
   expect(
     notes[1]!.querySelector<HTMLElement>(".stelis-chat-note-bubble")!.style
       .backgroundImage,
@@ -246,7 +231,12 @@ test("lays a thread of a direct message out as notes: the bot's as bubbles witho
         (button) => button.getAttribute("aria-label"),
       ),
     ),
-  ).toEqual([["Copy"], ["Copy"], ["Copy"]]);
+  ).toEqual([
+    ["Copy", "Reply"],
+    ["Copy", "Reply"],
+    ["Copy", "Reply"],
+    ["Copy", "Reply"],
+  ]);
 });
 
 test("focus puts the cursor in the composer", async () => {
@@ -256,7 +246,7 @@ test("focus puts the cursor in the composer", async () => {
   expect(root.activeElement).toBe(root.querySelector("textarea"));
 });
 
-test("divides the top-level messages where a new session starts, and starts one from New session", async () => {
+test("divides the messages where a new session starts, and starts one from New session", async () => {
   const reset = [
     ...history,
     envelope(6, "stelis.ChannelSessionReset", { channelId: "book" }),
@@ -269,7 +259,9 @@ test("divides the top-level messages where a new session starts, and starts one 
   ].map((entry) => reviveEnvelope({ ...entry } as Envelope));
   const root = await render({ offerNewSession: true }, reset);
 
-  expect(log(root)).toBe("Issue #1HelloNew session from hereAgain");
+  expect(log(root)).toBe(
+    "Issue #1Issue #1Fix the titleDoneHelloNew session from hereAgain",
+  );
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
@@ -283,19 +275,13 @@ test("divides the top-level messages where a new session starts, and starts one 
   ]);
 });
 
-test("offers no New session in a thread", async () => {
-  const root = await render({ threadId: "issue-1", offerNewSession: true });
-  expect(await newSession(root)).toBeUndefined();
-});
-
 test("draws an entry renderEntry answers for in the page, at the entry's place among the messages", async () => {
   const root = await render({
-    threadId: "issue-1",
     renderEntry: (entry) =>
       entry.id === "ask" ? <article>{entry.text} card</article> : undefined,
   });
 
-  expect(log(root)).toBe("Issue #1Done");
+  expect(log(root)).toBe("Issue #1DoneHello");
   expect(root.querySelector(".stelis-chat-scroller")).toBeNull();
   const [, second] = root.querySelector('[role="log"]')!.children;
   expect(second!.matches('slot[name="ask"]')).toBe(true);
@@ -305,10 +291,7 @@ test("draws an entry renderEntry answers for in the page, at the entry's place a
 });
 
 test("draws aside in the page, beside the messages in the area that scrolls", async () => {
-  const root = await render({
-    threadId: "issue-1",
-    aside: <nav>Steps</nav>,
-  });
+  const root = await render({ aside: <nav>Steps</nav> });
 
   const messages = root.querySelector('[role="log"]')!;
   const [first, second] = messages.parentElement!.children;
@@ -325,7 +308,6 @@ test("draws aside in the page, beside the messages in the area that scrolls", as
 
 test("leaves out an entry renderEntry returns null for, and passes each entry's place among the shown entries", async () => {
   const root = await render({
-    threadId: "issue-1",
     renderEntry: (entry, index, entries) => {
       if (entry.id === "ask") {
         return null;
@@ -338,17 +320,16 @@ test("leaves out an entry renderEntry returns null for, and passes each entry's 
     },
   });
 
-  expect(log(root)).toBe("Issue #1");
+  expect(log(root)).toBe("Issue #1Hello");
   expect(root.querySelector('slot[name="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="ask"]')).toBeNull();
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
-    "3 of 3, after ask",
+    "3 of 4, after ask",
   );
 });
 
 test("draws a bot message renderEntry answers for in the page in place of its note", async () => {
   const root = await render({
-    threadId: "issue-1",
     renderEntry: (entry) =>
       entry.id === "answer" ? (
         <article>{entry.text} by stelis</article>
@@ -358,12 +339,13 @@ test("draws a bot message renderEntry answers for in the page in place of its no
   const notes = [...root.querySelectorAll(".stelis-chat-note")];
   expect(notes.map((note) => note.textContent)).toEqual([
     "Issue #1",
-    "Fix the title",
+    "Issue #1Fix the title",
+    "Hello",
   ]);
   expect(
     root
       .querySelector('[role="log"]')!
-      .lastElementChild?.matches('slot[name="answer"]'),
+      .children[2]?.matches('slot[name="answer"]'),
   ).toBe(true);
   expect(root.host.querySelector('[slot="answer"] article')?.textContent).toBe(
     "Done by stelis",
@@ -403,10 +385,7 @@ test("draws the line renderStatus answers for in the page while the bot works, w
 });
 
 test("draws footer in the page, between the messages and the composer", async () => {
-  const root = await render({
-    threadId: "issue-1",
-    footer: <section>Workflow</section>,
-  });
+  const root = await render({ footer: <section>Workflow</section> });
 
   const conversation = root.querySelector(".stelis-chat-conversation")!;
   const children = [...conversation.children];
@@ -425,10 +404,9 @@ test("draws footer in the page, between the messages and the composer", async ()
 });
 
 test("draws an empty message that is not a string in the page", async () => {
-  const root = await render({
-    onSend: async () => {},
-    emptyMessage: <h4>Nothing here yet</h4>,
-  });
+  const root = await render({ emptyMessage: <h4>Nothing here yet</h4> }, [
+    history[0]!,
+  ]);
 
   const slot = root.querySelector(".stelis-chat-empty slot")!;
   expect(

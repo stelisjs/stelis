@@ -266,7 +266,7 @@ export {
   sendChannelMessageHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
-  setThreadDirectoryHandler,
+  setChannelDirectoryHandler,
   updateBotSettingsHandler,
   updateDynamicBotHandler,
 } from "./core/bots/handlers/chat-handlers.js";

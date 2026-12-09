@@ -41,14 +41,14 @@ const config = {
 
 let app: TestApp;
 let channelId: string;
-let threadId: string;
+let issueId: string;
 
 beforeEach(async () => {
   app = await testApp(config);
   const outcome = await app.send(
     PostBotMessage.create({ bot: "helper", content: "Issue #1" }),
   );
-  ({ channelId, messageId: threadId } = outcome.result as {
+  ({ channelId, messageId: issueId } = outcome.result as {
     channelId: string;
     messageId: string;
   });
@@ -65,7 +65,6 @@ const posted = async () => {
   const outcome = await app.send(
     PostSystemMessage.create({
       channelId,
-      threadId,
       content: "Implement started",
       data,
     }),
@@ -74,7 +73,7 @@ const posted = async () => {
   return (outcome.result as { messageId: string }).messageId;
 };
 
-test("posts a system message with its data in a thread and, without mentions, starts no session", async () => {
+test("posts a system message with its data and, without mentions, starts no session", async () => {
   const messageId = await posted();
   await app.settled();
 
@@ -83,7 +82,6 @@ test("posts a system message with its data in a thread and, without mentions, st
   ).toEqual({
     channelId,
     messageId,
-    threadId,
     content: "Implement started",
     mentions: [],
     data,
@@ -92,46 +90,25 @@ test("posts a system message with its data in a thread and, without mentions, st
     1,
   );
   expect(app.state(chatProjection).chats[channelId]).toEqual([
-    { id: threadId, from: "bot", authorId: "helper", text: "Issue #1" },
-    {
-      id: messageId,
-      from: "system",
-      text: "Implement started",
-      data,
-      threadId,
-    },
+    { id: issueId, from: "bot", authorId: "helper", text: "Issue #1" },
+    { id: messageId, from: "system", text: "Implement started", data },
   ]);
   expect(app.log.some((entry) => RunStarted.is(entry))).toBe(false);
   expect(app.sessions.specs).toEqual([]);
 });
 
-test("a session started by a later user message reads the system message in the thread's history", async () => {
+test("a session started by a later user message reads the system message in the channel's history", async () => {
   await posted();
 
   await app.send(
-    SendChannelMessage.create({
-      threadId,
-      content: "What is left?",
-    }),
+    SendChannelMessage.create({ channelId, content: "What is left?" }),
   );
   await app.settled();
 
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain(
-    `new messages in channel ${channelId}, thread ${threadId}\n    from:user What is left?\n\nmessage history for thread ${threadId} (capped at 5kb)\n    from:helper Issue #1\n    from:system Implement started`,
+    `new messages in channel ${channelId}\n    from:user What is left?\n\nmessage history for channel ${channelId} (capped at 5kb)\n    from:helper Issue #1\n    from:system Implement started`,
   );
-});
-
-test("refuses to post in the thread of a message the channel does not have", async () => {
-  expect(
-    await app.send(
-      PostSystemMessage.create({
-        channelId,
-        threadId: "missing",
-        content: "Implement started",
-      }),
-    ),
-  ).toMatchObject({ status: "rejected" });
 });
 
 test("refuses to post in a channel that does not exist", async () => {
@@ -146,7 +123,6 @@ test("a system message notifies the bot it mentions", async () => {
   const outcome = await app.send(
     PostSystemMessage.create({
       channelId,
-      threadId,
       content: "Lint failed",
       mentions: ["helper"],
     }),
@@ -156,7 +132,7 @@ test("a system message notifies the bot it mentions", async () => {
   expect(outcome.status).toBe("done");
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain(
-    `you have been mentioned in channel ${channelId}, thread ${threadId}\n    from:system Lint failed`,
+    `you have been mentioned in channel ${channelId}\n    from:system Lint failed`,
   );
 });
 
@@ -164,7 +140,6 @@ test("refuses a system message that mentions a bot not subscribed to the channel
   const outcome = await app.send(
     PostSystemMessage.create({
       channelId,
-      threadId,
       content: "Lint failed",
       mentions: ["reviewer"],
     }),
@@ -197,7 +172,6 @@ test("a system message for a bot that mentions it starts the bot's session in it
     bot: "reviewer",
     channelId: direct,
   });
-  expect(started?.payload.tags).not.toHaveProperty("threadId");
 });
 
 test("refuses a system message with neither a channel nor a bot", async () => {

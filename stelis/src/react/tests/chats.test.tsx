@@ -41,7 +41,6 @@ const answered = envelope(3, "stelis.ChannelMessageSent", {
   channelId: "scout-dm",
   authorId: "scout",
   messageId: "answer",
-  threadId: "question",
   content: "One write-up.",
   mentions: [],
 });

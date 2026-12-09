@@ -16,7 +16,8 @@ export const SYSTEM_AUTHOR = "system";
 export interface ChannelMessage {
   messageId: string;
   channelId: string;
-  threadId?: string;
+  /** The message this one replies to. */
+  replyTo?: string;
   /** `"user"`, `"system"` or the id of the bot that wrote it. */
   authorId: string;
   /** The ids of the bots the message notifies by name. */
@@ -45,7 +46,6 @@ export interface BotSession {
   cwd?: string;
   /** Absent when the session works on a stage of a workflow. */
   channelId?: string;
-  threadId?: string;
   /** The tools the session can call: the bot's, or the channel's in their place. */
   mcpTools: readonly BotTool[];
   /** What the config's `agents` says for the bot's agent, its paths absolute. */

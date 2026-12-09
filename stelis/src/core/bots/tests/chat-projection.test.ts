@@ -11,7 +11,6 @@ import {
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
-  ChannelToolFinished,
   ChannelToolStarted,
   CommandHandled,
   RunFailed,
@@ -48,46 +47,34 @@ const root = ChannelMessageReceived.create({
   content: "Plan the trip",
 });
 
-test("thread replies and their tool calls carry the thread's root message id", async () => {
+test("a user's reply carries the message it replies to", async () => {
   const state = await folded([
     opened,
     root,
-    ChannelMessageReceived.create({
-      channelId: "c1",
-      mentions: [],
-      messageId: "ask",
-      threadId: "root",
-      content: "Which dates?",
-    }),
-    ChannelToolStarted.create({
-      channelId: "c1",
-      bot: "helper",
-      threadId: "root",
-      callId: "call",
-      tool: "Read",
-      summary: "Read: calendar",
-    }),
     ChannelMessageSent.create({
       channelId: "c1",
       authorId: "helper",
       mentions: [],
       messageId: "answer",
-      threadId: "root",
-      content: "Next week",
+      content: "Where to?",
+    }),
+    ChannelMessageReceived.create({
+      channelId: "c1",
+      mentions: [],
+      messageId: "ask",
+      replyTo: "answer",
+      content: "Lisbon",
     }),
   ]);
 
-  expect(state.chats.c1!.map(({ id, threadId }) => ({ id, threadId }))).toEqual(
-    [
-      { id: "root", threadId: undefined },
-      { id: "ask", threadId: "root" },
-      { id: "call", threadId: "root" },
-      { id: "answer", threadId: "root" },
-    ],
-  );
+  expect(state.chats.c1!.map(({ id, replyTo }) => ({ id, replyTo }))).toEqual([
+    { id: "root", replyTo: undefined },
+    { id: "answer", replyTo: undefined },
+    { id: "ask", replyTo: "answer" },
+  ]);
 });
 
-test("a failed thread run adds its failure to the thread and finishes only that thread's tools", async () => {
+test("a failed run adds its failure to the channel and finishes its running tools", async () => {
   const started = [
     opened,
     root,
@@ -96,11 +83,6 @@ test("a failed thread run adds its failure to the thread and finishes only that 
       runType: BOT_SESSION_RUN_TYPE,
       tags: { channelId: "c1" },
     }),
-    RunStarted.create({
-      runId: "thread",
-      runType: BOT_SESSION_RUN_TYPE,
-      tags: { channelId: "c1", threadId: "root" },
-    }),
     ChannelToolStarted.create({
       channelId: "c1",
       bot: "helper",
@@ -108,61 +90,31 @@ test("a failed thread run adds its failure to the thread and finishes only that 
       tool: "Bash",
       summary: "Bash: npm test",
     }),
-    ChannelToolStarted.create({
-      channelId: "c1",
-      bot: "helper",
-      threadId: "root",
-      callId: "thread-call",
-      tool: "Read",
-      summary: "Read: calendar",
-    }),
   ];
   const running = await folded(started);
-  expect(running.threadRuns).toEqual({ thread: "root" });
+  expect(running.running).toEqual({ main: "c1" });
 
   const after = await folded([
     ...started,
-    RunFailed.create({ runId: "thread", data: {} }),
+    RunFailed.create({ runId: "main", data: {} }),
   ]);
 
-  expect(after.threadRuns).toEqual({});
-  expect(after.running).toEqual({ main: "c1" });
+  expect(after.running).toEqual({});
   expect(
-    after.chats.c1!.map(({ id, from, tool, status, threadId }) => ({
+    after.chats.c1!.map(({ id, from, tool, status }) => ({
       id,
       from,
       tool: tool?.status,
       status,
-      threadId,
     })),
   ).toEqual([
-    {
-      id: "root",
-      from: "user",
-      tool: undefined,
-      status: undefined,
-      threadId: undefined,
-    },
-    {
-      id: "main-call",
-      from: "tool",
-      tool: "running",
-      status: undefined,
-      threadId: undefined,
-    },
-    {
-      id: "thread-call",
-      from: "tool",
-      tool: "done",
-      status: undefined,
-      threadId: "root",
-    },
+    { id: "root", from: "user", tool: undefined, status: undefined },
+    { id: "main-call", from: "tool", tool: "done", status: undefined },
     {
       id: expect.any(String),
       from: "system",
       tool: undefined,
       status: "failed",
-      threadId: "root",
     },
   ]);
 });
@@ -181,62 +133,7 @@ const inChat = (
   streamId: "$all",
 });
 
-test("a step started while a thread's tool call runs is in that thread, and one started after the call ended is at the top level", async () => {
-  const calling = await folded([
-    opened,
-    root,
-    ChannelToolStarted.create({
-      channelId: "c1",
-      bot: "helper",
-      threadId: "root",
-      callId: "call",
-      tool: "Lint",
-      summary: "Lint",
-    }),
-  ]);
-  const lint = ExecuteCliCommand.create({ command: "pnpm lint" });
-  const state = [
-    inChat("during", lint),
-    inChat(
-      "ended",
-      ChannelToolFinished.create({
-        channelId: "c1",
-        bot: "helper",
-        callId: "call",
-      }),
-    ),
-    inChat("after", lint),
-  ].reduce(chatProjection.reduce, calling);
-
-  expect(
-    state.chats.c1!.flatMap(({ id, threadId, step }) =>
-      step === undefined ? [] : [{ id, threadId, step }],
-    ),
-  ).toEqual([
-    {
-      id: "during",
-      threadId: "root",
-      step: {
-        id: "during",
-        kind: "command",
-        name: "pnpm lint",
-        status: "running",
-      },
-    },
-    {
-      id: "after",
-      threadId: undefined,
-      step: {
-        id: "after",
-        kind: "command",
-        name: "pnpm lint",
-        status: "running",
-      },
-    },
-  ]);
-});
-
-test("a step whose command tags a chat and a thread is in that thread, whatever chat started it and whatever tool call runs", async () => {
+test("a step whose command tags a chat is in that chat, whatever chat started it", async () => {
   const calling = await folded([
     opened,
     root,
@@ -248,7 +145,7 @@ test("a step whose command tags a chat and a thread is in that thread, whatever 
       summary: "Start",
     }),
   ]);
-  const tags = { channelId: "c1", threadId: "root" };
+  const tags = { channelId: "c1" };
   const lint = ExecuteCliCommand.create({ command: "pnpm lint", tags });
   const elsewhere = (id: string, pending: Parameters<typeof inChat>[1]) => ({
     ...inChat(id, pending),
@@ -268,12 +165,12 @@ test("a step whose command tags a chat and a thread is in that thread, whatever 
   ].reduce(chatProjection.reduce, calling);
 
   expect(
-    state.chats.c1!.flatMap(({ id, threadId, step }) =>
-      step === undefined ? [] : [{ id, threadId, status: step.status }],
+    state.chats.c1!.flatMap(({ id, step }) =>
+      step === undefined ? [] : [{ id, status: step.status }],
     ),
   ).toEqual([
-    { id: "from-chat", threadId: "root", status: "running" },
-    { id: "from-elsewhere", threadId: "root", status: "done" },
+    { id: "from-chat", status: "running" },
+    { id: "from-elsewhere", status: "done" },
   ]);
   expect(state.chats.elsewhere).toBeUndefined();
 });

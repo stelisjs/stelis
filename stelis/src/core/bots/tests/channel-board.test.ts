@@ -2,13 +2,13 @@ import { describe, expect, test } from "vite-plus/test";
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
+  ChannelDirectorySet,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
   ChannelSessionReset,
   ChannelSystemMessagePosted,
   RunStarted,
-  ThreadDirectorySet,
   stelisEvents,
 } from "../../system/events/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
@@ -39,17 +39,16 @@ const botSession = (
   runId: string,
   sessionId: string,
   {
-    threadId,
+    channelId = "c1",
     lastMessageId = "m1",
-  }: { threadId?: string; lastMessageId?: string } = {},
+  }: { channelId?: string; lastMessageId?: string } = {},
 ) =>
   RunStarted.create({
     runId,
     runType: BOT_SESSION_RUN_TYPE,
     tags: {
       bot: "helper",
-      channelId: "c1",
-      ...(threadId === undefined ? {} : { threadId }),
+      channelId,
       sessionId,
       lastMessageId,
       command: "true",
@@ -83,7 +82,6 @@ describe("foldChannel", () => {
       ChannelSystemMessagePosted.create({
         channelId: "c1",
         messageId: "m3",
-        threadId: "m1",
         content: "Lint failed",
         mentions: ["router"],
       }),
@@ -120,7 +118,6 @@ describe("foldChannel", () => {
       {
         messageId: "m3",
         channelId: "c1",
-        threadId: "m1",
         authorId: "system",
         mentions: ["router"],
         content: "Lint failed",
@@ -162,20 +159,23 @@ describe("foldChannel", () => {
     expect(channel.messages).toHaveLength(1);
   });
 
-  test("records each thread's directory", async () => {
+  test("a user's reply keeps the message it replies to", async () => {
     const log = freshLog();
     const events = await log.append(
       [
         opened,
-        ThreadDirectorySet.create({
+        ChannelMessageReceived.create({
           channelId: "c1",
-          threadId: "t1",
-          cwd: "/a",
+          messageId: "m1",
+          content: "first",
+          mentions: [],
         }),
-        ThreadDirectorySet.create({
+        ChannelMessageReceived.create({
           channelId: "c1",
-          threadId: "t1",
-          cwd: "/b",
+          messageId: "m2",
+          replyTo: "m1",
+          content: "about that",
+          mentions: [],
         }),
       ],
       { origin: "test" },
@@ -186,7 +186,29 @@ describe("foldChannel", () => {
         new Map(),
       )
       .get("c1")!;
-    expect(channel.directories).toEqual({ t1: "/b" });
+    expect(channel.messages.map(({ replyTo }) => replyTo)).toEqual([
+      undefined,
+      "m1",
+    ]);
+  });
+
+  test("records the channel's latest directory", async () => {
+    const log = freshLog();
+    const events = await log.append(
+      [
+        opened,
+        ChannelDirectorySet.create({ channelId: "c1", cwd: "/a" }),
+        ChannelDirectorySet.create({ channelId: "c1", cwd: "/b" }),
+      ],
+      { origin: "test" },
+    );
+    const channel = events
+      .reduce<ChannelMap>(
+        (state, event) => foldChannel(state, event),
+        new Map(),
+      )
+      .get("c1")!;
+    expect(channel.directory).toBe("/b");
   });
 
   test("ignores a message for an unknown channel with a warning", async () => {
@@ -219,34 +241,34 @@ describe("foldBotSessions", () => {
     );
   }
 
-  test("counts the turns of one session per bot and conversation, and restarts the count on a new session", async () => {
+  test("counts the turns of one session per bot and channel, and restarts the count on a new session", async () => {
     const state = await fold([
       botSession("run-1", "run-1"),
       botSession("run-2", "run-1", { lastMessageId: "m4" }),
-      botSession("run-3", "run-3", { threadId: "t1" }),
-      botSession("run-4", "run-4", { threadId: "t1", lastMessageId: "m9" }),
+      botSession("run-3", "run-3", { channelId: "c2" }),
+      botSession("run-4", "run-4", { channelId: "c2", lastMessageId: "m9" }),
     ]);
     expect(state.get("c1")?.get("helper")).toEqual({
       sessionId: "run-1",
       turns: 2,
       lastSeenMessageId: "m4",
     });
-    expect(state.get("t1")?.get("helper")).toEqual({
+    expect(state.get("c2")?.get("helper")).toEqual({
       sessionId: "run-4",
       turns: 1,
       lastSeenMessageId: "m9",
     });
   });
 
-  test("a reset clears the conversation it names, and a thread's directory clears the thread", async () => {
+  test("a reset clears the channel it names, and so does setting the channel's directory", async () => {
     const state = await fold([
       botSession("run-1", "run-1"),
-      botSession("run-2", "run-2", { threadId: "t1" }),
-      botSession("run-3", "run-3", { threadId: "t2" }),
+      botSession("run-2", "run-2", { channelId: "c2" }),
+      botSession("run-3", "run-3", { channelId: "c3" }),
       ChannelSessionReset.create({ channelId: "c1" }),
-      ThreadDirectorySet.create({ channelId: "c1", threadId: "t1", cwd: "/w" }),
+      ChannelDirectorySet.create({ channelId: "c2", cwd: "/w" }),
     ]);
-    expect([...state.keys()]).toEqual(["t2"]);
+    expect([...state.keys()]).toEqual(["c3"]);
   });
 
   test("ignores runs of other types and bot sessions without a session id", async () => {

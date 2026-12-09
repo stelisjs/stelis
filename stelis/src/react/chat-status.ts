@@ -11,26 +11,20 @@ interface Snapshot {
   activity?: string;
 }
 
-export function useChatStatus(
-  channelId: string | undefined,
-  running: boolean,
-  threadId?: string,
-) {
+export function useChatStatus(channelId: string | undefined, running: boolean) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
   const [source, setSource] = useState({
     client,
     channelId,
     running,
-    threadId,
   });
   if (
     source.client !== client ||
     source.channelId !== channelId ||
-    source.running !== running ||
-    source.threadId !== threadId
+    source.running !== running
   ) {
-    setSource({ client, channelId, running, threadId });
+    setSource({ client, channelId, running });
     setWaiting(undefined);
   }
   useEffect(() => {
@@ -44,11 +38,7 @@ export function useChatStatus(
       try {
         const { channel: snapshot } = await ask<{ channel: ChannelSummary }>(
           client,
-          ReadChannel.create({
-            channelId,
-            after,
-            ...(threadId ? { threadId } : {}),
-          }),
+          ReadChannel.create({ channelId, after }),
         );
         after = snapshot.lastMessageId;
         if (!controller.signal.aborted) {
@@ -72,7 +62,7 @@ export function useChatStatus(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, channelId, running, threadId]);
+  }, [client, channelId, running]);
   const queued: ReadonlySet<string> = new Set(
     running && waiting !== undefined && waiting.channelId === channelId
       ? waiting.queued

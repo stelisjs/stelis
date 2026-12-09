@@ -10,14 +10,16 @@ export function createMessageForwarder() {
     async handler(event, context) {
       const { payload } = event;
       const { channelId, bot } = await context.getState(savedRouting);
-      const { threadOf } = await context.getState(postedMessages);
-      const thread =
+      const posted = await context.getState(postedMessages);
+      const replied =
         MessageReceived.is(event) && event.payload.replyTo
-          ? threadOf.get(event.payload.replyTo)
+          ? posted.get(event.payload.replyTo)
           : undefined;
-      const target =
-        thread ??
-        (bot && payload.channelId === channelId ? { bot } : undefined);
+      const target = replied
+        ? { channelId: replied.channelId, replyTo: replied.messageId }
+        : bot && payload.channelId === channelId
+          ? { bot }
+          : undefined;
       if (target === undefined) {
         return;
       }
@@ -30,7 +32,7 @@ export function createMessageForwarder() {
       );
       if (outcome.status !== "done") {
         context.log(
-          `Message for ${target.bot} ${outcome.status}: ${outcome.reason ?? "no reason given"}`,
+          `Message for ${"bot" in target ? target.bot : target.channelId} ${outcome.status}: ${outcome.reason ?? "no reason given"}`,
         );
       }
     },

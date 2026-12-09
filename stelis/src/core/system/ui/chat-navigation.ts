@@ -27,7 +27,6 @@ export interface ChatState {
   chat: {
     bot?: string;
     channel?: string;
-    thread?: string;
     settings: boolean;
     newBot: boolean;
     newChannel: boolean;
@@ -46,7 +45,6 @@ const ChatWindowOpened = uiEvent(
   "stelis.ChatWindowOpened",
   z.object({
     channel: z.string().min(1),
-    thread: z.string().min(1).optional(),
     minimized: z.boolean().optional(),
   }),
 );
@@ -76,10 +74,9 @@ const initial: ChatState = {
 };
 
 export const samePlace = (one: ChatPlace, other: ChatPlace) =>
-  one.channel === other.channel && one.thread === other.thread;
+  one.channel === other.channel;
 
-const placeOf = ({ channel, thread }: ChatPlace): ChatPlace =>
-  thread === undefined ? { channel } : { channel, thread };
+const placeOf = ({ channel }: ChatPlace): ChatPlace => ({ channel });
 
 function opened(
   windows: readonly ChatWindow[],
@@ -154,13 +151,11 @@ function shown(state: ChatState, view: ChatView): ChatState {
     const form = newBot || newChannel;
     const bot = form ? undefined : view.bot;
     const channel = form ? undefined : view.channel;
-    const thread = channel === undefined ? undefined : view.thread;
     return {
       ...open,
       chat: {
         bot,
         channel,
-        ...(thread === undefined ? {} : { thread }),
         settings: bot !== undefined && view.settings === true,
         newBot,
         newChannel,

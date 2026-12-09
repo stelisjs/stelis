@@ -208,58 +208,50 @@ test("a message can name an older channel", async () => {
   expect(service.messages(newer.channelId)).toEqual([]);
 });
 
-test("a reply finds its thread's channel, and refuses a root that is missing or a reply", async () => {
+test("a reply lands in the channel of the message it answers, and refuses a message that channel does not hold", async () => {
   const bot = await registry.create(
     { name: "cook", template: "plain" },
     emitted,
   );
   const { channelId } = await service.open(bot.id);
-  const { messageId: root } = await service.receive(channelId, "question");
-  await service.open(bot.id);
-  const outcome = await send({ bot: bot.id, threadId: root, content: "more" });
+  const { messageId: question } = await service.receive(channelId, "question");
+  const newer = await service.open(bot.id);
+  const outcome = await send({
+    bot: bot.id,
+    replyTo: question,
+    content: "more",
+  });
   expect(outcome).toMatchObject({ status: "done", result: { channelId } });
   const { messageId: reply } = outcome.result as { messageId: string };
   expect(
     appended.findLast((entry) => ChannelMessageReceived.is(entry))!.payload,
-  ).toMatchObject({
-    channelId,
-    messageId: reply,
-    threadId: root,
-  });
+  ).toMatchObject({ channelId, messageId: reply, replyTo: question });
 
   for (const payload of [
-    { threadId: "missing" },
-    { threadId: reply },
-    { channelId, threadId: "missing" },
-    { channelId, threadId: reply },
+    { replyTo: "missing" },
+    { channelId, replyTo: "missing" },
+    { channelId: newer.channelId, replyTo: question },
   ]) {
     expect(
       await send({ bot: bot.id, content: "lost", ...payload }),
-    ).toMatchObject({
-      status: "rejected",
-    });
+    ).toMatchObject({ status: "rejected" });
   }
   expect(
     appended.filter((entry) => ChannelMessageReceived.is(entry)),
   ).toHaveLength(2);
 });
 
-test("stopping a thread stops that thread's session", async () => {
+test("stopping a channel stops its sessions", async () => {
   const bot = await registry.create(
     { name: "cook", template: "plain" },
     emitted,
   );
   const { channelId } = await service.open(bot.id);
-  expect(
-    await send({ channelId, threadId: "root" }, StopChannel.name),
-  ).toMatchObject({
+  expect(await send({ channelId }, StopChannel.name)).toMatchObject({
     status: "done",
     result: { stopped: true },
   });
-  expect(sessions.stopSession).toHaveBeenCalledExactlyOnceWith(
-    channelId,
-    "root",
-  );
+  expect(sessions.stopSession).toHaveBeenCalledExactlyOnceWith(channelId);
 });
 
 test("a bot reply lands in the named channel without notifying its own bot", async () => {

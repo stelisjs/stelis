@@ -112,12 +112,8 @@ test("each message offers its actions, each with a label and a title", async () 
   ]);
   const [user, bot] = notes(log);
 
-  expect(labelsOf(user!)).toEqual(["Copy", "Reply in thread"]);
-  expect(labelsOf(bot!)).toEqual([
-    "Copy",
-    "Reply in thread",
-    "Message options",
-  ]);
+  expect(labelsOf(user!)).toEqual(["Copy", "Reply"]);
+  expect(labelsOf(bot!)).toEqual(["Copy", "Reply", "Message options"]);
   for (const button of actionsOf(bot!)) {
     expect(button.disabled).toBe(false);
     expect(button.title).toBe(button.getAttribute("aria-label"));
@@ -128,7 +124,7 @@ test("a message with no text has nothing to copy", async () => {
   const log = await render([
     { id: "b", from: "bot", text: "", attachments: [attachment] },
   ]);
-  expect(labelsOf(notes(log)[0]!)).toEqual(["Reply in thread"]);
+  expect(labelsOf(notes(log)[0]!)).toEqual(["Reply"]);
 });
 
 test("Copy puts the text of the message on the clipboard and reports it", async () => {

@@ -4,10 +4,10 @@ import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
+  ChannelDirectorySet,
   DirectoryAsked,
   RunStarted,
   stelisEvents,
-  ThreadDirectorySet,
 } from "../../system/events/stelis-events.js";
 import { stelisCommands } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
@@ -76,7 +76,7 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`Timed out waiting for ${what}.`);
 }
 
-describe("a conversation's directory", () => {
+describe("a channel's directory", () => {
   let log: EventLog;
   let board: ChannelBoard;
   let runBoard: RunBoard;
@@ -118,7 +118,7 @@ describe("a conversation's directory", () => {
       registry: buildEventRegistry(stelisEvents),
       commands: buildCommandRegistry(stelisCommands),
     });
-    folders = ["/work", "/thread"];
+    folders = ["/work"];
     await boot();
   });
 
@@ -141,7 +141,7 @@ describe("a conversation's directory", () => {
     return (await service.createChannel("research", bots, emit)).channelId;
   }
 
-  test("a bot whose agent has no directory waits in a conversation without one; the chat asks once and the answer hands it every waiting message together", async () => {
+  test("a bot whose agent has no directory waits in a channel without one; the chat asks once and the answer hands it every waiting message together", async () => {
     const { channelId } = await service.open("scout");
     await service.receive(channelId, "find this week's write-ups");
     await until(() => asks(channelId).length === 1, "the chat to ask");
@@ -157,7 +157,7 @@ describe("a conversation's directory", () => {
       },
     ]);
 
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     await until(() => sessions.handed.length === 1, "the waiting messages");
     expect(sessions.handed).toEqual([
       {
@@ -170,47 +170,6 @@ describe("a conversation's directory", () => {
     await service.receive(channelId, "thanks");
     await until(() => sessions.handed.length === 2, "the next message");
     expect(asks(channelId)).toHaveLength(1);
-  });
-
-  test("a thread works in its conversation's directory, or asks in the thread, and the channel's answer reaches the thread too", async () => {
-    const { channelId } = await service.open("scout");
-    const { messageId: post } = await service.post("scout", "A finding", {
-      channelId,
-    });
-    await service.receive(channelId, "about this", { threadId: post });
-    await until(() => asks(channelId).length === 1, "the thread to ask");
-    expect(asks(channelId)[0]).toMatchObject({ threadId: post });
-    expect(sessions.handed).toEqual([]);
-
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
-    await until(() => sessions.handed.length === 1, "the thread's message");
-    expect(sessions.handed).toEqual([
-      { bot: "scout", messages: ["about this"] },
-    ]);
-
-    const { messageId: later } = await service.post("scout", "Another", {
-      channelId,
-    });
-    await service.receive(channelId, "and this", { threadId: later });
-    await until(() => sessions.handed.length === 2, "the next thread");
-    expect(asks(channelId)).toHaveLength(1);
-  });
-
-  test("a thread's own directory answers only that thread", async () => {
-    const { channelId } = await service.open("scout");
-    await service.receive(channelId, "top level");
-    const { messageId: root } = await service.post("scout", "A finding", {
-      channelId,
-    });
-    await service.receive(channelId, "in the thread", { threadId: root });
-    await until(() => asks(channelId).length === 2, "both to ask");
-
-    await service.setThreadDirectory(channelId, root, "/thread", emit);
-    await until(() => sessions.handed.length === 1, "the thread's message");
-    await tick();
-    expect(sessions.handed).toEqual([
-      { bot: "scout", messages: ["in the thread"] },
-    ]);
   });
 
   test("in a channel, a bot with a directory or no agent answers at once, and one ask names every bot that waits", async () => {
@@ -230,7 +189,7 @@ describe("a conversation's directory", () => {
       data: { ask: "directory", bots: ["scout", "critic"] },
     });
 
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     await until(() => sessions.handed.length === 3, "both waiting bots");
     expect(sessions.handed.slice(1)).toEqual([
       { bot: "scout", messages: ["what changed?"] },
@@ -249,7 +208,7 @@ describe("a conversation's directory", () => {
     await tick();
     expect(asks(channelId)).toHaveLength(1);
 
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     await until(() => sessions.handed.length === 2, "both waiting bots");
     expect(sessions.handed).toEqual([
       {
@@ -264,24 +223,24 @@ describe("a conversation's directory", () => {
     const { channelId } = await service.open("scout");
 
     await expect(
-      service.setThreadDirectory(channelId, undefined, "notes", emit),
+      service.setDirectory(channelId, "notes", emit),
     ).rejects.toThrow(
       new DirectoryRefused(
         '"notes" is not an absolute path. Write the whole path of the folder, such as /Users/me/notes.',
       ),
     );
     await expect(
-      service.setThreadDirectory(channelId, undefined, "/gone", emit),
+      service.setDirectory(channelId, "/gone", emit),
     ).rejects.toThrow(new DirectoryRefused('There is no folder at "/gone".'));
     expect(board.get(channelId)?.directory).toBeUndefined();
   });
 
-  test("after a restart, a conversation that asked still waits with the messages its bot has not answered, and one that has its directory asks nothing", async () => {
+  test("after a restart, a channel that asked still waits with the messages its bot has not answered, and one that has its directory asks nothing", async () => {
     const { channelId } = await service.open("scout");
     await service.receive(channelId, "first");
     await until(() => asks(channelId).length === 1, "the chat to ask");
     const { channelId: answered } = await service.open("critic");
-    await service.setThreadDirectory(answered, undefined, "/work", emit);
+    await service.setDirectory(answered, "/work", emit);
 
     shutdown();
     await boot();
@@ -294,7 +253,7 @@ describe("a conversation's directory", () => {
     ]);
     expect(asks(answered)).toEqual([]);
 
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     await until(() => sessions.handed.length === 2, "the waiting message");
     expect(sessions.handed[1]).toEqual({ bot: "scout", messages: ["first"] });
   });
@@ -320,22 +279,19 @@ describe("a conversation's directory", () => {
 
     shutdown();
     await boot();
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     await until(() => sessions.handed.length === 1, "the unseen message");
     expect(sessions.handed).toEqual([{ bot: "scout", messages: ["unseen"] }]);
   });
 
-  test("the channel's directory is folded apart from its threads' and recorded without a thread id", async () => {
+  test("the channel's directory is recorded with the channel and folded onto it", async () => {
     const { channelId } = await service.open("scout");
-    await service.setThreadDirectory(channelId, undefined, "/work", emit);
+    await service.setDirectory(channelId, "/work", emit);
     const events: unknown[] = [];
-    for await (const entry of log.read({ types: [ThreadDirectorySet.name] })) {
+    for await (const entry of log.read({ types: [ChannelDirectorySet.name] })) {
       events.push(entry.payload);
     }
     expect(events).toEqual([{ channelId, cwd: "/work" }]);
-    expect(board.get(channelId)).toMatchObject({
-      directory: "/work",
-      directories: {},
-    });
+    expect(board.get(channelId)?.directory).toBe("/work");
   });
 });

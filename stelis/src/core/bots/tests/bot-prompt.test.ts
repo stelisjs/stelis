@@ -42,7 +42,6 @@ function channel(
     openedAt: new Date(NOW - 3_600_000),
     openedPosition: 1,
     messages,
-    directories: {},
     ...extra,
   };
 }
@@ -97,67 +96,43 @@ describe("renderBotPrompt", () => {
     expect(lastSeenMessageId).toBe("m3");
   });
 
-  test("a mention in a thread: the thread's history starts with its root, then the channel's", () => {
-    const root = message("root", "system", "Issue #12");
-    const reply = message("r1", "user", "make it blue", { threadId: "root" });
-    const failed = message("r2", "system", "Lint failed", {
-      threadId: "root",
-      mentions: ["issue-router"],
-    });
-    const issues = channel([
-      message("t1", "user", "list issues"),
-      root,
-      reply,
-      failed,
-    ]);
+  test("a reply quotes the message it answers under it, and history names the message a reply answers", () => {
+    const answered = message("m1", "project-manager", "Wrote issue #3.");
+    const earlier = message("m2", "user", "thanks", { replyTo: "m1" });
+    const reply = message("m3", "user", "make it blue", { replyTo: "m1" });
 
     const { prompt } = render({
-      bot: { id: "issue-router" },
-      channel: issues,
-      threadId: "root",
-      messages: [failed],
+      channel: channel([answered, earlier, reply]),
+      messages: [reply],
     });
 
-    expect(prompt.split("\n\n")).toEqual([
-      "you have been mentioned in channel issues, thread root\n    from:system Lint failed",
-      "message history for thread root (capped at 5kb)\n    from:system Issue #12\n    from:user make it blue",
-      "message history for channel issues (capped at 2kb)\n    from:user list issues",
-      'you are subscribed to\n    channel issues "Issues" (last message 3 minutes ago)',
-      [
-        "if a message is trimmed, use getMessage(messageId) to get the full content",
-        'for older messages, use getMessages("issues", { threadId: "root", before: messageId, size: 10 })',
-        'reply in the thread with sendMessage("root", message)',
-      ].join("\n"),
+    expect(prompt.split("\n\n").slice(1, 3)).toEqual([
+      "new messages in channel issues\n    from:user make it blue\n        in reply to from:project-manager Wrote issue #3.",
+      'message history for channel issues (capped at 5kb)\n    from:project-manager Wrote issue #3.\n    from:user (in reply to message "m1") thanks',
     ]);
   });
 
   test("a resumed session gets the new messages and what others posted since its last turn", () => {
     const root = message("root", "system", "Issue #12");
-    const seen = message("r1", "user", "why?", { threadId: "root" });
-    const own = message("r2", "issue-router", "Sent it to Implement.", {
-      threadId: "root",
-    });
-    const other = message("r3", "project-manager", "It failed on lint.", {
-      threadId: "root",
-    });
+    const seen = message("r1", "user", "why?");
+    const own = message("r2", "issue-router", "Sent it to Implement.");
+    const other = message("r3", "project-manager", "It failed on lint.");
     const failed = message("r4", "system", "Lint failed again", {
-      threadId: "root",
       mentions: ["issue-router"],
     });
 
     const { prompt, lastSeenMessageId } = render({
       bot: { id: "issue-router", instructions: "Never shown again." },
       channel: channel([root, seen, own, other, failed]),
-      threadId: "root",
       messages: [failed],
       resumed: { sessionId: "run-1", turns: 1, lastSeenMessageId: "r1" },
     });
 
     expect(prompt).toBe(
       [
-        "you have been mentioned in channel issues, thread root\n    from:system Lint failed again",
-        "since your last turn in thread root (capped at 5kb)\n    from:project-manager It failed on lint.",
-        'reply in the thread with sendMessage("root", message)',
+        "you have been mentioned in channel issues\n    from:system Lint failed again",
+        "since your last turn in channel issues (capped at 5kb)\n    from:project-manager It failed on lint.",
+        'reply in the channel with sendMessage("issues", message)',
       ].join("\n\n"),
     );
     expect(lastSeenMessageId).toBe("r4");

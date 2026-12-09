@@ -62,33 +62,24 @@ export interface ChatChannelView {
   catchingUp: boolean;
   thinking?: boolean;
   terminalRunId?: string;
-  threadRuns?: Readonly<Record<string, string>>;
 }
 
 function projectConversation(
-  { chats, running, threadRuns, channels }: Chats,
+  { chats, running, channels }: Chats,
   channelId: string | undefined,
   catchingUp: boolean,
 ) {
   const subscriptions = channels.find(
     (channel) => channel.channelId === channelId,
   )?.bots;
-  const inChat = Object.keys(running).filter(
+  const active = Object.keys(running).filter(
     (runId) => running[runId] === channelId,
-  );
-  const active = inChat.filter((runId) => threadRuns[runId] === undefined);
-  const threads = Object.fromEntries(
-    inChat.flatMap((runId) => {
-      const threadId = threadRuns[runId];
-      return threadId === undefined ? [] : [[threadId, runId]];
-    }),
   );
   return {
     entries: channelId ? (chats[channelId] ?? []) : [],
     catchingUp,
     thinking: active.length > 0,
     terminalRunId: active.at(-1),
-    threadRuns: threads,
     ...(subscriptions === undefined ? {} : { subscriptions }),
   };
 }
@@ -219,11 +210,7 @@ export const profileOf = (
     avatar: botAvatar(bot),
   };
 
-export function useChatBot(
-  bot: string,
-  threadId?: string,
-  channelId?: string,
-): ChatBot {
+export function useChatBot(bot: string, channelId?: string): ChatBot {
   const client = useStelisClient();
   const [stream, setStream] = useState<{ state: Chats; catchingUp: boolean }>();
   useEffect(() => {
@@ -242,18 +229,7 @@ export function useChatBot(
     return { bot, channelId, entries: [], catchingUp: true };
   }
   const { state, catchingUp } = stream;
-  const holder =
-    threadId === undefined
-      ? undefined
-      : Object.keys(state.chats).find((channelId) =>
-          state.chats[channelId]!.some((entry) => entry.id === threadId),
-        );
-  return projectChat(
-    state,
-    bot,
-    holder ?? channelId ?? state.direct[bot],
-    catchingUp,
-  );
+  return projectChat(state, bot, channelId ?? state.direct[bot], catchingUp);
 }
 
 export function useDynamicChatBots(enabled: boolean, open: boolean) {
