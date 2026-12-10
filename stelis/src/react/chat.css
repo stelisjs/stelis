@@ -129,6 +129,9 @@
   gap: 0;
   grid-template-columns: 64px minmax(0, 1fr);
 }
+.stelis-chat-panel.stelis-chat-without-navigation {
+  grid-template-columns: minmax(0, 1fr);
+}
 .stelis-chat-panel.stelis-chat-page {
   display: grid;
   width: 100%;

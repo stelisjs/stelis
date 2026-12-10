@@ -424,6 +424,8 @@ export interface ChatWidgetProps {
   sendError?: string;
   open?: boolean;
   onOpenChange?(open: boolean): void;
+  /** Draws the column of screens (Chat, Workflows, Settings). Defaults to `true`. */
+  navigation?: boolean;
   /** Called once the chat has loaded and each time the open chat shows something else. */
   onShow?(shown: ChatShown): void;
   /**
@@ -739,6 +741,10 @@ function ChatWidget(props: ChatProps) {
     active?.title ?? active?.bot ?? activeChannel?.name,
   );
   const bar = props.launcher === "bar";
+  const navigation = props.navigation !== false;
+  const panelClass = navigation
+    ? "stelis-chat-panel"
+    : "stelis-chat-panel stelis-chat-without-navigation";
   const barStyle = servedUi()?.statusBar;
   const trigger = (
     <DialogTrigger
@@ -763,24 +769,26 @@ function ChatWidget(props: ChatProps) {
 
   const screenViews = (
     <>
-      <ChatNavigation
-        screens={screens}
-        screen={screen}
-        attention={attention}
-        waiting={waiting}
-        labels={labels}
-        onSelect={(key) =>
-          ShowChat(
-            key === "chat"
-              ? { screen: key, ...view.chat }
-              : key === "workflows"
-                ? { screen: key, ...view.workflows }
-                : key === "settings"
-                  ? { screen: key, ...view.settings }
-                  : { screen: key },
-          )
-        }
-      />
+      {navigation ? (
+        <ChatNavigation
+          screens={screens}
+          screen={screen}
+          attention={attention}
+          waiting={waiting}
+          labels={labels}
+          onSelect={(key) =>
+            ShowChat(
+              key === "chat"
+                ? { screen: key, ...view.chat }
+                : key === "workflows"
+                  ? { screen: key, ...view.workflows }
+                  : key === "settings"
+                    ? { screen: key, ...view.settings }
+                    : { screen: key },
+            )
+          }
+        />
+      ) : null}
       <div className="stelis-chat-screen" hidden={screen !== "chat"}>
         <ChatBotsSidebar
           labels={labels}
@@ -964,7 +972,7 @@ function ChatWidget(props: ChatProps) {
       <TooltipProvider>
         <main
           ref={panel}
-          className="stelis-chat-panel stelis-chat-page"
+          className={`${panelClass} stelis-chat-page`}
           aria-label={title}
         >
           {screenViews}
@@ -981,7 +989,7 @@ function ChatWidget(props: ChatProps) {
         <DialogContent
           ref={panel}
           finalFocus={launcher}
-          className="stelis-chat-panel"
+          className={panelClass}
           aria-label={title}
         >
           <DialogTitle render={<span className="st:sr-only" />}>

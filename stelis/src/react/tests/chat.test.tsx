@@ -729,6 +729,43 @@ test("the page chat fills the page with no launcher, dialog or close button, and
   expect(container.querySelector("main.stelis-chat-page")).not.toBeNull();
 });
 
+test("without its navigation the chat draws no column of screens, and ShowChat still opens Workflows and Settings", async () => {
+  const onShow = vi.fn();
+  const container = await render({
+    launcher: "page",
+    navigation: false,
+    onShow,
+  });
+  const panel = container.querySelector("main.stelis-chat-page")!;
+  expect(panel.querySelector(".stelis-chat-navigation")).toBeNull();
+  expect(panel.classList.contains("stelis-chat-without-navigation")).toBe(true);
+  expect(
+    panel.firstElementChild?.classList.contains("stelis-chat-screen"),
+  ).toBe(true);
+
+  await dispatchChat("stelis.ShowChat", { screen: "workflows" });
+  await settle();
+  expect(
+    container.querySelector(".stelis-chat-workflows-screen"),
+  ).not.toBeNull();
+  expect(onShow).toHaveBeenLastCalledWith({ screen: "workflows" });
+
+  await dispatchChat("stelis.ShowChat", { screen: "settings" });
+  await settle();
+  expect(container.querySelector(".stelis-chat-settings")).not.toBeNull();
+  expect(onShow).toHaveBeenLastCalledWith({ screen: "settings" });
+});
+
+test("the dialog leaves out its column of screens too", async () => {
+  const container = await render({ open: true, navigation: false });
+  const dialog = container.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector(".stelis-chat-navigation")).toBeNull();
+  expect(dialog.classList.contains("stelis-chat-without-navigation")).toBe(
+    true,
+  );
+  expect(dialog.querySelector(".stelis-chat-bot-row")).not.toBeNull();
+});
+
 test("puts the toolbar over the conversation, with no sessions panel", async () => {
   const container = await render({ open: true });
   await click(container.querySelector(".stelis-chat-bot-row"));
