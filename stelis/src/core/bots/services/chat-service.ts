@@ -179,6 +179,8 @@ const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
 const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
 const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
+const GREETING =
+  "You were just created. Introduce yourself: tell the user what you do or, if you have no profile yet, ask them what you are for.";
 export class ChatService {
   readonly #attachments: AttachmentStore;
   readonly #attachmentUrls: AttachmentUrls;
@@ -278,7 +280,18 @@ export class ChatService {
         "This server has no dynamic bot templates.",
       );
     }
-    return this.#botRegistry.create(input, emit);
+    const instance = await this.#botRegistry.create(input, emit);
+    try {
+      await this.postSystemForBot(instance.id, GREETING, {
+        mentions: [instance.id],
+        emit,
+      });
+    } catch (error) {
+      this.#warn(
+        `Bot "${instance.name}" was not asked to introduce itself: ${reason(error)}`,
+      );
+    }
+    return instance;
   }
 
   async writeBotProfile(

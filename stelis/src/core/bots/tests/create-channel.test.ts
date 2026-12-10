@@ -43,6 +43,7 @@ beforeEach(async () => {
     CreateDynamicBot.create({ name: "Critic", template: "plain" }),
   );
   critic = (created.result as { id: string }).id;
+  await app.settled();
 });
 
 afterEach(async () => {
@@ -82,7 +83,10 @@ test("opens a channel with the bots and their subscriptions, which routes messag
   await app.settled();
 
   expect(notified).toEqual(["scout"]);
-  expect(app.sessions.specs).toHaveLength(1);
+  expect(app.sessions.specs.map(({ command }) => command)).toEqual([
+    "plain",
+    "scout",
+  ]);
 });
 
 test("refuses a bot that does not exist", async () => {
@@ -97,7 +101,9 @@ test("refuses a bot that does not exist", async () => {
       }),
     ),
   ).toMatchObject({ status: "rejected", reason: 'Unknown bot "nobody".' });
-  expect(app.log.some((entry) => ChannelOpened.is(entry))).toBe(false);
+  expect(
+    app.log.some((entry) => ChannelOpened.is(entry) && !entry.payload.direct),
+  ).toBe(false);
 });
 
 test("refuses a bot listed twice", async () => {
@@ -115,5 +121,7 @@ test("refuses a bot listed twice", async () => {
     status: "rejected",
     reason: 'Channel "research" subscribes bot "scout" twice.',
   });
-  expect(app.log.some((entry) => ChannelOpened.is(entry))).toBe(false);
+  expect(
+    app.log.some((entry) => ChannelOpened.is(entry) && !entry.payload.direct),
+  ).toBe(false);
 });

@@ -204,12 +204,6 @@ test("a bot's session has the tools of the plugins it names, and only those", as
         template: "lister",
         ...(plugins ? { plugins } : {}),
       });
-      const { channelId } = await send("stelis.OpenChannel", { bot });
-      await send("stelis.SendChannelMessage", {
-        bot,
-        channelId,
-        content: "go",
-      });
       const started = async () =>
         (await request("/api/events?types=stelis.RunStarted")).body.events.find(
           (event: any) => event.payload.tags.bot === bot,

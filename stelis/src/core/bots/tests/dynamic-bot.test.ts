@@ -22,7 +22,6 @@ import {
   CreateDynamicBot,
   ListBots,
   ListDynamicBotTemplates,
-  OpenChannel,
   PreviewDynamicBot,
   SendChannelMessage,
   stelisCommands,
@@ -425,26 +424,35 @@ test("creates bots through commands and starts a new session with their settings
         causationId: created.command.id,
         streamId: `dynamic-bot:${botId}`,
       }),
+      expect.objectContaining({ type: "stelis.ChannelOpened" }),
+      expect.objectContaining({ type: "stelis.ChannelSystemMessagePosted" }),
     ]);
     expect(await listed()).toMatchObject([{ id: botId, name: "writer" }]);
-    const opened = await send(OpenChannel.create({ bot: botId }));
-    expect(opened.status).toBe("done");
-    const { channelId } = opened.result as { channelId: string };
-    await send(
-      SendChannelMessage.create({ bot: botId, channelId, content: "hello" }),
-    );
+    const { channelId } = chats.list(botId)[0]!;
     await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
     await vi.waitFor(() =>
       expect(host.status(channelId).running).toBeUndefined(),
     );
     expect(processes.specs[0]!.command).toContain("new opus-5 WebSearch 2");
-    expect(processes.specs[0]!.command).toContain("hello");
+    expect(processes.specs[0]!.command).toContain(
+      "You were just created. Introduce yourself",
+    );
+    expect(processes.specs[0]!.command).toContain("You have no profile yet");
+    await send(
+      SendChannelMessage.create({ bot: botId, channelId, content: "hello" }),
+    );
+    await vi.waitFor(() => expect(processes.specs).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(host.status(channelId).running).toBeUndefined(),
+    );
+    expect(processes.specs[1]!.command).toContain("new opus-5 WebSearch 2");
+    expect(processes.specs[1]!.command).toContain("hello");
     await send(
       SendChannelMessage.create({ bot: botId, channelId, content: "again" }),
     );
-    await vi.waitFor(() => expect(processes.specs).toHaveLength(2));
-    expect(processes.specs[1]!.command).toContain("new opus-5 WebSearch 2");
-    expect(processes.specs[1]!.command).toContain("again");
+    await vi.waitFor(() => expect(processes.specs).toHaveLength(3));
+    expect(processes.specs[2]!.command).toContain("new opus-5 WebSearch 2");
+    expect(processes.specs[2]!.command).toContain("again");
     await vi.waitFor(() =>
       expect(host.status(channelId).running).toBeUndefined(),
     );
@@ -476,9 +484,9 @@ test("creates bots through commands and starts a new session with their settings
         content: "after edit",
       }),
     );
-    await vi.waitFor(() => expect(processes.specs).toHaveLength(3));
-    expect(processes.specs[2]!.command).toContain("new sonnet-5 Read 2");
-    expect(processes.specs[2]!.command).toContain("Updated prompt");
+    await vi.waitFor(() => expect(processes.specs).toHaveLength(4));
+    expect(processes.specs[3]!.command).toContain("new sonnet-5 Read 2");
+    expect(processes.specs[3]!.command).toContain("Updated prompt");
   } finally {
     chats.stop();
     await router.stop();
