@@ -127,7 +127,9 @@ const application = {
   ],
 };
 
-async function render(props: Pick<ChatWidgetProps, "pickFolder"> = {}) {
+async function render(
+  props: Pick<ChatWidgetProps, "pickFolder" | "onShow" | "onOpenChange"> = {},
+) {
   position = 0;
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -448,6 +450,27 @@ test("a workflow notice in a window opens its run on Workflows", async () => {
     panel.querySelector(".stelis-chat-workflow-run-view strong")?.textContent,
   ).toBe("Job #12");
   expect(payloads(fetch, "stelis.ListWorkflows")).toHaveLength(1);
+});
+
+test("expand tells the app that the chat opened and shows the window's conversation", async () => {
+  server();
+  const onShow = vi.fn();
+  const onOpenChange = vi.fn();
+  await render({ onShow, onOpenChange });
+  await writerDirectMessage();
+  await send("OpenChat", { channel: "jobs" });
+  await send("OpenChat", { channel: DIRECT });
+  expect(onShow).not.toHaveBeenCalled();
+
+  await click(button("Expand chat", windowOf("Jobs")));
+  expect(onOpenChange.mock.calls).toEqual([[true]]);
+  expect(onShow.mock.calls).toEqual([[{ screen: "chat", channelId: "jobs" }]]);
+
+  await click(button("close chat"));
+  await click(button("Expand chat", windowOf("Writer")));
+  expect(onShow.mock.calls.at(-1)).toEqual([
+    { screen: "chat", bot: "writer", channelId: DIRECT },
+  ]);
 });
 
 test("expand opens a direct message's window as the bot's direct message in the full chat", async () => {

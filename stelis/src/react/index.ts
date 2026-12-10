@@ -44,6 +44,7 @@ export type {
   ChatWork,
   ChatProps,
   ChatBot,
+  ChatShown,
   ChatWidgetProps,
   ChatEntry,
   ChatToolCall,

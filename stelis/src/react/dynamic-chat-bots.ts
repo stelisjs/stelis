@@ -411,6 +411,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     editable,
     templates,
     loading,
+    catchingUp,
     error,
     retry: () => setRevision((value) => value + 1),
     saved: (instance: DynamicBotInstance) => {

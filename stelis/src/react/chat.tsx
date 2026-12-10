@@ -424,21 +424,34 @@ export interface ChatWidgetProps {
   sendError?: string;
   open?: boolean;
   onOpenChange?(open: boolean): void;
+  /** Called once the chat has loaded and each time the open chat shows something else. */
+  onShow?(shown: ChatShown): void;
   /**
    * `button` floats the launcher over the bottom-right corner. `bar` renders a status bar where
    * the chat is placed, with the stelis version on the left and the launcher on the right; the
    * `statusBar` of the UI's entry in `config.ui` sets its look. `none` renders no launcher, for
-   * an app that opens the chat with `open`. `page` fills the page with the chat, with no launcher,
-   * dialog or close buttons. `dock` keeps chat windows of channels in the bottom-right
-   * corner, opened with `stelis.OpenChatWindow`, each of which expands into the dialog, and opens
-   * the window of a bot's direct message when the bot writes there about a workflow. Defaults to
-   * `button`.
+   * an app that opens the chat with `open`. `page` fills the element it is mounted in with the
+   * chat, with no launcher, dialog or close buttons. `dock` keeps chat windows of channels in the
+   * bottom-right corner, opened with `stelis.OpenChatWindow`, each of which expands into the
+   * dialog, and opens the window of a bot's direct message when the bot writes there about a
+   * workflow. Defaults to `button`.
    */
   launcher?: "button" | "bar" | "none" | "page" | "dock";
   labels?: Partial<ChatLabels>;
   /** Offers a folder picker where the chat asks which folder a conversation works in, with typing a path as the other way. It resolves to the folder's full path, or to `undefined` when the person cancels. */
   pickFolder?: PickFolder;
 }
+
+/**
+ * What the chat shows. A direct message has `bot`, and `channelId` once it has a channel; a
+ * channel has only `channelId`; neither is set when no conversation is picked. `settings` is the
+ * bot whose settings are open.
+ */
+export type ChatShown =
+  | { screen: "chat"; channelId?: string; bot?: string }
+  | { screen: "chat"; form: "new-bot" | "new-channel" }
+  | { screen: "chat"; settings: string }
+  | { screen: "workflows" | "settings" };
 
 /** Discover saved bots with dynamicBots, or supply props for one or more bots. */
 export type ChatProps = ChatWidgetProps &
@@ -452,7 +465,10 @@ const chatStore = createSystemStore(chatNavigation);
  */
 export function Chat(props: ChatProps) {
   return (
-    <ChatShadow inline={props.launcher === "bar"}>
+    <ChatShadow
+      inline={props.launcher === "bar"}
+      fill={props.launcher === "page"}
+    >
       <chatStore.StoreProvider>
         <FolderPicker.Provider value={props.pickFolder}>
           <ChatWidget {...props} />
@@ -479,7 +495,8 @@ function ChatWidget(props: ChatProps) {
   const requestedOpen = page || props.open;
   const open = requestedOpen ?? view.open;
   const { screen } = view;
-  const dynamic = useDynamicChatBots(props.dynamicBots === true || dock, open);
+  const dynamicEnabled = props.dynamicBots === true || dock;
+  const dynamic = useDynamicChatBots(dynamicEnabled, open);
   const profiles = useBotProfiles();
   const workflows = useWorkflowList(open || dock);
   const { runs: workflowRuns, catchingUp: workflowsCatchingUp } = useWorkflows(
@@ -650,6 +667,28 @@ function ChatWidget(props: ChatProps) {
       CloseChat();
     }
   }, [requestedOpen]);
+  const [loaded, setLoaded] = useState(false);
+  if (
+    !loaded &&
+    (!dynamicEnabled || (!dynamic.loading && !dynamic.catchingUp))
+  ) {
+    setLoaded(true);
+  }
+  const shown =
+    open && loaded
+      ? chatShown(view, settingsFor, activeChannel, active)
+      : undefined;
+  const shownKey = shown && JSON.stringify(shown);
+  const reportedShown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (shownKey === reportedShown.current) {
+      return;
+    }
+    reportedShown.current = shownKey;
+    if (shown) {
+      props.onShow?.(shown);
+    }
+  }, [shownKey]);
   const preparedBot = preparedBotOf(props);
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
@@ -1000,6 +1039,35 @@ function ChatWidget(props: ChatProps) {
       </Dialog>
     </TooltipProvider>
   );
+}
+
+function chatShown(
+  { screen, chat }: ChatState,
+  settingsFor: string | undefined,
+  channel: ChatChannelView | undefined,
+  bot: ChatBot | undefined,
+): ChatShown {
+  if (screen !== "chat") {
+    return { screen };
+  }
+  if (chat.newBot) {
+    return { screen, form: "new-bot" };
+  }
+  if (chat.newChannel) {
+    return { screen, form: "new-channel" };
+  }
+  if (settingsFor !== undefined) {
+    return { screen, settings: settingsFor };
+  }
+  if (channel !== undefined) {
+    return { screen, channelId: channel.channelId };
+  }
+  if (bot === undefined) {
+    return { screen };
+  }
+  return bot.channelId === undefined
+    ? { screen, bot: bot.bot }
+    : { screen, bot: bot.bot, channelId: bot.channelId };
 }
 
 function panelTitle(

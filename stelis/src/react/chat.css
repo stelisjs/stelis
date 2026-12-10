@@ -130,11 +130,9 @@
   grid-template-columns: 64px minmax(0, 1fr);
 }
 .stelis-chat-panel.stelis-chat-page {
-  position: fixed;
-  inset: 0;
   display: grid;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   background: var(--stelis-chat-surface);
 }
 .stelis-chat-page .stelis-chat-close {
