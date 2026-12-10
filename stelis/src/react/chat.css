@@ -54,6 +54,9 @@
   display: flex;
   flex-direction: column;
 }
+.stelis-chat-bot-form {
+  height: 100%;
+}
 .stelis-chat-embedded .stelis-chat-actions {
   padding: 4px 12px;
 }

@@ -280,7 +280,7 @@ export interface ChatLabels
   or: string;
 }
 
-const defaultLabels: ChatLabels = {
+export const defaultLabels: ChatLabels = {
   chat: "Chat",
   settings: "Settings",
   ...pluginSettingsLabels,
@@ -2583,7 +2583,7 @@ function sessionCommand(session?: { command?: string }): string | undefined {
   return session?.command?.replace(/\s+/g, " ").trim() || undefined;
 }
 
-function ChatAvatar({
+export function ChatAvatar({
   bot,
   avatar,
   title,

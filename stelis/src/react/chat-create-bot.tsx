@@ -42,8 +42,8 @@ export function ChatCreateBot({
 }: {
   templates: readonly ChatBotTemplate[];
   labels: ChatLabels;
-  onCancel(): void;
-  onClose(): void;
+  onCancel?(): void;
+  onClose?(): void;
   onSaved(instance: DynamicBotInstance): void;
   instance?: DynamicBotInstance;
 }) {
@@ -190,16 +190,20 @@ export function ChatCreateBot({
     <>
       {instance ? null : (
         <header className="stelis-chat-header stelis-chat-toolbar">
-          <ChatBackButton
-            label={labels.back}
-            disabled={saving}
-            onClick={onCancel}
-          />
+          {onCancel && (
+            <ChatBackButton
+              label={labels.back}
+              disabled={saving}
+              onClick={onCancel}
+            />
+          )}
           <div className="stelis-chat-title">
             <strong>{labels.newBot}</strong>
             <small>{labels.createBotHelp}</small>
           </div>
-          <ChatCloseButton label={labels.close} onClick={onClose} />
+          {onClose && (
+            <ChatCloseButton label={labels.close} onClick={onClose} />
+          )}
         </header>
       )}
       <div className="stelis-chat-create-layout">
@@ -338,14 +342,16 @@ export function ChatCreateBot({
                 {error}
               </p>
             )}
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={saving}
-              onClick={onCancel}
-            >
-              {labels.cancelCreateBot}
-            </Button>
+            {onCancel && (
+              <Button
+                variant="ghost"
+                type="button"
+                disabled={saving}
+                onClick={onCancel}
+              >
+                {labels.cancelCreateBot}
+              </Button>
+            )}
             <Button
               type="submit"
               form={`${id}-form`}
