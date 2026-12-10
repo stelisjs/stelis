@@ -15,11 +15,11 @@ export function createMessageForwarder() {
         MessageReceived.is(event) && event.payload.replyTo
           ? posted.get(event.payload.replyTo)
           : undefined;
+      const mentioned =
+        bot && payload.channelId === channelId ? { bot } : undefined;
       const target = replied
         ? { channelId: replied.channelId, replyTo: replied.messageId }
-        : bot && payload.channelId === channelId
-          ? { bot }
-          : undefined;
+        : mentioned;
       if (target === undefined) {
         return;
       }

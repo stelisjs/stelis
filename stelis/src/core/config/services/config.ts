@@ -820,15 +820,19 @@ export function assertEveryCommandHandled(
     if (handled.has(name) || OPTIONAL_HANDLERS.has(name)) {
       continue;
     }
-    const imported = IMPORTED_HANDLERS[name];
-    throw new ConfigError(
-      imported === undefined
-        ? `Command "${name}" has no handler.`
-        : isChatCommand(name)
-          ? `Command "${name}" has no handler. Import \`channelHandlers\` from "stelisjs" and spread it into \`handlers\`.`
-          : `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`,
-    );
+    throw new ConfigError(missingHandler(name));
   }
+}
+
+function missingHandler(name: string): string {
+  const imported = IMPORTED_HANDLERS[name];
+  if (imported === undefined) {
+    return `Command "${name}" has no handler.`;
+  }
+  if (isChatCommand(name)) {
+    return `Command "${name}" has no handler. Import \`channelHandlers\` from "stelisjs" and spread it into \`handlers\`.`;
+  }
+  return `Command "${name}" has no handler. Import \`${imported}\` from "stelisjs" and list it in \`handlers\`.`;
 }
 
 export function assertOneHandlerPerCommand(

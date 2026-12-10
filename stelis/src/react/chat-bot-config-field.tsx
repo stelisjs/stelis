@@ -285,10 +285,14 @@ function ConfigControl({
   }
   const secret = schema.writeOnly || schema.format === "password";
   const numeric = kind === "number";
+  let type = secret ? "password" : "text";
+  if (numeric) {
+    type = "number";
+  }
   return (
     <Input
       id={id}
-      type={numeric ? "number" : secret ? "password" : "text"}
+      type={type}
       autoComplete={secret ? "new-password" : undefined}
       value={
         typeof value === "string" || typeof value === "number" ? value : ""

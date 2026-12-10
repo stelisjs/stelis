@@ -29,6 +29,7 @@ export function sessionFromRun(
     step = (steps.get(commandId) ?? 0) + 1;
     steps.set(commandId, step);
   }
+  const handler = typeof tags.handler === "string" ? tags.handler : runType;
   return {
     runId,
     commandId,
@@ -37,12 +38,7 @@ export function sessionFromRun(
       runType === BOT_SESSION_RUN_TYPE && typeof tags.bot === "string"
         ? tags.bot
         : undefined,
-    handler:
-      commandId === undefined
-        ? undefined
-        : typeof tags.handler === "string"
-          ? tags.handler
-          : runType,
+    handler: commandId === undefined ? undefined : handler,
     command: typeof tags.command === "string" ? tags.command : undefined,
     cwd: typeof tags.cwd === "string" ? tags.cwd : undefined,
     reopenable:

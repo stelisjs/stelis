@@ -110,14 +110,13 @@ export function ChatResizeHandle({ label }: { label: string }) {
         event.preventDefault();
         const delta =
           (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 40 : 10);
-        resize(
-          event.key === "Home"
-            ? current.min
-            : event.key === "End"
-              ? current.max
-              : current.size + delta,
-          current,
-        );
+        let size = current.size + delta;
+        if (event.key === "Home") {
+          size = current.min;
+        } else if (event.key === "End") {
+          size = current.max;
+        }
+        resize(size, current);
       }}
     />
   );

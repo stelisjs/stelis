@@ -83,15 +83,7 @@ export function assertGroupsFree(
   groups: readonly string[],
 ): void {
   for (const group of groups) {
-    const { handlers, processManagers, readModels } = config.groups[group]!;
-    const holds =
-      Object.keys(processManagers).length > 0
-        ? "holds process managers"
-        : Object.keys(readModels).length > 0
-          ? "holds read models"
-          : handlers.some((def) => isChatCommand(def.trigger.name))
-            ? "hosts the bots"
-            : undefined;
+    const holds = machineOnlyPart(config.groups[group]!);
     if (holds === undefined) {
       continue;
     }
@@ -106,4 +98,21 @@ export function assertGroupsFree(
       );
     }
   }
+}
+
+function machineOnlyPart({
+  handlers,
+  processManagers,
+  readModels,
+}: ResolvedStelisConfig["groups"][string]): string | undefined {
+  if (Object.keys(processManagers).length > 0) {
+    return "holds process managers";
+  }
+  if (Object.keys(readModels).length > 0) {
+    return "holds read models";
+  }
+  if (handlers.some((def) => isChatCommand(def.trigger.name))) {
+    return "hosts the bots";
+  }
+  return undefined;
 }

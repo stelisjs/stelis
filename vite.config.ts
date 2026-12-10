@@ -69,6 +69,7 @@ export default defineConfig({
       "stelis/no-cross-ui-imports": "error",
       "stelis/one-command-per-component": "error",
       "stelis/no-zod-extend": "error",
+      "no-nested-ternary": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
     overrides: [

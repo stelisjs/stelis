@@ -64,12 +64,7 @@ export function foldRuns(list: RunList, entry: Envelope): RunList {
   }
   const { runId, tags } = entry.payload;
   const command = tags["handler"];
-  const detail =
-    command === RunAgentSession.name
-      ? sessionDetail(sessionTagOf(tags))
-      : command === ExecuteCliCommand.name
-        ? tags["command"]
-        : undefined;
+  const detail = runDetail(command, tags);
   if (typeof detail !== "string") {
     return list;
   }
@@ -96,6 +91,16 @@ function withStatus(
   return run === undefined || run.status === status
     ? list
     : { ...list, [runId]: { ...run, status } };
+}
+
+function runDetail(command: unknown, tags: Record<string, unknown>): unknown {
+  if (command === RunAgentSession.name) {
+    return sessionDetail(sessionTagOf(tags));
+  }
+  if (command === ExecuteCliCommand.name) {
+    return tags["command"];
+  }
+  return undefined;
 }
 
 function sessionDetail(session: SessionTag | undefined): string | undefined {

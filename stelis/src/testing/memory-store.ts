@@ -104,13 +104,12 @@ export class MemoryStore implements EventLogStore {
       count.count += 1;
       counts.set(key, count);
     }
-    return [...counts.values()].sort((a, b) =>
-      a.type === b.type
-        ? a.schemaVersion - b.schemaVersion
-        : a.type < b.type
-          ? -1
-          : 1,
-    );
+    return [...counts.values()].sort((a, b) => {
+      if (a.type !== b.type) {
+        return a.type < b.type ? -1 : 1;
+      }
+      return a.schemaVersion - b.schemaVersion;
+    });
   }
 
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {

@@ -120,6 +120,60 @@ export function ChatPluginSettings({
 }) {
   const { plugins, error } = list;
   const plugin = plugins?.find((entry) => entry.name === selected);
+  const listing = () => {
+    if (error) {
+      return (
+        <div role="alert">
+          {error}{" "}
+          <Button variant="ghost" type="button" onClick={list.retry}>
+            {labels.retryBotTemplates}
+          </Button>
+        </div>
+      );
+    }
+    if (!plugins) {
+      return <p role="status">{labels.loading}</p>;
+    }
+    if (plugins.length === 0) {
+      return <p>{labels.noPlugins}</p>;
+    }
+    return (
+      <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
+        {plugins.map((entry) => {
+          const attention = pluginNeedsSettings(entry);
+          return (
+            <li key={entry.name}>
+              <Button
+                variant="ghost"
+                type="button"
+                className="stelis-chat-plugin-row stelis-chat-plugin-card"
+                aria-label={
+                  attention
+                    ? `${entry.name}, ${labels.pluginNeedsSettings}`
+                    : entry.name
+                }
+                onClick={() => onSelect(entry.name)}
+              >
+                <PluginIcon
+                  name={entry.name}
+                  icon={entry.icon}
+                  attention={attention}
+                />
+                <span className="stelis-chat-plugin-copy">
+                  <span className="stelis-chat-plugin-name">{entry.name}</span>
+                  {(entry.description || !entry.schema) && (
+                    <span className="stelis-chat-plugin-description">
+                      {entry.description ?? labels.noPluginSettings}
+                    </span>
+                  )}
+                </span>
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
   return (
     <div className="stelis-chat-plugin-settings">
       {plugin ? (
@@ -130,57 +184,7 @@ export function ChatPluginSettings({
           onSaved={list.saved}
         />
       ) : (
-        <div className="stelis-chat-plugin-scroll">
-          {error ? (
-            <div role="alert">
-              {error}{" "}
-              <Button variant="ghost" type="button" onClick={list.retry}>
-                {labels.retryBotTemplates}
-              </Button>
-            </div>
-          ) : !plugins ? (
-            <p role="status">{labels.loading}</p>
-          ) : plugins.length === 0 ? (
-            <p>{labels.noPlugins}</p>
-          ) : (
-            <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
-              {plugins.map((entry) => {
-                const attention = pluginNeedsSettings(entry);
-                return (
-                  <li key={entry.name}>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className="stelis-chat-plugin-row stelis-chat-plugin-card"
-                      aria-label={
-                        attention
-                          ? `${entry.name}, ${labels.pluginNeedsSettings}`
-                          : entry.name
-                      }
-                      onClick={() => onSelect(entry.name)}
-                    >
-                      <PluginIcon
-                        name={entry.name}
-                        icon={entry.icon}
-                        attention={attention}
-                      />
-                      <span className="stelis-chat-plugin-copy">
-                        <span className="stelis-chat-plugin-name">
-                          {entry.name}
-                        </span>
-                        {(entry.description || !entry.schema) && (
-                          <span className="stelis-chat-plugin-description">
-                            {entry.description ?? labels.noPluginSettings}
-                          </span>
-                        )}
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+        <div className="stelis-chat-plugin-scroll">{listing()}</div>
       )}
     </div>
   );

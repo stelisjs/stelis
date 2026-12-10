@@ -45,12 +45,11 @@ export function stepLineView(
     };
   }
   const { name } = line;
-  const step =
-    line.kind === "command"
-      ? (name ?? "")
-      : name === undefined
-        ? labels.stepUnnamedSession
-        : labels.stepSession.replace("{session}", () => name);
+  const session =
+    name === undefined
+      ? labels.stepUnnamedSession
+      : labels.stepSession.replace("{session}", () => name);
+  const step = line.kind === "command" ? (name ?? "") : session;
   return line.status === "running"
     ? {
         status: "running",

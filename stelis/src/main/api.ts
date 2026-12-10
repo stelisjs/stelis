@@ -471,13 +471,9 @@ function refuseWhatTheWorkerCannotRun(
       if (isQueryHandler(def)) {
         continue;
       }
-      const why =
-        def[STARTS_RUNS] === true
-          ? "starts runs"
-          : isChatCommand(def.trigger.name)
-            ? "hosts the bots"
-            : undefined;
-      if (why !== undefined) {
+      const startsRuns = def[STARTS_RUNS] === true;
+      if (startsRuns || isChatCommand(def.trigger.name)) {
+        const why = startsRuns ? "starts runs" : "hosts the bots";
         throw new ConfigError(
           `Handler for "${def.trigger.name}" ${where} ${why}, which the Cloudflare Worker cannot run. ` +
             `List it in a group that a machine runs.`,

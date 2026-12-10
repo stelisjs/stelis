@@ -28,12 +28,8 @@ export async function events(
   }
 
   const from = parseCount(options.from, "--from", 0);
-  const last =
-    options.last === undefined
-      ? from === undefined
-        ? DEFAULT_LAST
-        : undefined
-      : parseCount(options.last, "--last", 1);
+  const fromStart = from === undefined ? DEFAULT_LAST : undefined;
+  const last = parseCount(options.last, "--last", 1) ?? fromStart;
 
   const baseUrl = await resolveBaseUrl(options.server);
   const query = eventsQueryString({

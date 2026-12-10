@@ -67,27 +67,63 @@ function statusOf(
   return { text: "Done" };
 }
 
+interface RunControls {
+  run: WorkflowRun | undefined;
+  onStart?: () => void;
+  onContinue?: (from: { part: string; stage: string }) => void;
+}
+
+function RunButton({ run, onStart, onContinue }: RunControls) {
+  const { StopWorkflow } = useCommands();
+  if (run?.status === "running") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => StopWorkflow({ workflowRunId: run.workflowRunId })}
+      >
+        <SquareIcon />
+        Stop
+      </Button>
+    );
+  }
+  const stopped = run?.status === "failed" ? resumedStep(run) : undefined;
+  if (stopped !== undefined && onContinue !== undefined) {
+    return (
+      <Button
+        size="sm"
+        onClick={() => onContinue({ part: stopped.part, stage: stopped.stage })}
+      >
+        <PlayIcon />
+        Continue
+      </Button>
+    );
+  }
+  if (onStart === undefined) {
+    return null;
+  }
+  return (
+    <Button size="sm" onClick={onStart}>
+      <PlayIcon />
+      {run === undefined ? "Start" : "Start again"}
+    </Button>
+  );
+}
+
 export function WorkflowBar({
   workflow,
   run,
   onStart,
   onContinue,
-}: {
-  workflow: string;
-  run: WorkflowRun | undefined;
-  onStart?: () => void;
-  onContinue?: (from: { part: string; stage: string }) => void;
-}) {
+}: RunControls & { workflow: string }) {
   const described = useStore((state) => state.described[workflow]);
-  const { StopWorkflow, OpenRun } = useCommands();
+  const { OpenRun } = useCommands();
   if (described === undefined) {
     return null;
   }
   const name = nameOf(described);
   const { parts } = described;
-  const running = run?.status === "running";
   const status = statusOf(run, described);
-  const stopped = run?.status === "failed" ? resumedStep(run) : undefined;
   return (
     <section
       aria-label={name}
@@ -121,31 +157,7 @@ export function WorkflowBar({
         >
           {status.text}
         </span>
-        {running ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => StopWorkflow({ workflowRunId: run.workflowRunId })}
-          >
-            <SquareIcon />
-            Stop
-          </Button>
-        ) : stopped !== undefined && onContinue !== undefined ? (
-          <Button
-            size="sm"
-            onClick={() =>
-              onContinue({ part: stopped.part, stage: stopped.stage })
-            }
-          >
-            <PlayIcon />
-            Continue
-          </Button>
-        ) : onStart !== undefined ? (
-          <Button size="sm" onClick={onStart}>
-            <PlayIcon />
-            {run === undefined ? "Start" : "Start again"}
-          </Button>
-        ) : null}
+        <RunButton run={run} onStart={onStart} onContinue={onContinue} />
         {run === undefined ? null : (
           <Button
             size="sm"

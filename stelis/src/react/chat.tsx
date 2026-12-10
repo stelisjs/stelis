@@ -152,6 +152,7 @@ import type {
 } from "../core/bots/projections/chat-projection.js";
 import type { Subscription } from "../core/system/events/stelis-events.js";
 import {
+  type ChatView,
   OpenChannel,
   ReopenRun,
   ResetChannelSession,
@@ -702,20 +703,27 @@ function ChatWidget(props: ChatProps) {
   }, [open, preparedName, preparedDraft]);
   useEffect(() => {
     if (open) {
+      const chatTarget = () => {
+        if (creating) {
+          return ".stelis-chat-create input";
+        }
+        if (editing) {
+          return ".stelis-chat-side input";
+        }
+        if (configured) {
+          return ".stelis-chat-side .stelis-chat-create button";
+        }
+        if (activeBot !== undefined || activeChannelId !== undefined) {
+          return "textarea";
+        }
+        return panel.current?.querySelector(".stelis-chat-bot-row")
+          ? ".stelis-chat-bot-row"
+          : ".stelis-chat-create-menu";
+      };
       const target =
         panel.current?.querySelector<HTMLElement>(
           screen === "chat"
-            ? creating
-              ? ".stelis-chat-create input"
-              : editing
-                ? ".stelis-chat-side input"
-                : configured
-                  ? ".stelis-chat-side .stelis-chat-create button"
-                  : activeBot === undefined && activeChannelId === undefined
-                    ? panel.current?.querySelector(".stelis-chat-bot-row")
-                      ? ".stelis-chat-bot-row"
-                      : ".stelis-chat-create-menu"
-                    : "textarea"
+            ? chatTarget()
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
                 workflows: ".stelis-chat-workflows-screen .stelis-chat-bot-row",
@@ -767,6 +775,39 @@ function ChatWidget(props: ChatProps) {
     </DialogTrigger>
   );
 
+  let workspaceContent: ReactNode = null;
+  if (newChannel) {
+    workspaceContent = (
+      <ChatCreateChannel
+        bots={bots}
+        labels={labels}
+        onCancel={() => backFromForm()}
+        onClose={() => setOpen(false)}
+        onCreated={showChannel}
+      />
+    );
+  } else if (newBot) {
+    workspaceContent = (
+      <ChatCreateBot
+        key="create"
+        templates={dynamic.templates}
+        labels={labels}
+        onCancel={() => backFromForm()}
+        onClose={() => setOpen(false)}
+        onSaved={(instance) => {
+          dynamic.saved(instance);
+          leaveForm(instance.id);
+        }}
+      />
+    );
+  } else if (active === undefined && activeChannel === undefined) {
+    workspaceContent = (
+      <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
+        <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
+      </header>
+    );
+  }
+
   const screenViews = (
     <>
       {navigation ? (
@@ -776,17 +817,7 @@ function ChatWidget(props: ChatProps) {
           attention={attention}
           waiting={waiting}
           labels={labels}
-          onSelect={(key) =>
-            ShowChat(
-              key === "chat"
-                ? { screen: key, ...view.chat }
-                : key === "workflows"
-                  ? { screen: key, ...view.workflows }
-                  : key === "settings"
-                    ? { screen: key, ...view.settings }
-                    : { screen: key },
-            )
-          }
+          onSelect={(key) => ShowChat(lastViewOn(key, view))}
         />
       ) : null}
       <div className="stelis-chat-screen" hidden={screen !== "chat"}>
@@ -806,34 +837,7 @@ function ChatWidget(props: ChatProps) {
         />
         <div className="stelis-chat-split">
           <div ref={setWorkspace} className="stelis-chat-workspace">
-            {newChannel ? (
-              <ChatCreateChannel
-                bots={bots}
-                labels={labels}
-                onCancel={() => backFromForm()}
-                onClose={() => setOpen(false)}
-                onCreated={showChannel}
-              />
-            ) : newBot ? (
-              <ChatCreateBot
-                key="create"
-                templates={dynamic.templates}
-                labels={labels}
-                onCancel={() => backFromForm()}
-                onClose={() => setOpen(false)}
-                onSaved={(instance) => {
-                  dynamic.saved(instance);
-                  leaveForm(instance.id);
-                }}
-              />
-            ) : active === undefined && activeChannel === undefined ? (
-              <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-                <ChatCloseButton
-                  label={labels.close}
-                  onClick={() => setOpen(false)}
-                />
-              </header>
-            ) : null}
+            {workspaceContent}
           </div>
           {settingsFor === undefined ? null : (
             <aside className="stelis-chat-side" aria-label={labels.editBot}>
@@ -861,7 +865,8 @@ function ChatWidget(props: ChatProps) {
                   onClose={() => setOpen(false)}
                   onSaved={dynamic.saved}
                 />
-              ) : configured ? (
+              ) : null}
+              {configured ? (
                 <ChatBotSettings
                   key={configured.bot}
                   bot={configured.bot}
@@ -1013,7 +1018,8 @@ function ChatWidget(props: ChatProps) {
             </span>
             {trigger}
           </div>
-        ) : dock ? (
+        ) : null}
+        {dock ? (
           <ChatDock
             windows={view.windows}
             channels={[...channels, ...directs]}
@@ -1039,9 +1045,8 @@ function ChatWidget(props: ChatProps) {
               );
             }}
           />
-        ) : props.launcher === "none" ? null : (
-          trigger
-        )}
+        ) : null}
+        {bar || dock || props.launcher === "none" ? null : trigger}
         {channelChats}
         {botChats}
       </Dialog>
@@ -1078,6 +1083,16 @@ function chatShown(
     : { screen, bot: bot.bot, channelId: bot.channelId };
 }
 
+function lastViewOn(screen: ChatScreen, view: ChatState): ChatView {
+  if (screen === "chat") {
+    return { screen, ...view.chat };
+  }
+  if (screen === "workflows") {
+    return { screen, ...view.workflows };
+  }
+  return { screen, ...view.settings };
+}
+
 function panelTitle(
   screen: ChatScreen,
   screens: [ChatScreen, string, LucideIcon][],
@@ -1103,11 +1118,10 @@ function savedSelection(): Selection {
       return {};
     }
     const { bot, channel } = saved as Record<string, unknown>;
-    return typeof channel === "string"
-      ? { channel }
-      : typeof bot === "string"
-        ? { bot }
-        : {};
+    if (typeof channel === "string") {
+      return { channel };
+    }
+    return typeof bot === "string" ? { bot } : {};
   } catch {
     return {};
   }
@@ -1120,14 +1134,10 @@ function useSavedSelection({
   newChannel,
 }: ChatState["chat"]): Selection {
   useEffect(() => {
-    const selection =
-      channel !== undefined
-        ? { channel }
-        : bot !== undefined
-          ? { bot }
-          : undefined;
-    if (selection !== undefined) {
-      localStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
+    if (channel !== undefined) {
+      localStorage.setItem(SELECTION_KEY, JSON.stringify({ channel }));
+    } else if (bot !== undefined) {
+      localStorage.setItem(SELECTION_KEY, JSON.stringify({ bot }));
     }
   }, [bot, channel]);
   if (newBot || newChannel) {
@@ -1198,12 +1208,11 @@ function ChatNavigation({
   return (
     <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
       {screens.map(([key, label, Icon]) => {
-        const [badge, reason] =
-          key === "settings"
-            ? [attention, labels.pluginsNeedingSettings]
-            : key === "workflows"
-              ? [waiting, labels.needsYou]
-              : [0, ""];
+        const [badge, reason] = {
+          chat: [0, ""] as const,
+          settings: [attention, labels.pluginsNeedingSettings] as const,
+          workflows: [waiting, labels.needsYou] as const,
+        }[key];
         return (
           <Tooltip key={key}>
             <TooltipTrigger
@@ -2289,91 +2298,119 @@ export function ChatPane({
     onReopen: (trigger) => void reopen(runId, trigger),
   });
 
-  const note = (entry: ChatEntry, index: number, list: readonly ChatEntry[]) =>
-    answers.get(entry.id) === null ? null : answers.has(entry.id) ? (
-      unheard(entry) === undefined ? (
+  const note = (
+    entry: ChatEntry,
+    index: number,
+    list: readonly ChatEntry[],
+  ) => {
+    if (answers.get(entry.id) === null) {
+      return null;
+    }
+    if (answers.has(entry.id)) {
+      return unheard(entry) === undefined ? (
         <slot key={entry.id} name={entry.id} />
       ) : (
         <div key={entry.id} className="stelis-chat-message user">
           <slot name={entry.id} />
           {unheard(entry)}
         </div>
-      )
-    ) : entry.notice === "new-session" ? (
-      <div
-        key={entry.id}
-        role="separator"
-        aria-label={labels.newSessionDivider}
-        className="stelis-chat-divider"
-      >
-        <span>{labels.newSessionDivider}</span>
-      </div>
-    ) : queued.has(entry.id) ? (
-      <div key={entry.id} className="stelis-chat-queued">
-        <div className="stelis-chat-bubble user">
-          {entryText(labels, entry)}
-          {attachmentCards(entry)}
+      );
+    }
+    if (entry.notice === "new-session") {
+      return (
+        <div
+          key={entry.id}
+          role="separator"
+          aria-label={labels.newSessionDivider}
+          className="stelis-chat-divider"
+        >
+          <span>{labels.newSessionDivider}</span>
         </div>
-        <small>
-          {labels.queued}
-          {entry.id === firstQueued ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => void interrupt()}
-            >
-              {labels.interrupt}
-            </Button>
-          ) : null}
-        </small>
-      </div>
-    ) : entry.step !== undefined ? (
-      <ChatStep key={entry.id} step={entry.step} labels={labels} />
-    ) : entry.from === "user" ? (
-      <UserNote
-        key={entry.id}
-        entryId={entry.id}
-        text={entryText(labels, entry) ?? ""}
-        afterBot={noteBefore(list, index)?.from === "bot"}
-        color={directColor}
-        attachments={attachmentCards(entry)}
-        quote={quoteOf(entry)}
-        notice={unheard(entry)}
-        labels={noteLabels}
-        onReply={replyTo(entry)}
-      />
-    ) : entry.from === "bot" ? (
-      <BotNote
-        key={entry.id}
-        entryId={entry.id}
-        author={authorOf(entry.authorId ?? bot ?? "")}
-        text={entryText(labels, entry) ?? ""}
-        authorship={
-          directBot === undefined
-            ? {
-                named: !sameAuthor(entry, noteBefore(list, index)),
-                faced: !sameAuthor(entry, noteAfter(list, index)),
-              }
-            : "direct"
-        }
-        afterUser={noteBefore(list, index)?.from === "user"}
-        tools={toolsBefore(list, index)}
-        attachments={attachmentCards(entry)}
-        {...(entry.runId === undefined
-          ? {}
-          : { session: sessionOf(entry.runId) })}
-        labels={noteLabels}
-        onReply={replyTo(entry)}
-      />
-    ) : entry.from === "tool" ? null : entry.from === "system" ? (
-      <SystemNote key={entry.id} answer={folderAnswer(entry)}>
-        {systemText(entry)}
-      </SystemNote>
-    ) : (
+      );
+    }
+    if (queued.has(entry.id)) {
+      return (
+        <div key={entry.id} className="stelis-chat-queued">
+          <div className="stelis-chat-bubble user">
+            {entryText(labels, entry)}
+            {attachmentCards(entry)}
+          </div>
+          <small>
+            {labels.queued}
+            {entry.id === firstQueued ? (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => void interrupt()}
+              >
+                {labels.interrupt}
+              </Button>
+            ) : null}
+          </small>
+        </div>
+      );
+    }
+    if (entry.step !== undefined) {
+      return <ChatStep key={entry.id} step={entry.step} labels={labels} />;
+    }
+    if (entry.from === "user") {
+      return (
+        <UserNote
+          key={entry.id}
+          entryId={entry.id}
+          text={entryText(labels, entry) ?? ""}
+          afterBot={noteBefore(list, index)?.from === "bot"}
+          color={directColor}
+          attachments={attachmentCards(entry)}
+          quote={quoteOf(entry)}
+          notice={unheard(entry)}
+          labels={noteLabels}
+          onReply={replyTo(entry)}
+        />
+      );
+    }
+    if (entry.from === "bot") {
+      return (
+        <BotNote
+          key={entry.id}
+          entryId={entry.id}
+          author={authorOf(entry.authorId ?? bot ?? "")}
+          text={entryText(labels, entry) ?? ""}
+          authorship={
+            directBot === undefined
+              ? {
+                  named: !sameAuthor(entry, noteBefore(list, index)),
+                  faced: !sameAuthor(entry, noteAfter(list, index)),
+                }
+              : "direct"
+          }
+          afterUser={noteBefore(list, index)?.from === "user"}
+          tools={toolsBefore(list, index)}
+          attachments={attachmentCards(entry)}
+          {...(entry.runId === undefined
+            ? {}
+            : { session: sessionOf(entry.runId) })}
+          labels={noteLabels}
+          onReply={replyTo(entry)}
+        />
+      );
+    }
+    if (entry.from === "tool") {
+      return null;
+    }
+    if (entry.from === "system") {
+      return (
+        <SystemNote key={entry.id} answer={folderAnswer(entry)}>
+          {systemText(entry)}
+        </SystemNote>
+      );
+    }
+    return (
       <div key={entry.id} className={`stelis-chat-text ${entry.from}`}>
         {entryText(labels, entry)}
       </div>
     );
+  };
 
   const rows = (list: readonly ChatEntry[], from: number) =>
     list.map((entry, index) => note(entry, from + index, entries));
@@ -2382,9 +2419,8 @@ export function ChatPane({
   const session = (
     <>
       {rows(entries.slice(earlier), earlier)}
-      {working !== undefined ? (
-        <slot name={STATUS_SLOT} />
-      ) : thinking ? (
+      {working !== undefined ? <slot name={STATUS_SLOT} /> : null}
+      {working === undefined && thinking ? (
         <WorkNote
           author={workingAuthor}
           cli={workingCommand?.split(" ")[0]?.split("/").at(-1)}
@@ -2633,11 +2669,12 @@ function firstLine(labels: ChatLabels, entry: ChatEntry): string {
 }
 
 function entryText(labels: ChatLabels, entry?: ChatEntry) {
-  return entry?.status === "failed"
-    ? labels.failed
-    : entry?.notice === "new-session"
-      ? labels.newSessionDivider
-      : entry?.text;
+  if (entry?.status === "failed") {
+    return labels.failed;
+  }
+  return entry?.notice === "new-session"
+    ? labels.newSessionDivider
+    : entry?.text;
 }
 
 function chatStatusText(
@@ -2668,6 +2705,19 @@ export function ChatAvatar({
   avatar?: string | ChatSquishmoji;
   title: string;
 }) {
+  let face: ReactNode = initials(title);
+  if (typeof avatar === "string") {
+    face = <img src={avatar} alt="" />;
+  } else if (avatar) {
+    face = (
+      <Squishmoji
+        {...avatar}
+        size="100%"
+        className="stelis-chat-squishmoji"
+        animOnHover
+      />
+    );
+  }
   return (
     <span
       className="stelis-chat-avatar"
@@ -2681,18 +2731,7 @@ export function ChatAvatar({
             }
       }
     >
-      {typeof avatar === "string" ? (
-        <img src={avatar} alt="" />
-      ) : avatar ? (
-        <Squishmoji
-          {...avatar}
-          size="100%"
-          className="stelis-chat-squishmoji"
-          animOnHover
-        />
-      ) : (
-        initials(title)
-      )}
+      {face}
     </span>
   );
 }

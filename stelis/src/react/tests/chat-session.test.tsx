@@ -297,15 +297,15 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
-        url.includes("/api/queries/stelis.ListBots?")
-          ? { bots: [bot] }
-          : url.includes("/api/queries/stelis.ListDynamicBotTemplates?")
-            ? { templates: [] }
-            : { queuedMessageIds: [] },
-      ),
-    ),
+    vi.fn(async (url: string) => {
+      if (url.includes("/api/queries/stelis.ListBots?")) {
+        return Response.json({ bots: [bot] });
+      }
+      if (url.includes("/api/queries/stelis.ListDynamicBotTemplates?")) {
+        return Response.json({ templates: [] });
+      }
+      return Response.json({ queuedMessageIds: [] });
+    }),
   );
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -353,15 +353,15 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
 test("dynamic chat shows the conversation of a configured bot", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      Response.json(
-        url.includes("/api/queries/stelis.ListBots?")
-          ? { bots: [{ id: "keeper", name: "Keeper" }] }
-          : url.includes("/api/queries/stelis.ListDynamicBotTemplates?")
-            ? { templates: [] }
-            : { queuedMessageIds: [] },
-      ),
-    ),
+    vi.fn(async (url: string) => {
+      if (url.includes("/api/queries/stelis.ListBots?")) {
+        return Response.json({ bots: [{ id: "keeper", name: "Keeper" }] });
+      }
+      if (url.includes("/api/queries/stelis.ListDynamicBotTemplates?")) {
+        return Response.json({ templates: [] });
+      }
+      return Response.json({ queuedMessageIds: [] });
+    }),
   );
   mounted = await mount(
     <StelisProvider url="http://stelis.test">

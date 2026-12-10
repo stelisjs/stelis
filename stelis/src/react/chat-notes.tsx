@@ -345,23 +345,23 @@ export function BotNote({
                     {shown ? labels.hideUsedTools : labels.usedTools}
                   </DropdownMenuItem>
                 ) : null}
-                {session === undefined ? null : session.live ||
-                  !session.reopenable ? (
-                  <DropdownMenuItem
-                    disabled={!session.live}
-                    onClick={(event) => session.onWatch(event.currentTarget)}
-                  >
-                    <SquareTerminalIcon aria-hidden="true" />
-                    {labels.watchSession}
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    onClick={(event) => session.onReopen(event.currentTarget)}
-                  >
-                    <RotateCcwIcon aria-hidden="true" />
-                    {labels.reopenTerminal}
-                  </DropdownMenuItem>
-                )}
+                {session !== undefined &&
+                  (session.live || !session.reopenable ? (
+                    <DropdownMenuItem
+                      disabled={!session.live}
+                      onClick={(event) => session.onWatch(event.currentTarget)}
+                    >
+                      <SquareTerminalIcon aria-hidden="true" />
+                      {labels.watchSession}
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      onClick={(event) => session.onReopen(event.currentTarget)}
+                    >
+                      <RotateCcwIcon aria-hidden="true" />
+                      {labels.reopenTerminal}
+                    </DropdownMenuItem>
+                  ))}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}

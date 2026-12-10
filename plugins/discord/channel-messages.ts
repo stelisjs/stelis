@@ -11,8 +11,6 @@ export async function fetchChannelMessages(
   return discordMessage
     .array()
     .parse(response)
-    .sort((a, b) =>
-      BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0,
-    )
+    .sort((a, b) => Number(BigInt(a.id) - BigInt(b.id)))
     .map(toPayload);
 }

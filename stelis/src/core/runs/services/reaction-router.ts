@@ -1460,20 +1460,7 @@ export class ReactionRouter {
       | { status: "done"; result?: Record<string, unknown> }
       | { status: "rejected" | "failed"; reason: string; cancelled?: true },
   ): Promise<void> {
-    const ids = { commandId: command.id, command: command.type };
-    const pending =
-      end.status === "done"
-        ? CommandHandled.create({
-            ...ids,
-            ...(end.result ? { result: end.result } : {}),
-          })
-        : end.status === "rejected"
-          ? CommandRejected.create({ ...ids, reason: end.reason })
-          : CommandFailed.create({
-              ...ids,
-              reason: end.reason,
-              ...(end.cancelled ? { cancelled: end.cancelled } : {}),
-            });
+    const pending = commandEndEvent(command, end);
     const claimed = this.#claimedHere.delete(command.id);
     const recorded = this.#recordEnd(
       pending,
@@ -1555,12 +1542,12 @@ export class ReactionRouter {
     slot: string,
     resumed?: Resumed,
   ): void {
+    const live = this.#liveBySlot.get(slot)?.size ?? 0;
+    const resumedDecision = live < def.concurrency.limit ? "start" : "queue";
     const decision =
       resumed === undefined
         ? this.#admit(slot, def.concurrency)
-        : (this.#liveBySlot.get(slot)?.size ?? 0) < def.concurrency.limit
-          ? "start"
-          : "queue";
+        : resumedDecision;
     if (decision === "ignore") {
       return;
     }
@@ -2087,4 +2074,27 @@ function stepExit({ runId, outcome, output = "" }: StepExecution): StepExit {
     return { runId, exitCode, output };
   }
   return { runId, exitCode: outcome.status === "succeeded" ? 0 : 1, output };
+}
+
+function commandEndEvent(
+  command: Envelope,
+  end:
+    | { status: "done"; result?: Record<string, unknown> }
+    | { status: "rejected" | "failed"; reason: string; cancelled?: true },
+) {
+  const ids = { commandId: command.id, command: command.type };
+  if (end.status === "done") {
+    return CommandHandled.create({
+      ...ids,
+      ...(end.result ? { result: end.result } : {}),
+    });
+  }
+  if (end.status === "rejected") {
+    return CommandRejected.create({ ...ids, reason: end.reason });
+  }
+  return CommandFailed.create({
+    ...ids,
+    reason: end.reason,
+    ...(end.cancelled ? { cancelled: end.cancelled } : {}),
+  });
 }

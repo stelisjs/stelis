@@ -36,11 +36,13 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", new Storage());
   fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const type = systemRequest(url, init)?.type;
-    return type === "stelis.SendChannelMessage"
-      ? done({ channelId: "book", messageId: "sent" })
-      : type === "stelis.ResetChannelSession"
-        ? done({ reset: true })
-        : json({ plugins: [], queuedMessageIds: [] });
+    if (type === "stelis.SendChannelMessage") {
+      return done({ channelId: "book", messageId: "sent" });
+    }
+    if (type === "stelis.ResetChannelSession") {
+      return done({ reset: true });
+    }
+    return json({ plugins: [], queuedMessageIds: [] });
   });
   vi.stubGlobal("fetch", fetch);
 });

@@ -165,20 +165,20 @@ function stagePayload(
   input: Record<string, unknown>,
 ): Record<string, unknown> {
   const given =
-    payload === undefined
-      ? input
-      : typeof payload === "function"
-        ? payload(input)
-        : payload;
+    typeof payload === "function" ? payload(input) : (payload ?? input);
   const parsed = command.schema.safeParse(given);
-  const refused = parsed.success
-    ? isSessionStage(command.name) &&
-      (parsed.data as RunAgentSessionOptions).prompt === undefined
-      ? "The payload has no prompt."
-      : undefined
-    : z.prettifyError(parsed.error);
-  if (refused !== undefined) {
-    throw new Error(`Stage "${name}" refuses the input:\n${refused}`);
+  if (!parsed.success) {
+    throw new Error(
+      `Stage "${name}" refuses the input:\n${z.prettifyError(parsed.error)}`,
+    );
+  }
+  if (
+    isSessionStage(command.name) &&
+    (parsed.data as RunAgentSessionOptions).prompt === undefined
+  ) {
+    throw new Error(
+      `Stage "${name}" refuses the input:\nThe payload has no prompt.`,
+    );
   }
   return given as Record<string, unknown>;
 }

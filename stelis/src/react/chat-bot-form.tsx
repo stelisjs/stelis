@@ -80,6 +80,42 @@ function EmbeddedBotForm({
       ? undefined
       : dynamic.bots.find((each) => each.bot === bot);
   const title = configured?.title ?? bot ?? "";
+  const body = () => {
+    if (bot === undefined) {
+      return dynamic.templates.length > 0 ? null : waiting;
+    }
+    if (instance) {
+      return (
+        <ChatCreateBot
+          instance={instance}
+          templates={dynamic.templates}
+          labels={labels}
+          onSaved={(saved) => onSaved?.(saved)}
+        />
+      );
+    }
+    if (!settings) {
+      return waiting;
+    }
+    return (
+      <ChatBotSettings
+        bot={bot}
+        title={title}
+        identity={
+          <div className="stelis-chat-side-identity">
+            <ChatAvatar bot={bot} avatar={configured?.avatar} title={title} />
+            <strong>{title}</strong>
+          </div>
+        }
+        settings={settings}
+        labels={labels}
+        onSaved={(saved) => {
+          botSettings.saved(bot, saved);
+          onSaved?.({ ...saved, id: bot });
+        }}
+      />
+    );
+  };
   return (
     <div className="stelis-chat-workspace stelis-chat-bot-form">
       {bot === undefined && dynamic.templates.length > 0 ? (
@@ -92,37 +128,7 @@ function EmbeddedBotForm({
       ) : (
         header(bot === undefined ? labels.newBot : labels.editBot)
       )}
-      {bot === undefined ? (
-        dynamic.templates.length > 0 ? null : (
-          waiting
-        )
-      ) : instance ? (
-        <ChatCreateBot
-          instance={instance}
-          templates={dynamic.templates}
-          labels={labels}
-          onSaved={(saved) => onSaved?.(saved)}
-        />
-      ) : settings ? (
-        <ChatBotSettings
-          bot={bot}
-          title={title}
-          identity={
-            <div className="stelis-chat-side-identity">
-              <ChatAvatar bot={bot} avatar={configured?.avatar} title={title} />
-              <strong>{title}</strong>
-            </div>
-          }
-          settings={settings}
-          labels={labels}
-          onSaved={(saved) => {
-            botSettings.saved(bot, saved);
-            onSaved?.({ ...saved, id: bot });
-          }}
-        />
-      ) : (
-        waiting
-      )}
+      {body()}
     </div>
   );
 }

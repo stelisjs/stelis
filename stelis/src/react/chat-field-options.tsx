@@ -83,6 +83,16 @@ function useOptions({ plugin, source }: FieldOptionsSource, revision: number) {
   return lookup;
 }
 
+function optionsStatus(
+  options: FieldOption[] | undefined,
+  labels: FieldOptionsControlLabels,
+) {
+  if (!options) {
+    return labels.loading;
+  }
+  return options.length ? "" : labels.noFieldOptions;
+}
+
 export function ChatFieldOptions({
   id,
   source,
@@ -109,9 +119,7 @@ export function ChatFieldOptions({
   const [revision, setRevision] = useState(0);
   const { options, error } = useOptions(source, revision);
   const selected = options?.find((option) => option.value === value);
-  const status =
-    error ??
-    (!options ? labels.loading : options.length ? "" : labels.noFieldOptions);
+  const status = error ?? optionsStatus(options, labels);
   return (
     <Select
       value={value || null}

@@ -79,15 +79,21 @@ export function salaryOf(salary: Salary | undefined) {
   }
   const { min, max, currency, period, estimated } = salary;
   const of = (amount: number) => amountOf(amount, currency);
-  const range =
-    min !== undefined && max !== undefined && min !== max
-      ? `${of(min)} to ${of(max)}`
-      : min !== undefined && max !== undefined
-        ? of(min)
-        : min !== undefined
-          ? `from ${of(min)}`
-          : `up to ${of(max!)}`;
-  return `${estimated ? "~" : ""}${range}${PERIOD_SUFFIX[period]}`;
+  return `${estimated ? "~" : ""}${rangeOf(min, max, of)}${PERIOD_SUFFIX[period]}`;
+}
+
+function rangeOf(
+  min: number | undefined,
+  max: number | undefined,
+  of: (amount: number) => string,
+) {
+  if (min === undefined) {
+    return `up to ${of(max!)}`;
+  }
+  if (max === undefined) {
+    return `from ${of(min)}`;
+  }
+  return min === max ? of(min) : `${of(min)} to ${of(max)}`;
 }
 
 export interface Fact {
@@ -161,12 +167,12 @@ export function roleOf({
 export const recruiterOf = ({
   company,
   recruiter,
-}: Pick<JobAdRow, "company" | "recruiter">) =>
-  recruiter === undefined
-    ? undefined
-    : recruiter === company
-      ? "recruiter"
-      : `via ${recruiter}`;
+}: Pick<JobAdRow, "company" | "recruiter">) => {
+  if (recruiter === undefined) {
+    return undefined;
+  }
+  return recruiter === company ? "recruiter" : `via ${recruiter}`;
+};
 
 export function factsOf(ad: JobAd, now = new Date()): Fact[] {
   const muted = recruiterOf(ad);

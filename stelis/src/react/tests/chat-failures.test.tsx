@@ -43,13 +43,13 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string) => {
       const type = systemRequest(url)?.type;
-      return Response.json(
-        type === "stelis.ListBots"
-          ? { bots: [bot] }
-          : type === "stelis.ListDynamicBotTemplates"
-            ? { templates: [] }
-            : { status: "idle", queuedMessageIds: [] },
-      );
+      if (type === "stelis.ListBots") {
+        return Response.json({ bots: [bot] });
+      }
+      if (type === "stelis.ListDynamicBotTemplates") {
+        return Response.json({ templates: [] });
+      }
+      return Response.json({ status: "idle", queuedMessageIds: [] });
     }),
   );
 });

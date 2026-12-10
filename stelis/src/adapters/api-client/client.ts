@@ -103,11 +103,10 @@ export class ApiClient {
   ): Promise<Response> {
     const url = new URL(`${this.#base}${path}`);
     for (const [key, value] of Object.entries(query ?? {})) {
-      for (const item of Array.isArray(value)
-        ? value
-        : value === undefined
-          ? []
-          : [value]) {
+      if (value === undefined) {
+        continue;
+      }
+      for (const item of Array.isArray(value) ? value : [value]) {
         url.searchParams.append(key, String(item));
       }
     }
