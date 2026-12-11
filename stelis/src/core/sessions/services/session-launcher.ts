@@ -21,6 +21,7 @@ import { claudeToolName } from "../../bots/definitions/bot.js";
 import type { ClaudeAgentConfig } from "../../config/definitions/agents.js";
 import {
   sessionTagOf,
+  type FolderMcp,
   type SessionEnd,
   type SessionOptions,
   type SessionTag,
@@ -51,6 +52,8 @@ export interface SessionLauncherOptions {
   appPath?: (path: string) => string;
   /** What every Claude session starts with, its paths absolute. */
   claude?: ClaudeAgentConfig;
+  /** Without it, no folder gives a session MCP servers. */
+  folderMcp?(folder: string): FolderMcp | undefined;
   /** Without it, sessions keep no title. */
   titles?: SessionTitles;
   /**
@@ -78,6 +81,7 @@ export class SessionLauncher {
   readonly #runs: SessionLauncherOptions["runs"];
   readonly #appPath: (path: string) => string;
   readonly #claude: ClaudeAgentConfig;
+  readonly #folderMcp: SessionLauncherOptions["folderMcp"];
   readonly #titles: SessionTitles | undefined;
   readonly #titleInterval: number;
   readonly #titled = new Map<string, string>();
@@ -90,6 +94,7 @@ export class SessionLauncher {
     this.#runs = options.runs;
     this.#appPath = options.appPath ?? ((path) => path);
     this.#claude = options.claude ?? {};
+    this.#folderMcp = options.folderMcp;
     this.#titles = options.titles;
     this.#titleInterval = options.titleInterval ?? TITLE_INTERVAL;
   }
@@ -191,13 +196,16 @@ export class SessionLauncher {
       ...(config.pluginDirs ?? []),
       ...(session.pluginDirs ?? []).map(this.#appPath),
     ];
+    const folder = cwd === undefined ? undefined : this.#folderMcp?.(cwd);
     const mcpConfig = [
       ...(config.mcpConfig ?? []),
       ...(session.mcpConfig ?? []).map(this.#appPath),
+      ...(folder === undefined ? [] : [folder.config]),
     ];
     const allowedTools = [
       ...(config.allowedTools ?? []),
       ...(session.allowedTools ?? []),
+      ...(folder?.allowedTools ?? []),
     ];
     const { model, effort, permissionMode } = options;
     return {

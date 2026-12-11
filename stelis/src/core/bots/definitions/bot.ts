@@ -5,6 +5,7 @@ import type {
   AgentsConfig,
   ClaudeAgentConfig,
 } from "../../config/definitions/agents.js";
+import type { FolderMcp } from "../../sessions/definitions/session.js";
 import type {
   CommandDef,
   QueryDef,
@@ -50,6 +51,8 @@ export interface BotSession {
   mcpTools: readonly BotTool[];
   /** What the config's `agents` says for the bot's agent, its paths absolute. */
   agent?: ClaudeAgentConfig;
+  /** The servers of the `.mcp.json` in `cwd`, for a bot with an agent. */
+  folderMcp?: FolderMcp;
 }
 
 export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
@@ -264,9 +267,14 @@ export function toolName(tool: BotTool): string {
  * character outside `[a-zA-Z0-9_-]`, such as the dot of `catalogue.Query`, into `_`.
  */
 export function claudeToolName(server: string, name: string): string {
-  const safe = (part: string) => part.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `mcp__${safe(server)}__${safe(name)}`;
+  return `${claudeServerTools(server)}__${claudeSafe(name)}`;
 }
+
+export function claudeServerTools(server: string): string {
+  return `mcp__${claudeSafe(server)}`;
+}
+
+const claudeSafe = (part: string) => part.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 export function parseToolInput(
   tool: BotTool,

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -6,7 +9,9 @@ import {
   defineHandler,
   ListDynamicBotTemplates,
   local,
+  RunFailed,
   SendChannelMessage,
+  SetChannelDirectory,
   UpdateDynamicBot,
   type BotSession,
   type DynamicBotInstance,
@@ -65,6 +70,7 @@ const claude = defineBotTemplate({
 const fakes: Record<string, FakeBot> = {};
 const sessions: FakeBotSession[] = [];
 let app: TestApp;
+let greeting: { runId: string; command: string };
 
 beforeEach(async () => {
   app = await testApp(config(claude), { bots: fakes });
@@ -92,6 +98,11 @@ async function makeBot(
     }),
   );
   const bot = created.result as DynamicBotInstance;
+  await app.settled();
+  const greeted = app.sessions.processes.at(-1)!;
+  greeting = { runId: greeted.spec.label, command: greeted.spec.command };
+  greeted.exit(0);
+  await app.settled();
   fakes[bot.id] = (session) => {
     sessions.push(session);
   };
@@ -124,6 +135,7 @@ function definedCommand(
   const session: BotSession = {
     prompt,
     runId,
+    resume: greeting.runId,
     channelId,
     mcpTools: bot.mcpTools,
     agent: claudeAgent,
@@ -140,10 +152,10 @@ test("a bot made in the chat runs the command line of a defineBot bot with the m
   const { session, command } = await message(bot.id);
 
   expect(command).toBe(definedCommand("opus", "max", session));
-  expect(session.prompt).toContain("Follow event sourcing news.");
+  expect(greeting.command).toContain("Follow event sourcing news.");
 });
 
-test("a bot runs with the model, effort and instructions saved last in its settings", async () => {
+test("a bot runs with the model and effort saved last in its settings", async () => {
   const bot = await makeBot("opus", "max", "Follow event sourcing news.");
   await app.send(
     UpdateDynamicBot.create({
@@ -159,8 +171,6 @@ test("a bot runs with the model, effort and instructions saved last in its setti
   const { session, command } = await message(bot.id);
 
   expect(command).toBe(definedCommand("haiku", "low", session));
-  expect(session.prompt).toContain("Only post finished work.");
-  expect(session.prompt).not.toContain("Follow event sourcing news.");
 });
 
 test("the form asks for the model and the effort and starts the instructions with the template's prompt", async () => {
@@ -211,4 +221,49 @@ test("the form starts with the template's model and effort when it has them", as
       },
     },
   ]);
+});
+
+test("a bot's session gets the MCP servers of its conversation's folder as each session starts", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "bot-folder-"));
+  const file = join(folder, ".mcp.json");
+  const servers = (mcpServers: Record<string, unknown>) =>
+    writeFile(file, JSON.stringify({ mcpServers }));
+  try {
+    const bot = await makeBot("opus", "max", "Browse the web.");
+    const first = await message(bot.id);
+    expect(first.command).not.toContain(file);
+
+    await servers({ playwright: { command: "npx" } });
+    await app.send(
+      SetChannelDirectory.create({
+        channelId: first.session.channelId,
+        cwd: folder,
+      }),
+    );
+    const second = await message(bot.id);
+    expect(second.command).toContain(
+      `/home/me/notes/.mcp.json ${file} --strict-mcp-config`,
+    );
+    expect(second.command).toContain("WebSearch,mcp__playwright,Read,");
+
+    await servers({
+      playwright: { command: "npx" },
+      mail: { command: "mail" },
+    });
+    const third = await message(bot.id);
+    expect(third.command).toContain(
+      "WebSearch,mcp__playwright,mcp__mail,Read,",
+    );
+
+    await writeFile(file, "{");
+    await message(bot.id);
+    const failed = (await app.events()).filter((entry) => RunFailed.is(entry));
+    expect(failed.at(-1)?.payload).toMatchObject({
+      data: {
+        reason: expect.stringContaining(`${file} is not valid JSON`),
+      },
+    });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });

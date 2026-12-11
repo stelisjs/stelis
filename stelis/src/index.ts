@@ -216,6 +216,7 @@ export {
   SessionOptions,
 } from "./core/sessions/definitions/session.js";
 export type {
+  FolderMcp,
   SessionEnd,
   SessionTag,
 } from "./core/sessions/definitions/session.js";

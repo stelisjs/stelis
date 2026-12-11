@@ -22,6 +22,7 @@ import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
 import { reason } from "../../../shared/reason.js";
 import type { AgentsConfig } from "../../config/definitions/agents.js";
+import type { FolderMcp } from "../../sessions/definitions/session.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
 export interface BotSessionLog {
@@ -69,6 +70,8 @@ export interface BotSessionHostOptions {
   agents?: AgentsConfig;
   /** Without it, every directory is taken to exist. */
   directoryExists?(path: string): boolean;
+  /** Without it, no folder gives a session MCP servers. */
+  folderMcp?(folder: string): FolderMcp | undefined;
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
   killTimeoutMs?: number;
@@ -590,6 +593,10 @@ export class BotSessionHost {
         bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
       const cwd = directory ?? agent?.cwd;
       session.cwd = cwd;
+      const folderMcp =
+        bot.agent === undefined || cwd === undefined
+          ? undefined
+          : this.#options.folderMcp?.(cwd);
       const entry = channels.session(bot.id, channelId);
       const resumed =
         entry !== undefined && entry.turns < bot.maxTurns ? entry : undefined;
@@ -611,6 +618,7 @@ export class BotSessionHost {
         channelId,
         mcpTools: bot.mcpTools,
         ...(agent === undefined ? {} : { agent }),
+        ...(folderMcp === undefined ? {} : { folderMcp }),
       };
       command = renderCli(bot, "newSession", botSession) ?? "";
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);

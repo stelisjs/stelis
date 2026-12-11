@@ -65,6 +65,7 @@ import {
 } from "../../core/runs/definitions/reaction.js";
 import { assertEveryCommandHandled } from "../../core/config/services/config.js";
 import { resolveClaudeAgent } from "../../adapters/fs/claude-agent.js";
+import { readFolderMcp } from "../../adapters/fs/folder-mcp.js";
 import { SessionLauncher } from "../../core/sessions/services/session-launcher.js";
 import { ClaudeTranscripts } from "../../adapters/fs/claude-transcripts.js";
 import { reason } from "../../shared/reason.js";
@@ -169,12 +170,14 @@ export async function start(
     const directoryExists = (path: string) =>
       statSync(resolve(cwd, path), { throwIfNoEntry: false })?.isDirectory() ===
       true;
+    const folderMcp = (folder: string) => readFolderMcp(resolve(cwd, folder));
     const launcher = new SessionLauncher({
       log,
       tools: config.mcp.tools.map(({ name }) => name),
       runs: runBoard,
       appPath: (path) => resolve(cwd, path),
       ...(claude === undefined ? {} : { claude }),
+      folderMcp,
       titles: new ClaudeTranscripts(),
     });
     base.defer(() => launcher.stop());
@@ -292,6 +295,7 @@ export async function start(
           runBoard,
           ...(claude === undefined ? {} : { agents: { claude } }),
           directoryExists,
+          folderMcp,
           sessionLog: {
             started: async ({ runId, tags }, lineage) => {
               await log.append(

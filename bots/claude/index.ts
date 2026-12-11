@@ -21,7 +21,7 @@ export interface ClaudeBotSpec {
   effort: SessionEffort;
   tools: readonly BotTool[];
   instructions: string;
-  /** Each file goes to `--mcp-config`, next to the ones of `agents.claude` in the config; a relative path is from the app's root. */
+  /** Each file goes to `--mcp-config`, before the ones of `agents.claude` in the config and the `.mcp.json` of the session's folder; a relative path is from the app's root. */
   mcpConfig?: string | readonly string[];
   /** Each goes to `--plugin-dir`, after the ones of `agents.claude` in the config; a relative path is from the app's root. */
   pluginDirs?: string | readonly string[];
@@ -79,8 +79,12 @@ function claudeCli({
   const mcpConfigs = (
     typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig
   ).map(appFile);
-  const mcpConfigsIn = ({ agent }: BotSession) =>
-    [...mcpConfigs, ...(agent?.mcpConfig ?? []).map(shellQuote)].join(" ");
+  const mcpConfigsIn = ({ agent, folderMcp }: BotSession) =>
+    [
+      ...mcpConfigs,
+      ...(agent?.mcpConfig ?? []).map(shellQuote),
+      ...(folderMcp === undefined ? [] : [shellQuote(folderMcp.config)]),
+    ].join(" ");
   const ownPluginDirs = (
     typeof pluginDirs === "string" ? [pluginDirs] : pluginDirs
   ).map(appFile);
@@ -90,6 +94,7 @@ function claudeCli({
     );
   const allowedIn = (session: BotSession) => [
     ...(session.agent?.allowedTools ?? []),
+    ...(session.folderMcp?.allowedTools ?? []),
     ...(typeof allowedTools === "function"
       ? allowedTools(session)
       : allowedTools),

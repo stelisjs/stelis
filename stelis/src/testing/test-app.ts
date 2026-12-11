@@ -47,6 +47,7 @@ import { createLogGetState } from "../core/eventsourcing/services/get-state.js";
 import { Queries } from "../core/eventsourcing/services/queries.js";
 import { ReadModels } from "../core/eventsourcing/services/read-models.js";
 import { NodeSqlite } from "../adapters/sqlite/node-sqlite.js";
+import { readFolderMcp } from "../adapters/fs/folder-mcp.js";
 import {
   isSqliteReadModel,
   SqliteReadModelDatabase,
@@ -375,6 +376,7 @@ export async function testApp(
     attachmentUrls,
     processes,
     ...(claude === undefined ? {} : { agents: { claude } }),
+    folderMcp: readFolderMcp,
     bots: resolved.bots,
     botRegistry,
     channels: chatBoard,
@@ -406,6 +408,7 @@ export async function testApp(
     runs: runBoard,
     appPath: options.appPath,
     ...(claude === undefined ? {} : { claude }),
+    folderMcp: readFolderMcp,
     titles: options.titles,
     titleInterval: options.titles?.interval,
   });

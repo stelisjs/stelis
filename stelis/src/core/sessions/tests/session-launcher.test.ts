@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command, query } from "../../eventsourcing/definitions/command.js";
@@ -452,4 +455,80 @@ test("a session allows a tool whose name has a dot under the name Claude Code gi
 
   expect(command).toContain('"mcp__stelis__catalogue_Find"');
   expect(command).not.toContain("mcp__stelis__catalogue.Find");
+});
+
+const folders: string[] = [];
+afterEach(async () => {
+  await Promise.all(
+    folders.splice(0).map((folder) => rm(folder, { recursive: true })),
+  );
+});
+
+async function folderWith(mcpJson: string) {
+  const folder = await mkdtemp(join(tmpdir(), "session-folder-"));
+  folders.push(folder);
+  await writeFile(join(folder, ".mcp.json"), mcpJson);
+  return { folder, file: join(folder, ".mcp.json") };
+}
+
+test("a session in a folder with a .mcp.json gets its servers after the other configs, read as each session starts", async () => {
+  const { folder, file } = await folderWith(
+    JSON.stringify({ mcpServers: { playwright: { command: "npx" } } }),
+  );
+  await started(pending);
+  void run({
+    cwd: folder,
+    mcpConfig: ["servers.json"],
+    allowedTools: ["Read"],
+  });
+  const first = await nth(1);
+  expect(first.command).toContain(
+    `--mcp-config /app/servers.json --mcp-config ${file} --allowedTools Read,mcp__playwright --add-dir`,
+  );
+
+  await writeFile(
+    file,
+    JSON.stringify({ mcpServers: { playwright: {}, mail: {} } }),
+  );
+  void run({ cwd: folder, resume: first.runId });
+  const resumed = await nth(2);
+  expect(resumed.command).toContain(
+    `--mcp-config ${file} --allowedTools mcp__playwright,mcp__mail --add-dir`,
+  );
+});
+
+test("a session in the agent's directory gets the servers of its .mcp.json", async () => {
+  const { folder, file } = await folderWith(
+    JSON.stringify({ mcpServers: { jobs: {} } }),
+  );
+  await started(pending, undefined, { claude: { cwd: folder } });
+  void run({ cwd: undefined });
+  expect((await nth(1)).command).toContain(
+    `--mcp-config ${file} --allowedTools mcp__jobs --add-dir`,
+  );
+});
+
+test("a server named stelis in the folder leaves the session's own stelis server in place", async () => {
+  const { folder } = await folderWith(
+    JSON.stringify({
+      mcpServers: { stelis: { url: "http://elsewhere" }, playwright: {} },
+    }),
+  );
+  await started(pending);
+  void run({ cwd: folder });
+  const step = await nth(1);
+  expect(step.command).not.toContain("elsewhere");
+  expect(step.command).toContain(
+    `--mcp-config '{"mcpServers":{"playwright":{}}}' --allowedTools mcp__playwright`,
+  );
+});
+
+test("a session in a folder whose .mcp.json is not valid JSON does not start, and names the file", async () => {
+  const { folder, file } = await folderWith("{");
+  await started(pending);
+  expect(await run({ cwd: folder })).toMatchObject({
+    status: "rejected",
+    reason: expect.stringContaining(`${file} is not valid JSON`),
+  });
+  expect(ran).toEqual([]);
 });

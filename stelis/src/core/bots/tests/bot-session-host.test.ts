@@ -24,6 +24,7 @@ import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
 import type { AgentsConfig } from "../../config/definitions/agents.js";
+import type { FolderMcp } from "../../sessions/definitions/session.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import { command } from "../../eventsourcing/definitions/command.js";
@@ -59,12 +60,14 @@ async function start(
     directoryExists,
     channelDefs,
     agents,
+    folderMcp,
   }: {
     runs?: RunState[];
     directory?: string;
     directoryExists?: (path: string) => boolean;
     channelDefs?: ChannelDef[];
     agents?: AgentsConfig;
+    folderMcp?: (folder: string) => FolderMcp | undefined;
   } = {},
 ) {
   const channel: ChannelState = {
@@ -115,6 +118,7 @@ async function start(
     ...(directoryExists === undefined ? {} : { directoryExists }),
     ...(channelDefs === undefined ? {} : { channelDefs }),
     ...(agents === undefined ? {} : { agents }),
+    ...(folderMcp === undefined ? {} : { folderMcp }),
     sessionLog,
   });
   hosts.push(host);
@@ -411,6 +415,61 @@ describe("a channel's directory", () => {
       exitCode: 1,
       reason:
         'The session could not be prepared: Bot "helper" has no directory to work in: the channel has none and agents.claude has no cwd.',
+    });
+  });
+
+  test("a session of a bot with an agent gets the MCP servers of its folder, read as each session starts", async () => {
+    const { bot, sessions } = recording({ agent: "claude" });
+    let servers: FolderMcp | undefined;
+    const folderMcp = vi.fn((_folder: string) => servers);
+    const { host, receive } = await start([bot], {
+      directory: "/work",
+      folderMcp,
+    });
+    receive(message("root"));
+    await idle(host);
+    servers = { config: "/work/.mcp.json", allowedTools: ["mcp__playwright"] };
+    receive(message("again"));
+    await idle(host);
+
+    expect(folderMcp.mock.calls).toEqual([["/work"], ["/work"]]);
+    expect(sessions.map((session) => session.folderMcp)).toEqual([
+      undefined,
+      servers,
+    ]);
+    expect(sessions[1]!.resume).toBe(sessions[0]!.runId);
+  });
+
+  test("a bot without an agent gets no MCP servers from its folder", async () => {
+    const { bot, sessions } = recording();
+    const folderMcp = vi.fn(() => ({ config: "x", allowedTools: [] }));
+    const { host, receive } = await start([bot], {
+      directory: "/work",
+      folderMcp,
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(folderMcp).not.toHaveBeenCalled();
+    expect(sessions[0]!.folderMcp).toBeUndefined();
+  });
+
+  test("a folder whose MCP servers cannot be read fails the run with the reason", async () => {
+    const { bot } = recording({ agent: "claude" });
+    const { host, receive, sessionLog } = await start([bot], {
+      directory: "/work",
+      folderMcp: () => {
+        throw new Error("/work/.mcp.json is not valid JSON: Unexpected end");
+      },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(processes.specs).toHaveLength(0);
+    expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
+      exitCode: 1,
+      reason:
+        "The session could not be prepared: /work/.mcp.json is not valid JSON: Unexpected end",
     });
   });
 

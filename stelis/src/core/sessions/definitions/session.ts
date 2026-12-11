@@ -57,3 +57,11 @@ export function sessionTagOf(
   const parsed = SessionTag.safeParse(tags["session"]);
   return parsed.success ? parsed.data : undefined;
 }
+
+/** The MCP servers of the `.mcp.json` in the folder a Claude session works in. */
+export interface FolderMcp {
+  /** What goes to `--mcp-config`: the file, or its servers as JSON when one of them is named `stelis`. */
+  config: string;
+  /** What goes to `--allowedTools` so the session may call the file's servers. */
+  allowedTools: readonly string[];
+}
