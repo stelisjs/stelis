@@ -22,6 +22,7 @@ import {
 import type { Emit } from "../../runs/definitions/reaction.js";
 import {
   BotsHostedElsewhere,
+  ChannelNotPublic,
   ChannelNotReady,
   NotABotSession,
   NotSubscribed,
@@ -34,6 +35,8 @@ import {
 } from "../errors/bot-errors.js";
 import { isTerminal, type RunState } from "../../runs/projections/run-fold.js";
 import {
+  ChannelJoined,
+  ChannelLeft,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -125,6 +128,7 @@ export interface ChannelSummary {
   channelId: string;
   name: string;
   bots: Subscription[];
+  public?: true;
   openedAt: string;
   status: ChannelStatus;
   running?: string;
@@ -154,6 +158,15 @@ export type ChannelWaitResult =
   | { message: ChannelMessage }
   | { status: ChannelStatus; running?: string }
   | { pending: true };
+
+export interface BotChannelView {
+  channelId: string;
+  name: string;
+  public: boolean;
+  joined: boolean;
+  bots: Subscription[];
+  lastMessageAt?: string;
+}
 
 /** The bot session a run is, wherever it runs. */
 export interface BotSessionOf {
@@ -347,6 +360,7 @@ export class ChatService {
     name: string,
     bots: readonly Subscription[],
     emit: Emit,
+    { public: open }: { public?: true } = {},
   ): Promise<{ channelId: string }> {
     const ids = bots.map(({ bot }) => bot);
     const twice = ids.find((id, index) => ids.indexOf(id) !== index);
@@ -363,6 +377,7 @@ export class ChatService {
         channelId,
         name,
         bots: bots.map(({ bot, notify }) => ({ bot, notify })),
+        ...(open ? { public: true } : {}),
       }),
       { correlationId: channelId },
     );
@@ -571,14 +586,29 @@ export class ChatService {
     if (attachments?.length) {
       await this.#attachments.fetch?.(attachments);
     }
+    const append = emit ?? this.#asSystem;
+    const mentions = channel.public
+      ? parseMentions(
+          content,
+          this.#bots.all().map(({ id }) => id),
+        )
+      : mentionsIn(channel, content);
+    for (const bot of mentions) {
+      if (!isIn(bot, channel)) {
+        await append(
+          ChannelJoined.create({ channelId, bot, notify: "mentions" }),
+          { correlationId: channelId },
+        );
+      }
+    }
     const messageId = uuidv7();
-    await (emit ?? this.#asSystem)(
+    await append(
       ChannelMessageReceived.create({
         channelId,
         messageId,
         ...(replyTo === undefined ? {} : { replyTo }),
         content,
-        mentions: mentionsIn(channel, content),
+        mentions,
         ...(attachments?.length ? { attachments } : {}),
       }),
       { correlationId: channelId },
@@ -608,12 +638,99 @@ export class ChatService {
   }
 
   #subscribed(bot: string, channel: ChannelState): void {
-    if (!channel.bots.some((subscription) => subscription.bot === bot)) {
+    if (!isIn(bot, channel)) {
       throw new NotSubscribed(bot, channel.channelId);
     }
   }
 
-  /** Sends `content` as the bot session `runId` to a channel it is subscribed to. */
+  #readable(bot: string, channel: ChannelState): void {
+    if (!channel.public) {
+      this.#subscribed(bot, channel);
+    }
+  }
+
+  #publicChannel(channelId: string): ChannelState {
+    const channel = this.#channel(channelId);
+    if (!channel.public) {
+      throw new ChannelNotPublic(channelId);
+    }
+    return channel;
+  }
+
+  /** The public channels and the channels the bot session `runId` is in. */
+  listChannels(runId: string): BotChannelView[] {
+    const { bot } = this.sessionOf(runId);
+    return this.#board.all().flatMap((channel) => {
+      const joined = isIn(bot, channel);
+      if (!joined && !channel.public) {
+        return [];
+      }
+      const last = channel.messages.at(-1);
+      return [
+        {
+          channelId: channel.channelId,
+          name: channel.name,
+          public: channel.public,
+          joined,
+          bots: [...channel.bots],
+          ...(last === undefined ? {} : { lastMessageAt: last.at }),
+        },
+      ];
+    });
+  }
+
+  /** Subscribes the bot of session `runId` to a public channel, or changes how it is notified there. */
+  async joinChannel(
+    runId: string,
+    channelId: string,
+    notify: Subscription["notify"] = "mentions",
+  ): Promise<{ channelId: string; notify: Subscription["notify"] }> {
+    const session = this.sessionOf(runId);
+    await this.#join(session, runId, this.#publicChannel(channelId), notify);
+    return { channelId, notify };
+  }
+
+  async leaveChannel(
+    runId: string,
+    channelId: string,
+  ): Promise<{ channelId: string }> {
+    const session = this.sessionOf(runId);
+    const channel = this.#publicChannel(channelId);
+    this.#subscribed(session.bot, channel);
+    await this.#log.append(
+      ChannelLeft.create({ channelId, bot: session.bot }),
+      this.#sessionLineage(session, runId),
+    );
+    await this.#folded(() => !isIn(session.bot, this.#channel(channelId)));
+    return { channelId };
+  }
+
+  async #join(
+    session: BotSessionOf,
+    runId: string,
+    channel: ChannelState,
+    notify: Subscription["notify"],
+  ): Promise<void> {
+    const { channelId } = channel;
+    const joined = (state: ChannelState) =>
+      state.bots.some(
+        (subscription) =>
+          subscription.bot === session.bot && subscription.notify === notify,
+      );
+    if (joined(channel)) {
+      return;
+    }
+    await this.#log.append(
+      ChannelJoined.create({ channelId, bot: session.bot, notify }),
+      this.#sessionLineage(session, runId),
+    );
+    await this.#folded(() => joined(this.#channel(channelId)));
+  }
+
+  /**
+   * Sends `content` as the bot session `runId` to a channel it is subscribed to. A public channel
+   * the bot is not in is joined first.
+   */
   async sendMessage(
     runId: string,
     channelId: string,
@@ -621,7 +738,12 @@ export class ChatService {
     done?: true,
   ): Promise<void> {
     const session = this.sessionOf(runId);
-    this.#subscribed(session.bot, this.#channel(channelId));
+    const channel = this.#channel(channelId);
+    if (channel.public && !isIn(session.bot, channel)) {
+      await this.#join(session, runId, channel, "mentions");
+    } else {
+      this.#subscribed(session.bot, channel);
+    }
     await this.#log.append(
       SendBotReply.create({
         channelId,
@@ -639,14 +761,14 @@ export class ChatService {
     await this.sendMessage(runId, channelId, content, done);
   }
 
-  /** A message in a channel the bot session `runId` is subscribed to. */
+  /** A message in a public channel or one the bot session `runId` is subscribed to. */
   getMessage(runId: string, messageId: string): BotChannelMessage {
     const session = this.sessionOf(runId);
     const message = this.#board.message(messageId);
     if (message === undefined) {
       throw new UnknownMessage(messageId);
     }
-    this.#subscribed(session.bot, this.#channel(message.channelId));
+    this.#readable(session.bot, this.#channel(message.channelId));
     return this.forBot(message);
   }
 
@@ -658,7 +780,7 @@ export class ChatService {
   ): BotChannelMessage[] {
     const session = this.sessionOf(runId);
     const channel = this.#channel(channelId);
-    this.#subscribed(session.bot, channel);
+    this.#readable(session.bot, channel);
     const { messages } = channel;
     const end =
       before === undefined
@@ -991,6 +1113,7 @@ export class ChatService {
       channelId: channel.channelId,
       name: channel.name,
       bots: [...channel.bots],
+      ...(channel.public ? { public: true as const } : {}),
       openedAt: channel.openedAt.toISOString(),
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
@@ -1037,6 +1160,10 @@ const TRIGGER_TOOLS: Record<
     payload: { ...(isRecord(input) ? input : {}), bot },
   }),
 };
+
+function isIn(bot: string, channel: ChannelState): boolean {
+  return channel.bots.some((subscription) => subscription.bot === bot);
+}
 
 function mentionsIn(channel: ChannelState, content: string): string[] {
   return parseMentions(

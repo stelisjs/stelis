@@ -8,6 +8,8 @@ import { EventLog } from "../../eventsourcing/services/event-log.js";
 import { ExecuteCliCommand } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
+  ChannelJoined,
+  ChannelLeft,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -205,4 +207,44 @@ test("lists the channels apart from each bot's latest direct message", async () 
   expect(state.direct).toEqual({ "issue-router": "dm2" });
   expect(state.bots).toEqual(["project-manager", "issue-router"]);
   expect(Object.keys(state.chats)).toEqual(["issues", "dm1", "dm2"]);
+});
+
+test("a public channel's bots follow its joins and leaves", async () => {
+  const state = await folded([
+    ChannelOpened.create({
+      channelId: "article",
+      name: "Article",
+      bots: [],
+      public: true,
+    }),
+    ChannelJoined.create({
+      channelId: "article",
+      bot: "scout",
+      notify: "mentions",
+    }),
+    ChannelJoined.create({
+      channelId: "article",
+      bot: "critic",
+      notify: "all",
+    }),
+    ChannelJoined.create({ channelId: "article", bot: "scout", notify: "all" }),
+    ChannelLeft.create({ channelId: "article", bot: "critic" }),
+  ]);
+
+  expect(state.channels).toEqual([
+    {
+      channelId: "article",
+      name: "Article",
+      bots: [{ bot: "scout", notify: "all" }],
+      public: true,
+    },
+  ]);
+  expect(state.bots).toEqual(["scout", "critic"]);
+});
+
+test("a channel opened without public is private", async () => {
+  const state = await folded([opened, root]);
+
+  expect(state.channels[0]).not.toHaveProperty("public");
+  expect(state.channels[0]!.lastMessagePosition).toEqual(expect.any(Number));
 });

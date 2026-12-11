@@ -13,7 +13,10 @@ import {
 } from "../core/bots/definitions/bot.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChannelBoard } from "../core/bots/services/channel-board.js";
-import { ChatService } from "../core/bots/services/chat-service.js";
+import {
+  ChatService,
+  type BotChannelView,
+} from "../core/bots/services/chat-service.js";
 import { BotRegistry } from "../core/bots/services/bot-registry.js";
 import {
   botTriggerCatalogue,
@@ -85,6 +88,7 @@ import {
   RunStarted,
   StepExited,
   stelisEvents,
+  type Subscription,
 } from "../core/system/events/stelis-events.js";
 import {
   stelisCommands,
@@ -136,6 +140,14 @@ export interface FakeBotSession {
     content: string,
     options?: { done?: true },
   ): Promise<void>;
+  /** As the agent's `getMessages`: the latest `size` messages of a channel, oldest first. */
+  getMessages(channelId: string, size?: number): BotChannelMessage[];
+  listChannels(): BotChannelView[];
+  joinChannel(
+    channelId: string,
+    notify?: Subscription["notify"],
+  ): Promise<{ channelId: string; notify: Subscription["notify"] }>;
+  leaveChannel(channelId: string): Promise<{ channelId: string }>;
   /** Calls `listTriggers`, `setTrigger` or `removeTrigger`, which a bot made in the chat has. */
   trigger(name: TriggerToolName, input?: unknown): Promise<BotToolResult>;
 }
@@ -365,6 +377,12 @@ export async function testApp(
       say: (content, { done } = {}) => chats.reply(runId, content, done),
       sendMessage: (channelId, content, { done } = {}) =>
         chats.sendMessage(runId, channelId, content, done),
+      getMessages: (channelId, size = 10) =>
+        chats.getMessages(runId, channelId, { size }),
+      listChannels: () => chats.listChannels(runId),
+      joinChannel: (channelId, notify) =>
+        chats.joinChannel(runId, channelId, notify),
+      leaveChannel: (channelId) => chats.leaveChannel(runId, channelId),
       trigger: (name, input = {}) =>
         chats.runTriggerTool(runId, name, input, AbortSignal.timeout(10_000)),
     };

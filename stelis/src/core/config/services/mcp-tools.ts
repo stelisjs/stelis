@@ -18,6 +18,9 @@ const BOT_SESSION_TOOL_NAMES = [
   "sendMessage",
   "getMessage",
   "getMessages",
+  "listChannels",
+  "joinChannel",
+  "leaveChannel",
   PROFILE_TOOL,
   ...TRIGGER_TOOL_NAMES,
 ];

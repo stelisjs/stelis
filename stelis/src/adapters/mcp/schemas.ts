@@ -105,6 +105,51 @@ export const getMessagesOutput = z.strictObject({
   messages: z.array(channelMessage),
 });
 
+export function listChannelsInput(ids: SessionIds) {
+  return z.strictObject({ runId: ids.runId });
+}
+
+const subscription = z.strictObject({
+  bot: z.string(),
+  notify: z.enum(["all", "mentions"]),
+});
+
+export const listChannelsOutput = z.strictObject({
+  channels: z.array(
+    z.strictObject({
+      channelId: z.string(),
+      name: z.string(),
+      public: z.boolean(),
+      joined: z.boolean(),
+      bots: z.array(subscription),
+      lastMessageAt: z.string().optional(),
+    }),
+  ),
+});
+
+export function joinChannelInput(ids: SessionIds) {
+  return z.strictObject({
+    runId: ids.runId,
+    channelId: nonempty,
+    notify: subscription.shape.notify
+      .default("mentions")
+      .describe(
+        'Leave it out to start your turn only when mentioned; "all" starts it on every message of the user.',
+      ),
+  });
+}
+
+export const joinChannelOutput = z.strictObject({
+  channelId: z.string(),
+  notify: subscription.shape.notify,
+});
+
+export function leaveChannelInput(ids: SessionIds) {
+  return z.strictObject({ runId: ids.runId, channelId: nonempty });
+}
+
+export const leaveChannelOutput = z.strictObject({ channelId: z.string() });
+
 export function runToolInput(ids: SessionIds) {
   return z.strictObject({
     runId: ids.runId,

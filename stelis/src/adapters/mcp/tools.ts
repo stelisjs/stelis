@@ -11,6 +11,7 @@ import {
   UnknownProcessManager,
 } from "../../core/runs/errors/run-errors.js";
 import {
+  ChannelNotPublic,
   NotABotSession,
   NotSubscribed,
   ToolInputError,
@@ -47,6 +48,12 @@ import {
   getMessagesOutput,
   getRunInput,
   getRunOutput,
+  joinChannelInput,
+  joinChannelOutput,
+  leaveChannelInput,
+  leaveChannelOutput,
+  listChannelsInput,
+  listChannelsOutput,
   runToolInput,
   runToolOutput,
   sendMessageInput,
@@ -76,6 +83,9 @@ export const STELIS_MCP_TOOL_NAMES = [
   "sendMessage",
   "getMessage",
   "getMessages",
+  "listChannels",
+  "joinChannel",
+  "leaveChannel",
   "stelis_run_tool",
   "finishStage",
   "answerStage",
@@ -103,7 +113,7 @@ export function createStelisMcpServer(
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, find and join public channels with listChannels, joinChannel and leaveChannel, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
     },
   );
 
@@ -166,7 +176,7 @@ export function createStelisMcpServer(
     "sendMessage",
     {
       description:
-        "Send one whole message as this bot session to a channel you are subscribed to. Returns accepted once the message is saved; it reaches the channel shortly after.",
+        "Send one whole message as this bot session to a channel you are subscribed to, or to a public channel, which you join first, notified only when mentioned. Returns accepted once the message is saved; it reaches the channel shortly after.",
       inputSchema: sendMessageInput(ids),
       outputSchema: sendMessageOutput,
       annotations: {
@@ -191,7 +201,7 @@ export function createStelisMcpServer(
     "getMessage",
     {
       description:
-        "Read one message in full, by its id, from a channel you are subscribed to. Use it for a message your prompt marks as trimmed.",
+        "Read one message in full, by its id, from a channel you are subscribed to or a public channel. Use it for a message your prompt marks as trimmed.",
       inputSchema: getMessageInput(ids),
       outputSchema: getMessageOutput,
       annotations: {
@@ -212,7 +222,7 @@ export function createStelisMcpServer(
     "getMessages",
     {
       description:
-        "Read up to size messages of a channel you are subscribed to, oldest first. Without before, the latest; with before, the ones before that message id. For older messages, pass the first returned messageId as before.",
+        "Read up to size messages of a channel you are subscribed to or a public channel, oldest first. Without before, the latest; with before, the ones before that message id. For older messages, pass the first returned messageId as before.",
       inputSchema: getMessagesInput(ids),
       outputSchema: getMessagesOutput,
       annotations: {
@@ -229,6 +239,71 @@ export function createStelisMcpServer(
             size,
           }),
         }),
+      ),
+  );
+
+  server.registerTool(
+    "listChannels",
+    {
+      description:
+        "List the public channels and the channels you are in: each one's id, name, whether it is public, whether you are in it, its bots, and when its last message was.",
+      inputSchema: listChannelsInput(ids),
+      outputSchema: listChannelsOutput,
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ runId }) =>
+      runTool(warn, () =>
+        result({ channels: requireChats(options.chats).listChannels(runId) }),
+      ),
+  );
+
+  server.registerTool(
+    "joinChannel",
+    {
+      description:
+        "Join a public channel, or change how you are notified in one you are in. You cannot join a private channel.",
+      inputSchema: joinChannelInput(ids),
+      outputSchema: joinChannelOutput,
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ runId, channelId, notify }) =>
+      runTool(warn, async () =>
+        result(
+          await requireChats(options.chats).joinChannel(
+            runId,
+            channelId,
+            notify,
+          ),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "leaveChannel",
+    {
+      description:
+        "Leave a public channel you are in. You are no longer notified there; you can still read it, and a message you send there joins it again.",
+      inputSchema: leaveChannelInput(ids),
+      outputSchema: leaveChannelOutput,
+      annotations: {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ runId, channelId }) =>
+      runTool(warn, async () =>
+        result(
+          await requireChats(options.chats).leaveChannel(runId, channelId),
+        ),
       ),
   );
 
@@ -526,6 +601,9 @@ function toolFailure(error: unknown): {
   }
   if (error instanceof NotSubscribed) {
     return { code: "not_subscribed", message: error.message };
+  }
+  if (error instanceof ChannelNotPublic) {
+    return { code: "private_channel", message: error.message };
   }
   if (error instanceof UnknownProcessManager) {
     return { code: "unknown_process_manager", message: error.message };

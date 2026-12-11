@@ -1,6 +1,8 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import type { WarningHook } from "../../runs/projections/run-fold.js";
 import {
+  ChannelJoined,
+  ChannelLeft,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -18,6 +20,7 @@ export interface ChannelState {
   name: string;
   bots: readonly Subscription[];
   direct: boolean;
+  public: boolean;
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
@@ -43,12 +46,26 @@ export function foldChannel(
             name,
             bots,
             direct: direct === true,
+            public: event.payload.public === true,
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],
           }
         : { ...open, name, bots },
     );
+  }
+
+  if (ChannelJoined.is(event) || ChannelLeft.is(event)) {
+    const { channelId } = event.payload;
+    const channel = state.get(channelId);
+    if (channel === undefined) {
+      warn(`Ignoring ${event.type} for unknown channel "${channelId}".`);
+      return state;
+    }
+    return replace(state, {
+      ...channel,
+      bots: subscriptionsAfter(channel.bots, event.payload),
+    });
   }
 
   if (ChannelMessageReceived.is(event)) {
@@ -112,6 +129,22 @@ export function foldChannel(
   }
 
   return state;
+}
+
+export function subscriptionsAfter(
+  bots: readonly Subscription[],
+  joinedOrLeft: { bot: string; notify?: Subscription["notify"] },
+): Subscription[] {
+  const { bot, notify } = joinedOrLeft;
+  if (notify === undefined) {
+    return bots.filter((subscription) => subscription.bot !== bot);
+  }
+  const index = bots.findIndex((subscription) => subscription.bot === bot);
+  return index < 0
+    ? [...bots, { bot, notify }]
+    : bots.map((subscription, at) =>
+        at === index ? { bot, notify } : subscription,
+      );
 }
 
 function appendMessage(

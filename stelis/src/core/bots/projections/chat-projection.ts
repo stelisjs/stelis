@@ -16,6 +16,8 @@ import {
   RunAgentSession,
 } from "../../system/commands/stelis-commands.js";
 import {
+  ChannelJoined,
+  ChannelLeft,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -41,6 +43,7 @@ import type { Attachment } from "../definitions/attachment.js";
 import type { BotInstance } from "../services/bot-registry.js";
 import type { BotTrigger } from "../definitions/bot-trigger.js";
 import { BOT_TRIGGER_EVENTS, reduceBotTriggers } from "./bot-triggers.js";
+import { subscriptionsAfter } from "./channel-fold.js";
 
 export interface ChatToolCall {
   name: string;
@@ -82,6 +85,8 @@ export interface ChatChannel {
   channelId: string;
   name: string;
   bots: Subscription[];
+  public?: true;
+  lastMessagePosition?: number;
 }
 
 export interface Chats {
@@ -166,6 +171,15 @@ function withBot(state: Chats, bot: string): Chats {
   return state.bots.includes(bot)
     ? state
     : { ...state, bots: [...state.bots, bot] };
+}
+
+function withChannel(state: Chats, channel: ChatChannel): Chats {
+  return {
+    ...state,
+    channels: state.channels.map((each) =>
+      each.channelId === channel.channelId ? channel : each,
+    ),
+  };
 }
 
 function appendEntry(state: Chats, channelId: string, entry: ChatEntry): Chats {
@@ -289,17 +303,28 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       }
       return { ...subscribed, chats, direct: latest };
     }
-    const channel = { channelId, name, bots };
-    const listed = state.channels.some((each) => each.channelId === channelId);
-    return {
-      ...subscribed,
-      chats,
-      channels: listed
-        ? state.channels.map((each) =>
-            each.channelId === channelId ? channel : each,
-          )
-        : [...state.channels, channel],
+    const listed = state.channels.find((each) => each.channelId === channelId);
+    if (listed !== undefined) {
+      return withChannel({ ...subscribed, chats }, { ...listed, name, bots });
+    }
+    const channel: ChatChannel = {
+      channelId,
+      name,
+      bots,
+      ...(event.payload.public ? { public: true } : {}),
     };
+    return { ...subscribed, chats, channels: [...state.channels, channel] };
+  }
+  if (ChannelJoined.is(event) || ChannelLeft.is(event)) {
+    const { channelId, bot } = event.payload;
+    const channel = state.channels.find((each) => each.channelId === channelId);
+    if (channel === undefined) {
+      return state;
+    }
+    return withChannel(ChannelJoined.is(event) ? withBot(state, bot) : state, {
+      ...channel,
+      bots: subscriptionsAfter(channel.bots, event.payload),
+    });
   }
   if (BotCreated.is(event) || BotUpdated.is(event)) {
     const { id } = event.payload;
@@ -330,7 +355,16 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   }
   const message = chatMessage(event);
   if (message) {
-    return appendEntry(state, message.channelId, message.entry);
+    const appended = appendEntry(state, message.channelId, message.entry);
+    const channel = appended.channels.find(
+      (each) => each.channelId === message.channelId,
+    );
+    return channel === undefined
+      ? appended
+      : withChannel(appended, {
+          ...channel,
+          lastMessagePosition: event.position,
+        });
   }
   if (ChannelSessionReset.is(event)) {
     return appendEntry(state, event.payload.channelId, {
@@ -403,6 +437,8 @@ function reduceChat(state: Chats, event: Envelope): Chats {
 export const chatProjection = projection(
   [
     ChannelOpened,
+    ChannelJoined,
+    ChannelLeft,
     ChannelMessageReceived,
     ChannelMessageSent,
     ChannelSystemMessagePosted,

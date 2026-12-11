@@ -390,6 +390,54 @@
 .stelis-chat-section > .stelis-chat-empty {
   padding: 0 20px 12px;
 }
+.stelis-chat-public {
+  margin-top: 4px;
+  border-top: 1px solid var(--stelis-chat-border);
+  padding-top: 4px;
+}
+.stelis-chat-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 16px);
+  height: 36px;
+  margin: 0 8px;
+  padding: 0 12px 0 8px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--stelis-chat-muted);
+  font-size: 13px;
+  font-weight: 600;
+  justify-content: start;
+}
+.stelis-chat-section-toggle:hover {
+  background: color-mix(
+    in srgb,
+    var(--stelis-chat-selected) 50%,
+    var(--stelis-chat-sidebar)
+  );
+  color: var(--stelis-chat-text);
+}
+.stelis-chat-section-toggle > svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 120ms ease;
+}
+.stelis-chat-section-toggle[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.stelis-chat-section-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stelis-chat-section-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
 .stelis-chat-bot-row {
   display: flex;
   flex: none;
@@ -1063,6 +1111,37 @@
     font-size: 11px;
     line-height: 18px;
     box-shadow: 0 0 0 2px var(--stelis-chat-sidebar);
+  }
+  .stelis-chat-rail .stelis-chat-public {
+    align-items: center;
+  }
+  .stelis-chat-rail .stelis-chat-section-toggle {
+    position: relative;
+    flex-direction: column;
+    width: 60px;
+    height: 44px;
+    margin: 0 0 4px;
+    padding: 4px 0;
+    gap: 0;
+    justify-content: center;
+    line-height: 16px;
+  }
+  .stelis-chat-rail .stelis-chat-section-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stelis-chat-sidebar:not(.stelis-chat-rail) .stelis-chat-section-toggle {
+    flex: none;
+    width: auto;
+  }
+  .stelis-chat-sidebar:not(.stelis-chat-rail) .stelis-chat-public {
+    margin: 0;
+    border-top: 0;
+    padding: 0;
   }
   .stelis-chat-rail .stelis-chat-discovery-error {
     padding: 8px;

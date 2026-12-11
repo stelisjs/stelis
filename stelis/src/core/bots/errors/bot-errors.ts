@@ -60,6 +60,16 @@ export class NotSubscribed extends Error {
   }
 }
 
+export class ChannelNotPublic extends Error {
+  readonly channelId: string;
+
+  constructor(channelId: string) {
+    super(`Channel "${channelId}" is private: only its own bots are in it.`);
+    this.name = "ChannelNotPublic";
+    this.channelId = channelId;
+  }
+}
+
 export class UnknownTool extends Error {
   readonly bot: string;
   readonly tool: string;

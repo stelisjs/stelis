@@ -68,6 +68,7 @@ async function start(
     name: "Chat",
     bots: bots.map(({ id }) => ({ bot: id, notify: "all" as const })),
     direct: false,
+    public: false,
     openedAt: new Date(),
     openedPosition: 1,
     messages: [],

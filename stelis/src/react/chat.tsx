@@ -9,6 +9,7 @@ import {
   BotIcon,
   BotMessageSquareIcon,
   CheckIcon,
+  ChevronRightIcon,
   CircleCheckIcon,
   CircleXIcon,
   CopyIcon,
@@ -252,6 +253,7 @@ export interface ChatLabels
   bots: string;
   channels: string;
   directMessages: string;
+  publicChannels: string;
   channelBots: string;
   channelMessage: string;
   emptyChannel: string;
@@ -272,6 +274,7 @@ export interface ChatLabels
   newSessionDivider: string;
   /** `{bots}` is replaced with the channel's bots, as `@a, @b or @c`. */
   nobodyNotified: string;
+  nobodyInChannel: string;
   messageOptions: string;
   usedTools: string;
   hideUsedTools: string;
@@ -366,6 +369,7 @@ export const defaultLabels: ChatLabels = {
   bots: "Bots",
   channels: "Channels",
   directMessages: "Direct messages",
+  publicChannels: "Public channels",
   channelBots: "Bots in this channel",
   channelMessage: "Message {channel}…",
   emptyChannel: "No messages in this channel yet.",
@@ -382,6 +386,7 @@ export const defaultLabels: ChatLabels = {
   newSession: "New session",
   newSessionDivider: "New session from here",
   nobodyNotified: "Nobody was notified. Mention {bots}.",
+  nobodyInChannel: "Nobody was notified. Mention a bot to add it.",
   messageOptions: "Message options",
   usedTools: "Used tools",
   hideUsedTools: "Hide used tools",
@@ -528,6 +533,12 @@ function ChatWidget(props: ChatProps) {
   const selection = useSavedSelection(view.chat);
   const selected = selection.bot;
   const channels = serverBots.channels;
+  const privateChannels = channels.filter((channel) => !channel.public);
+  const publicChannels = channels
+    .filter((channel) => channel.public)
+    .sort(
+      (a, b) => (b.lastMessagePosition ?? 0) - (a.lastMessagePosition ?? 0),
+    );
   const waiting = workflows.reduce(
     (total, { id }) => total + needingUser(workflowRuns, id),
     0,
@@ -572,7 +583,7 @@ function ChatWidget(props: ChatProps) {
   const unselected =
     selection.channel === undefined && selection.bot === undefined;
   const currentChannel = unselected
-    ? channels[0]
+    ? privateChannels[0]
     : channels.find((channel) => channel.channelId === selection.channel);
   const current =
     selection.channel === undefined
@@ -596,6 +607,10 @@ function ChatWidget(props: ChatProps) {
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
   const [directRows, setDirectRows] = useState<HTMLDivElement | null>(null);
   const [channelRows, setChannelRows] = useState<HTMLDivElement | null>(null);
+  const [publicRows, setPublicRows] = useState<HTMLDivElement | null>(null);
+  const [publicToggled, togglePublic] = usePublicChannelsOpen();
+  const publicOpen = publicToggled || activeChannel?.public === true;
+  const shownPublicRows = publicOpen ? publicRows : null;
   const openedFromLauncher = useRef(false);
   const [unreadByKey, setUnreadByKey] = useState<Record<string, number>>({});
   const reportUnread = (key: string, unread: number) => {
@@ -810,9 +825,20 @@ function ChatWidget(props: ChatProps) {
           failed={listsServerBots && serverBots.error}
           loading={listsServerBots && serverBots.loading}
           empty={bots.length === 0}
-          hasChannels={channels.length > 0}
+          hasChannels={privateChannels.length > 0}
           canCreateChannel={listsServerBots}
           channelList={setChannelRows}
+          publicChannels={{
+            count: publicChannels.length,
+            open: publicOpen,
+            unread: publicChannels.reduce(
+              (total, { channelId }) =>
+                total + (unreadByKey[`channel:${channelId}`] ?? 0),
+              0,
+            ),
+            list: setPublicRows,
+            onToggle: () => togglePublic(!publicOpen),
+          }}
           directList={setDirectRows}
           onCreate={() => ShowChat({ screen: "chat", newBot: true })}
           onCreateChannel={() => ShowChat({ screen: "chat", newChannel: true })}
@@ -916,25 +942,29 @@ function ChatWidget(props: ChatProps) {
         settingsOpen: settingsFor === id,
       };
     });
-  const channelChats = channels.map(({ bots: subscribed, ...channel }) => (
-    <ChannelChat
-      key={channel.channelId}
-      {...channel}
-      members={members(subscribed, channel.channelId)}
-      labels={labels}
-      sendError={props.sendError}
-      visible={
-        open && screen === "chat" && activeChannelId === channel.channelId
-      }
-      selected={!creating && currentChannel?.channelId === channel.channelId}
-      workspace={workspace}
-      rows={channelRows}
-      onSelect={() => showChannel(channel.channelId)}
-      onShowRun={showRun}
-      onClose={() => setOpen(false)}
-      onUnreadChange={reportUnread}
-    />
-  ));
+  const channelChats = [...privateChannels, ...publicChannels].map(
+    ({ bots: subscribed, public: isPublic, ...channel }, index) => (
+      <ChannelChat
+        key={channel.channelId}
+        {...channel}
+        publicChannel={isPublic === true}
+        rowOrder={index}
+        members={members(subscribed, channel.channelId)}
+        labels={labels}
+        sendError={props.sendError}
+        visible={
+          open && screen === "chat" && activeChannelId === channel.channelId
+        }
+        selected={!creating && currentChannel?.channelId === channel.channelId}
+        workspace={workspace}
+        rows={isPublic ? shownPublicRows : channelRows}
+        onSelect={() => showChannel(channel.channelId)}
+        onShowRun={showRun}
+        onClose={() => setOpen(false)}
+        onUnreadChange={reportUnread}
+      />
+    ),
+  );
   if (page) {
     return (
       <TooltipProvider>
@@ -1202,6 +1232,17 @@ function ChatNavigation({
   );
 }
 
+let publicChannelsOpen = false;
+
+function usePublicChannelsOpen() {
+  const [open, setOpen] = useState(publicChannelsOpen);
+  const toggle = (value: boolean) => {
+    publicChannelsOpen = value;
+    setOpen(value);
+  };
+  return [open, toggle] as const;
+}
+
 function ChatBotsSidebar({
   labels,
   canCreate,
@@ -1211,6 +1252,7 @@ function ChatBotsSidebar({
   hasChannels,
   canCreateChannel,
   channelList,
+  publicChannels,
   directList,
   onCreate,
   onCreateChannel,
@@ -1224,6 +1266,13 @@ function ChatBotsSidebar({
   hasChannels: boolean;
   canCreateChannel: boolean;
   channelList(element: HTMLDivElement | null): void;
+  publicChannels: {
+    count: number;
+    open: boolean;
+    unread: number;
+    list(element: HTMLDivElement | null): void;
+    onToggle(): void;
+  };
   directList(element: HTMLDivElement | null): void;
   onCreate(): void;
   onCreateChannel(): void;
@@ -1294,6 +1343,39 @@ function ChatBotsSidebar({
             </p>
           ) : null}
         </section>
+        {publicChannels.count > 0 ? (
+          <section
+            className="stelis-chat-section stelis-chat-public"
+            aria-label={labels.publicChannels}
+          >
+            <Button
+              variant="ghost"
+              type="button"
+              className="stelis-chat-section-toggle"
+              title={labels.publicChannels}
+              aria-expanded={publicChannels.open}
+              onClick={publicChannels.onToggle}
+            >
+              <ChevronRightIcon aria-hidden="true" />
+              <span className="stelis-chat-section-title">
+                {labels.publicChannels}
+              </span>
+              <span className="stelis-chat-section-count">
+                {publicChannels.count}
+              </span>
+              {publicChannels.open ? null : (
+                <UnreadBadge
+                  className="stelis-chat-row-unread"
+                  unread={publicChannels.unread}
+                  label={`${publicChannels.unread} ${labels.unread}`}
+                />
+              )}
+            </Button>
+            {publicChannels.open ? (
+              <div ref={publicChannels.list} className="stelis-chat-bots" />
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </aside>
   );
@@ -1472,8 +1554,10 @@ interface ChannelMember {
   settingsOpen?: boolean;
 }
 
-interface ChannelChatProps extends Omit<ChatChannelView, "bots"> {
+interface ChannelChatProps extends Omit<ChatChannelView, "bots" | "public"> {
   members: readonly ChannelMember[];
+  publicChannel: boolean;
+  rowOrder: number;
   labels: ChatLabels;
   sendError?: string;
   visible: boolean;
@@ -1491,11 +1575,13 @@ function ChannelChat({
   name,
   members,
   labels,
+  publicChannel,
   ...conversation
 }: ChannelChatProps) {
   return (
     <Conversation
       {...conversation}
+      publicChannel={publicChannel}
       unreadKey={`channel:${channelId}`}
       channelId={channelId}
       authors={members}
@@ -1516,7 +1602,11 @@ function ChannelChat({
           </span>
         </>
       }
-      detail={members.map((member) => member.title).join(", ")}
+      detail={
+        members.length === 0
+          ? undefined
+          : members.map((member) => member.title).join(", ")
+      }
       emptyMessage={labels.emptyChannel}
       placeholder={labels.channelMessage.replace("{channel}", () => name)}
       labels={labels}
@@ -1588,6 +1678,8 @@ interface ConversationProps {
   onWatch?(): void;
   terminalRunId?: string;
   subscriptions?: readonly Subscription[];
+  publicChannel?: boolean;
+  rowOrder?: number;
   draft?: string;
   onDraftChange?(draft: string): void;
   suggestions?: ChatBot["suggestions"];
@@ -1623,6 +1715,8 @@ function Conversation({
   onWatch,
   terminalRunId,
   subscriptions,
+  publicChannel,
+  rowOrder,
   draft: controlledDraft,
   onDraftChange,
   suggestions = [],
@@ -1694,6 +1788,7 @@ function Conversation({
       <Button
         variant="ghost"
         className="stelis-chat-bot-row"
+        style={rowOrder === undefined ? undefined : { order: rowOrder }}
         title={title}
         aria-current={selected ? "true" : undefined}
         onClick={onSelect}
@@ -1736,6 +1831,7 @@ function Conversation({
     runs,
     watch,
     subscriptions,
+    publicChannel,
     onShowRun,
   };
   return (
@@ -1985,6 +2081,7 @@ interface ChatPaneProps {
   footer?: ReactNode;
   onShowRun?(workflow: string, run: string): void;
   subscriptions?: readonly Subscription[];
+  publicChannel?: boolean;
 }
 
 export function ChatPane({
@@ -2015,6 +2112,7 @@ export function ChatPane({
   footer,
   onShowRun,
   subscriptions,
+  publicChannel = false,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
@@ -2182,12 +2280,17 @@ export function ChatPane({
   );
 
   const unheard = (entry: ChatEntry) => {
-    const bots = unnotified(entry, subscriptions);
-    return bots === undefined ? undefined : (
+    const bots = unnotified(entry, subscriptions, publicChannel);
+    if (bots === undefined) {
+      return undefined;
+    }
+    return (
       <p className="stelis-chat-unnotified" role="note">
-        {labels.nobodyNotified.replace("{bots}", () =>
-          mentionList(bots, labels.or),
-        )}
+        {bots.length === 0
+          ? labels.nobodyInChannel
+          : labels.nobodyNotified.replace("{bots}", () =>
+              mentionList(bots, labels.or),
+            )}
       </p>
     );
   };
@@ -2594,12 +2697,13 @@ const sameAuthor = (entry: ChatEntry, other?: ChatEntry) =>
 function unnotified(
   entry: ChatEntry,
   subscriptions: readonly Subscription[] | undefined,
+  publicChannel: boolean,
 ): string[] | undefined {
   if (
     entry.from !== "user" ||
     entry.mentions !== undefined ||
     subscriptions === undefined ||
-    subscriptions.length === 0 ||
+    (subscriptions.length === 0 && !publicChannel) ||
     subscriptions.some(({ notify }) => notify === "all")
   ) {
     return undefined;

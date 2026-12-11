@@ -110,8 +110,10 @@ export const openChannelHandler = defineHandler({
 
 export const createChannelHandler = defineHandler({
   trigger: CreateChannel,
-  handler: ({ payload: { name, bots } }, ctx) =>
-    chatService(ctx).createChannel(name, bots, ctx.emit),
+  handler: ({ payload }, ctx) =>
+    chatService(ctx).createChannel(payload.name, payload.bots, ctx.emit, {
+      ...(payload.public ? { public: true } : {}),
+    }),
 });
 
 export const stopChannelHandler = defineHandler({

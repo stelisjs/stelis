@@ -27,6 +27,7 @@ import {
 import type { StelisMcpConfig } from "../../../core/config/services/mcp-tools.js";
 import { mcpMount } from "../../../platforms/node/start.js";
 import {
+  ChannelNotPublic,
   NotABotSession,
   NotSubscribed,
 } from "../../../core/bots/errors/bot-errors.js";
@@ -264,6 +265,79 @@ describe("the MCP HTTP endpoint", () => {
       );
     } finally {
       await Promise.all(clients.map((client) => client.close()));
+      await server.close();
+    }
+  });
+
+  test("lists, joins and leaves channels as the connection's bot session", async () => {
+    const listed = {
+      channelId: "article",
+      name: "Article",
+      public: true,
+      joined: false,
+      bots: [],
+    };
+    const listChannels = vi.fn(() => [listed]);
+    const joinChannel = vi.fn(
+      async (_runId: string, channelId: string, notify: string) => ({
+        channelId,
+        notify,
+      }),
+    );
+    const leaveChannel = vi.fn(async (_runId: string, channelId: string) => ({
+      channelId,
+    }));
+    const server = serveMcp({
+      log: {} as EventLog,
+      runService: {} as RunService,
+      chats: {
+        listChannels,
+        joinChannel,
+        leaveChannel,
+        sessionOf: () => ({ bot: "helper", channelId: "chat" }),
+        toolsForRun: () => [],
+      } as unknown as ChatService,
+    });
+    const port = await server.listen(0);
+    const client = new Client(
+      { name: "session-test", version: "1" },
+      { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+    );
+    try {
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${port}/mcp`),
+          { requestInit: { headers: { "X-Stelis-Run-Id": "run-1" } } },
+        ),
+      );
+      const call = (name: string, args: Record<string, unknown> = {}) =>
+        client.callTool({ name, arguments: args });
+
+      expect((await call("listChannels")).structuredContent).toEqual({
+        channels: [listed],
+      });
+      expect(listChannels).toHaveBeenLastCalledWith("run-1");
+      expect(
+        (await call("joinChannel", { channelId: "article" })).structuredContent,
+      ).toEqual({ channelId: "article", notify: "mentions" });
+      await call("joinChannel", { channelId: "article", notify: "all" });
+      expect(joinChannel).toHaveBeenLastCalledWith("run-1", "article", "all");
+      expect(
+        (await call("leaveChannel", { channelId: "article" }))
+          .structuredContent,
+      ).toEqual({ channelId: "article" });
+      expect(leaveChannel).toHaveBeenLastCalledWith("run-1", "article");
+
+      joinChannel.mockRejectedValueOnce(new ChannelNotPublic("planning"));
+      const refused = await call("joinChannel", { channelId: "planning" });
+      expect(refused.isError).toBe(true);
+      expect(refused.content).toEqual([
+        expect.objectContaining({
+          text: expect.stringContaining("private_channel"),
+        }),
+      ]);
+    } finally {
+      await client.close();
       await server.close();
     }
   });

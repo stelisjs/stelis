@@ -151,7 +151,10 @@ export const WorkflowDescription = z.object({
 });
 export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
 
-/** Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the user's direct message with its one bot. */
+/**
+ * Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the
+ * user's direct message with its one bot; a `public` one is open to every bot.
+ */
 export const ChannelOpened = systemEvent(
   "stelis.ChannelOpened",
   z.object({
@@ -159,7 +162,23 @@ export const ChannelOpened = systemEvent(
     name: z.string(),
     bots: z.array(Subscription),
     direct: z.literal(true).optional(),
+    public: z.literal(true).optional(),
   }),
+);
+
+/** Subscribes the bot to the channel, or changes how it is notified there. */
+export const ChannelJoined = systemEvent(
+  "stelis.ChannelJoined",
+  z.object({
+    channelId: z.string(),
+    bot: z.string(),
+    notify: Subscription.shape.notify,
+  }),
+);
+
+export const ChannelLeft = systemEvent(
+  "stelis.ChannelLeft",
+  z.object({ channelId: z.string(), bot: z.string() }),
 );
 
 const mentions = z.array(z.string());
@@ -210,6 +229,8 @@ export const ChannelSessionReset = systemEvent(
 
 export const channelEvents = {
   ChannelOpened,
+  ChannelJoined,
+  ChannelLeft,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelSystemMessagePosted,

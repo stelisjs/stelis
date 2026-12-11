@@ -39,6 +39,7 @@ function channel(
       { bot: "issue-router", notify: "mentions" },
     ],
     direct: false,
+    public: false,
     openedAt: new Date(NOW - 3_600_000),
     openedPosition: 1,
     messages,

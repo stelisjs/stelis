@@ -237,6 +237,7 @@ function DockConversation({
         watch={watch}
         authors={chat.members}
         subscriptions={channel.subscriptions}
+        publicChannel={channel.public === true}
         onShowRun={onShowRun}
       />
       {terminal}

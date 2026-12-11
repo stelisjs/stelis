@@ -252,6 +252,10 @@ export const CreateChannel = systemCommand(
   z.object({
     name: z.string().trim().min(1),
     bots: z.array(Subscription),
+    public: z
+      .literal(true)
+      .optional()
+      .describe("Every bot may find, read and join it."),
   }),
   {
     result: z.object({ channelId: z.string() }),
