@@ -11,6 +11,10 @@ import {
 import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js";
 import { z } from "zod";
 import type { BotTool } from "../../bots/definitions/bot.js";
+import {
+  validateBotTriggers,
+  type BotTriggerSpec,
+} from "../../bots/definitions/bot-trigger.js";
 
 export interface PluginSetupGuide {
   title: string;
@@ -50,6 +54,13 @@ export function definePlugin<const Config extends StelisPlugin>(
         `Plugin "${config.name}" userSettings event must be registered in its events.`,
       );
     }
+  }
+  if (config.botTriggers !== undefined) {
+    validateBotTriggers(
+      `Plugin "${config.name}"`,
+      config.botTriggers,
+      Object.values(config.events),
+    );
   }
   for (const definitions of [
     buildEventRegistry(config.events),
@@ -172,4 +183,24 @@ export function pluginTools(
       plugin.mcp?.tools ?? [],
     ]),
   );
+}
+
+export interface BotTriggerCatalogue {
+  app: readonly BotTriggerSpec[];
+  plugins: ReadonlyMap<string, readonly BotTriggerSpec[]>;
+}
+
+export function botTriggerCatalogue(config: {
+  botTriggers?: readonly BotTriggerSpec[];
+  plugins: readonly StelisPlugin[];
+}): BotTriggerCatalogue {
+  return {
+    app: config.botTriggers ?? [],
+    plugins: new Map(
+      [...pluginTree(config.plugins)].map((plugin) => [
+        plugin.name,
+        plugin.botTriggers ?? [],
+      ]),
+    ),
+  };
 }

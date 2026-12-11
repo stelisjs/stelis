@@ -6,6 +6,7 @@ import {
   uiCommand,
 } from "../../eventsourcing/definitions/command.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
+import { BotTriggerFields } from "../../bots/definitions/bot-trigger.js";
 import {
   StageStatus,
   Subscription,
@@ -226,6 +227,20 @@ export const WriteBotProfile = systemCommand(
   }),
 );
 
+/** Sent by a session of a bot made in the chat; the trigger is that bot's. */
+export const SetBotTrigger = systemCommand(
+  "stelis.SetBotTrigger",
+  z.strictObject(BotTriggerFields),
+);
+
+export const RemoveBotTrigger = systemCommand(
+  "stelis.RemoveBotTrigger",
+  z.strictObject({
+    bot: z.string().min(1),
+    name: z.string().min(1).describe("The name the trigger was set with."),
+  }),
+);
+
 export const OpenChannel = systemCommand(
   "stelis.OpenChannel",
   z.object({ bot: z.string().min(1) }),
@@ -442,6 +457,8 @@ export const stelisCommands = {
   UpdateDynamicBot,
   UpdateBotSettings,
   WriteBotProfile,
+  SetBotTrigger,
+  RemoveBotTrigger,
   OpenChannel,
   CreateChannel,
   StopChannel,
@@ -457,6 +474,12 @@ export const stelisCommands = {
 } as const;
 
 export const ListBots = systemQuery("stelis.ListBots", z.object({}));
+
+/** The events the bot may set a trigger on, and the triggers it has set. */
+export const ListBotTriggers = systemQuery(
+  "stelis.ListBotTriggers",
+  z.object({ bot: z.string().min(1) }),
+);
 
 export const ListDynamicBotTemplates = systemQuery(
   "stelis.ListDynamicBotTemplates",
@@ -569,6 +592,7 @@ export const ListWorkflows = systemQuery("stelis.ListWorkflows", z.object({}), {
 
 export const stelisQueries = {
   ListBots,
+  ListBotTriggers,
   ListWorkflows,
   ListDynamicBotTemplates,
   PreviewDynamicBot,

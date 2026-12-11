@@ -48,7 +48,11 @@ import { chatQueryHandlers } from "../../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../../core/plugins/handlers/plugin-handlers.js";
 import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
-import { pluginTools } from "../../core/config/definitions/plugin.js";
+import {
+  botTriggerCatalogue,
+  pluginTools,
+} from "../../core/config/definitions/plugin.js";
+import { BotTriggerWatcher } from "../../core/bots/services/bot-trigger-watcher.js";
 import {
   buildRoleSnapshots,
   buildSnapshots,
@@ -274,6 +278,7 @@ export async function start(
       bots: config.bots,
       templates: config.dynamicBotTemplates,
       pluginTools: pluginTools(config.plugins),
+      botTriggers: botTriggerCatalogue(config),
       warn,
     });
     await botRegistry.start();
@@ -450,6 +455,13 @@ export async function start(
       base.defer(async () => await botHost.stop());
       await chats.start();
       base.defer(() => chats.stop());
+      const triggers = new BotTriggerWatcher({
+        log,
+        events: (bot) => botRegistry.triggerEvents(bot),
+        warn,
+      });
+      await triggers.start();
+      base.defer(() => triggers.stop());
     }
 
     if (machines !== undefined && identity !== undefined) {

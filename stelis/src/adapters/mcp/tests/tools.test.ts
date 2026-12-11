@@ -46,6 +46,10 @@ describe("the MCP HTTP endpoint", () => {
       commandId: "command",
       status: "done",
     }));
+    const runTriggerTool = vi.fn(async () => ({
+      commandId: "trigger",
+      status: "done",
+    }));
     const sessionOf = vi.fn((runId: string) => {
       if (!runId.startsWith("run-")) {
         throw new NotABotSession(runId);
@@ -71,6 +75,7 @@ describe("the MCP HTTP endpoint", () => {
         getMessage,
         getMessages,
         runTool,
+        runTriggerTool,
         sessionOf,
         toolsForRun: () => [],
         dynamicBotInstance: (bot: string) =>
@@ -113,13 +118,34 @@ describe("the MCP HTTP endpoint", () => {
         listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
           .required,
       ).toContain("runId");
-      expect(listed.map(({ name }) => name)).not.toContain("writeProfile");
+      for (const name of [
+        "writeProfile",
+        "listTriggers",
+        "setTrigger",
+        "removeTrigger",
+      ]) {
+        expect(listed.map((tool) => tool.name)).not.toContain(name);
+      }
       const made = await connect({ "X-Stelis-Run-Id": "run-made" });
+      const madeTools = (await made.listTools()).tools;
+      const required = (name: string) =>
+        madeTools.find((tool) => tool.name === name)?.inputSchema.required;
+      expect(required("writeProfile")).toEqual(["profile"]);
+      expect(required("setTrigger")).toEqual(["name", "on", "message"]);
+      expect(required("removeTrigger")).toEqual(["name"]);
+      expect(madeTools.map((tool) => tool.name)).toContain("listTriggers");
       expect(
-        (await made.listTools()).tools.find(
-          ({ name }) => name === "writeProfile",
-        )?.inputSchema.required,
-      ).toEqual(["profile"]);
+        await made.callTool({
+          name: "removeTrigger",
+          arguments: { name: "companies" },
+        }),
+      ).toMatchObject({ structuredContent: { status: "done" } });
+      expect(runTriggerTool).toHaveBeenCalledWith(
+        "run-made",
+        "removeTrigger",
+        { name: "companies" },
+        expect.any(AbortSignal),
+      );
       for (const name of ["finishStage", "answerStage"]) {
         expect(
           listed.find((tool) => tool.name === name)!.inputSchema.properties,

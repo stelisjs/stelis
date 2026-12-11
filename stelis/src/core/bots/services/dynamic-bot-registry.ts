@@ -27,6 +27,8 @@ import {
 import { reason } from "../../../shared/reason.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import { DynamicBotError } from "../errors/bot-errors.js";
+import type { BotTriggerSpec } from "../definitions/bot-trigger.js";
+import type { BotTriggerCatalogue } from "../../config/definitions/plugin.js";
 
 const updateBotSettingsInput = z.strictObject({
   config: z.record(z.string(), z.json()).default({}),
@@ -82,6 +84,7 @@ export class DynamicBotRegistry {
   readonly #settings = new Map<string, { position: number; version: number }>();
   readonly #pluginTools: ReadonlyMap<string, readonly BotTool[]>;
   readonly #missingPlugins = new Set<string>();
+  readonly #triggers: BotTriggerCatalogue;
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
   #unsubscribe?: () => void;
@@ -91,10 +94,12 @@ export class DynamicBotRegistry {
     bots: readonly BotDef[];
     templates: readonly DynamicBotTemplateDef[];
     pluginTools?: ReadonlyMap<string, readonly BotTool[]>;
+    botTriggers?: BotTriggerCatalogue;
     warn?: (message: string) => void;
   }) {
     this.#log = options.log;
     this.#pluginTools = options.pluginTools ?? new Map();
+    this.#triggers = options.botTriggers ?? { app: [], plugins: new Map() };
     this.#warn = options.warn ?? (() => {});
     this.#defined = new Map(options.bots.map((bot) => [bot.id, bot]));
     this.#configSchemas = new Map(
@@ -174,6 +179,26 @@ export class DynamicBotRegistry {
 
   templates() {
     return this.#templateViews;
+  }
+
+  /** The events a bot made in the chat may set a trigger on; `undefined` for any other bot. */
+  triggerEvents(id: string): readonly BotTriggerSpec[] | undefined {
+    const record = this.#records.get(id);
+    if (record === undefined) {
+      return undefined;
+    }
+    const events = new Map<string, BotTriggerSpec>();
+    for (const spec of [
+      ...this.#triggers.app,
+      ...(record.settings.plugins ?? []).flatMap(
+        (plugin) => this.#triggers.plugins.get(plugin) ?? [],
+      ),
+    ]) {
+      if (!events.has(spec.event.name)) {
+        events.set(spec.event.name, spec);
+      }
+    }
+    return [...events.values()];
   }
 
   template(name: string): DynamicBotTemplateDef | undefined {

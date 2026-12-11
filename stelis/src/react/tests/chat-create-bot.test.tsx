@@ -930,6 +930,7 @@ const plugin = (name: string, tools: string[], description?: string) => ({
   name,
   description,
   tools,
+  botTriggers: [] as string[],
   schema: null,
   values: {},
   configured: true,
@@ -1039,6 +1040,93 @@ test("the form shows no plugin group when no plugin has a tool", async () => {
   await settle();
   expect(form()).not.toBeNull();
   expect(pluginGroup()).toBeNull();
+});
+
+test("editing a bot lists its triggers, says why one does not fire, and removes one", async () => {
+  const fetch = mockPlugins(
+    [
+      {
+        ...plugin("database", ["database.Query"]),
+        botTriggers: ["database.EntrySaved"],
+      },
+    ],
+    ["Hunter"],
+  );
+  const bot = "bot-Hunter";
+  await render();
+  await act(async () => {
+    MockWebSocket.last.deliver(
+      envelope(1, "stelis.DynamicBotCreated", {
+        id: bot,
+        name: "Hunter",
+        template: "claude",
+        config: {},
+        plugins: [],
+      }),
+    );
+    MockWebSocket.last.deliver(
+      envelope(2, "stelis.BotTriggerSet", {
+        bot,
+        name: "companies",
+        on: { event: "database.EntrySaved", where: { table: "companies" } },
+        message: "Add the jobs at each new company.",
+      }),
+    );
+    MockWebSocket.last.deliver(
+      envelope(3, "stelis.BotTriggerSet", {
+        bot,
+        name: "notes",
+        on: { event: "Noted" },
+        message: "Read the new notes.",
+      }),
+    );
+    MockWebSocket.last.deliver(
+      envelope(4, "stelis.BotTriggerPaused", { bot, name: "notes" }),
+    );
+    MockWebSocket.last.caughtUp();
+  });
+  await settle();
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await click(botSettings());
+  await settle();
+
+  const rows = [
+    ...chatRoot().querySelectorAll(".stelis-chat-bot-triggers > li"),
+  ].map((row) => row.textContent);
+  expect(rows).toEqual([
+    "companiesdatabase.EntrySaved (table: companies)Add the jobs at each new company.Fires no more: the bot does not use the plugin database, whose event this is.Remove",
+    "notesNotedRead the new notes.Paused: it fired more than 10 times in an hour. Ask the bot to set it again.Remove",
+  ]);
+
+  await click(buttons("Remove companies"));
+  expect(payloads(fetch, "stelis.RemoveBotTrigger")).toEqual([
+    { bot, name: "companies" },
+  ]);
+});
+
+test("the form of a bot without triggers shows no trigger group", async () => {
+  mockPlugins([], ["Scout"]);
+  await render();
+  await act(async () => {
+    MockWebSocket.last.deliver(
+      envelope(1, "stelis.DynamicBotCreated", {
+        id: "bot-Scout",
+        name: "Scout",
+        template: "claude",
+        config: {},
+      }),
+    );
+    MockWebSocket.last.caughtUp();
+  });
+  await settle();
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await click(botSettings());
+  await settle();
+
+  expect(
+    chatRoot().querySelector('form[aria-label="Settings"]'),
+  ).not.toBeNull();
+  expect(chatRoot().querySelector(".stelis-chat-bot-triggers")).toBeNull();
 });
 
 const serverBox = (name: string) =>

@@ -145,3 +145,10 @@ export class UnknownMessage extends Error {
     this.name = "UnknownMessage";
   }
 }
+
+export class BotTriggerRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BotTriggerRefused";
+  }
+}

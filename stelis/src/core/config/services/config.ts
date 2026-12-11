@@ -54,6 +54,10 @@ import {
   type ReadModelRecord,
 } from "../../eventsourcing/definitions/read-model.js";
 import { validateMcpTools, type StelisMcpConfig } from "./mcp-tools.js";
+import {
+  validateBotTriggers,
+  type BotTriggerSpec,
+} from "../../bots/definitions/bot-trigger.js";
 import type { AgentsConfig } from "../definitions/agents.js";
 import { SessionOptions } from "../../sessions/definitions/session.js";
 import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
@@ -92,6 +96,8 @@ import {
   UpdateBotSettings,
   UpdateDynamicBot,
   WriteBotProfile,
+  SetBotTrigger,
+  RemoveBotTrigger,
   stelisCommands,
   stelisQueries,
 } from "../../system/commands/stelis-commands.js";
@@ -152,6 +158,8 @@ export interface StelisConfig {
   ui?: UiEntry[];
   /** The sources a form field names in `x-stelis-options`; a plugin's are named together with the plugin. */
   fieldOptions?: Record<string, PluginOptionsProvider>;
+  /** Events a bot made in the chat may set a trigger on; a plugin's are for the bots that use the plugin. */
+  botTriggers?: BotTriggerSpec[];
   /** Without it, every request has full access; with it, a handler answers `stelis.ReadUserRole`. */
   roles?: UserRoles;
 }
@@ -349,6 +357,7 @@ const configSchema = z.strictObject({
   mcp,
   ui,
   fieldOptions,
+  botTriggers: z.array(z.custom<BotTriggerSpec>()).default([]),
   roles: z
     .record(z.string(), z.array(z.custom<UserRoles[string][number]>()))
     .optional(),
@@ -387,6 +396,7 @@ const pluginSchema = z.strictObject({
     .custom<NonNullable<StelisPlugin["userSettings"]>>()
     .optional(),
   fieldOptions,
+  botTriggers: z.array(z.custom<BotTriggerSpec>()).default([]),
 });
 
 export interface LoadedConfig {
@@ -462,6 +472,13 @@ export function resolveConfig(
     );
   }
 
+  inSection("botTriggers", configPath, () =>
+    validateBotTriggers(
+      "The config",
+      resolved.botTriggers,
+      Object.values(resolved.events),
+    ),
+  );
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
   validateChannels(resolved, configPath);
@@ -812,6 +829,8 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [UpdateDynamicBot.name]: "channelHandlers",
   [UpdateBotSettings.name]: "channelHandlers",
   [WriteBotProfile.name]: "channelHandlers",
+  [SetBotTrigger.name]: "channelHandlers",
+  [RemoveBotTrigger.name]: "channelHandlers",
 };
 
 const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([

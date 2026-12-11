@@ -1341,6 +1341,48 @@
   overflow-wrap: anywhere;
 }
 
+.stelis-chat-bot-triggers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stelis-chat-bot-triggers > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+}
+.stelis-chat-bot-triggers > li > div {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.stelis-chat-bot-triggers strong {
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-bot-triggers code {
+  color: var(--stelis-chat-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-bot-triggers p {
+  margin: 0;
+  font-size: 13px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-config-field .stelis-chat-bot-trigger-note {
+  color: var(--stelis-chat-unread);
+}
+
 .stelis-chat-create-actions {
   position: relative;
   grid-column: 1 / -1;

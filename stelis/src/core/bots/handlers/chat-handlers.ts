@@ -20,7 +20,12 @@ import {
   UpdateBotSettings,
   UpdateDynamicBot,
   WriteBotProfile,
+  SetBotTrigger,
+  RemoveBotTrigger,
 } from "../../system/commands/stelis-commands.js";
+import { botTriggerProjection } from "../projections/bot-triggers.js";
+import { removeBotTrigger, setBotTrigger } from "../services/bot-triggers.js";
+import { BotTriggerRefused } from "../errors/bot-errors.js";
 
 const attachmentsSchema = attachmentSchema.array();
 
@@ -158,6 +163,33 @@ export const writeBotProfileHandler = defineHandler({
   },
 });
 
+export const setBotTriggerHandler = defineHandler({
+  trigger: SetBotTrigger,
+  handler: async ({ payload }, ctx) => {
+    const events =
+      ctx.bot === undefined
+        ? undefined
+        : chatService(ctx).botTriggerEvents(ctx.bot);
+    if (ctx.bot === undefined || events === undefined) {
+      throw new BotTriggerRefused(
+        "Only the session of a bot made in the chat sets that bot's triggers.",
+      );
+    }
+    await setBotTrigger(ctx.bot, events, payload, ctx.emit);
+  },
+});
+
+export const removeBotTriggerHandler = defineHandler({
+  trigger: RemoveBotTrigger,
+  handler: async ({ payload: { bot, name } }, ctx) => {
+    if (ctx.bot !== undefined && ctx.bot !== bot) {
+      throw new BotTriggerRefused("A bot removes only its own triggers.");
+    }
+    const triggers = await ctx.getState(botTriggerProjection);
+    await removeBotTrigger(bot, name, triggers[bot] ?? [], ctx.emit);
+  },
+});
+
 /** The process that runs the group listing these hosts the bots. */
 export const channelHandlers: readonly HandlerDef[] = [
   sendChannelMessageHandler,
@@ -173,6 +205,8 @@ export const channelHandlers: readonly HandlerDef[] = [
   updateDynamicBotHandler,
   updateBotSettingsHandler,
   writeBotProfileHandler,
+  setBotTriggerHandler,
+  removeBotTriggerHandler,
 ];
 
 const chatCommands = new Set(channelHandlers.map((def) => def.trigger.name));

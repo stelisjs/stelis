@@ -46,7 +46,16 @@ import {
   ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
-import { SendBotReply } from "../../system/commands/stelis-commands.js";
+import {
+  ListBotTriggers,
+  RemoveBotTrigger,
+  SendBotReply,
+  SetBotTrigger,
+} from "../../system/commands/stelis-commands.js";
+import type {
+  BotTriggerSpec,
+  TriggerToolName,
+} from "../definitions/bot-trigger.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   botOrigin,
@@ -1106,6 +1115,39 @@ export class ChatService {
     if (tool === undefined) {
       throw new UnknownTool(bot.name, toolName);
     }
+    return this.#callTool(session, runId, toolName, tool, input, signal);
+  }
+
+  /** Calls one of the trigger tools of a bot made in the chat, as {@link runTool} calls the bot's own tools. */
+  async runTriggerTool(
+    runId: string,
+    toolName: TriggerToolName,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<BotToolResult> {
+    const session = this.sessionOf(runId);
+    if (this.botTriggerEvents(session.bot) === undefined) {
+      throw new UnknownTool(
+        this.#bot(session.bot)?.name ?? session.bot,
+        toolName,
+      );
+    }
+    const { tool, payload } = TRIGGER_TOOLS[toolName](session.bot, input);
+    return this.#callTool(session, runId, toolName, tool, payload, signal);
+  }
+
+  botTriggerEvents(bot: string): readonly BotTriggerSpec[] | undefined {
+    return this.#botRegistry?.triggerEvents(bot);
+  }
+
+  async #callTool(
+    session: BotSessionOf,
+    runId: string,
+    toolName: string,
+    tool: BotTool,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<BotToolResult> {
     const lineage = this.#sessionLineage(session, runId);
     const router = this.#router;
     if (router === undefined) {
@@ -1239,6 +1281,18 @@ export class ChatService {
     });
   }
 }
+
+const TRIGGER_TOOLS: Record<
+  TriggerToolName,
+  (bot: string, input: unknown) => { tool: BotTool; payload: unknown }
+> = {
+  listTriggers: (bot) => ({ tool: ListBotTriggers, payload: { bot } }),
+  setTrigger: (_, input) => ({ tool: SetBotTrigger, payload: input }),
+  removeTrigger: (bot, input) => ({
+    tool: RemoveBotTrigger,
+    payload: { ...(isRecord(input) ? input : {}), bot },
+  }),
+};
 
 function isDirectoryAsk(message: ChannelMessage): boolean {
   return (

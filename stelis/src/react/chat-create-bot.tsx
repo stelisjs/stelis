@@ -31,6 +31,7 @@ import {
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 import { useAutosave } from "./chat-autosave.js";
 import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
+import { ChatBotTriggers } from "./chat-bot-triggers.js";
 
 export function ChatCreateBot({
   templates,
@@ -326,6 +327,14 @@ export function ChatCreateBot({
                       {labels.botPromptHelp}
                     </p>
                   </div>
+                )}
+                {instance && (
+                  <ChatBotTriggers
+                    bot={instance.id}
+                    plugins={instance.plugins ?? []}
+                    listed={listed}
+                    labels={labels}
+                  />
                 )}
               </section>
               {instance && error ? (

@@ -4,8 +4,12 @@ import {
   defineHandler,
   type QueryHandlerDef,
 } from "../../runs/definitions/reaction.js";
+import { botTriggerProjection } from "../projections/bot-triggers.js";
+import { triggerEventView } from "../services/bot-triggers.js";
+import { BotTriggerRefused } from "../errors/bot-errors.js";
 import {
   ListBots,
+  ListBotTriggers,
   ListChannels,
   ListDynamicBotTemplates,
   PreviewDynamicBot,
@@ -30,6 +34,22 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
             ...service.dynamicBotInstance(bot.id),
             settings: service.botSettings(bot.id),
           })),
+        };
+      },
+    }),
+    defineHandler({
+      trigger: ListBotTriggers,
+      handler: async ({ payload: { bot } }, ctx) => {
+        const events = chats().botTriggerEvents(bot);
+        if (events === undefined) {
+          throw new BotTriggerRefused(
+            `Bot "${bot}" was not made in the chat, so it sets no triggers.`,
+          );
+        }
+        const triggers = await ctx.getState(botTriggerProjection);
+        return {
+          events: events.map(triggerEventView),
+          triggers: triggers[bot] ?? [],
         };
       },
     }),

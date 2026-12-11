@@ -40,6 +40,8 @@ import {
 } from "../../system/definitions/stelis-runs.js";
 import type { Attachment } from "../definitions/attachment.js";
 import type { DynamicBotInstance } from "../services/dynamic-bot-registry.js";
+import type { BotTrigger } from "../definitions/bot-trigger.js";
+import { BOT_TRIGGER_EVENTS, reduceBotTriggers } from "./bot-triggers.js";
 
 export interface ChatToolCall {
   name: string;
@@ -73,6 +75,10 @@ export interface ChatEntry {
   replyTo?: string;
 }
 
+export type ChatBotInstance = DynamicBotInstance & {
+  triggers: readonly BotTrigger[];
+};
+
 export interface ChatChannel {
   channelId: string;
   name: string;
@@ -90,7 +96,7 @@ export interface Chats {
   direct: Record<string, string>;
   /** The channel of each bot session still running. */
   running: Record<string, string>;
-  instances: Record<string, DynamicBotInstance>;
+  instances: Record<string, ChatBotInstance>;
   /** The sessions and step runs started under each correlation id, which a channel's id is. */
   sessions: Record<string, ChatSession[]>;
   /** The channel of each running step line, by the id of its command. */
@@ -307,11 +313,24 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       ...event.payload,
       id,
       version,
-    } as DynamicBotInstance;
+      triggers: state.instances[id]?.triggers ?? [],
+    } as ChatBotInstance;
     return withBot(
       { ...state, instances: { ...state.instances, [id]: instance } },
       id,
     );
+  }
+  if (BOT_TRIGGER_EVENTS.some((type) => type.is(event))) {
+    const { bot } = event.payload as { bot: string };
+    const instance = state.instances[bot];
+    if (instance === undefined) {
+      return state;
+    }
+    const triggers = reduceBotTriggers(instance.triggers, event);
+    return {
+      ...state,
+      instances: { ...state.instances, [bot]: { ...instance, triggers } },
+    };
   }
   const message = chatMessage(event);
   if (message) {
@@ -404,6 +423,7 @@ export const chatProjection = projection(
     ChannelToolFinished,
     DynamicBotCreated,
     DynamicBotUpdated,
+    ...BOT_TRIGGER_EVENTS,
     RunStarted,
     RunSucceeded,
     RunFailed,

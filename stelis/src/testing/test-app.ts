@@ -14,7 +14,12 @@ import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChannelBoard } from "../core/bots/services/channel-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
 import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
-import { pluginTools } from "../core/config/definitions/plugin.js";
+import {
+  botTriggerCatalogue,
+  pluginTools,
+} from "../core/config/definitions/plugin.js";
+import { BotTriggerWatcher } from "../core/bots/services/bot-trigger-watcher.js";
+import type { TriggerToolName } from "../core/bots/definitions/bot-trigger.js";
 import { channelHandlers } from "../core/bots/handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../core/runs/handlers/run-handlers.js";
@@ -130,6 +135,8 @@ export interface FakeBotSession {
     content: string,
     options?: { done?: true },
   ): Promise<void>;
+  /** Calls `listTriggers`, `setTrigger` or `removeTrigger`, which a bot made in the chat has. */
+  trigger(name: TriggerToolName, input?: unknown): Promise<BotToolResult>;
 }
 
 /** Plays a bot's session: it exits 0 once this resolves, and 1 if it throws. */
@@ -320,6 +327,7 @@ export async function testApp(
     bots: resolved.bots,
     templates: resolved.dynamicBotTemplates,
     pluginTools: pluginTools(resolved.plugins),
+    botTriggers: botTriggerCatalogue(resolved),
   });
   await botRegistry.start();
   started.push(() => botRegistry.stop());
@@ -353,6 +361,8 @@ export async function testApp(
       say: (content, { done } = {}) => chats.reply(runId, content, done),
       sendMessage: (channelId, content, { done } = {}) =>
         chats.sendMessage(runId, channelId, content, done),
+      trigger: (name, input = {}) =>
+        chats.runTriggerTool(runId, name, input, AbortSignal.timeout(10_000)),
     };
     void Promise.resolve()
       .then(() => bot(session))
@@ -491,6 +501,12 @@ export async function testApp(
   started.push(() => botHost.stop());
   await chats.start();
   started.push(() => chats.stop());
+  const triggers = new BotTriggerWatcher({
+    log,
+    events: (bot) => botRegistry.triggerEvents(bot),
+  });
+  await triggers.start();
+  started.push(() => triggers.stop());
 
   const read = async () => {
     const out: Envelope[] = [];

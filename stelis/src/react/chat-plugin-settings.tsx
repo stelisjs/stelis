@@ -45,6 +45,7 @@ export interface PluginView {
   icon?: string;
   setupGuide?: { title: string; steps: string[] };
   tools: string[];
+  botTriggers: string[];
   schema: BotConfigSchema | null;
   values: Record<string, unknown>;
   configured: boolean;

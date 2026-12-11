@@ -93,6 +93,10 @@ import {
   type PickFolder,
 } from "./chat-folder-form.js";
 import { stepLineLabels, type StepLineLabels } from "./step-line.js";
+import {
+  botTriggerLabels,
+  type BotTriggerLabels,
+} from "./chat-bot-triggers.js";
 import { Textarea } from "./ui/textarea.js";
 import {
   chatNavigation,
@@ -176,7 +180,8 @@ export interface ChatLabels
     StepLineLabels,
     WorkflowLabels,
     DockLabels,
-    FolderLabels {
+    FolderLabels,
+    BotTriggerLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -300,6 +305,7 @@ export const defaultLabels: ChatLabels = {
   botPromptHelp:
     "Leave it empty and the bot asks you what it should do, then writes its profile. Ask the bot to change its profile at any time.",
   botPlugins: "Plugins",
+  ...botTriggerLabels,
 
   create: "Create",
   newBot: "New bot",

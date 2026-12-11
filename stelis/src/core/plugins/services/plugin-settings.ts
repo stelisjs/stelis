@@ -61,6 +61,7 @@ export class PluginSettings {
       icon: plugin.icon,
       setupGuide: plugin.setupGuide,
       tools: (plugin.mcp?.tools ?? []).map(toolName),
+      botTriggers: (plugin.botTriggers ?? []).map((spec) => spec.event.name),
       schema: schema ?? null,
       values: Object.fromEntries(
         Object.entries(values).filter(([key]) =>

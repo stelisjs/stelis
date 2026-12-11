@@ -73,6 +73,9 @@ const STELIS_TOOLS = [
   "mcp__stelis__finishStage",
   "mcp__stelis__answerStage",
   "mcp__stelis__writeProfile",
+  "mcp__stelis__listTriggers",
+  "mcp__stelis__setTrigger",
+  "mcp__stelis__removeTrigger",
 ];
 
 const appFile = (path: string) => shellQuote(resolve(process.cwd(), path));

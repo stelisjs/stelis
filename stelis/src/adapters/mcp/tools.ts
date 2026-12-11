@@ -54,11 +54,18 @@ import {
   sessionIds,
 } from "./schemas.js";
 import { reason } from "../../shared/reason.js";
+import { z } from "zod";
 import {
   AnswerStage,
   FinishStage,
+  RemoveBotTrigger,
+  SetBotTrigger,
   WriteBotProfile,
 } from "../../core/system/commands/stelis-commands.js";
+import {
+  TRIGGER_FIRES_PER_HOUR,
+  type TriggerToolName,
+} from "../../core/bots/definitions/bot-trigger.js";
 import { PROFILE_TOOL } from "../../core/bots/definitions/dynamic-bot.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
@@ -312,6 +319,62 @@ export function createStelisMcpServer(
     );
   }
 
+  if (
+    botRunId !== undefined &&
+    writesProfile(requireChats(options.chats), botRunId)
+  ) {
+    const triggerTools: [TriggerToolName, z.ZodType, string][] = [
+      [
+        "listTriggers",
+        z.object({}),
+        "List the events you may set a trigger on, each with how to find what changed and the fields of its payload, and the triggers you have set, each with whether it is paused.",
+      ],
+      [
+        "setTrigger",
+        SetBotTrigger.schema,
+        `Set a trigger that starts a session of yours: on an event of the app, after no matching event has come for quiet seconds, or on a schedule. The session starts with a system message that says your message and, for an event, the event and since when it happened. The session that reads the message may not be the one that sets the trigger, so write the message in full. Setting a name again replaces that trigger, and resumes it when it is paused. A trigger that fires more than ${TRIGGER_FIRES_PER_HOUR} times in an hour is paused.`,
+      ],
+      [
+        "removeTrigger",
+        RemoveBotTrigger.schema.pick({ name: true }),
+        "Remove one of your triggers by its name.",
+      ],
+    ];
+    for (const [name, schema, description] of triggerTools) {
+      server.registerTool(
+        name,
+        {
+          description,
+          inputSchema: schemaInput(schema),
+          outputSchema: runToolOutput,
+          annotations:
+            name === "listTriggers"
+              ? {
+                  readOnlyHint: true,
+                  idempotentHint: true,
+                  openWorldHint: false,
+                }
+              : {
+                  destructiveHint: true,
+                  idempotentHint: true,
+                  openWorldHint: false,
+                },
+        },
+        (input, context) =>
+          runTool(warn, async () =>
+            result(
+              await requireChats(options.chats).runTriggerTool(
+                botRunId,
+                name,
+                input,
+                context.mcpReq.signal,
+              ),
+            ),
+          ),
+      );
+    }
+  }
+
   const allowed =
     botRunId === undefined
       ? undefined
@@ -521,7 +584,11 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {
-  const { schema } = inspectInputSchema(tool.schema);
+  return schemaInput(tool.schema);
+}
+
+function schemaInput(input: z.ZodType): StandardSchemaWithJSON {
+  const { schema } = inspectInputSchema(input);
   const deferToCommandValidation = (value: unknown) => ({ value });
   return {
     "~standard": {

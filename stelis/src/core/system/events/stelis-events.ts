@@ -2,6 +2,7 @@ import { z } from "zod";
 import { attachmentSchema } from "../../bots/definitions/attachment.js";
 import { systemEvent } from "../../eventsourcing/definitions/event.js";
 import { BOT_AVATAR_IDS } from "../../bots/definitions/bot-avatars.js";
+import { BotTriggerOn } from "../../bots/definitions/bot-trigger.js";
 
 const inputObject = z.record(z.string(), z.unknown());
 
@@ -411,6 +412,39 @@ export const BotSettingsUpdated = systemEvent(
   }),
 );
 
+const botTriggerStream = ({ bot }: { bot: string }) => `bot-triggers:${bot}`;
+
+/** Replaces the bot's trigger of that name, and resumes it when it was paused. */
+export const BotTriggerSet = systemEvent(
+  "stelis.BotTriggerSet",
+  z.object({
+    bot: z.string().min(1),
+    name: z.string().min(1),
+    on: BotTriggerOn,
+    message: z.string().min(1),
+    quiet: z.number().int().positive().optional(),
+  }),
+  { stream: botTriggerStream },
+);
+
+export const BotTriggerRemoved = systemEvent(
+  "stelis.BotTriggerRemoved",
+  z.object({ bot: z.string().min(1), name: z.string().min(1) }),
+  { stream: botTriggerStream },
+);
+
+export const BotTriggerPaused = systemEvent(
+  "stelis.BotTriggerPaused",
+  z.object({ bot: z.string().min(1), name: z.string().min(1) }),
+  { stream: botTriggerStream },
+);
+
+export const botTriggerEvents = {
+  BotTriggerSet,
+  BotTriggerRemoved,
+  BotTriggerPaused,
+} as const;
+
 /** Claude started a turn in a session's run: its first prompt or one typed into its terminal. */
 export const SessionTurnStarted = systemEvent(
   "stelis.SessionTurnStarted",
@@ -485,6 +519,7 @@ export const stelisEvents = {
   DynamicBotCreated,
   DynamicBotUpdated,
   BotSettingsUpdated,
+  ...botTriggerEvents,
   ...runLifecycleEvents,
   StepExited,
   TerminalKeyPressed,

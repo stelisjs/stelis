@@ -249,7 +249,15 @@ export {
   chatProjection,
   channelSnapshots,
 } from "./core/bots/projections/chat-projection.js";
-export type { Chats } from "./core/bots/projections/chat-projection.js";
+export type {
+  Chats,
+  ChatBotInstance,
+} from "./core/bots/projections/chat-projection.js";
+export { botTriggerProjection } from "./core/bots/projections/bot-triggers.js";
+export type {
+  BotTrigger,
+  BotTriggerSpec,
+} from "./core/bots/definitions/bot-trigger.js";
 export type {
   RunList,
   RunSummary,
@@ -270,6 +278,8 @@ export {
   setChannelDirectoryHandler,
   updateBotSettingsHandler,
   updateDynamicBotHandler,
+  setBotTriggerHandler,
+  removeBotTriggerHandler,
 } from "./core/bots/handlers/chat-handlers.js";
 export {
   defineWorkflow,

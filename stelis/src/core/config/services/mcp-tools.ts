@@ -5,6 +5,7 @@ import {
   isQueryDef,
 } from "../../eventsourcing/definitions/command.js";
 import { PROFILE_TOOL } from "../../bots/definitions/dynamic-bot.js";
+import { TRIGGER_TOOL_NAMES } from "../../bots/definitions/bot-trigger.js";
 import { inspectInputSchema } from "../../runs/services/schema-inspection.js";
 
 export type { McpTool };
@@ -18,6 +19,7 @@ const BOT_SESSION_TOOL_NAMES = [
   "getMessage",
   "getMessages",
   PROFILE_TOOL,
+  ...TRIGGER_TOOL_NAMES,
 ];
 
 export function validateMcpTools(tools: readonly McpTool[]): void {
