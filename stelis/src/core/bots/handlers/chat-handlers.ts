@@ -133,7 +133,7 @@ export const setChannelDirectoryHandler = defineHandler({
 export const createDynamicBotHandler = defineHandler({
   trigger: CreateDynamicBot,
   handler: async ({ payload }, ctx) => ({
-    ...(await chatService(ctx).createDynamicBot(payload, ctx.emit)),
+    ...(await chatService(ctx).createDynamicBot(payload, ctx)),
   }),
 });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import {
   defineBot,
   toolName,
@@ -36,6 +37,11 @@ export interface DynamicBotTemplateSpec<
   prompt?: string;
   /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
   mcpTools?: readonly (BotTool | string)[];
+  /** Makes the folder a new bot works in and returns its absolute path; the chat sets it before the bot introduces itself. */
+  folder?: (
+    bot: { id: string; name: string },
+    ctx: { getState: GetState },
+  ) => string | undefined | Promise<string | undefined>;
 }
 
 export interface DynamicBotTemplateDef<
@@ -54,6 +60,9 @@ export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
     throw new TypeError(`Bot "${spec.name}" prompt must be a string.`);
   }
   validateConfigurable(spec.name, spec.configurable);
+  if (spec.folder !== undefined && typeof spec.folder !== "function") {
+    throw new TypeError(`Bot "${spec.name}" folder must be a function.`);
+  }
   return {
     ...spec,
     mcpTools: (spec.mcpTools ?? []).map((tool) =>

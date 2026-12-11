@@ -176,6 +176,10 @@ export class DynamicBotRegistry {
     return this.#templateViews;
   }
 
+  template(name: string): DynamicBotTemplateDef | undefined {
+    return this.#templates.get(name);
+  }
+
   settings(id: string): BotSettings | undefined {
     const configurable = this.#configSchemas.get(id);
     if (!configurable) {

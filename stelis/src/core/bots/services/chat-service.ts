@@ -8,6 +8,7 @@ import type {
 import { reason } from "../../../shared/reason.js";
 import type { Attachment } from "../definitions/attachment.js";
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import type {
   AppendOptions,
   EventLog,
@@ -272,7 +273,7 @@ export class ChatService {
 
   async createDynamicBot(
     input: unknown,
-    emit: Emit,
+    { emit, getState }: { emit: Emit; getState: GetState },
   ): Promise<DynamicBotInstance> {
     if (!this.#botRegistry) {
       throw new DynamicBotError(
@@ -281,6 +282,23 @@ export class ChatService {
       );
     }
     const instance = await this.#botRegistry.create(input, emit);
+    const { folder } = this.#botRegistry.template(instance.template) ?? {};
+    if (folder !== undefined) {
+      try {
+        const cwd = await folder(
+          { id: instance.id, name: instance.name },
+          { getState },
+        );
+        if (cwd !== undefined) {
+          const { channelId } = await this.#directFor(instance.id, emit);
+          await this.setDirectory(channelId, cwd, emit);
+        }
+      } catch (error) {
+        this.#warn(
+          `Bot "${instance.name}" was not given a folder: ${reason(error)}`,
+        );
+      }
+    }
     try {
       await this.postSystemForBot(instance.id, GREETING, {
         mentions: [instance.id],
