@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot, pick } from "./chat-test-root.js";
+import { chatRoot, pickFromMenu } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
@@ -96,18 +96,18 @@ test("edits a configured bot's settings from its conversation header", async () 
     chatRoot().querySelector(".stelis-chat-side-identity strong")?.textContent,
   ).toBe("Agent");
   expect(chatRoot().querySelector("textarea")).not.toBeNull();
-  expect(inputFor("Effort").textContent).toBe("high");
+  expect(inputFor("Model").textContent).toBe("opushigh");
   expect(
     chatRoot().querySelector(".stelis-chat-side button[type=submit]"),
   ).toBeNull();
-  await pick(inputFor("Model"), "sonnet");
+  await pickFromMenu(inputFor("Model"), "sonnet");
   await vi.waitFor(() =>
     expect(payloads(fetch, "stelis.UpdateBotSettings")).toEqual([
       { bot: "agent", config: { model: "sonnet", effort: "high" }, version: 2 },
     ]),
   );
   await settle();
-  await pick(inputFor("Effort"), "low");
+  await pickFromMenu(inputFor("Model"), "low", "Effort");
   await submit(chatRoot().querySelector(".stelis-chat-create"));
   await settle();
   expect(payloads(fetch, "stelis.UpdateBotSettings")[1]).toEqual({
@@ -119,6 +119,5 @@ test("edits a configured bot's settings from its conversation header", async () 
   await click(button("Settings")!);
   expect(chatRoot().querySelector(".stelis-chat-side")).toBeNull();
   await click(button("Settings")!);
-  expect(inputFor("Model").textContent).toBe("sonnet");
-  expect(inputFor("Effort").textContent).toBe("low");
+  expect(inputFor("Model").textContent).toBe("sonnetlow");
 });

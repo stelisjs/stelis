@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, hasDisclosure } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -229,11 +229,7 @@ test("opens a subscribed bot's settings from the channel header and returns to t
   expect(
     chatRoot().querySelector('form[aria-label="Settings"]'),
   ).not.toBeNull();
-  expect(
-    [...chatRoot().querySelectorAll("label")].some(
-      (label) => label.textContent === "Profile prompt",
-    ),
-  ).toBe(true);
+  expect(hasDisclosure("Profile prompt")).toBe(true);
   expect(
     chatRoot().querySelector('.stelis-chat-bot-row[aria-current="true"] strong')
       ?.textContent,

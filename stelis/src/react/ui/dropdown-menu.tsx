@@ -96,6 +96,54 @@ function DropdownMenuCheckboxItem({
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
+function DropdownMenuRadioGroup({
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.RadioGroup>) {
+  return (
+    <DropdownMenuPrimitive.RadioGroup
+      data-slot="dropdown-menu-radio-group"
+      {...props}
+    />
+  );
+}
+
+function DropdownMenuRadioItem({
+  className,
+  children,
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.RadioItem>) {
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      className={cn(
+        "st:relative st:flex st:cursor-default st:items-center st:gap-2 st:rounded-sm st:py-1.5 st:pr-8 st:pl-2 st:text-sm st:outline-hidden st:select-none st:data-[highlighted]:bg-accent st:data-[highlighted]:text-accent-foreground st:data-[disabled]:pointer-events-none st:data-[disabled]:opacity-50 st:[&_svg]:pointer-events-none st:[&_svg]:shrink-0 st:[&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span className="st:pointer-events-none st:absolute st:right-2 st:flex st:size-3.5 st:items-center st:justify-center">
+        <DropdownMenuPrimitive.RadioItemIndicator>
+          <CheckIcon className="st:size-4" />
+        </DropdownMenuPrimitive.RadioItemIndicator>
+      </span>
+    </DropdownMenuPrimitive.RadioItem>
+  );
+}
+
+function DropdownMenuSeparator({
+  className,
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.Separator>) {
+  return (
+    <DropdownMenuPrimitive.Separator
+      data-slot="dropdown-menu-separator"
+      className={cn("st:-mx-1 st:my-1 st:h-px st:bg-border", className)}
+      {...props}
+    />
+  );
+}
+
 function DropdownMenuSub({
   ...props
 }: StyledProps<typeof DropdownMenuPrimitive.SubmenuRoot>) {
@@ -147,6 +195,9 @@ export {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,

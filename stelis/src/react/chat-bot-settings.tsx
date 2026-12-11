@@ -9,7 +9,7 @@ import type { StelisClient } from "./client.js";
 import { ask, sendForResult } from "./system-requests.js";
 import { useAutosave } from "./chat-autosave.js";
 import {
-  ChatBotConfigField,
+  ChatBotConfigFields,
   configFormValues,
   detailIssues,
   parseConfigFields,
@@ -158,23 +158,16 @@ export function ChatBotSettings({
         {identity}
         <div className="stelis-chat-create-fields">
           <section className="stelis-chat-create-section stelis-chat-create-compact">
-            {Object.entries(properties).map(([key, schema]) => (
-              <ChatBotConfigField
-                key={key}
-                name={key}
-                schema={schema}
-                required={required.includes(key)}
-                value={values[key]}
-                onChange={(value) =>
-                  setValues((previous) => ({ ...previous, [key]: value }))
-                }
-                error={shownIssues[key]}
-                optionalLabel={labels.optionalBotSetting}
-                jsonLabel={labels.botSettingJson}
-                moreLabel={labels.moreSettingOptions}
-                optionsLabels={labels}
-              />
-            ))}
+            <ChatBotConfigFields
+              properties={properties}
+              required={required}
+              values={values}
+              issues={shownIssues}
+              labels={labels}
+              onChange={(key, value) =>
+                setValues((previous) => ({ ...previous, [key]: value }))
+              }
+            />
           </section>
           {error && (
             <p className="stelis-chat-config-error" role="alert">

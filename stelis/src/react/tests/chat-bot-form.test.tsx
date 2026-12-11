@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot, pick } from "./chat-test-root.js";
+import { chatRoot, disclose, pick, promptInput } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -197,12 +197,13 @@ test("edits a bot made in the chat with what it has now", async () => {
   ).not.toBeNull();
   expect(inputFor("Template").textContent).toBe("claude");
   expect(inputFor("Model").textContent).toBe("opus");
+  await disclose("Plugins");
   expect(
     chatRoot()
       .querySelector('[role="group"] [role="checkbox"]')
       ?.getAttribute("aria-checked"),
   ).toBe("true");
-  const prompt = inputFor("Profile prompt") as HTMLTextAreaElement;
+  const prompt = await promptInput();
   expect(prompt.value).toBe("Find jobs");
 
   await typeInput(prompt, "Find remote jobs");

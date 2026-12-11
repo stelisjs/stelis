@@ -24,6 +24,8 @@ export const fieldOptionsLabels = {
   noFieldOption: "None",
   noFieldOptions: "No available choices.",
   retryFieldOptions: "Refresh",
+  enabledCount: "{count} enabled",
+  noneEnabled: "None",
 };
 export type FieldOptionsLabels = {
   [Key in keyof typeof fieldOptionsLabels]: string;
@@ -31,6 +33,15 @@ export type FieldOptionsLabels = {
 export type FieldOptionsControlLabels = FieldOptionsLabels & {
   loading: string;
 };
+
+export function enabledSummary(
+  count: number,
+  labels: Pick<FieldOptionsLabels, "enabledCount" | "noneEnabled">,
+) {
+  return count === 0
+    ? labels.noneEnabled
+    : labels.enabledCount.replace("{count}", String(count));
+}
 
 type Lookup = { options?: FieldOption[]; error?: string };
 

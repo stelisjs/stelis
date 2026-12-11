@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { ChatDisclosure } from "./chat-disclosure.js";
 import { Button } from "./ui/button.js";
 import { Label } from "./ui/label.js";
 import { useChats } from "./chats.js";
@@ -83,42 +84,45 @@ export function ChatBotTriggers({
   };
   return (
     <div
-      className="stelis-chat-config-field"
+      className="stelis-chat-bot-triggers"
       role="group"
       aria-labelledby={`${id}-triggers`}
     >
       <Label id={`${id}-triggers`}>{labels.botTriggers}</Label>
       <p className="stelis-chat-config-help">{labels.botTriggersHelp}</p>
-      <ul className="stelis-chat-bot-triggers">
+      <ul>
         {triggers.map((trigger) => {
           const unused = unusedPlugin(trigger);
+          const notes = [
+            trigger.paused ? labels.botTriggerPaused : undefined,
+            unused === undefined
+              ? undefined
+              : labels.botTriggerUnused.replace("{plugin}", () => unused),
+          ].filter((note) => note !== undefined);
           return (
             <li key={trigger.name}>
-              <div>
-                <strong>{trigger.name}</strong>
-                <code>{triggerSummary(trigger.on)}</code>
-                <p>{trigger.message}</p>
-                {trigger.paused && (
-                  <small className="stelis-chat-bot-trigger-note">
-                    {labels.botTriggerPaused}
-                  </small>
-                )}
-                {unused !== undefined && (
-                  <small className="stelis-chat-bot-trigger-note">
-                    {labels.botTriggerUnused.replace("{plugin}", () => unused)}
-                  </small>
-                )}
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                disabled={removing !== undefined}
-                aria-label={`${labels.removeBotTrigger} ${trigger.name}`}
-                onClick={() => void remove(trigger.name)}
+              <ChatDisclosure
+                label={<code>{triggerSummary(trigger.on)}</code>}
+                attention={notes.length > 0 ? notes.join(" ") : undefined}
               >
-                {labels.removeBotTrigger}
-              </Button>
+                <strong>{trigger.name}</strong>
+                <p>{trigger.message}</p>
+                {notes.map((note) => (
+                  <small key={note} className="stelis-chat-bot-trigger-note">
+                    {note}
+                  </small>
+                ))}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  disabled={removing !== undefined}
+                  aria-label={`${labels.removeBotTrigger} ${trigger.name}`}
+                  onClick={() => void remove(trigger.name)}
+                >
+                  {labels.removeBotTrigger}
+                </Button>
+              </ChatDisclosure>
             </li>
           );
         })}

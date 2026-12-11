@@ -16,7 +16,7 @@ import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
 import type { ChatBotTemplate } from "./dynamic-chat-bots.js";
 import {
-  ChatBotConfigField,
+  ChatBotConfigFields,
   configDefaults,
   configFormValues,
   detailIssues,
@@ -32,6 +32,8 @@ import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 import { useAutosave } from "./chat-autosave.js";
 import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
 import { ChatBotTriggers } from "./chat-bot-triggers.js";
+import { ChatDisclosure } from "./chat-disclosure.js";
+import { enabledSummary } from "./chat-field-options.js";
 
 export function ChatCreateBot({
   templates,
@@ -251,31 +253,27 @@ export function ChatCreateBot({
                     required
                   />
                 </div>
-                {Object.entries(properties).map(([key, schema]) => (
-                  <ChatBotConfigField
-                    key={`${templateName}:${key}`}
-                    name={key}
-                    schema={schema}
-                    required={required.includes(key)}
-                    value={values[key]}
-                    onChange={(value) =>
-                      setValues((previous) => ({ ...previous, [key]: value }))
-                    }
-                    error={issues[key]}
-                    optionalLabel={labels.optionalBotSetting}
-                    jsonLabel={labels.botSettingJson}
-                    moreLabel={labels.moreSettingOptions}
-                    optionsLabels={labels}
-                  />
-                ))}
+                <ChatBotConfigFields
+                  key={templateName}
+                  properties={properties}
+                  required={required}
+                  values={values}
+                  issues={issues}
+                  labels={labels}
+                  onChange={(key, value) =>
+                    setValues((previous) => ({ ...previous, [key]: value }))
+                  }
+                />
                 {choices.length > 0 && (
-                  <div
-                    className="stelis-chat-config-field"
-                    role="group"
-                    aria-labelledby={`${id}-plugins`}
+                  <ChatDisclosure
+                    label={labels.botPlugins}
+                    summary={enabledSummary(plugins.length, labels)}
                   >
-                    <Label id={`${id}-plugins`}>{labels.botPlugins}</Label>
-                    <ul className="stelis-chat-bot-plugins">
+                    <ul
+                      className="stelis-chat-bot-plugins"
+                      role="group"
+                      aria-label={labels.botPlugins}
+                    >
                       {choices.map((plugin) => (
                         <li key={plugin.name}>
                           <Label>
@@ -306,17 +304,14 @@ export function ChatCreateBot({
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </ChatDisclosure>
                 )}
                 {instance && (
-                  <div className="stelis-chat-config-field">
-                    <Label htmlFor={`${id}-new-prompt`}>
-                      {labels.botPrompt}
-                    </Label>
+                  <ChatDisclosure label={labels.botPrompt}>
                     <Textarea
-                      id={`${id}-new-prompt`}
                       rows={14}
                       value={prompt}
+                      aria-label={labels.botPrompt}
                       aria-describedby={`${id}-prompt-help`}
                       onChange={(event) => setPrompt(event.target.value)}
                     />
@@ -326,7 +321,7 @@ export function ChatCreateBot({
                     >
                       {labels.botPromptHelp}
                     </p>
-                  </div>
+                  </ChatDisclosure>
                 )}
                 {instance && (
                   <ChatBotTriggers

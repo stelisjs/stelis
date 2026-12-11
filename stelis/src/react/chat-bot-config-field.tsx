@@ -4,9 +4,12 @@ import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
+import { ChatBotModelField } from "./chat-bot-model.js";
+import { ChatDisclosure } from "./chat-disclosure.js";
 import {
   ChatFieldOptionList,
   ChatFieldOptions,
+  enabledSummary,
   type FieldOptionsControlLabels,
 } from "./chat-field-options.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
@@ -142,6 +145,40 @@ export function ChatBotConfigField({
     "aria-invalid": Boolean(error),
   };
   const title = fieldTitle(name, schema);
+  const source = schema["x-stelis-options"];
+  if (configFieldKind(schema) === "listed" && source) {
+    const ticked = Array.isArray(value)
+      ? value.filter((entry) => typeof entry === "string")
+      : [];
+    return (
+      <>
+        <ChatDisclosure
+          label={title}
+          summary={enabledSummary(ticked.length, optionsLabels)}
+        >
+          <ChatFieldOptionList
+            id={id}
+            source={source}
+            label={title}
+            value={ticked}
+            describedBy={describedBy}
+            labels={optionsLabels}
+            onChange={onChange}
+          />
+          {schema.description && (
+            <p id={`${id}-help`} className="stelis-chat-config-help">
+              {inlineMarkdown(schema.description)}
+            </p>
+          )}
+        </ChatDisclosure>
+        {error && (
+          <p id={`${id}-error`} className="stelis-chat-config-error">
+            {error}
+          </p>
+        )}
+      </>
+    );
+  }
   return (
     <div className="stelis-chat-config-field">
       <Label htmlFor={id}>
@@ -174,6 +211,72 @@ export function ChatBotConfigField({
       )}
     </div>
   );
+}
+
+export interface ConfigFieldLabels extends FieldOptionsControlLabels {
+  optionalBotSetting: string;
+  botSettingJson: string;
+  moreSettingOptions: string;
+}
+
+export function ChatBotConfigFields({
+  properties,
+  required,
+  values,
+  issues,
+  labels,
+  onChange,
+}: {
+  properties: Record<string, BotConfigSchema>;
+  required: string[];
+  values: Record<string, unknown>;
+  issues: Record<string, string>;
+  labels: ConfigFieldLabels;
+  onChange(name: string, value: unknown): void;
+}) {
+  const { model, effort } = properties;
+  const paired =
+    model !== undefined &&
+    effort !== undefined &&
+    configFieldKind(model) === "enum" &&
+    configFieldKind(effort) === "enum";
+  const choice = (name: string, schema: BotConfigSchema) => ({
+    title: fieldTitle(name, schema),
+    choices: schema.enum!,
+    value: values[name],
+    error: issues[name],
+    onChange: (value: unknown) => onChange(name, value),
+  });
+  return Object.entries(properties).map(([name, schema]) => {
+    if (paired && name === "effort") {
+      return null;
+    }
+    if (paired && name === "model") {
+      return (
+        <ChatBotModelField
+          key={name}
+          model={choice("model", model)}
+          effort={choice("effort", effort)}
+          chooseLabel={labels.chooseFieldOption}
+        />
+      );
+    }
+    return (
+      <ChatBotConfigField
+        key={name}
+        name={name}
+        schema={schema}
+        required={required.includes(name)}
+        value={values[name]}
+        onChange={(value) => onChange(name, value)}
+        error={issues[name]}
+        optionalLabel={labels.optionalBotSetting}
+        jsonLabel={labels.botSettingJson}
+        moreLabel={labels.moreSettingOptions}
+        optionsLabels={labels}
+      />
+    );
+  });
 }
 
 function fieldTitle(name: string, schema: BotConfigSchema): string {
@@ -212,23 +315,6 @@ function ConfigControl({
 }) {
   const kind = configFieldKind(schema);
   const source = schema["x-stelis-options"];
-  if (kind === "listed" && source) {
-    return (
-      <ChatFieldOptionList
-        id={id}
-        source={source}
-        label={title}
-        value={
-          Array.isArray(value)
-            ? value.filter((entry) => typeof entry === "string")
-            : []
-        }
-        describedBy={common["aria-describedby"]}
-        labels={optionsLabels}
-        onChange={onChange}
-      />
-    );
-  }
   if (kind === "string" && source) {
     return (
       <ChatFieldOptions
