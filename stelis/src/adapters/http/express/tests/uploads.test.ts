@@ -20,7 +20,8 @@ import {
   type ChatSessions,
 } from "../../../../core/bots/services/chat-service.js";
 import type { Attachment } from "../../../../core/bots/definitions/attachment.js";
-import { defineBot } from "../../../../core/bots/definitions/bot.js";
+import { defineBotTemplate } from "../../../../core/bots/definitions/bot-template.js";
+import { BotRegistry } from "../../../../core/bots/services/bot-registry.js";
 import { EventLog } from "../../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../../core/eventsourcing/definitions/event.js";
 import { buildCommandRegistry } from "../../../../core/eventsourcing/definitions/command.js";
@@ -28,7 +29,10 @@ import {
   SendChannelMessage,
   stelisCommands,
 } from "../../../../core/system/commands/stelis-commands.js";
-import { stelisEvents } from "../../../../core/system/events/stelis-events.js";
+import {
+  BotCreated,
+  stelisEvents,
+} from "../../../../core/system/events/stelis-events.js";
 import type { RunService } from "../../../../core/runs/services/run-service.js";
 import { MemoryStore } from "../../../../testing/memory-store.js";
 import { sendChannelMessageHandler } from "../../../../core/bots/handlers/chat-handlers.js";
@@ -38,6 +42,7 @@ import { createStelisServer, type StelisServer } from "../app.js";
 
 let dir: string;
 let board: ChannelBoard;
+let bots: BotRegistry | undefined;
 let chats: ChatService;
 let server: StelisServer;
 let base: string;
@@ -50,6 +55,19 @@ let reactions: ReactionRouter;
 const received = vi.fn();
 
 async function boot(maxFileSize = 8, uploadDir = "uploads") {
+  bots?.stop();
+  const registry = new BotRegistry({
+    log,
+    templates: [
+      defineBotTemplate({
+        name: "reader",
+        configurable: {},
+        newSession: "true",
+      }),
+    ],
+  });
+  bots = registry;
+  await registry.start();
   board = new ChannelBoard({ log });
   await board.start();
   attachments = new FileAttachmentStore(dir, {
@@ -64,7 +82,7 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
     board,
     attachments,
     attachmentUrls,
-    bots: [defineBot({ id: "reader", name: "Reader", newSession: "true" })],
+    bots: registry,
     sessions: {
       received,
       status: () => ({ queued: 0 }),
@@ -101,6 +119,15 @@ beforeEach(async () => {
     registry: buildEventRegistry(stelisEvents),
     commands: buildCommandRegistry(stelisCommands),
   });
+  await log.append(
+    BotCreated.create({
+      id: "reader",
+      name: "Reader",
+      template: "reader",
+      config: {},
+    }),
+    { origin: "test" },
+  );
   await boot();
   channelId = (await chats.open("reader")).channelId;
 });
@@ -109,6 +136,8 @@ afterEach(async () => {
   await reactions?.stop();
   chats?.stop();
   board?.stop();
+  bots?.stop();
+  bots = undefined;
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -446,7 +475,7 @@ test("a process that hosts no bots keeps the files and sends the message for the
     log,
     board,
     attachments,
-    bots: [defineBot({ id: "reader", name: "Reader", newSession: "true" })],
+    bots: bots!,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
   const api = createStelisServer({

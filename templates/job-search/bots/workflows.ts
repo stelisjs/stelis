@@ -15,10 +15,10 @@ import {
 import {
   CV_WORKFLOW,
   JOB_WORKFLOW,
+  ASSISTANT,
   JobRef,
   SEARCH_WORKFLOW,
 } from "../events/schema.ts";
-import { assistant } from "./bots.ts";
 
 const IN_THE_JOB =
   "Read the job with `GetJobAd`. You work in the job's worktree.";
@@ -26,7 +26,7 @@ const IN_THE_JOB =
 export const cvWorkflow = defineWorkflow({
   id: CV_WORKFLOW,
   info: { name: "Read CV" },
-  supervisor: assistant,
+  supervisor: ASSISTANT,
   parts: [
     {
       id: "plan-searches",
@@ -56,7 +56,7 @@ export const cvWorkflow = defineWorkflow({
 export const searchWorkflow = defineWorkflow({
   id: SEARCH_WORKFLOW,
   info: { name: "Search" },
-  supervisor: assistant,
+  supervisor: ASSISTANT,
   parts: [
     {
       id: "find-ads",
@@ -121,7 +121,7 @@ export const jobWorkflow = defineWorkflow({
   id: JOB_WORKFLOW,
   info: { name: "Application" },
   input: JobRef,
-  supervisor: assistant,
+  supervisor: ASSISTANT,
   parts: [
     {
       id: "worktree",

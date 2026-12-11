@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { defineBot } from "../../bots/definitions/bot.js";
+import { defineBotTemplate } from "../../bots/definitions/bot-template.js";
 import type { StelisConfig } from "../../config/services/config.js";
 import { ConfigError } from "../../config/errors/config-errors.js";
 import { resolveConfig } from "../../config/services/config.js";
 import {
+  BotCreated,
   ChannelToolFinished,
   ChannelToolStarted,
 } from "../../system/events/stelis-events.js";
@@ -184,12 +185,20 @@ describe("a query", () => {
       {
         ...config,
         mcp: { tools: [ReadNotes] },
-        bots: [
-          defineBot({
-            id: "scribe",
-            name: "Scribe",
+        botTemplates: [
+          defineBotTemplate({
+            name: "scribe",
+            configurable: {},
             newSession: "scribe",
             mcpTools: [ReadNotes],
+          }),
+        ],
+        seedData: [
+          BotCreated.create({
+            id: "scribe",
+            name: "Scribe",
+            template: "scribe",
+            config: {},
           }),
         ],
       },

@@ -5,7 +5,6 @@ import {
   ChannelMessageSent,
   ChannelOpened,
   ChannelSystemMessagePosted,
-  ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -22,8 +21,6 @@ export interface ChannelState {
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
-  /** The directory the channel's bot sessions run in. */
-  directory?: string;
 }
 
 export type ChannelMap = ReadonlyMap<string, ChannelState>;
@@ -112,16 +109,6 @@ export function foldChannel(
       },
       warn,
     );
-  }
-
-  if (ChannelDirectorySet.is(event)) {
-    const { channelId, cwd } = event.payload;
-    const channel = state.get(channelId);
-    if (channel === undefined) {
-      warn(`Ignoring ${event.type} for unknown channel "${channelId}".`);
-      return state;
-    }
-    return replace(state, { ...channel, directory: cwd });
   }
 
   return state;

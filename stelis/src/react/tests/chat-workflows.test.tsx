@@ -113,7 +113,7 @@ function server(
         return json({ workflows });
       case "stelis.ListBots":
         return json({ bots: [{ id: "researcher", name: "researcher" }] });
-      case "stelis.ListDynamicBotTemplates":
+      case "stelis.ListBotTemplates":
         return json({ templates: [] });
       case "stelis.StartWorkflow":
         return start();
@@ -143,7 +143,7 @@ async function render() {
   position = 0;
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await deliver([

@@ -1,7 +1,6 @@
 import type { Envelope } from "../../eventsourcing/definitions/event.js";
 import {
   ChannelSessionReset,
-  ChannelDirectorySet,
   RunStarted,
 } from "../../system/events/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
@@ -10,6 +9,8 @@ export interface BotSessionEntry {
   sessionId: string;
   turns: number;
   lastSeenMessageId?: string;
+  /** The directory the session ran in; a session elsewhere starts a new conversation. */
+  cwd?: string;
 }
 
 /** Each channel's entries by bot id, keyed by channel id. */
@@ -24,7 +25,7 @@ export function foldBotSessions(
 ): BotSessionMap {
   if (RunStarted.is(event)) {
     const { runType, tags } = event.payload;
-    const { bot, channelId, sessionId, lastMessageId } = tags;
+    const { bot, channelId, sessionId, lastMessageId, cwd } = tags;
     if (
       runType !== BOT_SESSION_RUN_TYPE ||
       typeof bot !== "string" ||
@@ -42,10 +43,11 @@ export function foldBotSessions(
       ...(typeof lastMessageId === "string"
         ? { lastSeenMessageId: lastMessageId }
         : {}),
+      ...(typeof cwd === "string" ? { cwd } : {}),
     });
     return new Map(state).set(channelId, next);
   }
-  if (ChannelSessionReset.is(event) || ChannelDirectorySet.is(event)) {
+  if (ChannelSessionReset.is(event)) {
     return without(state, event.payload.channelId);
   }
   return state;

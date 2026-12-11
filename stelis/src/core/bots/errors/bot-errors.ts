@@ -28,13 +28,6 @@ export class BotsHostedElsewhere extends Error {
   }
 }
 
-export class DirectoryRefused extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "DirectoryRefused";
-  }
-}
-
 export class UnknownChannel extends Error {
   readonly channelId: string;
 
@@ -115,22 +108,21 @@ export class UploadRefused extends Error {
   }
 }
 
-export type DynamicBotRefusal =
-  | "unknown_dynamic_bot"
+export type BotRefusal =
+  | "unknown_bot"
   | "unknown_bot_template"
   | "unknown_bot_plugin"
-  | "no_bot_settings"
   | "invalid_bot_config"
+  | "invalid_bot_folder"
   | "bot_update_conflict"
-  | "bot_defined_in_code"
   | "bot_preview_failed";
 
-export class DynamicBotError extends Error {
-  readonly code: DynamicBotRefusal;
+export class BotError extends Error {
+  readonly code: BotRefusal;
   readonly details?: unknown;
-  constructor(code: DynamicBotRefusal, message: string, details?: unknown) {
+  constructor(code: BotRefusal, message: string, details?: unknown) {
     super(message);
-    this.name = "DynamicBotError";
+    this.name = "BotError";
     this.code = code;
     this.details = details;
   }

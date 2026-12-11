@@ -178,42 +178,40 @@ export const RunAgentSession = systemCommand(
   { result: SessionEnd },
 );
 
-export const CreateDynamicBot = systemCommand(
-  "stelis.CreateDynamicBot",
-  z.strictObject({
-    name: z.string().trim().min(1),
-    template: z.string().min(1),
-    config: z.record(z.string(), z.json()).default({}),
-    prompt: z.string().optional(),
-    avatar: z.enum(BOT_AVATAR_IDS).optional(),
-    plugins: z.array(z.string().min(1)).default([]),
-  }),
+const botFields = {
+  name: z.string().trim().min(1),
+  template: z.string().min(1),
+  config: z.record(z.string(), z.json()).default({}),
+  prompt: z.string().optional(),
+  avatar: z.enum(BOT_AVATAR_IDS).optional(),
+  plugins: z.array(z.string().min(1)).default([]),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "The absolute path of an existing folder the bot's sessions run in.",
+    ),
+};
+
+/** Without `folder`, the template's `folder` function gives the bot one. */
+export const CreateBot = systemCommand(
+  "stelis.CreateBot",
+  z.strictObject(botFields),
 );
 
-export const UpdateDynamicBot = systemCommand(
-  "stelis.UpdateDynamicBot",
+/** Replaces the bot's name, settings, profile, plugins and folder. */
+export const UpdateBot = systemCommand(
+  "stelis.UpdateBot",
   z.strictObject({
     id: z.string().min(1),
-    name: z.string().trim().min(1),
-    template: z.string().min(1),
-    config: z.record(z.string(), z.json()).default({}),
-    prompt: z.string().optional(),
-    avatar: z.enum(BOT_AVATAR_IDS).optional(),
-    plugins: z.array(z.string().min(1)).default([]),
+    ...botFields,
     version: z.number().int().positive(),
   }),
 );
 
-export const UpdateBotSettings = systemCommand(
-  "stelis.UpdateBotSettings",
-  z.strictObject({
-    bot: z.string().min(1),
-    config: z.record(z.string(), z.json()).default({}),
-    version: z.number().int().nonnegative(),
-  }),
-);
-
-/** Sent by a session of a bot made in the chat; a bot defined in code keeps its instructions. */
+/** Sent by a bot's session. */
 export const WriteBotProfile = systemCommand(
   "stelis.WriteBotProfile",
   z.object({
@@ -227,7 +225,7 @@ export const WriteBotProfile = systemCommand(
   }),
 );
 
-/** Sent by a session of a bot made in the chat; the trigger is that bot's. */
+/** Sent by a bot's session; the trigger is that bot's. */
 export const SetBotTrigger = systemCommand(
   "stelis.SetBotTrigger",
   z.strictObject(BotTriggerFields),
@@ -270,14 +268,6 @@ export const ResetChannelSession = systemCommand(
   "stelis.ResetChannelSession",
   z.object({ channelId: z.string().min(1) }),
   { result: z.object({ reset: z.boolean() }) },
-);
-
-export const SetChannelDirectory = systemCommand(
-  "stelis.SetChannelDirectory",
-  z.object({
-    channelId: z.string().min(1),
-    cwd: z.string().trim().min(1),
-  }),
 );
 
 export const ReopenRun = systemCommand(
@@ -453,9 +443,8 @@ export const stelisCommands = {
   PostSystemMessage,
   ExecuteCliCommand,
   RunAgentSession,
-  CreateDynamicBot,
-  UpdateDynamicBot,
-  UpdateBotSettings,
+  CreateBot,
+  UpdateBot,
   WriteBotProfile,
   SetBotTrigger,
   RemoveBotTrigger,
@@ -463,7 +452,6 @@ export const stelisCommands = {
   CreateChannel,
   StopChannel,
   ResetChannelSession,
-  SetChannelDirectory,
   ReopenRun,
   ReadSessionTitle,
   StartWorkflow,
@@ -481,16 +469,13 @@ export const ListBotTriggers = systemQuery(
   z.object({ bot: z.string().min(1) }),
 );
 
-export const ListDynamicBotTemplates = systemQuery(
-  "stelis.ListDynamicBotTemplates",
+export const ListBotTemplates = systemQuery(
+  "stelis.ListBotTemplates",
   z.object({}),
 );
 
-/** The command a dynamic bot would start its sessions with; nothing is saved. */
-export const PreviewDynamicBot = systemQuery(
-  "stelis.PreviewDynamicBot",
-  CreateDynamicBot.schema,
-);
+/** The command a bot would start its sessions with; nothing is saved. */
+export const PreviewBot = systemQuery("stelis.PreviewBot", CreateBot.schema);
 
 export const ListChannels = systemQuery(
   "stelis.ListChannels",
@@ -594,8 +579,8 @@ export const stelisQueries = {
   ListBots,
   ListBotTriggers,
   ListWorkflows,
-  ListDynamicBotTemplates,
-  PreviewDynamicBot,
+  ListBotTemplates,
+  PreviewBot,
   ListChannels,
   ReadChannel,
   ListRuns,

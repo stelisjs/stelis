@@ -1,12 +1,13 @@
 import { z } from "zod";
 import {
   local,
+  BotCreated,
   command,
-  defineBot,
   defineHandler,
   event,
   ExecuteCliCommand,
   shellQuote,
+  type BotTemplateSpec,
   type StelisConfig,
   channelHandlers,
   executeCliCommandHandler,
@@ -52,8 +53,10 @@ function newMessages(prompt: string): string[] {
 }
 const newest = (prompt: string) => newMessages(prompt).at(-1) ?? "";
 
-const directRunner = defineBot({
-  id: "directRunner",
+const template = (spec: Omit<BotTemplateSpec, "configurable">) =>
+  ({ configurable: {}, ...spec }) satisfies BotTemplateSpec;
+
+const directRunner = template({
   name: "directRunner",
   newSession: ({ prompt }) =>
     `out=$(stelis run SaveBranch --input ${shellQuote(newest(prompt))}) && stelis say "tool: $out"`,
@@ -69,8 +72,7 @@ const rebase = defineHandler({
   },
 });
 
-const echo = defineBot({
-  id: "echo",
+const echo = template({
   name: "echo",
   instructions: "You echo.",
   maxTurns: 1,
@@ -81,8 +83,7 @@ const echo = defineBot({
   mcpTools: [Rebase],
 });
 
-const runner = defineBot({
-  id: "runner",
+const runner = template({
   name: "runner",
   newSession: ({ channelId, prompt }) =>
     `out=$(stelis run Rebase --input ${shellQuote(newest(prompt))}) && ` +
@@ -90,15 +91,13 @@ const runner = defineBot({
   mcpTools: [Rebase],
 });
 
-const sleeper = defineBot({
-  id: "sleeper",
+const sleeper = template({
   name: "sleeper",
   newSession: "sleep 600",
   mcpTools: [Rebase, SaveBranch],
 });
 
-const stubborn = defineBot({
-  id: "stubborn",
+const stubborn = template({
   name: "stubborn",
   newSession: ({ channelId, prompt }) =>
     `trap '' TERM; stelis say --channel ${channelId} ${shellQuote(
@@ -106,19 +105,36 @@ const stubborn = defineBot({
     )}; sleep 600`,
 });
 
-const finisher = defineBot({
-  id: "finisher",
+const finisher = template({
   name: "finisher",
   newSession: ({ prompt }) =>
     `stelis say ${shellQuote(`bye ${newest(prompt)}`)} && stelis end-session && sleep 600`,
 });
 
-export const attachmentReader = defineBot({
-  id: "attachmentReader",
-  name: "Attachment reader",
+export const attachmentReader = template({
+  name: "attachmentReader",
   newSession: ({ prompt }) =>
     `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)}`,
 });
+
+const templates = [
+  attachmentReader,
+  directRunner,
+  echo,
+  runner,
+  sleeper,
+  finisher,
+  template({
+    name: "silent",
+    newSession: "stelis end-session && sleep 600",
+  }),
+  stubborn,
+];
+
+const displayNames: Record<string, string> = {
+  attachmentReader: "Attachment reader",
+  silent: "Silent",
+};
 
 export default {
   mcp: { tools: [SaveBranch, Rebase] },
@@ -138,18 +154,13 @@ export default {
     saveBranch,
     rebase,
   ],
-  bots: [
-    attachmentReader,
-    directRunner,
-    echo,
-    runner,
-    sleeper,
-    finisher,
-    defineBot({
-      id: "silent",
-      name: "Silent",
-      newSession: "stelis end-session && sleep 600",
+  botTemplates: templates,
+  seedData: templates.map(({ name }) =>
+    BotCreated.create({
+      id: name,
+      name: displayNames[name] ?? name,
+      template: name,
+      config: {},
     }),
-    stubborn,
-  ],
+  ),
 } satisfies StelisConfig;

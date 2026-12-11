@@ -10,9 +10,9 @@ import { BotTriggerRefused } from "../errors/bot-errors.js";
 import {
   ListBots,
   ListBotTriggers,
+  ListBotTemplates,
   ListChannels,
-  ListDynamicBotTemplates,
-  PreviewDynamicBot,
+  PreviewBot,
   ReadChannel,
 } from "../../system/commands/stelis-commands.js";
 
@@ -26,13 +26,8 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
           bots: service.bots().map((bot) => ({
             id: bot.id,
             name: bot.name,
-            ...(bot.description === undefined
-              ? {}
-              : { description: bot.description }),
-            ...(bot.avatar === undefined ? {} : { avatar: bot.avatar }),
             tools: bot.mcpTools.map(toolName),
-            ...service.dynamicBotInstance(bot.id),
-            settings: service.botSettings(bot.id),
+            ...service.botInstance(bot.id),
           })),
         };
       },
@@ -42,9 +37,7 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
       handler: async ({ payload: { bot } }, ctx) => {
         const events = chats().botTriggerEvents(bot);
         if (events === undefined) {
-          throw new BotTriggerRefused(
-            `Bot "${bot}" was not made in the chat, so it sets no triggers.`,
-          );
+          throw new BotTriggerRefused(`Unknown bot "${bot}".`);
         }
         const triggers = await ctx.getState(botTriggerProjection);
         return {
@@ -54,13 +47,13 @@ export function chatQueryHandlers(chats: () => ChatService): QueryHandlerDef[] {
       },
     }),
     defineHandler({
-      trigger: ListDynamicBotTemplates,
-      handler: async () => ({ templates: chats().dynamicBotTemplates() }),
+      trigger: ListBotTemplates,
+      handler: async () => ({ templates: chats().botTemplates() }),
     }),
     defineHandler({
-      trigger: PreviewDynamicBot,
+      trigger: PreviewBot,
       handler: async ({ payload }) => ({
-        ...chats().previewDynamicBot(payload),
+        ...chats().previewBot(payload),
       }),
     }),
     defineHandler({

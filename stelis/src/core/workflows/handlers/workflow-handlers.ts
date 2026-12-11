@@ -39,6 +39,7 @@ import {
   type WorkflowStage,
 } from "../definitions/workflow.js";
 import { workflowName } from "../definitions/workflow-name.js";
+import { botNames } from "../../bots/projections/bot-names.js";
 import {
   foldWorkflows,
   isSessionStage,
@@ -87,6 +88,15 @@ export function startWorkflowHandler(
       const parts = workflow.parts.filter(({ id }) =>
         stages.some((stage) => stage.part === id),
       );
+      const { supervisor } = workflow;
+      if (
+        supervisor !== undefined &&
+        !Object.hasOwn(await ctx.getState(botNames), supervisor)
+      ) {
+        throw new Error(
+          `Workflow "${workflow.id}" has the supervisor "${supervisor}", which is not a bot.`,
+        );
+      }
       const input = inputOf(workflow, payload.input);
       for (const stage of stages) {
         stagePayload(stage, input);
@@ -108,9 +118,7 @@ export function startWorkflowHandler(
           })),
           input,
           ...(cwd === undefined ? {} : { cwd }),
-          ...(workflow.supervisor === undefined
-            ? {}
-            : { supervisor: workflow.supervisor.id }),
+          ...(supervisor === undefined ? {} : { supervisor }),
         }),
       );
       return { workflowRunId };

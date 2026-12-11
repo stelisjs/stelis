@@ -46,7 +46,7 @@ function server(created: () => Response = () => done({ channelId: "c1" })) {
             { id: "critic", name: "Critic" },
           ],
         });
-      case "stelis.ListDynamicBotTemplates":
+      case "stelis.ListBotTemplates":
         return json({ templates: [] });
       case "stelis.CreateChannel":
         return created();
@@ -60,7 +60,7 @@ function server(created: () => Response = () => done({ channelId: "c1" })) {
 async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => MockWebSocket.last.caughtUp());

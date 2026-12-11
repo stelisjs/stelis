@@ -1,12 +1,12 @@
 import { z } from "zod";
 import {
   local,
-  defineDynamicBotTemplate,
+  defineBotTemplate,
   type BotSession,
   type StelisConfig,
 } from "stelisjs";
 
-export const claude = defineDynamicBotTemplate({
+export const claude = defineBotTemplate({
   name: "claude",
   configurable: { model: z.enum(["sonnet-5", "opus-5"]) },
   newSession: (session, config) => {
@@ -21,7 +21,7 @@ export const claude = defineDynamicBotTemplate({
 export default {
   api: local({ db: "postgres://localhost/stelis" }),
   events: {},
-  dynamicBotTemplates: [
+  botTemplates: [
     claude,
     { name: "codex", configurable: { model: z.string() }, newSession: "codex" },
   ],

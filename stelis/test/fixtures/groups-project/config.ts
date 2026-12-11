@@ -1,7 +1,7 @@
 import {
   local,
+  BotCreated,
   command,
-  defineBot,
   defineHandler,
   defineProcessManager,
   channelHandlers,
@@ -23,11 +23,19 @@ export default {
   }),
   events: {},
   commands: { StartStage },
-  bots: [
-    defineBot({
+  botTemplates: [
+    {
+      name: "echo",
+      configurable: {},
+      newSession: ({ channelId }) => `stelis say --channel ${channelId} pong`,
+    },
+  ],
+  seedData: [
+    BotCreated.create({
       id: "echo",
       name: "echo",
-      newSession: ({ channelId }) => `stelis say --channel ${channelId} pong`,
+      template: "echo",
+      config: {},
     }),
   ],
   groups: {

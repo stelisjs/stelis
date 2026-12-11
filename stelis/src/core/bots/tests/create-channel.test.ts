@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { testApp, type TestApp } from "../../../testing/test-app.js";
 import { local } from "../../config/definitions/api.js";
-import { defineBot } from "../definitions/bot.js";
-import { defineDynamicBotTemplate } from "../definitions/dynamic-bot.js";
+import { defineBotTemplate } from "../definitions/bot-template.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
 import {
+  CreateBot,
   CreateChannel,
-  CreateDynamicBot,
   SendChannelMessage,
 } from "../../system/commands/stelis-commands.js";
-import { ChannelOpened } from "../../system/events/stelis-events.js";
+import {
+  BotCreated,
+  ChannelOpened,
+} from "../../system/events/stelis-events.js";
 
 const notified: string[] = [];
 
@@ -18,13 +20,17 @@ const config = {
   events: {},
   commands: {},
   handlers: [...channelHandlers],
-  bots: [defineBot({ id: "scout", name: "Scout", newSession: "scout" })],
-  dynamicBotTemplates: [
-    defineDynamicBotTemplate({
-      name: "plain",
-      configurable: {},
-      newSession: "plain",
+  seedData: [
+    BotCreated.create({
+      id: "scout",
+      name: "Scout",
+      template: "scout",
+      config: {},
     }),
+  ],
+  botTemplates: [
+    defineBotTemplate({ name: "scout", configurable: {}, newSession: "scout" }),
+    defineBotTemplate({ name: "plain", configurable: {}, newSession: "plain" }),
   ],
 };
 
@@ -40,7 +46,7 @@ beforeEach(async () => {
     },
   });
   const created = await app.send(
-    CreateDynamicBot.create({ name: "Critic", template: "plain" }),
+    CreateBot.create({ name: "Critic", template: "plain" }),
   );
   critic = (created.result as { id: string }).id;
   await app.settled();
@@ -51,7 +57,7 @@ afterEach(async () => {
   await app.stop();
 });
 
-test("opens a channel with the bots and their subscriptions, which routes messages like a configured one", async () => {
+test("opens a channel with the bots and their subscriptions, which routes messages like any other", async () => {
   const outcome = await app.send(
     CreateChannel.create({
       name: "research",

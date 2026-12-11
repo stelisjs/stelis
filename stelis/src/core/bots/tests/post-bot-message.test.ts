@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { testApp, type TestApp } from "../../../testing/test-app.js";
 import { local } from "../../config/definitions/api.js";
-import { defineBot, type BotSession } from "../definitions/bot.js";
+import type { BotSession } from "../definitions/bot.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
 import {
   PostBotMessage,
   SendChannelMessage,
 } from "../../system/commands/stelis-commands.js";
 import {
+  BotCreated,
   ChannelMessageSent,
   RunStarted,
 } from "../../system/events/stelis-events.js";
@@ -19,14 +20,22 @@ const config = {
   events: {},
   commands: {},
   handlers: [...channelHandlers],
-  bots: [
-    defineBot({
-      id: "helper",
-      name: "Helper",
-      newSession: (session) => {
+  botTemplates: [
+    {
+      name: "helper",
+      configurable: {},
+      newSession: (session: BotSession) => {
         sessions.push(session);
         return "helper";
       },
+    },
+  ],
+  seedData: [
+    BotCreated.create({
+      id: "helper",
+      name: "Helper",
+      template: "helper",
+      config: {},
     }),
   ],
 };

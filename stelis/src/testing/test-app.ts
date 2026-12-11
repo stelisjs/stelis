@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { statSync } from "node:fs";
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/express/app.js";
 import {
@@ -13,7 +14,7 @@ import {
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChannelBoard } from "../core/bots/services/channel-board.js";
 import { ChatService } from "../core/bots/services/chat-service.js";
-import { DynamicBotRegistry } from "../core/bots/services/dynamic-bot-registry.js";
+import { BotRegistry } from "../core/bots/services/bot-registry.js";
 import {
   botTriggerCatalogue,
   pluginTools,
@@ -322,12 +323,15 @@ export async function testApp(
 
   const attachments = new MemoryAttachmentStore(resolved.uploads);
   const attachmentUrls = new AttachmentUrls(attachments);
-  const botRegistry = new DynamicBotRegistry({
+  const claude = resolved.agents?.claude;
+  const botRegistry = new BotRegistry({
     log,
-    bots: resolved.bots,
-    templates: resolved.dynamicBotTemplates,
+    templates: resolved.botTemplates,
     pluginTools: pluginTools(resolved.plugins),
     botTriggers: botTriggerCatalogue(resolved),
+    ...(claude === undefined ? {} : { agents: { claude } }),
+    directoryExists: (path) =>
+      statSync(path, { throwIfNoEntry: false })?.isDirectory() === true,
   });
   await botRegistry.start();
   started.push(() => botRegistry.stop());
@@ -381,16 +385,13 @@ export async function testApp(
       return handle;
     },
   };
-  const claude = resolved.agents?.claude;
   const botHost = new BotSessionHost({
     attachmentUrls,
     processes,
     ...(claude === undefined ? {} : { agents: { claude } }),
     folderMcp: readFolderMcp,
-    bots: resolved.bots,
-    botRegistry,
+    bots: botRegistry,
     channels: chatBoard,
-    channelDefs: resolved.channels,
     runBoard,
     sessionLog: {
       started: async ({ runId, tags }, lineage) => {
@@ -483,14 +484,11 @@ export async function testApp(
     attachmentUrls,
     log,
     board: chatBoard,
-    bots: resolved.bots,
-    channels: resolved.channels,
-    botRegistry,
+    bots: botRegistry,
     sessions: botHost,
     runBoard,
     router,
     queries,
-    ...(claude === undefined ? {} : { agents: { claude } }),
     sessionFinishedDelayMs: 0,
   });
   host.chats = chats;

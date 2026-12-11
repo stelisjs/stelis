@@ -12,7 +12,7 @@ import {
   enabledSummary,
   type FieldOptionsControlLabels,
 } from "./chat-field-options.js";
-import type { BotConfigSchema } from "./dynamic-chat-bots.js";
+import type { BotConfigSchema } from "./chat-bots.js";
 
 export function configFieldKind(schema: BotConfigSchema) {
   if (schema.$ref || schema.anyOf || schema.oneOf) {

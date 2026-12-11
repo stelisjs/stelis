@@ -169,7 +169,6 @@ export type {
   CommandInstance,
 } from "./core/runs/services/reaction-router.js";
 export {
-  defineBot,
   botOrigin,
   parseMentions,
   tool,
@@ -187,28 +186,21 @@ export type {
   ToolOptions,
   ChannelMessage,
 } from "./core/bots/definitions/bot.js";
-export {
-  defineChannel,
-  type ChannelBot,
-  type ChannelDef,
-  type ChannelOverrides,
-  type ChannelSpec,
-} from "./core/bots/definitions/channel.js";
 export { renderBotPrompt } from "./core/bots/services/bot-prompt.js";
 export type {
   BotPrompt,
   BotPromptInput,
 } from "./core/bots/services/bot-prompt.js";
 export {
-  defineDynamicBotTemplate,
-  instantiateDynamicBot,
-} from "./core/bots/definitions/dynamic-bot.js";
+  defineBotTemplate,
+  instantiateBot,
+} from "./core/bots/definitions/bot-template.js";
 export type {
-  DynamicBotTemplateSpec,
-  DynamicBotTemplateDef,
-} from "./core/bots/definitions/dynamic-bot.js";
-export { DynamicBotRegistry } from "./core/bots/services/dynamic-bot-registry.js";
-export { DynamicBotError } from "./core/bots/errors/bot-errors.js";
+  BotTemplateSpec,
+  BotTemplateDef,
+} from "./core/bots/definitions/bot-template.js";
+export { BotRegistry } from "./core/bots/services/bot-registry.js";
+export { BotError } from "./core/bots/errors/bot-errors.js";
 export {
   SessionModel,
   SessionEffort,
@@ -264,20 +256,21 @@ export type {
   RunListCommand,
   RunListStatus,
 } from "./core/runs/projections/run-list.js";
-export type { DynamicBotInstance } from "./core/bots/services/dynamic-bot-registry.js";
-export type { DynamicBotRefusal } from "./core/bots/errors/bot-errors.js";
+export type {
+  BotInstance,
+  BotTemplateView,
+} from "./core/bots/services/bot-registry.js";
+export type { BotRefusal } from "./core/bots/errors/bot-errors.js";
 export {
   channelHandlers,
-  createDynamicBotHandler,
+  createBotHandler,
   openChannelHandler,
   postBotMessageHandler,
   sendBotReplyHandler,
   sendChannelMessageHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
-  setChannelDirectoryHandler,
-  updateBotSettingsHandler,
-  updateDynamicBotHandler,
+  updateBotHandler,
   setBotTriggerHandler,
   removeBotTriggerHandler,
 } from "./core/bots/handlers/chat-handlers.js";
@@ -404,7 +397,6 @@ export {
   ToolInputError,
   UnknownAttachment,
   UploadRefused,
-  DirectoryRefused,
 } from "./core/bots/errors/bot-errors.js";
 export {
   UnknownPlugin,

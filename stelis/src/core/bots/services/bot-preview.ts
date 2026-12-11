@@ -1,10 +1,10 @@
 import type { BotDef } from "../definitions/bot.js";
 
-export interface DynamicBotPreview {
+export interface BotPreview {
   newSession: string;
 }
 
-export function previewDynamicBot(bot: BotDef): DynamicBotPreview {
+export function previewBot(bot: BotDef): BotPreview {
   const session = {
     prompt: "{{prompt}}",
     runId: "{{runId}}",

@@ -7,18 +7,16 @@ import {
   type HandlerDef,
 } from "../../runs/definitions/reaction.js";
 import {
+  CreateBot,
   CreateChannel,
-  CreateDynamicBot,
   OpenChannel,
   PostBotMessage,
   PostSystemMessage,
   ResetChannelSession,
   SendBotReply,
   SendChannelMessage,
-  SetChannelDirectory,
   StopChannel,
-  UpdateBotSettings,
-  UpdateDynamicBot,
+  UpdateBot,
   WriteBotProfile,
   SetBotTrigger,
   RemoveBotTrigger,
@@ -128,31 +126,17 @@ export const resetChannelSessionHandler = defineHandler({
     chatService(ctx).resetSession(channelId, ctx.emit),
 });
 
-export const setChannelDirectoryHandler = defineHandler({
-  trigger: SetChannelDirectory,
-  handler: async ({ payload: { channelId, cwd } }, ctx) => {
-    await chatService(ctx).setDirectory(channelId, cwd, ctx.emit);
-  },
-});
-
-export const createDynamicBotHandler = defineHandler({
-  trigger: CreateDynamicBot,
+export const createBotHandler = defineHandler({
+  trigger: CreateBot,
   handler: async ({ payload }, ctx) => ({
-    ...(await chatService(ctx).createDynamicBot(payload, ctx)),
+    ...(await chatService(ctx).createBot(payload, ctx)),
   }),
 });
 
-export const updateDynamicBotHandler = defineHandler({
-  trigger: UpdateDynamicBot,
+export const updateBotHandler = defineHandler({
+  trigger: UpdateBot,
   handler: async ({ payload }, ctx) => ({
-    ...(await chatService(ctx).updateDynamicBot(payload.id, payload, ctx.emit)),
-  }),
-});
-
-export const updateBotSettingsHandler = defineHandler({
-  trigger: UpdateBotSettings,
-  handler: async ({ payload: { bot, ...settings } }, ctx) => ({
-    ...(await chatService(ctx).updateBotSettings(bot, settings, ctx.emit)),
+    ...(await chatService(ctx).updateBot(payload.id, payload, ctx.emit)),
   }),
 });
 
@@ -172,7 +156,7 @@ export const setBotTriggerHandler = defineHandler({
         : chatService(ctx).botTriggerEvents(ctx.bot);
     if (ctx.bot === undefined || events === undefined) {
       throw new BotTriggerRefused(
-        "Only the session of a bot made in the chat sets that bot's triggers.",
+        "Only a bot's session sets that bot's triggers.",
       );
     }
     await setBotTrigger(ctx.bot, events, payload, ctx.emit);
@@ -200,10 +184,8 @@ export const channelHandlers: readonly HandlerDef[] = [
   createChannelHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
-  setChannelDirectoryHandler,
-  createDynamicBotHandler,
-  updateDynamicBotHandler,
-  updateBotSettingsHandler,
+  createBotHandler,
+  updateBotHandler,
   writeBotProfileHandler,
   setBotTriggerHandler,
   removeBotTriggerHandler,

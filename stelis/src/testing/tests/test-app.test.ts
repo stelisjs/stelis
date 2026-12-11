@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -5,14 +8,17 @@ import {
   query,
 } from "../../core/eventsourcing/definitions/command.js";
 import { event } from "../../core/eventsourcing/definitions/event.js";
-import { defineBot } from "../../core/bots/definitions/bot.js";
+import { defineBotTemplate } from "../../core/bots/definitions/bot-template.js";
 import { defineHandler } from "../../core/runs/definitions/reaction.js";
 import {
+  CreateBot,
   ExecuteCliCommand,
   SendChannelMessage,
-  SetChannelDirectory,
 } from "../../core/system/commands/stelis-commands.js";
-import { RunStarted } from "../../core/system/events/stelis-events.js";
+import {
+  BotCreated,
+  RunStarted,
+} from "../../core/system/events/stelis-events.js";
 import { executeCliCommandHandler } from "../../core/runs/handlers/execute-cli-command.js";
 import { testApp, type TestApp, type TestStep } from "../test-app.js";
 import { local } from "../../core/config/definitions/api.js";
@@ -75,12 +81,20 @@ const config = {
       },
     }),
   ],
-  bots: [
-    defineBot({
-      id: "helper",
-      name: "Helper",
+  botTemplates: [
+    defineBotTemplate({
+      name: "helper",
+      configurable: {},
       newSession: "helper",
       mcpTools: [Answer],
+    }),
+  ],
+  seedData: [
+    BotCreated.create({
+      id: "helper",
+      name: "Helper",
+      template: "helper",
+      config: {},
     }),
   ],
 };
@@ -206,37 +220,45 @@ test("a fake bot answers with the bot's tools, as its session, and exits when do
   );
 });
 
-test("a bot whose agent has no directory is asked for one in its chat, and works in the folder it is given", async () => {
-  app = await testApp({
-    ...config,
-    agents: { claude: {} },
-    bots: [
-      defineBot({
-        id: "helper",
-        name: "Helper",
-        newSession: "helper",
-        mcpTools: [Answer],
-        agent: "claude",
-      }),
-    ],
-  });
-  await app.send(Ask.create({ question: "why?" }));
-  await app.settled();
-  expect(app.sessions.specs).toEqual([]);
-  const asked = (await app.events()).find(
-    (entry) => entry.type === "stelis.ChannelSystemMessagePosted",
-  )!;
-  expect(asked.payload).toMatchObject({
-    content: "Which folder does Helper work in?",
-    data: { ask: "directory", bots: ["helper"] },
-  });
+test("a bot works in the folder it is made with, which must exist on disk", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "stelis-test-app-"));
+  try {
+    app = await testApp({
+      ...config,
+      agents: { claude: {} },
+      botTemplates: [
+        defineBotTemplate({
+          name: "helper",
+          configurable: {},
+          newSession: "helper",
+          mcpTools: [Answer],
+          agent: "claude",
+        }),
+      ],
+      seedData: [],
+    });
+    expect(
+      await app.send(
+        CreateBot.create({
+          name: "Helper",
+          template: "helper",
+          folder: join(folder, "missing"),
+        }),
+      ),
+    ).toMatchObject({
+      status: "rejected",
+      reason: `There is no folder at "${join(folder, "missing")}".`,
+    });
 
-  const { channelId } = asked.payload as { channelId: string };
-  expect(
-    await app.send(SetChannelDirectory.create({ channelId, cwd: "/work" })),
-  ).toMatchObject({ status: "done" });
-  await app.settled();
-  expect(app.sessions.specs.map(({ cwd }) => cwd)).toEqual(["/work"]);
+    const made = await app.send(
+      CreateBot.create({ name: "Helper", template: "helper", folder }),
+    );
+    expect(made).toMatchObject({ status: "done", result: { folder } });
+    await app.settled();
+    expect(app.sessions.specs.map(({ cwd }) => cwd)).toEqual([folder]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 test("a fake bot that throws fails its session", async () => {

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 import { buildEventRegistry } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
-  ChannelDirectorySet,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -41,7 +40,8 @@ const botSession = (
   {
     channelId = "c1",
     lastMessageId = "m1",
-  }: { channelId?: string; lastMessageId?: string } = {},
+    cwd,
+  }: { channelId?: string; lastMessageId?: string; cwd?: string } = {},
 ) =>
   RunStarted.create({
     runId,
@@ -52,6 +52,7 @@ const botSession = (
       sessionId,
       lastMessageId,
       command: "true",
+      ...(cwd === undefined ? {} : { cwd }),
     },
   });
 
@@ -192,25 +193,6 @@ describe("foldChannel", () => {
     ]);
   });
 
-  test("records the channel's latest directory", async () => {
-    const log = freshLog();
-    const events = await log.append(
-      [
-        opened,
-        ChannelDirectorySet.create({ channelId: "c1", cwd: "/a" }),
-        ChannelDirectorySet.create({ channelId: "c1", cwd: "/b" }),
-      ],
-      { origin: "test" },
-    );
-    const channel = events
-      .reduce<ChannelMap>(
-        (state, event) => foldChannel(state, event),
-        new Map(),
-      )
-      .get("c1")!;
-    expect(channel.directory).toBe("/b");
-  });
-
   test("ignores a message for an unknown channel with a warning", async () => {
     const log = freshLog();
     const [stray] = await log.append(
@@ -260,15 +242,23 @@ describe("foldBotSessions", () => {
     });
   });
 
-  test("a reset clears the channel it names, and so does setting the channel's directory", async () => {
+  test("a reset clears the channel it names", async () => {
     const state = await fold([
       botSession("run-1", "run-1"),
       botSession("run-2", "run-2", { channelId: "c2" }),
-      botSession("run-3", "run-3", { channelId: "c3" }),
       ChannelSessionReset.create({ channelId: "c1" }),
-      ChannelDirectorySet.create({ channelId: "c2", cwd: "/w" }),
     ]);
-    expect([...state.keys()]).toEqual(["c3"]);
+    expect([...state.keys()]).toEqual(["c2"]);
+  });
+
+  test("keeps the directory a bot's session ran in", async () => {
+    const state = await fold([botSession("run-1", "run-1", { cwd: "/work" })]);
+    expect(state.get("c1")?.get("helper")).toEqual({
+      sessionId: "run-1",
+      turns: 1,
+      lastSeenMessageId: "m1",
+      cwd: "/work",
+    });
   });
 
   test("ignores runs of other types and bot sessions without a session id", async () => {

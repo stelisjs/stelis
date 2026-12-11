@@ -27,7 +27,7 @@ import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.
 import { pageBridge } from "../../shared/page-bridge.js";
 import { Chat, StelisProvider, type ChatWidgetProps } from "../index.js";
 import { createStore } from "../store.js";
-import { done, json, payloads, systemRequest } from "./system-fetch.js";
+import { json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => {
@@ -87,12 +87,10 @@ function server() {
             { id: "writer", name: "Writer" },
           ],
         });
-      case "stelis.ListDynamicBotTemplates":
+      case "stelis.ListBotTemplates":
         return json({ templates: [] });
       case "stelis.ListWorkflows":
         return json({ workflows: [application] });
-      case "stelis.SetChannelDirectory":
-        return done();
     }
     return json({ plugins: [], queuedMessageIds: [] });
   });
@@ -128,13 +126,13 @@ const application = {
 };
 
 async function render(
-  props: Pick<ChatWidgetProps, "pickFolder" | "onShow" | "onOpenChange"> = {},
+  props: Pick<ChatWidgetProps, "onShow" | "onOpenChange"> = {},
 ) {
   position = 0;
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <app.StoreProvider>
-        <Chat dynamicBots launcher="dock" {...props} />
+        <Chat launcher="dock" {...props} />
       </app.StoreProvider>
     </StelisProvider>,
   );
@@ -493,7 +491,7 @@ test("a bot made while the page is open is shown by its name in the dock's windo
   const listed = payloads(fetch, "stelis.ListBots").length;
   await deliver(
     [
-      "DynamicBotCreated",
+      "BotCreated",
       {
         id: "01a25140-made",
         name: "Scout",
@@ -537,65 +535,4 @@ test("a bot made while the page is open is shown by its name in the dock's windo
   );
   expect(window.textContent).not.toContain("01a25140-made");
   expect(payloads(fetch, "stelis.ListBots").length).toBeGreaterThan(listed);
-});
-
-test("with a folder picker, a window's question for its conversation's folder sets the folder picked, says why picking failed, and still takes a typed path", async () => {
-  const fetch = server();
-  const picked: (string | Error | undefined)[] = [
-    undefined,
-    new Error("The folder picker is busy."),
-    "/Users/me/notes",
-  ];
-  const pickFolder = vi.fn(async () => {
-    const next = picked.shift();
-    if (next instanceof Error) {
-      throw next;
-    }
-    return next;
-  });
-  await render({ pickFolder });
-  await writerDirectMessage();
-  await deliver([
-    "ChannelSystemMessagePosted",
-    {
-      channelId: DIRECT,
-      messageId: "asked",
-      content: "Which folder does Writer work in?",
-      mentions: [],
-      data: { ask: "directory", bots: ["writer"] },
-    },
-  ]);
-  await send("OpenChat", { channel: DIRECT });
-  const window = windowOf("Writer");
-  const named = (name: string) =>
-    [...window.querySelectorAll("button")].find(
-      (each) => each.textContent === name,
-    ) ?? null;
-  const input = () =>
-    window.querySelector<HTMLInputElement>('input[aria-label="Folder"]');
-  expect(input()).toBeNull();
-
-  await click(named("Choose folder…"));
-  await settle();
-  expect(pickFolder).toHaveBeenCalledTimes(1);
-  expect(payloads(fetch, "stelis.SetChannelDirectory")).toEqual([]);
-  expect(window.querySelector('[role="alert"]')).toBeNull();
-
-  await click(named("Choose folder…"));
-  await settle();
-  expect(window.querySelector('[role="alert"]')?.textContent).toBe(
-    "The folder picker is busy.",
-  );
-
-  await click(named("Choose folder…"));
-  await settle();
-  expect(payloads(fetch, "stelis.SetChannelDirectory")).toEqual([
-    { channelId: DIRECT, cwd: "/Users/me/notes" },
-  ]);
-  expect(window.querySelector('[role="alert"]')).toBeNull();
-
-  await click(named("Type a path"));
-  expect(named("Type a path")).toBeNull();
-  expect(input()).not.toBeNull();
-  expect(named("Use folder")?.hasAttribute("disabled")).toBe(true);
 });

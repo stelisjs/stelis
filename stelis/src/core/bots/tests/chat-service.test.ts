@@ -20,6 +20,7 @@ import {
 } from "../../eventsourcing/definitions/event.js";
 import { EventLog } from "../../eventsourcing/services/event-log.js";
 import {
+  BotCreated,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
@@ -54,8 +55,9 @@ import {
   type StepExecutor,
 } from "../../runs/definitions/reaction.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
-import { defineBot, type ChannelMessage } from "../definitions/bot.js";
-import { defineChannel } from "../definitions/channel.js";
+import type { BotTool, ChannelMessage } from "../definitions/bot.js";
+import { defineBotTemplate } from "../definitions/bot-template.js";
+import { BotRegistry } from "../services/bot-registry.js";
 import { ChannelBoard } from "../services/channel-board.js";
 import type { RunningSession } from "../services/bot-session-host.js";
 import { ChatService, type ChatSessions } from "../services/chat-service.js";
@@ -161,6 +163,31 @@ class FakeSessions implements ChatSessions {
   }
 }
 
+async function botsIn(
+  log: EventLog,
+  bots: readonly { id: string; name?: string; mcpTools?: readonly BotTool[] }[],
+): Promise<BotRegistry> {
+  for (const { id, name = id } of bots) {
+    await log.append(
+      BotCreated.create({ id, name, template: id, config: {} }),
+      { origin: "test" },
+    );
+  }
+  const registry = new BotRegistry({
+    log,
+    templates: bots.map(({ id, mcpTools = [] }) =>
+      defineBotTemplate({
+        name: id,
+        configurable: {},
+        newSession: "true",
+        mcpTools,
+      }),
+    ),
+  });
+  await registry.start();
+  return registry;
+}
+
 const never = new AbortController().signal;
 const NOTICE_DELAY_MS = 10;
 const pastNoticeDelay = () =>
@@ -175,6 +202,7 @@ describe("ChatService", () => {
   let service: ChatService;
   let warn: Mock<(message: string) => void>;
   let chatMessageHandler: HandlerDef;
+  let bots: BotRegistry;
 
   async function logged(): Promise<Envelope[]> {
     const out: Envelope[] = [];
@@ -195,12 +223,6 @@ describe("ChatService", () => {
   }
 
   beforeEach(async () => {
-    const helper = defineBot({
-      id: "helper",
-      name: "Display name",
-      newSession: "true",
-      mcpTools: [Rebase, Direct],
-    });
     const registry = buildEventRegistry({ ...stelisEvents, Rebased });
     log = new EventLog({
       store: new MemoryStore(),
@@ -213,6 +235,9 @@ describe("ChatService", () => {
       }),
     });
     warn = vi.fn<(message: string) => void>();
+    bots = await botsIn(log, [
+      { id: "helper", name: "Display name", mcpTools: [Rebase, Direct] },
+    ]);
     board = new ChannelBoard({ log, warn });
     await board.start();
     runBoard = new RunBoard({ log });
@@ -239,7 +264,7 @@ describe("ChatService", () => {
       attachments: new MemoryAttachmentStore(),
       log,
       board,
-      bots: [helper],
+      bots,
       sessions,
       runBoard,
       router,
@@ -254,6 +279,7 @@ describe("ChatService", () => {
     await router.stop();
     runBoard.stop();
     board.stop();
+    bots.stop();
   });
 
   test("opens a direct message with the one bot subscribed on all, the channel id as correlation, and refuses an unknown bot", async () => {
@@ -1046,6 +1072,7 @@ describe("ChatService in a process that hosts no bots", () => {
   let runBoard: RunBoard;
   let attachments: MemoryAttachmentStore;
   let service: ChatService;
+  let bots: BotRegistry;
 
   beforeEach(async () => {
     log = new EventLog({
@@ -1058,18 +1085,14 @@ describe("ChatService in a process that hosts no bots", () => {
     runBoard = new RunBoard({ log });
     await runBoard.start();
     attachments = new MemoryAttachmentStore();
-    service = new ChatService({
-      attachments,
-      log,
-      board,
-      bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
-      runBoard,
-    });
+    bots = await botsIn(log, [{ id: "helper", name: "Helper" }]);
+    service = new ChatService({ attachments, log, board, bots, runBoard });
   });
 
   afterEach(() => {
     runBoard.stop();
     board.stop();
+    bots.stop();
   });
 
   test("reads a chat's status from its bot session runs and wakes a wait when one starts", async () => {
@@ -1119,20 +1142,7 @@ describe("ChatService in a channel with several bots", () => {
   let router: ReactionRouter;
   let sessions: FakeSessions;
   let service: ChatService;
-
-  const issues = defineChannel({
-    id: "issues",
-    name: "Issues",
-    bots: [
-      {
-        bot: "project-manager",
-        notify: "all",
-        instructions: "Messages are issues.",
-      },
-      { bot: "issue-router", notify: "mentions" },
-    ],
-  });
-  const bot = (id: string) => defineBot({ id, name: id, newSession: "true" });
+  let bots: BotRegistry;
 
   beforeEach(async () => {
     log = new EventLog({
@@ -1140,6 +1150,22 @@ describe("ChatService in a channel with several bots", () => {
       registry: buildEventRegistry(stelisEvents),
       commands: buildCommandRegistry(stelisCommands),
     });
+    bots = await botsIn(log, [
+      { id: "project-manager" },
+      { id: "issue-router" },
+      { id: "outsider" },
+    ]);
+    await log.append(
+      ChannelOpened.create({
+        channelId: "issues",
+        name: "Issues",
+        bots: [
+          { bot: "project-manager", notify: "all" },
+          { bot: "issue-router", notify: "mentions" },
+        ],
+      }),
+      { origin: "test" },
+    );
     board = new ChannelBoard({ log });
     await board.start();
     runBoard = new RunBoard({ log });
@@ -1163,8 +1189,7 @@ describe("ChatService in a channel with several bots", () => {
       attachments: new MemoryAttachmentStore(),
       log,
       board,
-      bots: [bot("project-manager"), bot("issue-router"), bot("outsider")],
-      channels: [issues],
+      bots,
       sessions,
       runBoard,
       router,
@@ -1177,6 +1202,7 @@ describe("ChatService in a channel with several bots", () => {
     await router.stop();
     runBoard.stop();
     board.stop();
+    bots.stop();
   });
 
   const notified = () =>
@@ -1199,7 +1225,7 @@ describe("ChatService in a channel with several bots", () => {
     await vi.waitFor(() => expect(runBoard.get(runId)).toBeDefined());
   }
 
-  test("opens the configured channel once without its instructions, and again only when its bots change", async () => {
+  test("starting appends no channel, and starting again appends none either", async () => {
     const opened = async () => {
       const out: Envelope[] = [];
       for await (const e of log.read({ types: [ChannelOpened.name] })) {
@@ -1207,44 +1233,10 @@ describe("ChatService in a channel with several bots", () => {
       }
       return out;
     };
-    expect((await opened()).map((e) => e.payload)).toEqual([
-      {
-        channelId: "issues",
-        name: "Issues",
-        bots: [
-          { bot: "project-manager", notify: "all" },
-          { bot: "issue-router", notify: "mentions" },
-        ],
-      },
-    ]);
+    expect((await opened()).map((e) => e.origin)).toEqual(["test"]);
     service.stop();
     await service.start();
     expect(await opened()).toHaveLength(1);
-
-    service.stop();
-    const changed = new ChatService({
-      attachments: new MemoryAttachmentStore(),
-      log,
-      board,
-      bots: [bot("project-manager")],
-      channels: [
-        defineChannel({
-          id: "issues",
-          name: "Issues",
-          bots: [{ bot: "project-manager", notify: "all" }],
-        }),
-      ],
-      sessions,
-      runBoard,
-    });
-    await changed.start();
-    changed.stop();
-    expect(await opened()).toHaveLength(2);
-    await vi.waitFor(() =>
-      expect(board.get("issues")?.bots).toEqual([
-        { bot: "project-manager", notify: "all" },
-      ]),
-    );
   });
 
   test("a message for a bot goes to its direct message, not a channel it is subscribed to, and notifies it", async () => {
@@ -1395,18 +1387,5 @@ describe("ChatService in a channel with several bots", () => {
     });
     expect(board.session("project-manager", "issues")).toBeUndefined();
     expect(board.session("issue-router", "issues")).toBeUndefined();
-  });
-
-  test("setting the channel's directory records it and starts its bots' next sessions afresh", async () => {
-    const emit: Emit = async (pending, options) =>
-      (await log.append(pending, { origin: "test", ...options }))[0]!;
-    await session("p1", "project-manager");
-
-    await service.setDirectory("issues", "/work/12", emit);
-    expect(board.get("issues")?.directory).toBe("/work/12");
-    expect(board.session("project-manager", "issues")).toBeUndefined();
-    await expect(
-      service.setDirectory("nope", "/work/12", emit),
-    ).rejects.toThrow(UnknownChannel);
   });
 });

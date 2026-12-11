@@ -22,7 +22,6 @@ import {
 } from "../handlers/workflow-handlers.js";
 import { workflowReactions } from "../process-managers/workflow-reactions.js";
 import { isSessionStage } from "../projections/workflows.js";
-import type { BotDef } from "../../bots/definitions/bot.js";
 import type { WorkflowDescription } from "../../system/events/stelis-events.js";
 
 export type { WorkflowDescription };
@@ -136,8 +135,8 @@ export interface WorkflowSpec<
   id: string;
   input?: Input;
   info?: WorkflowInfo;
-  /** The bot told, in its direct message, about a stage that fails or whose session asks something. */
-  supervisor?: BotDef;
+  /** The id of the bot told, in its direct message, about a stage that fails or whose session asks something. */
+  supervisor?: string;
   parts: Parts & NoInfer<CheckedParts<Parts, InputOf<Input>>>;
 }
 
@@ -146,7 +145,7 @@ export interface WorkflowDef<Input extends z.ZodType | undefined> {
   readonly id: string;
   readonly input?: Input;
   readonly info?: WorkflowInfo;
-  readonly supervisor?: BotDef;
+  readonly supervisor?: string;
   readonly parts: readonly WorkflowPart[];
   /** The stages of every part, in the listed order. */
   readonly stages: readonly WorkflowStage[];
@@ -325,7 +324,7 @@ export function describeWorkflow(
     ...(refusesEmptyInput(workflow) ? { needsInput: true as const } : {}),
     ...(workflow.supervisor === undefined
       ? {}
-      : { supervisor: workflow.supervisor.id }),
+      : { supervisor: workflow.supervisor }),
     parts: workflow.parts.map(({ id, info, requires, stages }) => ({
       id,
       ...(info === undefined ? {} : { info }),

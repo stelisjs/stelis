@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   local,
   command,
-  defineDynamicBotTemplate,
+  defineBotTemplate,
   defineHandler,
   definePlugin,
   shellQuote,
@@ -34,7 +34,7 @@ function newMessages(prompt: string): string[] {
   return contents;
 }
 
-const echoTemplate = defineDynamicBotTemplate({
+const echoTemplate = defineBotTemplate({
   name: "echo",
   configurable: { prefix: z.string().min(1), suffix: z.string().default("!") },
   newSession: ({ prompt }, config) =>
@@ -59,7 +59,7 @@ const catalogue = definePlugin({
   mcp: { tools: [SaveEntries] },
 });
 
-const listerTemplate = defineDynamicBotTemplate({
+const listerTemplate = defineBotTemplate({
   name: "lister",
   configurable: {},
   newSession: ({ mcpTools }) =>
@@ -72,7 +72,7 @@ export default {
     port: Number(process.env.STELIS_PORT ?? 0),
   }),
   events: {},
-  dynamicBotTemplates: [echoTemplate, listerTemplate],
+  botTemplates: [echoTemplate, listerTemplate],
   plugins: [catalogue],
   handlers: [
     executeCliCommandHandler,

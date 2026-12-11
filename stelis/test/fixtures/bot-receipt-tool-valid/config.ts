@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { local, command, defineBot, defineHandler, tool } from "stelisjs";
+import { local, command, defineHandler, tool } from "stelisjs";
 
 const Read = command("Read", z.object({}));
 const handler = defineHandler({
@@ -13,12 +13,12 @@ export default {
   events: {},
   commands: { Read },
   handlers: [handler],
-  bots: [
-    defineBot({
-      id: "reader",
+  botTemplates: [
+    {
       name: "reader",
+      configurable: {},
       newSession: "true",
       mcpTools: [tool(Read, { await: false })],
-    }),
+    },
   ],
 };

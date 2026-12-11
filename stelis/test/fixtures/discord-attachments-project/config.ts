@@ -1,7 +1,7 @@
 import {
   local,
-  defineDynamicBotTemplate,
-  DynamicBotCreated,
+  defineBotTemplate,
+  BotCreated,
   type StelisConfig,
   channelHandlers,
   executeCliCommandHandler,
@@ -22,7 +22,7 @@ globalThis.fetch = async (input, init) => {
   return realFetch(input, init);
 };
 const plugin = createDiscordPlugin({ token: "fixture-token" });
-const reader = defineDynamicBotTemplate({
+const reader = defineBotTemplate({
   ...attachmentReader,
   name: "reader",
   configurable: {},
@@ -42,17 +42,14 @@ export default {
       },
     },
   ],
-  dynamicBotTemplates: [reader],
+  botTemplates: [reader],
   seedData: [
-    {
-      ...DynamicBotCreated.create({
-        id: "reader",
-        name: "Reader",
-        template: "reader",
-        config: {},
-      }),
-      streamId: "dynamic-bot:reader",
-    },
+    BotCreated.create({
+      id: "reader",
+      name: "Reader",
+      template: "reader",
+      config: {},
+    }),
     SettingsChanged.create({ channelId: "42", bot: "reader" }),
   ],
   handlers: [

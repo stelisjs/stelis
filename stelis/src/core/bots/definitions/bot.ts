@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
-import type { BotAvatarId } from "./bot-avatars.js";
 import type {
   AgentsConfig,
   ClaudeAgentConfig,
@@ -43,11 +42,10 @@ export interface BotSession {
   runId: string;
   /** The session this one continues. Absent when it starts one. */
   resume?: string;
-  /** The directory of the conversation or of the workflow run, or the agent's. Absent when the session runs in the project directory. */
+  /** The bot's folder, the workflow run's directory or the agent's. Absent when the session runs in the project directory. */
   cwd?: string;
   /** Absent when the session works on a stage of a workflow. */
   channelId?: string;
-  /** The tools the session can call: the bot's, or the channel's in their place. */
   mcpTools: readonly BotTool[];
   /** What the config's `agents` says for the bot's agent, its paths absolute. */
   agent?: ClaudeAgentConfig;
@@ -98,11 +96,7 @@ export const DEFAULT_MAX_TURNS = 20;
 export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   id: string;
   name: string;
-  /** What the bot does, in a few words, for the people it talks to. */
-  description?: string;
-  /** The face the chat draws for the bot. Defaults to one picked from its ID. */
-  avatar?: BotAvatarId;
-  /** At the top of every new session's prompt, unless a channel replaces them. */
+  /** At the top of every new session's prompt. */
   instructions?: string;
   /** Settings the chat lets users override; every field needs a default. */
   configurable?: Shape;
@@ -113,6 +107,8 @@ export interface BotSpec<Shape extends z.ZodRawShape = {}> {
   mcpTools?: readonly BotTool[];
   /** The agent the bot's sessions run, whose entry in the config's `agents` they start with. */
   agent?: keyof AgentsConfig;
+  /** The absolute path the bot's sessions run in, in place of the `cwd` of its agent. */
+  folder?: string;
 }
 
 export interface BotDef<Shape extends z.ZodRawShape = any> extends Readonly<
@@ -150,10 +146,6 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
   return {
     id: spec.id,
     name: spec.name,
-    ...(spec.description === undefined
-      ? {}
-      : { description: spec.description }),
-    ...(spec.avatar === undefined ? {} : { avatar: spec.avatar }),
     ...(spec.instructions === undefined
       ? {}
       : { instructions: spec.instructions }),
@@ -164,6 +156,7 @@ export function defineBot<Shape extends z.ZodRawShape = {}>(
     reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
     ...(spec.agent === undefined ? {} : { agent: spec.agent }),
+    ...(spec.folder === undefined ? {} : { folder: spec.folder }),
   };
 }
 
@@ -181,16 +174,6 @@ export function validateConfigurable(
       `Bot "${name}" configurable must be a map of Zod schemas.`,
     );
   }
-}
-
-export function configureBot(
-  bot: BotDef,
-  settings: { config: Record<string, unknown> },
-): BotDef {
-  return {
-    ...bot,
-    config: z.strictObject(bot.configurable).parse(settings.config),
-  };
 }
 
 export function validateBotSpec(
@@ -243,18 +226,6 @@ export const BOT_ORIGIN_PREFIX = "bot:";
 
 export function botOrigin(name: string): string {
   return `${BOT_ORIGIN_PREFIX}${name}`;
-}
-
-export function isBotDef(value: unknown): value is BotDef {
-  const def = value as BotDef | undefined;
-  return (
-    typeof def?.id === "string" &&
-    def.id.trim().length > 0 &&
-    typeof def.name === "string" &&
-    (typeof def.newSession === "string" ||
-      typeof def.newSession === "function") &&
-    Array.isArray(def.mcpTools)
-  );
 }
 
 export function toolName(tool: BotTool): string {

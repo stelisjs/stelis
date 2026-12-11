@@ -66,7 +66,7 @@ import {
   TRIGGER_FIRES_PER_HOUR,
   type TriggerToolName,
 } from "../../core/bots/definitions/bot-trigger.js";
-import { PROFILE_TOOL } from "../../core/bots/definitions/dynamic-bot.js";
+import { PROFILE_TOOL } from "../../core/bots/definitions/bot-template.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
 export const STELIS_MCP_TOOL_NAMES = [
@@ -270,8 +270,7 @@ export function createStelisMcpServer(
       AnswerStage,
       "Answer the session of a workflow stage that ended its turn without finishing, by the step id the message about it names. The session resumes with your message.",
     ],
-    ...(botRunId !== undefined &&
-    writesProfile(requireChats(options.chats), botRunId)
+    ...(botRunId !== undefined
       ? [
           [
             PROFILE_TOOL,
@@ -319,10 +318,7 @@ export function createStelisMcpServer(
     );
   }
 
-  if (
-    botRunId !== undefined &&
-    writesProfile(requireChats(options.chats), botRunId)
-  ) {
+  if (botRunId !== undefined) {
     const triggerTools: [TriggerToolName, z.ZodType, string][] = [
       [
         "listTriggers",
@@ -456,10 +452,6 @@ function botSessionRun(options: StelisMcpToolsOptions): string | undefined {
     }
     throw error;
   }
-}
-
-function writesProfile(chats: ChatService, runId: string): boolean {
-  return chats.dynamicBotInstance(chats.sessionOf(runId).bot) !== undefined;
 }
 
 function defaultDescription(tool: McpTool): string {

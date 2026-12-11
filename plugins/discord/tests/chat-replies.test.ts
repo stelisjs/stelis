@@ -1,7 +1,8 @@
 import { MemoryStore } from "stelisjs/testing";
 import { expect, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../stelis/src/testing/memory-attachment-store.js";
-import { defineBot } from "../../../stelis/src/core/bots/definitions/bot.js";
+import { defineBotTemplate } from "../../../stelis/src/core/bots/definitions/bot-template.js";
+import { BotRegistry } from "../../../stelis/src/core/bots/services/bot-registry.js";
 import { ChannelBoard } from "../../../stelis/src/core/bots/services/channel-board.js";
 import {
   ChatService,
@@ -12,6 +13,7 @@ import { buildCommandRegistry } from "../../../stelis/src/core/eventsourcing/def
 import { buildEventRegistry } from "../../../stelis/src/core/eventsourcing/definitions/event.js";
 import { EventLog } from "../../../stelis/src/core/eventsourcing/services/event-log.js";
 import {
+  BotCreated,
   ProcessManagerSucceeded,
   stelisEvents,
 } from "../../../stelis/src/core/system/events/stelis-events.js";
@@ -53,6 +55,25 @@ test.each([
       },
       { origin: "seedData" },
     );
+    await log.append(
+      BotCreated.create({
+        id: "helper",
+        name: "Helper",
+        template: "helper",
+        config: {},
+      }),
+      { origin: "seedData" },
+    );
+    const bots = new BotRegistry({
+      log,
+      templates: [
+        defineBotTemplate({
+          name: "helper",
+          configurable: {},
+          newSession: "true",
+        }),
+      ],
+    });
     const board = new ChannelBoard({ log });
     let running: string | undefined = "session";
     let channelId: string;
@@ -90,7 +111,7 @@ test.each([
     const service: ChatService = new ChatService({
       log,
       board,
-      bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
+      bots,
       sessions,
       runBoard: {
         get: (runId) =>
@@ -107,6 +128,7 @@ test.each([
       sessionFinishedDelayMs: 0,
     });
     try {
+      await bots.start();
       await board.start();
       await router.start();
       service.start();
@@ -144,6 +166,7 @@ test.each([
       service.stop();
       await router.stop();
       board.stop();
+      bots.stop();
       vi.unstubAllGlobals();
     }
   },

@@ -22,7 +22,7 @@ import {
   profileOf,
   type ChatBotProfile,
   type ChatChannelView,
-} from "./dynamic-chat-bots.js";
+} from "./chat-bots.js";
 import { Button } from "./ui/button.js";
 import {
   Dialog,

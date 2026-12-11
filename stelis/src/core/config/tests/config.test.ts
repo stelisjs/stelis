@@ -45,8 +45,7 @@ import {
   runAgentSessionHandler,
 } from "../../sessions/handlers/session-handlers.js";
 import { local } from "../definitions/api.js";
-import { defineBot, tool } from "../../bots/definitions/bot.js";
-import { defineChannel } from "../../bots/definitions/channel.js";
+import { tool } from "../../bots/definitions/bot.js";
 import {
   defineWorkflow,
   type StageSpec,
@@ -96,7 +95,7 @@ describe("loadConfig", () => {
 
     expect(loaded.config.seedData).toEqual([]);
     expect(loaded.config.processManagers).toEqual({});
-    expect(loaded.config.dynamicBotTemplates).toEqual([]);
+    expect(loaded.config.botTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.api).toMatchObject({ port: DEFAULT_PORT });
   });
@@ -107,35 +106,42 @@ describe("loadConfig", () => {
     );
   });
 
-  test("loads bots with their registered command tools", async () => {
-    const loaded = await loadConfig(fixture("bot-valid"));
+  test("loads bot templates with their registered command tools", async () => {
+    const loaded = await loadConfig(fixture("bot-template-tools"));
     const fixtureModule =
-      await import("../../../../test/fixtures/bot-valid/config.ts");
+      await import("../../../../test/fixtures/bot-template-tools/config.ts");
 
-    expect(loaded.config.bots).toEqual([fixtureModule.helper]);
-    expect(loaded.config.bots[0]!.mcpTools).toEqual([fixtureModule.Rebase]);
+    expect(loaded.config.botTemplates.map(({ name }) => name)).toEqual([
+      "helper",
+    ]);
+    expect(loaded.config.botTemplates[0]!.mcpTools).toEqual([
+      fixtureModule.Rebase,
+    ]);
   });
 
-  test("loads dynamic bot helpers and inline templates with empty tool defaults", async () => {
-    const { config } = await loadConfig(fixture("dynamic-bot-valid"));
-    expect(config.dynamicBotTemplates.map((template) => template.name)).toEqual(
-      ["claude", "codex"],
-    );
-    expect(config.dynamicBotTemplates[1]!.mcpTools).toEqual([]);
-    expect(config.bots).toEqual([]);
+  test("loads bot templates from helpers and inline, with empty tool defaults", async () => {
+    const { config } = await loadConfig(fixture("bot-template-valid"));
+    expect(config.botTemplates.map((template) => template.name)).toEqual([
+      "claude",
+      "codex",
+    ]);
+    expect(config.botTemplates[1]!.mcpTools).toEqual([]);
   });
 
   test.each([
-    ["dynamic-bot-duplicate", /claude.*defined twice/],
-    ["dynamic-bot-invalid-schema", /configurable must be a map of Zod schemas/],
-    ["dynamic-bot-tool-undeclared", /tool "Read", which is not in `commands`/],
-  ])("rejects invalid dynamic bot templates: %s", async (name, message) => {
+    ["bot-template-duplicate", /Bot template "claude".*defined twice/],
+    [
+      "bot-template-invalid-schema",
+      /configurable must be a map of Zod schemas/,
+    ],
+    ["bot-template-tool-undeclared", /tool "Read", which is not in `commands`/],
+  ])("rejects invalid bot templates: %s", async (name, message) => {
     await expect(loadConfig(fixture(name))).rejects.toThrow(message);
   });
 
-  test("loads a bot with a registered command tool", async () => {
+  test("loads a bot template with a registered command tool", async () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
-    expect(loaded.config.bots[0]!.mcpTools[0]).toBe(
+    expect(loaded.config.botTemplates[0]!.mcpTools[0]).toBe(
       loaded.commands.get("Read"),
     );
     expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
@@ -143,7 +149,7 @@ describe("loadConfig", () => {
 
   test("loads a bot tool listed with options", async () => {
     const loaded = await loadConfig(fixture("bot-receipt-tool-valid"));
-    expect(loaded.config.bots[0]!.mcpTools[0]).toMatchObject({
+    expect(loaded.config.botTemplates[0]!.mcpTools[0]).toMatchObject({
       name: "Read",
       await: false,
     });
@@ -169,22 +175,10 @@ describe("loadConfig", () => {
     ).rejects.toThrow(/tool name "Read" twice/);
   });
 
-  test("rejects two bots sharing an ID", async () => {
-    await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(
-      /Bot "helper".*defined twice/,
-    );
-  });
-
   test("rejects a bot tool that is a process manager", async () => {
     await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
       /Bot "helper".*lists a tool that is not a command or a query/,
     );
-  });
-
-  test("allows display names shared with other bots", async () => {
-    const { config } = await loadConfig(fixture("bot-name-collision"));
-    expect(config.bots.map((bot) => bot.id)).toEqual(["first", "second"]);
-    expect(config.bots.map((bot) => bot.name)).toEqual(["helper", "helper"]);
   });
 
   test("reports an invalid process manager as a config error", async () => {
@@ -439,55 +433,35 @@ test("the config keeps what it says for the claude agent and refuses a setting i
   ).toThrow(/pluginsDir/);
 });
 
-test("a channel overrides a bot's settings only with ones it has, and its tools only with listed commands", () => {
-  const Read = command("Read", z.object({}));
-  const Write = command("Write", z.object({}));
-  const helper = defineBot({
-    id: "helper",
-    name: "Helper",
-    configurable: { model: z.enum(["opus", "sonnet"]).default("sonnet") },
-    newSession: "true",
-  });
-  const config = {
-    api: local({ db: "unused" }),
-    events: {},
-    commands: { Read, Write },
-    handlers: [
-      defineHandler({ trigger: Read, handler: async () => {} }),
-      defineHandler({ trigger: Write, handler: async () => {} }),
-    ],
-    bots: [helper],
-    mcp: { tools: [Read] },
-  };
-  const withEntry = (entry: object) => ({
-    ...config,
-    channels: [
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [{ bot: helper, notify: "all", ...entry }],
-      }),
-    ],
-  });
+test.each(["bots", "channels", "dynamicBotTemplates"])(
+  "a config with `%s` fails to load and names the key",
+  (key) => {
+    expect(() =>
+      resolveConfig(
+        { api: local({ db: "unused" }), events: {}, [key]: [] },
+        "config.ts",
+      ),
+    ).toThrow(new RegExp(`Unrecognized key.*${key}`, "s"));
+  },
+);
 
-  expect(
-    resolveConfig(
-      withEntry({ config: { model: "opus" }, mcpTools: [Read] }),
-      "config.ts",
-    ).config.channels,
-  ).toHaveLength(1);
-  expect(() =>
-    resolveConfig(withEntry({ config: { model: "gpt" } }), "config.ts"),
-  ).toThrow(/Channel "issues" bot "helper" .* has an invalid config/);
-  expect(() =>
-    resolveConfig(withEntry({ config: { effort: "high" } }), "config.ts"),
-  ).toThrow(/has an invalid config/);
-  expect(() =>
-    resolveConfig(withEntry({ mcpTools: [Write] }), "config.ts"),
-  ).toThrow(/Channel "issues" tool "Write" for bot "helper" must be listed/);
-});
+test.each(["bots", "dynamicBotTemplates"])(
+  "a plugin with `%s` fails to load and names the key",
+  (key) => {
+    expect(() =>
+      resolveConfig(
+        {
+          api: local({ db: "unused" }),
+          events: {},
+          plugins: [{ name: "extra", events: {}, [key]: [] }],
+        },
+        "config.ts",
+      ),
+    ).toThrow(new RegExp(`Unrecognized key.*${key}`, "s"));
+  },
+);
 
-test("a dynamic bot template's tool named by a string is the one mcp.tools lists by that name", () => {
+test("a bot template's tool named by a string is the one mcp.tools lists by that name", () => {
   const Read = command("Read", z.object({}));
   const receipt = tool(Read, { await: false });
   const config = (mcpTools: readonly string[]) => ({
@@ -496,13 +470,13 @@ test("a dynamic bot template's tool named by a string is the one mcp.tools lists
     commands: { Read },
     handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
     mcp: { tools: [receipt] },
-    dynamicBotTemplates: [
+    botTemplates: [
       { name: "reader", configurable: {}, newSession: "true", mcpTools },
     ],
   });
 
   expect(
-    resolveConfig(config(["Read"]), "config.ts").config.dynamicBotTemplates[0]!
+    resolveConfig(config(["Read"]), "config.ts").config.botTemplates[0]!
       .mcpTools,
   ).toEqual([receipt]);
   expect(() => resolveConfig(config(["Write"]), "config.ts")).toThrow(
@@ -513,16 +487,6 @@ test("a dynamic bot template's tool named by a string is the one mcp.tools lists
 test("runs the workflows the config lists, in the group of the channel handlers", () => {
   const Compile = command("Compile", z.object({}));
   const Publish = command("Publish", z.object({}));
-  const helper = defineBot({
-    id: "helper",
-    name: "Helper",
-    newSession: "true",
-  });
-  const outsider = defineBot({
-    id: "outsider",
-    name: "Outsider",
-    newSession: "true",
-  });
   const Lookup = command("Lookup", z.object({}));
   const compile = defineHandler({ trigger: Compile, handler: async () => {} });
   const build = (stage: StageSpec) =>
@@ -531,7 +495,6 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     api: local({ db: "unused" }),
     events: {},
     commands: { Compile },
-    bots: [helper],
   };
   const workflowCommands = [
     StartWorkflow.name,
@@ -634,24 +597,22 @@ test("runs the workflows the config lists, in the group of the channel handlers"
       "config.ts",
     ),
   ).toThrow(/Each entry in `workflows` must come from defineWorkflow\(\)/);
-  const supervised = (supervisor: typeof helper) => ({
-    ...config,
-    handlers: [compile],
-    workflows: [
-      defineWorkflow({
-        id: "build",
-        supervisor,
-        parts: [{ id: "build", stages: [Compile] }],
-      }),
-    ],
-  });
   expect(
-    resolveConfig(supervised(helper), "config.ts").config.workflows[0]
-      ?.supervisor,
-  ).toBe(helper);
-  expect(() => resolveConfig(supervised(outsider), "config.ts")).toThrow(
-    /Workflow "build" .* has the supervisor "outsider", which is not in `bots`/,
-  );
+    resolveConfig(
+      {
+        ...config,
+        handlers: [compile],
+        workflows: [
+          defineWorkflow({
+            id: "build",
+            supervisor: "helper",
+            parts: [{ id: "build", stages: [Compile] }],
+          }),
+        ],
+      },
+      "config.ts",
+    ).config.workflows[0]?.supervisor,
+  ).toBe("helper");
   expect(() =>
     resolveConfig(
       {

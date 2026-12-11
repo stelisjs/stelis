@@ -81,17 +81,13 @@ import {
   type NoteAuthor,
 } from "./chat-notes.js";
 import { noteAfter, noteBefore, toolsBefore } from "./chat-note-order.js";
+import { StageAttention } from "../core/system/events/stelis-events.js";
 import {
-  DirectoryAsked,
-  StageAttention,
-} from "../core/system/events/stelis-events.js";
-import {
-  ChatFolderForm,
   FolderPicker,
   folderLabels,
   type FolderLabels,
   type PickFolder,
-} from "./chat-folder-form.js";
+} from "./chat-bot-folder.js";
 import { stepLineLabels, type StepLineLabels } from "./step-line.js";
 import {
   botTriggerLabels,
@@ -116,9 +112,9 @@ import { useChatStatus } from "./chat-status.js";
 import {
   useBotProfiles,
   useChatBot,
-  useDynamicChatBots,
+  useChatBots,
   type ChatChannelView,
-} from "./dynamic-chat-bots.js";
+} from "./chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import {
   ChatPreferences,
@@ -140,7 +136,6 @@ import {
 } from "./chat-workflows-screen.js";
 import { ChatDock, dockLabels, type DockLabels } from "./chat-dock.js";
 import type { ChatSquishmoji } from "./chat-bot-avatars.js";
-import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import { Squishmoji } from "./squishmoji/squishmoji.js";
 import {
   ChatPluginSettings,
@@ -424,8 +419,6 @@ export interface ChatBot {
 }
 
 export interface ChatWidgetProps {
-  /** Discover saved dynamic bots and offer creation from the server's templates. */
-  dynamicBots?: boolean;
   suggestions?: ChatBot["suggestions"];
   emptyMessage?: string;
   sendError?: string;
@@ -447,7 +440,7 @@ export interface ChatWidgetProps {
    */
   launcher?: "button" | "bar" | "none" | "page" | "dock";
   labels?: Partial<ChatLabels>;
-  /** Offers a folder picker where the chat asks which folder a conversation works in, with typing a path as the other way. It resolves to the folder's full path, or to `undefined` when the person cancels. */
+  /** Offers a folder picker beside the folder field of a bot's form, with typing a path as the other way. It resolves to the folder's full path, or to `undefined` when the person cancels. */
   pickFolder?: PickFolder;
 }
 
@@ -462,9 +455,9 @@ export type ChatShown =
   | { screen: "chat"; settings: string }
   | { screen: "workflows" | "settings" };
 
-/** Discover saved bots with dynamicBots, or supply props for one or more bots. */
+/** Given no `bot` and no `bots`, the chat shows the server's bots and offers to make one. */
 export type ChatProps = ChatWidgetProps &
-  (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
+  (ChatBot | { bots: readonly ChatBot[] } | {});
 
 const chatStore = createSystemStore(chatNavigation);
 
@@ -504,17 +497,17 @@ function ChatWidget(props: ChatProps) {
   const requestedOpen = page || props.open;
   const open = requestedOpen ?? view.open;
   const { screen } = view;
-  const dynamicEnabled = props.dynamicBots === true || dock;
-  const dynamic = useDynamicChatBots(dynamicEnabled, open);
+  const listsServerBots = !("bot" in props) && !("bots" in props);
+  const serverBotsShown = listsServerBots || dock;
+  const serverBots = useChatBots(serverBotsShown, open);
   const profiles = useBotProfiles();
   const workflows = useWorkflowList(open || dock);
   const { runs: workflowRuns, catchingUp: workflowsCatchingUp } = useWorkflows(
     workflows.length > 0,
   );
-  const botSettings = useBotSettings(open);
   const bots = [
     ...configuredBots,
-    ...dynamic.bots.filter(
+    ...serverBots.bots.filter(
       (bot) => !configuredBots.some((entry) => entry.bot === bot.bot),
     ),
   ];
@@ -534,12 +527,12 @@ function ChatWidget(props: ChatProps) {
   const creating = newBot || newChannel;
   const selection = useSavedSelection(view.chat);
   const selected = selection.bot;
-  const channels = dynamic.channels;
+  const channels = serverBots.channels;
   const waiting = workflows.reduce(
     (total, { id }) => total + needingUser(workflowRuns, id),
     0,
   );
-  const directs: ChatChannelView[] = dynamic.bots.flatMap((bot) =>
+  const directs: ChatChannelView[] = serverBots.bots.flatMap((bot) =>
     bot.channelId === undefined
       ? []
       : [
@@ -587,17 +580,13 @@ function ChatWidget(props: ChatProps) {
         (currentChannel === undefined ? bots[0] : undefined))
       : undefined;
   const liveEdit =
-    view.chat.settings && selected ? dynamic.editable[selected] : undefined;
+    view.chat.settings && selected ? serverBots.editable[selected] : undefined;
   const [edited, setEdited] = useState(liveEdit);
   if (liveEdit?.id !== edited?.id) {
     setEdited(liveEdit);
   }
   const editing = liveEdit && edited?.id === liveEdit.id ? edited : liveEdit;
-  const configured =
-    view.chat.settings && !editing && selected && botSettings.settings[selected]
-      ? bots.find((bot) => bot.bot === selected)
-      : undefined;
-  const settingsFor = editing || configured ? selected : undefined;
+  const settingsFor = editing ? selected : undefined;
   const active = creating ? undefined : current;
   const activeBot = active?.bot;
   const activeChannel = creating ? undefined : currentChannel;
@@ -642,7 +631,7 @@ function ChatWidget(props: ChatProps) {
     }
   };
   const editBot = (bot: string, channel?: string) =>
-    dynamic.editable[bot] || botSettings.settings[bot]
+    serverBots.editable[bot]
       ? () =>
           settingsFor === bot
             ? backFromForm(bot)
@@ -679,7 +668,7 @@ function ChatWidget(props: ChatProps) {
   const [loaded, setLoaded] = useState(false);
   if (
     !loaded &&
-    (!dynamicEnabled || (!dynamic.loading && !dynamic.catchingUp))
+    (!serverBotsShown || (!serverBots.loading && !serverBots.catchingUp))
   ) {
     setLoaded(true);
   }
@@ -716,9 +705,6 @@ function ChatWidget(props: ChatProps) {
         if (editing) {
           return ".stelis-chat-side input";
         }
-        if (configured) {
-          return ".stelis-chat-side .stelis-chat-create button";
-        }
         if (activeBot !== undefined || activeChannelId !== undefined) {
           return "textarea";
         }
@@ -737,16 +723,7 @@ function ChatWidget(props: ChatProps) {
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
-  }, [
-    open,
-    activeBot,
-    activeChannelId,
-    creating,
-    editing,
-    configured,
-    screen,
-    workspace,
-  ]);
+  }, [open, activeBot, activeChannelId, creating, editing, screen, workspace]);
 
   const title = panelTitle(
     screen,
@@ -796,12 +773,12 @@ function ChatWidget(props: ChatProps) {
     workspaceContent = (
       <ChatCreateBot
         key="create"
-        templates={dynamic.templates}
+        templates={serverBots.templates}
         labels={labels}
         onCancel={() => backFromForm()}
         onClose={() => setOpen(false)}
         onSaved={(instance) => {
-          dynamic.saved(instance);
+          serverBots.saved(instance);
           leaveForm(instance.id);
         }}
       />
@@ -829,17 +806,17 @@ function ChatWidget(props: ChatProps) {
       <div className="stelis-chat-screen" hidden={screen !== "chat"}>
         <ChatBotsSidebar
           labels={labels}
-          canCreate={props.dynamicBots === true && dynamic.templates.length > 0}
-          failed={props.dynamicBots === true && dynamic.error}
-          loading={props.dynamicBots === true && dynamic.loading}
+          canCreate={listsServerBots && serverBots.templates.length > 0}
+          failed={listsServerBots && serverBots.error}
+          loading={listsServerBots && serverBots.loading}
           empty={bots.length === 0}
           hasChannels={channels.length > 0}
-          canCreateChannel={props.dynamicBots === true}
+          canCreateChannel={listsServerBots}
           channelList={setChannelRows}
           directList={setDirectRows}
           onCreate={() => ShowChat({ screen: "chat", newBot: true })}
           onCreateChannel={() => ShowChat({ screen: "chat", newChannel: true })}
-          onRetry={dynamic.retry}
+          onRetry={serverBots.retry}
         />
         <div className="stelis-chat-split">
           <div ref={setWorkspace} className="stelis-chat-workspace">
@@ -865,31 +842,11 @@ function ChatWidget(props: ChatProps) {
                 <ChatCreateBot
                   key={editing.id}
                   instance={editing}
-                  templates={dynamic.templates}
+                  templates={serverBots.templates}
                   labels={labels}
                   onCancel={() => backFromForm(editing.id)}
                   onClose={() => setOpen(false)}
-                  onSaved={dynamic.saved}
-                />
-              ) : null}
-              {configured ? (
-                <ChatBotSettings
-                  key={configured.bot}
-                  bot={configured.bot}
-                  title={configured.title ?? configured.bot}
-                  identity={
-                    <div className="stelis-chat-side-identity">
-                      <ChatAvatar
-                        bot={configured.bot}
-                        avatar={configured.avatar}
-                        title={configured.title ?? configured.bot}
-                      />
-                      <strong>{configured.title ?? configured.bot}</strong>
-                    </div>
-                  }
-                  settings={botSettings.settings[configured.bot]!}
-                  labels={labels}
-                  onSaved={(saved) => botSettings.saved(configured.bot, saved)}
+                  onSaved={serverBots.saved}
                 />
               ) : null}
             </aside>
@@ -1831,7 +1788,6 @@ export function shownEntries(
         showSystem ||
         entry.status !== undefined ||
         entry.notice !== undefined ||
-        DirectoryAsked.safeParse(entry.data).success ||
         StageAttention.safeParse(entry.data).success,
   );
 }
@@ -2289,12 +2245,6 @@ export function ChatPane({
     );
   };
 
-  const folderAnswer = (entry: ChatEntry) =>
-    channelId === undefined ||
-    !DirectoryAsked.safeParse(entry.data).success ? undefined : (
-      <ChatFolderForm channelId={channelId} labels={labels} />
-    );
-
   const sessionOf = (runId: string): BotNoteSession => ({
     live: live(runId),
     reopenable:
@@ -2405,11 +2355,7 @@ export function ChatPane({
       return null;
     }
     if (entry.from === "system") {
-      return (
-        <SystemNote key={entry.id} answer={folderAnswer(entry)}>
-          {systemText(entry)}
-        </SystemNote>
-      );
+      return <SystemNote key={entry.id}>{systemText(entry)}</SystemNote>;
     }
     return (
       <div key={entry.id} className={`stelis-chat-text ${entry.from}`}>

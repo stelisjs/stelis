@@ -287,7 +287,7 @@ test("does not watch terminals for a chat with no sessions", async () => {
   expect(chatRoot().querySelector('[aria-label="Message options"]')).toBeNull();
 });
 
-test("dynamic bots tag each reply with the session that sent it", async () => {
+test("a bot of the server tags each reply with the session that sent it", async () => {
   const bot = {
     id: "chef",
     name: "Chef",
@@ -301,7 +301,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
       if (url.includes("/api/queries/stelis.ListBots?")) {
         return Response.json({ bots: [bot] });
       }
-      if (url.includes("/api/queries/stelis.ListDynamicBotTemplates?")) {
+      if (url.includes("/api/queries/stelis.ListBotTemplates?")) {
         return Response.json({ templates: [] });
       }
       return Response.json({ queuedMessageIds: [] });
@@ -309,12 +309,12 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   );
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(1, "stelis.BotCreated", bot),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "book",
         name: bot.id,
@@ -350,14 +350,14 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   expect(terminal("data-terminal")).toBe("session");
 });
 
-test("dynamic chat shows the conversation of a configured bot", async () => {
+test("the chat shows the conversation of a bot the server lists", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       if (url.includes("/api/queries/stelis.ListBots?")) {
         return Response.json({ bots: [{ id: "keeper", name: "Keeper" }] });
       }
-      if (url.includes("/api/queries/stelis.ListDynamicBotTemplates?")) {
+      if (url.includes("/api/queries/stelis.ListBotTemplates?")) {
         return Response.json({ templates: [] });
       }
       return Response.json({ queuedMessageIds: [] });
@@ -365,7 +365,7 @@ test("dynamic chat shows the conversation of a configured bot", async () => {
   );
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {

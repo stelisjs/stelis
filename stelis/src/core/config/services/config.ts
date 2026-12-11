@@ -30,21 +30,12 @@ import {
   type ProcessManagerRecord,
   type QueryHandlerDef,
 } from "../../runs/definitions/reaction.js";
+import { toolDef, toolName } from "../../bots/definitions/bot.js";
 import {
-  isBotDef,
-  toolDef,
-  toolName,
-  type BotDef,
-} from "../../bots/definitions/bot.js";
-import {
-  isChannelDef,
-  type ChannelDef,
-} from "../../bots/definitions/channel.js";
-import {
-  defineDynamicBotTemplate,
-  type DynamicBotTemplateSpec,
-  type DynamicBotTemplateDef,
-} from "../../bots/definitions/dynamic-bot.js";
+  defineBotTemplate,
+  type BotTemplateSpec,
+  type BotTemplateDef,
+} from "../../bots/definitions/bot-template.js";
 import {
   isProjection,
   type Projection,
@@ -76,8 +67,8 @@ import {
   AdvanceWorkflow,
   AnswerStage,
   FinishStage,
+  CreateBot,
   CreateChannel,
-  CreateDynamicBot,
   ExecuteCliCommand,
   OpenChannel,
   ReadSessionTitle,
@@ -89,12 +80,10 @@ import {
   PostBotMessage,
   PostSystemMessage,
   SendChannelMessage,
-  SetChannelDirectory,
   StartWorkflow,
   StopChannel,
   StopWorkflow,
-  UpdateBotSettings,
-  UpdateDynamicBot,
+  UpdateBot,
   WriteBotProfile,
   SetBotTrigger,
   RemoveBotTrigger,
@@ -146,19 +135,17 @@ export interface StelisConfig {
   readModels?: ReadModelRecord;
   /** What the sessions of each agent start with: `claude` for every `stelis.RunAgentSession` of that agent and every Claude bot. */
   agents?: AgentsConfig;
-  bots?: BotDef[];
-  /** Opened on start, with the bots each one subscribes. */
-  channels?: ChannelDef[];
   /** Started with `workflow.start()` or `stelis.StartWorkflow`. */
   workflows?: WorkflowDef<any>[];
-  dynamicBotTemplates?: DynamicBotTemplateSpec<any>[];
+  /** What each bot is made from: `stelis.CreateBot` and a seeded `stelis.BotCreated` name one. */
+  botTemplates?: BotTemplateSpec<any>[];
   /** Kept in memory so `getState` folds only new events; state must be plain data, as reads get a `structuredClone`. */
   cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
   /** The sources a form field names in `x-stelis-options`; a plugin's are named together with the plugin. */
   fieldOptions?: Record<string, PluginOptionsProvider>;
-  /** Events a bot made in the chat may set a trigger on; a plugin's are for the bots that use the plugin. */
+  /** Events a bot may set a trigger on; a plugin's are for the bots that use the plugin. */
   botTriggers?: BotTriggerSpec[];
   /** Without it, every request has full access; with it, a handler answers `stelis.ReadUserRole`. */
   roles?: UserRoles;
@@ -168,7 +155,7 @@ export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
   | "api"
   | "groups"
-  | "dynamicBotTemplates"
+  | "botTemplates"
   | "uploads"
   | "roles"
   | "agents"
@@ -185,7 +172,7 @@ export type ResolvedStelisConfig = Omit<
     /** Empty when the config names no group. */
     groups: Record<string, ResolvedGroup>;
     uploads: Required<UploadOptions>;
-    dynamicBotTemplates: DynamicBotTemplateDef[];
+    botTemplates: BotTemplateDef[];
   };
 
 const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
@@ -349,10 +336,8 @@ const configSchema = z.strictObject({
         .optional(),
     })
     .optional(),
-  bots: z.array(z.custom<BotDef>()).default([]),
-  channels: z.array(z.custom<ChannelDef>()).default([]),
   workflows: z.array(z.custom<WorkflowDef<any>>()).default([]),
-  dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  botTemplates: z.array(z.custom<BotTemplateDef>()).default([]),
   cacheProjections,
   mcp,
   ui,
@@ -363,12 +348,7 @@ const configSchema = z.strictObject({
     .optional(),
 });
 
-export type HostOnlyKey =
-  | "api"
-  | "uploads"
-  | "roles"
-  | "channels"
-  | "workflows";
+export type HostOnlyKey = "api" | "uploads" | "roles" | "workflows";
 
 const pluginSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
@@ -378,8 +358,7 @@ const pluginSchema = z.strictObject({
   processManagers: processManagerRecord.default({}),
   handlers: handlerList.default([]),
   readModels: readModelRecord,
-  bots: z.array(z.custom<BotDef>()).default([]),
-  dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  botTemplates: z.array(z.custom<BotTemplateDef>()).default([]),
   cacheProjections,
   mcp,
   ui,
@@ -421,13 +400,10 @@ export function resolveConfig(
   const resolved = inSection("plugins", configPath, () =>
     mergePlugins(parsed, (plugin) => pluginSchema.parse(plugin)),
   );
-  resolved.dynamicBotTemplates = inSection(
-    "dynamicBotTemplates",
-    configPath,
-    () =>
-      resolved.dynamicBotTemplates.map((template) =>
-        defineDynamicBotTemplate(template, resolved.mcp.tools),
-      ),
+  resolved.botTemplates = inSection("botTemplates", configPath, () =>
+    resolved.botTemplates.map((template) =>
+      defineBotTemplate(template, resolved.mcp.tools),
+    ),
   );
 
   const events: EventRegistry = inSection("events", configPath, () =>
@@ -479,9 +455,7 @@ export function resolveConfig(
       Object.values(resolved.events),
     ),
   );
-  validateBots(resolved, configPath);
-  validateBots(resolved, configPath, "dynamicBotTemplates");
-  validateChannels(resolved, configPath);
+  validateBotTemplates(resolved, configPath);
   validateWorkflows(resolved, configPath);
   inSection("workflows", configPath, () => runWorkflows(resolved));
   validateRoles(resolved, configPath);
@@ -499,7 +473,7 @@ export function resolveConfig(
         );
       }
     }
-    for (const bot of [...resolved.bots, ...resolved.dynamicBotTemplates]) {
+    for (const bot of resolved.botTemplates) {
       for (const tool of bot.mcpTools) {
         if (
           !resolved.mcp.tools.some(
@@ -509,21 +483,6 @@ export function resolveConfig(
           throw new TypeError(
             `Bot "${bot.name}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
           );
-        }
-      }
-    }
-    for (const channel of resolved.channels) {
-      for (const entry of channel.bots) {
-        for (const tool of entry.mcpTools ?? []) {
-          if (
-            !resolved.mcp.tools.some(
-              (listed) => toolDef(listed) === toolDef(tool),
-            )
-          ) {
-            throw new TypeError(
-              `Channel "${channel.id}" tool "${toolName(tool)}" for bot "${entry.bot}" must be listed in mcp.tools.`,
-            );
-          }
         }
       }
     }
@@ -599,27 +558,20 @@ function validateGroups(groups: Record<string, ResolvedGroup>): void {
   }
 }
 
-function validateBots(
+function validateBotTemplates(
   config: ResolvedStelisConfig,
   configPath: string,
-  collection: "bots" | "dynamicBotTemplates" = "bots",
 ): void {
   const names = new Set<string>();
   const commands = toolCommands(config);
-  for (const bot of config[collection]) {
-    if (collection === "bots" && !isBotDef(bot)) {
+  for (const template of config.botTemplates) {
+    if (names.has(template.name)) {
       throw new ConfigError(
-        `Invalid bot in config at "${configPath}". Each entry in \`bots\` must come from defineBot().`,
+        `Bot template "${template.name}" in config at "${configPath}" is defined twice. Each entry in \`botTemplates\` needs its own name.`,
       );
     }
-    const identity = collection === "bots" ? (bot as BotDef).id : bot.name;
-    if (names.has(identity)) {
-      throw new ConfigError(
-        `Bot "${identity}" in config at "${configPath}" is defined twice. Each entry in \`${collection}\` needs its own ${collection === "bots" ? "ID" : "name"}.`,
-      );
-    }
-    names.add(identity);
-    validateBotTools(bot, configPath, commands);
+    names.add(template.name);
+    validateBotTools(template, configPath, commands);
   }
 }
 
@@ -635,64 +587,12 @@ function toolCommands(
   ]);
 }
 
-function validateChannels(
-  config: ResolvedStelisConfig,
-  configPath: string,
-): void {
-  const ids = new Set<string>();
-  const bots = new Map(config.bots.map((bot) => [bot.id, bot]));
-  const commands = toolCommands(config);
-  for (const channel of config.channels) {
-    if (!isChannelDef(channel)) {
-      throw new ConfigError(
-        `Invalid channel in config at "${configPath}". Each entry in \`channels\` must come from defineChannel().`,
-      );
-    }
-    if (ids.has(channel.id)) {
-      throw new ConfigError(
-        `Channel "${channel.id}" in config at "${configPath}" is defined twice.`,
-      );
-    }
-    ids.add(channel.id);
-    const unknown = channel.bots.find(({ bot }) => !bots.has(bot));
-    if (unknown !== undefined) {
-      throw new ConfigError(
-        `Channel "${channel.id}" in config at "${configPath}" subscribes bot "${unknown.bot}", which is not in \`bots\`.`,
-      );
-    }
-    for (const entry of channel.bots) {
-      const bot = bots.get(entry.bot)!;
-      const where = `Channel "${channel.id}" bot "${bot.id}"`;
-      if (entry.config !== undefined) {
-        const settings = z
-          .strictObject(bot.configurable)
-          .partial()
-          .safeParse(entry.config);
-        if (!settings.success) {
-          throw new ConfigError(
-            `${where} in config at "${configPath}" has an invalid config:\n${z.prettifyError(settings.error)}`,
-          );
-        }
-      }
-      if (entry.mcpTools !== undefined) {
-        validateBotTools(
-          { ...bot, mcpTools: entry.mcpTools },
-          configPath,
-          commands,
-          where,
-        );
-      }
-    }
-  }
-}
-
 function validateWorkflows(
   config: ResolvedStelisConfig,
   configPath: string,
 ): void {
   const ids = new Set<string>();
   const commands = toolCommands(config);
-  const bots = new Set(config.bots.map(({ id }) => id));
   for (const workflow of config.workflows) {
     if (!isWorkflowDef(workflow)) {
       throw new ConfigError(
@@ -705,12 +605,6 @@ function validateWorkflows(
       );
     }
     ids.add(workflow.id);
-    const supervisor = workflow.supervisor?.id;
-    if (supervisor !== undefined && !bots.has(supervisor)) {
-      throw new ConfigError(
-        `Workflow "${workflow.id}" in config at "${configPath}" has the supervisor "${supervisor}", which is not in \`bots\`.`,
-      );
-    }
     for (const stage of workflow.stages) {
       if (!commands.has(stage.command)) {
         throw new ConfigError(
@@ -760,7 +654,7 @@ function validateRoles(config: ResolvedStelisConfig, configPath: string): void {
 }
 
 function validateBotTools(
-  bot: BotDef | DynamicBotTemplateDef,
+  bot: BotTemplateDef,
   configPath: string,
   commands: Set<CommandDef | QueryDef>,
   where = `Bot "${bot.name}"`,
@@ -824,10 +718,8 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [CreateChannel.name]: "channelHandlers",
   [StopChannel.name]: "channelHandlers",
   [ResetChannelSession.name]: "channelHandlers",
-  [SetChannelDirectory.name]: "channelHandlers",
-  [CreateDynamicBot.name]: "channelHandlers",
-  [UpdateDynamicBot.name]: "channelHandlers",
-  [UpdateBotSettings.name]: "channelHandlers",
+  [CreateBot.name]: "channelHandlers",
+  [UpdateBot.name]: "channelHandlers",
   [WriteBotProfile.name]: "channelHandlers",
   [SetBotTrigger.name]: "channelHandlers",
   [RemoveBotTrigger.name]: "channelHandlers",

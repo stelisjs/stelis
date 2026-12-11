@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { testApp, type TestApp } from "../../../testing/test-app.js";
 import { local } from "../../config/definitions/api.js";
-import { defineBot } from "../../bots/definitions/bot.js";
+import { defineBotTemplate } from "../../bots/definitions/bot-template.js";
 import { channelHandlers } from "../../bots/handlers/chat-handlers.js";
 import { command } from "../../eventsourcing/definitions/command.js";
 import { SendChannelMessage } from "../../system/commands/stelis-commands.js";
+import { BotCreated } from "../../system/events/stelis-events.js";
 import { defineHandler } from "../definitions/reaction.js";
 
 const Note = command("Note", z.object({ text: z.string() }));
@@ -26,12 +27,20 @@ const config = {
       },
     }),
   ],
-  bots: [
-    defineBot({
-      id: "scout",
-      name: "Scout",
+  botTemplates: [
+    defineBotTemplate({
+      name: "scout",
+      configurable: {},
       newSession: "scout",
       mcpTools: [Note],
+    }),
+  ],
+  seedData: [
+    BotCreated.create({
+      id: "scout",
+      name: "Scout",
+      template: "scout",
+      config: {},
     }),
   ],
 };

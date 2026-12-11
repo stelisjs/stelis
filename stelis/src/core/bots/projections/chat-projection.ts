@@ -26,12 +26,11 @@ import {
   CommandFailed,
   CommandHandled,
   CommandRejected,
-  DynamicBotCreated,
-  DynamicBotUpdated,
+  BotCreated,
+  BotUpdated,
   RunFailed,
   RunStarted,
   RunSucceeded,
-  ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -39,7 +38,7 @@ import {
   STEP_RUN_TYPE,
 } from "../../system/definitions/stelis-runs.js";
 import type { Attachment } from "../definitions/attachment.js";
-import type { DynamicBotInstance } from "../services/dynamic-bot-registry.js";
+import type { BotInstance } from "../services/bot-registry.js";
 import type { BotTrigger } from "../definitions/bot-trigger.js";
 import { BOT_TRIGGER_EVENTS, reduceBotTriggers } from "./bot-triggers.js";
 
@@ -75,7 +74,7 @@ export interface ChatEntry {
   replyTo?: string;
 }
 
-export type ChatBotInstance = DynamicBotInstance & {
+export type ChatBotInstance = BotInstance & {
   triggers: readonly BotTrigger[];
 };
 
@@ -88,7 +87,7 @@ export interface ChatChannel {
 export interface Chats {
   /** Each channel's entries, by channel id. */
   chats: Record<string, ChatEntry[]>;
-  /** Every bot subscribed to a channel or created, in the order first seen. */
+  /** Every bot created or subscribed to a channel, in the order first seen. */
   bots: string[];
   /** Every channel that is not a direct message, in the order opened. */
   channels: ChatChannel[];
@@ -101,8 +100,6 @@ export interface Chats {
   sessions: Record<string, ChatSession[]>;
   /** The channel of each running step line, by the id of its command. */
   steps: Record<string, string>;
-  /** The directory each channel's bots work in, by channel id. */
-  directories: Record<string, string>;
 }
 
 const emptyChats = (): Chats => ({
@@ -114,7 +111,6 @@ const emptyChats = (): Chats => ({
   instances: {},
   sessions: {},
   steps: {},
-  directories: {},
 });
 
 function chatMessage(
@@ -305,7 +301,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
         : [...state.channels, channel],
     };
   }
-  if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
+  if (BotCreated.is(event) || BotUpdated.is(event)) {
     const { id } = event.payload;
     const version = event.version ?? (state.instances[id]?.version ?? 0) + 1;
     const instance = {
@@ -335,13 +331,6 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   const message = chatMessage(event);
   if (message) {
     return appendEntry(state, message.channelId, message.entry);
-  }
-  if (ChannelDirectorySet.is(event)) {
-    const { channelId, cwd } = event.payload;
-    return {
-      ...state,
-      directories: { ...state.directories, [channelId]: cwd },
-    };
   }
   if (ChannelSessionReset.is(event)) {
     return appendEntry(state, event.payload.channelId, {
@@ -418,11 +407,10 @@ export const chatProjection = projection(
     ChannelMessageSent,
     ChannelSystemMessagePosted,
     ChannelSessionReset,
-    ChannelDirectorySet,
     ChannelToolStarted,
     ChannelToolFinished,
-    DynamicBotCreated,
-    DynamicBotUpdated,
+    BotCreated,
+    BotUpdated,
     ...BOT_TRIGGER_EVENTS,
     RunStarted,
     RunSucceeded,

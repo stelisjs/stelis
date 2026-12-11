@@ -100,8 +100,7 @@ export function mergePlugins(
     processManagers: { ...host.processManagers },
     readModels: { ...host.readModels },
     handlers: [...host.handlers],
-    bots: [...host.bots],
-    dynamicBotTemplates: [...host.dynamicBotTemplates],
+    botTemplates: [...host.botTemplates],
     ui: [...host.ui],
     cacheProjections: [...host.cacheProjections],
     mcp: { tools: [...host.mcp.tools] },
@@ -148,8 +147,7 @@ export function mergePlugins(
     for (const section of [
       "seedData",
       "handlers",
-      "bots",
-      "dynamicBotTemplates",
+      "botTemplates",
       "ui",
       "cacheProjections",
     ] as const) {

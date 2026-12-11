@@ -1,6 +1,6 @@
 import { afterEach, beforeEach } from "vitest";
 import { bots, setupApp, steps, type AppOptions } from "stelisjs/testing";
-import { assistant } from "../bots/bots.ts";
+import { ASSISTANT } from "../events/schema.ts";
 import { jobSearch } from "../job-search.config.ts";
 import config from "../stelis.config.ts";
 import { testProject } from "./project.ts";
@@ -16,6 +16,6 @@ export function setupJobSearch(options?: AppOptions): void {
   setupApp(config, { beforeEach, afterEach }, options);
   beforeEach(() => {
     steps(() => new Promise(() => {}));
-    bots({ [assistant.id]: () => {} });
+    bots({ [ASSISTANT]: () => {} });
   });
 }

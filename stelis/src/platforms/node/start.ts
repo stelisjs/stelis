@@ -47,7 +47,7 @@ import { isChatCommand } from "../../core/bots/handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../../core/bots/handlers/chat-queries.js";
 import { runHandlers } from "../../core/runs/handlers/run-handlers.js";
 import { pluginHandlers } from "../../core/plugins/handlers/plugin-handlers.js";
-import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
+import { BotRegistry } from "../../core/bots/services/bot-registry.js";
 import {
   botTriggerCatalogue,
   pluginTools,
@@ -273,12 +273,13 @@ export async function start(
       warn,
     });
 
-    const botRegistry = new DynamicBotRegistry({
+    const botRegistry = new BotRegistry({
       log,
-      bots: config.bots,
-      templates: config.dynamicBotTemplates,
+      templates: config.botTemplates,
       pluginTools: pluginTools(config.plugins),
       botTriggers: botTriggerCatalogue(config),
+      ...(claude === undefined ? {} : { agents: { claude } }),
+      directoryExists,
       warn,
     });
     await botRegistry.start();
@@ -298,10 +299,8 @@ export async function start(
             projectRoot: cwd,
             configKey: "bots",
           }),
-          bots: config.bots,
-          botRegistry,
+          bots: botRegistry,
           channels: chatBoard,
-          channelDefs: config.channels,
           runBoard,
           ...(claude === undefined ? {} : { agents: { claude } }),
           directoryExists,
@@ -340,15 +339,11 @@ export async function start(
       attachmentUrls,
       log,
       board: chatBoard,
-      bots: config.bots,
-      channels: config.channels,
-      botRegistry,
+      bots: botRegistry,
       ...(botHost === undefined ? {} : { sessions: botHost }),
       runBoard,
       router: reactions,
       queries,
-      ...(claude === undefined ? {} : { agents: { claude } }),
-      directoryExists,
       warn,
     });
     if (hostsBots) {

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   local,
-  defineBot,
   defineProcessManager,
   event,
   type StelisConfig,
@@ -14,13 +13,13 @@ export default {
   api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Ticked },
   processManagers: { onTick },
-  bots: [
-    defineBot({
-      id: "helper",
+  botTemplates: [
+    {
       name: "helper",
+      configurable: {},
       newSession: "true",
       // @ts-expect-error A process manager is not a tool.
       mcpTools: [onTick],
-    }),
+    },
   ],
 } satisfies StelisConfig;

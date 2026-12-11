@@ -12,7 +12,6 @@ import {
   defineProcessManager,
   type HandlerDef,
 } from "../../runs/definitions/reaction.js";
-import { defineBot } from "../../bots/definitions/bot.js";
 import { testGetState, testLog } from "../../../testing/index.js";
 import { local } from "../definitions/api.js";
 import { defineReadModel } from "../../../read-model/sqlite.js";
@@ -89,12 +88,6 @@ describe("plugins", () => {
     const base = plugin();
     const Work = command("demo.Work", shape);
     const work = defineHandler({ trigger: Work, async handler() {} });
-    const bot = defineBot({
-      id: "demo.bot",
-      name: "Demo",
-      newSession: "true",
-      mcpTools: [Work],
-    });
     const scheduled = defineProcessManager({
       trigger: cron("* * * * *"),
       async handler() {},
@@ -104,33 +97,34 @@ describe("plugins", () => {
       commands: { ...base.commands, Work },
       handlers: [...base.handlers, work],
       processManagers: { tick: scheduled },
-      bots: [bot],
-      dynamicBotTemplates: [
+      botTemplates: [
         {
           name: "demo.template",
           configurable: {},
           newSession: "true",
-          mcpTools: [base.commands.Act],
+          mcpTools: [Work, base.commands.Act],
         },
       ],
       mcp: { tools: [Work, base.commands.Act] },
       ui: [{ port: 5000, entrypoint: "/plugin/ui.html" }],
       seedData: [base.events.Happened.create({ value: "seed" })],
     };
-    const hostBot = defineBot({
-      id: "host",
-      name: "Host",
+    const hostTemplate = {
+      name: "host",
+      configurable: {},
       newSession: "true",
       mcpTools: [base.commands.Act],
-    });
+    };
     const loaded = resolve([spec], {
-      bots: [hostBot],
+      botTemplates: [hostTemplate],
       api: local({ db: "postgres://localhost/test", port: 4321 }),
     });
     expect(loaded.config.processManagers).toEqual({ "demo.tick": scheduled });
     expect(loaded.config.handlers).toEqual([...base.handlers, work]);
-    expect(loaded.config.bots).toEqual([hostBot, bot]);
-    expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
+    expect(loaded.config.botTemplates.map(({ name }) => name)).toEqual([
+      "host",
+      "demo.template",
+    ]);
     expect(loaded.config.mcp.tools).toEqual([Work, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
@@ -298,7 +292,7 @@ describe("plugins", () => {
     ).toThrow(/Invalid "plugins" in config at "test\/config\.ts":.*"handlrs"/s);
   });
 
-  test("rejects conflicting process manager keys and bot IDs", () => {
+  test("rejects conflicting process manager keys and bot template names", () => {
     const spec = plugin();
     const flow = defineProcessManager({
       trigger: spec.events.Happened,
@@ -309,9 +303,11 @@ describe("plugins", () => {
         processManagers: { "demo.flow": flow },
       }),
     ).toThrow('Plugin "demo" duplicates processManagers entry "demo.flow".');
-    const bot = defineBot({ id: "bot", name: "Bot", newSession: "true" });
-    expect(() => resolve([{ ...spec, bots: [bot] }], { bots: [bot] })).toThrow(
-      /Bot "bot".*defined twice/,
-    );
+    const template = { name: "bot", configurable: {}, newSession: "true" };
+    expect(() =>
+      resolve([{ ...spec, botTemplates: [template] }], {
+        botTemplates: [template],
+      }),
+    ).toThrow(/Bot template "bot".*defined twice/);
   });
 });

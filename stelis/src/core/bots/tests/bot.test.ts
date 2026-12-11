@@ -4,11 +4,9 @@ import { command } from "../../eventsourcing/definitions/command.js";
 import {
   botOrigin,
   defineBot,
-  isBotDef,
   parseMentions,
   parseToolInput,
 } from "../definitions/bot.js";
-import { botInChannel, defineChannel } from "../definitions/channel.js";
 
 const Rebase = command(
   "Rebase",
@@ -57,7 +55,6 @@ describe("defineBot", () => {
     const renamed = defineBot({ ...first, name: "Renamed" });
     expect(renamed.id).toBe(first.id);
     expect(renamed.name).toBe("Renamed");
-    expect(isBotDef({ ...renamed, id: undefined })).toBe(false);
   });
 
   test("refuses an empty name or a missing command", () => {
@@ -93,15 +90,6 @@ describe("defineBot", () => {
   test("a bot's origin carries its id", () => {
     expect(botOrigin("helper")).toBe("bot:helper");
   });
-
-  test("recognizes a definition and rejects the old command-only shape", () => {
-    expect(
-      isBotDef(defineBot({ id: "helper", name: "helper", newSession: "true" })),
-    ).toBe(true);
-    expect(isBotDef({ name: "helper", command: "true", mcpTools: [] })).toBe(
-      false,
-    );
-  });
 });
 
 describe("parseMentions", () => {
@@ -120,133 +108,6 @@ describe("parseMentions", () => {
     expect(
       parseMentions("@pmx and me@pm.dev and @issue-router-2 and @other", bots),
     ).toEqual([]);
-  });
-});
-
-describe("defineChannel", () => {
-  const helper = defineBot({
-    id: "helper",
-    name: "Helper",
-    newSession: "true",
-  });
-
-  test("subscribes bots by definition or id, each with its own instructions", () => {
-    expect(
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [
-          {
-            bot: helper,
-            notify: "all",
-            instructions: "Each message is an issue.",
-          },
-          { bot: "router", notify: "mentions" },
-        ],
-      }),
-    ).toEqual({
-      id: "issues",
-      name: "Issues",
-      bots: [
-        {
-          bot: "helper",
-          notify: "all",
-          instructions: "Each message is an issue.",
-        },
-        { bot: "router", notify: "mentions" },
-      ],
-    });
-  });
-
-  test("refuses an empty id or name, a bad notify, instructions or config, and a bot twice", () => {
-    expect(() => defineChannel({ id: " ", name: "Issues", bots: [] })).toThrow(
-      /must not be empty\n  → at id/,
-    );
-    expect(() => defineChannel({ id: "issues", name: "", bots: [] })).toThrow(
-      /must not be empty\n  → at name/,
-    );
-    expect(() =>
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [
-          { bot: helper, notify: "all", instructions: 3 as unknown as string },
-        ],
-      }),
-    ).toThrow(/at bots\[0\]\.instructions/);
-    expect(() =>
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [{ bot: helper, notify: "all", config: [] as never }],
-      }),
-    ).toThrow(/at bots\[0\]\.config/);
-    expect(() =>
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [{ bot: helper, notify: "some" as "all" }],
-      }),
-    ).toThrow(/at bots\[0\]\.notify/);
-    expect(() =>
-      defineChannel({
-        id: "issues",
-        name: "Issues",
-        bots: [
-          { bot: helper, notify: "all" },
-          { bot: "helper", notify: "mentions" },
-        ],
-      }),
-    ).toThrow(/subscribes bot "helper" twice/);
-  });
-});
-
-describe("botInChannel", () => {
-  const helper = defineBot({
-    id: "helper",
-    name: "Helper",
-    instructions: "Be brief.",
-    configurable: {
-      model: z.enum(["opus", "sonnet"]).default("sonnet"),
-      effort: z.enum(["low", "high"]).default("low"),
-    },
-    newSession: "true",
-    mcpTools: [Rebase],
-  });
-
-  test("replaces the bot's instructions, tools and the settings the channel names", () => {
-    const channel = defineChannel({
-      id: "issues",
-      name: "Issues",
-      bots: [
-        {
-          bot: helper,
-          notify: "all",
-          instructions: "Each message is an issue.",
-          mcpTools: [],
-          config: { model: "opus" },
-        },
-      ],
-    });
-
-    expect(botInChannel(helper, channel)).toMatchObject({
-      instructions: "Each message is an issue.",
-      mcpTools: [],
-      config: { model: "opus", effort: "low" },
-    });
-  });
-
-  test("leaves a bot the channel does not override, or does not subscribe, as it is", () => {
-    const plain = defineChannel({
-      id: "issues",
-      name: "Issues",
-      bots: [{ bot: helper, notify: "all" }],
-    });
-    const other = defineChannel({ id: "ops", name: "Ops", bots: [] });
-
-    expect(botInChannel(helper, plain)).toEqual(helper);
-    expect(botInChannel(helper, other)).toBe(helper);
-    expect(botInChannel(helper, undefined)).toBe(helper);
   });
 });
 

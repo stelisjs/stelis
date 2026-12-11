@@ -36,7 +36,7 @@ beforeEach(() => {
       if (type === "stelis.ListBots") {
         return Response.json({ bots: [bot] });
       }
-      if (type === "stelis.ListDynamicBotTemplates") {
+      if (type === "stelis.ListBotTemplates") {
         return Response.json({ templates: [] });
       }
       return Response.json({ status: "idle", queuedMessageIds: [] });
@@ -89,12 +89,12 @@ const reply = (seq: number, content: string) =>
 async function openChat(...events: ReturnType<typeof envelope>[]) {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(1, "stelis.BotCreated", bot),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "book",
         name: bot.id,

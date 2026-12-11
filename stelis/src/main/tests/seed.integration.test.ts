@@ -17,11 +17,11 @@ import {
   event,
 } from "../../core/eventsourcing/definitions/event.js";
 import {
-  DynamicBotCreated,
+  BotCreated,
   stelisEvents,
 } from "../../core/system/events/stelis-events.js";
-import { DynamicBotRegistry } from "../../core/bots/services/dynamic-bot-registry.js";
-import { defineDynamicBotTemplate } from "../../core/bots/definitions/dynamic-bot.js";
+import { BotRegistry } from "../../core/bots/services/bot-registry.js";
+import { defineBotTemplate } from "../../core/bots/definitions/bot-template.js";
 import { seedProject, type SeedableStore } from "../seed.js";
 import { testLog } from "../../../test/helpers/cli.js";
 
@@ -32,7 +32,7 @@ const pool = new Pool({
 });
 const Greeting = event("Greeting", z.object({ text: z.string() }));
 const events = buildEventRegistry({ ...stelisEvents, Greeting });
-const template = defineDynamicBotTemplate({
+const template = defineBotTemplate({
   name: "helper",
   configurable: {},
   newSession: "echo hello",
@@ -81,29 +81,26 @@ describe.each(Object.entries(stores))("seed data on %s", (_, open) => {
   const read = () => Array.fromAsync(store.read());
   const seed = [
     Greeting.create({ text: "Welcome" }),
-    {
-      ...DynamicBotCreated.create({
-        id: "helper",
-        name: "Helper",
-        template: "helper",
-        config: {},
-      }),
-      streamId: "dynamic-bot:helper",
-    },
+    BotCreated.create({
+      id: "helper",
+      name: "Helper",
+      template: "helper",
+      config: {},
+    }),
   ];
 
   test("initializes once, replays the bot, and preserves edits across subsequent starts", async () => {
     await run(seed);
     expect((await read()).map((row) => row.type)).toEqual([
       Greeting.name,
-      DynamicBotCreated.name,
+      BotCreated.name,
     ]);
-    const log = new EventLog({ store, registry: events });
-    const registry = new DynamicBotRegistry({
-      log,
-      bots: [],
-      templates: [template],
+    expect((await read())[1]).toMatchObject({
+      streamId: "bot:helper",
+      version: 1,
     });
+    const log = new EventLog({ store, registry: events });
+    const registry = new BotRegistry({ log, templates: [template] });
     await registry.start();
     try {
       expect(registry.get("helper")?.name).toBe("Helper");

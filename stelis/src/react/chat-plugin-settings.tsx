@@ -11,7 +11,7 @@ import {
   inlineMarkdown,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
-import type { BotConfigSchema } from "./dynamic-chat-bots.js";
+import type { BotConfigSchema } from "./chat-bots.js";
 import type { FieldOptionsLabels } from "./chat-field-options.js";
 
 export const pluginSettingsLabels = {

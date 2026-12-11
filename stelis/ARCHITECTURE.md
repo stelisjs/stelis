@@ -27,7 +27,7 @@ Next to `stelis/`, two folders build on the published API and compile into `stel
 
 ```
 plugins/   one folder per plugin built on `definePlugin`, published as `stelisjs/plugins/<name>`
-bots/      one folder per bot built on `defineBot`, published as `stelisjs/bots/<name>`
+bots/      one folder per agent with the bot templates built on it, published as `stelisjs/bots/<name>`
 ```
 
 ## Inside core/

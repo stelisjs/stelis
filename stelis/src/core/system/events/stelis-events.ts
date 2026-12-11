@@ -208,19 +208,12 @@ export const ChannelSessionReset = systemEvent(
   z.object({ channelId: z.string() }),
 );
 
-/** The directory the channel's bot sessions run in. */
-export const ChannelDirectorySet = systemEvent(
-  "stelis.ChannelDirectorySet",
-  z.object({ channelId: z.string(), cwd: z.string() }),
-);
-
 export const channelEvents = {
   ChannelOpened,
   ChannelMessageReceived,
   ChannelMessageSent,
   ChannelSystemMessagePosted,
   ChannelSessionReset,
-  ChannelDirectorySet,
 } as const;
 
 export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(
@@ -349,13 +342,6 @@ export const StageAttention = z.strictObject({
 });
 export type StageAttention = z.infer<typeof StageAttention>;
 
-/** The `data` of the system message that asks the user for the directory the `bots` work in, in its conversation. */
-export const DirectoryAsked = z.strictObject({
-  ask: z.literal("directory"),
-  bots: z.array(z.string()).min(1),
-});
-export type DirectoryAsked = z.infer<typeof DirectoryAsked>;
-
 /** A bot session began a tool call; `summary` is the one-line form the chat shows. */
 export const ChannelToolStarted = systemEvent(
   "stelis.ChannelToolStarted",
@@ -386,8 +372,11 @@ export const channelToolEvents = {
   ChannelToolFinished,
 } as const;
 
-export const DynamicBotCreated = systemEvent(
-  "stelis.DynamicBotCreated",
+const ofBot = { stream: ({ id }: { id: string }) => `bot:${id}` };
+
+/** A bot made from a template; `folder` is the absolute path its sessions run in. */
+export const BotCreated = systemEvent(
+  "stelis.BotCreated",
   z.object({
     id: z.string().min(1),
     name: z.string().min(1),
@@ -396,20 +385,15 @@ export const DynamicBotCreated = systemEvent(
     prompt: z.string().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
     plugins: z.array(z.string()).optional(),
+    folder: z.string().min(1).optional(),
   }),
+  ofBot,
 );
 
-export const DynamicBotUpdated = systemEvent(
-  "stelis.DynamicBotUpdated",
-  DynamicBotCreated.schema,
-);
-
-export const BotSettingsUpdated = systemEvent(
-  "stelis.BotSettingsUpdated",
-  z.object({
-    id: z.string().min(1),
-    config: z.record(z.string(), z.json()),
-  }),
+export const BotUpdated = systemEvent(
+  "stelis.BotUpdated",
+  BotCreated.schema,
+  ofBot,
 );
 
 const botTriggerStream = ({ bot }: { bot: string }) => `bot-triggers:${bot}`;
@@ -516,9 +500,8 @@ export const processManagerEvents = {
 
 export const stelisEvents = {
   Started,
-  DynamicBotCreated,
-  DynamicBotUpdated,
-  BotSettingsUpdated,
+  BotCreated,
+  BotUpdated,
   ...botTriggerEvents,
   ...runLifecycleEvents,
   StepExited,

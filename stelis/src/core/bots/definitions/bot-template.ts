@@ -26,36 +26,35 @@ function profileInstructions(profile: string | undefined): string {
     : ONBOARDING_INSTRUCTIONS;
 }
 
-export interface DynamicBotTemplateSpec<
+export interface BotTemplateSpec<
   Shape extends z.ZodRawShape = z.ZodRawShape,
-> extends Omit<
-  BotSpec<Shape>,
-  "id" | "configurable" | "instructions" | "mcpTools"
-> {
+> extends Omit<BotSpec<Shape>, "id" | "configurable" | "mcpTools" | "folder"> {
   configurable: Shape;
+  /** At the top of every session's prompt of each bot made from the template, before the bot's profile. */
+  instructions?: string;
   /** The profile the chat's form starts with. */
   prompt?: string;
   /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
   mcpTools?: readonly (BotTool | string)[];
-  /** Makes the folder a new bot works in and returns its absolute path; the chat sets it before the bot introduces itself. */
+  /** Makes the folder of a new bot that is given none, and returns its absolute path. */
   folder?: (
     bot: { id: string; name: string; config: BotConfig<Shape> },
     ctx: { getState: GetState },
   ) => string | undefined | Promise<string | undefined>;
 }
 
-export interface DynamicBotTemplateDef<
+export interface BotTemplateDef<
   Shape extends z.ZodRawShape = any,
-> extends Readonly<Omit<DynamicBotTemplateSpec<Shape>, "mcpTools">> {
+> extends Readonly<Omit<BotTemplateSpec<Shape>, "mcpTools">> {
   readonly mcpTools: readonly BotTool[];
 }
 
 /** `listed` holds the config's `mcp.tools`, which the names in `mcpTools` stand for. */
-export function defineDynamicBotTemplate<Shape extends z.ZodRawShape>(
-  spec: DynamicBotTemplateSpec<Shape>,
+export function defineBotTemplate<Shape extends z.ZodRawShape>(
+  spec: BotTemplateSpec<Shape>,
   listed: readonly BotTool[] = [],
-): DynamicBotTemplateDef<Shape> {
-  validateBotSpec(spec);
+): BotTemplateDef<Shape> {
+  validateBotSpec({ ...spec, folder: undefined });
   if (spec.prompt !== undefined && typeof spec.prompt !== "string") {
     throw new TypeError(`Bot "${spec.name}" prompt must be a string.`);
   }
@@ -85,12 +84,16 @@ function listedTool(
   return tool;
 }
 
-export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
-  template: DynamicBotTemplateDef<Shape>,
+export function instantiateBot<Shape extends z.ZodRawShape>(
+  template: BotTemplateDef<Shape>,
   id: string,
   name: string,
   input: z.input<z.ZodObject<Shape>>,
-  options: { prompt?: string; pluginTools?: readonly BotTool[] } = {},
+  options: {
+    prompt?: string;
+    pluginTools?: readonly BotTool[];
+    folder?: string;
+  } = {},
 ): BotDef {
   const config = z
     .strictObject(template.configurable)
@@ -101,11 +104,15 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
       mcpTools.push(tool);
     }
   }
+  const instructions = [
+    template.instructions?.trim(),
+    profileInstructions(options.prompt),
+  ].filter(Boolean);
   return {
     ...defineBot<Shape>({
       id,
       name,
-      instructions: profileInstructions(options.prompt),
+      instructions: instructions.join("\n\n"),
       ...(template.maxTurns === undefined
         ? {}
         : { maxTurns: template.maxTurns }),
@@ -113,6 +120,7 @@ export function instantiateDynamicBot<Shape extends z.ZodRawShape>(
       reopenTerminal: template.reopenTerminal,
       mcpTools,
       ...(template.agent === undefined ? {} : { agent: template.agent }),
+      ...(options.folder === undefined ? {} : { folder: options.folder }),
     }),
     configurable: template.configurable,
     config,

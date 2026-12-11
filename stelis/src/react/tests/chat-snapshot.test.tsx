@@ -51,7 +51,7 @@ function server(commands: Envelope[] = []) {
     if (request?.type === "stelis.ListBots") {
       return json({ bots: [{ id: "keeper", name: "Keeper" }] });
     }
-    if (request?.type === "stelis.ListDynamicBotTemplates") {
+    if (request?.type === "stelis.ListBotTemplates") {
       return json({ templates: [] });
     }
     if (new URL(url).pathname === "/api/events") {
@@ -93,7 +93,7 @@ test("a stream that starts from a snapshot shows the history before it and the m
   server();
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {
@@ -124,7 +124,7 @@ test("a snapshot without the chat's states reports how to add them", async () =>
   vi.stubGlobal("reportError", reported);
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {

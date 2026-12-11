@@ -4,23 +4,25 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import {
+  BotCreated,
+  BotUpdated,
   channelHandlers,
-  CreateDynamicBot,
+  CreateBot,
+  defineBotTemplate as defineTemplate,
   defineHandler,
   defineProcessManager,
-  DynamicBotUpdated,
-  ListDynamicBotTemplates,
+  instantiateBot,
+  ListBotTemplates,
   local,
   ReadPluginOptions,
   RunFailed,
   SendChannelMessage,
-  SetChannelDirectory,
-  UpdateDynamicBot,
+  UpdateBot,
+  type BotInstance,
   type BotSession,
-  type DynamicBotInstance,
   type StelisConfig,
 } from "stelisjs";
-import { defineBot, defineBotTemplate } from "stelisjs/bots/claude";
+import { defineBotTemplate } from "stelisjs/bots/claude";
 import {
   command,
   type SessionEffort,
@@ -49,7 +51,7 @@ const claudeAgent = {
 };
 
 const config = (
-  template: NonNullable<StelisConfig["dynamicBotTemplates"]>[number],
+  template: NonNullable<StelisConfig["botTemplates"]>[number],
 ): StelisConfig => ({
   api: local({ db: "postgres://unused" }),
   events: {},
@@ -60,7 +62,7 @@ const config = (
   ],
   mcp: { tools: [ReadNotes] },
   agents: { claude: claudeAgent },
-  dynamicBotTemplates: [template],
+  botTemplates: [template],
 });
 
 const claude = defineBotTemplate({
@@ -91,16 +93,16 @@ async function makeBot(
   model: SessionModel,
   effort: SessionEffort,
   prompt: string,
-): Promise<DynamicBotInstance> {
+): Promise<BotInstance> {
   const created = await app.send(
-    CreateDynamicBot.create({
+    CreateBot.create({
       name: "Scout",
       template: "claude",
       config: { model, effort },
       prompt,
     }),
   );
-  const bot = created.result as DynamicBotInstance;
+  const bot = created.result as BotInstance;
   await app.settled();
   const greeted = app.sessions.processes.at(-1)!;
   greeting = { runId: greeted.spec.label, command: greeted.spec.command };
@@ -115,10 +117,8 @@ async function makeBot(
 async function message(bot: string) {
   await app.send(SendChannelMessage.create({ bot, content: "any news?" }));
   await app.settled();
-  return {
-    session: sessions.at(-1)!,
-    command: app.sessions.processes.at(-1)!.spec.command,
-  };
+  const { spec } = app.sessions.processes.at(-1)!;
+  return { session: sessions.at(-1)!, command: spec.command, cwd: spec.cwd };
 }
 
 function definedCommand(
@@ -126,15 +126,20 @@ function definedCommand(
   effort: SessionEffort,
   { prompt, runId, channelId }: FakeBotSession,
 ): string {
-  const bot = defineBot({
-    id: "scout",
-    name: "Scout",
-    model,
-    effort,
-    tools: [ReadNotes],
-    instructions: "",
-    ...files,
-  });
+  const bot = instantiateBot(
+    defineTemplate(
+      defineBotTemplate({
+        name: "scout",
+        model,
+        effort,
+        tools: [ReadNotes],
+        ...files,
+      }),
+    ),
+    "scout",
+    "Scout",
+    { model, effort },
+  );
   const session: BotSession = {
     prompt,
     runId,
@@ -149,7 +154,7 @@ function definedCommand(
   );
 }
 
-test("a bot made in the chat runs the command line of a defineBot bot with the model, effort and instructions of the form", async () => {
+test("a bot runs its template's command line with the model, effort and profile of the form", async () => {
   const bot = await makeBot("opus", "max", "Follow event sourcing news.");
 
   const { session, command } = await message(bot.id);
@@ -161,7 +166,7 @@ test("a bot made in the chat runs the command line of a defineBot bot with the m
 test("a bot runs with the model and effort saved last in its settings", async () => {
   const bot = await makeBot("opus", "max", "Follow event sourcing news.");
   await app.send(
-    UpdateDynamicBot.create({
+    UpdateBot.create({
       id: bot.id,
       name: bot.name,
       template: "claude",
@@ -177,7 +182,7 @@ test("a bot runs with the model and effort saved last in its settings", async ()
 });
 
 test("the form asks for the model and the effort and starts the instructions with the template's prompt", async () => {
-  const { templates } = await app.query(ListDynamicBotTemplates.create({}));
+  const { templates } = await app.query(ListBotTemplates.create({}));
 
   expect(templates).toEqual([
     {
@@ -196,6 +201,7 @@ test("the form asks for the model and the effort and starts the instructions wit
         },
         required: ["model", "effort"],
       }),
+      folder: "optional",
     },
   ]);
 });
@@ -211,7 +217,7 @@ test("the form starts with the template's model and effort when it has them", as
       }),
     ),
   );
-  const { templates } = await preset.query(ListDynamicBotTemplates.create({}));
+  const { templates } = await preset.query(ListBotTemplates.create({}));
   await preset.stop();
 
   expect(templates).toMatchObject([
@@ -226,7 +232,7 @@ test("the form starts with the template's model and effort when it has them", as
   ]);
 });
 
-test("a bot's session gets the MCP servers of its conversation's folder as each session starts", async () => {
+test("a bot's session gets the MCP servers of the bot's folder as each session starts", async () => {
   const folder = await mkdtemp(join(tmpdir(), "bot-folder-"));
   const file = join(folder, ".mcp.json");
   const servers = (mcpServers: Record<string, unknown>) =>
@@ -237,13 +243,13 @@ test("a bot's session gets the MCP servers of its conversation's folder as each 
     expect(first.command).not.toContain(file);
 
     await servers({ playwright: { command: "npx" } });
-    await app.send(
-      SetChannelDirectory.create({
-        channelId: first.session.channelId,
-        cwd: folder,
-      }),
+    const { result } = await app.send(
+      UpdateBot.create({ ...bot, folder, version: bot.version }),
     );
+    expect(result).toMatchObject({ folder, version: bot.version + 1 });
     const second = await message(bot.id);
+    expect(second.cwd).toBe(folder);
+    expect(second.command).toContain(`--session-id ${second.session.runId}`);
     expect(second.command).toContain(
       `/home/me/notes/.mcp.json ${file} --strict-mcp-config`,
     );
@@ -298,7 +304,7 @@ test("the form asks for a template's own fields after the model and the effort, 
       ],
     },
   });
-  const { templates } = await listed.query(ListDynamicBotTemplates.create({}));
+  const { templates } = await listed.query(ListBotTemplates.create({}));
   const options = await listed.query(
     ReadPluginOptions.create({ source: "servers" }),
   );
@@ -342,7 +348,7 @@ test("folder gets a new bot's fields, and a process manager each save of them", 
     ),
     processManagers: {
       applyServers: defineProcessManager({
-        trigger: DynamicBotUpdated,
+        trigger: BotUpdated,
         handler: async ({ payload }) => {
           saved.push(payload.config);
         },
@@ -351,19 +357,19 @@ test("folder gets a new bot's fields, and a process manager each save of them", 
   });
   const make = async (fields: Record<string, unknown>) => {
     const created = await picked.send(
-      CreateDynamicBot.create({
+      CreateBot.create({
         name: "Scout",
         template: "claude",
         config: { model: "opus", effort: "max", ...fields },
       }),
     );
-    return created.result as DynamicBotInstance;
+    return created.result as BotInstance;
   };
 
   const bot = await make({ servers: ["playwright"] });
   await make({});
   await picked.send(
-    UpdateDynamicBot.create({
+    UpdateBot.create({
       id: bot.id,
       name: bot.name,
       template: "claude",
@@ -390,3 +396,80 @@ test.each(["model", "effort"])(
     ).toThrow(`Bot "claude" configurable cannot have "${field}"`);
   },
 );
+
+test("a bot's first session starts with its template's instructions, then its profile", async () => {
+  const instructed = await testApp(
+    config(
+      defineBotTemplate({
+        name: "claude",
+        tools: [],
+        instructions: "You keep the notes of the team.",
+      }),
+    ),
+  );
+  await instructed.send(
+    CreateBot.create({
+      name: "Scout",
+      template: "claude",
+      config: { model: "opus", effort: "max" },
+      prompt: "Follow event sourcing news.",
+    }),
+  );
+  await instructed.settled();
+  const { command } = instructed.sessions.processes.at(-1)!.spec;
+  await instructed.stop();
+
+  const instructions = command.indexOf("You keep the notes of the team.");
+  expect(instructions).toBeGreaterThan(-1);
+  expect(command.indexOf("Follow event sourcing news.")).toBeGreaterThan(
+    instructions,
+  );
+});
+
+test("a new bot given no folder gets the one its template's folder function makes", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "bot-folder-"));
+  const made = await testApp(
+    config(
+      defineBotTemplate({ name: "claude", tools: [], folder: () => folder }),
+    ),
+  );
+  try {
+    const { result } = await made.send(
+      CreateBot.create({
+        name: "Scout",
+        template: "claude",
+        config: { model: "opus", effort: "max" },
+      }),
+    );
+    expect(result).toMatchObject({ folder });
+    const created = (await made.events()).find((entry) => BotCreated.is(entry));
+    expect(created?.payload).toMatchObject({ folder });
+  } finally {
+    await made.stop();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("a bot of an agent with no cwd and a template with no folder function needs a folder", async () => {
+  const unplaced = await testApp({
+    ...config(defineBotTemplate({ name: "claude", tools: [] })),
+    agents: { claude: { ...claudeAgent, cwd: undefined } },
+  });
+  try {
+    const { templates } = await unplaced.query(ListBotTemplates.create({}));
+    expect(templates).toMatchObject([{ folder: "required" }]);
+    const outcome = await unplaced.send(
+      CreateBot.create({
+        name: "Scout",
+        template: "claude",
+        config: { model: "opus", effort: "max" },
+      }),
+    );
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason: expect.stringContaining("Choose a folder"),
+    });
+  } finally {
+    await unplaced.stop();
+  }
+});

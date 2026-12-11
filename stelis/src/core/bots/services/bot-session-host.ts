@@ -16,7 +16,6 @@ import {
   type BotSession,
   type ChannelMessage,
 } from "../definitions/bot.js";
-import { botInChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
@@ -60,10 +59,8 @@ export interface BotSessionBoard {
 export interface BotSessionHostOptions {
   attachmentUrls: Pick<AttachmentUrls, "forBot">;
   processes: ProcessHost;
-  bots: readonly BotDef[];
-  botRegistry?: { get(name: string): BotDef | undefined };
+  bots: { get(id: string): BotDef | undefined };
   channels: BotSessionChannels;
-  channelDefs?: readonly ChannelDef[];
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
   /** The config's `agents`, with absolute paths; a bot's sessions start with the entry of its agent. */
@@ -131,7 +128,6 @@ export class BotSessionHost {
   readonly #options: BotSessionHostOptions;
   readonly #attachmentUrls: Pick<AttachmentUrls, "forBot">;
   readonly #warn: (message: string) => void;
-  readonly #bots = new Map<string, BotDef>();
   readonly #conversations = new Map<string, Conversation>();
   readonly #runs = new Map<string, Session>();
   readonly #inFlight = new Set<Promise<unknown>>();
@@ -145,9 +141,6 @@ export class BotSessionHost {
     this.#options = options;
     this.#attachmentUrls = options.attachmentUrls;
     this.#warn = options.warn ?? (() => {});
-    for (const bot of options.bots) {
-      this.#bots.set(bot.id, bot);
-    }
   }
 
   async start(stelisUrl: string, token = ""): Promise<void> {
@@ -378,10 +371,7 @@ export class BotSessionHost {
     }
 
     if (run === undefined) {
-      const bot = this.#botIn(
-        String(state.tags["bot"]),
-        String(state.tags["channelId"]),
-      );
+      const bot = this.#options.bots.get(String(state.tags["bot"]));
       if (bot === undefined) {
         return "unavailable";
       }
@@ -475,17 +465,6 @@ export class BotSessionHost {
     return run;
   }
 
-  #botIn(botId: string, channelId: string): BotDef | undefined {
-    const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
-    if (bot === undefined) {
-      return undefined;
-    }
-    return botInChannel(
-      bot,
-      this.#options.channelDefs?.find((def) => def.id === channelId),
-    );
-  }
-
   #conversation(bot: string, channelId: string): Conversation {
     const key = conversationKey(bot, channelId);
     let conversation = this.#conversations.get(key);
@@ -521,7 +500,7 @@ export class BotSessionHost {
       );
       return;
     }
-    const bot = this.#botIn(conversation.bot, conversation.channelId);
+    const bot = this.#options.bots.get(conversation.bot);
     if (bot === undefined) {
       this.#warn(
         `Channel "${conversation.channelId}": no bot "${conversation.bot}" is configured to answer message ${message.messageId}.`,
@@ -588,10 +567,9 @@ export class BotSessionHost {
       if (channel === undefined) {
         throw new Error(`Channel "${channelId}" is not open.`);
       }
-      const { directory } = channel;
       const agent =
         bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
-      const cwd = directory ?? agent?.cwd;
+      const cwd = bot.folder ?? agent?.cwd;
       session.cwd = cwd;
       const folderMcp =
         bot.agent === undefined || cwd === undefined
@@ -599,7 +577,9 @@ export class BotSessionHost {
           : this.#options.folderMcp?.(cwd);
       const entry = channels.session(bot.id, channelId);
       const resumed =
-        entry !== undefined && entry.turns < bot.maxTurns ? entry : undefined;
+        entry !== undefined && entry.turns < bot.maxTurns && entry.cwd === cwd
+          ? entry
+          : undefined;
       const rendered = renderBotPrompt({
         bot,
         channel,
@@ -624,12 +604,12 @@ export class BotSessionHost {
       session.reopenTerminal = renderCli(bot, "reopenTerminal", botSession);
       if (cwd === undefined && bot.agent !== undefined) {
         throw new Error(
-          `Bot "${bot.id}" has no directory to work in: the channel has none and agents.${bot.agent} has no cwd.`,
+          `Bot "${bot.id}" has no folder to work in, and agents.${bot.agent} has no cwd.`,
         );
       }
       if (cwd !== undefined && this.#options.directoryExists?.(cwd) === false) {
         throw new Error(
-          `The ${directory !== undefined ? "channel's" : "agent's"} directory "${cwd}" does not exist.`,
+          `The ${bot.folder !== undefined ? "bot's folder" : "agent's directory"} "${cwd}" does not exist.`,
         );
       }
       sessionId = resumed?.sessionId ?? runId;

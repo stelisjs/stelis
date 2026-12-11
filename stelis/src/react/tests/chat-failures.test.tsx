@@ -46,7 +46,7 @@ beforeEach(() => {
       if (type === "stelis.ListBots") {
         return Response.json({ bots: [bot] });
       }
-      if (type === "stelis.ListDynamicBotTemplates") {
+      if (type === "stelis.ListBotTemplates") {
         return Response.json({ templates: [] });
       }
       return Response.json({ status: "idle", queuedMessageIds: [] });
@@ -63,7 +63,7 @@ test.each([false, true])(
   "keeps failed sessions in message order, replay: %s",
   async (replay) => {
     const history = [
-      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(1, "stelis.BotCreated", bot),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "book",
         name: bot.id,
@@ -140,7 +140,7 @@ test.each([false, true])(
       translate = setFailed;
       return (
         <StelisProvider url="http://stelis.test">
-          <Chat dynamicBots open labels={failed ? { failed } : undefined} />
+          <Chat open labels={failed ? { failed } : undefined} />
         </StelisProvider>
       );
     }
@@ -191,11 +191,11 @@ test.each([false, true])(
   async (replay) => {
     mounted = await mount(
       <StelisProvider url="http://stelis.test">
-        <Chat dynamicBots open />
+        <Chat open />
       </StelisProvider>,
     );
     const history = [
-      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(1, "stelis.BotCreated", bot),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "book",
         name: bot.id,

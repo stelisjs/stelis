@@ -5,7 +5,7 @@ import { Chat, StelisProvider } from "stelisjs/react";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StelisProvider app="job-search">
-      <Chat dynamicBots launcher="page" />
+      <Chat launcher="page" />
     </StelisProvider>
   </StrictMode>,
 );

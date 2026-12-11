@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { testApp, type TestApp } from "../../../testing/test-app.js";
 import { local } from "../../config/definitions/api.js";
-import { defineBot } from "../definitions/bot.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
 import { chatProjection } from "../projections/chat-projection.js";
 import {
@@ -10,6 +9,7 @@ import {
   SendChannelMessage,
 } from "../../system/commands/stelis-commands.js";
 import {
+  BotCreated,
   ChannelMessageSent,
   ChannelSystemMessagePosted,
   RunStarted,
@@ -22,19 +22,29 @@ const config = {
   events: {},
   commands: {},
   handlers: [...channelHandlers],
-  bots: [
-    defineBot({
-      id: "helper",
-      name: "Helper",
-      newSession: (session) => {
+  botTemplates: [
+    {
+      name: "helper",
+      configurable: {},
+      newSession: (session: { prompt: string }) => {
         prompts.push(session.prompt);
         return "helper";
       },
+    },
+    { name: "reviewer", configurable: {}, newSession: () => "reviewer" },
+  ],
+  seedData: [
+    BotCreated.create({
+      id: "helper",
+      name: "Helper",
+      template: "helper",
+      config: {},
     }),
-    defineBot({
+    BotCreated.create({
       id: "reviewer",
       name: "Reviewer",
-      newSession: () => "reviewer",
+      template: "reviewer",
+      config: {},
     }),
   ],
 };

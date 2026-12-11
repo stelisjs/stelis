@@ -28,12 +28,12 @@ describe("loadConfig under native Node", () => {
     });
   });
 
-  test("loads dynamic bot templates under native Node", () => {
+  test("loads bot templates under native Node", () => {
     const output = execFileSync(
       process.execPath,
       [
         resolve(fixtures, "native-runner.mjs"),
-        resolve(fixtures, "dynamic-bot-valid"),
+        resolve(fixtures, "bot-template-valid"),
       ],
       { cwd: root, encoding: "utf8" },
     );
@@ -65,7 +65,7 @@ describe("loadConfig under native Node", () => {
     });
   });
 
-  test.each(["dynamic-bot-valid", "multiple-triggers"])(
+  test.each(["bot-template-valid", "multiple-triggers"])(
     "typechecks the %s project config",
     (fixture) => {
       execFileSync(

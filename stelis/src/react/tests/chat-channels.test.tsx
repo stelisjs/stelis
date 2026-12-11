@@ -47,7 +47,7 @@ function server() {
         return json({
           bots: [{ id: "project-manager", name: "project-manager" }, router],
         });
-      case "stelis.ListDynamicBotTemplates":
+      case "stelis.ListBotTemplates":
         return json({
           templates: [
             {
@@ -69,12 +69,12 @@ function server() {
 async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", router),
+      envelope(1, "stelis.BotCreated", router),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "issues",
         name: "Issues",

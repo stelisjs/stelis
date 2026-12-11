@@ -7,14 +7,14 @@ import { Checkbox } from "./ui/checkbox.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { StelisError } from "../client/http.js";
 import {
-  CreateDynamicBot,
-  UpdateDynamicBot,
+  CreateBot,
+  UpdateBot,
 } from "../core/system/commands/stelis-commands.js";
 import type { StelisClient } from "./client.js";
 import { sendForResult } from "./system-requests.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatBotTemplate } from "./dynamic-chat-bots.js";
+import type { ChatBotTemplate } from "./chat-bots.js";
 import {
   ChatBotConfigFields,
   configDefaults,
@@ -23,7 +23,7 @@ import {
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
-import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
+import type { BotInstance } from "../core/bots/services/bot-registry.js";
 import {
   defaultBotAvatar,
   randomBotAvatar,
@@ -34,6 +34,7 @@ import { PluginIcon, usePluginList } from "./chat-plugin-settings.js";
 import { ChatBotTriggers } from "./chat-bot-triggers.js";
 import { ChatDisclosure } from "./chat-disclosure.js";
 import { enabledSummary } from "./chat-field-options.js";
+import { ChatBotFolderField } from "./chat-bot-folder.js";
 
 export function ChatCreateBot({
   templates,
@@ -47,8 +48,8 @@ export function ChatCreateBot({
   labels: ChatLabels;
   onCancel?(): void;
   onClose?(): void;
-  onSaved(instance: DynamicBotInstance): void;
-  instance?: DynamicBotInstance;
+  onSaved(instance: BotInstance): void;
+  instance?: BotInstance;
 }) {
   const client = useStelisClient();
   const id = useId();
@@ -71,6 +72,8 @@ export function ChatCreateBot({
   const [prompt, setPrompt] = useState(
     instance?.prompt ?? template?.prompt ?? "",
   );
+  const [folder, setFolder] = useState(instance?.folder ?? "");
+  const chosenFolder = template?.folder === undefined ? "" : folder.trim();
   const listed = usePluginList(true).plugins;
   const choices = listed?.filter((plugin) => plugin.tools.length > 0) ?? [];
   const [picked, setPicked] = useState<readonly string[] | undefined>(
@@ -93,6 +96,7 @@ export function ChatCreateBot({
     config: parsedConfig.config,
     prompt,
     plugins,
+    ...(chosenFolder === "" ? {} : { folder: chosenFolder }),
   };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -135,6 +139,9 @@ export function ChatCreateBot({
       if (key in properties && (value === undefined || value === "")) {
         invalid[key] ??= labels.botSettingRequired;
       }
+    }
+    if (template?.folder === "required" && chosenFolder === "") {
+      invalid["folder"] = labels.botSettingRequired;
     }
     if (!name.trim()) {
       setError(labels.botNameRequired);
@@ -253,6 +260,17 @@ export function ChatCreateBot({
                     required
                   />
                 </div>
+                {template?.folder === undefined ? null : (
+                  <ChatBotFolderField
+                    value={folder}
+                    required={template.folder === "required"}
+                    optionalLabel={labels.optionalBotSetting}
+                    error={issues["folder"]}
+                    disabled={saving}
+                    labels={labels}
+                    onChange={setFolder}
+                  />
+                )}
                 <ChatBotConfigFields
                   key={templateName}
                   properties={properties}
@@ -374,14 +392,14 @@ export function ChatCreateBot({
 async function saveBot(
   client: StelisClient,
   settings: Record<string, unknown>,
-  instance?: Pick<DynamicBotInstance, "id" | "version">,
+  instance?: Pick<BotInstance, "id" | "version">,
 ) {
   const saved = await sendForResult(client, {
     kind: "command",
-    type: instance ? UpdateDynamicBot.name : CreateDynamicBot.name,
+    type: instance ? UpdateBot.name : CreateBot.name,
     payload: instance
       ? { ...settings, id: instance.id, version: instance.version }
       : settings,
   });
-  return saved as DynamicBotInstance;
+  return saved as BotInstance;
 }

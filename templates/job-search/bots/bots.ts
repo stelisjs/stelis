@@ -1,4 +1,5 @@
-import { defineBot } from "stelisjs/bots/claude";
+import { BotCreated } from "stelisjs/events";
+import { defineBotTemplate } from "stelisjs/bots/claude";
 import * as commands from "../commands/commands.ts";
 import { ASSISTANT } from "../events/schema.ts";
 
@@ -10,13 +11,10 @@ const NOTICES = [
 
 const SKILLS = "When a message names a skill, do the work with that skill.";
 
-export const assistant = defineBot({
+export const assistant = defineBotTemplate({
+  name: "assistant",
   model: "opus",
   effort: "medium",
-  id: ASSISTANT,
-  name: "Assistant",
-  description: "Searches for jobs and prepares applications",
-  avatar: "attentive-hexagon",
   allowedTools: ["Bash(typst:*)"],
   tools: [
     commands.AddJobAd,
@@ -35,3 +33,13 @@ export const assistant = defineBot({
     NOTICES,
   ].join("\n\n"),
 });
+
+export const seededBots = [
+  BotCreated.create({
+    id: ASSISTANT,
+    name: "Assistant",
+    template: assistant.name,
+    config: { model: "opus", effort: "medium" },
+    avatar: "attentive-hexagon",
+  }),
+];

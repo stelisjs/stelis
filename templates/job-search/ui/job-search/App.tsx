@@ -90,7 +90,7 @@ export function App() {
       <main className="min-w-90 flex-1 overflow-hidden rounded-xl bg-card">
         <Page />
       </main>
-      <Chat dynamicBots launcher="dock" />
+      <Chat launcher="dock" />
       <Notices />
       <SessionDialog />
     </div>

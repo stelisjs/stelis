@@ -15,13 +15,14 @@ import { defineHandler } from "../../runs/definitions/reaction.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
 import { chatProjection } from "../projections/chat-projection.js";
 import {
-  CreateDynamicBot,
+  CreateBot,
   ListBotTriggers,
   RemoveBotTrigger,
   SendChannelMessage,
-  UpdateDynamicBot,
+  UpdateBot,
 } from "../../system/commands/stelis-commands.js";
 import {
+  BotCreated,
   BotTriggerPaused,
   ChannelSystemMessagePosted,
 } from "../../system/events/stelis-events.js";
@@ -64,8 +65,17 @@ const config = {
   commands: {},
   handlers: [...channelHandlers],
   botTriggers: [{ event: Noted, description: "A note was written." }],
-  dynamicBotTemplates: [
+  botTemplates: [
     { name: "claude", configurable: {}, newSession: () => "claude" },
+  ],
+  seedData: [
+    BotCreated.create({
+      id: "scout",
+      name: "Scout",
+      template: "claude",
+      config: {},
+      plugins: ["database"],
+    }),
   ],
 };
 
@@ -102,7 +112,7 @@ afterEach(async () => {
 
 async function makeBot(name: string, plugins = ["database"]) {
   const { result } = await app.send(
-    CreateDynamicBot.create({ name, template: "claude", plugins }),
+    CreateBot.create({ name, template: "claude", plugins }),
   );
   await app.settled();
   return (result as { id: string }).id;
@@ -182,6 +192,17 @@ test("matching events post one message after the quiet time, and its session sta
     },
   ]);
   expect(wokenBy(hunter, "Add the jobs")).toHaveLength(1);
+});
+
+test("a seeded bot sets its triggers as a bot made in the chat does", async () => {
+  expect(await setTrigger("scout", keepCompaniesInStep)).toMatchObject({
+    status: "done",
+  });
+
+  await save("companies", "c1");
+  await wait(31 * SECOND);
+
+  expect(wokenBy("scout", "Add the jobs")).toHaveLength(1);
 });
 
 test("events that match nothing post nothing", async () => {
@@ -401,7 +422,7 @@ test("a trigger on an event of a plugin the bot no longer uses does not fire", a
   await setTrigger(hunter, keepCompaniesInStep);
   const { version } = app.state(chatProjection).instances[hunter]!;
   await app.send(
-    UpdateDynamicBot.create({
+    UpdateBot.create({
       id: hunter,
       name: "Hunter",
       template: "claude",

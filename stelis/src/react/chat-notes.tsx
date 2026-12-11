@@ -371,17 +371,10 @@ export function BotNote({
   );
 }
 
-export function SystemNote({
-  children,
-  answer,
-}: {
-  children: ReactNode;
-  answer?: ReactNode;
-}) {
+export function SystemNote({ children }: { children: ReactNode }) {
   return (
     <div className="stelis-chat-note st:my-2 st:grid st:justify-items-center st:gap-1">
       <p className={cn(STATUS_NOTE, "st:text-center")}>{children}</p>
-      {answer}
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   local,
   command,
-  defineBot,
   defineHandler,
   event,
   type StelisConfig,
@@ -18,19 +17,19 @@ const rebase = defineHandler({
   },
 });
 
-export const helper = defineBot({
-  id: "helper",
-  name: "helper",
-  instructions: "You are the release helper.",
-  newSession: ({ prompt }) => `echo ${JSON.stringify(prompt)}`,
-  mcpTools: [Rebase],
-});
-
 export default {
   mcp: { tools: [Rebase] },
   api: local({ db: "postgres://stelis:stelis@localhost:5432/stelis" }),
   events: { Rebased },
   commands: { Rebase },
   handlers: [rebase],
-  bots: [helper],
+  botTemplates: [
+    {
+      name: "helper",
+      configurable: {},
+      instructions: "You are the release helper.",
+      newSession: ({ prompt }) => `echo ${JSON.stringify(prompt)}`,
+      mcpTools: [Rebase],
+    },
+  ],
 } satisfies StelisConfig;

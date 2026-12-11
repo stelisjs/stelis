@@ -1,7 +1,7 @@
 import { reason } from "../../../shared/reason.js";
 import {
-  DynamicBotError,
-  type DynamicBotRefusal,
+  BotError,
+  type BotRefusal,
 } from "../../../core/bots/errors/bot-errors.js";
 import {
   AppendRefused,
@@ -86,14 +86,13 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [QueryRejected, 422, "query_rejected"],
 ];
 
-const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
-  unknown_dynamic_bot: 404,
+const BOT_STATUS: Record<BotRefusal, number> = {
+  unknown_bot: 404,
   unknown_bot_template: 404,
   unknown_bot_plugin: 404,
-  no_bot_settings: 404,
   invalid_bot_config: 400,
+  invalid_bot_folder: 400,
   bot_update_conflict: 409,
-  bot_defined_in_code: 409,
   bot_preview_failed: 400,
 };
 
@@ -101,9 +100,9 @@ export function asHttpError(err: unknown): HttpError {
   if (err instanceof HttpError) {
     return err;
   }
-  if (err instanceof DynamicBotError) {
+  if (err instanceof BotError) {
     return new HttpError(
-      DYNAMIC_BOT_STATUS[err.code],
+      BOT_STATUS[err.code],
       err.code,
       err.message,
       err.details,

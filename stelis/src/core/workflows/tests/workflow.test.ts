@@ -16,6 +16,7 @@ import {
   StopWorkflow,
 } from "../../system/commands/stelis-commands.js";
 import {
+  BotCreated,
   ChannelOpened,
   ChannelSystemMessagePosted,
   CommandFailed,
@@ -44,7 +45,7 @@ import {
   testLog,
   type TestStep,
 } from "../../../testing/index.js";
-import { defineBot } from "../../bots/definitions/bot.js";
+import { defineBotTemplate } from "../../bots/definitions/bot-template.js";
 import {
   defineWorkflow,
   describeWorkflow,
@@ -76,11 +77,13 @@ const StartJob = command(
 const Committed = event("Committed", JobRef);
 const Noted = event("Noted", z.object({ text: z.string() }));
 
-const assistant = defineBot({
-  id: "assistant",
-  name: "Assistant",
+const assistantTemplate = defineBotTemplate({
+  name: "assistant",
+  configurable: {},
   newSession: () => "assistant",
 });
+
+const assistant = "assistant";
 
 const agent = {
   agent: "claude",
@@ -130,6 +133,13 @@ const job = defineWorkflow({
   input: JobRef,
   supervisor: assistant,
   parts: [writePart, reviewPart],
+});
+
+const unsupervised = defineWorkflow({
+  id: "unsupervised",
+  input: JobRef,
+  supervisor: "ghost",
+  parts: [{ id: "compile", stages: [Compile] }],
 });
 
 const compileOnly = defineWorkflow({
@@ -253,8 +263,25 @@ setupApp(
         },
       }),
     ],
-    bots: [assistant],
-    workflows: [job, compileOnly, write, drafts, notes, review, release],
+    botTemplates: [assistantTemplate],
+    seedData: [
+      BotCreated.create({
+        id: assistant,
+        name: "Assistant",
+        template: "assistant",
+        config: {},
+      }),
+    ],
+    workflows: [
+      job,
+      compileOnly,
+      write,
+      drafts,
+      notes,
+      review,
+      release,
+      unsupervised,
+    ],
   },
   { beforeEach, afterEach },
 );
@@ -393,7 +420,7 @@ test("lists the workflows of the config as their descriptions", async () => {
   };
 
   expect(workflows).toEqual(
-    [job, compileOnly, write, drafts, notes, review, release].map(
+    [job, compileOnly, write, drafts, notes, review, release, unsupervised].map(
       describeWorkflow,
     ),
   );
@@ -1057,6 +1084,15 @@ test("refuses an unknown workflow and an input the workflow or a stage command r
     StartWorkflow,
     { workflow: "write", input: {} },
     /^Stage "Compile" refuses the input/,
+  );
+  expectEvents(WorkflowStarted, []);
+});
+
+test("refuses to start a workflow whose supervisor is not a bot in the log, and names the bot", async () => {
+  await expectRejected(
+    StartWorkflow,
+    { workflow: "unsupervised", input: { jobNum: 1 } },
+    'Workflow "unsupervised" has the supervisor "ghost", which is not a bot.',
   );
   expectEvents(WorkflowStarted, []);
 });

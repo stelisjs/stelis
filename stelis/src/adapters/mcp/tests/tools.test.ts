@@ -8,10 +8,12 @@ import { EventLog } from "../../../core/eventsourcing/services/event-log.js";
 import { buildEventRegistry } from "../../../core/eventsourcing/definitions/event.js";
 import { ChannelBoard } from "../../../core/bots/services/channel-board.js";
 import { ChatService } from "../../../core/bots/services/chat-service.js";
-import { defineBot } from "../../../core/bots/definitions/bot.js";
+import { defineBotTemplate } from "../../../core/bots/definitions/bot-template.js";
+import { BotRegistry } from "../../../core/bots/services/bot-registry.js";
 import { BOT_SESSION_RUN_TYPE } from "../../../core/system/definitions/stelis-runs.js";
 import type { RunState } from "../../../core/runs/projections/run-fold.js";
 import {
+  BotCreated,
   ChannelOpened,
   ChannelMessageReceived,
   ChannelMessageSent,
@@ -78,8 +80,6 @@ describe("the MCP HTTP endpoint", () => {
         runTriggerTool,
         sessionOf,
         toolsForRun: () => [],
-        dynamicBotInstance: (bot: string) =>
-          bot === "made" ? { id: "made" } : undefined,
       } as unknown as ChatService,
     });
     const port = await server.listen(0);
@@ -118,13 +118,16 @@ describe("the MCP HTTP endpoint", () => {
         listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema
           .required,
       ).toContain("runId");
+      const step = await connect({ "X-Stelis-Run-Id": "step-1" });
+      const stepTools = (await step.listTools()).tools.map(({ name }) => name);
       for (const name of [
         "writeProfile",
         "listTriggers",
         "setTrigger",
         "removeTrigger",
       ]) {
-        expect(listed.map((tool) => tool.name)).not.toContain(name);
+        expect(listed.map((tool) => tool.name)).toContain(name);
+        expect(stepTools).not.toContain(name);
       }
       const made = await connect({ "X-Stelis-Run-Id": "run-made" });
       const madeTools = (await made.listTools()).tools;
@@ -313,6 +316,26 @@ describe("the MCP HTTP endpoint", () => {
       }),
       metadata,
     );
+    await log.append(
+      BotCreated.create({
+        id: "helper",
+        name: "Helper",
+        template: "helper",
+        config: {},
+      }),
+      metadata,
+    );
+    const bots = new BotRegistry({
+      log,
+      templates: [
+        defineBotTemplate({
+          name: "helper",
+          configurable: {},
+          newSession: "true",
+        }),
+      ],
+    });
+    await bots.start();
     const board = new ChannelBoard({ log });
     await board.start();
     const session = {
@@ -324,7 +347,7 @@ describe("the MCP HTTP endpoint", () => {
       attachments: new MemoryAttachmentStore(),
       log,
       board,
-      bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
+      bots,
       runBoard: {
         get: (runId) => (runId === "run-1" ? session : undefined),
         all: () => [session],
@@ -398,6 +421,7 @@ describe("the MCP HTTP endpoint", () => {
       await client.close();
       await server.close();
       board.stop();
+      bots.stop();
     }
   });
 

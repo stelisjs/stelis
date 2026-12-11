@@ -2,26 +2,28 @@ import { resolve } from "node:path";
 import type { z } from "zod";
 import {
   claudeToolName,
-  defineBot as defineStelisBot,
   shellQuote,
-  type BotAvatarId,
   type BotSession,
+  type BotTemplateSpec,
   type BotTool,
-  type DynamicBotTemplateSpec,
 } from "stelisjs";
 import { SessionEffort, SessionModel } from "stelisjs/events";
 
-export interface ClaudeBotSpec {
-  id: string;
+export interface ClaudeBotTemplateSpec<Extra extends z.ZodRawShape = {}> {
   name: string;
-  /** What the bot does, in a few words, for the people it talks to. */
-  description?: string;
-  /** The face the chat draws for the bot. */
-  avatar?: BotAvatarId;
-  model: SessionModel;
-  effort: SessionEffort;
-  tools: readonly BotTool[];
-  instructions: string;
+  /** What the chat's form picks first; without it, the person making the bot picks one. */
+  model?: SessionModel;
+  /** What the chat's form picks first; without it, the person making the bot picks one. */
+  effort?: SessionEffort;
+  /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
+  tools: readonly (BotTool | string)[];
+  /** At the top of every session's prompt of each bot made from the template, before the bot's profile. */
+  instructions?: string;
+  /** The profile the chat's form starts with. */
+  prompt?: string;
+  /** Fields the chat's form asks for after the model and the effort. */
+  configurable?: Extra;
+  folder?: BotTemplateSpec<ClaudeConfigurable & Extra>["folder"];
   /** Each file goes to `--mcp-config`, before the ones of `agents.claude` in the config and the `.mcp.json` of the session's folder; a relative path is from the app's root. */
   mcpConfig?: string | readonly string[];
   /** Each goes to `--plugin-dir`, after the ones of `agents.claude` in the config; a relative path is from the app's root. */
@@ -35,26 +37,9 @@ export interface ClaudeBotSpec {
 }
 
 type ClaudeCliSpec = Pick<
-  ClaudeBotSpec,
+  ClaudeBotTemplateSpec,
   "mcpConfig" | "pluginDirs" | "settings" | "allowedTools"
 >;
-
-export interface ClaudeBotTemplateSpec<
-  Extra extends z.ZodRawShape = {},
-> extends ClaudeCliSpec {
-  name: string;
-  /** What the chat's form picks first; without it, the person making the bot picks one. */
-  model?: SessionModel;
-  /** What the chat's form picks first; without it, the person making the bot picks one. */
-  effort?: SessionEffort;
-  /** Commands and queries, or the names of ones in the config's `mcp.tools`. */
-  tools: readonly (BotTool | string)[];
-  /** The profile the chat's form starts with. */
-  prompt?: string;
-  /** Fields the chat's form asks for after the model and the effort. */
-  configurable?: Extra;
-  folder?: DynamicBotTemplateSpec<ClaudeConfigurable & Extra>["folder"];
-}
 
 type ClaudeConfigurable = {
   model: typeof SessionModel | z.ZodDefault<typeof SessionModel>;
@@ -132,53 +117,15 @@ function claudeCli({
 }
 
 /**
- * A bot whose sessions run Claude Code with the Stelis MCP tools allowed:
+ * A template for `botTemplates` whose bots run Claude Code with the Stelis MCP tools allowed:
  *
  * ```ts
- * export const reviewer = defineBot({
- *   id: "reviewer",
- *   name: "Reviewer",
+ * export const assistant = defineBotTemplate({
+ *   name: "assistant",
  *   model: "opus",
- *   effort: "high",
- *   tools: [GetIssue],
- *   instructions: "You review the diff of an issue.",
- * });
- * ```
- */
-export function defineBot({
-  id,
-  name,
-  description,
-  avatar,
-  model,
-  effort,
-  tools,
-  instructions,
-  ...cli
-}: ClaudeBotSpec) {
-  return defineStelisBot({
-    id,
-    name,
-    ...(description === undefined ? {} : { description }),
-    ...(avatar === undefined ? {} : { avatar }),
-    instructions,
-    configurable: {
-      model: SessionModel.default(model).meta({ title: "Model" }),
-      effort: SessionEffort.default(effort).meta({ title: "Effort" }),
-    },
-    ...claudeCli(cli),
-    mcpTools: tools,
-    agent: "claude",
-  });
-}
-
-/**
- * A template for `dynamicBotTemplates` whose bots, made in the chat, run Claude Code as a {@link defineBot} bot does:
- *
- * ```ts
- * export const claude = defineBotTemplate({
- *   name: "claude",
+ *   effort: "medium",
  *   tools: [PostToFeed.name],
+ *   instructions: "You post what you find to the feed.",
  * });
  * ```
  */
@@ -187,6 +134,7 @@ export function defineBotTemplate<Extra extends z.ZodRawShape = {}>({
   model,
   effort,
   tools,
+  instructions,
   prompt,
   configurable: extra,
   folder,
@@ -213,10 +161,11 @@ export function defineBotTemplate<Extra extends z.ZodRawShape = {}>({
   return {
     name,
     configurable,
+    ...(instructions === undefined ? {} : { instructions }),
     ...(prompt === undefined ? {} : { prompt }),
     ...claudeCli(cli),
     mcpTools: tools,
     agent: "claude",
     ...(folder === undefined ? {} : { folder }),
-  } as DynamicBotTemplateSpec<ClaudeConfigurable & Extra>;
+  } as BotTemplateSpec<ClaudeConfigurable & Extra>;
 }

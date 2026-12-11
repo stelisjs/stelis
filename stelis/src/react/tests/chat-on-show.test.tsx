@@ -43,7 +43,7 @@ function server() {
     vi.fn(async (url: string, init?: RequestInit) => {
       const request = systemRequest(url, init);
       switch (request?.type) {
-        case "stelis.ListDynamicBotTemplates":
+        case "stelis.ListBotTemplates":
           return json({
             templates: [
               {
@@ -70,12 +70,12 @@ async function render(onShow: (shown: ChatShown) => void) {
   server();
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots launcher="page" onShow={onShow} />
+      <Chat launcher="page" onShow={onShow} />
     </StelisProvider>,
   );
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", saved),
+      envelope(1, "stelis.BotCreated", saved),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "direct-saved",
         name: "bot-saved",
@@ -105,6 +105,30 @@ test("the page chat fills the element it is mounted in", async () => {
   expect(
     mounted!.container.contains(document.querySelector("stelis-chat")),
   ).toBe(true);
+});
+
+test("the page chat lists the server's bots and offers to make one", async () => {
+  await render(() => {});
+  expect(row("Saved")).not.toBeNull();
+  await create("New bot");
+  await settle();
+  expect(chatRoot().querySelector('form[aria-label="New bot"]')).not.toBeNull();
+});
+
+test("a bot's gear opens the one form that makes and edits bots, with what the bot has now", async () => {
+  await render(() => {});
+  await click(row("Saved"));
+  await click(
+    chatRoot().querySelector(
+      '.stelis-chat-toolbar button[aria-label="Settings"]',
+    ),
+  );
+  await settle();
+  const side = chatRoot().querySelector(".stelis-chat-side");
+  const form = side?.querySelector('form[aria-label="Settings"]');
+  expect(form?.classList.contains("stelis-chat-create")).toBe(true);
+  expect(form?.querySelector<HTMLInputElement>("input")?.value).toBe("Saved");
+  expect(chatRoot().querySelector(".stelis-chat-bot-settings")).toBeNull();
 });
 
 test("onShow says once what the chat shows each time it shows something else", async () => {

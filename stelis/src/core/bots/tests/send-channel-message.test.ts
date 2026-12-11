@@ -33,15 +33,16 @@ import { ReactionRouter } from "../../runs/services/reaction-router.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import { ChannelBoard } from "../services/channel-board.js";
 import { ChatService, type ChatSessions } from "../services/chat-service.js";
-import { defineDynamicBotTemplate } from "../definitions/dynamic-bot.js";
-import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
+import { defineBotTemplate } from "../definitions/bot-template.js";
+import { BotRegistry } from "../services/bot-registry.js";
+import type { GetState } from "../../eventsourcing/definitions/projection.js";
 import {
   sendChannelMessageHandler,
   sendBotReplyHandler,
   stopChannelHandler,
 } from "../handlers/chat-handlers.js";
 
-const template = defineDynamicBotTemplate({
+const template = defineBotTemplate({
   name: "plain",
   configurable: {},
   newSession: "true",
@@ -59,7 +60,7 @@ const sessions: ChatSessions = {
 
 let log: EventLog;
 let board: ChannelBoard;
-let registry: DynamicBotRegistry;
+let registry: BotRegistry;
 let service: ChatService;
 let router: ReactionRouter;
 let warn: Mock<(message: string) => void>;
@@ -79,9 +80,8 @@ beforeEach(async () => {
   appended = [];
   logged = [];
   log.subscribe((entry) => appended.push(entry));
-  registry = new DynamicBotRegistry({
+  registry = new BotRegistry({
     log,
-    bots: [],
     templates: [template],
     warn,
   });
@@ -92,8 +92,7 @@ beforeEach(async () => {
     attachments: new MemoryAttachmentStore(),
     log,
     board,
-    bots: [],
-    botRegistry: registry,
+    bots: registry,
     sessions,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
     router: {
@@ -138,6 +137,13 @@ const emitted: Emit = async (pending, options) => {
   return envelope!;
 };
 
+const made = {
+  emit: emitted,
+  getState: (() => {
+    throw new Error("The template has no folder to make.");
+  }) as GetState,
+};
+
 const send = async (
   payload: unknown,
   type: string = SendChannelMessage.name,
@@ -155,10 +161,7 @@ const delivered = () => {
 };
 
 test("opens the bot's channel on the first message, reuses it after, and answers with the ids", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const first = await send({ bot: bot.id, content: "hello" });
   expect(first.status).toBe("done");
   const { channelId, messageId } = first.result as {
@@ -194,10 +197,7 @@ test("opens the bot's channel on the first message, reuses it after, and answers
 });
 
 test("a message can name an older channel", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   const newer = await service.open(bot.id);
   const outcome = await send({ channelId, content: "here" });
@@ -209,10 +209,7 @@ test("a message can name an older channel", async () => {
 });
 
 test("a reply lands in the channel of the message it answers, and refuses a message that channel does not hold", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   const { messageId: question } = await service.receive(channelId, "question");
   const newer = await service.open(bot.id);
@@ -242,10 +239,7 @@ test("a reply lands in the channel of the message it answers, and refuses a mess
 });
 
 test("stopping a channel stops its sessions", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   expect(await send({ channelId }, StopChannel.name)).toMatchObject({
     status: "done",
@@ -255,10 +249,7 @@ test("stopping a channel stops its sessions", async () => {
 });
 
 test("a bot reply lands in the named channel without notifying its own bot", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   await service.open(bot.id);
   vi.mocked(sessions.session).mockImplementation((runId) =>
@@ -290,13 +281,10 @@ test("a bot reply lands in the named channel without notifying its own bot", asy
 });
 
 test("rejects replies from a bot not subscribed to the channel, or to an unknown channel", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const other = await registry.create(
     { name: "reader", template: "plain" },
-    emitted,
+    made,
   );
   const { channelId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
@@ -334,7 +322,7 @@ test.each([
 test("delivers valid attachments and drops invalid ones with a line in the command's log", async () => {
   const bot = await registry.create(
     { name: "reader", template: "plain" },
-    emitted,
+    made,
   );
   const attachments = [
     {
@@ -377,10 +365,7 @@ test("an unknown bot rejects the command", async () => {
 });
 
 test("the bot's replies carry its id as their author", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.receiveForBot(bot.id, "hi");
   const sessionsWithRun = {
     ...sessions,
@@ -391,8 +376,7 @@ test("the bot's replies carry its id as their author", async () => {
     attachments: new MemoryAttachmentStore(),
     log,
     board,
-    bots: [],
-    botRegistry: registry,
+    bots: registry,
     sessions: sessionsWithRun as unknown as ChatSessions,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
     router,
@@ -415,10 +399,7 @@ test("the bot's replies carry its id as their author", async () => {
 });
 
 test("is accepted by /api/commands", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const server = createStelisServer({
     log,
     reactions: router,
@@ -463,10 +444,7 @@ test("is accepted by /api/commands", async () => {
 });
 
 test("reply notices reach history without feeding the bot", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
     runId: "run-1",
@@ -498,10 +476,7 @@ test("reply notices reach history without feeding the bot", async () => {
 });
 
 test("HTTP say answers 202 once the command is saved; a handler rejection stays in the log", async () => {
-  const bot = await registry.create(
-    { name: "cook", template: "plain" },
-    emitted,
-  );
+  const bot = await registry.create({ name: "cook", template: "plain" }, made);
   const { channelId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
     runId: "run-1",

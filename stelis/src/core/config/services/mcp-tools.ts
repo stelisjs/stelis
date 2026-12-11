@@ -4,7 +4,7 @@ import {
   isCommandDef,
   isQueryDef,
 } from "../../eventsourcing/definitions/command.js";
-import { PROFILE_TOOL } from "../../bots/definitions/dynamic-bot.js";
+import { PROFILE_TOOL } from "../../bots/definitions/bot-template.js";
 import { TRIGGER_TOOL_NAMES } from "../../bots/definitions/bot-trigger.js";
 import { inspectInputSchema } from "../../runs/services/schema-inspection.js";
 

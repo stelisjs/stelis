@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { local, command, defineBot, defineHandler } from "stelisjs";
+import { local, command, defineHandler } from "stelisjs";
 
 const Read = command("Read", z.object({}));
 const ReadAgain = command("Read", z.object({ page: z.number().optional() }));
@@ -9,12 +9,12 @@ export default {
   events: {},
   commands: { Read },
   handlers: [defineHandler({ trigger: Read, handler: async () => {} })],
-  bots: [
-    defineBot({
-      id: "reader",
+  botTemplates: [
+    {
       name: "reader",
+      configurable: {},
       newSession: "true",
       mcpTools: [Read, ReadAgain],
-    }),
+    },
   ],
 };

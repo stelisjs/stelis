@@ -121,7 +121,7 @@ async function chooseTemplate(name: string) {
 async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open />
+      <Chat open />
     </StelisProvider>,
   );
 }
@@ -130,9 +130,9 @@ function mockApi(names: string[] = []) {
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     const request = systemRequest(url, options);
     switch (request?.type) {
-      case "stelis.ListDynamicBotTemplates":
+      case "stelis.ListBotTemplates":
         return json({ templates });
-      case "stelis.CreateDynamicBot": {
+      case "stelis.CreateBot": {
         const name = String(request.payload.name);
         names.push(name);
         return done({ ...request.payload, id: `bot-${name}`, version: 1 });
@@ -205,7 +205,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   expect(tools.getAttribute("aria-expanded")).toBe("false");
   await click(inputFor("Enabled"));
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toEqual({
+  expect(payloads(fetch, "stelis.CreateBot")[0]).toEqual({
     name: "Researcher",
     avatar: "curious-lion",
     prompt: "Help with the research",
@@ -234,7 +234,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   ]);
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: "bot-Researcher",
         name: "Researcher",
         template: "claude",
@@ -274,13 +274,13 @@ test("restores existing bots and conversations from replay without showing unava
   await render();
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: "bot-Saved",
         name: "Saved",
         template: "claude",
         config: {},
       }),
-      envelope(2, "stelis.DynamicBotCreated", {
+      envelope(2, "stelis.BotCreated", {
         id: "bot-Unavailable",
         name: "Unavailable",
         template: "removed",
@@ -319,13 +319,13 @@ test("switching templates resets settings; cancel makes no write", async () => {
   expect(inputFor("Template")?.textContent).toBe("plain");
   expect(inputFor("Instructions")).toBeDefined();
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]?.config).toEqual({
+  expect(payloads(fetch, "stelis.CreateBot")[0]?.config).toEqual({
     instructions: "Help",
   });
   await create("New bot");
   await click(buttons("Cancel"));
   expect(form()).toBeNull();
-  expect(payloads(fetch, "stelis.CreateDynamicBot")).toHaveLength(1);
+  expect(payloads(fetch, "stelis.CreateBot")).toHaveLength(1);
 });
 
 test("the editor's back button returns to the conversation and its close button closes the chat", async () => {
@@ -333,7 +333,7 @@ test("the editor's back button returns to the conversation and its close button 
   const onOpenChange = vi.fn();
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots open onOpenChange={onOpenChange} />
+      <Chat open onOpenChange={onOpenChange} />
     </StelisProvider>,
   );
   await create("New bot");
@@ -373,7 +373,7 @@ test("keeps values on server validation errors and blocks malformed JSON locally
     "bad json",
   );
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")).toHaveLength(0);
+  expect(payloads(fetch, "stelis.CreateBot")).toHaveLength(0);
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe(
     "Check the highlighted settings.",
   );
@@ -407,7 +407,7 @@ test("a template whose required settings have no default creates no bot until th
   const fetch = mockApi();
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) =>
-    is("stelis.ListDynamicBotTemplates", url, options)
+    is("stelis.ListBotTemplates", url, options)
       ? json({
           templates: [
             {
@@ -438,7 +438,7 @@ test("a template whose required settings have no default creates no bot until th
   await create("New bot");
   await typeInput(nameInput(), "Scout");
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")).toEqual([]);
+  expect(payloads(fetch, "stelis.CreateBot")).toEqual([]);
   expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe(
     "Check the highlighted settings.",
   );
@@ -449,7 +449,7 @@ test("a template whose required settings have no default creates no bot until th
   await pickFromMenu(inputFor("Model")!, "low", "Effort");
   expect(inputFor("Model")!.textContent).toBe("opuslow");
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")).toMatchObject([
+  expect(payloads(fetch, "stelis.CreateBot")).toMatchObject([
     { name: "Scout", config: { model: "opus", effort: "low" } },
   ]);
 });
@@ -525,7 +525,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   fetch.mockImplementation(async (url, options) => {
     const request = systemRequest(url, options);
     if (
-      request?.type === "stelis.UpdateDynamicBot" &&
+      request?.type === "stelis.UpdateBot" &&
       request.payload.id === "bot-Saved"
     ) {
       if (fail) {
@@ -544,7 +544,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   await render();
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", saved),
+      envelope(1, "stelis.BotCreated", saved),
       envelope(2, "stelis.ChannelOpened", {
         channelId: "existing",
         name: "bot-Saved",
@@ -644,7 +644,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   };
   await act(async () => {
     MockWebSocket.last.deliver({
-      ...envelope(4, "stelis.DynamicBotUpdated", saved),
+      ...envelope(4, "stelis.BotUpdated", saved),
       version: 4,
     });
   });
@@ -689,7 +689,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
   expect(payloads(fetch, "stelis.OpenChannel")).toHaveLength(0);
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: "bot-Saved",
         name: "Saved",
         template: "claude",
@@ -733,7 +733,7 @@ test("saves the editor's original version and preserves input on a stale-save co
       return json({ bots: [saved] });
     }
     if (
-      request?.type === "stelis.UpdateDynamicBot" &&
+      request?.type === "stelis.UpdateBot" &&
       request.payload.id === "bot-Saved"
     ) {
       const input = request.payload as typeof saved;
@@ -748,7 +748,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   await render();
   await act(async () => {
     MockWebSocket.last.deliver({
-      ...envelope(1, "stelis.DynamicBotCreated", saved),
+      ...envelope(1, "stelis.BotCreated", saved),
       version: 1,
     });
     MockWebSocket.last.caughtUp();
@@ -760,7 +760,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   saved = { ...saved, avatar: "suspicious-drop", version: 2 };
   await act(async () => {
     MockWebSocket.last.deliver({
-      ...envelope(2, "stelis.DynamicBotUpdated", saved),
+      ...envelope(2, "stelis.BotUpdated", saved),
       version: 2,
     });
   });
@@ -777,7 +777,7 @@ test("saves the editor's original version and preserves input on a stale-save co
   await click(botSettings());
   await typeInput(await promptInput(), "My unsaved prompt");
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
-  const saves = payloads(fetch, "stelis.UpdateDynamicBot");
+  const saves = payloads(fetch, "stelis.UpdateBot");
   expect(saves.map((payload) => payload.version)).toEqual([1, 2]);
   expect(saved).toMatchObject({ avatar: "suspicious-drop", version: 3 });
 });
@@ -802,7 +802,6 @@ test("saved events supply the bot and conversation while app suggestions prepare
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <Chat
-        dynamicBots
         open
         suggestions={[{ label: "Check pantry", content: "Check my pantry" }]}
       />
@@ -813,7 +812,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   persisted = true;
   await act(async () => {
     MockWebSocket.last.deliver(
-      { ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 },
+      { ...envelope(1, "stelis.BotCreated", saved), version: 1 },
       envelope(2, "stelis.ChannelOpened", {
         channelId: "book",
         name: saved.id,
@@ -867,7 +866,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
   };
   await act(async () => {
     MockWebSocket.last.deliver({
-      ...envelope(4, "stelis.DynamicBotUpdated", saved),
+      ...envelope(4, "stelis.BotUpdated", saved),
       version: 2,
     });
   });
@@ -889,7 +888,7 @@ test("a bot saved after the editor was closed still joins the list", async () =>
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, options?: RequestInit) => {
-      if (is("stelis.CreateDynamicBot", url, options)) {
+      if (is("stelis.CreateBot", url, options)) {
         await held;
       }
       return api(url, options);
@@ -897,7 +896,7 @@ test("a bot saved after the editor was closed still joins the list", async () =>
   );
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat dynamicBots />
+      <Chat />
     </StelisProvider>,
   );
   await act(async () => MockWebSocket.last.caughtUp());
@@ -979,7 +978,7 @@ test("the new-bot form ticks every plugin that has a tool and sends the ones lef
   await tick("discord");
   expect(disclosureSummary("Plugins")).toBe("1 enabled");
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
+  expect(payloads(fetch, "stelis.CreateBot")[0]).toMatchObject({
     name: "Scout",
     plugins: ["catalogue"],
   });
@@ -1004,14 +1003,14 @@ test("editing a bot ticks the plugins it names", async () => {
   };
   fetch.mockImplementation(async (url, options) => {
     const request = systemRequest(url, options);
-    if (request?.type === "stelis.UpdateDynamicBot") {
+    if (request?.type === "stelis.UpdateBot") {
       return done({ ...request.payload, version: 2 });
     }
     return original(url, options);
   });
   await render();
   await act(async () => {
-    MockWebSocket.last.deliver(envelope(1, "stelis.DynamicBotCreated", saved));
+    MockWebSocket.last.deliver(envelope(1, "stelis.BotCreated", saved));
     MockWebSocket.last.caughtUp();
   });
   await settle();
@@ -1024,7 +1023,7 @@ test("editing a bot ticks the plugins it names", async () => {
   await tick("discord");
   await tick("catalogue");
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
-  expect(payloads(fetch, "stelis.UpdateDynamicBot")[0]).toMatchObject({
+  expect(payloads(fetch, "stelis.UpdateBot")[0]).toMatchObject({
     id: "bot-Scout",
     plugins: ["catalogue"],
   });
@@ -1055,7 +1054,7 @@ test("editing a bot lists its triggers, says why one does not fire, and removes 
   await render();
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: bot,
         name: "Hunter",
         template: "claude",
@@ -1113,7 +1112,7 @@ test("the form of a bot without triggers shows no trigger group", async () => {
   await render();
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: "bot-Scout",
         name: "Scout",
         template: "claude",
@@ -1143,7 +1142,7 @@ function mockServers(names?: string[]) {
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) => {
     const request = systemRequest(url, options);
-    if (request?.type === "stelis.ListDynamicBotTemplates") {
+    if (request?.type === "stelis.ListBotTemplates") {
       return json({
         templates: [
           {
@@ -1172,7 +1171,7 @@ function mockServers(names?: string[]) {
         ],
       });
     }
-    if (request?.type === "stelis.UpdateDynamicBot") {
+    if (request?.type === "stelis.UpdateBot") {
       return done({ ...request.payload, version: 2 });
     }
     return original(url, options);
@@ -1198,7 +1197,7 @@ test("a field that names an options source is a closed list that says how many a
   await click(serverBox("Mail"));
   expect(disclosureSummary("Servers")).toBe("1 enabled");
   await submit(form());
-  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
+  expect(payloads(fetch, "stelis.CreateBot")[0]).toMatchObject({
     name: "Scout",
     config: { servers: ["mail"] },
   });
@@ -1209,7 +1208,7 @@ test("editing a bot ticks the options it was saved with and saves the changed on
   await render();
   await act(async () => {
     MockWebSocket.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", {
+      envelope(1, "stelis.BotCreated", {
         id: "bot-Scout",
         name: "Scout",
         template: "claude",
@@ -1231,7 +1230,7 @@ test("editing a bot ticks the options it was saved with and saves the changed on
   expect((serverBox("Mail") as HTMLInputElement).checked).toBe(false);
   await click(serverBox("Mail"));
   await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
-  expect(payloads(fetch, "stelis.UpdateDynamicBot")[0]).toMatchObject({
+  expect(payloads(fetch, "stelis.UpdateBot")[0]).toMatchObject({
     id: "bot-Scout",
     config: { servers: ["playwright", "mail"] },
   });

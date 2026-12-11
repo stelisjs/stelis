@@ -7,7 +7,7 @@ import {
 } from "../core/bots/projections/chat-projection.js";
 import {
   ListBots,
-  ListDynamicBotTemplates,
+  ListBotTemplates,
 } from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
 import type { Subscription } from "../core/system/events/stelis-events.js";
@@ -15,7 +15,10 @@ import { useChats } from "./chats.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
-import type { DynamicBotInstance } from "../core/bots/services/dynamic-bot-registry.js";
+import type {
+  BotInstance,
+  BotTemplateView,
+} from "../core/bots/services/bot-registry.js";
 import type { BotAvatarId } from "../core/bots/definitions/bot-avatars.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 
@@ -41,11 +44,9 @@ export interface BotConfigSchema {
   $ref?: string;
 }
 
-export interface ChatBotTemplate {
-  prompt?: string;
-  name: string;
+export type ChatBotTemplate = Omit<BotTemplateView, "configurable"> & {
   configurable: BotConfigSchema;
-}
+};
 
 interface BotProfile {
   avatar?: BotAvatarId;
@@ -232,16 +233,14 @@ export function useChatBot(bot: string, channelId?: string): ChatBot {
   return projectChat(state, bot, channelId ?? state.direct[bot], catchingUp);
 }
 
-export function useDynamicChatBots(enabled: boolean, open: boolean) {
+export function useChatBots(enabled: boolean, open: boolean) {
   const client = useStelisClient();
   const [projected, setProjected] = useState<ChatBot[]>([]);
   const [channels, setChannels] = useState<ChatChannelView[]>([]);
   const [localIds, setLocalIds] = useState<string[]>([]);
   const [available, setAvailable] = useState<Record<string, string>>({});
   const [profiles, setProfiles] = useState<Record<string, BotProfile>>({});
-  const [instances, setInstances] = useState<
-    Record<string, DynamicBotInstance>
-  >({});
+  const [instances, setInstances] = useState<Record<string, BotInstance>>({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -310,11 +309,11 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     void Promise.all([
       ask<{ templates: ChatBotTemplate[] }>(
         client,
-        ListDynamicBotTemplates.create({}),
+        ListBotTemplates.create({}),
       ),
       ask<{
         bots: ({ id: string; name: string } & BotProfile &
-          Partial<DynamicBotInstance>)[];
+          Partial<BotInstance>)[];
       }>(client, ListBots.create({})),
     ])
       .then(([definitions, instances]) => {
@@ -348,7 +347,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
               typeof bot.version === "number" &&
               bot.version >= (previous[id]?.version ?? 0)
             ) {
-              next[id] = { ...bot, id } as DynamicBotInstance;
+              next[id] = { ...bot, id } as BotInstance;
             }
           }
           return next;
@@ -414,7 +413,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     catchingUp,
     error,
     retry: () => setRevision((value) => value + 1),
-    saved: (instance: DynamicBotInstance) => {
+    saved: (instance: BotInstance) => {
       setInstances((previous) => ({ ...previous, [instance.id]: instance }));
       setLocalIds((previous) => [...new Set([...previous, instance.id])]);
       setRevision((value) => value + 1);

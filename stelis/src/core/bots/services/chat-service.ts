@@ -23,7 +23,6 @@ import type { Emit } from "../../runs/definitions/reaction.js";
 import {
   BotsHostedElsewhere,
   ChannelNotReady,
-  DirectoryRefused,
   NotABotSession,
   NotSubscribed,
   UnknownBot,
@@ -42,8 +41,6 @@ import {
   ChannelSystemMessagePosted,
   ChannelToolFinished,
   ChannelToolStarted,
-  DirectoryAsked,
-  ChannelDirectorySet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -60,7 +57,6 @@ import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import {
   botOrigin,
   parseMentions,
-  SYSTEM_AUTHOR,
   toolName as nameOfTool,
   USER_AUTHOR,
   type BotChannelMessage,
@@ -68,17 +64,11 @@ import {
   type BotTool,
   type ChannelMessage,
 } from "../definitions/bot.js";
-import { botInChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelBoard } from "./channel-board.js";
 import type { ChannelState } from "../projections/channel-fold.js";
-import type { AgentsConfig } from "../../config/definitions/agents.js";
 import type { RunningSession } from "./bot-session-host.js";
-import { DynamicBotError } from "../errors/bot-errors.js";
-import type {
-  BotSettings,
-  DynamicBotRegistry,
-  DynamicBotInstance,
-} from "./dynamic-bot-registry.js";
+import { BotError } from "../errors/bot-errors.js";
+import type { BotInstance, BotRegistry } from "./bot-registry.js";
 
 type SessionStatus = ReturnType<ChatSessions["status"]>;
 
@@ -112,26 +102,15 @@ export interface ChatServiceOptions {
   attachmentUrls?: AttachmentUrls;
   log: EventLog;
   board: ChannelBoard;
-  bots: readonly BotDef[];
-  channels?: readonly ChannelDef[];
-  botRegistry?: DynamicBotRegistry;
+  bots: BotRegistry;
   /** Without it, the bots run in another process and a channel's status comes from `runBoard`. */
   sessions?: ChatSessions;
   runBoard: ChatRuns;
   router?: CommandRouter;
   queries?: Queries;
-  /** The config's `agents`. A bot whose agent has no `cwd` answers only in a channel with a directory, which the chat asks the user for. */
-  agents?: AgentsConfig;
-  /** Without it, every directory is taken to exist. */
-  directoryExists?: (path: string) => boolean;
   warn?: (message: string) => void;
   foldTimeoutMs?: number;
   sessionFinishedDelayMs?: number;
-}
-
-interface WaitingChannel {
-  channelId: string;
-  bots: Map<string, ChannelMessage[]>;
 }
 
 export interface ChatUpload {
@@ -187,26 +166,18 @@ export const MAX_MESSAGES_PAGE = 100;
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
-const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
-const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 const GREETING =
   "You were just created. Introduce yourself: tell the user what you do or, if you have no profile yet, ask them what you are for.";
 export class ChatService {
   readonly #attachments: AttachmentStore;
   readonly #attachmentUrls: AttachmentUrls;
-  readonly #botRegistry: DynamicBotRegistry | undefined;
+  readonly #bots: BotRegistry;
   readonly #log: EventLog;
   readonly #board: ChannelBoard;
-  readonly #bots = new Map<string, BotDef>();
-  readonly #channels: readonly ChannelDef[];
   readonly #sessions: ChatSessions | undefined;
   readonly #runBoard: ChatRuns;
   readonly #router: CommandRouter | undefined;
   readonly #queries: Queries | undefined;
-  readonly #agents: AgentsConfig | undefined;
-  readonly #directoryExists: ((path: string) => boolean) | undefined;
-  readonly #waiting = new Map<string, WaitingChannel>();
-  readonly #asking = new Set<string>();
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
   readonly #sessionFinishedDelayMs: number;
@@ -217,105 +188,44 @@ export class ChatService {
     this.#attachments = options.attachments;
     this.#attachmentUrls =
       options.attachmentUrls ?? new AttachmentUrls(options.attachments);
-    this.#botRegistry = options.botRegistry;
+    this.#bots = options.bots;
     this.#log = options.log;
     this.#board = options.board;
-    this.#channels = options.channels ?? [];
     this.#sessions = options.sessions;
     this.#runBoard = options.runBoard;
     this.#router = options.router;
     this.#queries = options.queries;
-    this.#agents = options.agents;
-    this.#directoryExists = options.directoryExists;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
     this.#sessionFinishedDelayMs =
       options.sessionFinishedDelayMs ?? DEFAULT_SESSION_FINISHED_DELAY_MS;
-    for (const bot of options.bots) {
-      this.#bots.set(bot.id, bot);
-    }
   }
 
   bots(): BotDef[] {
-    return this.#botRegistry?.all() ?? [...this.#bots.values()];
+    return this.#bots.all();
   }
 
-  dynamicBotTemplates() {
-    return this.#botRegistry?.templates() ?? [];
+  botTemplates() {
+    return this.#bots.templates();
   }
 
-  dynamicBotInstance(name: string) {
-    return this.#botRegistry?.instance(name);
+  botInstance(id: string): BotInstance | undefined {
+    return this.#bots.instance(id);
   }
 
-  botSettings(id: string) {
-    return this.#botRegistry?.settings(id);
+  updateBot(id: string, input: unknown, emit: Emit): Promise<BotInstance> {
+    return this.#bots.update(id, input, emit);
   }
 
-  async updateBotSettings(
-    id: string,
+  async createBot(
     input: unknown,
-    emit: Emit,
-  ): Promise<BotSettings> {
-    if (!this.#botRegistry) {
-      throw new DynamicBotError(
-        "no_bot_settings",
-        `Bot "${id}" has no settings.`,
-      );
-    }
-    return this.#botRegistry.updateSettings(id, input, emit);
-  }
-
-  async updateDynamicBot(
-    name: string,
-    input: unknown,
-    emit: Emit,
-  ): Promise<DynamicBotInstance> {
-    if (!this.#botRegistry) {
-      throw new DynamicBotError(
-        "unknown_dynamic_bot",
-        `Dynamic bot "${name}" does not exist.`,
-      );
-    }
-    return this.#botRegistry.update(name, input, emit);
-  }
-
-  async createDynamicBot(
-    input: unknown,
-    { emit, getState }: { emit: Emit; getState: GetState },
-  ): Promise<DynamicBotInstance> {
-    if (!this.#botRegistry) {
-      throw new DynamicBotError(
-        "unknown_bot_template",
-        "This server has no dynamic bot templates.",
-      );
-    }
-    const instance = await this.#botRegistry.create(input, emit);
-    const { folder } = this.#botRegistry.template(instance.template) ?? {};
-    if (folder !== undefined) {
-      try {
-        const cwd = await folder(
-          {
-            id: instance.id,
-            name: instance.name,
-            config: this.#botRegistry.get(instance.id)!.config,
-          },
-          { getState },
-        );
-        if (cwd !== undefined) {
-          const { channelId } = await this.#directFor(instance.id, emit);
-          await this.setDirectory(channelId, cwd, emit);
-        }
-      } catch (error) {
-        this.#warn(
-          `Bot "${instance.name}" was not given a folder: ${reason(error)}`,
-        );
-      }
-    }
+    ctx: { emit: Emit; getState: GetState },
+  ): Promise<BotInstance> {
+    const instance = await this.#bots.create(input, ctx);
     try {
       await this.postSystemForBot(instance.id, GREETING, {
         mentions: [instance.id],
-        emit,
+        emit: ctx.emit,
       });
     } catch (error) {
       this.#warn(
@@ -329,79 +239,33 @@ export class ChatService {
     runId: string | undefined,
     profile: string,
     emit: Emit,
-  ): Promise<DynamicBotInstance> {
+  ): Promise<BotInstance> {
     if (runId === undefined) {
       throw new Error("Only a bot's session writes its profile.");
     }
     const { bot } = this.sessionOf(runId);
-    const instance = this.#botRegistry?.instance(bot);
-    if (this.#botRegistry === undefined || instance === undefined) {
-      throw new DynamicBotError(
-        "bot_defined_in_code",
-        `Bot "${bot}" is defined in code, so its profile cannot change in the app.`,
-      );
+    const instance = this.#bots.instance(bot);
+    if (instance === undefined) {
+      throw new BotError("unknown_bot", `Bot "${bot}" does not exist.`);
     }
-    return this.#botRegistry.update(
-      bot,
-      { ...instance, prompt: profile },
-      emit,
-    );
+    return this.#bots.update(bot, { ...instance, prompt: profile }, emit);
   }
 
-  previewDynamicBot(input: unknown) {
-    if (!this.#botRegistry) {
-      throw new DynamicBotError(
-        "unknown_bot_template",
-        "This server has no dynamic bot templates.",
-      );
-    }
-    return this.#botRegistry.preview(input);
+  previewBot(input: unknown) {
+    return this.#bots.preview(input);
   }
 
   #bot(id: string): BotDef | undefined {
-    return this.#botRegistry?.get(id) ?? this.#bots.get(id);
+    return this.#bots.get(id);
   }
 
-  #botIn(id: string, channelId: string): BotDef | undefined {
-    const bot = this.#bot(id);
-    return bot === undefined
-      ? undefined
-      : botInChannel(
-          bot,
-          this.#channels.find((def) => def.id === channelId),
-        );
-  }
-
-  /** Opens the configured channels the log does not hold as configured, then notifies bots of each new message. */
+  /** Notifies bots of each new message. */
   async start(): Promise<void> {
     if (this.#unsubscribe) {
       throw new Error("ChatService is already started.");
     }
     const sessions = this.#hosted();
-    for (const { id, name, bots } of this.#channels) {
-      const open = this.#board.get(id);
-      if (
-        open !== undefined &&
-        open.name === name &&
-        sameSubscriptions(open.bots, bots)
-      ) {
-        continue;
-      }
-      await this.#asSystem(
-        ChannelOpened.create({
-          channelId: id,
-          name,
-          bots: bots.map(({ bot, notify }) => ({ bot, notify })),
-        }),
-        { correlationId: id },
-      );
-    }
-    this.#waitForAskedDirectories();
     this.#unsubscribe = this.#board.onEvent((event) => {
-      if (ChannelDirectorySet.is(event)) {
-        this.#resume(event.payload.channelId);
-        return;
-      }
       if (
         !ChannelMessageReceived.is(event) &&
         !ChannelMessageSent.is(event) &&
@@ -413,109 +277,10 @@ export class ChatService {
       if (message === undefined) {
         return;
       }
-      const { channelId } = message;
-      const waiting: string[] = [];
       for (const bot of this.#notified(message)) {
-        if (this.#needsDirectory(bot, channelId)) {
-          this.#wait(bot, channelId, [message]);
-          waiting.push(bot);
-        } else {
-          sessions.received(bot, message);
-        }
-      }
-      if (waiting.length > 0) {
-        this.#askDirectory(channelId, waiting);
+        sessions.received(bot, message);
       }
     });
-  }
-
-  #needsDirectory(botId: string, channelId: string) {
-    const bot = this.#botIn(botId, channelId);
-    const channel = this.#board.get(channelId);
-    return (
-      bot?.agent !== undefined &&
-      this.#agents?.[bot.agent]?.cwd === undefined &&
-      channel !== undefined &&
-      channel.directory === undefined
-    );
-  }
-
-  #wait(
-    bot: string,
-    channelId: string,
-    messages: readonly ChannelMessage[],
-  ): void {
-    let waiting = this.#waiting.get(channelId);
-    if (waiting === undefined) {
-      waiting = { channelId, bots: new Map() };
-      this.#waiting.set(channelId, waiting);
-    }
-    waiting.bots.set(bot, [...(waiting.bots.get(bot) ?? []), ...messages]);
-  }
-
-  #askDirectory(channelId: string, bots: string[]): void {
-    const channel = this.#board.get(channelId);
-    if (
-      channel === undefined ||
-      this.#asking.has(channelId) ||
-      channel.messages.some(isDirectoryAsk)
-    ) {
-      return;
-    }
-    this.#asking.add(channelId);
-    const names = bots.map((bot) => this.#bot(bot)?.name ?? bot);
-    const data: DirectoryAsked = { ask: "directory", bots };
-    this.postSystem(
-      channelId,
-      `Which folder ${names.length === 1 ? "does" : "do"} ${NAMES.format(names)} work in?`,
-      { data },
-    )
-      .catch((err: unknown) => {
-        this.#warn(
-          `Channel "${channelId}" could not ask for a directory: ${reason(err)}`,
-        );
-      })
-      .finally(() => this.#asking.delete(channelId));
-  }
-
-  #resume(channelId: string): void {
-    const waiting = this.#waiting.get(channelId);
-    if (waiting === undefined) {
-      return;
-    }
-    for (const [bot, [first, ...more]] of waiting.bots) {
-      if (first === undefined || this.#needsDirectory(bot, channelId)) {
-        continue;
-      }
-      waiting.bots.delete(bot);
-      this.#hosted().received(bot, first, ...more);
-    }
-    if (waiting.bots.size === 0) {
-      this.#waiting.delete(channelId);
-    }
-  }
-
-  #waitForAskedDirectories(): void {
-    for (const channel of this.#board.all()) {
-      const { channelId, messages } = channel;
-      if (!messages.some(isDirectoryAsk)) {
-        continue;
-      }
-      for (const { bot } of channel.bots) {
-        if (!this.#needsDirectory(bot, channelId)) {
-          continue;
-        }
-        const seen = this.#board.session(bot, channelId)?.lastSeenMessageId;
-        const unanswered = messages
-          .slice(
-            messages.findIndex((message) => message.messageId === seen) + 1,
-          )
-          .filter((message) => this.#notified(message).includes(bot));
-        if (unanswered.length > 0) {
-          this.#wait(bot, channelId, unanswered);
-        }
-      }
-    }
   }
 
   #notified(message: ChannelMessage): string[] {
@@ -842,27 +607,6 @@ export class ChatService {
     return { reset: true };
   }
 
-  /** Sets the directory the channel's bots work in; the bots waiting for it answer. */
-  async setDirectory(
-    channelId: string,
-    cwd: string,
-    emit: Emit,
-  ): Promise<void> {
-    this.#channel(channelId);
-    if (!ABSOLUTE_PATH.test(cwd)) {
-      throw new DirectoryRefused(
-        `"${cwd}" is not an absolute path. Write the whole path of the folder, such as /Users/me/notes.`,
-      );
-    }
-    if (this.#directoryExists?.(cwd) === false) {
-      throw new DirectoryRefused(`There is no folder at "${cwd}".`);
-    }
-    await emit(ChannelDirectorySet.create({ channelId, cwd }), {
-      correlationId: channelId,
-    });
-    await this.#folded(() => this.#board.get(channelId)?.directory === cwd);
-  }
-
   #subscribed(bot: string, channel: ChannelState): void {
     if (!channel.bots.some((subscription) => subscription.bot === bot)) {
       throw new NotSubscribed(bot, channel.channelId);
@@ -1085,8 +829,8 @@ export class ChatService {
   }
 
   toolsForRun(runId: string): readonly BotTool[] {
-    const { bot, channelId } = this.sessionOf(runId);
-    const def = this.#botIn(bot, channelId);
+    const { bot } = this.sessionOf(runId);
+    const def = this.#bot(bot);
     if (def === undefined) {
       throw new UnknownBot(bot);
     }
@@ -1105,7 +849,7 @@ export class ChatService {
     signal: AbortSignal,
   ): Promise<BotToolResult> {
     const session = this.sessionOf(runId);
-    const bot = this.#botIn(session.bot, session.channelId);
+    const bot = this.#bot(session.bot);
     if (bot === undefined) {
       throw new UnknownBot(session.bot);
     }
@@ -1118,7 +862,7 @@ export class ChatService {
     return this.#callTool(session, runId, toolName, tool, input, signal);
   }
 
-  /** Calls one of the trigger tools of a bot made in the chat, as {@link runTool} calls the bot's own tools. */
+  /** Calls one of the bot's trigger tools, as {@link runTool} calls the bot's own tools. */
   async runTriggerTool(
     runId: string,
     toolName: TriggerToolName,
@@ -1137,7 +881,7 @@ export class ChatService {
   }
 
   botTriggerEvents(bot: string): readonly BotTriggerSpec[] | undefined {
-    return this.#botRegistry?.triggerEvents(bot);
+    return this.#bots.triggerEvents(bot);
   }
 
   async #callTool(
@@ -1294,30 +1038,10 @@ const TRIGGER_TOOLS: Record<
   }),
 };
 
-function isDirectoryAsk(message: ChannelMessage): boolean {
-  return (
-    message.authorId === SYSTEM_AUTHOR &&
-    DirectoryAsked.safeParse(message.data).success
-  );
-}
-
 function mentionsIn(channel: ChannelState, content: string): string[] {
   return parseMentions(
     content,
     channel.bots.map(({ bot }) => bot),
-  );
-}
-
-function sameSubscriptions(
-  a: readonly Subscription[],
-  b: readonly Subscription[],
-): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (each, index) =>
-        each.bot === b[index]!.bot && each.notify === b[index]!.notify,
-    )
   );
 }
 

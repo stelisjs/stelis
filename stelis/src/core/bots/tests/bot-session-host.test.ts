@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
   afterEach,
   beforeEach,
@@ -19,7 +18,6 @@ import {
   type BotSession,
   type ChannelMessage,
 } from "../definitions/bot.js";
-import { defineChannel, type ChannelDef } from "../definitions/channel.js";
 import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
@@ -27,7 +25,6 @@ import type { AgentsConfig } from "../../config/definitions/agents.js";
 import type { FolderMcp } from "../../sessions/definitions/session.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import { command } from "../../eventsourcing/definitions/command.js";
 
 const hosts: BotSessionHost[] = [];
 let processes: FakeProcessHost;
@@ -56,16 +53,12 @@ async function start(
   bots: BotDef[],
   {
     runs = [],
-    directory,
     directoryExists,
-    channelDefs,
     agents,
     folderMcp,
   }: {
     runs?: RunState[];
-    directory?: string;
     directoryExists?: (path: string) => boolean;
-    channelDefs?: ChannelDef[];
     agents?: AgentsConfig;
     folderMcp?: (folder: string) => FolderMcp | undefined;
   } = {},
@@ -78,12 +71,12 @@ async function start(
     openedAt: new Date(),
     openedPosition: 1,
     messages: [],
-    ...(directory === undefined ? {} : { directory }),
   };
+  const lookup = new Map(bots.map((bot) => [bot.id, bot]));
   const sessions = new Map<string, Map<string, BotSessionEntry>>();
   const sessionLog = {
     started: vi.fn<BotSessionLog["started"]>(async ({ tags }) => {
-      const { bot, channelId, sessionId, lastMessageId } = tags;
+      const { bot, channelId, sessionId, lastMessageId, cwd } = tags;
       if (sessionId === undefined) {
         return;
       }
@@ -95,6 +88,7 @@ async function start(
         ...(lastMessageId === undefined
           ? {}
           : { lastSeenMessageId: lastMessageId }),
+        ...(cwd === undefined ? {} : { cwd }),
       });
       sessions.set(channelId, entries);
     }),
@@ -104,7 +98,7 @@ async function start(
   const host = new BotSessionHost({
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
-    bots,
+    bots: lookup,
     channels: {
       get: (id) => (id === "chat" ? channel : undefined),
       forBot: () => [channel],
@@ -116,7 +110,6 @@ async function start(
       all: () => runs,
     },
     ...(directoryExists === undefined ? {} : { directoryExists }),
-    ...(channelDefs === undefined ? {} : { channelDefs }),
     ...(agents === undefined ? {} : { agents }),
     ...(folderMcp === undefined ? {} : { folderMcp }),
     sessionLog,
@@ -133,7 +126,8 @@ async function start(
     channel.messages = [...channel.messages, each];
   };
   const reset = (key = "chat") => sessions.delete(key);
-  return { host, sessionLog, receive, post, reset };
+  const replace = (bot: BotDef) => lookup.set(bot.id, bot);
+  return { host, sessionLog, receive, post, reset, replace };
 }
 
 async function idle(host: BotSessionHost) {
@@ -158,41 +152,6 @@ function recording(spec: Partial<Parameters<typeof defineBot>[0]> = {}) {
 }
 
 describe("a session per batch of notifications", () => {
-  test("a channel's instructions and tools replace the bot's own in its sessions", async () => {
-    const tools = [command("Route", z.object({}))];
-    const helper = recording();
-    const router = recording({ id: "router", name: "Router" });
-    const { host, receive } = await start([helper.bot, router.bot], {
-      channelDefs: [
-        defineChannel({
-          id: "chat",
-          name: "Chat",
-          bots: [
-            {
-              bot: helper.bot,
-              notify: "all",
-              instructions: "Messages are issues.",
-              mcpTools: tools,
-            },
-            { bot: router.bot, notify: "all" },
-          ],
-        }),
-      ],
-    });
-    receive(message("hi"), "helper");
-    receive(message("hi"), "router");
-    await vi.waitFor(() => expect(processes.processes).toHaveLength(2));
-    processes.processes.forEach((each) => each.exit(0));
-    await idle(host);
-
-    expect(helper.sessions[0]!.prompt).toMatch(
-      /^Messages are issues\.\n\nnew messages/,
-    );
-    expect(helper.sessions[0]!.mcpTools).toBe(tools);
-    expect(router.sessions[0]!.prompt).toMatch(/^Be brief\.\n\nnew messages/);
-    expect(router.sessions[0]!.mcpTools).toEqual([]);
-  });
-
   test("messages that arrive while a session runs go to the next session as one batch", async () => {
     const { bot, sessions } = recording();
     const { host, receive } = await start([bot]);
@@ -367,11 +326,10 @@ describe("conversations", () => {
   });
 });
 
-describe("a channel's directory", () => {
-  test("the channel's sessions run in its directory, in place of their agent's", async () => {
-    const { bot, sessions } = recording({ agent: "claude" });
+describe("a bot's folder", () => {
+  test("the bot's sessions run in its folder, in place of their agent's directory", async () => {
+    const { bot, sessions } = recording({ agent: "claude", folder: "/work" });
     const { host, receive, sessionLog } = await start([bot], {
-      directory: "/work",
       directoryExists: () => true,
       agents: { claude: { cwd: "/target" } },
     });
@@ -385,10 +343,9 @@ describe("a channel's directory", () => {
     expect(sessionLog.started.mock.calls[1]![0].tags.cwd).toBe("/work");
   });
 
-  test("a session whose directory is missing fails its run with that reason", async () => {
-    const { bot } = recording();
+  test("a session whose folder is missing fails its run with that reason", async () => {
+    const { bot } = recording({ folder: "/gone" });
     const { host, receive, sessionLog } = await start([bot], {
-      directory: "gone",
       directoryExists: () => false,
     });
     receive(message("root"));
@@ -398,11 +355,34 @@ describe("a channel's directory", () => {
     expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
       exitCode: 1,
       reason:
-        'The session could not be prepared: The channel\'s directory "gone" does not exist.',
+        'The session could not be prepared: The bot\'s folder "/gone" does not exist.',
     });
   });
 
-  test("a bot whose agent has no directory fails its run in a channel without one, and never runs in the project", async () => {
+  test("a session in another folder than the last one starts a new conversation, and the next one resumes it", async () => {
+    const { bot, sessions } = recording({ agent: "claude", folder: "/a" });
+    const { host, receive, replace } = await start([bot], {
+      directoryExists: () => true,
+    });
+    receive(message("one"));
+    await idle(host);
+    receive(message("two"));
+    await idle(host);
+    replace({ ...bot, folder: "/b" });
+    receive(message("three"));
+    await idle(host);
+    receive(message("four"));
+    await idle(host);
+
+    expect(sessions.map(({ cwd, resume }) => [cwd, resume])).toEqual([
+      ["/a", undefined],
+      ["/a", sessions[0]!.runId],
+      ["/b", undefined],
+      ["/b", sessions[2]!.runId],
+    ]);
+  });
+
+  test("a bot without a folder whose agent has no directory fails its run, and never runs in the project", async () => {
     const { bot } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
       agents: { claude: {} },
@@ -414,18 +394,15 @@ describe("a channel's directory", () => {
     expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
       exitCode: 1,
       reason:
-        'The session could not be prepared: Bot "helper" has no directory to work in: the channel has none and agents.claude has no cwd.',
+        'The session could not be prepared: Bot "helper" has no folder to work in, and agents.claude has no cwd.',
     });
   });
 
   test("a session of a bot with an agent gets the MCP servers of its folder, read as each session starts", async () => {
-    const { bot, sessions } = recording({ agent: "claude" });
+    const { bot, sessions } = recording({ agent: "claude", folder: "/work" });
     let servers: FolderMcp | undefined;
     const folderMcp = vi.fn((_folder: string) => servers);
-    const { host, receive } = await start([bot], {
-      directory: "/work",
-      folderMcp,
-    });
+    const { host, receive } = await start([bot], { folderMcp });
     receive(message("root"));
     await idle(host);
     servers = { config: "/work/.mcp.json", allowedTools: ["mcp__playwright"] };
@@ -441,12 +418,9 @@ describe("a channel's directory", () => {
   });
 
   test("a bot without an agent gets no MCP servers from its folder", async () => {
-    const { bot, sessions } = recording();
+    const { bot, sessions } = recording({ folder: "/work" });
     const folderMcp = vi.fn(() => ({ config: "x", allowedTools: [] }));
-    const { host, receive } = await start([bot], {
-      directory: "/work",
-      folderMcp,
-    });
+    const { host, receive } = await start([bot], { folderMcp });
     receive(message("root"));
     await idle(host);
 
@@ -455,9 +429,8 @@ describe("a channel's directory", () => {
   });
 
   test("a folder whose MCP servers cannot be read fails the run with the reason", async () => {
-    const { bot } = recording({ agent: "claude" });
+    const { bot } = recording({ agent: "claude", folder: "/work" });
     const { host, receive, sessionLog } = await start([bot], {
-      directory: "/work",
       folderMcp: () => {
         throw new Error("/work/.mcp.json is not valid JSON: Unexpected end");
       },
@@ -489,7 +462,7 @@ describe("a channel's directory", () => {
 });
 
 describe("an agent's directory", () => {
-  test("a session runs in its agent's directory when the channel has none", async () => {
+  test("a session runs in its agent's directory when the bot has no folder", async () => {
     const { bot, sessions } = recording({ agent: "claude" });
     const { host, receive, sessionLog } = await start([bot], {
       directoryExists: () => true,

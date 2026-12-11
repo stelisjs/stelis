@@ -1,19 +1,39 @@
 import { resolve } from "node:path";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { shellQuote, type BotSession } from "stelisjs";
-import { defineBot } from "stelisjs/bots/claude";
+import {
+  defineBotTemplate as defineTemplate,
+  instantiateBot,
+  shellQuote,
+  type BotSession,
+} from "stelisjs";
+import {
+  defineBotTemplate,
+  type ClaudeBotTemplateSpec,
+} from "stelisjs/bots/claude";
 import { command } from "stelisjs/events";
 
 const ReadNotes = command("ReadNotes", z.object({}));
 
-const notes = defineBot({
-  id: "notes",
-  name: "Notes",
-  model: "sonnet",
-  effort: "low",
+const notesBot = (spec: Partial<ClaudeBotTemplateSpec>) =>
+  instantiateBot(
+    defineTemplate(
+      defineBotTemplate({
+        name: "notes",
+        model: "sonnet",
+        effort: "low",
+        tools: [],
+        instructions: "You keep the notes.",
+        ...spec,
+      }),
+    ),
+    "notes",
+    "Notes",
+    { model: "sonnet", effort: "low" },
+  );
+
+const notes = notesBot({
   tools: [ReadNotes],
-  instructions: "You keep the notes.",
   mcpConfig: "config/mcp.json",
   allowedTools: ({ cwd }) => (cwd === undefined ? [] : ["Bash(git:*)"]),
 });
@@ -68,7 +88,7 @@ test("a session adds the plugin directories, MCP config and allowed tools of the
   expect(notes.agent).toBe("claude");
 });
 
-test("a resumed session continues the earlier one with the extra tools of its channel", () => {
+test("a resumed session continues the earlier one with the tools allowed for its folder", () => {
   expect(newSession({ ...session, resume: "run-1", cwd: "/tmp/channel" })).toBe(
     [
       "claude --model sonnet --effort low",
@@ -94,13 +114,7 @@ test("the session of a workflow stage, which has no channel, starts claude the s
 });
 
 test("every MCP config goes to --mcp-config, a relative one from the app's root and an absolute one as it is", () => {
-  const several = defineBot({
-    id: "notes",
-    name: "Notes",
-    model: "sonnet",
-    effort: "low",
-    tools: [],
-    instructions: "You keep the notes.",
+  const several = notesBot({
     mcpConfig: [".mcp.json", "/home/me/notes/.mcp.json"],
   });
   const command = (
@@ -112,13 +126,7 @@ test("every MCP config goes to --mcp-config, a relative one from the app's root 
 });
 
 test("every plugin goes to --plugin-dir, a relative one from the app's root", () => {
-  const withPlugins = defineBot({
-    id: "notes",
-    name: "Notes",
-    model: "sonnet",
-    effort: "low",
-    tools: [],
-    instructions: "You keep the notes.",
+  const withPlugins = notesBot({
     pluginDirs: ["plugin", "/home/me/skills"],
   });
   const command = (
@@ -150,5 +158,11 @@ test("the MCP servers of the session's folder come after every other config, wit
   );
   expect(started).toContain(
     "--allowedTools Read,mcp__playwright,mcp__stelis__sendMessage,",
+  );
+});
+
+test("the template's instructions come before the bot's profile", () => {
+  expect(notes.instructions).toMatch(
+    /^You keep the notes\.\n\nYou have no profile yet/,
   );
 });

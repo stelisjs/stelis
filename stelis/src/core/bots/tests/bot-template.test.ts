@@ -19,39 +19,36 @@ import { Queries } from "../../eventsourcing/services/queries.js";
 import type { Emit } from "../../runs/definitions/reaction.js";
 import { ReactionRouter } from "../../runs/services/reaction-router.js";
 import {
-  CreateDynamicBot,
+  CreateBot,
   ListBots,
-  ListDynamicBotTemplates,
-  PreviewDynamicBot,
+  ListBotTemplates,
+  PreviewBot,
   SendChannelMessage,
   stelisCommands,
   stelisQueries,
-  UpdateDynamicBot,
+  UpdateBot,
   WriteBotProfile,
 } from "../../system/commands/stelis-commands.js";
 import { BOT_SESSION_RUN_TYPE } from "../../system/definitions/stelis-runs.js";
 import type { RunState } from "../../runs/projections/run-fold.js";
-import {
-  DynamicBotCreated,
-  stelisEvents,
-} from "../../system/events/stelis-events.js";
+import { BotCreated, stelisEvents } from "../../system/events/stelis-events.js";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
-import { defineBot, toolName, type BotDef } from "../definitions/bot.js";
+import { toolName, type BotDef } from "../definitions/bot.js";
 import { BotSessionHost } from "../services/bot-session-host.js";
 import { ChannelBoard } from "../services/channel-board.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
 import { chatQueryHandlers } from "../handlers/chat-queries.js";
 import { ChatService } from "../services/chat-service.js";
 import {
-  defineDynamicBotTemplate,
-  instantiateDynamicBot,
-} from "../definitions/dynamic-bot.js";
-import { DynamicBotRegistry } from "../services/dynamic-bot-registry.js";
+  defineBotTemplate,
+  instantiateBot,
+} from "../definitions/bot-template.js";
+import { BotRegistry } from "../services/bot-registry.js";
 import { BOT_AVATAR_IDS } from "../definitions/bot-avatars.js";
 
 afterEach(() => vi.restoreAllMocks());
 
-const template = defineDynamicBotTemplate({
+const template = defineBotTemplate({
   name: "claude",
   prompt: "Take notes.",
   configurable: {
@@ -110,34 +107,38 @@ const emitTo =
     return envelope!;
   };
 
+const madeIn = (log: EventLog) => ({
+  emit: emitTo(log),
+  getState: createLogGetState(log),
+});
+
 function registry(
   log: EventLog,
-  extra: Partial<ConstructorParameters<typeof DynamicBotRegistry>[0]> = {},
+  extra: Partial<ConstructorParameters<typeof BotRegistry>[0]> = {},
 ) {
-  return new DynamicBotRegistry({
+  return new BotRegistry({
     log,
     templates: [template],
-    bots: [],
     ...extra,
   });
 }
 
 test("binds independently validated settings for each instance", () => {
-  const first = instantiateDynamicBot(template, "first", "first", {
+  const first = instantiateBot(template, "first", "first", {
     model: "opus-5",
     limit: "7",
   });
-  const second = instantiateDynamicBot(template, "second", "second", {});
+  const second = instantiateBot(template, "second", "second", {});
   expect(commandOf(first)).toBe("new opus-5 Read 7 p");
   expect(commandOf(second)).toBe("new sonnet-5 Read 2 p");
   expect(first.instructions).toContain("You have no profile yet");
   expect(() =>
-    instantiateDynamicBot(template, "bad", "bad", {
+    instantiateBot(template, "bad", "bad", {
       model: "invalid",
     } as never),
   ).toThrow(z.ZodError);
   expect(() =>
-    instantiateDynamicBot(template, "bad", "bad", { extra: true } as never),
+    instantiateBot(template, "bad", "bad", { extra: true } as never),
   ).toThrow(z.ZodError);
 });
 
@@ -145,7 +146,7 @@ test.each([undefined, null, [], { model: "string" }])(
   "rejects a malformed configurable map: %j",
   (configurable) => {
     expect(() =>
-      defineDynamicBotTemplate({
+      defineBotTemplate({
         name: "bad",
         configurable: configurable as never,
         newSession: "true",
@@ -156,9 +157,7 @@ test.each([undefined, null, [], { model: "string" }])(
 
 test("generates distinct IDs for bots with the same name and restores them from the log", async () => {
   const log = makeLog();
-  const bots = registry(log, {
-    bots: [defineBot({ id: "writer", name: "writer", newSession: "true" })],
-  });
+  const bots = registry(log);
   await bots.start();
   const [first, second] = await Promise.all([
     bots.create(
@@ -167,15 +166,14 @@ test("generates distinct IDs for bots with the same name and restores them from 
         template: "claude",
         config: { model: "opus-5", limit: "9" },
       },
-      emitTo(log),
+      madeIn(log),
     ),
     bots.create(
       { name: "writer", template: "claude", config: {} },
-      emitTo(log),
+      madeIn(log),
     ),
   ]);
   expect(first.id).not.toBe(second.id);
-  expect(bots.get("writer")?.newSession).toBe("true");
   bots.stop();
   const restarted = registry(log);
   await restarted.start();
@@ -195,7 +193,7 @@ test("warns and keeps the instance when a saved template is unavailable", async 
   const log = makeLog();
   const saved = await registry(log).create(
     { name: "saved", template: "claude" },
-    emitTo(log),
+    madeIn(log),
   );
   const warn = vi.fn();
   const bots = registry(log, { templates: [], warn });
@@ -216,7 +214,7 @@ test("updates persisted settings and avatars, validates edits, and replays the l
   await bots.start();
   const created = await bots.create(
     { name: "editor", template: "claude" },
-    emitTo(log),
+    madeIn(log),
   );
   try {
     expect(BOT_AVATAR_IDS).toContain(created.avatar);
@@ -250,16 +248,16 @@ test("updates persisted settings and avatars, validates edits, and replays the l
     await expect(
       bots.update("absent", updated, emitTo(log)),
     ).rejects.toMatchObject({
-      code: "unknown_dynamic_bot",
+      code: "unknown_bot",
     });
     const events = [];
     for await (const event of log.read()) {
       events.push(event);
     }
     expect(events.map((event) => event.type)).toEqual([
-      "stelis.DynamicBotCreated",
-      "stelis.DynamicBotUpdated",
-      "stelis.DynamicBotUpdated",
+      "stelis.BotCreated",
+      "stelis.BotUpdated",
+      "stelis.BotUpdated",
     ]);
   } finally {
     bots.stop();
@@ -310,8 +308,7 @@ test("creates bots through commands and starts a new session with their settings
   const host = new BotSessionHost({
     attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
     processes,
-    bots: [],
-    botRegistry: bots,
+    bots,
     channels: board,
     runBoard: { get: () => undefined, all: () => [] },
     sessionLog: {
@@ -324,8 +321,7 @@ test("creates bots through commands and starts a new session with their settings
     attachments: new MemoryAttachmentStore(),
     log,
     board,
-    bots: [],
-    botRegistry: bots,
+    bots,
     sessions: host,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
@@ -359,7 +355,7 @@ test("creates bots through commands and starts a new session with their settings
     ).bots;
   try {
     const preview = await queries.query(
-      PreviewDynamicBot.create({
+      PreviewBot.create({
         name: "writer",
         template: "claude",
         config: { model: "opus-5" },
@@ -369,9 +365,7 @@ test("creates bots through commands and starts a new session with their settings
     expect(preview).toEqual({ newSession: "new opus-5 Read 2 {{prompt}}" });
     expect(processes.specs).toHaveLength(0);
     expect(bots.all()).toEqual([]);
-    const discovery = (await queries.query(
-      ListDynamicBotTemplates.create({}),
-    )) as {
+    const discovery = (await queries.query(ListBotTemplates.create({}))) as {
       templates: {
         configurable: { properties: { model: { enum: string[] } } };
       }[];
@@ -382,12 +376,10 @@ test("creates bots through commands and starts a new session with their settings
       "opus-5",
     ]);
     expect(
-      await send(
-        CreateDynamicBot.create({ name: "writer", template: "missing" }),
-      ),
+      await send(CreateBot.create({ name: "writer", template: "missing" })),
     ).toMatchObject({
       status: "rejected",
-      reason: 'Unknown dynamic bot template "missing".',
+      reason: 'Unknown bot template "missing".',
     });
     for (const config of [
       { model: "invalid" },
@@ -396,7 +388,7 @@ test("creates bots through commands and starts a new session with their settings
     ] as Record<string, string | string[]>[]) {
       expect(
         await send(
-          CreateDynamicBot.create({
+          CreateBot.create({
             name: "writer",
             template: "claude",
             config,
@@ -409,7 +401,7 @@ test("creates bots through commands and starts a new session with their settings
     }
     expect(bots.all()).toEqual([]);
     const created = await send(
-      CreateDynamicBot.create({
+      CreateBot.create({
         name: "writer",
         template: "claude",
         config: { model: "opus-5", allowedTools: ["WebSearch"] },
@@ -420,9 +412,9 @@ test("creates bots through commands and starts a new session with their settings
     expect(botId).toEqual(expect.any(String));
     expect(created.caused).toEqual([
       expect.objectContaining({
-        type: "stelis.DynamicBotCreated",
+        type: "stelis.BotCreated",
         causationId: created.command.id,
-        streamId: `dynamic-bot:${botId}`,
+        streamId: `bot:${botId}`,
       }),
       expect.objectContaining({ type: "stelis.ChannelOpened" }),
       expect.objectContaining({ type: "stelis.ChannelSystemMessagePosted" }),
@@ -465,14 +457,14 @@ test("creates bots through commands and starts a new session with their settings
       prompt: "Updated prompt",
     } as const;
     expect(
-      await send(UpdateDynamicBot.create({ id: botId, ...changed })),
+      await send(UpdateBot.create({ id: botId, ...changed })),
     ).toMatchObject({
       status: "done",
       result: { ...changed, version: 2 },
     });
     expect(await listed()).toMatchObject([{ ...changed, version: 2 }]);
     expect(
-      await send(UpdateDynamicBot.create({ id: botId, ...changed })),
+      await send(UpdateBot.create({ id: botId, ...changed })),
     ).toMatchObject({
       status: "rejected",
       reason: "Bot settings changed. Reopen the editor and try again.",
@@ -496,28 +488,18 @@ test("creates bots through commands and starts a new session with their settings
   }
 });
 
-test("a bot made without a profile asks for one and writes it from its session, which a bot defined in code cannot", async () => {
+test("a bot made without a profile asks for one and writes it from its session", async () => {
   const log = makeLog();
-  const bots = registry(log, {
-    bots: [
-      defineBot({
-        id: "coded",
-        name: "coded",
-        instructions: "Review diffs.",
-        newSession: "true",
-      }),
-    ],
-  });
+  const bots = registry(log);
   await bots.start();
   const board = new ChannelBoard({ log });
   await board.start();
-  const sessions = new Map([["coded-run", "coded"]]);
+  const sessions = new Map<string, string>();
   const chats = new ChatService({
     attachments: new MemoryAttachmentStore(),
     log,
     board,
-    bots: [],
-    botRegistry: bots,
+    bots,
     runBoard: {
       get: (runId) => {
         const bot = sessions.get(runId);
@@ -548,7 +530,7 @@ test("a bot made without a profile asks for one and writes it from its session, 
   };
   try {
     const created = await send(
-      CreateDynamicBot.create({ name: "helper", template: "claude" }),
+      CreateBot.create({ name: "helper", template: "claude" }),
     );
     const { id } = created.result as { id: string };
     expect(bots.get(id)!.instructions).toContain("You have no profile yet");
@@ -568,18 +550,6 @@ test("a bot made without a profile asks for one and writes it from its session, 
     expect(bots.get(id)!.instructions).toMatch(
       /^Track my reading list\.\n\nThis is your profile\./,
     );
-
-    expect(
-      await send(
-        WriteBotProfile.create({ profile: "Approve it." }),
-        "coded-run",
-      ),
-    ).toMatchObject({
-      status: "rejected",
-      reason:
-        'Bot "coded" is defined in code, so its profile cannot change in the app.',
-    });
-    expect(bots.get("coded")!.instructions).toBe("Review diffs.");
   } finally {
     chats.stop();
     await router.stop();
@@ -597,7 +567,7 @@ test("saves a prompt override and replays it", async () => {
     config: { limit: "7" },
     prompt: "Write notes for the owner.",
   };
-  const created = await bots.create(input, emitTo(log));
+  const created = await bots.create(input, madeIn(log));
   const saved = [];
   for await (const event of log.read()) {
     saved.push(event);
@@ -613,7 +583,7 @@ test("saves a prompt override and replays it", async () => {
     await expect(
       restored.create(
         { name: "invalid", template: "claude", prompt: 3 },
-        emitTo(log),
+        madeIn(log),
       ),
     ).rejects.toMatchObject({ code: "invalid_bot_config" });
   } finally {
@@ -623,7 +593,7 @@ test("saves a prompt override and replays it", async () => {
 
 test("previews validate settings and do not append events", async () => {
   const log = makeLog();
-  const simple = defineDynamicBotTemplate({
+  const simple = defineBotTemplate({
     name: "simple",
     configurable: {},
     newSession: ({ prompt }) => `echo ${prompt}`,
@@ -646,7 +616,7 @@ test("previews validate settings and do not append events", async () => {
 
 test("preview passes the symbolic prompt and the settings to the command", () => {
   const log = makeLog();
-  const variableTemplate = defineDynamicBotTemplate({
+  const variableTemplate = defineBotTemplate({
     name: "variable",
     configurable: { model: z.enum(["small", "large"]) },
     newSession: (session, config) =>
@@ -674,7 +644,7 @@ test("rejects a stale editor save without overwriting intervening settings", asy
         template: "claude",
         config: { model: "sonnet-5" },
       },
-      emitTo(log),
+      madeIn(log),
     );
     const editorA = bots.instance(created.id)!;
     const editorB = bots.instance(created.id)!;
@@ -718,8 +688,7 @@ test("renames a bot by stable ID and keeps its channel's history", async () => {
     attachments: new MemoryAttachmentStore(),
     log,
     board,
-    bots: [],
-    botRegistry: bots,
+    bots,
     sessions: { received: vi.fn() } as any,
     runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
   });
@@ -727,7 +696,7 @@ test("renames a bot by stable ID and keeps its channel's history", async () => {
   try {
     const created = await bots.create(
       { name: "Original", template: "claude" },
-      emitTo(log),
+      madeIn(log),
     );
     expect(created).toHaveProperty("id", expect.any(String));
     expect(created.id).not.toBe(created.name);
@@ -767,7 +736,7 @@ test("renames a bot by stable ID and keeps its channel's history", async () => {
 const Notes = command("notes.Write", z.object({}));
 const SaveEntries = command("catalogue.SaveEntries", z.object({}));
 const Query = query("catalogue.Query", z.object({}));
-const toolTemplate = defineDynamicBotTemplate({
+const toolTemplate = defineBotTemplate({
   name: "tools",
   configurable: {},
   newSession: "true",
@@ -776,7 +745,7 @@ const toolTemplate = defineDynamicBotTemplate({
 
 function pluginRegistry(
   log: EventLog,
-  extra: Partial<ConstructorParameters<typeof DynamicBotRegistry>[0]> = {},
+  extra: Partial<ConstructorParameters<typeof BotRegistry>[0]> = {},
 ) {
   return registry(log, {
     templates: [toolTemplate],
@@ -797,11 +766,11 @@ test("a bot has the tools of its template and then of each plugin it names, each
   try {
     const scout = await bots.create(
       { name: "Scout", template: "tools", plugins: ["catalogue"] },
-      emitTo(log),
+      madeIn(log),
     );
     const critic = await bots.create(
       { name: "Critic", template: "tools" },
-      emitTo(log),
+      madeIn(log),
     );
     expect(toolsOf(bots.get(scout.id))).toEqual([
       "notes.Write",
@@ -825,7 +794,7 @@ test("refuses a plugin that is not configured or is named twice", async () => {
   await expect(
     bots.create(
       { name: "Scout", template: "tools", plugins: ["catalog"] },
-      emitTo(log),
+      madeIn(log),
     ),
   ).rejects.toMatchObject({
     code: "unknown_bot_plugin",
@@ -838,7 +807,7 @@ test("refuses a plugin that is not configured or is named twice", async () => {
         template: "tools",
         plugins: ["catalogue", "catalogue"],
       },
-      emitTo(log),
+      madeIn(log),
     ),
   ).rejects.toMatchObject({ code: "invalid_bot_config" });
   expect(() =>
@@ -859,7 +828,7 @@ test("an update that drops a plugin drops its tools, and a replay gives the same
   try {
     const created = await bots.create(
       { name: "Scout", template: "tools", plugins: ["catalogue"] },
-      emitTo(log),
+      madeIn(log),
     );
     id = created.id;
     await bots.update(id, { ...created, plugins: [] }, emitTo(log));
@@ -884,7 +853,7 @@ test("an update that drops a plugin drops its tools, and a replay gives the same
 test("a stored bot without plugins has the tools of its template", async () => {
   const log = makeLog();
   await log.append(
-    DynamicBotCreated.create({
+    BotCreated.create({
       id: "old",
       name: "Old",
       template: "tools",
@@ -911,7 +880,7 @@ test("a stored bot that names a plugin the config lacks runs without its tools a
   await saving.start();
   const created = await saving.create(
     { name: "Scout", template: "tools", plugins: ["catalogue"] },
-    emitTo(log),
+    madeIn(log),
   );
   await saving.update(
     created.id,
@@ -931,6 +900,118 @@ test("a stored bot that names a plugin the config lacks runs without its tools a
       ['Bot "Scout" names plugin "catalogue", which is not configured.'],
     ]);
   } finally {
+    bots.stop();
+  }
+});
+
+test("UpdateBot on a seeded bot succeeds with the version the seed gave it", async () => {
+  const log = makeLog();
+  await log.append(
+    BotCreated.create({
+      id: "assistant",
+      name: "Assistant",
+      template: "claude",
+      config: { model: "opus-5" },
+      avatar: "attentive-hexagon",
+    }),
+    { origin: "seedData" },
+  );
+  const bots = registry(log);
+  await bots.start();
+  try {
+    const seeded = bots.instance("assistant")!;
+    expect(seeded).toMatchObject({ name: "Assistant", version: 1 });
+
+    const updated = await bots.update(
+      "assistant",
+      { ...seeded, prompt: "Find jobs." },
+      emitTo(log),
+    );
+
+    expect(updated).toMatchObject({ id: "assistant", version: 2 });
+    const streams = [];
+    for await (const event of log.read()) {
+      streams.push([event.type, event.streamId]);
+    }
+    expect(streams).toEqual([
+      ["stelis.BotCreated", "bot:assistant"],
+      ["stelis.BotUpdated", "bot:assistant"],
+    ]);
+  } finally {
+    bots.stop();
+  }
+});
+
+test("a session of a bot made from a template with instructions starts with those instructions, then the bot's profile", async () => {
+  const instructed = defineBotTemplate({
+    name: "instructed",
+    configurable: {},
+    instructions: "You help one person with a job search.",
+    newSession: ({ prompt }) => prompt,
+  });
+  const profiled = instantiateBot(
+    instructed,
+    "a",
+    "A",
+    {},
+    {
+      prompt: "Look for Rust jobs.",
+    },
+  );
+  const unprofiled = instantiateBot(instructed, "b", "B", {});
+
+  expect(profiled.instructions).toMatch(
+    /^You help one person with a job search\.\n\nLook for Rust jobs\.\n\nThis is your profile\./,
+  );
+  expect(unprofiled.instructions).toMatch(
+    /^You help one person with a job search\.\n\nYou have no profile yet/,
+  );
+
+  const log = makeLog();
+  const bots = registry(log, { templates: [instructed] });
+  await bots.start();
+  const board = new ChannelBoard({ log });
+  await board.start();
+  const processes = new FakeProcessHost();
+  const host = new BotSessionHost({
+    attachmentUrls: new AttachmentUrls(new MemoryAttachmentStore()),
+    processes,
+    bots,
+    channels: board,
+    runBoard: { get: () => undefined, all: () => [] },
+    sessionLog: {
+      started: async () => {},
+      succeeded: async () => {},
+      failed: async () => {},
+    },
+  });
+  const chats = new ChatService({
+    attachments: new MemoryAttachmentStore(),
+    log,
+    board,
+    bots,
+    sessions: host,
+    runBoard: { get: () => undefined, all: () => [], onChange: () => () => {} },
+  });
+  await host.start("http://stelis.test");
+  await chats.start();
+  try {
+    const created = await chats.createBot(
+      { name: "Scout", template: "instructed", prompt: "Look for Rust jobs." },
+      madeIn(log),
+    );
+    await vi.waitFor(() => expect(processes.specs).toHaveLength(1));
+    const prompt = processes.specs[0]!.command;
+    const instructions = prompt.indexOf(
+      "You help one person with a job search.",
+    );
+    expect(instructions).toBeGreaterThanOrEqual(0);
+    expect(prompt.indexOf("Look for Rust jobs.")).toBeGreaterThan(instructions);
+    expect(created.prompt).toBe("Look for Rust jobs.");
+  } finally {
+    chats.stop();
+    await host.stop();
+    board.stop();
     bots.stop();
   }
 });
