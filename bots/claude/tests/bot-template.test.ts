@@ -7,8 +7,11 @@ import {
   channelHandlers,
   CreateDynamicBot,
   defineHandler,
+  defineProcessManager,
+  DynamicBotUpdated,
   ListDynamicBotTemplates,
   local,
+  ReadPluginOptions,
   RunFailed,
   SendChannelMessage,
   SetChannelDirectory,
@@ -46,7 +49,7 @@ const claudeAgent = {
 };
 
 const config = (
-  template: ReturnType<typeof defineBotTemplate>,
+  template: NonNullable<StelisConfig["dynamicBotTemplates"]>[number],
 ): StelisConfig => ({
   api: local({ db: "postgres://unused" }),
   events: {},
@@ -267,3 +270,123 @@ test("a bot's session gets the MCP servers of its conversation's folder as each 
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+const servers = z
+  .array(z.string())
+  .default([])
+  .meta({
+    title: "Servers",
+    "x-stelis-options": { source: "servers", label: "Servers" },
+  });
+
+test("the form asks for a template's own fields after the model and the effort, and lists what the app's source gives", async () => {
+  const listed = await testApp({
+    ...config(
+      defineBotTemplate({
+        name: "claude",
+        tools: [],
+        configurable: { servers },
+      }),
+    ),
+    fieldOptions: {
+      servers: async () => [
+        {
+          value: "playwright",
+          label: "playwright",
+          description: "Drives a browser",
+        },
+      ],
+    },
+  });
+  const { templates } = await listed.query(ListDynamicBotTemplates.create({}));
+  const options = await listed.query(
+    ReadPluginOptions.create({ source: "servers" }),
+  );
+  await listed.stop();
+
+  const { properties } = (
+    templates as { configurable: { properties: Record<string, unknown> } }[]
+  )[0]!.configurable;
+  expect(Object.keys(properties)).toEqual(["model", "effort", "servers"]);
+  expect(properties.servers).toMatchObject({
+    type: "array",
+    items: { type: "string" },
+    default: [],
+    "x-stelis-options": { source: "servers" },
+  });
+  expect(options).toEqual({
+    options: [
+      {
+        value: "playwright",
+        label: "playwright",
+        description: "Drives a browser",
+      },
+    ],
+  });
+});
+
+test("folder gets a new bot's fields, and a process manager each save of them", async () => {
+  const folders: string[][] = [];
+  const saved: unknown[] = [];
+  const picked = await testApp({
+    ...config(
+      defineBotTemplate({
+        name: "claude",
+        tools: [],
+        configurable: { servers },
+        folder: async ({ config }) => {
+          folders.push(config.servers);
+          return undefined;
+        },
+      }),
+    ),
+    processManagers: {
+      applyServers: defineProcessManager({
+        trigger: DynamicBotUpdated,
+        handler: async ({ payload }) => {
+          saved.push(payload.config);
+        },
+      }),
+    },
+  });
+  const make = async (fields: Record<string, unknown>) => {
+    const created = await picked.send(
+      CreateDynamicBot.create({
+        name: "Scout",
+        template: "claude",
+        config: { model: "opus", effort: "max", ...fields },
+      }),
+    );
+    return created.result as DynamicBotInstance;
+  };
+
+  const bot = await make({ servers: ["playwright"] });
+  await make({});
+  await picked.send(
+    UpdateDynamicBot.create({
+      id: bot.id,
+      name: bot.name,
+      template: "claude",
+      config: { model: "opus", effort: "max", servers: ["mail"] },
+      version: bot.version,
+    }),
+  );
+  await picked.settled();
+  await picked.stop();
+
+  expect(folders).toEqual([["playwright"], []]);
+  expect(saved).toEqual([{ model: "opus", effort: "max", servers: ["mail"] }]);
+});
+
+test.each(["model", "effort"])(
+  "a template cannot have a field of its own named %s",
+  (field) => {
+    expect(() =>
+      defineBotTemplate({
+        name: "claude",
+        tools: [],
+        configurable: { [field]: z.string() },
+      }),
+    ).toThrow(`Bot "claude" configurable cannot have "${field}"`);
+  },
+);

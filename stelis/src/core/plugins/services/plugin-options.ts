@@ -8,10 +8,12 @@ import { UnknownFieldOptions } from "../errors/plugin-errors.js";
 export interface FieldOption {
   value: string;
   label: string;
+  description?: string;
 }
 
 export interface FieldOptionsSource {
-  plugin: string;
+  /** The plugin whose `fieldOptions` has the source; without it, the app's own. */
+  plugin?: string;
   source: string;
   label: string;
 }
@@ -26,7 +28,7 @@ export type PluginOptionsProvider = (
 
 export class PluginOptions {
   private readonly providers = new Map<
-    string,
+    string | undefined,
     Record<string, PluginOptionsProvider>
   >();
   private readonly getState: GetState;
@@ -35,9 +37,13 @@ export class PluginOptions {
     plugins: readonly StelisPlugin[],
     getState: GetState,
     builtIn?: Record<string, PluginOptionsProvider>,
+    app?: Record<string, PluginOptionsProvider>,
   ) {
     if (builtIn) {
       this.providers.set("stelis", builtIn);
+    }
+    if (app) {
+      this.providers.set(undefined, app);
     }
     for (const plugin of pluginTree(plugins)) {
       if (plugin.fieldOptions) {
@@ -48,7 +54,7 @@ export class PluginOptions {
   }
 
   async get(
-    pluginName: string,
+    pluginName: string | undefined,
     source: string,
   ): Promise<{ options: FieldOption[] }> {
     const providers = this.providers.get(pluginName);

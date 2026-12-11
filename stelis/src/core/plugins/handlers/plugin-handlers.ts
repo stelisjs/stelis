@@ -39,12 +39,11 @@ export function pluginHandlers(
           ) {
             throw err;
           }
+          const owner = plugin === undefined ? "The app" : `Plugin "${plugin}"`;
           warn(
-            `Plugin "${plugin}" could not list its "${source}" options: ${reason(err)}`,
+            `${owner} could not list its "${source}" options: ${reason(err)}`,
           );
-          throw new Error(
-            `Plugin "${plugin}" could not list its "${source}" options.`,
-          );
+          throw new Error(`${owner} could not list its "${source}" options.`);
         }
       },
     }),

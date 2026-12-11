@@ -5,6 +5,7 @@ import { Label } from "./ui/label.js";
 import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import {
+  ChatFieldOptionList,
   ChatFieldOptions,
   type FieldOptionsControlLabels,
 } from "./chat-field-options.js";
@@ -23,6 +24,13 @@ export function configFieldKind(schema: BotConfigSchema) {
   }
   if (schema.type === "array" && schema.items?.enum) {
     return "multi";
+  }
+  if (
+    schema.type === "array" &&
+    schema.items?.type === "string" &&
+    schema["x-stelis-options"]
+  ) {
+    return "listed";
   }
   if (schema.type === "boolean") {
     return "boolean";
@@ -56,7 +64,10 @@ export function configDefaults(
       if (schema.type === "boolean" && required.includes(name)) {
         return [[name, false]];
       }
-      if (configFieldKind(schema) === "multi" && required.includes(name)) {
+      if (
+        ["multi", "listed"].includes(configFieldKind(schema)) &&
+        required.includes(name)
+      ) {
         return [[name, []]];
       }
       return [];
@@ -119,7 +130,7 @@ export function ChatBotConfigField({
   optionalLabel: string;
   jsonLabel: string;
   moreLabel: string;
-  optionsLabels?: FieldOptionsControlLabels;
+  optionsLabels: FieldOptionsControlLabels;
 }) {
   const id = useId();
   const describedBy =
@@ -196,12 +207,29 @@ function ConfigControl({
   onChange(value: unknown): void;
   jsonLabel: string;
   moreLabel: string;
-  optionsLabels?: FieldOptionsControlLabels;
+  optionsLabels: FieldOptionsControlLabels;
   common: { "aria-describedby": string | undefined; "aria-invalid": boolean };
 }) {
   const kind = configFieldKind(schema);
   const source = schema["x-stelis-options"];
-  if (kind === "string" && source && optionsLabels) {
+  if (kind === "listed" && source) {
+    return (
+      <ChatFieldOptionList
+        id={id}
+        source={source}
+        label={title}
+        value={
+          Array.isArray(value)
+            ? value.filter((entry) => typeof entry === "string")
+            : []
+        }
+        describedBy={common["aria-describedby"]}
+        labels={optionsLabels}
+        onChange={onChange}
+      />
+    );
+  }
+  if (kind === "string" && source) {
     return (
       <ChatFieldOptions
         id={id}

@@ -1040,3 +1040,99 @@ test("the form shows no plugin group when no plugin has a tool", async () => {
   expect(form()).not.toBeNull();
   expect(pluginGroup()).toBeNull();
 });
+
+const serverBox = (name: string) =>
+  [...chatRoot().querySelectorAll('[role="group"][aria-label="Servers"] label')]
+    .find((label) => label.querySelector("strong")?.textContent === name)
+    ?.querySelector('input[type="checkbox"]') ?? null;
+
+function mockServers(names?: string[]) {
+  const fetch = mockApi(names);
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, options) => {
+    const request = systemRequest(url, options);
+    if (request?.type === "stelis.ListDynamicBotTemplates") {
+      return json({
+        templates: [
+          {
+            name: "claude",
+            configurable: {
+              type: "object",
+              properties: {
+                servers: {
+                  type: "array",
+                  items: { type: "string" },
+                  default: [],
+                  title: "Servers",
+                  "x-stelis-options": { source: "servers", label: "Servers" },
+                },
+              },
+            },
+          },
+        ],
+      });
+    }
+    if (request?.type === "stelis.ReadPluginOptions") {
+      return json({
+        options: [
+          { value: "playwright", label: "Playwright" },
+          { value: "mail", label: "Mail", description: "Reads the inbox" },
+        ],
+      });
+    }
+    if (request?.type === "stelis.UpdateDynamicBot") {
+      return done({ ...request.payload, version: 2 });
+    }
+    return original(url, options);
+  });
+  return fetch;
+}
+
+test("a field that names an options source is a list with none ticked, and a new bot is made with the ticked ones", async () => {
+  const fetch = mockServers();
+  await render();
+  await act(async () => MockWebSocket.last.caughtUp());
+  await settle();
+  await create("New bot");
+  await settle();
+  expect(form()!.textContent).toContain("Reads the inbox");
+  expect((serverBox("Playwright") as HTMLInputElement).checked).toBe(false);
+  expect((serverBox("Mail") as HTMLInputElement).checked).toBe(false);
+  await typeInput(nameInput(), "Scout");
+  await click(serverBox("Mail"));
+  await submit(form());
+  expect(payloads(fetch, "stelis.CreateDynamicBot")[0]).toMatchObject({
+    name: "Scout",
+    config: { servers: ["mail"] },
+  });
+});
+
+test("editing a bot ticks the options it was saved with and saves the changed ones", async () => {
+  const fetch = mockServers(["Scout"]);
+  await render();
+  await act(async () => {
+    MockWebSocket.last.deliver(
+      envelope(1, "stelis.DynamicBotCreated", {
+        id: "bot-Scout",
+        name: "Scout",
+        template: "claude",
+        version: 1,
+        config: { servers: ["playwright"] },
+        plugins: [],
+      }),
+    );
+    MockWebSocket.last.caughtUp();
+  });
+  await settle();
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await click(botSettings());
+  await settle();
+  expect((serverBox("Playwright") as HTMLInputElement).checked).toBe(true);
+  expect((serverBox("Mail") as HTMLInputElement).checked).toBe(false);
+  await click(serverBox("Mail"));
+  await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
+  expect(payloads(fetch, "stelis.UpdateDynamicBot")[0]).toMatchObject({
+    id: "bot-Scout",
+    config: { servers: ["playwright", "mail"] },
+  });
+});

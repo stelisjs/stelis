@@ -182,10 +182,15 @@ export async function start(
     });
     base.defer(() => launcher.stop());
 
-    const pluginOptions = new PluginOptions(config.plugins, getState, {
-      bots: async () =>
-        botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
-    });
+    const pluginOptions = new PluginOptions(
+      config.plugins,
+      getState,
+      {
+        bots: async () =>
+          botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+      },
+      config.fieldOptions,
+    );
     const localFiles = new FileAttachmentStore(cwd, config.uploads);
     const attachments =
       base.files === undefined

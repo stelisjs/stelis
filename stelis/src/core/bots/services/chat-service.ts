@@ -286,7 +286,11 @@ export class ChatService {
     if (folder !== undefined) {
       try {
         const cwd = await folder(
-          { id: instance.id, name: instance.name },
+          {
+            id: instance.id,
+            name: instance.name,
+            config: this.#botRegistry.get(instance.id)!.config,
+          },
           { getState },
         );
         if (cwd !== undefined) {

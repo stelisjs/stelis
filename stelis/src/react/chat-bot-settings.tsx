@@ -172,6 +172,7 @@ export function ChatBotSettings({
                 optionalLabel={labels.optionalBotSetting}
                 jsonLabel={labels.botSettingJson}
                 moreLabel={labels.moreSettingOptions}
+                optionsLabels={labels}
               />
             ))}
           </section>

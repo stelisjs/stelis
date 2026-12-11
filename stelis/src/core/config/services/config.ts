@@ -150,15 +150,23 @@ export interface StelisConfig {
   cacheProjections?: Projection<any, any>[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
+  /** The sources a form field names in `x-stelis-options`; a plugin's are named together with the plugin. */
+  fieldOptions?: Record<string, PluginOptionsProvider>;
   /** Without it, every request has full access; with it, a handler answers `stelis.ReadUserRole`. */
   roles?: UserRoles;
 }
 
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
-  "api" | "groups" | "dynamicBotTemplates" | "uploads" | "roles" | "agents"
+  | "api"
+  | "groups"
+  | "dynamicBotTemplates"
+  | "uploads"
+  | "roles"
+  | "agents"
+  | "fieldOptions"
 > &
-  Pick<StelisConfig, "roles" | "agents"> & {
+  Pick<StelisConfig, "roles" | "agents" | "fieldOptions"> & {
     api: ResolvedApi;
     /** Every handler, from every group and plugin. */
     handlers: HandlerList;
@@ -272,6 +280,13 @@ const origins = z
   .readonly()
   .optional();
 
+const fieldOptions = z
+  .record(
+    z.string(),
+    z.custom<PluginOptionsProvider>((value) => typeof value === "function"),
+  )
+  .optional();
+
 const configSchema = z.strictObject({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
   seedData,
@@ -333,6 +348,7 @@ const configSchema = z.strictObject({
   cacheProjections,
   mcp,
   ui,
+  fieldOptions,
   roles: z
     .record(z.string(), z.array(z.custom<UserRoles[string][number]>()))
     .optional(),
@@ -370,12 +386,7 @@ const pluginSchema = z.strictObject({
   userSettings: z
     .custom<NonNullable<StelisPlugin["userSettings"]>>()
     .optional(),
-  fieldOptions: z
-    .record(
-      z.string(),
-      z.custom<PluginOptionsProvider>((value) => typeof value === "function"),
-    )
-    .optional(),
+  fieldOptions,
 });
 
 export interface LoadedConfig {

@@ -11,7 +11,6 @@ import {
 import { buildCommandRegistry } from "../../eventsourcing/definitions/command.js";
 import { z } from "zod";
 import type { BotTool } from "../../bots/definitions/bot.js";
-import type { PluginOptionsProvider } from "../../plugins/services/plugin-options.js";
 
 export interface PluginSetupGuide {
   title: string;
@@ -24,7 +23,6 @@ export type StelisPlugin = Omit<StelisConfig, HostOnlyKey | "groups"> & {
   icon?: string;
   setupGuide?: PluginSetupGuide;
   userSettings?: EventDef<string, z.ZodObject>;
-  fieldOptions?: Record<string, PluginOptionsProvider>;
 };
 
 export function definePlugin<const Config extends StelisPlugin>(
@@ -77,7 +75,6 @@ type ResolvedPlugin = Omit<ResolvedStelisConfig, HostOnlyKey | "groups"> & {
   icon?: string;
   setupGuide?: PluginSetupGuide;
   userSettings?: EventDef<string, z.ZodObject>;
-  fieldOptions?: Record<string, PluginOptionsProvider>;
 };
 
 export function mergePlugins(

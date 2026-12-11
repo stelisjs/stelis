@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
+import {
+  ChatFieldOptionList,
+  ChatFieldOptions,
+  fieldOptionsLabels,
+} from "../chat-field-options.js";
 import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";
@@ -146,4 +150,122 @@ test("exposes its invalid state on the named trigger", async () => {
   mockApi();
   await render("", { invalid: true });
   expect(channel().getAttribute("aria-invalid")).toBe("true");
+});
+
+const servers = { source: "servers", label: "Servers" };
+const playwright = {
+  value: "playwright",
+  label: "Playwright",
+  description: "Drives a browser",
+};
+const mail = { value: "mail", label: "Mail" };
+const rows = () =>
+  [...chatRoot().querySelectorAll('[aria-label="Servers"] li')].map((row) => [
+    row.querySelector("strong")?.textContent,
+    row.querySelector("small")?.textContent,
+    row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"),
+  ]);
+const tick = (label: string) =>
+  click(
+    [...chatRoot().querySelectorAll('[aria-label="Servers"] label')]
+      .find((row) => row.querySelector("strong")?.textContent === label)
+      ?.querySelector('input[type="checkbox"]') ?? null,
+  );
+function mockServers(options = [playwright, mail]) {
+  const fetch = vi.fn(async (url: string) => {
+    const request = systemRequest(url);
+    if (
+      request?.type === "stelis.ReadPluginOptions" &&
+      request.payload.plugin === undefined &&
+      request.payload.source === "servers"
+    ) {
+      return Response.json({ options });
+    }
+    throw new Error(`Unexpected request ${url}`);
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+async function renderList(value: string[] = []) {
+  const change = vi.fn();
+  function Field() {
+    const [current, setCurrent] = useState(value);
+    return (
+      <ChatFieldOptionList
+        id="servers"
+        source={servers}
+        value={current}
+        labels={labels}
+        onChange={(value) => {
+          change(value);
+          setCurrent(value);
+        }}
+      />
+    );
+  }
+  mounted = await mountShadow(<Field />);
+  await settle();
+  return change;
+}
+
+test("a list shows each of the app's options with its description and saves the ticked values", async () => {
+  mockServers();
+  const change = await renderList();
+  expect(rows()).toEqual([
+    ["Playwright", "Drives a browser", "false"],
+    ["Mail", undefined, "false"],
+  ]);
+  await tick("Mail");
+  await tick("Playwright");
+  expect(change).toHaveBeenLastCalledWith(["mail", "playwright"]);
+  await tick("Mail");
+  expect(change).toHaveBeenLastCalledWith(["playwright"]);
+  expect(rows().map(([, , ticked]) => ticked)).toEqual(["true", "false"]);
+});
+
+test("a list keeps a ticked value its source no longer gives, so it can be unticked", async () => {
+  mockServers([mail]);
+  const change = await renderList(["playwright", "mail"]);
+  expect(rows()).toEqual([
+    ["Mail", undefined, "true"],
+    ["playwright", undefined, "true"],
+  ]);
+  await tick("playwright");
+  expect(change).toHaveBeenLastCalledWith(["mail"]);
+  expect(rows()).toEqual([["Mail", undefined, "true"]]);
+});
+
+test("a list reads its options again each time it is shown", async () => {
+  const fetch = mockServers([mail]);
+  await renderList();
+  await mounted?.unmount();
+  fetch.mockResolvedValue(Response.json({ options: [mail, playwright] }));
+  await renderList();
+  expect(rows().map(([label]) => label)).toEqual(["Mail", "Playwright"]);
+});
+
+test("a list keeps its ticked values through a lookup error, retries, and says when there is nothing to tick", async () => {
+  const fetch = mockServers();
+  fetch.mockResolvedValue(
+    Response.json(
+      { error: { message: "The library folder is missing." } },
+      { status: 400 },
+    ),
+  );
+  const change = await renderList(["mail"]);
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
+    "The library folder is missing.",
+  );
+  expect(rows()).toEqual([["mail", undefined, "true"]]);
+  fetch.mockResolvedValue(Response.json({ options: [] }));
+  await click(button(labels.retryFieldOptions));
+  await settle();
+  expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
+  expect(chatRoot().textContent).toContain(labels.noFieldOptions);
+  fetch.mockResolvedValue(Response.json({ options: [mail] }));
+  await click(button(labels.retryFieldOptions));
+  await settle();
+  expect(rows()).toEqual([["Mail", undefined, "true"]]);
+  expect(button(labels.retryFieldOptions)).toBeNull();
+  expect(change).not.toHaveBeenCalled();
 });

@@ -9,6 +9,8 @@ import { useStelisClient } from "./provider.js";
 import { ask } from "./system-requests.js";
 import type { StelisClient } from "./client.js";
 import { Button } from "./ui/button.js";
+import { Checkbox } from "./ui/checkbox.js";
+import { Label } from "./ui/label.js";
 import {
   Select,
   SelectContent,
@@ -36,7 +38,7 @@ const cache = new WeakMap<StelisClient, Map<string, Promise<FieldOption[]>>>();
 
 function fetchOptions(
   client: StelisClient,
-  plugin: string,
+  plugin: string | undefined,
   source: string,
   refresh: boolean,
 ) {
@@ -58,7 +60,11 @@ function fetchOptions(
   return pending;
 }
 
-function useOptions({ plugin, source }: FieldOptionsSource, revision: number) {
+function useOptions(
+  { plugin, source }: FieldOptionsSource,
+  revision: number,
+  fresh = false,
+) {
   const client = useStelisClient();
   const [lookup, setLookup] = useState<Lookup>({});
   const [request, setRequest] = useState({ client, plugin, source, revision });
@@ -73,13 +79,13 @@ function useOptions({ plugin, source }: FieldOptionsSource, revision: number) {
   }
   useEffect(() => {
     let current = true;
-    void fetchOptions(client, plugin, source, revision > 0)
+    void fetchOptions(client, plugin, source, fresh || revision > 0)
       .then((options) => current && setLookup({ options }))
       .catch((error) => current && setLookup({ error: reason(error) }));
     return () => {
       current = false;
     };
-  }, [client, plugin, source, revision]);
+  }, [client, plugin, source, revision, fresh]);
   return lookup;
 }
 
@@ -173,5 +179,83 @@ export function ChatFieldOptions({
         </div>
       </SelectContent>
     </Select>
+  );
+}
+
+export function ChatFieldOptionList({
+  id,
+  source,
+  label = source.label,
+  value,
+  describedBy,
+  labels,
+  onChange,
+}: {
+  id: string;
+  source: FieldOptionsSource;
+  label?: string;
+  value: readonly string[];
+  describedBy?: string;
+  labels: FieldOptionsControlLabels;
+  onChange(value: string[]): void;
+}) {
+  const [revision, setRevision] = useState(0);
+  const { options, error } = useOptions(source, revision, true);
+  const listed = options ?? [];
+  const unlisted = value
+    .filter((ticked) => !listed.some((option) => option.value === ticked))
+    .map((ticked): FieldOption => ({ value: ticked, label: ticked }));
+  const rows = options || error ? [...listed, ...unlisted] : [];
+  const status = error ?? optionsStatus(options, labels);
+  return (
+    <div
+      id={id}
+      role="group"
+      aria-label={label}
+      aria-describedby={describedBy}
+      className="stelis-chat-option-group"
+    >
+      {status && (
+        <p
+          role={error ? "alert" : "status"}
+          className={error ? "stelis-chat-config-error" : undefined}
+        >
+          {status}
+          {options || error ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRevision((current) => current + 1)}
+            >
+              {labels.retryFieldOptions}
+            </Button>
+          ) : null}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <ul className="stelis-chat-option-list">
+          {rows.map((option) => (
+            <li key={option.value}>
+              <Label>
+                <Checkbox
+                  checked={value.includes(option.value)}
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      checked
+                        ? [...value, option.value]
+                        : value.filter((ticked) => ticked !== option.value),
+                    )
+                  }
+                />
+                <span>
+                  <strong>{option.label}</strong>
+                  {option.description && <small>{option.description}</small>}
+                </span>
+              </Label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

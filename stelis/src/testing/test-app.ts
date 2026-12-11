@@ -416,10 +416,15 @@ export async function testApp(
   launcher.serveAt(STELIS_URL);
   const steps = new ScriptedSteps(log, runBoard, runService, options);
   const pluginSettings = new PluginSettings(resolved.plugins, log);
-  const pluginOptions = new PluginOptions(resolved.plugins, getState, {
-    bots: async () =>
-      botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
-  });
+  const pluginOptions = new PluginOptions(
+    resolved.plugins,
+    getState,
+    {
+      bots: async () =>
+        botRegistry.all().map((bot) => ({ value: bot.id, label: bot.name })),
+    },
+    resolved.fieldOptions,
+  );
   const handlers = [
     ...resolved.handlers,
     ...channelHandlers.filter((def) => !resolved.handlers.includes(def)),

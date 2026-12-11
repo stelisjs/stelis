@@ -548,7 +548,10 @@ export const ListPlugins = systemQuery("stelis.ListPlugins", z.object({}));
 
 export const ReadPluginOptions = systemQuery(
   "stelis.ReadPluginOptions",
-  z.object({ plugin: z.string().min(1), source: z.string().min(1) }),
+  z.object({
+    plugin: z.string().min(1).optional(),
+    source: z.string().min(1),
+  }),
 );
 
 export const ReadRegistry = systemQuery("stelis.ReadRegistry", z.object({}));

@@ -145,7 +145,7 @@ test("a template's folder is set in the new bot's direct message before the gree
   const { id } = await chat.createBot();
 
   expect(folder).toHaveBeenCalledWith(
-    { id, name: "nesto" },
+    { id, name: "nesto", config: {} },
     { getState: expect.any(Function) },
   );
   const types = (await chat.events())

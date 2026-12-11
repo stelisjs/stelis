@@ -39,7 +39,7 @@ export interface DynamicBotTemplateSpec<
   mcpTools?: readonly (BotTool | string)[];
   /** Makes the folder a new bot works in and returns its absolute path; the chat sets it before the bot introduces itself. */
   folder?: (
-    bot: { id: string; name: string },
+    bot: { id: string; name: string; config: BotConfig<Shape> },
     ctx: { getState: GetState },
   ) => string | undefined | Promise<string | undefined>;
 }
