@@ -57,6 +57,7 @@ const templates = [
   },
   { name: "desk", configurable, folder: "required" },
   { name: "plain", configurable },
+  { name: "made", configurable },
 ];
 
 const scout = {
@@ -289,6 +290,47 @@ test("shows the folder a bot has, and the user changes it there", async () => {
   expect(payloads(fetch, "stelis.UpdateBot")[0]).toMatchObject({
     id: "scout",
     folder: "/work/scout-2",
+  });
+});
+
+test("a template that makes its bots' folders shows no folder field, and editing such a bot keeps its folder", async () => {
+  const fetch = mockApi();
+  await render(<ChatBotForm />);
+  await act(async () => MockWebSocket.last.caughtUp());
+  await settle();
+
+  await pick(inputFor("Template"), "made");
+  expect(folderInput()).toBeNull();
+  await typeInput(inputFor("Bot"), "Maker");
+  await submit(chatRoot().querySelector('form[aria-label="New bot"]'));
+  expect(payloads(fetch, "stelis.CreateBot")[0]).toMatchObject({
+    name: "Maker",
+    template: "made",
+  });
+  expect(payloads(fetch, "stelis.CreateBot")[0]).not.toHaveProperty("folder");
+
+  await mounted?.unmount();
+  const maker = {
+    ...scout,
+    id: "maker",
+    name: "Maker",
+    template: "made",
+    folder: "/work/maker",
+  };
+  await render(<ChatBotForm bot="maker" />);
+  await act(async () => {
+    MockWebSocket.last.deliver(envelope(1, "stelis.BotCreated", maker));
+    MockWebSocket.last.caughtUp();
+  });
+  await settle();
+
+  expect(folderInput()).toBeNull();
+  await typeInput(await promptInput(), "Make things");
+  await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
+  expect(payloads(fetch, "stelis.UpdateBot")[0]).toMatchObject({
+    id: "maker",
+    prompt: "Make things",
+    folder: "/work/maker",
   });
 });
 

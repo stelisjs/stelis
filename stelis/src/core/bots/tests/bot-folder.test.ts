@@ -365,7 +365,7 @@ test("UpdateBot with another folder runs the bot's next session in a channel the
   expect(chat.processes.specs[3]!.command).toMatch(/^claude new /);
 });
 
-test("ListBotTemplates says whether a template's bots need a folder, and nothing for a template without an agent", async () => {
+test("ListBotTemplates says whether a template's bots need a folder, and nothing for a template without an agent or with its own folder", async () => {
   const plain = {
     name: "plain",
     configurable: {},
@@ -390,7 +390,7 @@ test("ListBotTemplates says whether a template's bots need a folder, and nothing
 
   expect(await listed(without)).toEqual([
     { name: "claude", folder: "required" },
-    { name: "made", folder: "optional" },
+    { name: "made", folder: undefined },
     { name: "plain", folder: undefined },
   ]);
   expect(await listed(withCwd)).toEqual([

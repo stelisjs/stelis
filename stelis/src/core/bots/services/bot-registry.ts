@@ -29,7 +29,7 @@ export type BotInstance = BotSettings & {
   version: number;
 };
 
-/** A template as the chat's form reads it. `folder` is absent for a template without an agent, and `"required"` when nothing else gives its bots a place to work. */
+/** A template as the chat's form reads it. `folder` is absent for a template without an agent or with its own `folder`, and `"required"` when nothing else gives its bots a place to work. */
 export interface BotTemplateView {
   name: string;
   prompt?: string;
@@ -311,16 +311,16 @@ export class BotRegistry {
 
   #templateView(template: BotTemplateDef): BotTemplateView {
     const { agent } = template;
-    const placed =
-      template.folder !== undefined ||
-      (agent !== undefined && this.#agents[agent]?.cwd !== undefined);
     return {
       name: template.name,
       ...(template.prompt === undefined ? {} : { prompt: template.prompt }),
       configurable: configSchema(template.configurable),
-      ...(agent === undefined
+      ...(agent === undefined || template.folder !== undefined
         ? {}
-        : { folder: placed ? "optional" : "required" }),
+        : {
+            folder:
+              this.#agents[agent]?.cwd === undefined ? "required" : "optional",
+          }),
     };
   }
 

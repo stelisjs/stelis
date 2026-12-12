@@ -73,7 +73,8 @@ export function ChatCreateBot({
     instance?.prompt ?? template?.prompt ?? "",
   );
   const [folder, setFolder] = useState(instance?.folder ?? "");
-  const chosenFolder = template?.folder === undefined ? "" : folder.trim();
+  const chosenFolder =
+    template?.folder === undefined ? (instance?.folder ?? "") : folder.trim();
   const listed = usePluginList(true).plugins;
   const choices = listed?.filter((plugin) => plugin.tools.length > 0) ?? [];
   const [picked, setPicked] = useState<readonly string[] | undefined>(
