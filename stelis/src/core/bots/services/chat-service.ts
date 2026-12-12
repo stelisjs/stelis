@@ -360,8 +360,14 @@ export class ChatService {
     name: string,
     bots: readonly Subscription[],
     emit: Emit,
-    { public: open }: { public?: true } = {},
+    {
+      channelId = uuidv7(),
+      public: open,
+    }: { channelId?: string; public?: true } = {},
   ): Promise<{ channelId: string }> {
+    if (this.#board.get(channelId) !== undefined) {
+      return { channelId };
+    }
     const ids = bots.map(({ bot }) => bot);
     const twice = ids.find((id, index) => ids.indexOf(id) !== index);
     if (twice !== undefined) {
@@ -371,7 +377,6 @@ export class ChatService {
     if (unknown !== undefined) {
       throw new UnknownBot(unknown);
     }
-    const channelId = uuidv7();
     await emit(
       ChannelOpened.create({
         channelId,

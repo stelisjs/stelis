@@ -69,6 +69,28 @@
   --stelis-chat-compose-inset: 12px;
   margin-bottom: 8px;
 }
+.stelis-chat-comments {
+  height: auto;
+}
+.stelis-chat-comments .stelis-chat-conversation {
+  --stelis-chat-column: 100%;
+}
+.stelis-chat-comments .stelis-chat-messages {
+  --stelis-chat-messages-padding: 0px;
+  overflow: visible;
+}
+.stelis-chat-comments .stelis-chat-empty {
+  margin: 0;
+  text-align: start;
+}
+.stelis-chat-comments .stelis-chat-queued {
+  align-items: flex-start;
+}
+.stelis-chat-comments .stelis-chat-compose {
+  --stelis-chat-compose-inset: 0px;
+  margin-top: 20px;
+  margin-bottom: 0;
+}
 .stelis-chat-bar {
   height: 32px;
   padding: 0 12px;

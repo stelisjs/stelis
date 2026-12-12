@@ -6,6 +6,7 @@ import {
   ReplyIcon,
   RotateCcwIcon,
   SquareTerminalIcon,
+  UserIcon,
   WrenchIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -258,6 +259,66 @@ export interface BotNoteSession {
 
 export type BotNoteAuthorship = "direct" | { named: boolean; faced: boolean };
 
+function NoteOptions({
+  tools,
+  session,
+  shown,
+  onToggle,
+  labels,
+}: {
+  tools: readonly ChatEntry[];
+  session?: BotNoteSession;
+  shown: boolean;
+  onToggle(): void;
+  labels: NoteLabels;
+}) {
+  if (tools.length === 0 && session === undefined) {
+    return null;
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            type="button"
+            aria-label={labels.messageOptions}
+            title={labels.messageOptions}
+          />
+        }
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {tools.length > 0 ? (
+          <DropdownMenuItem onClick={onToggle}>
+            <WrenchIcon aria-hidden="true" />
+            {shown ? labels.hideUsedTools : labels.usedTools}
+          </DropdownMenuItem>
+        ) : null}
+        {session !== undefined &&
+          (session.live || !session.reopenable ? (
+            <DropdownMenuItem
+              disabled={!session.live}
+              onClick={(event) => session.onWatch(event.currentTarget)}
+            >
+              <SquareTerminalIcon aria-hidden="true" />
+              {labels.watchSession}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              onClick={(event) => session.onReopen(event.currentTarget)}
+            >
+              <RotateCcwIcon aria-hidden="true" />
+              {labels.reopenTerminal}
+            </DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function BotNote({
   entryId,
   author,
@@ -282,7 +343,6 @@ export function BotNote({
   onReply?(): void;
 }) {
   const [shown, setShown] = useState(false);
-  const options = tools.length > 0 || session !== undefined;
   const group = authorship === "direct" ? undefined : authorship;
   const color = botColor(author);
   return (
@@ -323,48 +383,107 @@ export function BotNote({
           {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
         </div>
         <NoteActions labels={labels} onReply={onReply}>
-          {options ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    type="button"
-                    aria-label={labels.messageOptions}
-                    title={labels.messageOptions}
-                  />
-                }
-              >
-                <EllipsisIcon aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {tools.length > 0 ? (
-                  <DropdownMenuItem onClick={() => setShown(!shown)}>
-                    <WrenchIcon aria-hidden="true" />
-                    {shown ? labels.hideUsedTools : labels.usedTools}
-                  </DropdownMenuItem>
-                ) : null}
-                {session !== undefined &&
-                  (session.live || !session.reopenable ? (
-                    <DropdownMenuItem
-                      disabled={!session.live}
-                      onClick={(event) => session.onWatch(event.currentTarget)}
-                    >
-                      <SquareTerminalIcon aria-hidden="true" />
-                      {labels.watchSession}
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      onClick={(event) => session.onReopen(event.currentTarget)}
-                    >
-                      <RotateCcwIcon aria-hidden="true" />
-                      {labels.reopenTerminal}
-                    </DropdownMenuItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+          <NoteOptions
+            tools={tools}
+            session={session}
+            shown={shown}
+            onToggle={() => setShown(!shown)}
+            labels={labels}
+          />
+        </NoteActions>
+      </div>
+    </article>
+  );
+}
+
+export function Comment({
+  entryId,
+  author,
+  name,
+  continued,
+  queued = false,
+  text,
+  tools = [],
+  attachments,
+  quote,
+  notice,
+  session,
+  labels,
+  onReply,
+}: {
+  entryId?: string;
+  author?: NoteAuthor;
+  name: string;
+  continued: boolean;
+  queued?: boolean;
+  text: string;
+  tools?: readonly ChatEntry[];
+  attachments?: ReactNode;
+  quote?: { text: string; onOpen(): void };
+  notice?: ReactNode;
+  session?: BotNoteSession;
+  labels: NoteLabels;
+  onReply?(): void;
+}) {
+  const [shown, setShown] = useState(false);
+  const face = "st:absolute st:top-0 st:left-0 st:size-8";
+  return (
+    <article
+      data-entry-id={entryId}
+      aria-label={name}
+      className={cn(
+        "stelis-chat-note st:group/note st:relative st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:pl-11 st:text-[0.9375rem] st:leading-[1.375rem] st:text-foreground",
+        !continued && "st:mt-3 st:first:mt-0",
+      )}
+    >
+      {continued ? null : (
+        <>
+          {author === undefined ? (
+            <span
+              className={cn(
+                face,
+                "st:grid st:place-items-center st:rounded-full st:bg-muted st:text-muted-foreground",
+              )}
+            >
+              <UserIcon className="st:size-4" aria-hidden="true" />
+            </span>
+          ) : (
+            <BotFace bot={author.bot} avatar={author.avatar} className={face} />
+          )}
+          <span className="stelis-chat-note-author st:text-[0.8125rem] st:leading-4 st:font-semibold">
+            {name}
+          </span>
+        </>
+      )}
+      {quote === undefined ? null : (
+        <Quote text={quote.text} labels={labels} onOpen={quote.onOpen} />
+      )}
+      <div
+        className={cn(
+          "st:grid st:max-w-full st:min-w-0 st:gap-2",
+          queued && "st:opacity-60",
+        )}
+      >
+        {author === undefined ? (
+          <span className="st:wrap-anywhere st:whitespace-pre-wrap">
+            {text}
+          </span>
+        ) : (
+          <ChatMarkdown text={text} className="st:leading-normal" />
+        )}
+        {attachments}
+        {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
+      </div>
+      {notice}
+      <div className="st:absolute st:-top-1.5 st:right-0 st:rounded-md st:bg-background st:opacity-0 st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100">
+        <NoteActions labels={labels} onReply={onReply}>
+          <NoteOptions
+            tools={tools}
+            session={session}
+            shown={shown}
+            onToggle={() => setShown(!shown)}
+            labels={labels}
+          />
         </NoteActions>
       </div>
     </article>

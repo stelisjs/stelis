@@ -131,3 +131,35 @@ test("refuses a bot listed twice", async () => {
     app.log.some((entry) => ChannelOpened.is(entry) && !entry.payload.direct),
   ).toBe(false);
 });
+
+test("opens a channel under the id the app chooses, once", async () => {
+  const create = (name: string) =>
+    app.send(
+      CreateChannel.create({
+        channelId: "recipe-42",
+        name,
+        bots: [],
+        public: true,
+      }),
+    );
+
+  expect((await create("Carbonara")).result).toEqual({
+    channelId: "recipe-42",
+  });
+  await app.send(
+    SendChannelMessage.create({ channelId: "recipe-42", content: "@scout ?" }),
+  );
+  await app.settled();
+  expect((await create("Amatriciana")).result).toEqual({
+    channelId: "recipe-42",
+  });
+
+  expect(
+    app.log
+      .filter((entry) => ChannelOpened.is(entry) && !entry.payload.direct)
+      .map((entry) => entry.payload),
+  ).toEqual([
+    { channelId: "recipe-42", name: "Carbonara", bots: [], public: true },
+  ]);
+  expect(notified).toEqual(["scout"]);
+});

@@ -112,6 +112,9 @@ export const createChannelHandler = defineHandler({
   trigger: CreateChannel,
   handler: ({ payload }, ctx) =>
     chatService(ctx).createChannel(payload.name, payload.bots, ctx.emit, {
+      ...(payload.channelId === undefined
+        ? {}
+        : { channelId: payload.channelId }),
       ...(payload.public ? { public: true } : {}),
     }),
 });

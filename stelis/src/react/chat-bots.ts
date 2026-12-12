@@ -217,7 +217,7 @@ export const profileOf = (
     avatar: botAvatar(bot),
   };
 
-export function useChatBot(bot: string, channelId?: string): ChatBot {
+function useChatStream() {
   const client = useStelisClient();
   const [stream, setStream] = useState<{ state: Chats; catchingUp: boolean }>();
   useEffect(() => {
@@ -232,11 +232,32 @@ export function useChatBot(bot: string, channelId?: string): ChatBot {
       );
     });
   }, [client]);
+  return stream;
+}
+
+export function useChatBot(bot: string, channelId?: string): ChatBot {
+  const stream = useChatStream();
   if (stream === undefined) {
     return { bot, channelId, entries: [], catchingUp: true };
   }
   const { state, catchingUp } = stream;
   return projectChat(state, bot, channelId ?? state.direct[bot], catchingUp);
+}
+
+const noChats = chatProjection.initial();
+
+export function useChatChannel(channelId: string) {
+  const { state, catchingUp } = useChatStream() ?? {
+    state: noChats,
+    catchingUp: true,
+  };
+  return {
+    open: state.chats[channelId] !== undefined,
+    public: state.channels.some(
+      (channel) => channel.channelId === channelId && channel.public,
+    ),
+    ...projectConversation(state, channelId, catchingUp),
+  };
 }
 
 export function useChatBots(enabled: boolean, open: boolean) {

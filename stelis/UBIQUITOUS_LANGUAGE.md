@@ -75,6 +75,7 @@
 | **Stage session**     | The Session of a Stage whose Command is `stelis.RunAgentSession`, until it finishes the Stage                                 |                           |
 | **Supervisor**        | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something               |                           |
 | **Chat window**       | A Channel open in the Chat's dock, beside the page, or minimized to a bubble                                                  | Popup, panel              |
+| **Comments**          | A Channel shown on a page of the app under an id the app chooses, opened as a Public channel by its first message             | Discussion                |
 | **Attachment**        | A file uploaded onto a Channel message                                                                                        | Blob                      |
 | **Bucket**            | Storage beside the Log's database, such as R2, for Attachments and Run logs                                                   | Blob store                |
 | **Tool**              | A Command or Query an agent may call over MCP                                                                                 | Function, skill           |

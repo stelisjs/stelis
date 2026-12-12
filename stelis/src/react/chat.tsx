@@ -76,6 +76,7 @@ import { MentionList, namedMentions, useMentions } from "./chat-mentions.js";
 import {
   botColor,
   BotNote,
+  Comment,
   SystemNote,
   UserNote,
   WorkNote,
@@ -258,6 +259,8 @@ export interface ChatLabels
   channelBots: string;
   channelMessage: string;
   emptyChannel: string;
+  comment: string;
+  noComments: string;
   searchBots: string;
   noBots: string;
   noMatches: string;
@@ -270,6 +273,7 @@ export interface ChatLabels
   replyingTo: string;
   /** Who wrote a message of the user's own, in `replyingTo`. */
   you: string;
+  commentAuthor: string;
   cancelReply: string;
   newSession: string;
   newSessionDivider: string;
@@ -375,6 +379,8 @@ export const defaultLabels: ChatLabels = {
   channelBots: "Bots in this channel",
   channelMessage: "Message {channel}…",
   emptyChannel: "No messages in this channel yet.",
+  comment: "Write a comment…",
+  noComments: "No comments yet.",
   searchBots: "Search bots",
   noBots: "No bots available.",
   noMatches: "No bots found.",
@@ -384,6 +390,7 @@ export const defaultLabels: ChatLabels = {
   inReplyTo: "In reply to",
   replyingTo: "Replying to {author}",
   you: "yourself",
+  commentAuthor: "You",
   cancelReply: "Cancel reply",
   newSession: "New session",
   newSessionDivider: "New session from here",
@@ -2089,6 +2096,7 @@ interface ChatPaneProps {
   onShowRun?(workflow: string, run: string): void;
   subscriptions?: readonly Subscription[];
   publicChannel?: boolean;
+  comments?: boolean;
 }
 
 export function ChatPane({
@@ -2120,6 +2128,7 @@ export function ChatPane({
   onShowRun,
   subscriptions,
   publicChannel = false,
+  comments = false,
 }: ChatPaneProps) {
   const client = useStelisClient();
   const host = (useChatPortal().getRootNode() as ShadowRoot).host;
@@ -2441,25 +2450,63 @@ export function ChatPane({
         </div>
       );
     }
-    if (queued.has(entry.id)) {
+    const waiting = queued.has(entry.id) ? (
+      <small>
+        {labels.queued}
+        {entry.id === firstQueued ? (
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => void interrupt()}
+          >
+            {labels.interrupt}
+          </Button>
+        ) : null}
+      </small>
+    ) : undefined;
+    if (comments && (entry.from === "user" || entry.from === "bot")) {
+      const author =
+        entry.from === "bot"
+          ? authorOf(entry.authorId ?? bot ?? "")
+          : undefined;
+      const before = noteBefore(list, index);
+      return (
+        <Comment
+          key={entry.id}
+          entryId={entry.id}
+          author={author}
+          name={author?.title ?? labels.commentAuthor}
+          continued={
+            before?.from === entry.from && before.authorId === entry.authorId
+          }
+          queued={waiting !== undefined}
+          text={named(entryText(labels, entry) ?? "")}
+          tools={entry.from === "bot" ? toolsBefore(list, index) : []}
+          attachments={attachmentCards(entry)}
+          quote={quoteOf(entry)}
+          notice={
+            waiting === undefined ? (
+              unheard(entry)
+            ) : (
+              <div className="stelis-chat-queued">{waiting}</div>
+            )
+          }
+          {...(entry.runId === undefined
+            ? {}
+            : { session: sessionOf(entry.runId) })}
+          labels={noteLabels}
+          onReply={waiting === undefined ? replyTo(entry) : undefined}
+        />
+      );
+    }
+    if (waiting !== undefined) {
       return (
         <div key={entry.id} className="stelis-chat-queued">
           <div className="stelis-chat-bubble user">
             {named(entryText(labels, entry) ?? "")}
             {attachmentCards(entry)}
           </div>
-          <small>
-            {labels.queued}
-            {entry.id === firstQueued ? (
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => void interrupt()}
-              >
-                {labels.interrupt}
-              </Button>
-            ) : null}
-          </small>
+          {waiting}
         </div>
       );
     }

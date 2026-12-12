@@ -250,6 +250,13 @@ export const OpenChannel = systemCommand(
 export const CreateChannel = systemCommand(
   "stelis.CreateChannel",
   z.object({
+    channelId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "An id the app chooses. A channel already open under it stays as it is.",
+      ),
     name: z.string().trim().min(1),
     bots: z.array(Subscription),
     public: z
