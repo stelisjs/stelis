@@ -11,6 +11,8 @@ export interface BotSessionEntry {
   lastSeenMessageId?: string;
   /** The directory the session ran in; a session elsewhere starts a new conversation. */
   cwd?: string;
+  /** The position of the channel's topic the session was last told. */
+  topicPosition?: number;
 }
 
 /** Each channel's entries by bot id, keyed by channel id. */
@@ -25,7 +27,8 @@ export function foldBotSessions(
 ): BotSessionMap {
   if (RunStarted.is(event)) {
     const { runType, tags } = event.payload;
-    const { bot, channelId, sessionId, lastMessageId, cwd } = tags;
+    const { bot, channelId, sessionId, lastMessageId, cwd, topicPosition } =
+      tags;
     if (
       runType !== BOT_SESSION_RUN_TYPE ||
       typeof bot !== "string" ||
@@ -44,6 +47,7 @@ export function foldBotSessions(
         ? { lastSeenMessageId: lastMessageId }
         : {}),
       ...(typeof cwd === "string" ? { cwd } : {}),
+      ...(typeof topicPosition === "number" ? { topicPosition } : {}),
     });
     return new Map(state).set(channelId, next);
   }

@@ -276,6 +276,7 @@ describe("the MCP HTTP endpoint", () => {
       public: true,
       joined: false,
       bots: [],
+      topic: "An article on the News page.",
     };
     const listChannels = vi.fn(() => [listed]);
     const joinChannel = vi.fn(

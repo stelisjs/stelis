@@ -246,7 +246,7 @@ export function createStelisMcpServer(
     "listChannels",
     {
       description:
-        "List the public channels and the channels you are in: each one's id, name, whether it is public, whether you are in it, its bots, and when its last message was.",
+        "List the public channels and the channels you are in: each one's id, name, whether it is public, whether you are in it, its bots, its topic when it has one, and when its last message was.",
       inputSchema: listChannelsInput(ids),
       outputSchema: listChannelsOutput,
       annotations: {

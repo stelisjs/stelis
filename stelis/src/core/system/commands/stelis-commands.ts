@@ -247,6 +247,10 @@ export const OpenChannel = systemCommand(
   },
 );
 
+export const MAX_CHANNEL_TOPIC = 8_000;
+
+const channelTopic = z.string().trim().max(MAX_CHANNEL_TOPIC);
+
 export const CreateChannel = systemCommand(
   "stelis.CreateChannel",
   z.object({
@@ -263,10 +267,21 @@ export const CreateChannel = systemCommand(
       .literal(true)
       .optional()
       .describe("Every bot may find, read and join it."),
+    topic: channelTopic
+      .optional()
+      .describe(
+        "What the channel is about, in plain text. Every bot that takes a turn in the channel is told.",
+      ),
   }),
   {
     result: z.object({ channelId: z.string() }),
   },
+);
+
+export const SetChannelTopic = systemCommand(
+  "stelis.SetChannelTopic",
+  z.object({ channelId: z.string().min(1), topic: channelTopic.min(1) }),
+  { result: z.object({ channelId: z.string() }) },
 );
 
 export const StopChannel = systemCommand(
@@ -461,6 +476,7 @@ export const stelisCommands = {
   RemoveBotTrigger,
   OpenChannel,
   CreateChannel,
+  SetChannelTopic,
   StopChannel,
   ResetChannelSession,
   ReopenRun,

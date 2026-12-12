@@ -25,6 +25,7 @@ import {
   ChannelSystemMessagePosted,
   ChannelToolFinished,
   ChannelToolStarted,
+  ChannelTopicSet,
   CommandFailed,
   CommandHandled,
   CommandRejected,
@@ -86,6 +87,7 @@ export interface ChatChannel {
   name: string;
   bots: Subscription[];
   public?: true;
+  topic?: string;
   lastMessagePosition?: number;
 }
 
@@ -288,7 +290,7 @@ function withSession(state: Chats, event: Envelope): Chats {
 
 function reduceChat(state: Chats, event: Envelope): Chats {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots, direct } = event.payload;
+    const { channelId, name, bots, direct, topic } = event.payload;
     const subscribed = bots.reduce(
       (next, { bot }) => withBot(next, bot),
       state,
@@ -312,8 +314,16 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       name,
       bots,
       ...(event.payload.public ? { public: true } : {}),
+      ...(topic ? { topic } : {}),
     };
     return { ...subscribed, chats, channels: [...state.channels, channel] };
+  }
+  if (ChannelTopicSet.is(event)) {
+    const { channelId, topic } = event.payload;
+    const channel = state.channels.find((each) => each.channelId === channelId);
+    return channel === undefined
+      ? state
+      : withChannel(state, { ...channel, topic });
   }
   if (ChannelJoined.is(event) || ChannelLeft.is(event)) {
     const { channelId, bot } = event.payload;
@@ -437,6 +447,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
 export const chatProjection = projection(
   [
     ChannelOpened,
+    ChannelTopicSet,
     ChannelJoined,
     ChannelLeft,
     ChannelMessageReceived,

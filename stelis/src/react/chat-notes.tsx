@@ -9,7 +9,7 @@ import {
   UserIcon,
   WrenchIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatEntry } from "../core/bots/projections/chat-projection.js";
 import { botAvatar, type ChatSquishmoji } from "./chat-bot-avatars.js";
 import { ChatMarkdown } from "./chat-markdown.js";
@@ -34,6 +34,9 @@ export interface NoteLabels {
   reopenTerminal: string;
   session: string;
   inProgress: string;
+  topic: string;
+  showTopic: string;
+  hideTopic: string;
 }
 
 export interface NoteAuthor {
@@ -494,6 +497,58 @@ export function SystemNote({ children }: { children: ReactNode }) {
   return (
     <div className="stelis-chat-note st:my-2 st:grid st:justify-items-center st:gap-1">
       <p className={cn(STATUS_NOTE, "st:text-center")}>{children}</p>
+    </div>
+  );
+}
+
+export function TopicNote({
+  text,
+  labels,
+}: {
+  text: string;
+  labels: NoteLabels;
+}) {
+  const [open, setOpen] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const body = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const element = body.current;
+    if (element === null || open) {
+      return;
+    }
+    const measure = () =>
+      setClamped(element.scrollHeight > element.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, text]);
+  return (
+    <div
+      role="note"
+      aria-label={labels.topic}
+      className="stelis-chat-note st:mb-2 st:grid st:justify-items-center st:gap-1"
+    >
+      <p
+        ref={body}
+        className={cn(
+          STATUS_NOTE,
+          "st:max-w-[28rem]",
+          open ? "st:whitespace-pre-wrap" : "st:line-clamp-2 st:text-center",
+        )}
+      >
+        {text}
+      </p>
+      {clamped || open ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          className="st:m-0 st:cursor-pointer st:border-0 st:bg-transparent st:p-0 st:text-[0.8125rem] st:font-medium st:text-muted-foreground st:underline st:underline-offset-2 st:hover:text-foreground"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? labels.hideTopic : labels.showTopic}
+        </button>
+      ) : null}
     </div>
   );
 }

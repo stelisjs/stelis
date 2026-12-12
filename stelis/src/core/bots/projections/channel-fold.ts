@@ -7,6 +7,7 @@ import {
   ChannelMessageSent,
   ChannelOpened,
   ChannelSystemMessagePosted,
+  ChannelTopicSet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -15,12 +16,18 @@ import {
   type ChannelMessage,
 } from "../definitions/bot.js";
 
+export interface ChannelTopic {
+  text: string;
+  position: number;
+}
+
 export interface ChannelState {
   channelId: string;
   name: string;
   bots: readonly Subscription[];
   direct: boolean;
   public: boolean;
+  topic?: ChannelTopic;
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
@@ -36,7 +43,7 @@ export function foldChannel(
   warn: WarningHook = noop,
 ): ChannelMap {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots, direct } = event.payload;
+    const { channelId, name, bots, direct, topic } = event.payload;
     const open = state.get(channelId);
     return replace(
       state,
@@ -47,12 +54,28 @@ export function foldChannel(
             bots,
             direct: direct === true,
             public: event.payload.public === true,
+            ...(topic
+              ? { topic: { text: topic, position: event.position } }
+              : {}),
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],
           }
         : { ...open, name, bots },
     );
+  }
+
+  if (ChannelTopicSet.is(event)) {
+    const { channelId, topic } = event.payload;
+    const channel = state.get(channelId);
+    if (channel === undefined) {
+      warn(`Ignoring ${event.type} for unknown channel "${channelId}".`);
+      return state;
+    }
+    return replace(state, {
+      ...channel,
+      topic: { text: topic, position: event.position },
+    });
   }
 
   if (ChannelJoined.is(event) || ChannelLeft.is(event)) {

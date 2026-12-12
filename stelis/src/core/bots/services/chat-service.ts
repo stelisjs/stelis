@@ -44,6 +44,7 @@ import {
   ChannelSystemMessagePosted,
   ChannelToolFinished,
   ChannelToolStarted,
+  ChannelTopicSet,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import {
@@ -165,6 +166,7 @@ export interface BotChannelView {
   public: boolean;
   joined: boolean;
   bots: Subscription[];
+  topic?: string;
   lastMessageAt?: string;
 }
 
@@ -363,7 +365,8 @@ export class ChatService {
     {
       channelId = uuidv7(),
       public: open,
-    }: { channelId?: string; public?: true } = {},
+      topic,
+    }: { channelId?: string; public?: true; topic?: string } = {},
   ): Promise<{ channelId: string }> {
     if (this.#board.get(channelId) !== undefined) {
       return { channelId };
@@ -383,10 +386,27 @@ export class ChatService {
         name,
         bots: bots.map(({ bot, notify }) => ({ bot, notify })),
         ...(open ? { public: true } : {}),
+        ...(topic ? { topic } : {}),
       }),
       { correlationId: channelId },
     );
     await this.#folded(() => this.#board.get(channelId) !== undefined);
+    return { channelId };
+  }
+
+  async setChannelTopic(
+    channelId: string,
+    topic: string,
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    const set = () => this.#channel(channelId).topic?.text === topic;
+    if (set()) {
+      return { channelId };
+    }
+    await emit(ChannelTopicSet.create({ channelId, topic }), {
+      correlationId: channelId,
+    });
+    await this.#folded(set);
     return { channelId };
   }
 
@@ -678,6 +698,7 @@ export class ChatService {
           public: channel.public,
           joined,
           bots: [...channel.bots],
+          ...(channel.topic === undefined ? {} : { topic: channel.topic.text }),
           ...(last === undefined ? {} : { lastMessageAt: last.at }),
         },
       ];

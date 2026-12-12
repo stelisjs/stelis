@@ -242,4 +242,49 @@ describe("renderBotPrompt", () => {
 
     expect(prompt).not.toContain("in the meantime");
   });
+
+  test("a new session is told the channel's topic in full, before the messages", () => {
+    const asked = message("m1", "user", "what do you think?");
+    const text = `An article on the News page.\n\n${"x".repeat(600)}`;
+
+    const { prompt, topicPosition } = render({
+      channel: channel([asked], { topic: { text, position: 7 } }),
+      messages: [asked],
+    });
+
+    expect(prompt.split("\n\n").slice(0, 3)).toEqual([
+      "You keep the issues.",
+      `channel issues "Issues" is about\n    An article on the News page.\n    \n    ${"x".repeat(600)}`,
+      "new messages in channel issues\n    from:user what do you think?",
+    ]);
+    expect(topicPosition).toBe(7);
+  });
+
+  test("a resumed session is told the topic only when it is not the one it was told", () => {
+    const seen = message("m1", "user", "why?");
+    const asked = message("m2", "user", "and now?");
+    const about = channel([seen, asked], {
+      topic: { text: "The bridge closed again.", position: 9 },
+    });
+    const resumed = { sessionId: "run-1", turns: 1, lastSeenMessageId: "m1" };
+
+    const told = render({
+      channel: about,
+      messages: [asked],
+      resumed: { ...resumed, topicPosition: 9 },
+    });
+    const stale = render({
+      channel: about,
+      messages: [asked],
+      resumed: { ...resumed, topicPosition: 7 },
+    });
+
+    expect(told.prompt).not.toContain("is about");
+    expect(told.topicPosition).toBe(9);
+    expect(stale.prompt.split("\n\n").slice(0, 2)).toEqual([
+      'channel issues "Issues" is about\n    The bridge closed again.',
+      "new messages in channel issues\n    from:user and now?",
+    ]);
+    expect(stale.topicPosition).toBe(9);
+  });
 });

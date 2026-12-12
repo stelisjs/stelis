@@ -194,3 +194,62 @@ test("a message in a public channel with no bots asks for a mention to add one",
     "Nobody was notified. Mention a bot to add it.",
   );
 });
+
+test("a channel's topic is at the top of its messages, closed until it is opened", async () => {
+  const topic = "An article on the News page.\n\nHarbour bridge reopens";
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+  await render(
+    planning,
+    envelope(2, "stelis.ChannelOpened", {
+      channelId: "news",
+      name: "News",
+      bots: [],
+      public: true,
+      topic,
+    }),
+    received(3, "news", "m1", "What do you think?"),
+  );
+  await closePublic();
+  await click(toggle());
+  await click(
+    section("Public channels")?.querySelector(".stelis-chat-bot-row") ?? null,
+  );
+
+  const log = chatRoot().querySelector('[role="log"]')!;
+  const note = log.querySelector('[role="note"][aria-label="Topic"]')!;
+  expect(log.firstElementChild).toBe(note);
+  expect(note.querySelector("p")?.textContent).toBe(topic);
+  expect(note.querySelector("button")?.textContent).toBe("Show more");
+  expect(note.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+
+  await click(note.querySelector("button"));
+
+  expect(note.querySelector("button")?.textContent).toBe("Show less");
+  expect(note.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
+
+  await deliver(
+    envelope(4, "stelis.ChannelTopicSet", {
+      channelId: "news",
+      topic: "The bridge closed again.",
+    }),
+  );
+
+  expect(note.querySelector("p")?.textContent).toBe("The bridge closed again.");
+});
+
+test("a channel without a topic has no topic note", async () => {
+  await render(planning, article(2, "news", "News"));
+  await closePublic();
+  await click(toggle());
+  await click(
+    section("Public channels")?.querySelector(".stelis-chat-bot-row") ?? null,
+  );
+
+  expect(chatRoot().querySelector('[role="log"]')).not.toBeNull();
+  expect(chatRoot().querySelector('[aria-label="Topic"]')).toBeNull();
+});

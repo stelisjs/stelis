@@ -163,7 +163,13 @@ export const ChannelOpened = systemEvent(
     bots: z.array(Subscription),
     direct: z.literal(true).optional(),
     public: z.literal(true).optional(),
+    topic: z.string().optional(),
   }),
+);
+
+export const ChannelTopicSet = systemEvent(
+  "stelis.ChannelTopicSet",
+  z.object({ channelId: z.string(), topic: z.string() }),
 );
 
 /** Subscribes the bot to the channel, or changes how it is notified there. */
@@ -229,6 +235,7 @@ export const ChannelSessionReset = systemEvent(
 
 export const channelEvents = {
   ChannelOpened,
+  ChannelTopicSet,
   ChannelJoined,
   ChannelLeft,
   ChannelMessageReceived,

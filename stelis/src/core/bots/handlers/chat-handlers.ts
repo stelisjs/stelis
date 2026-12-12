@@ -15,6 +15,7 @@ import {
   ResetChannelSession,
   SendBotReply,
   SendChannelMessage,
+  SetChannelTopic,
   StopChannel,
   UpdateBot,
   WriteBotProfile,
@@ -116,7 +117,14 @@ export const createChannelHandler = defineHandler({
         ? {}
         : { channelId: payload.channelId }),
       ...(payload.public ? { public: true } : {}),
+      ...(payload.topic ? { topic: payload.topic } : {}),
     }),
+});
+
+export const setChannelTopicHandler = defineHandler({
+  trigger: SetChannelTopic,
+  handler: ({ payload: { channelId, topic } }, ctx) =>
+    chatService(ctx).setChannelTopic(channelId, topic, ctx.emit),
 });
 
 export const stopChannelHandler = defineHandler({
@@ -187,6 +195,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   postSystemMessageHandler,
   openChannelHandler,
   createChannelHandler,
+  setChannelTopicHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
   createBotHandler,

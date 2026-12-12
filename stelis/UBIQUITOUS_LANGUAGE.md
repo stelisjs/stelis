@@ -63,6 +63,7 @@
 | **Direct message**    | A Channel between the user and one Bot, opened for that Bot                                                                   | DM, private chat          |
 | **Public channel**    | A Channel an app opens to every Bot: a Bot lists, reads and joins it, and the user's Mention of a Bot adds it                 | Open channel              |
 | **Private channel**   | A Channel only the Bots the user chose for it are in, see and read                                                            | Closed channel            |
+| **Topic**             | What a Channel is about, in plain text, which every Bot that takes a turn there is told                                       | Description, subject      |
 | **Subscription**      | A Bot's place in a Channel: notified by every user message, or only when mentioned                                            | Membership                |
 | **Mention**           | A Bot named in a message as `@botId`, or listed by a system message, which notifies that Bot                                  | Tag, ping                 |
 | **Done message**      | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                          | Final message, completion |

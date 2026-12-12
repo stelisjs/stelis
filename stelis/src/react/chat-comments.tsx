@@ -20,6 +20,8 @@ export interface CommentsProps {
   channelId: string;
   /** The name of the channel the first comment opens. */
   name: string;
+  /** What the comments are on, in plain text, which the first comment opens the channel with. Every bot that takes a turn in the channel is told. */
+  topic?: string;
   /** A string is drawn in the chat's styles, any other node in the page's own. */
   emptyMessage?: ReactNode;
   labels?: Partial<ChatLabels>;
@@ -39,6 +41,7 @@ export function Comments(props: CommentsProps) {
 function ChannelComments({
   channelId,
   name,
+  topic,
   emptyMessage,
   labels: overrides,
 }: CommentsProps) {
@@ -60,7 +63,13 @@ function ChannelComments({
   const open = async () => {
     await sendForResult(
       client,
-      CreateChannel.create({ channelId, name, bots: [], public: true }),
+      CreateChannel.create({
+        channelId,
+        name,
+        bots: [],
+        public: true,
+        ...(topic === undefined ? {} : { topic }),
+      }),
     );
     return channelId;
   };

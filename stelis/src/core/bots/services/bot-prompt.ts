@@ -25,6 +25,8 @@ export interface BotPrompt {
   prompt: string;
   /** The latest message in the conversation when the prompt was rendered. */
   lastSeenMessageId?: string;
+  /** The position of the channel's topic the session knows once it has read the prompt. */
+  topicPosition?: number;
 }
 
 export function renderBotPrompt(input: BotPromptInput): BotPrompt {
@@ -44,6 +46,19 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
   const replyTo = `reply in the channel with sendMessage("${channel.channelId}", message)`;
   const lastSeenMessageId = all.at(-1)?.messageId;
   const meantime = elsewhere(input);
+  const { topic } = channel;
+  const about =
+    topic === undefined || resumed?.topicPosition === topic.position
+      ? []
+      : [
+          block(`${where} ${JSON.stringify(channel.name)} is about`, [
+            indent(topic.text),
+          ]),
+        ];
+  const told = {
+    ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
+    ...(topic === undefined ? {} : { topicPosition: topic.position }),
+  };
 
   if (resumed !== undefined) {
     const seen = all.findIndex(
@@ -57,6 +72,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
       );
     return {
       prompt: [
+        ...about,
         newMessages,
         ...history(
           `since your last turn in channel ${channel.channelId}`,
@@ -66,7 +82,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
         ...meantime,
         replyTo,
       ].join("\n\n"),
-      ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
+      ...told,
     };
   }
 
@@ -79,6 +95,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
   return {
     prompt: [
       ...(instructions ? [instructions] : []),
+      ...about,
       newMessages,
       ...history(
         `message history for channel ${channel.channelId}`,
@@ -93,7 +110,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
         replyTo,
       ].join("\n"),
     ].join("\n\n"),
-    ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
+    ...told,
   };
 }
 

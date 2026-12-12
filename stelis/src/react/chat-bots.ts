@@ -59,6 +59,7 @@ export interface ChatChannelView {
   bots: readonly string[];
   direct?: true;
   public?: true;
+  topic?: string;
   lastMessagePosition?: number;
   subscriptions?: readonly Subscription[];
   entries: ChatBot["entries"];
@@ -112,6 +113,7 @@ function projectChannels(state: Chats, catchingUp: boolean): ChatChannelView[] {
     name,
     bots: bots.map(({ bot }) => bot),
     ...(channel.public ? { public: true as const } : {}),
+    ...(channel.topic === undefined ? {} : { topic: channel.topic }),
     ...(channel.lastMessagePosition === undefined
       ? {}
       : { lastMessagePosition: channel.lastMessagePosition }),

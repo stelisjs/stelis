@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import {
   MockWebSocket,
@@ -86,11 +86,12 @@ const carbonara = [
   }),
 ];
 
-async function render(...events: ReturnType<typeof envelope>[]) {
+async function renderComments(
+  comments: ReactElement,
+  events: ReturnType<typeof envelope>[],
+) {
   mounted = await mount(
-    <StelisProvider url="http://stelis.test">
-      <Comments channelId="recipe-42" name="Carbonara" />
-    </StelisProvider>,
+    <StelisProvider url="http://stelis.test">{comments}</StelisProvider>,
   );
   await act(async () => {
     MockWebSocket.last.deliver(...events);
@@ -99,6 +100,9 @@ async function render(...events: ReturnType<typeof envelope>[]) {
   await settle();
   return chatRoot();
 }
+
+const render = (...events: ReturnType<typeof envelope>[]) =>
+  renderComments(<Comments channelId="recipe-42" name="Carbonara" />, events);
 
 async function comment(root: ParentNode, text: string) {
   await type(root.querySelector("textarea"), text);
@@ -138,6 +142,58 @@ test("the first comment on a channel that is not open opens it as a public chann
   expect(payloads(fetch, "stelis.SendChannelMessage")).toEqual([
     { channelId: "recipe-42", content: "Too salty." },
   ]);
+});
+
+test("the first comment opens the channel with the topic given, which the comments do not show", async () => {
+  const about = (
+    <Comments
+      channelId="recipe-42"
+      name="Carbonara"
+      topic="A recipe on the Recipes page."
+    />
+  );
+  const root = await renderComments(about, []);
+
+  await comment(root, "Too salty.");
+
+  expect(payloads(fetch, "stelis.CreateChannel")).toEqual([
+    {
+      channelId: "recipe-42",
+      name: "Carbonara",
+      bots: [],
+      public: true,
+      topic: "A recipe on the Recipes page.",
+    },
+  ]);
+
+  await act(async () => {
+    MockWebSocket.last.deliver(
+      envelope(1, "stelis.ChannelOpened", {
+        channelId: "recipe-42",
+        name: "Carbonara",
+        bots: [],
+        public: true,
+        topic: "A recipe on the Recipes page.",
+      }),
+      received(2, "recipe-42", "Too salty."),
+    );
+  });
+  await settle();
+
+  expect(root.querySelector('[role="log"]')?.textContent).toBe(
+    "YouToo salty.Nobody was notified. Mention a bot to add it.",
+  );
+});
+
+test("a topic that differs from an open channel's changes nothing", async () => {
+  const about = (
+    <Comments channelId="recipe-42" name="Carbonara" topic="A new text." />
+  );
+  const root = await renderComments(about, carbonara);
+
+  await comment(root, "Thanks");
+
+  expect(sent).toEqual(["stelis.SendChannelMessage"]);
 });
 
 test("a comment on an open channel is sent to it, replying to the comment Reply was pressed on", async () => {

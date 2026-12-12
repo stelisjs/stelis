@@ -33,6 +33,7 @@ export interface BotSessionLog {
         channelId: string;
         sessionId?: string;
         lastMessageId?: string;
+        topicPosition?: number;
         command: string;
         cwd?: string;
         reopenTerminal?: string;
@@ -561,6 +562,7 @@ export class BotSessionHost {
     let command = "";
     let sessionId: string | undefined;
     let lastMessageId: string | undefined;
+    let topicPosition: number | undefined;
     let preparationFailure: string | undefined;
     try {
       const channel = channels.get(channelId);
@@ -589,6 +591,7 @@ export class BotSessionHost {
         forBot: (each) => this.#attachmentUrls.forBot(each),
       });
       lastMessageId = rendered.lastSeenMessageId;
+      topicPosition = rendered.topicPosition;
       session.prompt = rendered.prompt;
       const botSession: BotSession = {
         prompt: rendered.prompt,
@@ -634,6 +637,7 @@ export class BotSessionHost {
           channelId,
           ...(sessionId === undefined ? {} : { sessionId }),
           ...(lastMessageId === undefined ? {} : { lastMessageId }),
+          ...(topicPosition === undefined ? {} : { topicPosition }),
           command,
           ...(session.cwd === undefined ? {} : { cwd: session.cwd }),
           ...(session.reopenTerminal === undefined

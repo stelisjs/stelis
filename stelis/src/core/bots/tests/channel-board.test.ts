@@ -7,6 +7,7 @@ import {
   ChannelOpened,
   ChannelSessionReset,
   ChannelSystemMessagePosted,
+  ChannelTopicSet,
   RunStarted,
   stelisEvents,
 } from "../../system/events/stelis-events.js";
@@ -160,6 +161,43 @@ describe("foldChannel", () => {
     expect(channel.messages).toHaveLength(1);
   });
 
+  test("a channel's topic is the one it was opened with until one is set", async () => {
+    const log = freshLog();
+    const events = await log.append(
+      [
+        ChannelOpened.create({
+          channelId: "c1",
+          name: "Bridge",
+          bots: [],
+          topic: "The bridge reopens.",
+        }),
+        ChannelOpened.create({ channelId: "c2", name: "Recipes", bots: [] }),
+        ChannelTopicSet.create({
+          channelId: "c1",
+          topic: "The bridge closed again.",
+        }),
+      ],
+      { origin: "test" },
+    );
+    const fold = (count: number) =>
+      events
+        .slice(0, count)
+        .reduce<ChannelMap>(
+          (state, event) => foldChannel(state, event),
+          new Map(),
+        );
+
+    expect(fold(2).get("c1")!.topic).toEqual({
+      text: "The bridge reopens.",
+      position: events[0]!.position,
+    });
+    expect(fold(3).get("c1")!.topic).toEqual({
+      text: "The bridge closed again.",
+      position: events[2]!.position,
+    });
+    expect(fold(3).get("c2")).not.toHaveProperty("topic");
+  });
+
   test("a user's reply keeps the message it replies to", async () => {
     const log = freshLog();
     const events = await log.append(
@@ -258,6 +296,27 @@ describe("foldBotSessions", () => {
       turns: 1,
       lastSeenMessageId: "m1",
       cwd: "/work",
+    });
+  });
+
+  test("keeps the position of the topic a bot's session was told", async () => {
+    const state = await fold([
+      RunStarted.create({
+        runId: "run-1",
+        runType: BOT_SESSION_RUN_TYPE,
+        tags: {
+          bot: "helper",
+          channelId: "c1",
+          sessionId: "run-1",
+          topicPosition: 4,
+          command: "true",
+        },
+      }),
+    ]);
+    expect(state.get("c1")?.get("helper")).toEqual({
+      sessionId: "run-1",
+      turns: 1,
+      topicPosition: 4,
     });
   });
 

@@ -78,6 +78,7 @@ import {
   BotNote,
   Comment,
   SystemNote,
+  TopicNote,
   UserNote,
   WorkNote,
   type BotNoteSession,
@@ -284,6 +285,9 @@ export interface ChatLabels
   messageOptions: string;
   usedTools: string;
   hideUsedTools: string;
+  topic: string;
+  showTopic: string;
+  hideTopic: string;
   /** The session a bot works in, after the name of its CLI when the session shows it. */
   workSession: string;
   inProgress: string;
@@ -400,6 +404,9 @@ export const defaultLabels: ChatLabels = {
   messageOptions: "Message options",
   usedTools: "Used tools",
   hideUsedTools: "Hide used tools",
+  topic: "Topic",
+  showTopic: "Show more",
+  hideTopic: "Show less",
   workSession: "session",
   inProgress: "in progress…",
   or: "or",
@@ -1689,6 +1696,7 @@ interface ConversationProps {
   terminalRunId?: string;
   subscriptions?: readonly Subscription[];
   publicChannel?: boolean;
+  topic?: string;
   rowOrder?: number;
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -1726,6 +1734,7 @@ function Conversation({
   terminalRunId,
   subscriptions,
   publicChannel,
+  topic,
   rowOrder,
   draft: controlledDraft,
   onDraftChange,
@@ -1846,6 +1855,7 @@ function Conversation({
     watch,
     subscriptions,
     publicChannel,
+    topic,
     onShowRun,
   };
   return (
@@ -2096,6 +2106,7 @@ interface ChatPaneProps {
   onShowRun?(workflow: string, run: string): void;
   subscriptions?: readonly Subscription[];
   publicChannel?: boolean;
+  topic?: string;
   comments?: boolean;
 }
 
@@ -2128,6 +2139,7 @@ export function ChatPane({
   onShowRun,
   subscriptions,
   publicChannel = false,
+  topic,
   comments = false,
 }: ChatPaneProps) {
   const client = useStelisClient();
@@ -2597,6 +2609,9 @@ export function ChatPane({
       aria-label={title}
       ref={aside === undefined ? messages : undefined}
     >
+      {topic === undefined ? null : (
+        <TopicNote text={topic} labels={noteLabels} />
+      )}
       {entries.length === 0 ? (
         <p className="stelis-chat-empty">
           {drawsEmpty ? <slot name={EMPTY_SLOT} /> : emptyMessage}

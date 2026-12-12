@@ -122,6 +122,7 @@ export const listChannelsOutput = z.strictObject({
       public: z.boolean(),
       joined: z.boolean(),
       bots: z.array(subscription),
+      topic: z.string().optional(),
       lastMessageAt: z.string().optional(),
     }),
   ),

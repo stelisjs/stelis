@@ -14,6 +14,7 @@ import {
   ChannelMessageSent,
   ChannelOpened,
   ChannelToolStarted,
+  ChannelTopicSet,
   CommandHandled,
   RunFailed,
   RunStarted,
@@ -247,4 +248,24 @@ test("a channel opened without public is private", async () => {
 
   expect(state.channels[0]).not.toHaveProperty("public");
   expect(state.channels[0]!.lastMessagePosition).toEqual(expect.any(Number));
+});
+
+test("a channel has the topic it was opened with until one is set", async () => {
+  const article = ChannelOpened.create({
+    channelId: "news-bridge",
+    name: "Harbour bridge reopens",
+    bots: [],
+    public: true,
+    topic: "The bridge reopens.",
+  });
+  const changed = ChannelTopicSet.create({
+    channelId: "news-bridge",
+    topic: "The bridge closed again.",
+  });
+
+  const before = await folded([article]);
+  const after = await folded([article, changed]);
+
+  expect(before.channels[0]!.topic).toBe("The bridge reopens.");
+  expect(after.channels[0]!.topic).toBe("The bridge closed again.");
 });
