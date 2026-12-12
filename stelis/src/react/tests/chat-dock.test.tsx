@@ -274,9 +274,9 @@ test("the members of a window are listed with what each bot does", async () => {
   );
   const dialog = chatRoot().querySelector('[data-slot="dialog-content"]')!;
   expect(dialog.textContent).toContain(
-    "Researcher @researcherLooks for job ads on the web",
+    "Researcher @ResearcherLooks for job ads on the web",
   );
-  expect(dialog.textContent).toContain("Deduplicator @deduplicator");
+  expect(dialog.textContent).toContain("Deduplicator @Deduplicator");
 });
 
 test("expand opens the full chat on the window's channel", async () => {

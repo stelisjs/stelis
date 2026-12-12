@@ -177,7 +177,7 @@ function Members({
               <span className="st:grid st:gap-0.5 st:leading-relaxed">
                 <span>
                   {name}{" "}
-                  <span className="st:text-muted-foreground">@{bot}</span>
+                  <span className="st:text-muted-foreground">@{name}</span>
                 </span>
                 {description === undefined ? null : (
                   <span className="st:text-muted-foreground">

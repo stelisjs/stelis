@@ -72,6 +72,7 @@ import {
 } from "./ui/trace.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { ChatStep } from "./chat-step.js";
+import { MentionList, namedMentions, useMentions } from "./chat-mentions.js";
 import {
   botColor,
   BotNote,
@@ -272,9 +273,10 @@ export interface ChatLabels
   cancelReply: string;
   newSession: string;
   newSessionDivider: string;
-  /** `{bots}` is replaced with the channel's bots, as `@a, @b or @c`. */
+  /** `{bots}` is replaced with the channel's bots, as `@Scout, @Hunter or @Quill`. */
   nobodyNotified: string;
   nobodyInChannel: string;
+  mentionBots: string;
   messageOptions: string;
   usedTools: string;
   hideUsedTools: string;
@@ -387,6 +389,7 @@ export const defaultLabels: ChatLabels = {
   newSessionDivider: "New session from here",
   nobodyNotified: "Nobody was notified. Mention {bots}.",
   nobodyInChannel: "Nobody was notified. Mention a bot to add it.",
+  mentionBots: "Bots to mention",
   messageOptions: "Message options",
   usedTools: "Used tools",
   hideUsedTools: "Hide used tools",
@@ -1805,7 +1808,11 @@ function Conversation({
           >
             {statusText ??
               detail ??
-              (entryText(labels, lastMessage) || emptyMessage)}
+              (namedMentions(
+                entryText(labels, lastMessage) ?? "",
+                authors ?? [],
+              ) ||
+                emptyMessage)}
           </span>
         </span>
         <UnreadBadge
@@ -2133,6 +2140,30 @@ export function ChatPane({
   const [replyingTo, setReplyingTo] = useState<ChatEntry>();
   const messages = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const profiles = useBotProfiles();
+  const known = [
+    ...(authors ?? []),
+    ...[...profiles.values()].filter(
+      (profile) => !authors?.some((author) => author.bot === profile.bot),
+    ),
+  ];
+  const authorOf = (bot: string): NoteAuthor =>
+    known.find((each) => each.bot === bot) ?? { bot, title: bot };
+  const named = (text: string) => namedMentions(text, known);
+  const members = (subscriptions ?? []).map(({ bot }) => authorOf(bot));
+  const outside = known.filter(
+    (each) => !members.some((member) => member.bot === each.bot),
+  );
+  const mentionable =
+    directBot === undefined
+      ? [...members, ...(publicChannel ? outside : [])]
+      : [];
+  const mentions = useMentions({
+    draft,
+    setDraft,
+    textarea,
+    bots: mentionable,
+  });
   const live = (runId: string) => runs.get(runId)?.status === "running";
   const workingCommand =
     workingRunId === undefined
@@ -2180,10 +2211,14 @@ export function ChatPane({
   const failed = (err: unknown) => setError(reason(err));
 
   const send = async () => {
-    const content = draft.trim();
-    if ((content === "" && files.length === 0) || lock.current || catchingUp) {
+    if (
+      (draft.trim() === "" && files.length === 0) ||
+      lock.current ||
+      catchingUp
+    ) {
       return;
     }
+    const content = mentions.resolve(draft.trim());
     lock.current = true;
     setSending(true);
     try {
@@ -2210,6 +2245,7 @@ export function ChatPane({
         );
       }
       setDraft("");
+      mentions.clear();
       setFiles([]);
       setReplyingTo(undefined);
       setError(undefined);
@@ -2256,6 +2292,9 @@ export function ChatPane({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.keyDown(event)) {
+      return;
+    }
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -2284,19 +2323,34 @@ export function ChatPane({
     if (bots === undefined) {
       return undefined;
     }
+    if (bots.length === 0) {
+      return (
+        <p className="stelis-chat-unnotified" role="note">
+          {labels.nobodyInChannel}
+        </p>
+      );
+    }
+    const [before, after] = labels.nobodyNotified.split("{bots}");
     return (
       <p className="stelis-chat-unnotified" role="note">
-        {bots.length === 0
-          ? labels.nobodyInChannel
-          : labels.nobodyNotified.replace("{bots}", () =>
-              mentionList(bots, labels.or),
-            )}
+        {before}
+        {bots.map((id, index) => (
+          <Fragment key={id}>
+            {separator(index, bots.length, labels.or)}
+            <button
+              type="button"
+              className="stelis-chat-mention"
+              onClick={() => mentions.mention(authorOf(id))}
+            >
+              @{authorOf(id).title}
+            </button>
+          </Fragment>
+        ))}
+        {after}
       </p>
     );
   };
 
-  const authorOf = (bot: string): NoteAuthor =>
-    authors?.find((member) => member.bot === bot) ?? { bot, title: bot };
   const directColor =
     directBot === undefined ? undefined : botColor(authorOf(directBot));
   const atWork = workingBot ?? bot;
@@ -2315,7 +2369,7 @@ export function ChatPane({
     return quoted === undefined
       ? undefined
       : {
-          text: firstLine(labels, quoted),
+          text: named(firstLine(labels, quoted)),
           onOpen: () =>
             messages.current
               ?.querySelector(`[data-entry-id="${CSS.escape(quoted.id)}"]`)
@@ -2391,7 +2445,7 @@ export function ChatPane({
       return (
         <div key={entry.id} className="stelis-chat-queued">
           <div className="stelis-chat-bubble user">
-            {entryText(labels, entry)}
+            {named(entryText(labels, entry) ?? "")}
             {attachmentCards(entry)}
           </div>
           <small>
@@ -2417,7 +2471,7 @@ export function ChatPane({
         <UserNote
           key={entry.id}
           entryId={entry.id}
-          text={entryText(labels, entry) ?? ""}
+          text={named(entryText(labels, entry) ?? "")}
           afterBot={noteBefore(list, index)?.from === "bot"}
           color={directColor}
           attachments={attachmentCards(entry)}
@@ -2434,7 +2488,7 @@ export function ChatPane({
           key={entry.id}
           entryId={entry.id}
           author={authorOf(entry.authorId ?? bot ?? "")}
-          text={entryText(labels, entry) ?? ""}
+          text={named(entryText(labels, entry) ?? "")}
           authorship={
             directBot === undefined
               ? {
@@ -2574,7 +2628,7 @@ export function ChatPane({
                     : authorOf(replyingTo.authorId ?? bot ?? "").title,
                 )}
               </strong>{" "}
-              {firstLine(labels, replyingTo)}
+              {named(firstLine(labels, replyingTo))}
             </span>
             <Button
               variant="ghost"
@@ -2644,6 +2698,7 @@ export function ChatPane({
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
+        <MentionList label={labels.mentionBots} {...mentions.list} />
         <Textarea
           ref={textarea}
           rows={1}
@@ -2651,7 +2706,13 @@ export function ChatPane({
           placeholder={placeholder}
           disabled={sending}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          {...mentions.textarea}
+          onChange={(event) =>
+            mentions.change(
+              event.target.value,
+              event.target.selectionStart ?? event.target.value.length,
+            )
+          }
           onKeyDown={onKeyDown}
         />
         <Button
@@ -2711,10 +2772,11 @@ function unnotified(
   return subscriptions.map(({ bot }) => bot);
 }
 
-function mentionList(bots: readonly string[], or: string): string {
-  const named = bots.map((bot) => `@${bot}`);
-  const last = named.pop()!;
-  return named.length === 0 ? last : `${named.join(", ")} ${or} ${last}`;
+function separator(index: number, count: number, or: string): string {
+  if (index === 0) {
+    return "";
+  }
+  return index === count - 1 ? ` ${or} ` : ", ";
 }
 
 function firstLine(labels: ChatLabels, entry: ChatEntry): string {
