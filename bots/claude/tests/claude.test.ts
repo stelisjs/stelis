@@ -59,7 +59,7 @@ test("a new session starts claude with the Stelis tools allowed", () => {
     [
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} --strict-mcp-config`,
-      "--allowedTools mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes --permission-mode dontAsk",
+      "--allowedTools mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__listChannels,mcp__stelis__joinChannel,mcp__stelis__leaveChannel,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes --permission-mode dontAsk",
       `--settings ${appFile(".claude/bot-hooks.json")}`,
       "--session-id run-2",
       `'What'\\''s in the notes?'`,
@@ -79,7 +79,7 @@ test("a session adds the plugin directories, MCP config and allowed tools of the
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} /home/me/search/.mcp.json --strict-mcp-config`,
       "--plugin-dir /home/me/app/plugin",
-      "--allowedTools Read,mcp__jobs,mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes --permission-mode dontAsk",
+      "--allowedTools Read,mcp__jobs,mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__listChannels,mcp__stelis__joinChannel,mcp__stelis__leaveChannel,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes --permission-mode dontAsk",
       `--settings ${appFile(".claude/bot-hooks.json")}`,
       "--session-id run-2",
       `'What'\\''s in the notes?'`,
@@ -93,7 +93,7 @@ test("a resumed session continues the earlier one with the tools allowed for its
     [
       "claude --model sonnet --effort low",
       `--mcp-config ${appFile("config/mcp.json")} --strict-mcp-config`,
-      "--allowedTools 'Bash(git:*),mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes' --permission-mode dontAsk",
+      "--allowedTools 'Bash(git:*),mcp__stelis__sendMessage,mcp__stelis__getMessage,mcp__stelis__getMessages,mcp__stelis__listChannels,mcp__stelis__joinChannel,mcp__stelis__leaveChannel,mcp__stelis__finishStage,mcp__stelis__answerStage,mcp__stelis__writeProfile,mcp__stelis__listTriggers,mcp__stelis__setTrigger,mcp__stelis__removeTrigger,mcp__stelis__ReadNotes' --permission-mode dontAsk",
       `--settings ${appFile(".claude/bot-hooks.json")}`,
       "--resume run-1",
       `'What'\\''s in the notes?'`,
