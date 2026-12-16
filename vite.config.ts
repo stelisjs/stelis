@@ -236,7 +236,6 @@ export default defineConfig({
     emptyOutDir: false,
     target: "es2023",
     minify: false,
-    sourcemap: true,
     lib: { entry: join(reactSource, "index.ts"), formats: ["es"] },
     rolldownOptions: {
       external: (id) =>

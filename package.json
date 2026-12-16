@@ -1,6 +1,6 @@
 {
   "name": "stelisjs",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "General-purpose event-sourcing orchestration framework",
   "type": "module",
   "license": "MIT",
@@ -87,12 +87,13 @@
   ],
   "files": [
     "stelis/dist",
-    "stelis/examples",
+    "!stelis/dist/**/tests",
     "stelis/LICENSE",
-    "templates",
-    "README.md",
+    "templates/todos",
     "!templates/*/node_modules",
-    "!templates/*/.stelis"
+    "!templates/*/.stelis",
+    "!templates/**/*.db",
+    "README.md"
   ],
   "scripts": {
     "format": "vp fmt .",

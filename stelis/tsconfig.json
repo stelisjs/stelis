@@ -7,7 +7,6 @@
     "types": ["node"],
     "strict": true,
     "declaration": true,
-    "sourceMap": true,
     "verbatimModuleSyntax": true,
     // For the `.tsx` fixtures and tests: nothing under `src` is JSX, but this is
     // also what tells vitest's transform to use the automatic runtime.
