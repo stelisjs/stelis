@@ -217,6 +217,10 @@ export type {
   ClaudeAgentConfig,
 } from "./core/config/definitions/agents.js";
 export {
+  claudeCommand,
+  urlForSession,
+} from "./core/config/definitions/agents.js";
+export {
   SessionLauncher,
   SESSION_MCP_SERVER,
   sessionCommand,

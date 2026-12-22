@@ -20,7 +20,11 @@ import type { ChannelState } from "../projections/channel-fold.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import { renderBotPrompt } from "./bot-prompt.js";
 import { reason } from "../../../shared/reason.js";
-import type { AgentsConfig } from "../../config/definitions/agents.js";
+import {
+  prepareSession,
+  urlForSession,
+  type AgentsConfig,
+} from "../../config/definitions/agents.js";
 import type { FolderMcp } from "../../sessions/definitions/session.js";
 import { note } from "../../runs/services/run-log-recorder.js";
 
@@ -343,6 +347,12 @@ export class BotSessionHost {
     return replayThenFollow(this, runId, listener);
   }
 
+  #urlFor(bot: BotDef): string {
+    const agent =
+      bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
+    return urlForSession(agent, this.#stelisUrl);
+  }
+
   /**
    * Spawns the finished session's `reopenTerminal` command in its kept terminal.
    * Returns why nothing was spawned, or undefined once it was. The process works
@@ -416,7 +426,7 @@ export class BotSessionHost {
         command,
         cwd: session.cwd,
         vars: {
-          STELIS_URL: this.#stelisUrl,
+          STELIS_URL: this.#urlFor(session.bot),
           STELIS_TOKEN: this.#token,
           ...BLANK_INHERITED_RUN_ENV,
         },
@@ -615,6 +625,7 @@ export class BotSessionHost {
           `The ${bot.folder !== undefined ? "bot's folder" : "agent's directory"} "${cwd}" does not exist.`,
         );
       }
+      await prepareSession(agent, cwd);
       sessionId = resumed?.sessionId ?? runId;
     } catch (err) {
       preparationFailure = `The session could not be prepared: ${reason(err)}`;
@@ -673,7 +684,7 @@ export class BotSessionHost {
         command,
         cwd: session.cwd,
         vars: {
-          STELIS_URL: this.#stelisUrl,
+          STELIS_URL: this.#urlFor(session.bot),
           STELIS_TOKEN: this.#token,
           STELIS_RUN_ID: runId,
           STELIS_CHANNEL_ID: channelId,

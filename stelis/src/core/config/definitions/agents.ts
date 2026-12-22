@@ -10,6 +10,42 @@ export interface ClaudeAgentConfig extends SessionOptions {
   mcpConfig?: readonly string[];
   /** Claude Code tools a session uses without asking. */
   allowedTools?: readonly string[];
+  /** What starts Claude Code, before its flags; a function gets the folder the session works in. Without it, `claude` on this machine. */
+  command?: string | ((session: { cwd?: string }) => string);
+  /** The name a session reaches this machine by when Claude Code does not run on it, such as `host.docker.internal`. */
+  host?: string;
+  /** Runs before a session starts, which waits for it; it gets the folder the session works in. */
+  prepare?: (session: { cwd?: string }) => Promise<void>;
+}
+
+export function claudeCommand(
+  agent: Pick<ClaudeAgentConfig, "command"> | undefined,
+  cwd: string | undefined,
+): string {
+  const command = agent?.command ?? "claude";
+  return typeof command === "function"
+    ? command(cwd === undefined ? {} : { cwd })
+    : command;
+}
+
+export async function prepareSession(
+  agent: Pick<ClaudeAgentConfig, "prepare"> | undefined,
+  cwd: string | undefined,
+): Promise<void> {
+  await agent?.prepare?.(cwd === undefined ? {} : { cwd });
+}
+
+/** `url`, which is this machine's own, as a session of `agent` reaches it. */
+export function urlForSession(
+  agent: Pick<ClaudeAgentConfig, "host"> | undefined,
+  url: string,
+): string {
+  if (agent?.host === undefined || url === "") {
+    return url;
+  }
+  const reached = new URL(url);
+  reached.hostname = agent.host;
+  return reached.origin + (reached.pathname === "/" ? "" : reached.pathname);
 }
 
 export interface AgentsConfig {

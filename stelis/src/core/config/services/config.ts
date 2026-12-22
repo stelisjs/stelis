@@ -333,6 +333,20 @@ const configSchema = z.strictObject({
           pluginDirs: z.array(z.string().min(1)).optional(),
           mcpConfig: z.array(z.string().min(1)).optional(),
           allowedTools: z.array(z.string().min(1)).optional(),
+          command: z
+            .union([
+              z.string().trim().min(1),
+              z.custom<(session: { cwd?: string }) => string>(
+                (value) => typeof value === "function",
+              ),
+            ])
+            .optional(),
+          host: z.string().trim().min(1).optional(),
+          prepare: z
+            .custom<(session: { cwd?: string }) => Promise<void>>(
+              (value) => typeof value === "function",
+            )
+            .optional(),
         })
         .optional(),
     })

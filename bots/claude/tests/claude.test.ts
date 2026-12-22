@@ -161,6 +161,28 @@ test("the MCP servers of the session's folder come after every other config, wit
   );
 });
 
+test("a session starts and reopens with the agent's command for its folder, in the template's permission mode", () => {
+  const boxed = notesBot({ permissionMode: "bypassPermissions" });
+  if (
+    typeof boxed.newSession === "string" ||
+    typeof boxed.reopenTerminal !== "function"
+  ) {
+    throw new Error("A Claude bot builds its commands from its session.");
+  }
+  const inBox: BotSession = {
+    ...session,
+    cwd: "/team/notes",
+    agent: { command: ({ cwd }) => `box run ${cwd} claude` },
+  };
+
+  const started = boxed.newSession(inBox, boxed.config);
+  expect(started).toMatch(/^box run \/team\/notes claude --model sonnet /);
+  expect(started).toContain("--permission-mode bypassPermissions");
+  expect(boxed.reopenTerminal(inBox, boxed.config)).toBe(
+    "box run /team/notes claude --model sonnet --effort low --resume run-2",
+  );
+});
+
 test("the template's instructions come before the bot's profile", () => {
   expect(notes.instructions).toMatch(
     /^You keep the notes\.\n\nYou have no profile yet/,

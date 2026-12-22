@@ -344,6 +344,44 @@ describe("a bot's folder", () => {
     expect(sessionLog.started.mock.calls[1]![0].tags.cwd).toBe("/work");
   });
 
+  test("a session reaches stelis by its agent's host", async () => {
+    const { bot } = recording({ agent: "claude", folder: "/work" });
+    const { host, receive } = await start([bot], {
+      directoryExists: () => true,
+      agents: { claude: { host: "host.box.internal" } },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(processes.specs[0]!.vars["STELIS_URL"]).toBe(
+      "http://host.box.internal:1234",
+    );
+  });
+
+  test("a session starts once its agent has prepared its folder, and fails its run with the reason when that fails", async () => {
+    const { bot } = recording({ agent: "claude", folder: "/work" });
+    const prepare = vi.fn(async () => {});
+    const { host, receive, sessionLog } = await start([bot], {
+      directoryExists: () => true,
+      agents: { claude: { prepare } },
+    });
+    receive(message("root"));
+    await idle(host);
+
+    expect(prepare).toHaveBeenCalledWith({ cwd: "/work" });
+    expect(processes.specs).toHaveLength(1);
+
+    prepare.mockRejectedValueOnce(new Error("no sandbox"));
+    receive(message("next"));
+    await idle(host);
+
+    expect(processes.specs).toHaveLength(1);
+    expect(sessionLog.failed).toHaveBeenCalledWith(expect.any(String), {
+      exitCode: 1,
+      reason: "The session could not be prepared: no sandbox",
+    });
+  });
+
   test("a session whose folder is missing fails its run with that reason", async () => {
     const { bot } = recording({ folder: "/gone" });
     const { host, receive, sessionLog } = await start([bot], {

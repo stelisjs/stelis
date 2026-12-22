@@ -1,13 +1,18 @@
 import { resolve } from "node:path";
 import type { z } from "zod";
 import {
+  claudeCommand,
   claudeToolName,
   shellQuote,
   type BotSession,
   type BotTemplateSpec,
   type BotTool,
 } from "stelisjs";
-import { SessionEffort, SessionModel } from "stelisjs/events";
+import {
+  SessionEffort,
+  SessionModel,
+  type SessionPermissionMode,
+} from "stelisjs/events";
 
 export interface ClaudeBotTemplateSpec<Extra extends z.ZodRawShape = {}> {
   name: string;
@@ -34,11 +39,13 @@ export interface ClaudeBotTemplateSpec<Extra extends z.ZodRawShape = {}> {
   allowedTools?:
     | readonly string[]
     | ((session: BotSession) => readonly string[]);
+  /** How the session treats a tool that is not allowed; without it, `dontAsk`, which refuses it. */
+  permissionMode?: SessionPermissionMode;
 }
 
 type ClaudeCliSpec = Pick<
   ClaudeBotTemplateSpec,
-  "mcpConfig" | "pluginDirs" | "settings" | "allowedTools"
+  "mcpConfig" | "pluginDirs" | "settings" | "allowedTools" | "permissionMode"
 >;
 
 type ClaudeConfigurable = {
@@ -68,6 +75,8 @@ const STELIS_TOOLS = [
 
 const appFile = (path: string) => shellQuote(resolve(process.cwd(), path));
 
+const claudeIn = ({ agent, cwd }: BotSession) => claudeCommand(agent, cwd);
+
 function resumeOrStart({ resume, runId }: BotSession) {
   return resume === undefined ? `--session-id ${runId}` : `--resume ${resume}`;
 }
@@ -77,6 +86,7 @@ function claudeCli({
   settings = ".claude/bot-hooks.json",
   allowedTools = [],
   pluginDirs = [],
+  permissionMode = "dontAsk",
 }: ClaudeCliSpec) {
   const mcpConfigs = (
     typeof mcpConfig === "string" ? [mcpConfig] : mcpConfig
@@ -106,16 +116,16 @@ function claudeCli({
   return {
     newSession: (session: BotSession, config: ClaudeConfig) =>
       [
-        `claude --model ${config.model} --effort ${config.effort}`,
+        `${claudeIn(session)} --model ${config.model} --effort ${config.effort}`,
         `--mcp-config ${mcpConfigsIn(session)} --strict-mcp-config`,
         ...pluginFlagsIn(session),
-        `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode dontAsk`,
+        `--allowedTools ${shellQuote(allowedIn(session).join(","))} --permission-mode ${permissionMode}`,
         `--settings ${appFile(settings)}`,
         resumeOrStart(session),
         shellQuote(session.prompt),
       ].join(" "),
     reopenTerminal: (session: BotSession, config: ClaudeConfig) =>
-      `claude --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
+      `${claudeIn(session)} --model ${config.model} --effort ${config.effort} --resume ${session.resume ?? session.runId}`,
   };
 }
 

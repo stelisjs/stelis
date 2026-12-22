@@ -526,6 +526,47 @@ test("a session in a folder with a .mcp.json gets its servers after the other co
   );
 });
 
+test("a session starts with the agent's command for its folder and reaches stelis by the agent's host", async () => {
+  await started(pending, undefined, {
+    claude: {
+      command: ({ cwd }) => `box run ${cwd} claude`,
+      host: "host.box.internal",
+    },
+  });
+  void run({ flags: [] });
+  const step = await nth(1);
+
+  expect(step.command).toMatch(/^box run \/work claude --mcp-config /);
+  expect(step.command).toContain('"url":"http://host.box.internal/mcp"');
+  expect(step.command).toContain(
+    `"url":"http://host.box.internal/api/runs/${step.runId}/turn-end"`,
+  );
+  expect(step.command).not.toContain("stelis.test");
+});
+
+test("a session starts once the agent has prepared its folder, and not at all when that fails", async () => {
+  let prepared!: () => void;
+  const prepare = vi.fn(
+    () => new Promise<void>((resolve) => (prepared = resolve)),
+  );
+  await started(pending, undefined, { claude: { prepare } });
+  void run({ flags: [] });
+  await vi.waitFor(() =>
+    expect(prepare).toHaveBeenCalledWith({ cwd: "/work" }),
+  );
+  expect(ran).toEqual([]);
+
+  prepared();
+  await nth(1);
+
+  prepare.mockRejectedValueOnce(new Error("no sandbox"));
+  expect(await run({ flags: [] })).toMatchObject({
+    status: "rejected",
+    reason: expect.stringContaining("no sandbox"),
+  });
+  expect(ran).toHaveLength(1);
+});
+
 test("a session in the agent's directory gets the servers of its .mcp.json", async () => {
   const { folder, file } = await folderWith(
     JSON.stringify({ mcpServers: { jobs: {} } }),

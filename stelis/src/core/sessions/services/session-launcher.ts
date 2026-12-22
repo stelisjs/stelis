@@ -18,7 +18,12 @@ import {
 } from "../../system/events/stelis-events.js";
 import { sh } from "../../../shared/shell-quote.js";
 import { claudeToolName } from "../../bots/definitions/bot.js";
-import type { ClaudeAgentConfig } from "../../config/definitions/agents.js";
+import {
+  claudeCommand,
+  prepareSession,
+  urlForSession,
+  type ClaudeAgentConfig,
+} from "../../config/definitions/agents.js";
 import {
   sessionTagOf,
   type FolderMcp,
@@ -132,9 +137,12 @@ export class SessionLauncher {
       }
     }
 
+    await prepareSession(this.#claude, claudeRun.cwd);
     let started: string | undefined;
+    const reached = urlForSession(this.#claude, url);
+    const start = claudeCommand(this.#claude, claudeRun.cwd);
     const claude = (runId: string, ...args: string[]) =>
-      sessionCommand(url, runId, allowed, args);
+      sessionCommand(reached, runId, allowed, args, start);
     const ending = await execute({
       cwd: claudeRun.cwd,
       tags: ({ runId }) => {
@@ -335,6 +343,7 @@ export function sessionCommand(
   runId: string,
   access: SessionAccess,
   args: readonly string[],
+  claude = "claude",
 ): string {
   const hook = (path: string) => [
     {
@@ -371,7 +380,7 @@ export function sessionCommand(
   };
   const flags = [...access.flags, ...args];
   const merged = merge(access.settings ?? {}, settings);
-  return sh`claude --mcp-config ${JSON.stringify(mcp)} --settings ${JSON.stringify(merged)} ${flags}`;
+  return `${claude} ${sh`--mcp-config ${JSON.stringify(mcp)} --settings ${JSON.stringify(merged)} ${flags}`}`;
 }
 
 function merge(given: unknown, own: unknown): unknown {
