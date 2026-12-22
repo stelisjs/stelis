@@ -122,6 +122,7 @@ export class SessionLauncher {
     const allowed: SessionAccess = {
       tools: (options.tools ?? []).map((name) => ({ name })),
       flags: [...claudeRun.flags, ...(options.flags ?? [])],
+      ...(options.settings === undefined ? {} : { settings: options.settings }),
     };
     const { resume } = options;
     if (resume !== undefined) {
@@ -325,6 +326,7 @@ function payloadOf({ payload }: Envelope): Record<string, unknown> {
 export interface SessionAccess {
   tools: readonly { name: string }[];
   flags: readonly string[];
+  settings?: Record<string, unknown>;
 }
 
 /** The `claude` command line of a session's run, ending with `args`. */
@@ -368,5 +370,26 @@ export function sessionCommand(
     sandbox: { network: { allowedDomains: [new URL(url).hostname] } },
   };
   const flags = [...access.flags, ...args];
-  return sh`claude --mcp-config ${JSON.stringify(mcp)} --settings ${JSON.stringify(settings)} ${flags}`;
+  const merged = merge(access.settings ?? {}, settings);
+  return sh`claude --mcp-config ${JSON.stringify(mcp)} --settings ${JSON.stringify(merged)} ${flags}`;
+}
+
+function merge(given: unknown, own: unknown): unknown {
+  if (Array.isArray(given) && Array.isArray(own)) {
+    return [...given, ...own];
+  }
+  if (isObject(given) && isObject(own)) {
+    const keys = new Set([...Object.keys(given), ...Object.keys(own)]);
+    return Object.fromEntries(
+      [...keys].map((key) => [
+        key,
+        key in own ? merge(given[key], own[key]) : given[key],
+      ]),
+    );
+  }
+  return own;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

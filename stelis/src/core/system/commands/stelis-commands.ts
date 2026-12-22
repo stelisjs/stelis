@@ -170,6 +170,12 @@ export const RunAgentSession = systemCommand(
       .array(z.string().min(1))
       .optional()
       .describe("Claude Code tools the session uses without asking."),
+    settings: z
+      .record(z.string(), z.json())
+      .optional()
+      .describe(
+        "Claude Code settings for the session; objects merge with and lists add to the hooks, permissions and sandbox stelis gives it.",
+      ),
     flags: z
       .array(z.string())
       .optional()

@@ -444,6 +444,35 @@ test("the turn hooks record turns of session runs and refuse other runs", async 
   }
 });
 
+test("a session's settings merge with the hooks, permissions and sandbox stelis gives it", async () => {
+  await started(pending);
+  void run({
+    settings: {
+      claudeMdExcludes: ["/team/AGENTS.md"],
+      permissions: { allow: ["Bash(git:*)"], deny: ["WebFetch"] },
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] },
+    },
+  });
+  const step = await nth(1);
+  const settings = JSON.parse(
+    /--settings '([^']*)'/.exec(step.command)?.[1] ?? "{}",
+  );
+
+  expect(settings).toMatchObject({
+    claudeMdExcludes: ["/team/AGENTS.md"],
+    permissions: {
+      allow: ["Bash(git:*)", "mcp__stelis__Lookup"],
+      deny: ["WebFetch"],
+    },
+    sandbox: { network: { allowedDomains: ["stelis.test"] } },
+  });
+  expect(settings.hooks.Stop).toHaveLength(2);
+  expect(settings.hooks.Stop[1].hooks[0].url).toBe(
+    `${STELIS_URL}/api/runs/${step.runId}/turn-end`,
+  );
+  expect(settings.hooks.UserPromptSubmit).toHaveLength(1);
+});
+
 test("a session allows a tool whose name has a dot under the name Claude Code gives it", () => {
   const Find = query("catalogue.Find", z.object({}));
   const command = sessionCommand(
