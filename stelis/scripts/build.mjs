@@ -116,6 +116,13 @@ for (const dir of ["squishmoji", "ui", "zustand"]) {
   copyFileSync(join(root, `stelis/src/react/${dir}/LICENSE.md`), license);
   emitted.add(license);
 }
+const sandboxScripts = join(root, "bots/claude/sandbox");
+for (const name of readdirSync(sandboxScripts)) {
+  const script = join(root, "stelis/dist/bots/claude/sandbox", name);
+  mkdirSync(join(script, ".."), { recursive: true });
+  copyFileSync(join(sandboxScripts, name), script);
+  emitted.add(script);
+}
 prune(join(root, "stelis/dist"));
 
 function tsc(args) {

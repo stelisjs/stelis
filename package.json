@@ -52,6 +52,10 @@
       "types": "./stelis/dist/bots/claude/index.d.ts",
       "import": "./stelis/dist/bots/claude/index.js"
     },
+    "./bots/claude/sandbox": {
+      "types": "./stelis/dist/bots/claude/sandbox.d.ts",
+      "import": "./stelis/dist/bots/claude/sandbox.js"
+    },
     ".": {
       "types": "./stelis/dist/index.d.ts",
       "import": "./stelis/dist/index.js"
