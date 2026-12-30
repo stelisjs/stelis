@@ -16,14 +16,14 @@
   --color-popover: var(--stelis-chat-surface);
   --color-popover-foreground: var(--stelis-chat-text);
   --color-primary: var(--stelis-chat-accent);
-  --color-primary-foreground: #fff;
+  --color-primary-foreground: light-dark(#fff, #0a0a0a);
   --color-secondary: var(--stelis-chat-inset);
   --color-secondary-foreground: var(--stelis-chat-text);
   --color-muted: var(--stelis-chat-inset);
   --color-muted-foreground: var(--stelis-chat-muted);
   --color-accent: var(--stelis-chat-inset);
   --color-accent-foreground: var(--stelis-chat-text);
-  --color-destructive: #dc2626;
+  --color-destructive: light-dark(#dc2626, #f87171);
   --color-border: var(--stelis-chat-border);
   --color-input: var(--stelis-chat-border);
   --color-ring: var(--stelis-chat-focus);
@@ -57,17 +57,17 @@
 
 @layer base {
   [data-stelis-chat-root] {
-    --stelis-chat-text: #1c1c1c;
-    --stelis-chat-muted: #646464;
-    --stelis-chat-surface: #fff;
-    --stelis-chat-canvas: #fcfcfc;
-    --stelis-chat-sidebar: #f5f5f5;
-    --stelis-chat-inset: #f0f0f0;
-    --stelis-chat-selected: #e4e4e4;
-    --stelis-chat-border: #e4e4e4;
-    --stelis-chat-user-bubble: #262626;
-    --stelis-chat-accent: #2563eb;
-    --stelis-chat-focus: #93c5fd;
+    --stelis-chat-text: light-dark(#1c1c1c, #ededed);
+    --stelis-chat-muted: light-dark(#646464, #a3a3a3);
+    --stelis-chat-surface: light-dark(#fff, #1c1c1c);
+    --stelis-chat-canvas: light-dark(#fcfcfc, #141414);
+    --stelis-chat-sidebar: light-dark(#f5f5f5, #0a0a0a);
+    --stelis-chat-inset: light-dark(#f0f0f0, #262626);
+    --stelis-chat-selected: light-dark(#e4e4e4, #2e2e2e);
+    --stelis-chat-border: light-dark(#e4e4e4, #2e2e2e);
+    --stelis-chat-user-bubble: light-dark(#262626, #3a3a3a);
+    --stelis-chat-accent: light-dark(#2563eb, #60a5fa);
+    --stelis-chat-focus: light-dark(#93c5fd, #3b82f6);
     --stelis-chat-unread: #e11d48;
     font:
       14px/1.4 system-ui,
@@ -100,8 +100,8 @@
   font:
     14px/1.4 system-ui,
     sans-serif;
-  color: #1c1c1c;
+  color: light-dark(#1c1c1c, #ededed);
   direction: ltr;
   text-align: left;
-  color-scheme: light;
+  color-scheme: inherit;
 }

@@ -32,7 +32,7 @@
   font:
     600 12px/20px system-ui,
     sans-serif;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--stelis-chat-surface);
 }
 
 :host([inline]),
@@ -664,7 +664,7 @@
   padding: 0 4px;
   border-radius: 12px;
   background: var(--stelis-chat-unread);
-  color: var(--stelis-chat-surface);
+  color: #fff;
   text-align: center;
   font-size: 12px;
   font-weight: 600;
@@ -773,7 +773,7 @@
 }
 .stelis-chat-empty {
   margin: auto;
-  color: #6b7280;
+  color: var(--stelis-chat-muted);
   text-align: center;
 }
 .stelis-chat-message {
@@ -790,7 +790,7 @@
 }
 .stelis-chat-unnotified {
   margin: 0;
-  color: #6b7280;
+  color: var(--stelis-chat-muted);
   font-size: 12px;
 }
 .stelis-chat-mention {
@@ -839,7 +839,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #6b7280;
+  color: var(--stelis-chat-muted);
   font-size: 12px;
 }
 .stelis-chat-queued small button {
@@ -850,7 +850,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #6b7280;
+  color: var(--stelis-chat-muted);
   font-size: 12px;
 }
 .stelis-chat-divider::before,
@@ -897,8 +897,8 @@
 .stelis-chat-error {
   margin: 0;
   padding: 6px 12px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: light-dark(#fef2f2, #450a0a);
+  color: light-dark(#b91c1c, #fca5a5);
   font-size: 12px;
 }
 

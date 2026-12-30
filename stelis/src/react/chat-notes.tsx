@@ -69,9 +69,7 @@ function lightness(hex: string): number {
 }
 
 export function textOn(background: string): string {
-  return lightness(background) > WHITE_TEXT_MAX_LIGHTNESS
-    ? "var(--stelis-chat-text)"
-    : "#fff";
+  return lightness(background) > WHITE_TEXT_MAX_LIGHTNESS ? "#1c1c1c" : "#fff";
 }
 
 const WHITE_TEXT_MAX_LIGHTNESS = 0.75;
@@ -366,7 +364,7 @@ export function BotNote({
             color:
               color === undefined
                 ? "var(--stelis-chat-muted)"
-                : `oklch(from ${color} min(l, 0.55) c h)`,
+                : `light-dark(oklch(from ${color} min(l, 0.55) c h), oklch(from ${color} max(l, 0.75) c h))`,
           }}
         >
           {author.title}

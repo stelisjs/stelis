@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { textOn } from "../chat-notes.js";
 
-test("a message is written in white on a dark colour and in the chat's text colour on a light one", () => {
+test("a message is written in white on a dark colour and in black on a light one", () => {
   expect(
     [
       "#0f2f5c",
@@ -14,9 +14,9 @@ test("a message is written in white on a dark colour and in the chat's text colo
     ].map(textOn),
   ).toEqual(["#fff", "#fff", "#fff", "#fff", "#fff", "#fff", "#fff"]);
   expect(["#77c6d4", "#43c8ff", "#c99bff", "#ffd9bd"].map(textOn)).toEqual([
-    "var(--stelis-chat-text)",
-    "var(--stelis-chat-text)",
-    "var(--stelis-chat-text)",
-    "var(--stelis-chat-text)",
+    "#1c1c1c",
+    "#1c1c1c",
+    "#1c1c1c",
+    "#1c1c1c",
   ]);
 });
