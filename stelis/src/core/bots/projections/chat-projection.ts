@@ -61,7 +61,7 @@ export interface ChatEntry {
   text: string;
   /** A "new-session" entry marks where its conversation starts a new session for every bot. */
   notice?: "session-finished" | "new-session";
-  /** What a system message says, as data an app reads in place of the text. */
+  /** What a bot or system message says, as data an app reads in place of the text. */
   data?: Record<string, unknown>;
   /** The bots a "user" entry mentions by name; absent when it mentions none. */
   mentions?: string[];
@@ -140,7 +140,7 @@ function chatMessage(
   }
   if (ChannelMessageSent.is(event)) {
     const { channelId, authorId, messageId, content } = event.payload;
-    const { notice, attachments } = event.payload;
+    const { notice, attachments, data } = event.payload;
     return {
       channelId,
       entry: {
@@ -150,6 +150,7 @@ function chatMessage(
         text: content,
         ...(notice ? { notice } : {}),
         ...(attachments ? { attachments } : {}),
+        ...(data ? { data } : {}),
         ...(event.runId !== undefined ? { runId: event.runId } : {}),
       },
     };

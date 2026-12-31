@@ -444,6 +444,8 @@ export interface ChatWidgetProps {
   suggestions?: ChatBot["suggestions"];
   emptyMessage?: string;
   sendError?: string;
+  /** Draws an entry in the page's own styles, at the entry's place among the messages. An entry it returns `undefined` for stays a message, as a queued message does unasked, and one it returns `null` for is left out. */
+  renderEntry?: RenderChatEntry;
   open?: boolean;
   onOpenChange?(open: boolean): void;
   /** Draws the column of screens (Chat, Workflows, Settings). Defaults to `true`. */
@@ -935,6 +937,7 @@ function ChatWidget(props: ChatProps) {
       suggestions={bot.suggestions ?? props.suggestions}
       emptyMessage={bot.emptyMessage ?? props.emptyMessage}
       sendError={bot.sendError ?? props.sendError}
+      renderEntry={props.renderEntry}
       labels={{ ...props.labels, ...bot.labels }}
       visible={open && screen === "chat" && active?.bot === bot.bot}
       selected={!creating && current?.bot === bot.bot}
@@ -969,6 +972,7 @@ function ChatWidget(props: ChatProps) {
         members={members(subscribed, channel.channelId)}
         labels={labels}
         sendError={props.sendError}
+        renderEntry={props.renderEntry}
         visible={
           open && screen === "chat" && activeChannelId === channel.channelId
         }
@@ -1036,6 +1040,7 @@ function ChatWidget(props: ChatProps) {
             profiles={profiles}
             unanswered={unanswered.map(({ channel }) => channel)}
             labels={labels}
+            renderEntry={props.renderEntry}
             onShowRun={showRun}
             onOpen={({ channel }) => OpenChatWindow({ channel })}
             onMinimize={({ channel }) => MinimizeChatWindow({ channel })}
@@ -1471,6 +1476,7 @@ function ChatSettings({
 }
 
 interface BotChatProps extends ChatBot {
+  renderEntry?: RenderChatEntry;
   visible: boolean;
   selected: boolean;
   workspace: HTMLDivElement | null;
@@ -1577,6 +1583,7 @@ interface ChannelChatProps extends Omit<ChatChannelView, "bots" | "public"> {
   rowOrder: number;
   labels: ChatLabels;
   sendError?: string;
+  renderEntry?: RenderChatEntry;
   visible: boolean;
   selected: boolean;
   workspace: HTMLDivElement | null;
@@ -1702,6 +1709,7 @@ interface ConversationProps {
   onDraftChange?(draft: string): void;
   suggestions?: ChatBot["suggestions"];
   sendError?: string;
+  renderEntry?: RenderChatEntry;
   visible: boolean;
   selected: boolean;
   workspace: HTMLDivElement | null;
@@ -1740,6 +1748,7 @@ function Conversation({
   onDraftChange,
   suggestions = [],
   sendError,
+  renderEntry,
   visible,
   selected,
   workspace,
@@ -1850,6 +1859,7 @@ function Conversation({
     catchingUp,
     labels,
     sendError,
+    renderEntry,
     sessions,
     runs,
     watch,
@@ -1952,7 +1962,7 @@ export function usePaneSupport({
   return { sessions, runs, watch, terminal };
 }
 
-type RenderChatEntry = (
+export type RenderChatEntry = (
   entry: ChatEntry,
   index: number,
   entries: readonly ChatEntry[],
