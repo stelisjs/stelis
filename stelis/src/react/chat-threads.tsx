@@ -170,6 +170,13 @@ export function ThreadNote({
   );
 }
 
+export function firstLine(markdown: string): string {
+  return (markdown.trim().split("\n", 1)[0] ?? "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/, "")
+    .replace(/(\*\*|__|\*|`|~~)/g, "");
+}
+
 const MINUTE = 60_000;
 
 export function ago(at: string, now: number): string {
@@ -270,7 +277,7 @@ function ThreadRow({
                 members.map(({ title }) => title).join(", "),
               )
             : (thread.thread.summary ??
-              namedMentions(last?.text.split("\n", 1)[0] ?? "", known))}
+              namedMentions(firstLine(last?.text ?? ""), known))}
         </span>
       </span>
       <UnreadBadge

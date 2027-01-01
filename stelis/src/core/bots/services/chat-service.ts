@@ -457,6 +457,7 @@ export class ChatService {
         messageId,
         content: message,
         mentions: mentionsIn(this.#channel(channelId), message),
+        data: { thread: channelId },
       }),
       { correlationId: channelId },
     );

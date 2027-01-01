@@ -24,8 +24,32 @@ test("say answers 202 once the reply command is saved", async () => {
     );
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({});
-    expect(reply).toHaveBeenCalledWith("run", "Hello");
+    expect(reply).toHaveBeenCalledWith("run", "Hello", undefined);
     expect(done).not.toHaveBeenCalled();
+  } finally {
+    await server.close();
+  }
+});
+
+test("say with done sends the reply as the report of finished work", async () => {
+  const reply = vi.fn<ChatService["reply"]>(async () => {});
+  const server = createStelisServer({
+    log: {} as EventLog,
+    runService: {} as RunService,
+    chats: { reply } as unknown as ChatService,
+  });
+  const port = await server.listen(0);
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/channels/channel/say`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ runId: "run", content: "Checked", done: true }),
+      },
+    );
+    expect(response.status).toBe(202);
+    expect(reply).toHaveBeenCalledWith("run", "Checked", true);
   } finally {
     await server.close();
   }
@@ -95,6 +119,36 @@ test("the done endpoint defers termination until after acknowledging completion"
     await terminated.promise;
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(returnedBeforeTermination).toBe(true);
+  } finally {
+    await server.close();
+  }
+});
+
+test("a thread tool called by a session goes to the thread tools, and any other to the bot's own", async () => {
+  const outcome = { commandId: "c", status: "done", result: {} };
+  const runTool = vi.fn(async () => outcome);
+  const runThreadTool = vi.fn(async () => outcome);
+  const server = createStelisServer({
+    log: {} as EventLog,
+    runService: {} as RunService,
+    chats: { runTool, runThreadTool } as unknown as ChatService,
+  });
+  const port = await server.listen(0);
+  const call = (tool: string) =>
+    fetch(`http://127.0.0.1:${port}/api/channels/channel/tools`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ runId: "run", tool, input: { name: "Check" } }),
+    });
+  try {
+    expect((await call("openThread")).status).toBe(200);
+    expect((await call("Rebase")).status).toBe(200);
+    expect(runThreadTool.mock.calls.map((each) => each.slice(0, 3))).toEqual([
+      ["run", "openThread", { name: "Check" }],
+    ]);
+    expect(runTool.mock.calls.map((each) => each.slice(0, 3))).toEqual([
+      ["run", "Rebase", { name: "Check" }],
+    ]);
   } finally {
     await server.close();
   }

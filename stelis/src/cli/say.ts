@@ -1,12 +1,13 @@
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface SayOptions {
+  done?: boolean;
   channel?: string;
   run?: string;
   server?: string;
 }
 
-const USAGE = 'stelis say [--channel <id>] "text"';
+const USAGE = 'stelis say [--done] [--channel <id>] "text"';
 
 export async function say(
   text: string | undefined,
@@ -30,6 +31,6 @@ export async function say(
   const baseUrl = await resolveBaseUrl(options.server);
   await request(baseUrl, `/api/channels/${encodeURIComponent(channelId)}/say`, {
     method: "POST",
-    body: { runId, content: text },
+    body: { runId, content: text, ...(options.done ? { done: true } : {}) },
   });
 }

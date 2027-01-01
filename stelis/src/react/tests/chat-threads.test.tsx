@@ -17,7 +17,7 @@ import {
 } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider, useChats, type ChatShown } from "../index.js";
-import { ago } from "../chat-threads.js";
+import { ago, firstLine } from "../chat-threads.js";
 import { done, json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;
@@ -315,4 +315,13 @@ test("tells how long ago a thread had its last message", () => {
       "2026-02-26T12:00:00Z",
     ].map((at) => ago(at, now)),
   ).toEqual(["now", "12m", "4h", "3d"]);
+});
+
+test("a thread without a summary shows the first line of its latest message as plain text", () => {
+  expect(
+    firstLine(
+      "I checked [main.tex](/documents/main.tex) against `refs.bib` and **flagged** 3 passages:\n\n- One",
+    ),
+  ).toBe("I checked main.tex against refs.bib and flagged 3 passages:");
+  expect(firstLine("## Summary\nText")).toBe("Summary");
 });

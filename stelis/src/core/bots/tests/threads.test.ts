@@ -148,8 +148,10 @@ test("a bot opens a thread from its channel: the bots it names are in it, and th
     app.log
       .filter(ChannelMessageSent.is)
       .filter(({ payload }) => payload.channelId === channelId)
-      .map(({ payload }) => [payload.authorId, payload.content]),
-  ).toEqual([["lead", "Check main.tex against refs.bib."]]);
+      .map(({ payload }) => [payload.authorId, payload.content, payload.data]),
+  ).toEqual([
+    ["lead", "Check main.tex against refs.bib.", { thread: channelId }],
+  ]);
   expect(started.map(({ bot, channelId }) => [bot, channelId])).toEqual([
     ["lead", from],
     ["scout", channelId],

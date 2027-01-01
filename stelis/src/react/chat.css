@@ -2175,6 +2175,9 @@
 .stelis-chat-thread-conversation {
   flex: 1;
 }
+.stelis-chat-thread-conversation .stelis-chat-compose {
+  margin-bottom: 16px;
+}
 .stelis-chat-thread-note {
   display: flex;
   align-items: center;
