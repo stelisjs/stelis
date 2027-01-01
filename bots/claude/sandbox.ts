@@ -11,12 +11,19 @@ export interface DockerSandboxSpec extends Omit<
 > {
   /** The folder a session's sandbox holds, given the folder the session works in. Without it, the folder stelis started in. */
   folder?: string | ((cwd: string) => string);
+  /** More folders of this machine that every sandbox holds, each at the path it has here. */
+  folders?: readonly SandboxFolder[];
   /** What a sandbox's name starts with. Without it, `stelis`. */
   name?: string;
   /** Variables of this machine a session gets, by name. */
   env?: readonly string[];
   /** The Docker Sandboxes CLI. Without it, `sbx` on the PATH. */
   sbx?: string;
+}
+
+export interface SandboxFolder {
+  path: string;
+  readOnly?: boolean;
 }
 
 const HOST = "host.docker.internal";
@@ -40,12 +47,23 @@ const inside = (folder: string, path: string) =>
 
 /** The `agents.claude` whose sessions run Claude Code in a Docker sandbox, which has the session's folder, the network and nothing else of this machine. */
 export function dockerSandbox(spec: DockerSandboxSpec = {}): ClaudeAgentConfig {
-  const { folder, name = "stelis", env = [], sbx = "sbx", ...claude } = spec;
+  const {
+    folder,
+    folders = [],
+    name = "stelis",
+    env = [],
+    sbx = "sbx",
+    ...claude
+  } = spec;
   const named = env.find((each) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(each));
   if (named !== undefined) {
     throw new Error(`"${named}" in env is not the name of a variable.`);
   }
   const app = process.cwd();
+  const more = folders.map(({ path }) => resolve(path));
+  const mounts = folders.map(({ path, readOnly }) =>
+    readOnly ? `${resolve(path)}:ro` : resolve(path),
+  );
   const variables = [...SESSION_ENV, ...env].join(",");
 
   const folderOf = (cwd = claude.cwd ?? app) =>
@@ -58,7 +76,10 @@ export function dockerSandbox(spec: DockerSandboxSpec = {}): ClaudeAgentConfig {
       .replace(/^-+|-+$/g, "")
       .slice(0, 40)
       .replace(/-+$/, "");
-    const hash = createHash("sha256").update(held).digest("hex").slice(0, 8);
+    const hash = createHash("sha256")
+      .update([held, ...mounts].join("\n"))
+      .digest("hex")
+      .slice(0, 8);
     return [name, slug, hash].filter((part) => part !== "").join("-");
   };
 
@@ -89,7 +110,10 @@ export function dockerSandbox(spec: DockerSandboxSpec = {}): ClaudeAgentConfig {
         sandbox,
         "claude",
         held,
-        ...(inside(held, app) ? [] : [`${app}:ro`]),
+        ...mounts,
+        ...([held, ...more].some((each) => inside(each, app))
+          ? []
+          : [`${app}:ro`]),
       );
       await call("policy", "allow", "network", "--sandbox", sandbox, "**");
     }
@@ -114,7 +138,10 @@ export function dockerSandbox(spec: DockerSandboxSpec = {}): ClaudeAgentConfig {
       `sh ${shellQuote(join(SCRIPTS, "run.sh"))} ${shellQuote(sbx)} ${nameOf(folderOf(cwd))} ${variables}`,
     prepare: async ({ cwd }) => {
       const held = folderOf(cwd);
-      if (cwd !== undefined && !inside(held, cwd)) {
+      if (
+        cwd !== undefined &&
+        ![held, ...more].some((each) => inside(each, cwd))
+      ) {
         throw new Error(
           `A session works in "${cwd}", which is outside "${held}", the folder its sandbox holds.`,
         );

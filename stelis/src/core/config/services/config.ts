@@ -341,7 +341,14 @@ const configSchema = z.strictObject({
               ),
             ])
             .optional(),
-          host: z.string().trim().min(1).optional(),
+          host: z
+            .union([
+              z.string().trim().min(1),
+              z.custom<(session: { cwd?: string }) => string | undefined>(
+                (value) => typeof value === "function",
+              ),
+            ])
+            .optional(),
           prepare: z
             .custom<(session: { cwd?: string }) => Promise<void>>(
               (value) => typeof value === "function",

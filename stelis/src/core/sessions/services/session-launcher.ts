@@ -139,7 +139,7 @@ export class SessionLauncher {
 
     await prepareSession(this.#claude, claudeRun.cwd);
     let started: string | undefined;
-    const reached = urlForSession(this.#claude, url);
+    const reached = urlForSession(this.#claude, url, claudeRun.cwd);
     const start = claudeCommand(this.#claude, claudeRun.cwd);
     const claude = (runId: string, ...args: string[]) =>
       sessionCommand(reached, runId, allowed, args, start);

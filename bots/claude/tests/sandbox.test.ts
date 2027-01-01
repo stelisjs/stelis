@@ -102,6 +102,34 @@ test("a sandbox that holds the app's folder gets no second folder, and a sandbox
   );
 });
 
+test("a sandbox holds more folders, each to read or to write, and other folders are another sandbox", async () => {
+  const work = join(state, "work");
+  const paper = join(state, "paper");
+  const only = dockerSandbox({ folder: work, sbx });
+  const read = dockerSandbox({
+    folder: work,
+    folders: [{ path: paper, readOnly: true }],
+    sbx,
+  });
+  const write = dockerSandbox({
+    folder: work,
+    folders: [{ path: paper }],
+    sbx,
+  });
+  const names = [only, read, write].map((claude) =>
+    sandboxOf(claudeCommand(claude, work)),
+  );
+
+  await read.prepare!({ cwd: work });
+  await write.prepare!({ cwd: paper });
+
+  expect(new Set(names).size).toBe(3);
+  expect(calls().filter((call) => call.startsWith("create"))).toEqual([
+    `create --no-progress --name ${names[1]} claude ${work} ${paper}:ro ${process.cwd()}:ro`,
+    `create --no-progress --name ${names[2]} claude ${work} ${paper} ${process.cwd()}:ro`,
+  ]);
+});
+
 test("a session outside the folder its sandbox holds does not start", async () => {
   const claude = dockerSandbox({ folder: "/team", sbx });
 
@@ -197,7 +225,7 @@ test("in the sandbox, a session resumes a conversation that is there and starts 
 const hasJq = spawnSync("jq", ["--version"]).status === 0;
 
 test.skipIf(!hasJq)(
-  "in the sandbox, a session in a repository or one of its worktrees starts with the repository trusted, and one outside a repository changes nothing",
+  "in the sandbox, a session in a repository or one of its worktrees starts with the repository trusted, and one outside a repository with its folder trusted",
   () => {
     const home = join(state, "home");
     const bin = join(state, "bin");
@@ -225,7 +253,9 @@ test.skipIf(!hasJq)(
       });
 
     start(join(state, "team"));
-    expect(existsSync(config)).toBe(false);
+    expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({
+      projects: { [join(state, "team")]: { hasTrustDialogAccepted: true } },
+    });
 
     writeFileSync(
       config,

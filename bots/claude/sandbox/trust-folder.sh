@@ -1,14 +1,17 @@
 #!/bin/sh
-# trust-repository.sh, in the sandbox in the session's folder, once per session, from start.sh
-# - git rev-parse finds the repository of the folder; outside a repository nothing changes.
-# - jq … hasTrustDialogAccepted = true answers "Trust this repository?" with yes in the sandbox's own ~/.claude.json,
-#   which Claude Code asks even inside a folder it trusts and has no flag for.
+# trust-folder.sh, in the sandbox in the session's folder, once per session, from start.sh
+# - git rev-parse finds the repository of the folder; outside a repository it is the folder itself that is trusted.
+# - jq … hasTrustDialogAccepted = true answers "Trust this folder?" with yes in the sandbox's own ~/.claude.json,
+#   which Claude Code asks for a repository even inside a folder it trusts, and has no flag for.
 # - until trusted … makes the change again, up to 3 times, when a running Claude Code rewrote the file over it.
 config=$HOME/.claude.json
 
-main=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
-main=$(dirname "$main")
-top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+if top=$(git rev-parse --show-toplevel 2>/dev/null); then
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+else
+  top=$PWD
+  main=$PWD
+fi
 
 if ! command -v jq >/dev/null; then
   echo "stelis: the sandbox has no jq, so Claude Code asks whether to trust $main." >&2

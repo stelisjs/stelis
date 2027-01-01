@@ -12,8 +12,8 @@ export interface ClaudeAgentConfig extends SessionOptions {
   allowedTools?: readonly string[];
   /** What starts Claude Code, before its flags; a function gets the folder the session works in. Without it, `claude` on this machine. */
   command?: string | ((session: { cwd?: string }) => string);
-  /** The name a session reaches this machine by when Claude Code does not run on it, such as `host.docker.internal`. */
-  host?: string;
+  /** The name a session reaches this machine by when Claude Code does not run on it, such as `host.docker.internal`; a function gets the folder the session works in. */
+  host?: string | ((session: { cwd?: string }) => string | undefined);
   /** Runs before a session starts, which waits for it; it gets the folder the session works in. */
   prepare?: (session: { cwd?: string }) => Promise<void>;
 }
@@ -39,12 +39,17 @@ export async function prepareSession(
 export function urlForSession(
   agent: Pick<ClaudeAgentConfig, "host"> | undefined,
   url: string,
+  cwd: string | undefined,
 ): string {
-  if (agent?.host === undefined || url === "") {
+  const host =
+    typeof agent?.host === "function"
+      ? agent.host(cwd === undefined ? {} : { cwd })
+      : agent?.host;
+  if (host === undefined || url === "") {
     return url;
   }
   const reached = new URL(url);
-  reached.hostname = agent.host;
+  reached.hostname = host;
   return reached.origin + (reached.pathname === "/" ? "" : reached.pathname);
 }
 
