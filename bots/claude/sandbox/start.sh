@@ -1,9 +1,9 @@
 #!/bin/sh
 # start.sh, in the sandbox in the session's folder, once per session, from run.sh
-# - sh trust-repository.sh trusts the session's repository.
+# - sh trust-folder.sh trusts the session's folder and its repository.
 # - --resume <id> becomes --session-id <id> when that conversation is not in this sandbox, where claude would end with an error.
 # - exec claude <claude's arguments> starts Claude Code.
-sh "$(dirname "$0")/trust-repository.sh"
+sh "$(dirname "$0")/trust-folder.sh"
 
 resume=
 previous=

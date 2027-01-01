@@ -347,10 +347,10 @@ export class BotSessionHost {
     return replayThenFollow(this, runId, listener);
   }
 
-  #urlFor(bot: BotDef): string {
+  #urlFor({ bot, cwd }: Pick<Session, "bot" | "cwd">): string {
     const agent =
       bot.agent === undefined ? undefined : this.#options.agents?.[bot.agent];
-    return urlForSession(agent, this.#stelisUrl);
+    return urlForSession(agent, this.#stelisUrl, cwd);
   }
 
   /**
@@ -426,7 +426,7 @@ export class BotSessionHost {
         command,
         cwd: session.cwd,
         vars: {
-          STELIS_URL: this.#urlFor(session.bot),
+          STELIS_URL: this.#urlFor(session),
           STELIS_TOKEN: this.#token,
           ...BLANK_INHERITED_RUN_ENV,
         },
@@ -684,7 +684,7 @@ export class BotSessionHost {
         command,
         cwd: session.cwd,
         vars: {
-          STELIS_URL: this.#urlFor(session.bot),
+          STELIS_URL: this.#urlFor(session),
           STELIS_TOKEN: this.#token,
           STELIS_RUN_ID: runId,
           STELIS_CHANNEL_ID: channelId,

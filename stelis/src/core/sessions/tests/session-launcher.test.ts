@@ -530,7 +530,7 @@ test("a session starts with the agent's command for its folder and reaches steli
   await started(pending, undefined, {
     claude: {
       command: ({ cwd }) => `box run ${cwd} claude`,
-      host: "host.box.internal",
+      host: ({ cwd }) => (cwd === "/work" ? "host.box.internal" : undefined),
     },
   });
   void run({ flags: [] });
