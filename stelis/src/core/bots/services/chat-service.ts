@@ -472,7 +472,15 @@ export class ChatService {
   async post(
     botId: string,
     content: string,
-    { channelId, emit }: { channelId?: string; emit?: Emit } = {},
+    {
+      channelId,
+      data,
+      emit,
+    }: {
+      channelId?: string;
+      data?: Record<string, unknown>;
+      emit?: Emit;
+    } = {},
   ): Promise<{ channelId: string; messageId: string }> {
     const channel =
       channelId === undefined
@@ -487,6 +495,7 @@ export class ChatService {
         messageId,
         content,
         mentions: mentionsIn(channel, content),
+        ...(data === undefined ? {} : { data }),
       }),
       { correlationId: channel.channelId },
     );

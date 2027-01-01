@@ -62,6 +62,12 @@ export const PostBotMessage = systemCommand(
       .min(1)
       .optional()
       .describe("Defaults to the bot's direct message."),
+    data: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "What the message says, as data an app reads in place of the text.",
+      ),
   }),
   { result: z.object({ channelId: z.string(), messageId: z.string() }) },
 );

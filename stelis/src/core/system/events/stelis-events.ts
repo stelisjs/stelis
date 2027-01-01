@@ -213,6 +213,7 @@ export const ChannelMessageSent = systemEvent(
     notice: z.literal("session-finished").optional(),
     attachments: z.array(attachmentSchema).optional(),
     done: z.literal(true).optional(),
+    data: inputObject.optional(),
   }),
 );
 

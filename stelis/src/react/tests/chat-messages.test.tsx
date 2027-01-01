@@ -6,7 +6,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockWebSocket } from "../../../test/helpers/mock-web-socket.js";
 import { click, mount, type Mounted } from "../../../test/helpers/react.js";
 import { botAvatar } from "../chat-bot-avatars.js";
-import { Chat, StelisProvider, type ChatEntry } from "../index.js";
+import {
+  Chat,
+  StelisProvider,
+  type ChatEntry,
+  type ChatWidgetProps,
+} from "../index.js";
 import { bodyColor } from "../squishmoji/color.js";
 import { json } from "./system-fetch.js";
 
@@ -26,7 +31,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(entries: ChatEntry[], thinking = false) {
+async function render(
+  entries: ChatEntry[],
+  thinking = false,
+  props: ChatWidgetProps = {},
+) {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <Chat
@@ -36,6 +45,7 @@ async function render(entries: ChatEntry[], thinking = false) {
         catchingUp={false}
         thinking={thinking}
         open
+        {...props}
       />
     </StelisProvider>,
   );
@@ -82,6 +92,32 @@ test("in a direct message the user's message is a bubble in the bot's colour and
   expect(bot!.querySelector("li")?.innerHTML).toBe(
     "<strong>Toolbar</strong> with a button",
   );
+});
+
+test("draws an entry renderEntry answers for in the page, from the entry's data", async () => {
+  const log = await render(
+    [
+      { id: "u", from: "user", text: "Hello" },
+      {
+        id: "b",
+        from: "bot",
+        text: "Which files should I read?",
+        data: { widget: "files" },
+      },
+    ],
+    false,
+    {
+      renderEntry: ({ text, data }) =>
+        data?.widget === "files" ? <form aria-label={text} /> : undefined,
+    },
+  );
+
+  expect(notes(log)).toHaveLength(1);
+  expect(log.children[1]!.matches('slot[name="b"]')).toBe(true);
+  const host = (log.getRootNode() as ShadowRoot).host;
+  expect(
+    host.querySelector('[slot="b"] form')?.getAttribute("aria-label"),
+  ).toBe("Which files should I read?");
 });
 
 test("attachments stay inside the message that carries them", async () => {

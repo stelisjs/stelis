@@ -26,7 +26,7 @@ export interface ChannelMessage {
   notice?: "session-finished";
   /** A bot's message that reports the work it was asked for as finished. */
   done?: true;
-  /** What a system message says, as data an app reads in place of the text. */
+  /** What a bot or system message says, as data an app reads in place of the text. */
   data?: Record<string, unknown>;
   runId?: string;
   at: string;

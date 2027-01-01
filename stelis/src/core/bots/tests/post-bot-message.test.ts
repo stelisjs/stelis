@@ -3,6 +3,7 @@ import { testApp, type TestApp } from "../../../testing/test-app.js";
 import { local } from "../../config/definitions/api.js";
 import type { BotSession } from "../definitions/bot.js";
 import { channelHandlers } from "../handlers/chat-handlers.js";
+import { chatProjection } from "../projections/chat-projection.js";
 import {
   PostBotMessage,
   SendChannelMessage,
@@ -111,4 +112,35 @@ test("refuses an unknown bot", async () => {
   expect(
     await app.send(PostBotMessage.create({ bot: "nobody", content: "hi" })),
   ).toMatchObject({ status: "rejected" });
+});
+
+test("a posted message carries its data to the chat, and its text to the bot's next session", async () => {
+  const data = { widget: "files" };
+  const outcome = await app.send(
+    PostBotMessage.create({
+      bot: "helper",
+      content: "Which files should I read?",
+      data,
+    }),
+  );
+  const { channelId, messageId } = outcome.result as {
+    channelId: string;
+    messageId: string;
+  };
+  expect(app.state(chatProjection).chats[channelId]).toEqual([
+    {
+      id: messageId,
+      from: "bot",
+      authorId: "helper",
+      text: "Which files should I read?",
+      data,
+    },
+  ]);
+
+  await app.send(SendChannelMessage.create({ channelId, content: "All" }));
+  await app.settled();
+
+  expect(sessions[0]!.prompt).toContain(
+    "from:helper Which files should I read?",
+  );
 });

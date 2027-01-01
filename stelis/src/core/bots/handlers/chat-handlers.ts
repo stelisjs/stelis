@@ -82,8 +82,8 @@ export const sendBotReplyHandler = defineHandler({
 
 export const postBotMessageHandler = defineHandler({
   trigger: PostBotMessage,
-  handler: ({ payload: { bot, content, channelId } }, ctx) =>
-    chatService(ctx).post(bot, content, { channelId, emit: ctx.emit }),
+  handler: ({ payload: { bot, content, channelId, data } }, ctx) =>
+    chatService(ctx).post(bot, content, { channelId, data, emit: ctx.emit }),
 });
 
 export const postSystemMessageHandler = defineHandler({

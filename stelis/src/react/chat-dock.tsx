@@ -13,6 +13,7 @@ import {
   shownEntries,
   usePaneSupport,
   type ChatLabels,
+  type RenderChatEntry,
 } from "./chat.js";
 import { BotFace } from "./chat-notes.js";
 import { useShowSystemMessages } from "./chat-preferences.js";
@@ -66,6 +67,7 @@ interface DockProps {
   profiles: ReadonlyMap<string, ChatBotProfile>;
   unanswered: readonly string[];
   labels: ChatLabels;
+  renderEntry?: RenderChatEntry;
   onOpen(place: ChatPlace): void;
   onMinimize(place: ChatPlace): void;
   onClose(place: ChatPlace): void;
@@ -196,10 +198,12 @@ function Members({
 function DockConversation({
   chat,
   labels,
+  renderEntry,
   onShowRun,
 }: {
   chat: Resolved;
   labels: ChatLabels;
+  renderEntry?: RenderChatEntry;
   onShowRun(workflow: string, run: string): void;
 }) {
   const { channel } = chat;
@@ -239,6 +243,7 @@ function DockConversation({
         subscriptions={channel.subscriptions}
         publicChannel={channel.public === true}
         topic={channel.topic}
+        renderEntry={renderEntry}
         onShowRun={onShowRun}
       />
       {terminal}
@@ -249,6 +254,7 @@ function DockConversation({
 function DockWindow({
   chat,
   labels,
+  renderEntry,
   onMinimize,
   onClose,
   onExpand,
@@ -309,7 +315,12 @@ function DockWindow({
         </Button>
       </header>
       <div className="st:min-h-0 st:flex-1">
-        <DockConversation chat={chat} labels={labels} onShowRun={onShowRun} />
+        <DockConversation
+          chat={chat}
+          labels={labels}
+          renderEntry={renderEntry}
+          onShowRun={onShowRun}
+        />
       </div>
     </section>
   );
@@ -478,6 +489,7 @@ export function ChatDock(props: DockProps) {
               key={window.channel}
               chat={chat}
               labels={props.labels}
+              renderEntry={props.renderEntry}
               onMinimize={props.onMinimize}
               onClose={props.onClose}
               onExpand={props.onExpand}

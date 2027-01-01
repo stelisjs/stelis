@@ -126,7 +126,7 @@ const application = {
 };
 
 async function render(
-  props: Pick<ChatWidgetProps, "onShow" | "onOpenChange"> = {},
+  props: Pick<ChatWidgetProps, "onShow" | "onOpenChange" | "renderEntry"> = {},
 ) {
   position = 0;
   mounted = await mount(
@@ -535,4 +535,21 @@ test("a bot made while the page is open is shown by its name in the dock's windo
   );
   expect(window.textContent).not.toContain("01a25140-made");
   expect(payloads(fetch, "stelis.ListBots").length).toBeGreaterThan(listed);
+});
+
+test("a chat window draws an entry renderEntry answers for in the page", async () => {
+  await render({
+    renderEntry: ({ id, text }) =>
+      id === "reply-1" ? <article>{text}</article> : undefined,
+  });
+  await send("OpenChat", { channel: "jobs" });
+
+  const root = chatRoot();
+  expect(
+    root.querySelector('.stelis-chat-window slot[name="reply-1"]'),
+  ).not.toBeNull();
+  const { host } = root.getRootNode() as ShadowRoot;
+  expect(host.querySelector('[slot="reply-1"]')?.textContent).toBe(
+    "Wrote the answers.",
+  );
 });
