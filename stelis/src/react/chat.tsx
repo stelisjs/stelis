@@ -98,13 +98,14 @@ import {
   type BotTriggerLabels,
 } from "./chat-bot-triggers.js";
 import { Textarea } from "./ui/textarea.js";
-import {
-  chatNavigation,
-  type ChatScreen,
-  type ChatState,
-  type SettingsSection,
+import type {
+  ChatScreen,
+  ChatState,
+  SettingsSection,
 } from "../core/system/ui/chat-navigation.js";
-import { createSystemStore } from "./store.js";
+import { chatStore } from "./chat-store.js";
+import { ChatThreads, ThreadNote } from "./chat-threads.js";
+import { threadLabels, type ThreadLabels } from "./chat-thread-labels.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { SessionMenu, TerminalIcon, useRuns } from "./chat-session.js";
@@ -179,6 +180,7 @@ export interface ChatLabels
     StepLineLabels,
     WorkflowLabels,
     DockLabels,
+    ThreadLabels,
     FolderLabels,
     BotTriggerLabels {
   chat: string;
@@ -303,6 +305,7 @@ export const defaultLabels: ChatLabels = {
   ...stepLineLabels,
   ...workflowLabels,
   ...dockLabels,
+  ...threadLabels,
   ...folderLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
@@ -450,6 +453,11 @@ export interface ChatWidgetProps {
   onOpenChange?(open: boolean): void;
   /** Draws the column of screens (Chat, Workflows, Settings). Defaults to `true`. */
   navigation?: boolean;
+  /**
+   * With `launcher="page"` and one `bot`: draws that bot's conversation with the threads opened
+   * from it in a panel at its right, in place of the list of bots and channels.
+   */
+  threads?: boolean;
   /** Called once the chat has loaded and each time the open chat shows something else. */
   onShow?(shown: ChatShown): void;
   /**
@@ -483,8 +491,6 @@ export type ChatShown =
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | {});
 
-const chatStore = createSystemStore(chatNavigation);
-
 /**
  * Chat includes its own styles and isolates all content in a shadow root. The
  * `stelis.ShowChat` and `stelis.CloseChat` UI commands navigate it.
@@ -496,9 +502,13 @@ export function Chat(props: ChatProps) {
       fill={props.launcher === "page"}
     >
       <chatStore.StoreProvider>
-        <FolderPicker.Provider value={props.pickFolder}>
-          <ChatWidget {...props} />
-        </FolderPicker.Provider>
+        {props.threads && props.launcher === "page" && "bot" in props ? (
+          <ChatThreads {...props} />
+        ) : (
+          <FolderPicker.Provider value={props.pickFolder}>
+            <ChatWidget {...props} />
+          </FolderPicker.Provider>
+        )}
       </chatStore.StoreProvider>
     </ChatShadow>
   );
@@ -945,6 +955,7 @@ function ChatWidget(props: ChatProps) {
       rows={directRows}
       onSelect={() => showBot(bot.bot)}
       onShowRun={showRun}
+      onOpenThread={showChannel}
       onEdit={editBot(bot.bot)}
       settingsOpen={settingsFor === bot.bot && currentChannel === undefined}
       onClose={() => setOpen(false)}
@@ -981,6 +992,7 @@ function ChatWidget(props: ChatProps) {
         rows={isPublic ? shownPublicRows : channelRows}
         onSelect={() => showChannel(channel.channelId)}
         onShowRun={showRun}
+        onOpenThread={showChannel}
         onClose={() => setOpen(false)}
         onUnreadChange={reportUnread}
       />
@@ -1186,7 +1198,7 @@ function launcherLabel(labels: ChatLabels, open: boolean, unread: number) {
     : labels.open;
 }
 
-function UnreadBadge({
+export function UnreadBadge({
   className,
   unread,
   label,
@@ -1485,6 +1497,7 @@ interface BotChatProps extends ChatBot {
   settingsOpen: boolean;
   onSelect(): void;
   onShowRun(workflow: string, run: string): void;
+  onOpenThread(channelId: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1498,7 +1511,7 @@ function subscribeToReads(listener: () => void) {
   };
 }
 
-function useOpenedChat(projectedChannelId: string | undefined) {
+export function useOpenedChat(projectedChannelId: string | undefined) {
   const [opened, setOpened] = useState<string>();
   if (opened !== undefined && projectedChannelId === opened) {
     setOpened(undefined);
@@ -1506,7 +1519,7 @@ function useOpenedChat(projectedChannelId: string | undefined) {
   return [opened ?? projectedChannelId, setOpened] as const;
 }
 
-function useReadCount(
+export function useReadCount(
   key: string | undefined,
   visible: boolean,
   arrived: number,
@@ -1590,6 +1603,7 @@ interface ChannelChatProps extends Omit<ChatChannelView, "bots" | "public"> {
   rows: HTMLDivElement | null;
   onSelect(): void;
   onShowRun(workflow: string, run: string): void;
+  onOpenThread(channelId: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1716,6 +1730,7 @@ interface ConversationProps {
   rows: HTMLDivElement | null;
   onSelect(): void;
   onShowRun(workflow: string, run: string): void;
+  onOpenThread(channelId: string): void;
   onClose(): void;
   onUnreadChange(key: string, unread: number): void;
 }
@@ -1755,6 +1770,7 @@ function Conversation({
   rows,
   onSelect,
   onShowRun,
+  onOpenThread,
   onClose,
   onUnreadChange,
 }: ConversationProps) {
@@ -1867,6 +1883,7 @@ function Conversation({
     publicChannel,
     topic,
     onShowRun,
+    onOpenThread,
   };
   return (
     <>
@@ -1997,6 +2014,8 @@ export interface ChatConversationProps {
   footer?: ReactNode;
   /** A string is drawn in the chat's styles, any other node in the page's own. */
   emptyMessage?: ReactNode;
+  /** Called with the channel of a thread opened from this conversation, when the person opens it. */
+  onOpenThread?(channelId: string): void;
   labels?: Partial<ChatLabels>;
   ref?: Ref<ChatConversationHandle>;
 }
@@ -2021,6 +2040,7 @@ function EmbeddedConversation({
   aside,
   footer,
   emptyMessage = "Message the bot to start a conversation.",
+  onOpenThread,
   labels: overrides,
   ref,
 }: ChatConversationProps) {
@@ -2074,6 +2094,7 @@ function EmbeddedConversation({
         renderStatus={renderStatus}
         aside={aside}
         footer={footer}
+        onOpenThread={onOpenThread}
         subscriptions={projected.subscriptions}
         authors={[...profiles.values()]}
       />
@@ -2114,6 +2135,7 @@ interface ChatPaneProps {
   aside?: ReactNode;
   footer?: ReactNode;
   onShowRun?(workflow: string, run: string): void;
+  onOpenThread?(channelId: string): void;
   subscriptions?: readonly Subscription[];
   publicChannel?: boolean;
   topic?: string;
@@ -2147,6 +2169,7 @@ export function ChatPane({
   aside,
   footer,
   onShowRun,
+  onOpenThread,
   subscriptions,
   publicChannel = false,
   topic,
@@ -2458,6 +2481,17 @@ export function ChatPane({
           <slot name={entry.id} />
           {unheard(entry)}
         </div>
+      );
+    }
+    if (entry.thread !== undefined) {
+      return (
+        <ThreadNote
+          key={entry.id}
+          channelId={entry.thread}
+          name={entry.text}
+          labels={labels}
+          onOpen={onOpenThread}
+        />
       );
     }
     if (entry.notice === "new-session") {

@@ -148,6 +148,13 @@ export class UnknownMessage extends Error {
   }
 }
 
+export class ThreadRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ThreadRefused";
+  }
+}
+
 export class BotTriggerRefused extends Error {
   constructor(message: string) {
     super(message);

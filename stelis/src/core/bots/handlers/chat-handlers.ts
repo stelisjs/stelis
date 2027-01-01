@@ -16,6 +16,9 @@ import {
   SendBotReply,
   SendChannelMessage,
   SetChannelTopic,
+  SetSubscription,
+  SetThreadStatus,
+  OpenThread,
   StopChannel,
   UpdateBot,
   WriteBotProfile,
@@ -127,6 +130,28 @@ export const setChannelTopicHandler = defineHandler({
     chatService(ctx).setChannelTopic(channelId, topic, ctx.emit),
 });
 
+export const openThreadHandler = defineHandler({
+  trigger: OpenThread,
+  handler: ({ runId, payload }, ctx) =>
+    chatService(ctx).openThread(runId, payload, ctx.emit),
+});
+
+export const setThreadStatusHandler = defineHandler({
+  trigger: SetThreadStatus,
+  handler: ({ runId, payload }, ctx) =>
+    chatService(ctx).setThreadStatus(
+      payload,
+      { bot: ctx.bot, runId },
+      ctx.emit,
+    ),
+});
+
+export const setSubscriptionHandler = defineHandler({
+  trigger: SetSubscription,
+  handler: ({ payload }, ctx) =>
+    chatService(ctx).setSubscription(payload, ctx.bot, ctx.emit),
+});
+
 export const stopChannelHandler = defineHandler({
   trigger: StopChannel,
   handler: async ({ payload: { channelId } }, ctx) =>
@@ -196,6 +221,9 @@ export const channelHandlers: readonly HandlerDef[] = [
   openChannelHandler,
   createChannelHandler,
   setChannelTopicHandler,
+  openThreadHandler,
+  setThreadStatusHandler,
+  setSubscriptionHandler,
   stopChannelHandler,
   resetChannelSessionHandler,
   createBotHandler,

@@ -23,7 +23,11 @@ import {
   QueryRefused,
   QueryRejected,
 } from "../../core/eventsourcing/errors/event-errors.js";
-import { toolDef, toolName } from "../../core/bots/definitions/bot.js";
+import {
+  toolDef,
+  toolName,
+  type ThreadToolName,
+} from "../../core/bots/definitions/bot.js";
 import type { ChatService } from "../../core/bots/services/chat-service.js";
 import type { EventLog } from "../../core/eventsourcing/services/event-log.js";
 import {
@@ -65,8 +69,11 @@ import { z } from "zod";
 import {
   AnswerStage,
   FinishStage,
+  OpenThread,
   RemoveBotTrigger,
   SetBotTrigger,
+  SetSubscription,
+  SetThreadStatus,
   WriteBotProfile,
 } from "../../core/system/commands/stelis-commands.js";
 import {
@@ -113,7 +120,7 @@ export function createStelisMcpServer(
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, find and join public channels with listChannels, joinChannel and leaveChannel, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, find and join public channels with listChannels, joinChannel and leaveChannel, open and manage threads with openThread, setThreadStatus and setSubscription, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
     },
   );
 
@@ -394,6 +401,50 @@ export function createStelisMcpServer(
   }
 
   if (botRunId !== undefined) {
+    const threadTools: [ThreadToolName, z.ZodType, string][] = [
+      [
+        "openThread",
+        OpenThread.schema,
+        "Open a thread from this channel for one piece of work: a channel of its own with the bots you put in it, which the user reads and writes in beside this conversation. A bot has a session of its own there and sees none of this conversation, so say everything in message. Put yourself in bots to do the work yourself in such a session. You are in the thread either way: you can read it and write in it, and a mention there starts a session of yours. When a bot reports the work there as finished, its report comes to you here as a system message. A thread opens no thread of its own.",
+      ],
+      [
+        "setThreadStatus",
+        SetThreadStatus.schema,
+        "Set the status of a thread you are in, with where the work stands in one line: resolved once nothing is left to do there, open otherwise. The user sees both in the list of threads. A message the user writes in a resolved thread opens it again.",
+      ],
+      [
+        "setSubscription",
+        SetSubscription.schema,
+        "In a thread you opened: add a bot, change whether a bot is notified of every message the user writes there (all) or only of the ones that mention it (mentions), or take a bot out (off).",
+      ],
+    ];
+    for (const [name, schema, description] of threadTools) {
+      server.registerTool(
+        name,
+        {
+          description,
+          inputSchema: schemaInput(schema),
+          outputSchema: runToolOutput,
+          annotations: {
+            destructiveHint: true,
+            idempotentHint: name !== "openThread",
+            openWorldHint: false,
+          },
+        },
+        (input, context) =>
+          runTool(warn, async () =>
+            result(
+              await requireChats(options.chats).runThreadTool(
+                botRunId,
+                name,
+                input,
+                context.mcpReq.signal,
+              ),
+            ),
+          ),
+      );
+    }
+
     const triggerTools: [TriggerToolName, z.ZodType, string][] = [
       [
         "listTriggers",

@@ -8,7 +8,10 @@ import {
   ChannelOpened,
   ChannelSystemMessagePosted,
   ChannelTopicSet,
+  ThreadStatusSet,
   type Subscription,
+  type ThreadOrigin,
+  type ThreadStatus,
 } from "../../system/events/stelis-events.js";
 import {
   SYSTEM_AUTHOR,
@@ -21,6 +24,11 @@ export interface ChannelTopic {
   position: number;
 }
 
+export interface ChannelThread extends ThreadOrigin {
+  status: ThreadStatus;
+  summary?: string;
+}
+
 export interface ChannelState {
   channelId: string;
   name: string;
@@ -28,6 +36,7 @@ export interface ChannelState {
   direct: boolean;
   public: boolean;
   topic?: ChannelTopic;
+  thread?: ChannelThread;
   openedAt: Date;
   openedPosition: number;
   messages: readonly ChannelMessage[];
@@ -43,7 +52,7 @@ export function foldChannel(
   warn: WarningHook = noop,
 ): ChannelMap {
   if (ChannelOpened.is(event)) {
-    const { channelId, name, bots, direct, topic } = event.payload;
+    const { channelId, name, bots, direct, topic, thread } = event.payload;
     const open = state.get(channelId);
     return replace(
       state,
@@ -57,6 +66,7 @@ export function foldChannel(
             ...(topic
               ? { topic: { text: topic, position: event.position } }
               : {}),
+            ...(thread ? { thread: { ...thread, status: "open" } } : {}),
             openedAt: event.timestamp,
             openedPosition: event.position,
             messages: [],
@@ -75,6 +85,23 @@ export function foldChannel(
     return replace(state, {
       ...channel,
       topic: { text: topic, position: event.position },
+    });
+  }
+
+  if (ThreadStatusSet.is(event)) {
+    const { channelId, status, summary } = event.payload;
+    const channel = state.get(channelId);
+    if (channel?.thread === undefined) {
+      warn(`Ignoring ${event.type} for "${channelId}", which is no thread.`);
+      return state;
+    }
+    return replace(state, {
+      ...channel,
+      thread: {
+        ...channel.thread,
+        status,
+        ...(summary === undefined ? {} : { summary }),
+      },
     });
   }
 

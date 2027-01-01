@@ -11,6 +11,7 @@ import {
 } from "../core/system/commands/stelis-commands.js";
 import type { ChatBot } from "./chat.js";
 import type { Subscription } from "../core/system/events/stelis-events.js";
+import type { ChannelThread } from "../core/bots/projections/channel-fold.js";
 import { useChats } from "./chats.js";
 import { foldFromSnapshot } from "./fold-from-snapshot.js";
 import { useStelisClient } from "./provider.js";
@@ -60,7 +61,9 @@ export interface ChatChannelView {
   direct?: true;
   public?: true;
   topic?: string;
+  thread?: ChannelThread;
   lastMessagePosition?: number;
+  lastMessageAt?: string;
   subscriptions?: readonly Subscription[];
   entries: ChatBot["entries"];
   catchingUp: boolean;
@@ -107,16 +110,23 @@ function projectBots(state: Chats, catchingUp: boolean) {
   );
 }
 
-function projectChannels(state: Chats, catchingUp: boolean): ChatChannelView[] {
+export function projectChannels(
+  state: Chats,
+  catchingUp: boolean,
+): ChatChannelView[] {
   return state.channels.map(({ channelId, name, bots, ...channel }) => ({
     channelId,
     name,
     bots: bots.map(({ bot }) => bot),
     ...(channel.public ? { public: true as const } : {}),
     ...(channel.topic === undefined ? {} : { topic: channel.topic }),
+    ...(channel.thread === undefined ? {} : { thread: channel.thread }),
     ...(channel.lastMessagePosition === undefined
       ? {}
       : { lastMessagePosition: channel.lastMessagePosition }),
+    ...(channel.lastMessageAt === undefined
+      ? {}
+      : { lastMessageAt: channel.lastMessageAt }),
     ...projectConversation(state, channelId, catchingUp),
   }));
 }

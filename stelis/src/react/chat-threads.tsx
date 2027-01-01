@@ -1,0 +1,705 @@
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  LoaderCircleIcon,
+  MessagesSquareIcon,
+  RotateCcwIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ChannelThread } from "../core/bots/projections/channel-fold.js";
+import type { Chats } from "../core/bots/projections/chat-projection.js";
+import {
+  OpenChannel,
+  SetThreadStatus,
+} from "../core/system/commands/stelis-commands.js";
+import type { ThreadStatus } from "../core/system/events/stelis-events.js";
+import {
+  ChatPane,
+  UnreadBadge,
+  defaultLabels,
+  shownEntries,
+  useOpenedChat,
+  usePaneSupport,
+  useReadCount,
+  type ChatBot,
+  type ChatLabels,
+  type ChatWidgetProps,
+  type RenderChatEntry,
+} from "./chat.js";
+import {
+  profileOf,
+  projectChannels,
+  useBotProfiles,
+  type ChatBotProfile,
+  type ChatChannelView,
+} from "./chat-bots.js";
+import { ChatBackButton } from "./chat-header-buttons.js";
+import { namedMentions } from "./chat-mentions.js";
+import { BotFace } from "./chat-notes.js";
+import { useShowSystemMessages } from "./chat-preferences.js";
+import { useChatStatus } from "./chat-status.js";
+import { chatStore } from "./chat-store.js";
+import { useChats } from "./chats.js";
+import { useStelisClient } from "./provider.js";
+import { sendForResult } from "./system-requests.js";
+import { Button } from "./ui/button.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.js";
+import { TooltipProvider } from "./ui/tooltip.js";
+import type { ThreadLabels } from "./chat-thread-labels.js";
+
+type ThreadState = "working" | "idle" | "resolved";
+
+const STATES: readonly ThreadState[] = ["working", "idle", "resolved"];
+
+const stateOf = (thread: ChannelThread, working: boolean): ThreadState => {
+  if (working) {
+    return "working";
+  }
+  return thread.status === "resolved" ? "resolved" : "idle";
+};
+
+const stateLabel = (labels: ThreadLabels, state: ThreadState) =>
+  ({
+    working: labels.threadWorking,
+    idle: labels.threadIdle,
+    resolved: labels.threadResolved,
+  })[state];
+
+function assigned(
+  bots: readonly { bot: string; notify: "all" | "mentions" }[],
+  thread: ChannelThread,
+): string[] {
+  const others = bots.filter(
+    ({ bot, notify }) => bot !== thread.by || notify === "all",
+  );
+  return (others.length === 0 ? bots : others).map(({ bot }) => bot);
+}
+
+function Faces({
+  members,
+  size = "st:size-6",
+}: {
+  members: readonly ChatBotProfile[];
+  size?: string;
+}) {
+  return (
+    <span className="stelis-chat-thread-faces" aria-hidden="true">
+      {members.slice(0, 3).map(({ bot, avatar }) => (
+        <BotFace key={bot} bot={bot} avatar={avatar} className={size} />
+      ))}
+    </span>
+  );
+}
+
+function StateMark({ state }: { state: ThreadState }) {
+  if (state === "working") {
+    return (
+      <LoaderCircleIcon
+        aria-hidden="true"
+        className="st:size-3.5 st:animate-spin st:motion-reduce:animate-none"
+      />
+    );
+  }
+  return state === "resolved" ? (
+    <CheckIcon aria-hidden="true" className="st:size-3.5" />
+  ) : null;
+}
+
+export function ThreadNote({
+  channelId,
+  name,
+  labels,
+  onOpen,
+}: {
+  channelId: string;
+  name: string;
+  labels: ThreadLabels;
+  onOpen?(channelId: string): void;
+}) {
+  const channel = useChats((chats) =>
+    chats.channels.find((each) => each.channelId === channelId),
+  );
+  const working = useChats((chats) =>
+    Object.values(chats.running).includes(channelId),
+  );
+  const profiles = useBotProfiles();
+  const thread = channel?.thread;
+  const title = channel?.name ?? name;
+  const state = thread === undefined ? undefined : stateOf(thread, working);
+  return (
+    <div className="stelis-chat-note st:flex st:pl-11">
+      <button
+        type="button"
+        className="stelis-chat-thread-note"
+        data-thread={state}
+        aria-label={`${labels.openThread}: ${title}`}
+        disabled={onOpen === undefined}
+        onClick={() => onOpen?.(channelId)}
+      >
+        {channel === undefined || thread === undefined ? (
+          <MessagesSquareIcon aria-hidden="true" className="st:size-4" />
+        ) : (
+          <Faces
+            size="st:size-5"
+            members={assigned(channel.bots, thread).map((bot) =>
+              profileOf(profiles, bot),
+            )}
+          />
+        )}
+        <span className="st:min-w-0 st:flex-1 st:truncate st:text-left st:text-foreground">
+          {title}
+        </span>
+        {state === undefined ? null : (
+          <span className="stelis-chat-thread-state">
+            <StateMark state={state} />
+            {stateLabel(labels, state)}
+          </span>
+        )}
+        {onOpen === undefined ? null : (
+          <ChevronRightIcon aria-hidden="true" className="st:size-4" />
+        )}
+      </button>
+    </div>
+  );
+}
+
+const MINUTE = 60_000;
+
+export function ago(at: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(at)) / MINUTE);
+  if (minutes < 1) {
+    return "now";
+  }
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MINUTE / 2);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+type Thread = ChatChannelView & { thread: ChannelThread };
+
+export function threadsFrom(
+  chats: Chats,
+  from: string | undefined,
+  catchingUp: boolean,
+): Thread[] {
+  return projectChannels(chats, catchingUp)
+    .filter(
+      (channel): channel is Thread =>
+        from !== undefined && channel.thread?.from === from,
+    )
+    .sort(
+      (a, b) => (b.lastMessagePosition ?? 0) - (a.lastMessagePosition ?? 0),
+    );
+}
+
+const READ_PREFIX = "stelis.chat.channel.read";
+
+const arrivedIn = (entries: ChatChannelView["entries"]) =>
+  entries
+    .slice(1)
+    .filter((entry) => entry.from === "bot" || entry.from === "system").length;
+
+function ThreadRow({
+  thread,
+  profiles,
+  labels,
+  now,
+  onOpen,
+}: {
+  thread: Thread;
+  profiles: ReadonlyMap<string, ChatBotProfile>;
+  labels: ChatLabels;
+  now: number;
+  onOpen(): void;
+}) {
+  const { channelId, name, entries, lastMessageAt } = thread;
+  const shown = shownEntries(entries, useShowSystemMessages());
+  const arrived = arrivedIn(shown);
+  const unread = Math.max(
+    0,
+    arrived - useReadCount(`${READ_PREFIX}:${channelId}`, false, arrived),
+  );
+  const working = thread.thinking === true;
+  const members = assigned(thread.subscriptions ?? [], thread.thread).map(
+    (bot) => profileOf(profiles, bot),
+  );
+  const last = shown.findLast(
+    (entry) => entry.from === "bot" || entry.from === "user",
+  );
+  const known = [...profiles.values()];
+  return (
+    <Button
+      variant="ghost"
+      className="stelis-chat-bot-row stelis-chat-thread-row"
+      title={name}
+      onClick={onOpen}
+    >
+      <Faces members={members} size="st:size-7" />
+      <span className="stelis-chat-bot-summary">
+        <span className="stelis-chat-thread-title">
+          <strong>{name}</strong>
+          {lastMessageAt === undefined ? null : (
+            <time dateTime={lastMessageAt}>{ago(lastMessageAt, now)}</time>
+          )}
+        </span>
+        <span
+          className={
+            working ? "stelis-chat-preview thinking" : "stelis-chat-preview"
+          }
+        >
+          {working
+            ? labels.threadAtWork.replace("{bots}", () =>
+                members.map(({ title }) => title).join(", "),
+              )
+            : (thread.thread.summary ??
+              namedMentions(last?.text.split("\n", 1)[0] ?? "", known))}
+        </span>
+      </span>
+      <UnreadBadge
+        className="stelis-chat-row-unread"
+        unread={unread}
+        label={`${unread} ${labels.unread}`}
+      />
+    </Button>
+  );
+}
+
+function ThreadGroup({
+  state,
+  threads,
+  profiles,
+  labels,
+  now,
+  onOpen,
+}: {
+  state: ThreadState;
+  threads: readonly Thread[];
+  profiles: ReadonlyMap<string, ChatBotProfile>;
+  labels: ChatLabels;
+  now: number;
+  onOpen(channelId: string): void;
+}) {
+  const [open, setOpen] = useState(state !== "resolved");
+  const label = stateLabel(labels, state);
+  return (
+    <section className="stelis-chat-section" aria-label={label}>
+      <Button
+        variant="ghost"
+        type="button"
+        className="stelis-chat-section-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="stelis-chat-section-title">
+          {label}
+          <span className="stelis-chat-section-count"> · {threads.length}</span>
+        </span>
+        <ChevronRightIcon aria-hidden="true" />
+      </Button>
+      {open ? (
+        <div className="stelis-chat-bots">
+          {threads.map((thread) => (
+            <ThreadRow
+              key={thread.channelId}
+              thread={thread}
+              profiles={profiles}
+              labels={labels}
+              now={now}
+              onOpen={() => onOpen(thread.channelId)}
+            />
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ThreadList({
+  threads,
+  profiles,
+  labels,
+  onOpen,
+  onHide,
+}: {
+  threads: readonly Thread[];
+  profiles: ReadonlyMap<string, ChatBotProfile>;
+  labels: ChatLabels;
+  onOpen(channelId: string): void;
+  onHide(): void;
+}) {
+  const now = useNow();
+  return (
+    <>
+      <header className="stelis-chat-threads-header">
+        <strong>{labels.threads}</strong>
+        <HideButton label={labels.hideThreads} onClick={onHide} />
+      </header>
+      <div className="stelis-chat-sections">
+        {threads.length === 0 ? (
+          <p className="stelis-chat-empty" role="status">
+            {labels.noThreads}
+          </p>
+        ) : null}
+        {STATES.map((state) => {
+          const inState = threads.filter(
+            ({ thread, thinking }) =>
+              stateOf(thread, thinking === true) === state,
+          );
+          return inState.length === 0 ? null : (
+            <ThreadGroup
+              key={state}
+              state={state}
+              threads={inState}
+              profiles={profiles}
+              labels={labels}
+              now={now}
+              onOpen={onOpen}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function HideButton({ label, onClick }: { label: string; onClick(): void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      type="button"
+      className="stelis-chat-threads-hide"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      <XIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
+function ThreadStatusItem({
+  channelId,
+  status,
+  labels,
+}: {
+  channelId: string;
+  status: ThreadStatus;
+  labels: ChatLabels;
+}) {
+  const client = useStelisClient();
+  const resolve = status === "resolved";
+  return (
+    <DropdownMenuItem
+      onClick={() =>
+        void sendForResult(
+          client,
+          SetThreadStatus.create({ channelId, status }),
+        ).catch(() => {})
+      }
+    >
+      {resolve ? (
+        <CheckIcon aria-hidden="true" />
+      ) : (
+        <RotateCcwIcon aria-hidden="true" />
+      )}
+      {resolve ? labels.resolveThread : labels.reopenThread}
+    </DropdownMenuItem>
+  );
+}
+
+function ThreadConversation({
+  thread,
+  profiles,
+  labels,
+  renderEntry,
+  sendError,
+  onBack,
+  onHide,
+}: {
+  thread: Thread;
+  profiles: ReadonlyMap<string, ChatBotProfile>;
+  labels: ChatLabels;
+  renderEntry?: RenderChatEntry;
+  sendError?: string;
+  onBack(): void;
+  onHide(): void;
+}) {
+  const { channelId, name } = thread;
+  const entries = shownEntries(thread.entries, useShowSystemMessages());
+  const status = useChatStatus(channelId, thread.thinking === true);
+  const { sessions, runs, watch, terminal } = usePaneSupport({
+    channelId,
+    visible: true,
+    entries,
+    statuses: [status],
+    labels,
+  });
+  useReadCount(`${READ_PREFIX}:${channelId}`, true, arrivedIn(entries));
+  const [draft, setDraft] = useState("");
+  const members = thread.bots.map((bot) => profileOf(profiles, bot));
+  const state = stateOf(thread.thread, thread.thinking === true);
+  return (
+    <>
+      <header className="stelis-chat-threads-header">
+        <ChatBackButton label={labels.allThreads} onClick={onBack} />
+        <div className="stelis-chat-thread-heading">
+          <strong>{name}</strong>
+          <span className="stelis-chat-thread-state" data-thread={state}>
+            <StateMark state={state} />
+            {stateLabel(labels, state)}
+          </span>
+        </div>
+        <span
+          role="img"
+          aria-label={members.map(({ title }) => title).join(", ")}
+          title={members.map(({ title }) => title).join(", ")}
+        >
+          <Faces members={members} />
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                type="button"
+                aria-label={labels.threadOptions}
+                title={labels.threadOptions}
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" aria-label={labels.threadOptions}>
+            <ThreadStatusItem
+              channelId={channelId}
+              status={thread.thread.status === "resolved" ? "open" : "resolved"}
+              labels={labels}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <HideButton label={labels.hideThreads} onClick={onHide} />
+      </header>
+      <div className="stelis-chat-embedded stelis-chat-thread-conversation">
+        <ChatPane
+          channelId={channelId}
+          entries={entries}
+          status={status}
+          workingRunId={thread.terminalRunId ?? status.runningRunId}
+          catchingUp={thread.catchingUp}
+          title={name}
+          emptyMessage={labels.emptyChannel}
+          placeholder={labels.threadMessage}
+          labels={labels}
+          sendError={sendError}
+          draft={draft}
+          onDraftChange={setDraft}
+          sessions={sessions}
+          runs={runs}
+          watch={watch}
+          authors={members}
+          subscriptions={thread.subscriptions}
+          topic={thread.topic}
+          renderEntry={renderEntry}
+        />
+        {terminal}
+      </div>
+    </>
+  );
+}
+
+function MainConversation({
+  bot,
+  channelId: projectedChannelId,
+  entries: projectedEntries,
+  catchingUp,
+  thinking = false,
+  title = bot,
+  avatar,
+  emptyMessage = "Message the bot to start a conversation.",
+  labels,
+  openChat: createChat,
+  terminalRunId,
+  draft: controlledDraft,
+  onDraftChange,
+  suggestions,
+  sendError,
+  renderEntry,
+  onOpenThread,
+}: ChatBot & {
+  labels: ChatLabels;
+  renderEntry?: RenderChatEntry;
+  onOpenThread(channelId: string): void;
+}) {
+  const client = useStelisClient();
+  const entries = shownEntries(projectedEntries, useShowSystemMessages());
+  const [channelId, setOpened] = useOpenedChat(projectedChannelId);
+  const [localDraft, setLocalDraft] = useState("");
+  const status = useChatStatus(channelId, thinking);
+  const { sessions, runs, watch, terminal } = usePaneSupport({
+    channelId,
+    visible: true,
+    entries,
+    statuses: [status],
+    labels,
+  });
+  const openChat = async () => {
+    const id = createChat
+      ? await createChat()
+      : (await sendForResult(client, OpenChannel.create({ bot }))).channelId;
+    setOpened(id);
+    return id;
+  };
+  return (
+    <>
+      <ChatPane
+        bot={bot}
+        directBot={bot}
+        authors={[{ bot, title, avatar }]}
+        channelId={channelId}
+        entries={entries}
+        status={status}
+        workingRunId={terminalRunId ?? status.runningRunId}
+        catchingUp={catchingUp}
+        title={title}
+        emptyMessage={emptyMessage}
+        placeholder={labels.message}
+        labels={labels}
+        sendError={sendError}
+        draft={controlledDraft ?? localDraft}
+        onDraftChange={(value) => {
+          setLocalDraft(value);
+          onDraftChange?.(value);
+        }}
+        suggestions={suggestions}
+        sessions={sessions}
+        runs={runs}
+        watch={watch}
+        openChat={openChat}
+        renderEntry={renderEntry}
+        onOpenThread={onOpenThread}
+      />
+      {terminal}
+    </>
+  );
+}
+
+export function ChatThreads({
+  renderEntry,
+  onShow,
+  labels: overrides,
+  ...props
+}: ChatBot & ChatWidgetProps) {
+  const labels = { ...defaultLabels, ...overrides };
+  const { bot, channelId, catchingUp, sendError } = props;
+  const chats = useChats();
+  const profiles = useBotProfiles();
+  const view = chatStore.useStore();
+  const { ShowChat } = chatStore.useCommands();
+  const threads = threadsFrom(chats, channelId, catchingUp);
+  const shown = threads.find((each) => each.channelId === view.chat.channel);
+  const [panel, setPanel] = useState(false);
+  const open = (thread: string) => {
+    setPanel(true);
+    ShowChat({ screen: "chat", channel: thread });
+  };
+  const shownId = shown?.channelId;
+  const reported = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const key = shownId ?? channelId ?? "";
+    if (catchingUp || reported.current === key) {
+      return;
+    }
+    reported.current = key;
+    onShow?.(
+      shownId === undefined
+        ? { screen: "chat", bot, ...(channelId ? { channelId } : {}) }
+        : { screen: "chat", channelId: shownId },
+    );
+  }, [shownId, channelId, catchingUp, bot, onShow]);
+  const working = threads.filter(({ thinking }) => thinking === true).length;
+  return (
+    <TooltipProvider>
+      <main
+        className="stelis-chat-panel stelis-chat-page stelis-chat-threaded"
+        aria-label={props.title ?? bot}
+      >
+        <div className="stelis-chat-threaded-columns">
+          <section
+            className="stelis-chat-threaded-main"
+            aria-label={props.title ?? bot}
+          >
+            <Button
+              variant="ghost"
+              type="button"
+              className="stelis-chat-threads-show"
+              aria-label={labels.showThreads}
+              title={labels.showThreads}
+              onClick={() => setPanel(true)}
+            >
+              <MessagesSquareIcon aria-hidden="true" />
+              {labels.threads}
+              {threads.length === 0 ? null : (
+                <span className="stelis-chat-section-count">
+                  {working > 0 ? `${working}/` : ""}
+                  {threads.length}
+                </span>
+              )}
+            </Button>
+            <MainConversation
+              {...props}
+              labels={labels}
+              renderEntry={renderEntry}
+              onOpenThread={open}
+            />
+          </section>
+          <aside
+            className="stelis-chat-threads"
+            aria-label={labels.threads}
+            data-shown={panel ? "" : undefined}
+          >
+            {shown === undefined ? (
+              <ThreadList
+                threads={threads}
+                profiles={profiles}
+                labels={labels}
+                onOpen={open}
+                onHide={() => setPanel(false)}
+              />
+            ) : (
+              <ThreadConversation
+                key={shown.channelId}
+                thread={shown}
+                profiles={profiles}
+                labels={labels}
+                renderEntry={renderEntry}
+                sendError={sendError}
+                onBack={() => ShowChat({ screen: "chat", bot })}
+                onHide={() => setPanel(false)}
+              />
+            )}
+          </aside>
+        </div>
+      </main>
+    </TooltipProvider>
+  );
+}
