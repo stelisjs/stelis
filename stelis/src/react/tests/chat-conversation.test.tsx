@@ -263,8 +263,8 @@ test("divides the messages where a new session starts, and starts one from New s
   expect(
     root.querySelector('[role="separator"]')?.getAttribute("aria-label"),
   ).toBe("New session from here");
-  expect(root.querySelector(".stelis-chat-session")?.textContent).toBe(
-    "New session from hereAgain",
+  expect(root.querySelector('[role="separator"]')?.parentElement).toBe(
+    root.querySelector('[role="log"]'),
   );
 
   await click((await newSession(root)) ?? null);

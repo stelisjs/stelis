@@ -742,15 +742,6 @@
   max-height: 100%;
   overflow-y: auto;
 }
-/* Tall enough that the scroller's end puts the session's first entry at the top, with every earlier entry above the view. */
-.stelis-chat-session {
-  flex: none;
-  min-height: calc(100% + var(--stelis-chat-messages-padding));
-  padding-top: var(--stelis-chat-messages-padding);
-  display: flex;
-  flex-direction: column;
-  gap: inherit;
-}
 .stelis-chat-empty {
   margin: auto;
   color: var(--stelis-chat-muted);
