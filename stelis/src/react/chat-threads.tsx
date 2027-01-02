@@ -2,13 +2,17 @@ import {
   CheckIcon,
   ChevronRightIcon,
   EllipsisIcon,
+  ForwardIcon,
   LoaderCircleIcon,
   MessagesSquareIcon,
   RotateCcwIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChannelThread } from "../core/bots/projections/channel-fold.js";
-import type { Chats } from "../core/bots/projections/chat-projection.js";
+import type {
+  ChatChannel,
+  Chats,
+} from "../core/bots/projections/chat-projection.js";
 import {
   OpenChannel,
   SetThreadStatus,
@@ -116,14 +120,36 @@ function StateMark({ state }: { state: ThreadState }) {
   ) : null;
 }
 
+function ThreadFaces({
+  channel,
+  profiles,
+}: {
+  channel: ChatChannel | undefined;
+  profiles: ReadonlyMap<string, ChatBotProfile>;
+}) {
+  if (channel?.thread === undefined) {
+    return <MessagesSquareIcon aria-hidden="true" className="st:size-4" />;
+  }
+  return (
+    <Faces
+      size="st:size-5"
+      members={assigned(channel.bots, channel.thread).map((bot) =>
+        profileOf(profiles, bot),
+      )}
+    />
+  );
+}
+
 export function ThreadNote({
   channelId,
   name,
+  forwards = false,
   labels,
   onOpen,
 }: {
   channelId: string;
   name: string;
+  forwards?: boolean;
   labels: ThreadLabels;
   onOpen?(channelId: string): void;
 }) {
@@ -143,19 +169,17 @@ export function ThreadNote({
         type="button"
         className="stelis-chat-thread-note"
         data-thread={state}
-        aria-label={`${labels.openThread}: ${title}`}
+        aria-label={`${forwards ? labels.forwardedTo : labels.openThread}: ${title}`}
         disabled={onOpen === undefined}
         onClick={() => onOpen?.(channelId)}
       >
-        {channel === undefined || thread === undefined ? (
-          <MessagesSquareIcon aria-hidden="true" className="st:size-4" />
+        {forwards ? (
+          <>
+            <ForwardIcon aria-hidden="true" className="st:size-4" />
+            <span className="st:flex-none">{labels.forwardedTo}</span>
+          </>
         ) : (
-          <Faces
-            size="st:size-5"
-            members={assigned(channel.bots, thread).map((bot) =>
-              profileOf(profiles, bot),
-            )}
-          />
+          <ThreadFaces channel={channel} profiles={profiles} />
         )}
         <span className="st:min-w-0 st:flex-1 st:truncate st:text-left st:text-foreground">
           {title}
@@ -224,9 +248,12 @@ export function threadsFrom(
 const READ_PREFIX = "stelis.chat.channel.read";
 
 const arrivedIn = (entries: ChatChannelView["entries"]) =>
-  entries
-    .slice(1)
-    .filter((entry) => entry.from === "bot" || entry.from === "system").length;
+  entries.filter(
+    ({ from, data }, index) =>
+      index > 0 &&
+      (from === "bot" || from === "system") &&
+      typeof data?.thread !== "string",
+  ).length;
 
 function ThreadRow({
   thread,

@@ -104,7 +104,7 @@ test("a reply to a posted message lands in its channel and starts a session that
   expect(outcome).toMatchObject({ status: "done", result: { channelId } });
   expect(sessions).toEqual([expect.objectContaining({ channelId })]);
   expect(sessions[0]!.prompt).toContain(
-    "from:user What is left?\n        in reply to from:helper Issue #1",
+    `from:user (message "${outcome.result!["messageId"]}") What is left?\n        in reply to from:helper Issue #1`,
   );
 });
 

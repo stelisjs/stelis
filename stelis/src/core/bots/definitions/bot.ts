@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
+import type { Forwarded } from "../../system/events/stelis-events.js";
 import type {
   AgentsConfig,
   ClaudeAgentConfig,
@@ -15,6 +16,7 @@ export const SYSTEM_AUTHOR = "system";
 
 export const THREAD_TOOL_NAMES = [
   "openThread",
+  "forwardMessages",
   "setThreadStatus",
   "setSubscription",
 ] as const;
@@ -30,6 +32,8 @@ export interface ChannelMessage {
   /** The ids of the bots the message notifies by name. */
   mentions: string[];
   content: string;
+  /** Where the user wrote a message that a bot forwarded to this channel, a thread. */
+  forwarded?: Forwarded;
   notice?: "session-finished";
   /** A bot's message that reports the work it was asked for as finished. */
   done?: true;

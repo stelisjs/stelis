@@ -195,6 +195,16 @@ export const ChannelLeft = systemEvent(
 
 const mentions = z.array(z.string());
 
+export const Forwarded = z.object({
+  /** The channel the user wrote the message in, and its id there. */
+  channelId: z.string(),
+  messageId: z.string(),
+  by: z.string(),
+  /** The last message of what was forwarded in one go, which notifies the thread's bots of all of it. */
+  last: z.string(),
+});
+export type Forwarded = z.infer<typeof Forwarded>;
+
 export const ChannelMessageReceived = systemEvent(
   "stelis.ChannelMessageReceived",
   z.object({
@@ -205,6 +215,7 @@ export const ChannelMessageReceived = systemEvent(
     content: z.string(),
     mentions,
     attachments: z.array(attachmentSchema).optional(),
+    forwarded: Forwarded.optional(),
   }),
 );
 

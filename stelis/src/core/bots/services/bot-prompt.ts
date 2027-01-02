@@ -1,7 +1,8 @@
-import type {
-  BotChannelMessage,
-  BotDef,
-  ChannelMessage,
+import {
+  USER_AUTHOR,
+  type BotChannelMessage,
+  type BotDef,
+  type ChannelMessage,
 } from "../definitions/bot.js";
 import type { BotSessionEntry } from "../projections/bot-sessions.js";
 import type { ChannelState } from "../projections/channel-fold.js";
@@ -41,7 +42,9 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
     mentioned
       ? `you have been mentioned in ${where}`
       : `new messages in ${where}`,
-    messages.flatMap((message) => newMessageLines(input.forBot(message), all)),
+    messages.flatMap((message) =>
+      newMessageLines(input.forBot(message), channel),
+    ),
   );
   const replyTo = `reply in the channel with sendMessage("${channel.channelId}", message)`;
   const lastSeenMessageId = all.at(-1)?.messageId;
@@ -80,6 +83,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
         newMessages,
         ...history(
           `since your last turn in channel ${channel.channelId}`,
+          channel,
           since,
           HISTORY_CAP,
         ),
@@ -104,6 +108,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
       newMessages,
       ...history(
         `message history for channel ${channel.channelId}`,
+        channel,
         earlier,
         HISTORY_CAP,
       ),
@@ -125,6 +130,9 @@ function threadLine({ channelId, name, thread }: ChannelState, bot: string) {
   return block(
     `channel ${channelId} ${JSON.stringify(name)} is a thread that ${opener} opened from channel ${from}`,
     [
+      indent(
+        `a message from:user is in the user's own words, also one that ${opener} forwarded. What ${opener} added says how ${opener} read it: where the two differ, go by the user's words`,
+      ),
       indent(
         `when the work is finished, report it with sendMessage("${channelId}", message, done: true): the report goes to channel ${from} too`,
       ),
@@ -181,17 +189,17 @@ function indent(text: string, depth = 1): string {
 
 function newMessageLines(
   message: BotChannelMessage,
-  channel: readonly ChannelMessage[],
+  channel: ChannelState,
 ): string[] {
   const quoted =
     message.replyTo === undefined
       ? undefined
-      : channel.find(({ messageId }) => messageId === message.replyTo);
+      : channel.messages.find(({ messageId }) => messageId === message.replyTo);
   return [
-    indent(`from:${message.authorId} ${message.content}`),
+    indent(`${from(message, channel)} ${message.content}`),
     ...(quoted === undefined
       ? []
-      : [indent(`in reply to ${historyLine(quoted).trimStart()}`, 2)]),
+      : [indent(`in reply to ${historyLine(quoted, channel).trimStart()}`, 2)]),
     ...(message.attachments?.length
       ? [
           indent(
@@ -203,27 +211,43 @@ function newMessageLines(
   ];
 }
 
-function historyLine(message: ChannelMessage): string {
+function from(
+  {
+    authorId,
+    messageId,
+    forwarded,
+  }: Pick<ChannelMessage, "authorId" | "messageId" | "forwarded">,
+  { thread }: ChannelState,
+  replyTo?: string,
+): string {
+  const about = [
+    ...(authorId === USER_AUTHOR && thread === undefined
+      ? [`message "${messageId}"`]
+      : []),
+    ...(forwarded === undefined ? [] : [`forwarded by ${forwarded.by}`]),
+    ...(replyTo === undefined ? [] : [`in reply to message "${replyTo}"`]),
+  ];
+  return `from:${authorId}${about.length === 0 ? "" : ` (${about.join(", ")})`}`;
+}
+
+function historyLine(message: ChannelMessage, channel: ChannelState): string {
   const content =
     message.content.length > TRIM_AT
       ? `${message.content.slice(0, TRIM_AT)} (message "${message.messageId}" is trimmed)`
       : message.content;
-  const reply =
-    message.replyTo === undefined
-      ? ""
-      : ` (in reply to message "${message.replyTo}")`;
-  return indent(`from:${message.authorId}${reply} ${content}`);
+  return indent(`${from(message, channel, message.replyTo)} ${content}`);
 }
 
 function history(
   title: string,
+  channel: ChannelState,
   messages: readonly ChannelMessage[],
   cap: number,
 ): string[] {
   const lines: string[] = [];
   let size = 0;
   for (const message of [...messages].reverse()) {
-    const line = historyLine(message);
+    const line = historyLine(message, channel);
     size += line.length + 1;
     if (size > cap) {
       break;

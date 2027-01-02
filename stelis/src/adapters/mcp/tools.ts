@@ -69,6 +69,7 @@ import { z } from "zod";
 import {
   AnswerStage,
   FinishStage,
+  ForwardMessages,
   OpenThread,
   RemoveBotTrigger,
   SetBotTrigger,
@@ -120,7 +121,7 @@ export function createStelisMcpServer(
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, find and join public channels with listChannels, joinChannel and leaveChannel, open and manage threads with openThread, setThreadStatus and setSubscription, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. In a bot session the connection supplies runId; omit it. Project tools take only their command input. In a bot session, reply with sendMessage, read messages with getMessage and getMessages, find and join public channels with listChannels, joinChannel and leaveChannel, open and manage threads with openThread, forwardMessages, setThreadStatus and setSubscription, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome, or pending when the command is still running after two seconds.",
     },
   );
 
@@ -405,7 +406,12 @@ export function createStelisMcpServer(
       [
         "openThread",
         OpenThread.schema,
-        "Open a thread from this channel for one piece of work: a channel of its own with the bots you put in it, which the user reads and writes in beside this conversation. A bot has a session of its own there and sees none of this conversation, so say everything in message. Put yourself in bots to do the work yourself in such a session. You are in the thread either way: you can read it and write in it, and a mention there starts a session of yours. When a bot reports the work there as finished, its report comes to you here as a system message. A thread opens no thread of its own.",
+        "Open a thread from this channel for one piece of work: a channel of its own with the bots you put in it, which the user reads and writes in beside this conversation. A bot has a session of its own there and sees none of this conversation. Forward the messages in which the user asked for the work, by the ids your prompt gives them, and add in message only what those do not say. Put yourself in bots to do the work yourself in such a session. You are in the thread either way: you can read it and write in it, and a mention there starts a session of yours. When a bot reports the work there as finished, its report comes to you here as a system message. A thread opens no thread of its own.",
+      ],
+      [
+        "forwardMessages",
+        ForwardMessages.schema,
+        "Forward messages the user wrote in this channel to a thread you opened from it, when they are about the work there. They stay here too, and the thread has them in the user's name, which starts its bots as a message the user writes there does. A resolved thread opens again.",
       ],
       [
         "setThreadStatus",
@@ -427,7 +433,7 @@ export function createStelisMcpServer(
           outputSchema: runToolOutput,
           annotations: {
             destructiveHint: true,
-            idempotentHint: name !== "openThread",
+            idempotentHint: name !== "openThread" && name !== "forwardMessages",
             openWorldHint: false,
           },
         },

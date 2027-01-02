@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import {
   testApp,
   type FakeBotSession,
@@ -17,6 +17,7 @@ import {
 } from "../../system/commands/stelis-commands.js";
 import {
   BotCreated,
+  ChannelMessageReceived,
   ChannelMessageSent,
   ChannelOpened,
   ChannelSystemMessagePosted,
@@ -494,5 +495,264 @@ test("the chat has the thread where it was opened, and when its latest message c
     name: "Check main.tex",
     thread: { from, by: "lead", status: "open" },
     lastMessageAt: expect.any(String),
+  });
+});
+
+describe("forwarding what the user wrote", () => {
+  const messagesIn = (channelId: string) =>
+    app.log.flatMap((entry) =>
+      (ChannelMessageReceived.is(entry) || ChannelMessageSent.is(entry)) &&
+      entry.payload.channelId === channelId
+        ? [entry.payload]
+        : [],
+    );
+  const idOf = (session: FakeBotSession, content: string) =>
+    session
+      .getMessages(session.channelId, 50)
+      .find((message) => message.content === content)!.messageId;
+
+  async function asLead(
+    content: string,
+    script: (session: FakeBotSession) => unknown,
+  ) {
+    let outcome: unknown;
+    scripts["lead"]!.push(async (session) => {
+      outcome = await script(session);
+    });
+    await say({ bot: "lead" }, content);
+    return outcome;
+  }
+
+  async function forwarded(
+    content: string,
+    input: { message?: string; notify?: "all" | "mentions" } = {},
+  ) {
+    let from = "";
+    const outcome = await asLead(content, (session) => {
+      from = session.channelId;
+      return session.thread("openThread", {
+        name: "Check main.tex",
+        forward: [idOf(session, content)],
+        bots: [{ bot: "scout", notify: input.notify ?? "all" }],
+        ...(input.message === undefined ? {} : { message: input.message }),
+      });
+    });
+    expect(outcome).toMatchObject({ status: "done" });
+    const { channelId } = (outcome as { result: { channelId: string } }).result;
+    return { channelId, from };
+  }
+
+  const promptsIn = (channelId: string) =>
+    started.filter((session) => session.channelId === channelId);
+
+  test("a prompt names the user's messages by id, which is what a bot forwards", async () => {
+    await asLead("Check main.tex", () => {});
+
+    const { messageId } = app.log.find(ChannelMessageReceived.is)!.payload;
+    expect(started[0]!.prompt).toContain(
+      `from:user (message "${messageId}") Check main.tex`,
+    );
+  });
+
+  test("a thread starts with the user's message in the user's name, and then what the bot adds", async () => {
+    const { channelId, from } = await forwarded("Is the intro right?", {
+      message: "The intro is in main.tex.",
+    });
+
+    const original = messagesIn(from)[0]!;
+    const [copy, note] = messagesIn(channelId);
+    expect(original.content).toBe("Is the intro right?");
+    expect(copy).toMatchObject({
+      content: "Is the intro right?",
+      forwarded: {
+        channelId: from,
+        messageId: original.messageId,
+        by: "lead",
+        last: note!.messageId,
+      },
+    });
+    expect(note).toMatchObject({
+      authorId: "lead",
+      content: "The intro is in main.tex.",
+      data: { thread: channelId },
+    });
+    expect(promptsIn(channelId)).toHaveLength(1);
+    expect(promptsIn(channelId)[0]!.prompt).toContain(
+      `new messages in channel ${channelId}\n    from:user (forwarded by lead) Is the intro right?\n    from:lead The intro is in main.tex.\n`,
+    );
+    expect(promptsIn(channelId)[0]!.prompt).toContain(
+      "a message from:user is in the user's own words, also one that lead forwarded",
+    );
+  });
+
+  test("a thread can start with the user's message alone", async () => {
+    const { channelId } = await forwarded("Check main.tex");
+
+    expect(messagesIn(channelId)).toHaveLength(1);
+    expect(promptsIn(channelId).map(({ bot }) => bot)).toEqual(["scout"]);
+  });
+
+  test("a thread does not start with nothing", async () => {
+    const outcome = await asLead("Check main.tex", (session) =>
+      session.thread("openThread", {
+        name: "Check",
+        bots: [{ bot: "scout", notify: "all" }],
+      }),
+    );
+
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason:
+        "A thread starts with the user's messages, a message of yours or both.",
+    });
+  });
+
+  test("several messages and a note start one session, oldest first", async () => {
+    const { channelId } = await openThread([{ bot: "scout", notify: "all" }]);
+    await asLead("Only the abstract.", () => {});
+    started.length = 0;
+
+    const outcome = await asLead("And skip the notes.", (session) =>
+      session.thread("forwardMessages", {
+        channelId,
+        forward: [
+          idOf(session, "And skip the notes."),
+          idOf(session, "Only the abstract."),
+        ],
+        message: "Narrower than before.",
+      }),
+    );
+
+    expect(outcome).toMatchObject({ status: "done" });
+    expect(promptsIn(channelId)).toHaveLength(1);
+    expect(promptsIn(channelId)[0]!.prompt).toContain(
+      `new messages in channel ${channelId}\n    from:user (forwarded by lead) Only the abstract.\n    from:user (forwarded by lead) And skip the notes.\n    from:lead Narrower than before.\n`,
+    );
+  });
+
+  test("a forwarded message keeps its attachments and opens a resolved thread again", async () => {
+    const { channelId } = await openThread([{ bot: "scout", notify: "all" }]);
+    await app.send(SetThreadStatus.create({ channelId, status: "resolved" }));
+    const [file] = await app.attachments.write([
+      {
+        filename: "intro.png",
+        mediaType: "image/png",
+        open: async () =>
+          (async function* () {
+            yield new Uint8Array([1, 2, 3]);
+          })(),
+      },
+    ]);
+    let outcome;
+    scripts["lead"]!.push(async (session) => {
+      outcome = await session.thread("forwardMessages", {
+        channelId,
+        forward: [idOf(session, "Like this")],
+      });
+    });
+
+    await app.send(
+      SendChannelMessage.create({
+        bot: "lead",
+        content: "Like this",
+        attachments: [file],
+      }),
+    );
+    await app.settled();
+
+    expect(outcome).toMatchObject({ status: "done" });
+    expect(messagesIn(channelId).at(-1)).toMatchObject({
+      content: "Like this",
+      attachments: [file],
+    });
+    expect(threadOf(channelId)).toMatchObject({ status: "open" });
+  });
+
+  test("a bot notified of mentions only is started by one in a forwarded message, and the bot that forwards is not", async () => {
+    const { channelId } = await forwarded("@scout and @lead, check it", {
+      notify: "mentions",
+    });
+
+    expect(promptsIn(channelId).map(({ bot }) => bot)).toEqual(["scout"]);
+  });
+
+  test("the conversation has one line for what was forwarded to an open thread, and the thread says where it was written", async () => {
+    const { channelId, from } = await forwarded("Check main.tex");
+    await asLead("And the abstract", (session) =>
+      session.thread("forwardMessages", {
+        channelId,
+        forward: [idOf(session, "And the abstract")],
+        message: "It is at the top.",
+      }),
+    );
+
+    const { chats } = app.state(chatProjection);
+    expect(chats[from]!.filter((entry) => entry.thread)).toMatchObject([
+      { text: "Check main.tex", thread: channelId },
+      { text: "Check main.tex", thread: channelId, forwards: true },
+    ]);
+    expect(chats[from]!.find((entry) => entry.forwards)?.authorId).toBe("lead");
+    expect(
+      chats[channelId]!.filter((entry) => entry.from === "user"),
+    ).toMatchObject([
+      { text: "Check main.tex", forwarded: { channelId: from } },
+      { text: "And the abstract", forwarded: { channelId: from } },
+    ]);
+  });
+
+  test.each([
+    [
+      "a message that is not the user's",
+      (session: FakeBotSession) =>
+        session
+          .getMessages(session.channelId, 50)
+          .find(({ authorId }) => authorId === "lead")!.messageId,
+      /is not the user's/,
+    ],
+    [
+      "a message of another channel",
+      () => "elsewhere",
+      /is not in the channel the thread is opened from/,
+    ],
+    [
+      "a message the thread has",
+      (session: FakeBotSession) => idOf(session, "Check main.tex"),
+      /is already in the thread/,
+    ],
+  ])("refuses to forward %s", async (_, pick, reason) => {
+    const { channelId } = await forwarded("Check main.tex");
+    await asLead("Anything?", (session) => session.say("On it."));
+    const before = messagesIn(channelId).length;
+
+    const outcome = await asLead("Go on", (session) =>
+      session.thread("forwardMessages", {
+        channelId,
+        forward: [pick(session)],
+      }),
+    );
+
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason: expect.stringMatching(reason),
+    });
+    expect(messagesIn(channelId)).toHaveLength(before);
+  });
+
+  test("a bot forwards only to a thread it opened", async () => {
+    const { channelId } = await forwarded("Check main.tex");
+    let outcome;
+    scripts["scout"]!.push(async (session) => {
+      outcome = await session.thread("forwardMessages", {
+        channelId,
+        forward: [idOf(session, "Hello")],
+      });
+    });
+
+    await say({ bot: "scout" }, "Hello");
+
+    expect(outcome).toMatchObject({
+      status: "rejected",
+      reason: "A bot forwards messages only to a thread it opened.",
+    });
   });
 });

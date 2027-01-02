@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { botAttachmentSchema } from "../../core/bots/definitions/attachment.js";
 import { MAX_MESSAGES_PAGE } from "../../core/bots/services/chat-service.js";
+import { Forwarded } from "../../core/system/events/stelis-events.js";
 
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());
@@ -80,6 +81,7 @@ const channelMessage = z.strictObject({
   authorId: z.string(),
   mentions: z.array(z.string()),
   content: z.string(),
+  forwarded: Forwarded.optional(),
   notice: z.literal("session-finished").optional(),
   done: z.literal(true).optional(),
   data: z.record(z.string(), z.unknown()).optional(),

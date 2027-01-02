@@ -51,6 +51,7 @@ import {
   type ThreadStatus,
 } from "../../system/events/stelis-events.js";
 import {
+  ForwardMessages,
   ListBotTriggers,
   OpenThread,
   RemoveBotTrigger,
@@ -304,24 +305,40 @@ export class ChatService {
       if (message === undefined) {
         return;
       }
-      for (const bot of this.#notified(message)) {
-        sessions.received(bot, message);
+      const { messageId, forwarded } = message;
+      if (forwarded !== undefined && forwarded.last !== messageId) {
+        return;
+      }
+      const together = (
+        this.#board.get(message.channelId)?.messages ?? []
+      ).filter(
+        (each) =>
+          each.forwarded?.last === messageId && each.messageId !== messageId,
+      );
+      const [first = message, ...more] = [...together, message];
+      for (const bot of this.#notified(first, ...more)) {
+        sessions.received(bot, first, ...more);
       }
     });
   }
 
-  #notified(message: ChannelMessage): string[] {
-    const channel = this.#board.get(message.channelId);
+  #notified(first: ChannelMessage, ...more: ChannelMessage[]): string[] {
+    const channel = this.#board.get(first.channelId);
     const opensThread =
       channel?.thread !== undefined &&
-      channel.messages[0]?.messageId === message.messageId;
+      channel.messages[0]?.messageId === first.messageId;
+    const named = (bot: string) =>
+      [first, ...more].some(
+        ({ mentions, forwarded }) =>
+          mentions.includes(bot) && forwarded?.by !== bot,
+      );
     return (channel?.bots ?? [])
       .filter(({ bot, notify }) =>
-        opensThread
-          ? notify === "all" || message.mentions.includes(bot)
-          : bot !== message.authorId &&
-            ((message.authorId === USER_AUTHOR && notify === "all") ||
-              message.mentions.includes(bot)),
+        opensThread || first.forwarded !== undefined
+          ? notify === "all" || named(bot)
+          : bot !== first.authorId &&
+            ((first.authorId === USER_AUTHOR && notify === "all") ||
+              named(bot)),
       )
       .map(({ bot }) => bot);
   }
@@ -415,16 +432,23 @@ export class ChatService {
   }
 
   /**
-   * Opens a thread from the channel of the bot session `runId`, with `message` as its first
-   * message. The bot that opens it is in it, notified when mentioned unless `bots` says otherwise.
+   * Opens a thread from the channel of the bot session `runId`, which starts with the user's
+   * messages `forward` from there and then `message`. The bot that opens it is in it, notified when
+   * mentioned unless `bots` says otherwise.
    */
   async openThread(
     runId: string | undefined,
     {
       name,
+      forward = [],
       message,
       bots,
-    }: { name: string; message: string; bots: readonly Subscription[] },
+    }: {
+      name: string;
+      forward?: readonly string[];
+      message?: string;
+      bots: readonly Subscription[];
+    },
     emit: Emit,
   ): Promise<{ channelId: string }> {
     if (runId === undefined) {
@@ -434,7 +458,13 @@ export class ChatService {
     if (this.#channel(session.channelId).thread !== undefined) {
       throw new ThreadRefused("A thread opens no thread of its own.");
     }
+    if (forward.length === 0 && message === undefined) {
+      throw new ThreadRefused(
+        "A thread starts with the user's messages, a message of yours or both.",
+      );
+    }
     this.#subscribable(name, bots);
+    const messages = this.#forwardable(forward, session.channelId);
     const subscriptions = bots.some(({ bot }) => bot === session.bot)
       ? bots
       : [...bots, { bot: session.bot, notify: "mentions" as const }];
@@ -449,20 +479,113 @@ export class ChatService {
       { correlationId: channelId },
     );
     await this.#folded(() => this.#board.get(channelId) !== undefined);
-    const messageId = uuidv7();
-    await emit(
-      ChannelMessageSent.create({
-        channelId,
-        authorId: session.bot,
-        messageId,
-        content: message,
-        mentions: mentionsIn(this.#channel(channelId), message),
-        data: { thread: channelId },
-      }),
-      { correlationId: channelId },
-    );
-    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    await this.#handOver(channelId, session.bot, messages, message, emit);
     return { channelId };
+  }
+
+  /**
+   * Forwards the user's messages `forward` to a thread from the channel it was opened from, and
+   * then sends `message` there. Only the bot that opened the thread does so.
+   */
+  async forwardMessages(
+    {
+      channelId,
+      forward,
+      message,
+    }: { channelId: string; forward: readonly string[]; message?: string },
+    by: string | undefined,
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    const { thread, messages } = this.#thread(channelId);
+    if (thread.by !== by) {
+      throw new ThreadRefused(
+        "A bot forwards messages only to a thread it opened.",
+      );
+    }
+    const there = new Set(messages.map((each) => each.forwarded?.messageId));
+    const again = forward.find((id) => there.has(id));
+    if (again !== undefined) {
+      throw new ThreadRefused(`Message "${again}" is already in the thread.`);
+    }
+    const forwarded = this.#forwardable(forward, thread.from);
+    await this.#reopen(channelId, emit);
+    await this.#handOver(channelId, by, forwarded, message, emit);
+    return { channelId };
+  }
+
+  #forwardable(ids: readonly string[], from: string): ChannelMessage[] {
+    const { messages } = this.#channel(from);
+    for (const id of ids) {
+      const message = messages.find(({ messageId }) => messageId === id);
+      if (message === undefined) {
+        throw new ThreadRefused(
+          `Message "${id}" is not in the channel the thread is opened from.`,
+        );
+      }
+      if (message.authorId !== USER_AUTHOR) {
+        throw new ThreadRefused(
+          `Message "${id}" is not the user's. Say what it says in a message of your own.`,
+        );
+      }
+    }
+    return messages.filter(({ messageId }) => ids.includes(messageId));
+  }
+
+  async #handOver(
+    channelId: string,
+    by: string,
+    forwarded: readonly ChannelMessage[],
+    message: string | undefined,
+    emit: Emit,
+  ): Promise<void> {
+    const channel = this.#channel(channelId);
+    const copies = forwarded.map((original) => ({
+      original,
+      messageId: uuidv7(),
+    }));
+    const noteId = message === undefined ? undefined : uuidv7();
+    const last = noteId ?? copies[copies.length - 1]!.messageId;
+    for (const { original, messageId } of copies) {
+      const { content, attachments } = original;
+      await emit(
+        ChannelMessageReceived.create({
+          channelId,
+          messageId,
+          content,
+          mentions: mentionsIn(channel, content),
+          ...(attachments?.length ? { attachments } : {}),
+          forwarded: {
+            channelId: original.channelId,
+            messageId: original.messageId,
+            by,
+            last,
+          },
+        }),
+        { correlationId: channelId },
+      );
+    }
+    if (message !== undefined) {
+      await emit(
+        ChannelMessageSent.create({
+          channelId,
+          authorId: by,
+          messageId: last,
+          content: message,
+          mentions: mentionsIn(channel, message),
+          data: { thread: channelId },
+        }),
+        { correlationId: channelId },
+      );
+    }
+    await this.#folded(() => this.#board.eventIdOf(last) !== undefined);
+  }
+
+  async #reopen(channelId: string, emit: Emit): Promise<void> {
+    if (this.#channel(channelId).thread?.status === "resolved") {
+      await emit(ThreadStatusSet.create({ channelId, status: "open" }), {
+        correlationId: channelId,
+      });
+    }
   }
 
   /** Sets a thread's status, for `bot` only in a thread it is in. Without `channelId`, the thread of the bot session `runId`. */
@@ -792,11 +915,7 @@ export class ChatService {
       await this.#attachments.fetch?.(attachments);
     }
     const append = emit ?? this.#asSystem;
-    if (channel.thread?.status === "resolved") {
-      await append(ThreadStatusSet.create({ channelId, status: "open" }), {
-        correlationId: channelId,
-      });
-    }
+    await this.#reopen(channelId, append);
     const mentions = channel.public
       ? parseMentions(
           content,
@@ -1402,6 +1521,7 @@ export class ChatService {
 
 const THREAD_TOOLS: Record<ThreadToolName, BotTool> = {
   openThread: OpenThread,
+  forwardMessages: ForwardMessages,
   setThreadStatus: SetThreadStatus,
   setSubscription: SetSubscription,
 };

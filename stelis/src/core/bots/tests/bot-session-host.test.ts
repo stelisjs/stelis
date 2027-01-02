@@ -175,7 +175,7 @@ describe("a session per batch of notifications", () => {
       "third",
     ]);
     expect(sessions[1]!.prompt).toContain(
-      "new messages in channel chat\n    from:user second\n    from:user third",
+      'new messages in channel chat\n    from:user (message "second") second\n    from:user (message "third") third',
     );
     expect(processes.specs.map((spec) => spec.command)).toEqual(
       sessions.map(({ runId }) => `new ${runId}`),
@@ -232,7 +232,7 @@ describe("resuming a bot's session", () => {
     expect(second!.resume).toBe(first!.runId);
     expect(second!.prompt).toBe(
       [
-        "new messages in channel chat\n    from:user second",
+        'new messages in channel chat\n    from:user (message "second") second',
         "since your last turn in channel chat (capped at 5kb)\n    from:other-bot aside",
         'reply in the channel with sendMessage("chat", message)',
       ].join("\n\n"),

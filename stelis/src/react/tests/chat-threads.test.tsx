@@ -423,3 +423,64 @@ test("a thread without a summary shows the first line of its latest message as p
   ).toBe("I checked main.tex against refs.bib and flagged 3 passages:");
   expect(firstLine("## Summary\nText")).toBe("Summary");
 });
+
+const forwardedTo = (position: number, messageId: string, last: string) =>
+  envelope(position, "stelis.ChannelMessageReceived", {
+    channelId: "t-intro",
+    messageId,
+    content: "Review the two drafts",
+    mentions: [],
+    forwarded: { channelId: "lead-dm", messageId: "ask", by: "lead", last },
+  });
+
+test("a message the bot forwarded to a thread is the person's there, and says who forwarded it", async () => {
+  await render();
+  await deliver(
+    forwardedTo(9, "copy", "note"),
+    envelope(10, "stelis.ChannelMessageSent", {
+      channelId: "t-intro",
+      authorId: "lead",
+      messageId: "note",
+      content: "Both drafts are in the documents.",
+      mentions: [],
+      data: { thread: "t-intro" },
+    }),
+  );
+  expect(
+    row("Review the introduction")?.querySelector(".stelis-chat-row-unread"),
+  ).toBeNull();
+
+  await click(row("Review the introduction"));
+
+  const copy = panel().querySelector('[data-entry-id="copy"]');
+  expect(copy?.querySelector(".stelis-chat-forwarded")?.textContent).toBe(
+    "Forwarded by Lead",
+  );
+  expect(copy?.querySelector(".stelis-chat-note-bubble")?.textContent).toBe(
+    "Review the two drafts",
+  );
+});
+
+test("the conversation marks where messages were forwarded to a thread, and the mark opens the thread", async () => {
+  const root = await render();
+  await deliver(forwardedTo(9, "copy", "copy"));
+
+  const marks = [
+    ...root.querySelectorAll(
+      ".stelis-chat-threaded-main .stelis-chat-thread-note",
+    ),
+  ];
+  expect(marks.map((mark) => mark.textContent)).toEqual([
+    "Review the introductionIdle",
+    "Review the methodsResolved",
+    "Forwarded toReview the introductionIdle",
+  ]);
+  expect(marks[2]!.getAttribute("aria-label")).toBe(
+    "Forwarded to: Review the introduction",
+  );
+
+  await click(marks[2]!);
+  expect(
+    panel().querySelector(".stelis-chat-thread-heading")?.textContent,
+  ).toBe("Review the introductionIdle");
+});

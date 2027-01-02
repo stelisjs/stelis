@@ -2500,6 +2500,7 @@ export function ChatPane({
           key={entry.id}
           channelId={entry.thread}
           name={entry.text}
+          forwards={entry.forwards}
           labels={labels}
           onOpen={onOpenThread}
         />
@@ -2590,6 +2591,14 @@ export function ChatPane({
           color={directColor}
           attachments={attachmentCards(entry)}
           quote={quoteOf(entry)}
+          forwardedBy={
+            entry.forwarded === undefined
+              ? undefined
+              : labels.forwardedBy.replace(
+                  "{bot}",
+                  () => authorOf(entry.forwarded!.by).title,
+                )
+          }
           notice={unheard(entry)}
           labels={noteLabels}
           onReply={replyTo(entry)}

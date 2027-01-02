@@ -69,6 +69,7 @@
 | **Done message**      | A Bot's message marked `done`: it reports the work the Bot was asked for as finished                                          | Final message, completion |
 | **Reply**             | A Channel message that quotes an earlier message of the same Channel                                                          | Quote                     |
 | **Thread**            | A Private channel a Bot opens from a Channel for one piece of work, with a status and a summary                               | Task, sub-channel         |
+| **Forwarded message** | A copy in a Thread of a message the user wrote in the Channel the Thread was opened from, with the user as its author         | Relayed, routed           |
 | **Workflow**          | A set of Parts stelis runs in a Workflow run, each once the Parts it requires are done                                        |                           |
 | **Workflow run**      | One pass of a Workflow through the Stages of its Parts for one key, such as one job; a key has one at a time                  |                           |
 | **Workflow progress** | What the Stream of a Workflow and key holds of its latest Workflow run: its Stages and how each ended                         |                           |

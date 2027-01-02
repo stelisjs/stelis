@@ -121,6 +121,7 @@ export function foldChannel(
   if (ChannelMessageReceived.is(event)) {
     const { channelId, messageId, replyTo, content, mentions, attachments } =
       event.payload;
+    const { forwarded } = event.payload;
     return appendMessage(
       state,
       event,
@@ -131,6 +132,7 @@ export function foldChannel(
         authorId: USER_AUTHOR,
         mentions,
         content,
+        ...(forwarded ? { forwarded } : {}),
         ...(attachments ? { attachments } : {}),
         at: event.timestamp.toISOString(),
       },
