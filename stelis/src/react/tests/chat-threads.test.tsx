@@ -161,6 +161,15 @@ const row = (name: string) =>
   [...panel().querySelectorAll(".stelis-chat-thread-row")].find(
     (each) => each.querySelector("strong")?.textContent === name,
   ) ?? null;
+const mark = (name: string) => {
+  const summary = row(name)?.querySelector(".stelis-chat-bot-summary");
+  return [
+    row(name)
+      ?.querySelector(".stelis-chat-thread-mark")
+      ?.getAttribute("data-mark"),
+    summary?.children[1]?.textContent,
+  ];
+};
 const group = (label: string) =>
   panel().querySelector(
     `section[aria-label="${label}"] .stelis-chat-section-toggle`,
@@ -202,6 +211,36 @@ test("a thread whose bot is at work is listed as working", async () => {
     "Working · 1",
     "Review the introduction: Reviewer working…",
   ]);
+});
+
+test("a thread's row starts with the icon of its state, and has its bots above the time of its last message", async () => {
+  await render();
+  await click(group("Resolved"));
+
+  expect(mark("Review the introduction")).toEqual(["idle", "Idle"]);
+  expect(mark("Review the methods")[0]).toBe("resolved");
+  const parts = [...row("Review the introduction")!.children];
+  expect(parts.map(({ className }) => className)).toEqual([
+    "stelis-chat-thread-mark",
+    "stelis-chat-bot-summary",
+    "stelis-chat-thread-aside",
+  ]);
+  expect([...parts[2]!.children].map(({ tagName }) => tagName)).toEqual([
+    "SPAN",
+    "TIME",
+  ]);
+  expect(
+    parts[2]!.querySelectorAll(".stelis-chat-thread-faces > *"),
+  ).toHaveLength(1);
+
+  await deliver(
+    envelope(9, "stelis.RunStarted", {
+      runId: "run-1",
+      runType: BOT_SESSION_RUN_TYPE,
+      tags: { bot: "reviewer", channelId: "t-intro" },
+    }),
+  );
+  expect(mark("Review the introduction")).toEqual(["working", "Working"]);
 });
 
 test("the conversation marks where each thread was opened, and the mark opens the thread in the panel", async () => {
@@ -272,7 +311,7 @@ test("the person resolves an opened thread from its menu", async () => {
   ]);
 });
 
-test("a thread counts the messages that arrived while it was not shown", async () => {
+test("a thread's row says that messages arrived while it was not shown", async () => {
   await render();
   await deliver(
     envelope(9, "stelis.ChannelMessageSent", {
@@ -284,11 +323,13 @@ test("a thread counts the messages that arrived while it was not shown", async (
     }),
   );
 
-  const unread = row("Review the introduction")?.querySelector(
-    ".stelis-chat-row-unread",
-  );
-  expect(unread?.textContent).toBe("1");
-  expect(unread?.getAttribute("data-slot")).toBe("badge");
+  const unread = row("Review the introduction");
+  expect(unread?.hasAttribute("data-unread")).toBe(true);
+  expect(mark("Review the introduction")).toEqual([
+    "waiting",
+    "Idle, 1 unread",
+  ]);
+  expect(unread?.querySelector(".stelis-chat-row-unread")).toBeNull();
 });
 
 test("without threads the panel says so", async () => {
@@ -446,9 +487,9 @@ test("a message the bot forwarded to a thread is the person's there, and says wh
       data: { thread: "t-intro" },
     }),
   );
-  expect(
-    row("Review the introduction")?.querySelector(".stelis-chat-row-unread"),
-  ).toBeNull();
+  expect(row("Review the introduction")?.hasAttribute("data-unread")).toBe(
+    false,
+  );
 
   await click(row("Review the introduction"));
 
