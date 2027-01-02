@@ -52,6 +52,7 @@ export {
 } from "./core/workflows/projections/workflows.js";
 export type {
   StageProgress,
+  StageReport,
   WorkflowAttention,
   WorkflowProgress,
   WorkflowStep,

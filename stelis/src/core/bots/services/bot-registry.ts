@@ -37,6 +37,12 @@ export interface BotTemplateView {
   folder?: "optional" | "required";
 }
 
+interface BotRecord {
+  settings: Omit<BotSettings, "plugins"> & { id: string; plugins?: string[] };
+  position: number;
+  version: number;
+}
+
 const BOT_EVENTS = [BotCreated, BotUpdated];
 const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
 
@@ -44,17 +50,7 @@ export class BotRegistry {
   readonly #bots = new Map<string, BotDef>();
   readonly #templates = new Map<string, BotTemplateDef>();
   readonly #templateViews: readonly BotTemplateView[];
-  readonly #records = new Map<
-    string,
-    {
-      settings: Omit<BotSettings, "plugins"> & {
-        id: string;
-        plugins?: string[];
-      };
-      position: number;
-      version: number;
-    }
-  >();
+  readonly #records = new Map<string, BotRecord>();
   readonly #pluginTools: ReadonlyMap<string, readonly BotTool[]>;
   readonly #missingPlugins = new Set<string>();
   readonly #triggers: BotTriggerCatalogue;
@@ -126,8 +122,20 @@ export class BotRegistry {
     this.#unsubscribe = undefined;
   }
 
-  get(id: string): BotDef | undefined {
-    return this.#bots.get(id);
+  /** The bot, with `config` in place of its own settings of the same names. Throws when its template refuses them. */
+  get(
+    id: string,
+    config?: Readonly<Record<string, unknown>>,
+  ): BotDef | undefined {
+    const bot = this.#bots.get(id);
+    const settings = this.#records.get(id)?.settings;
+    if (bot === undefined || config === undefined || settings === undefined) {
+      return bot;
+    }
+    return this.#instantiate({
+      ...settings,
+      config: { ...settings.config, ...(config as BotSettings["config"]) },
+    });
   }
 
   knows(id: string): boolean {
@@ -417,6 +425,19 @@ export class BotRegistry {
     });
   }
 
+  #instantiate(instance: BotRecord["settings"]): BotDef {
+    const { id, name, config, prompt, folder } = instance;
+    const template = this.#templates.get(instance.template);
+    if (!template) {
+      throw new Error(`Template "${instance.template}" is not configured.`);
+    }
+    return instantiateBot(template, id, name, config, {
+      prompt,
+      pluginTools: this.#toolsOf(this.#configuredPlugins(instance)),
+      ...(folder === undefined ? {} : { folder }),
+    });
+  }
+
   #apply(event: Envelope): void {
     if (!BotCreated.is(event) && !BotUpdated.is(event)) {
       return;
@@ -433,18 +454,7 @@ export class BotRegistry {
       version: event.version ?? (previous?.version ?? 0) + 1,
     });
     try {
-      const template = this.#templates.get(instance.template);
-      if (!template) {
-        throw new Error(`Template "${instance.template}" is not configured.`);
-      }
-      this.#bots.set(
-        id,
-        instantiateBot(template, id, instance.name, instance.config, {
-          prompt: instance.prompt,
-          pluginTools: this.#toolsOf(this.#configuredPlugins(instance)),
-          ...(instance.folder === undefined ? {} : { folder: instance.folder }),
-        }),
-      );
+      this.#bots.set(id, this.#instantiate(instance));
     } catch (error) {
       this.#bots.delete(id);
       this.#warn(`Bot "${id}" is unavailable: ${reason(error)}`);

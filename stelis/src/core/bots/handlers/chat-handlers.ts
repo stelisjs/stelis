@@ -22,6 +22,7 @@ import {
   OpenThread,
   StopChannel,
   UpdateBot,
+  WorkInThread,
   WriteBotProfile,
   SetBotTrigger,
   RemoveBotTrigger,
@@ -137,6 +138,12 @@ export const openThreadHandler = defineHandler({
     chatService(ctx).openThread(runId, payload, ctx.emit),
 });
 
+export const workInThreadHandler = defineHandler({
+  trigger: WorkInThread,
+  handler: ({ id, payload }, ctx) =>
+    chatService(ctx).workInThread(id, payload, ctx.emit),
+});
+
 export const forwardMessagesHandler = defineHandler({
   trigger: ForwardMessages,
   handler: ({ payload }, ctx) =>
@@ -229,6 +236,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   createChannelHandler,
   setChannelTopicHandler,
   openThreadHandler,
+  workInThreadHandler,
   forwardMessagesHandler,
   setThreadStatusHandler,
   setSubscriptionHandler,

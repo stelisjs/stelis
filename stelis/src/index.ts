@@ -284,6 +284,7 @@ export {
 } from "./core/workflows/definitions/workflow.js";
 export type {
   SentStageSpec,
+  StageContext,
   StagePayload,
   StageSpec,
   PartSpec,

@@ -64,7 +64,12 @@ export interface BotSessionBoard {
 export interface BotSessionHostOptions {
   attachmentUrls: Pick<AttachmentUrls, "forBot">;
   processes: ProcessHost;
-  bots: { get(id: string): BotDef | undefined };
+  bots: {
+    get(
+      id: string,
+      config?: Readonly<Record<string, unknown>>,
+    ): BotDef | undefined;
+  };
   channels: BotSessionChannels;
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
@@ -185,6 +190,7 @@ export class BotSessionHost {
       }
       try {
         await this.#options.sessionLog.failed(run.runId, {
+          interrupted: true,
           reason: "The session did not survive the last `stelis start`.",
         });
       } catch (err) {
@@ -511,7 +517,12 @@ export class BotSessionHost {
       );
       return;
     }
-    const bot = this.#options.bots.get(conversation.bot);
+    const step = this.#options.channels.get(conversation.channelId)?.thread
+      ?.step;
+    const bot = this.#options.bots.get(
+      conversation.bot,
+      step?.bot === conversation.bot ? step.config : undefined,
+    );
     if (bot === undefined) {
       this.#warn(
         `Channel "${conversation.channelId}": no bot "${conversation.bot}" is configured to answer message ${message.messageId}.`,
@@ -724,6 +735,12 @@ export class BotSessionHost {
           exitCode,
           stopped: true,
           reason: "The session was stopped.",
+        });
+      } else if (this.#stopping) {
+        await sessionLog.failed(session.runId, {
+          exitCode,
+          interrupted: true,
+          reason: "The app stopped while the session ran.",
         });
       } else if (exitCode === 0 && failure === undefined) {
         await sessionLog.succeeded(session.runId, { exitCode });

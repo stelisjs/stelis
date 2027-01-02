@@ -18,7 +18,7 @@ import {
 } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE } from "../../core/system/definitions/stelis-runs.js";
 import { Chat, StelisProvider, useChats, type ChatShown } from "../index.js";
-import { ago, firstLine } from "../chat-threads.js";
+import { ago, firstLine } from "../chat-thread-text.js";
 import { done, json, payloads, systemRequest } from "./system-fetch.js";
 
 let mounted: Mounted | undefined;

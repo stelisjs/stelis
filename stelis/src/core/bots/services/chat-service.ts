@@ -59,6 +59,7 @@ import {
   SetBotTrigger,
   SetSubscription,
   SetThreadStatus,
+  type WorkInThread,
 } from "../../system/commands/stelis-commands.js";
 import type {
   BotTriggerSpec,
@@ -283,8 +284,8 @@ export class ChatService {
     return this.#bots.preview(input);
   }
 
-  #bot(id: string): BotDef | undefined {
-    return this.#bots.get(id);
+  #bot(id: string, config?: Record<string, unknown>): BotDef | undefined {
+    return this.#bots.get(id, config);
   }
 
   /** Notifies bots of each new message. */
@@ -480,6 +481,60 @@ export class ChatService {
     );
     await this.#folded(() => this.#board.get(channelId) !== undefined);
     await this.#handOver(channelId, session.bot, messages, message, emit);
+    return { channelId };
+  }
+
+  /** Opens the thread `channelId` of a workflow's step, in which its bot works with the settings `config`. */
+  async workInThread(
+    channelId: string,
+    {
+      from,
+      by,
+      bot,
+      name,
+      forward = [],
+      message,
+      config,
+      workflowRunId,
+    }: z.output<typeof WorkInThread.schema>,
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    if (workflowRunId === undefined) {
+      throw new ThreadRefused(
+        "Only a workflow's stage is worked on like this.",
+      );
+    }
+    if (this.#board.get(channelId) === undefined) {
+      const bots: Subscription[] = [
+        { bot, notify: "all" },
+        ...(bot === by ? [] : [{ bot: by, notify: "mentions" as const }]),
+      ];
+      this.#subscribable(name, bots);
+      this.#bot(bot, config);
+      this.#forwardable(forward, from);
+      await emit(
+        ChannelOpened.create({
+          channelId,
+          name,
+          bots,
+          thread: {
+            from,
+            by,
+            step: {
+              workflowRunId,
+              bot,
+              ...(config === undefined ? {} : { config }),
+            },
+          },
+        }),
+        { correlationId: channelId },
+      );
+      await this.#folded(() => this.#board.get(channelId) !== undefined);
+    }
+    if (this.#channel(channelId).messages.length === 0) {
+      const messages = this.#forwardable(forward, from);
+      await this.#handOver(channelId, by, messages, message, emit);
+    }
     return { channelId };
   }
 
@@ -1148,7 +1203,7 @@ export class ChatService {
       }),
       { ...this.#sessionLineage(session, runId), causationId: command.id },
     );
-    if (done && channel.thread !== undefined) {
+    if (done && channel.thread !== undefined && !channel.thread.step) {
       await this.#reportThread(channel, session.bot, content, command.id);
     }
     return { channelId, messageId };

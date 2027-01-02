@@ -415,6 +415,31 @@ export const ReadSessionTitle = systemCommand(
 
 const workflowRunId = z.string().min(1);
 
+/**
+ * As the command of a workflow's stage: a bot works on the stage in a thread, which starts with the
+ * user's messages `forward` and then `message`. The stage ends when the bot reports the work there as
+ * finished.
+ */
+export const WorkInThread = systemCommand(
+  "stelis.WorkInThread",
+  z.object({
+    from: z.string().min(1).describe("The channel the thread is opened from."),
+    by: z.string().min(1).describe("The bot in whose name it is opened."),
+    bot: z.string().min(1).describe("The bot that does the work."),
+    name: OpenThread.schema.shape.name,
+    forward: OpenThread.schema.shape.forward,
+    message: z.string().trim().min(1),
+    config: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("Settings of the bot for this thread, in place of its own."),
+    workflowRunId: workflowRunId
+      .optional()
+      .describe("Set by the workflow that sends it."),
+  }),
+  { result: z.object({ channelId: z.string() }) },
+);
+
 export const StartWorkflow = systemCommand(
   "stelis.StartWorkflow",
   z.object({
@@ -477,6 +502,19 @@ export const AdvanceWorkflow = systemCommand(
       stepId: z.string().min(1),
       message: z.string().min(1),
     }),
+    z.object({
+      cause: z.literal("reported"),
+      workflowRunId,
+      stepId: z.string().min(1),
+      message: z.string(),
+    }),
+    z.object({
+      cause: z.literal("skipped"),
+      workflowRunId,
+      stepId: z.string().min(1),
+      message: z.string().optional(),
+    }),
+    z.object({ cause: z.literal("resumed"), workflowRunId }),
   ]),
   { result: z.object({ stopped: z.boolean() }) },
 );
@@ -502,6 +540,23 @@ export const AnswerStage = systemCommand(
       .min(1)
       .describe("The step to answer, as the message about it names it."),
     message: z.string().min(1),
+  }),
+);
+
+export const SkipStage = systemCommand(
+  "stelis.SkipStage",
+  z.object({
+    workflowRunId,
+    stepId: z
+      .string()
+      .min(1)
+      .describe("The step to go on without, as the message about it names it."),
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe("Why it is left out. The next stage is told."),
   }),
 );
 
@@ -594,6 +649,8 @@ export const stelisCommands = {
   StopWorkflow,
   FinishStage,
   AnswerStage,
+  SkipStage,
+  WorkInThread,
   AdvanceWorkflow,
 } as const;
 

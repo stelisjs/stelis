@@ -85,10 +85,12 @@ import {
   OpenThread,
   SetThreadStatus,
   SetSubscription,
+  SkipStage,
   StartWorkflow,
   StopChannel,
   StopWorkflow,
   UpdateBot,
+  WorkInThread,
   WriteBotProfile,
   SetBotTrigger,
   RemoveBotTrigger,
@@ -744,6 +746,7 @@ const IMPORTED_HANDLERS: Readonly<Record<string, string>> = {
   [CreateChannel.name]: "channelHandlers",
   [SetChannelTopic.name]: "channelHandlers",
   [OpenThread.name]: "channelHandlers",
+  [WorkInThread.name]: "channelHandlers",
   [ForwardMessages.name]: "channelHandlers",
   [SetThreadStatus.name]: "channelHandlers",
   [SetSubscription.name]: "channelHandlers",
@@ -762,6 +765,7 @@ const OPTIONAL_HANDLERS: ReadonlySet<string> = new Set([
   AdvanceWorkflow.name,
   FinishStage.name,
   AnswerStage.name,
+  SkipStage.name,
 ]);
 
 export function assertEveryCommandHandled(

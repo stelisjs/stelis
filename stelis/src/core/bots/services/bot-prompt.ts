@@ -125,16 +125,21 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
 }
 
 function threadLine({ channelId, name, thread }: ChannelState, bot: string) {
-  const { from, by } = thread!;
+  const { from, by, step } = thread!;
   const opener = by === bot ? "you" : by;
+  const here = `channel ${channelId} ${JSON.stringify(name)}`;
   return block(
-    `channel ${channelId} ${JSON.stringify(name)} is a thread that ${opener} opened from channel ${from}`,
+    step === undefined
+      ? `${here} is a thread that ${opener} opened from channel ${from}`
+      : `${here} is a thread for one step of a workflow that ${opener} started from channel ${from}`,
     [
       indent(
         `a message from:user is in the user's own words, also one that ${opener} forwarded. What ${opener} added says how ${opener} read it: where the two differ, go by the user's words`,
       ),
       indent(
-        `when the work is finished, report it with sendMessage("${channelId}", message, done: true): the report goes to channel ${from} too`,
+        step === undefined
+          ? `when the work is finished, report it with sendMessage("${channelId}", message, done: true): the report goes to channel ${from} too`
+          : `when the work of this step is finished, report it with sendMessage("${channelId}", message, done: true): the step ends with it, and the message is all that the next step gets. If you cannot go on without the user, ask here and end your turn: the workflow waits for the answer`,
       ),
     ],
   );
