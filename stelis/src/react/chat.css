@@ -160,6 +160,9 @@
   font-family: inherit;
   letter-spacing: normal;
 }
+.stelis-chat-note :where(h3, h4, h5, h6, p, strong, li) {
+  letter-spacing: inherit;
+}
 .stelis-chat-screen {
   min-width: 0;
   min-height: 0;
@@ -785,12 +788,13 @@
 }
 .stelis-chat-bubble {
   max-width: min(85%, 560px);
-  padding: 6px 12px;
+  padding: 8px 14px;
   border: 1px solid var(--stelis-chat-border);
   border-radius: 18px;
   background: var(--stelis-chat-inset);
   font-size: 15px;
   line-height: 22px;
+  letter-spacing: 0.03em;
 }
 .stelis-chat-bubble.user {
   border-color: transparent;
@@ -2250,6 +2254,9 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+.stelis-chat-note:has(> .stelis-chat-thread-note) + article.stelis-chat-note {
+  margin-top: 8px;
 }
 .stelis-chat-thread-note:enabled:hover {
   background: var(--stelis-chat-selected);

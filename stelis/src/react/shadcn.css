@@ -72,6 +72,8 @@
     font:
       14px/1.4 system-ui,
       sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     color: var(--stelis-chat-text);
   }
   [data-stelis-chat-root],

@@ -200,7 +200,7 @@ test("shows and sends into the channel it is given in place of the bot's direct 
   ]);
 });
 
-test("lays a direct message out as notes: the bot's as bubbles without its name, the user's in the bot's colour, each with the actions it offers", async () => {
+test("lays a direct message out as notes: the bot's as plain text without its name, the user's as bubbles in the bot's colour, each with the actions it offers", async () => {
   const root = await render();
   const notes = [...root.querySelectorAll(".stelis-chat-note")];
 
@@ -225,9 +225,9 @@ test("lays a direct message out as notes: the bot's as bubbles without its name,
   ).toContain(bodyColor(botAvatar("stelis").seed));
   expect(notes[2]!.querySelector(".stelis-chat-note-author")).toBeNull();
   expect(notes[2]!.querySelector(".stelis-chat-note-face")).toBeNull();
-  expect(
-    notes[2]!.querySelector(".stelis-chat-note-bubble p")?.textContent,
-  ).toBe("Done");
+  expect(notes[2]!.querySelector(".stelis-chat-note-text p")?.textContent).toBe(
+    "Done",
+  );
   expect(
     notes.map((note) =>
       [...note.querySelectorAll(".stelis-chat-note-actions button")].map(

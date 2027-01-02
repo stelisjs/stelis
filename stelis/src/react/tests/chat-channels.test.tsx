@@ -357,7 +357,7 @@ test("shows each bot's name and face on its own message in a channel", async () 
   expect(headerAvatar("project-manager")).toBeTruthy();
 });
 
-test("a bot's messages in a row carry its name on the first and its face on the last", async () => {
+test("a bot's messages in a row carry its name and its face on the first", async () => {
   server();
   await render();
   await click(row("Channels", "Issues"));
@@ -379,8 +379,8 @@ test("a bot's messages in a row carry its name on the first and its face on the 
     [undefined, "Routed"],
   ]);
   expect(notes().map((note) => faceOf(note) !== undefined)).toEqual([
-    false,
     true,
+    false,
   ]);
 });
 

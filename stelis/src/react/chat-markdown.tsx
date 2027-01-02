@@ -155,7 +155,11 @@ function inline(text: string): ReactNode[] {
         </code>,
       );
     } else if (strong !== undefined) {
-      parts.push(<strong key={key}>{inline(strong)}</strong>);
+      parts.push(
+        <strong key={key} className="st:font-semibold">
+          {inline(strong)}
+        </strong>,
+      );
     } else if (emphasis !== undefined) {
       parts.push(<em key={key}>{inline(emphasis)}</em>);
     } else if (href !== undefined && SAFE_LINK.test(href)) {

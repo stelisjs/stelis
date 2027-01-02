@@ -47,8 +47,8 @@ export interface NoteAuthor {
 }
 
 const STATUS_NOTE = "st:m-0 st:text-[0.8125rem] st:text-muted-foreground";
-const BUBBLE =
-  "stelis-chat-note-bubble st:grid st:max-w-[35rem] st:min-w-0 st:gap-2 st:rounded-[1.125rem] st:px-3 st:py-1.5 st:text-[0.9375rem] st:leading-[1.375rem]";
+const NOTE_TYPE =
+  "st:text-[0.9375rem] st:leading-[1.375rem] st:tracking-[0.03em]";
 
 export function botColor(author: NoteAuthor): string | undefined {
   return typeof author.avatar === "string"
@@ -122,7 +122,6 @@ function Quote({
 export function UserNote({
   entryId,
   text,
-  afterBot,
   color,
   attachments,
   quote,
@@ -133,7 +132,6 @@ export function UserNote({
 }: {
   entryId?: string;
   text: string;
-  afterBot: boolean;
   color?: string;
   attachments?: ReactNode;
   quote?: { text: string; onOpen(): void };
@@ -145,10 +143,7 @@ export function UserNote({
   return (
     <div
       data-entry-id={entryId}
-      className={cn(
-        "stelis-chat-note st:group/note st:grid st:justify-items-end st:gap-1",
-        afterBot && "st:mt-2.5",
-      )}
+      className="stelis-chat-note st:group/note st:grid st:justify-items-end st:gap-1"
     >
       {quote === undefined ? null : (
         <Quote text={quote.text} labels={labels} onOpen={quote.onOpen} />
@@ -164,29 +159,27 @@ export function UserNote({
           {forwardedBy}
         </p>
       )}
-      <div className="st:flex st:max-w-full st:min-w-0 st:items-center st:gap-2">
-        <NoteActions labels={labels} onReply={onReply} />
-        <div
-          className={cn(
-            BUBBLE,
-            "st:wrap-anywhere st:whitespace-pre-wrap",
-            color === undefined &&
-              "st:bg-(--stelis-chat-user-bubble) st:text-white",
-          )}
-          style={
-            color === undefined
-              ? undefined
-              : {
-                  backgroundImage: `linear-gradient(color-mix(in oklab, ${color}, #fff 10%), color-mix(in oklab, ${color}, #000 6%))`,
-                  color: textOn(color),
-                }
-          }
-        >
-          {text}
-          {attachments}
-        </div>
+      <div
+        className={cn(
+          "stelis-chat-note-bubble st:grid st:max-w-[min(100%,35rem)] st:min-w-0 st:gap-2 st:rounded-[1.125rem] st:px-3.5 st:py-2 st:wrap-anywhere st:whitespace-pre-wrap",
+          NOTE_TYPE,
+          color === undefined &&
+            "st:bg-(--stelis-chat-user-bubble) st:text-white",
+        )}
+        style={
+          color === undefined
+            ? undefined
+            : {
+                backgroundImage: `linear-gradient(color-mix(in oklab, ${color}, #fff 10%), color-mix(in oklab, ${color}, #000 6%))`,
+                color: textOn(color),
+              }
+        }
+      >
+        {text}
+        {attachments}
       </div>
       {notice}
+      <NoteActions labels={labels} onReply={onReply} className="st:-mr-1.5" />
     </div>
   );
 }
@@ -237,21 +230,28 @@ function UsedTools({
 function NoteActions({
   labels,
   onReply,
+  className,
   children,
 }: {
   labels: NoteLabels;
   onReply?(): void;
+  className?: string;
   children?: ReactNode;
 }) {
   if (onReply === undefined && !children) {
     return null;
   }
   return (
-    <div className="stelis-chat-note-actions st:flex st:shrink-0 st:gap-0.5 st:text-muted-foreground st:opacity-0 st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100">
+    <div
+      className={cn(
+        "stelis-chat-note-actions st:flex st:gap-0.5 st:text-muted-foreground st:opacity-0 st:transition-opacity st:group-hover/note:opacity-100 st:has-focus-visible:opacity-100 st:has-aria-expanded:opacity-100",
+        className,
+      )}
+    >
       {onReply === undefined ? null : (
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           type="button"
           aria-label={labels.reply}
           title={labels.reply}
@@ -272,7 +272,7 @@ export interface BotNoteSession {
   onReopen(trigger: HTMLElement): void;
 }
 
-export type BotNoteAuthorship = "direct" | { named: boolean; faced: boolean };
+export type BotNoteAuthorship = "direct" | { named: boolean };
 
 function NoteOptions({
   tools,
@@ -296,7 +296,7 @@ function NoteOptions({
         render={
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             type="button"
             aria-label={labels.messageOptions}
             title={labels.messageOptions}
@@ -338,7 +338,6 @@ export function BotNote({
   entryId,
   author,
   authorship,
-  afterUser,
   text,
   tools,
   attachments,
@@ -349,7 +348,6 @@ export function BotNote({
   entryId?: string;
   author: NoteAuthor;
   authorship: BotNoteAuthorship;
-  afterUser: boolean;
   text: string;
   tools: readonly ChatEntry[];
   attachments?: ReactNode;
@@ -358,55 +356,53 @@ export function BotNote({
   onReply?(): void;
 }) {
   const [shown, setShown] = useState(false);
-  const group = authorship === "direct" ? undefined : authorship;
+  const named = authorship !== "direct" && authorship.named;
   const color = botColor(author);
   return (
     <article
       data-entry-id={entryId}
       aria-label={author.title}
-      className={cn(
-        "stelis-chat-note st:group/note st:grid st:justify-items-start st:gap-1 st:text-foreground",
-        group !== undefined && "st:pl-8",
-        group?.named === false && "st:-mt-1",
-        (group === undefined ? afterUser : group.named) && "st:mt-2.5",
-      )}
+      className="stelis-chat-note st:group/note st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:text-foreground"
     >
-      {group?.named ? (
-        <span
-          className="stelis-chat-note-author st:pl-3 st:text-[0.8125rem] st:leading-4"
-          style={{
-            color:
-              color === undefined
-                ? "var(--stelis-chat-muted)"
-                : `light-dark(oklch(from ${color} min(l, 0.55) c h), oklch(from ${color} max(l, 0.75) c h))`,
-          }}
-        >
-          {author.title}
-        </span>
-      ) : null}
-      <div className="st:relative st:flex st:max-w-full st:min-w-0 st:items-center st:gap-2">
-        {group?.faced ? (
+      {named ? (
+        <div className="st:flex st:items-center st:gap-1.5">
           <BotFace
             bot={author.bot}
             avatar={author.avatar}
-            className="stelis-chat-note-face st:absolute st:bottom-0 st:-left-8 st:size-6"
+            className="stelis-chat-note-face st:size-5"
           />
-        ) : null}
-        <div className={cn(BUBBLE, "st:border st:bg-muted")}>
-          <ChatMarkdown text={text} className="st:leading-normal" />
-          {attachments}
-          {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
+          <span
+            className="stelis-chat-note-author st:text-[0.8125rem] st:leading-5 st:font-medium"
+            style={{
+              color:
+                color === undefined
+                  ? "var(--stelis-chat-muted)"
+                  : `light-dark(oklch(from ${color} min(l, 0.55) c h), oklch(from ${color} max(l, 0.75) c h))`,
+            }}
+          >
+            {author.title}
+          </span>
         </div>
-        <NoteActions labels={labels} onReply={onReply}>
-          <NoteOptions
-            tools={tools}
-            session={session}
-            shown={shown}
-            onToggle={() => setShown(!shown)}
-            labels={labels}
-          />
-        </NoteActions>
+      ) : null}
+      <div
+        className={cn(
+          "stelis-chat-note-text st:grid st:w-full st:min-w-0 st:gap-2",
+          NOTE_TYPE,
+        )}
+      >
+        <ChatMarkdown text={text} className="st:leading-[inherit]" />
+        {attachments}
+        {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
       </div>
+      <NoteActions labels={labels} onReply={onReply} className="st:-ml-1.5">
+        <NoteOptions
+          tools={tools}
+          session={session}
+          shown={shown}
+          onToggle={() => setShown(!shown)}
+          labels={labels}
+        />
+      </NoteActions>
     </article>
   );
 }
@@ -447,7 +443,8 @@ export function Comment({
       data-entry-id={entryId}
       aria-label={name}
       className={cn(
-        "stelis-chat-note st:group/note st:relative st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:pl-11 st:text-[0.9375rem] st:leading-[1.375rem] st:text-foreground",
+        "stelis-chat-note st:group/note st:relative st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:pl-11 st:text-foreground",
+        NOTE_TYPE,
         !continued && "st:mt-3 st:first:mt-0",
       )}
     >
@@ -484,7 +481,7 @@ export function Comment({
             {text}
           </span>
         ) : (
-          <ChatMarkdown text={text} className="st:leading-normal" />
+          <ChatMarkdown text={text} className="st:leading-[inherit]" />
         )}
         {attachments}
         {shown ? <UsedTools tools={tools} label={labels.usedTools} /> : null}
@@ -570,6 +567,7 @@ export function WorkNote({
   cli,
   activity,
   live,
+  indented = false,
   labels,
   onWatch,
 }: {
@@ -577,12 +575,19 @@ export function WorkNote({
   cli?: string;
   activity?: string;
   live: boolean;
+  indented?: boolean;
   labels: NoteLabels;
   onWatch?(trigger: HTMLElement): void;
 }) {
   const session = cli === undefined ? labels.session : `${cli} session`;
   return (
-    <p className={cn("stelis-chat-status-line", STATUS_NOTE, "st:pl-11")}>
+    <p
+      className={cn(
+        "stelis-chat-status-line",
+        STATUS_NOTE,
+        indented && "st:pl-11",
+      )}
+    >
       {author === undefined ? null : (
         <>
           <span className="st:shimmer">

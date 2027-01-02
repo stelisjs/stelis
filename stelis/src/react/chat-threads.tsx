@@ -180,7 +180,7 @@ export function ThreadNote({
   const title = channel?.name ?? name;
   const state = thread === undefined ? undefined : stateOf(thread, working);
   return (
-    <div className="stelis-chat-note st:flex st:pl-11">
+    <div className="stelis-chat-note st:flex">
       <button
         type="button"
         className="stelis-chat-thread-note"
