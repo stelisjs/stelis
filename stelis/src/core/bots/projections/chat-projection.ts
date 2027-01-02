@@ -26,6 +26,7 @@ import {
   ChannelToolFinished,
   ChannelToolStarted,
   ChannelTopicSet,
+  ThreadStatusSet,
   CommandFailed,
   CommandHandled,
   CommandRejected,
@@ -36,6 +37,7 @@ import {
   RunSucceeded,
   type Subscription,
 } from "../../system/events/stelis-events.js";
+import type { ChannelThread } from "./channel-fold.js";
 import {
   BOT_SESSION_RUN_TYPE,
   STEP_RUN_TYPE,
@@ -76,6 +78,8 @@ export interface ChatEntry {
   step?: StepLine;
   /** The message a "user" entry replies to. */
   replyTo?: string;
+  /** The channel of the thread a "bot" entry opened; `text` is the thread's name. */
+  thread?: string;
 }
 
 export type ChatBotInstance = BotInstance & {
@@ -88,7 +92,9 @@ export interface ChatChannel {
   bots: Subscription[];
   public?: true;
   topic?: string;
+  thread?: ChannelThread;
   lastMessagePosition?: number;
+  lastMessageAt?: string;
 }
 
 export interface Chats {
@@ -169,6 +175,8 @@ function chatMessage(
   }
   return undefined;
 }
+
+const at = ({ timestamp }: Envelope) => new Date(timestamp).toISOString();
 
 function withBot(state: Chats, bot: string): Chats {
   return state.bots.includes(bot)
@@ -310,14 +318,47 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     if (listed !== undefined) {
       return withChannel({ ...subscribed, chats }, { ...listed, name, bots });
     }
+    const { thread } = event.payload;
     const channel: ChatChannel = {
       channelId,
       name,
       bots,
       ...(event.payload.public ? { public: true } : {}),
       ...(topic ? { topic } : {}),
+      ...(thread
+        ? {
+            thread: { ...thread, status: "open" },
+            lastMessageAt: at(event),
+          }
+        : {}),
     };
-    return { ...subscribed, chats, channels: [...state.channels, channel] };
+    const opened = { ...subscribed, chats };
+    return {
+      ...(thread === undefined
+        ? opened
+        : appendEntry(opened, thread.from, {
+            id: event.id,
+            from: "bot",
+            authorId: thread.by,
+            text: name,
+            thread: channelId,
+          })),
+      channels: [...state.channels, channel],
+    };
+  }
+  if (ThreadStatusSet.is(event)) {
+    const { channelId, status, summary } = event.payload;
+    const channel = state.channels.find((each) => each.channelId === channelId);
+    return channel?.thread === undefined
+      ? state
+      : withChannel(state, {
+          ...channel,
+          thread: {
+            ...channel.thread,
+            status,
+            ...(summary === undefined ? {} : { summary }),
+          },
+        });
   }
   if (ChannelTopicSet.is(event)) {
     const { channelId, topic } = event.payload;
@@ -375,6 +416,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
       : withChannel(appended, {
           ...channel,
           lastMessagePosition: event.position,
+          lastMessageAt: at(event),
         });
   }
   if (ChannelSessionReset.is(event)) {
@@ -449,6 +491,7 @@ export const chatProjection = projection(
   [
     ChannelOpened,
     ChannelTopicSet,
+    ThreadStatusSet,
     ChannelJoined,
     ChannelLeft,
     ChannelMessageReceived,

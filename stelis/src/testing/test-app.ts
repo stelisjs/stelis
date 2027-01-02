@@ -10,6 +10,7 @@ import { AttachmentUrls } from "../core/bots/services/attachment-urls.js";
 import {
   toolName,
   type BotChannelMessage,
+  type ThreadToolName,
 } from "../core/bots/definitions/bot.js";
 import { BotSessionHost } from "../core/bots/services/bot-session-host.js";
 import { ChannelBoard } from "../core/bots/services/channel-board.js";
@@ -148,6 +149,8 @@ export interface FakeBotSession {
     notify?: Subscription["notify"],
   ): Promise<{ channelId: string; notify: Subscription["notify"] }>;
   leaveChannel(channelId: string): Promise<{ channelId: string }>;
+  /** Calls `openThread`, `setThreadStatus` or `setSubscription`. */
+  thread(name: ThreadToolName, input: unknown): Promise<BotToolResult>;
   /** Calls `listTriggers`, `setTrigger` or `removeTrigger`, which a bot made in the chat has. */
   trigger(name: TriggerToolName, input?: unknown): Promise<BotToolResult>;
 }
@@ -383,6 +386,8 @@ export async function testApp(
       joinChannel: (channelId, notify) =>
         chats.joinChannel(runId, channelId, notify),
       leaveChannel: (channelId) => chats.leaveChannel(runId, channelId),
+      thread: (name, input) =>
+        chats.runThreadTool(runId, name, input, AbortSignal.timeout(10_000)),
       trigger: (name, input = {}) =>
         chats.runTriggerTool(runId, name, input, AbortSignal.timeout(10_000)),
     };

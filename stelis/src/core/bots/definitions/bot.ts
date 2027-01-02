@@ -13,6 +13,13 @@ import type {
 export const USER_AUTHOR = "user";
 export const SYSTEM_AUTHOR = "system";
 
+export const THREAD_TOOL_NAMES = [
+  "openThread",
+  "setThreadStatus",
+  "setSubscription",
+] as const;
+export type ThreadToolName = (typeof THREAD_TOOL_NAMES)[number];
+
 export interface ChannelMessage {
   messageId: string;
   channelId: string;

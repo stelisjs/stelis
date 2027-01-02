@@ -1,5 +1,5 @@
 import type { BotTool as McpTool } from "../../bots/definitions/bot.js";
-import { toolName } from "../../bots/definitions/bot.js";
+import { THREAD_TOOL_NAMES, toolName } from "../../bots/definitions/bot.js";
 import {
   isCommandDef,
   isQueryDef,
@@ -21,6 +21,7 @@ const BOT_SESSION_TOOL_NAMES = [
   "listChannels",
   "joinChannel",
   "leaveChannel",
+  ...THREAD_TOOL_NAMES,
   PROFILE_TOOL,
   ...TRIGGER_TOOL_NAMES,
 ];

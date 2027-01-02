@@ -55,6 +55,10 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
             indent(topic.text),
           ]),
         ];
+  const thread =
+    channel.thread === undefined || resumed !== undefined
+      ? []
+      : [threadLine(channel, bot.id)];
   const told = {
     ...(lastSeenMessageId === undefined ? {} : { lastSeenMessageId }),
     ...(topic === undefined ? {} : { topicPosition: topic.position }),
@@ -95,6 +99,7 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
   return {
     prompt: [
       ...(instructions ? [instructions] : []),
+      ...thread,
       ...about,
       newMessages,
       ...history(
@@ -112,6 +117,19 @@ export function renderBotPrompt(input: BotPromptInput): BotPrompt {
     ].join("\n\n"),
     ...told,
   };
+}
+
+function threadLine({ channelId, name, thread }: ChannelState, bot: string) {
+  const { from, by } = thread!;
+  const opener = by === bot ? "you" : by;
+  return block(
+    `channel ${channelId} ${JSON.stringify(name)} is a thread that ${opener} opened from channel ${from}`,
+    [
+      indent(
+        `when the work is finished, report it with sendMessage("${channelId}", message, done: true): the report goes to channel ${from} too`,
+      ),
+    ],
+  );
 }
 
 function elsewhere({

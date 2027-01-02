@@ -151,9 +151,14 @@ export const WorkflowDescription = z.object({
 });
 export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
 
+/** The channel a thread was opened from, and the bot that opened it. */
+export const ThreadOrigin = z.object({ from: z.string(), by: z.string() });
+export type ThreadOrigin = z.infer<typeof ThreadOrigin>;
+
 /**
  * Opens a channel, or sets the name and subscriptions of one already open. A `direct` channel is the
- * user's direct message with its one bot; a `public` one is open to every bot.
+ * user's direct message with its one bot; a `public` one is open to every bot; one with `thread` is
+ * a thread.
  */
 export const ChannelOpened = systemEvent(
   "stelis.ChannelOpened",
@@ -164,6 +169,7 @@ export const ChannelOpened = systemEvent(
     direct: z.literal(true).optional(),
     public: z.literal(true).optional(),
     topic: z.string().optional(),
+    thread: ThreadOrigin.optional(),
   }),
 );
 
@@ -234,6 +240,19 @@ export const ChannelSessionReset = systemEvent(
   z.object({ channelId: z.string() }),
 );
 
+export const ThreadStatus = z.enum(["open", "resolved"]);
+export type ThreadStatus = z.infer<typeof ThreadStatus>;
+
+/** Without `summary`, the thread keeps the one it has. */
+export const ThreadStatusSet = systemEvent(
+  "stelis.ThreadStatusSet",
+  z.object({
+    channelId: z.string(),
+    status: ThreadStatus,
+    summary: z.string().optional(),
+  }),
+);
+
 export const channelEvents = {
   ChannelOpened,
   ChannelTopicSet,
@@ -243,6 +262,7 @@ export const channelEvents = {
   ChannelMessageSent,
   ChannelSystemMessagePosted,
   ChannelSessionReset,
+  ThreadStatusSet,
 } as const;
 
 export const CHANNEL_EVENT_TYPES: readonly string[] = Object.values(

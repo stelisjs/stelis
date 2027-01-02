@@ -269,6 +269,74 @@ describe("the MCP HTTP endpoint", () => {
     }
   });
 
+  test("a bot session opens a thread, sets its status and its bots", async () => {
+    const runThreadTool = vi.fn(
+      async (_runId: string, name: string, _input: unknown) => ({
+        commandId: `c-${name}`,
+        status: "done",
+        result: { channelId: "thread-1" },
+      }),
+    );
+    const server = serveMcp({
+      log: {} as EventLog,
+      runService: {} as RunService,
+      chats: {
+        runThreadTool,
+        sessionOf: () => ({ bot: "lead", channelId: "chat" }),
+        toolsForRun: () => [],
+      } as unknown as ChatService,
+    });
+    const port = await server.listen(0);
+    const client = new Client(
+      { name: "session-test", version: "1" },
+      { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+    );
+    try {
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${port}/mcp`),
+          { requestInit: { headers: { "X-Stelis-Run-Id": "run-1" } } },
+        ),
+      );
+      const thread = {
+        name: "Check main.tex",
+        message: "Check main.tex against refs.bib.",
+        bots: [{ bot: "reviewer", notify: "all" }],
+      };
+      const status = { channelId: "thread-1", status: "resolved" };
+      const subscription = {
+        channelId: "thread-1",
+        bot: "editor",
+        notify: "mentions",
+      };
+
+      expect(
+        (await client.callTool({ name: "openThread", arguments: thread }))
+          .structuredContent,
+      ).toMatchObject({ status: "done", result: { channelId: "thread-1" } });
+      await client.callTool({ name: "setThreadStatus", arguments: status });
+      await client.callTool({
+        name: "setSubscription",
+        arguments: subscription,
+      });
+
+      expect(
+        runThreadTool.mock.calls.map(([runId, name, input]) => [
+          runId,
+          name,
+          input,
+        ]),
+      ).toEqual([
+        ["run-1", "openThread", thread],
+        ["run-1", "setThreadStatus", status],
+        ["run-1", "setSubscription", subscription],
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   test("lists, joins and leaves channels as the connection's bot session", async () => {
     const listed = {
       channelId: "article",

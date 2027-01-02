@@ -1,5 +1,6 @@
 import type { Router } from "express";
 import { z } from "zod";
+import { THREAD_TOOL_NAMES } from "../../../../core/bots/definitions/bot.js";
 import type { ChatService } from "../../../../core/bots/services/chat-service.js";
 import { sendChatUpload } from "../../../../core/bots/services/chat-upload.js";
 import type { AttachmentStore } from "../../../../core/bots/ports/attachments.js";
@@ -18,6 +19,7 @@ import {
 const sayBody = z.strictObject({
   runId: z.string().min(1),
   content: z.string(),
+  done: z.literal(true).optional(),
 });
 const doneBody = z.strictObject({ runId: z.string().min(1) });
 const activityBody = z.strictObject({
@@ -151,12 +153,12 @@ export function chatRoutes(
   });
 
   router.post("/api/channels/:id/say", async (req, res) => {
-    const { runId, content } = parseBody(
+    const { runId, content, done } = parseBody(
       sayBody,
       req.body ?? {},
-      "{ runId, content }",
+      "{ runId, content, done? }",
     );
-    await chatService().reply(runId, content);
+    await chatService().reply(runId, content, done);
     res.status(202).json({});
   });
 
@@ -184,12 +186,15 @@ export function chatRoutes(
     );
     const controller = new AbortController();
     res.on("close", () => controller.abort());
-    const started = await chatService().runTool(
-      runId,
-      tool,
-      input,
-      controller.signal,
-    );
+    const threadTool = THREAD_TOOL_NAMES.find((name) => name === tool);
+    const started = await (threadTool === undefined
+      ? chatService().runTool(runId, tool, input, controller.signal)
+      : chatService().runThreadTool(
+          runId,
+          threadTool,
+          input,
+          controller.signal,
+        ));
     if (res.closed) {
       return;
     }

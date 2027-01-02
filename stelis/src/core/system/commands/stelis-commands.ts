@@ -10,6 +10,7 @@ import { BotTriggerFields } from "../../bots/definitions/bot-trigger.js";
 import {
   StageStatus,
   Subscription,
+  ThreadStatus,
   WorkflowDescription,
 } from "../events/stelis-events.js";
 import {
@@ -296,6 +297,67 @@ export const SetChannelTopic = systemCommand(
   { result: z.object({ channelId: z.string() }) },
 );
 
+export const MAX_THREAD_NAME = 80;
+export const MAX_THREAD_SUMMARY = 200;
+
+/** Opens a thread from the channel of the bot session that sends it. */
+export const OpenThread = systemCommand(
+  "stelis.OpenThread",
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_THREAD_NAME)
+      .describe("What the thread is for, in a few words."),
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .describe(
+        "The thread's first message: the work, in full. A bot in the thread sees none of your other conversations.",
+      ),
+    bots: z
+      .array(Subscription)
+      .min(1)
+      .describe(
+        "The bots in the thread, yourself among them when the work is yours. `all` notifies the bot of the first message and of every message the user writes there; `mentions` only of a message that mentions it.",
+      ),
+  }),
+  { result: z.object({ channelId: z.string() }) },
+);
+
+export const SetThreadStatus = systemCommand(
+  "stelis.SetThreadStatus",
+  z.object({
+    channelId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Defaults to the thread of the bot session that sends it."),
+    status: ThreadStatus,
+    summary: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_THREAD_SUMMARY)
+      .optional()
+      .describe("Where the work stands, in one line."),
+  }),
+  { result: z.object({ channelId: z.string() }) },
+);
+
+/** Subscribes the bot to the channel, changes how it is notified there, or with `off` takes it out. */
+export const SetSubscription = systemCommand(
+  "stelis.SetSubscription",
+  z.object({
+    channelId: z.string().min(1),
+    bot: z.string().min(1),
+    notify: z.enum([...Subscription.shape.notify.options, "off"]),
+  }),
+  { result: z.object({ channelId: z.string() }) },
+);
+
 export const StopChannel = systemCommand(
   "stelis.StopChannel",
   z.object({ channelId: z.string().min(1) }),
@@ -489,6 +551,9 @@ export const stelisCommands = {
   OpenChannel,
   CreateChannel,
   SetChannelTopic,
+  OpenThread,
+  SetThreadStatus,
+  SetSubscription,
   StopChannel,
   ResetChannelSession,
   ReopenRun,

@@ -222,8 +222,9 @@ program
 program
   .command("say")
   .description("from a bot session: send a message into its channel")
-  .usage('[--channel <id>] "text"')
+  .usage('[--done] [--channel <id>] "text"')
   .argument("[text]", "the message")
+  .option("--done", "the message reports the work asked for as finished")
   .option("--channel <id>", "the channel (default: STELIS_CHANNEL_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)

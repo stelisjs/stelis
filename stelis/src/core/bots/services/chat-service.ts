@@ -26,6 +26,7 @@ import {
   ChannelNotReady,
   NotABotSession,
   NotSubscribed,
+  ThreadRefused,
   UnknownBot,
   UnknownAttachment,
   UnknownChannel,
@@ -45,13 +46,18 @@ import {
   ChannelToolFinished,
   ChannelToolStarted,
   ChannelTopicSet,
+  ThreadStatusSet,
   type Subscription,
+  type ThreadStatus,
 } from "../../system/events/stelis-events.js";
 import {
   ListBotTriggers,
+  OpenThread,
   RemoveBotTrigger,
   SendBotReply,
   SetBotTrigger,
+  SetSubscription,
+  SetThreadStatus,
 } from "../../system/commands/stelis-commands.js";
 import type {
   BotTriggerSpec,
@@ -67,9 +73,13 @@ import {
   type BotDef,
   type BotTool,
   type ChannelMessage,
+  type ThreadToolName,
 } from "../definitions/bot.js";
 import type { ChannelBoard } from "./channel-board.js";
-import type { ChannelState } from "../projections/channel-fold.js";
+import type {
+  ChannelState,
+  ChannelThread,
+} from "../projections/channel-fold.js";
 import type { RunningSession } from "./bot-session-host.js";
 import { BotError } from "../errors/bot-errors.js";
 import type { BotInstance, BotRegistry } from "./bot-registry.js";
@@ -130,6 +140,7 @@ export interface ChannelSummary {
   name: string;
   bots: Subscription[];
   public?: true;
+  thread?: ChannelThread;
   openedAt: string;
   status: ChannelStatus;
   running?: string;
@@ -167,6 +178,7 @@ export interface BotChannelView {
   joined: boolean;
   bots: Subscription[];
   topic?: string;
+  thread?: ChannelThread;
   lastMessageAt?: string;
 }
 
@@ -300,12 +312,16 @@ export class ChatService {
 
   #notified(message: ChannelMessage): string[] {
     const channel = this.#board.get(message.channelId);
+    const opensThread =
+      channel?.thread !== undefined &&
+      channel.messages[0]?.messageId === message.messageId;
     return (channel?.bots ?? [])
-      .filter(
-        ({ bot, notify }) =>
-          bot !== message.authorId &&
-          ((message.authorId === USER_AUTHOR && notify === "all") ||
-            message.mentions.includes(bot)),
+      .filter(({ bot, notify }) =>
+        opensThread
+          ? notify === "all" || message.mentions.includes(bot)
+          : bot !== message.authorId &&
+            ((message.authorId === USER_AUTHOR && notify === "all") ||
+              message.mentions.includes(bot)),
       )
       .map(({ bot }) => bot);
   }
@@ -371,15 +387,7 @@ export class ChatService {
     if (this.#board.get(channelId) !== undefined) {
       return { channelId };
     }
-    const ids = bots.map(({ bot }) => bot);
-    const twice = ids.find((id, index) => ids.indexOf(id) !== index);
-    if (twice !== undefined) {
-      throw new Error(`Channel "${name}" subscribes bot "${twice}" twice.`);
-    }
-    const unknown = ids.find((id) => this.#bot(id) === undefined);
-    if (unknown !== undefined) {
-      throw new UnknownBot(unknown);
-    }
+    this.#subscribable(name, bots);
     await emit(
       ChannelOpened.create({
         channelId,
@@ -391,6 +399,169 @@ export class ChatService {
       { correlationId: channelId },
     );
     await this.#folded(() => this.#board.get(channelId) !== undefined);
+    return { channelId };
+  }
+
+  #subscribable(name: string, bots: readonly Subscription[]): void {
+    const ids = bots.map(({ bot }) => bot);
+    const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+    if (twice !== undefined) {
+      throw new Error(`Channel "${name}" subscribes bot "${twice}" twice.`);
+    }
+    const unknown = ids.find((id) => this.#bot(id) === undefined);
+    if (unknown !== undefined) {
+      throw new UnknownBot(unknown);
+    }
+  }
+
+  /**
+   * Opens a thread from the channel of the bot session `runId`, with `message` as its first
+   * message. The bot that opens it is in it, notified when mentioned unless `bots` says otherwise.
+   */
+  async openThread(
+    runId: string | undefined,
+    {
+      name,
+      message,
+      bots,
+    }: { name: string; message: string; bots: readonly Subscription[] },
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    if (runId === undefined) {
+      throw new ThreadRefused("Only a bot's session opens a thread.");
+    }
+    const session = this.sessionOf(runId);
+    if (this.#channel(session.channelId).thread !== undefined) {
+      throw new ThreadRefused("A thread opens no thread of its own.");
+    }
+    this.#subscribable(name, bots);
+    const subscriptions = bots.some(({ bot }) => bot === session.bot)
+      ? bots
+      : [...bots, { bot: session.bot, notify: "mentions" as const }];
+    const channelId = uuidv7();
+    await emit(
+      ChannelOpened.create({
+        channelId,
+        name,
+        bots: subscriptions.map(({ bot, notify }) => ({ bot, notify })),
+        thread: { from: session.channelId, by: session.bot },
+      }),
+      { correlationId: channelId },
+    );
+    await this.#folded(() => this.#board.get(channelId) !== undefined);
+    const messageId = uuidv7();
+    await emit(
+      ChannelMessageSent.create({
+        channelId,
+        authorId: session.bot,
+        messageId,
+        content: message,
+        mentions: mentionsIn(this.#channel(channelId), message),
+        data: { thread: channelId },
+      }),
+      { correlationId: channelId },
+    );
+    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
+    return { channelId };
+  }
+
+  /** Sets a thread's status, for `bot` only in a thread it is in. Without `channelId`, the thread of the bot session `runId`. */
+  async setThreadStatus(
+    {
+      channelId,
+      status,
+      summary,
+    }: { channelId?: string; status: ThreadStatus; summary?: string },
+    { bot, runId }: { bot?: string; runId?: string },
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    const channel = this.#thread(
+      channelId ??
+        (bot === undefined || runId === undefined
+          ? undefined
+          : this.sessionOf(runId).channelId),
+    );
+    if (bot !== undefined) {
+      this.#subscribed(bot, channel);
+    }
+    const set = () => {
+      const { thread } = this.#channel(channel.channelId);
+      return (
+        thread?.status === status &&
+        (summary === undefined || thread.summary === summary)
+      );
+    };
+    if (!set()) {
+      await emit(
+        ThreadStatusSet.create({
+          channelId: channel.channelId,
+          status,
+          ...(summary === undefined ? {} : { summary }),
+        }),
+        { correlationId: channel.channelId },
+      );
+      await this.#folded(set);
+    }
+    return { channelId: channel.channelId };
+  }
+
+  #thread(channelId: string | undefined): ChannelState & {
+    thread: ChannelThread;
+  } {
+    if (channelId === undefined) {
+      throw new ThreadRefused("Name the thread by its channelId.");
+    }
+    const channel = this.#channel(channelId);
+    if (channel.thread === undefined) {
+      throw new ThreadRefused(`Channel "${channelId}" is not a thread.`);
+    }
+    return channel as ChannelState & { thread: ChannelThread };
+  }
+
+  /**
+   * Subscribes `bot` to the channel, changes how it is notified there, or with `off` takes it out.
+   * The bot `by` does so only in a thread it opened.
+   */
+  async setSubscription(
+    {
+      channelId,
+      bot,
+      notify,
+    }: {
+      channelId: string;
+      bot: string;
+      notify: Subscription["notify"] | "off";
+    },
+    by: string | undefined,
+    emit: Emit,
+  ): Promise<{ channelId: string }> {
+    const channel = this.#channel(channelId);
+    if (channel.direct) {
+      throw new Error("A direct message keeps its one bot.");
+    }
+    if (by !== undefined && channel.thread?.by !== by) {
+      throw new ThreadRefused(
+        "A bot sets subscriptions only in a thread it opened.",
+      );
+    }
+    if (this.#bot(bot) === undefined) {
+      throw new UnknownBot(bot);
+    }
+    const set = () => {
+      const now = this.#channel(channelId).bots.find(
+        (subscription) => subscription.bot === bot,
+      );
+      return notify === "off" ? now === undefined : now?.notify === notify;
+    };
+    if (!set()) {
+      await emit(
+        notify === "off"
+          ? ChannelLeft.create({ channelId, bot })
+          : ChannelJoined.create({ channelId, bot, notify }),
+        { correlationId: channelId },
+      );
+      await this.#folded(set);
+    }
     return { channelId };
   }
 
@@ -621,6 +792,11 @@ export class ChatService {
       await this.#attachments.fetch?.(attachments);
     }
     const append = emit ?? this.#asSystem;
+    if (channel.thread?.status === "resolved") {
+      await append(ThreadStatusSet.create({ channelId, status: "open" }), {
+        correlationId: channelId,
+      });
+    }
     const mentions = channel.public
       ? parseMentions(
           content,
@@ -708,6 +884,7 @@ export class ChatService {
           joined,
           bots: [...channel.bots],
           ...(channel.topic === undefined ? {} : { topic: channel.topic.text }),
+          ...(channel.thread === undefined ? {} : { thread: channel.thread }),
           ...(last === undefined ? {} : { lastMessageAt: last.at }),
         },
       ];
@@ -852,7 +1029,33 @@ export class ChatService {
       }),
       { ...this.#sessionLineage(session, runId), causationId: command.id },
     );
+    if (done && channel.thread !== undefined) {
+      await this.#reportThread(channel, session.bot, content, command.id);
+    }
     return { channelId, messageId };
+  }
+
+  async #reportThread(
+    { channelId, name, thread }: ChannelState,
+    bot: string,
+    content: string,
+    causationId: string,
+  ): Promise<void> {
+    const from =
+      thread === undefined ? undefined : this.#board.get(thread.from);
+    if (thread === undefined || from === undefined) {
+      return;
+    }
+    await this.#log.append(
+      ChannelSystemMessagePosted.create({
+        channelId: from.channelId,
+        messageId: uuidv7(),
+        content: `${this.#bot(bot)?.name ?? bot} reports the work in thread ${JSON.stringify(name)} (channel ${channelId}) as finished:\n\n${content}`,
+        mentions: isIn(thread.by, from) ? [thread.by] : [],
+        data: { thread: channelId },
+      }),
+      { origin: "stelis", correlationId: from.channelId, causationId },
+    );
   }
 
   /** Shows `text` as the channel's status while `runId` runs; undefined clears it. */
@@ -1037,6 +1240,18 @@ export class ChatService {
     return this.#callTool(session, runId, toolName, tool, payload, signal);
   }
 
+  /** Calls one of the thread tools, as {@link runTool} calls the bot's own tools. */
+  async runThreadTool(
+    runId: string,
+    toolName: ThreadToolName,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<BotToolResult> {
+    const session = this.sessionOf(runId);
+    const tool = THREAD_TOOLS[toolName];
+    return this.#callTool(session, runId, toolName, tool, input, signal);
+  }
+
   botTriggerEvents(bot: string): readonly BotTriggerSpec[] | undefined {
     return this.#bots.triggerEvents(bot);
   }
@@ -1149,6 +1364,7 @@ export class ChatService {
       name: channel.name,
       bots: [...channel.bots],
       ...(channel.public ? { public: true as const } : {}),
+      ...(channel.thread === undefined ? {} : { thread: channel.thread }),
       openedAt: channel.openedAt.toISOString(),
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
@@ -1183,6 +1399,12 @@ export class ChatService {
     });
   }
 }
+
+const THREAD_TOOLS: Record<ThreadToolName, BotTool> = {
+  openThread: OpenThread,
+  setThreadStatus: SetThreadStatus,
+  setSubscription: SetSubscription,
+};
 
 const TRIGGER_TOOLS: Record<
   TriggerToolName,

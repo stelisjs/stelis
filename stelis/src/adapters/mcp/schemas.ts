@@ -123,6 +123,14 @@ export const listChannelsOutput = z.strictObject({
       joined: z.boolean(),
       bots: z.array(subscription),
       topic: z.string().optional(),
+      thread: z
+        .strictObject({
+          from: z.string(),
+          by: z.string(),
+          status: z.enum(["open", "resolved"]),
+          summary: z.string().optional(),
+        })
+        .optional(),
       lastMessageAt: z.string().optional(),
     }),
   ),
