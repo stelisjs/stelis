@@ -784,13 +784,13 @@
   overflow-wrap: anywhere;
 }
 .stelis-chat-bubble {
-  max-width: 80%;
-  padding: 12px;
+  max-width: min(85%, 560px);
+  padding: 6px 12px;
   border: 1px solid var(--stelis-chat-border);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--stelis-chat-inset);
   font-size: 14px;
-  line-height: 1.625;
+  line-height: 22px;
 }
 .stelis-chat-bubble.user {
   border-color: transparent;

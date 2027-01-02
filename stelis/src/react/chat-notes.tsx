@@ -160,8 +160,7 @@ export function UserNote({
       )}
       <div
         className={cn(
-          "stelis-chat-note-bubble st:grid st:max-w-[80%] st:min-w-0 st:gap-2 st:rounded-2xl st:p-3 st:wrap-anywhere st:whitespace-pre-wrap",
-          NOTE_TYPE,
+          "stelis-chat-note-bubble st:grid st:max-w-[min(100%,35rem)] st:min-w-0 st:gap-2 st:rounded-[1.125rem] st:px-3 st:py-1.5 st:text-[0.875rem] st:leading-[1.375rem] st:wrap-anywhere st:whitespace-pre-wrap",
           color === undefined &&
             "st:bg-(--stelis-chat-user-bubble) st:text-white",
         )}
