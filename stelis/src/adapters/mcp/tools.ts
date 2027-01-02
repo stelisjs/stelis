@@ -75,6 +75,7 @@ import {
   SetBotTrigger,
   SetSubscription,
   SetThreadStatus,
+  SkipStage,
   WriteBotProfile,
 } from "../../core/system/commands/stelis-commands.js";
 import {
@@ -97,6 +98,7 @@ export const STELIS_MCP_TOOL_NAMES = [
   "stelis_run_tool",
   "finishStage",
   "answerStage",
+  "skipStage",
 ] as const;
 
 export interface StelisMcpToolsOptions {
@@ -352,6 +354,11 @@ export function createStelisMcpServer(
       "answerStage",
       AnswerStage,
       "Answer the session of a workflow stage that ended its turn without finishing, by the step id the message about it names. The session resumes with your message.",
+    ],
+    [
+      "skipStage",
+      SkipStage,
+      "Go on without a workflow stage whose bot stopped before its work was finished, by the step id the message about it names. The next stage is told that it is missing.",
     ],
     ...(botRunId !== undefined
       ? [

@@ -17,19 +17,29 @@ import {
   advanceWorkflowHandler,
   answerStageHandler,
   finishStageHandler,
+  skipStageHandler,
   startWorkflowHandler,
   stopWorkflowHandler,
 } from "../handlers/workflow-handlers.js";
 import { workflowReactions } from "../process-managers/workflow-reactions.js";
-import { isSessionStage } from "../projections/workflows.js";
+import { isSessionStage, type StageReport } from "../projections/workflows.js";
 import type { WorkflowDescription } from "../../system/events/stelis-events.js";
 
 export type { WorkflowDescription };
 export { workflowName } from "./workflow-name.js";
 
-/** What an app says about a workflow, a part or a stage for a UI; the chat labels a workflow and a part with its `name`, and the rest passes through as it is. */
+/** What an app says about a workflow, a part or a stage for a UI; the chat labels a workflow and a part with its `name`, and what it does not read passes through as it is. */
 export type WorkflowInfo = Readonly<
-  Record<string, unknown> & { name?: string }
+  Record<string, unknown> & {
+    name?: string;
+    /** On a part: the step that the chat shows it under, together with the other parts that name the same one. */
+    step?: string;
+    /** On a part: the id of the bot that works on it. */
+    bot?: string;
+    /** On a part: the program its bot runs in, such as `Claude Code`, and the settings it has there. */
+    harness?: string;
+    uses?: string;
+  }
 >;
 
 type DeepReadonly<T> = T extends (...args: never[]) => unknown
@@ -38,16 +48,24 @@ type DeepReadonly<T> = T extends (...args: never[]) => unknown
     ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
     : T;
 
-/** What a stage sends its command with: an object, or a function of the run's input that returns one. */
+export interface StageContext {
+  /** What the stages of the parts that the stage's part requires said when they were done, in the order those parts are required in. */
+  reports: readonly StageReport[];
+}
+
+/** What a stage sends its command with: an object, or a function that returns one. The function is also called when the run starts, without reports, to check the input. */
 export type StagePayload<
   Input = Record<string, unknown>,
   Command extends CommandDef = CommandDef,
 > =
   unknown extends z.input<Command["schema"]>
-    ? object | ((input: Input) => object)
+    ? object | ((input: Input, context: StageContext) => object)
     :
         | DeepReadonly<z.input<Command["schema"]>>
-        | ((input: Input) => DeepReadonly<z.input<Command["schema"]>>);
+        | ((
+            input: Input,
+            context: StageContext,
+          ) => DeepReadonly<z.input<Command["schema"]>>);
 
 export interface SentStageSpec<
   Input = Record<string, unknown>,
@@ -358,6 +376,7 @@ export function workflowHandlers({
       advanceWorkflowHandler(workflows),
       finishStageHandler(),
       answerStageHandler(),
+      skipStageHandler(),
     ],
     processManagers: workflowReactions(commands),
   };

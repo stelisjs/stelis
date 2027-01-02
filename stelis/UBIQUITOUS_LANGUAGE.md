@@ -76,7 +76,8 @@
 | **Part**              | A named group of Stages in a Workflow, which run one after another once the Parts it requires are done                        |                           |
 | **Stage**             | One unit of a Part: a Command the Workflow sends with a payload                                                               |                           |
 | **Stage session**     | The Session of a Stage whose Command is `stelis.RunAgentSession`, until it finishes the Stage                                 |                           |
-| **Supervisor**        | The Bot a Workflow tells, in its Direct message, about a Stage that fails or whose Stage session asks something               |                           |
+| **Thread stage**      | A Stage whose Command is `stelis.WorkInThread`: a Bot works on it in a Thread until it reports the work there as done         |                           |
+| **Supervisor**        | The Bot a Workflow tells, in its Direct message, about a Stage that fails, stops or whose Stage session asks something        |                           |
 | **Chat window**       | A Channel open in the Chat's dock, beside the page, or minimized to a bubble                                                  | Popup, panel              |
 | **Comments**          | A Channel shown on a page of the app under an id the app chooses, opened as a Public channel by its first message             | Discussion                |
 | **Attachment**        | A file uploaded onto a Channel message                                                                                        | Blob                      |

@@ -355,6 +355,7 @@ const waiting = (jobNum: number): WorkflowRun => ({
   ],
   done: [],
   succeeded: {},
+  reports: {},
   sessions: {},
 });
 

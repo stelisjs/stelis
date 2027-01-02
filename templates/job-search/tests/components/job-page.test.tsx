@@ -119,6 +119,7 @@ const workflows = (fields: Partial<WorkflowRun>) => ({
     steps: [],
     done: [],
     succeeded: {},
+    reports: {},
     sessions: {},
     ...fields,
   } satisfies WorkflowRun,

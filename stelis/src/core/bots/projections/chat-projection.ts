@@ -37,6 +37,7 @@ import {
   RunSucceeded,
   type Forwarded,
   type Subscription,
+  type ThreadOrigin,
 } from "../../system/events/stelis-events.js";
 import type { ChannelThread } from "./channel-fold.js";
 import {
@@ -83,6 +84,8 @@ export interface ChatEntry {
   thread?: string;
   /** A "bot" entry with `thread` that forwarded the user's messages to a thread already open. */
   forwards?: true;
+  /** The workflow run a "bot" entry started; `text` is the name of its first thread. */
+  workflowRun?: string;
   /** Where the user wrote a "user" entry that a bot forwarded to this thread. */
   forwarded?: Forwarded;
 }
@@ -205,6 +208,25 @@ function appendEntry(state: Chats, channelId: string, entry: ChatEntry): Chats {
   return entries
     ? { ...state, chats: { ...state.chats, [channelId]: [...entries, entry] } }
     : state;
+}
+
+function withThreadEntry(
+  state: Chats,
+  id: string,
+  {
+    channelId,
+    name,
+    thread: { from, by, step },
+  }: { channelId: string; name: string; thread: ThreadOrigin },
+): Chats {
+  const entry = { id, from: "bot" as const, authorId: by, text: name };
+  if (step === undefined) {
+    return appendEntry(state, from, { ...entry, thread: channelId });
+  }
+  const { workflowRunId } = step;
+  return state.chats[from]?.some((each) => each.workflowRun === workflowRunId)
+    ? state
+    : appendEntry(state, from, { ...entry, workflowRun: workflowRunId });
 }
 
 function withForward(state: Chats, event: Envelope): Chats {
@@ -367,13 +389,7 @@ function reduceChat(state: Chats, event: Envelope): Chats {
     return {
       ...(thread === undefined
         ? opened
-        : appendEntry(opened, thread.from, {
-            id: event.id,
-            from: "bot",
-            authorId: thread.by,
-            text: name,
-            thread: channelId,
-          })),
+        : withThreadEntry(opened, event.id, { channelId, name, thread })),
       channels: [...state.channels, channel],
     };
   }

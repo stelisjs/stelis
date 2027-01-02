@@ -106,6 +106,7 @@ import type {
   SettingsSection,
 } from "../core/system/ui/chat-navigation.js";
 import { chatStore } from "./chat-store.js";
+import { RunNote } from "./chat-runs.js";
 import { ChatThreads, ThreadNote } from "./chat-threads.js";
 import { sidePanelLabels, type SidePanelLabels } from "./chat-side-panel.js";
 import { threadLabels, type ThreadLabels } from "./chat-thread-labels.js";
@@ -2492,6 +2493,17 @@ export function ChatPane({
           <slot name={entry.id} />
           {unheard(entry)}
         </div>
+      );
+    }
+    if (entry.workflowRun !== undefined) {
+      return (
+        <RunNote
+          key={entry.id}
+          workflowRunId={entry.workflowRun}
+          name={entry.text}
+          labels={labels}
+          onOpen={onOpenThread}
+        />
       );
     }
     if (entry.thread !== undefined) {

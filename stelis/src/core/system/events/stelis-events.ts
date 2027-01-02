@@ -151,8 +151,20 @@ export const WorkflowDescription = z.object({
 });
 export type WorkflowDescription = z.infer<typeof WorkflowDescription>;
 
-/** The channel a thread was opened from, and the bot that opened it. */
-export const ThreadOrigin = z.object({ from: z.string(), by: z.string() });
+/** The workflow run whose step a thread is, the bot that works on it there, and the settings it has there in place of its own. */
+export const ThreadStep = z.object({
+  workflowRunId: z.string(),
+  bot: z.string(),
+  config: inputObject.optional(),
+});
+export type ThreadStep = z.infer<typeof ThreadStep>;
+
+/** The channel a thread was opened from, the bot that opened it, and the workflow step it is for. */
+export const ThreadOrigin = z.object({
+  from: z.string(),
+  by: z.string(),
+  step: ThreadStep.optional(),
+});
 export type ThreadOrigin = z.infer<typeof ThreadOrigin>;
 
 /**
@@ -291,6 +303,7 @@ export type PlannedStage = z.infer<typeof PlannedStage>;
 export const PlannedPart = z.object({
   id: z.string(),
   requires: z.array(z.string()),
+  info: inputObject.optional(),
 });
 export type PlannedPart = z.infer<typeof PlannedPart>;
 
@@ -335,6 +348,8 @@ export const StageStarted = systemEvent(
     stage: z.string(),
     stepId: z.string(),
     command: z.string(),
+    /** The bot that works on the step in a thread, whose channel id is the step's. */
+    bot: z.string().optional(),
   }),
   ofWorkflowKey,
 );
@@ -352,6 +367,8 @@ export const StageEnded = systemEvent(
     reason: z.string().optional(),
     message: z.string().optional(),
     stopped: z.literal(true).optional(),
+    /** The run goes on without the stage, which was not finished. */
+    skipped: z.literal(true).optional(),
   }),
   ofWorkflowKey,
 );
@@ -391,14 +408,14 @@ export const workflowEvents = {
   WorkflowEnded,
 } as const;
 
-/** The `data` of the system message that tells a workflow's supervisor about a stage: its session `asked` something, or the stage `failed`. */
+/** The `data` of the system message that tells a workflow's supervisor about a stage: its session `asked` something, the bot at work on it `stopped`, or the stage `failed`. */
 export const StageAttention = z.strictObject({
   workflowRunId: z.string(),
   workflow: z.string(),
   key: z.string(),
   stage: z.string(),
   stepId: z.string(),
-  status: z.enum(["asked", "failed"]),
+  status: z.enum(["asked", "stopped", "failed"]),
 });
 export type StageAttention = z.infer<typeof StageAttention>;
 

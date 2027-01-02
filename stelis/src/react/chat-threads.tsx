@@ -40,6 +40,7 @@ import {
   type ChatBotProfile,
   type ChatChannelView,
 } from "./chat-bots.js";
+import { RunRow, RunView, runsFrom, runState } from "./chat-runs.js";
 import { ChatBackButton } from "./chat-header-buttons.js";
 import { namedMentions } from "./chat-mentions.js";
 import { BotFace } from "./chat-notes.js";
@@ -63,6 +64,9 @@ import {
 } from "./ui/dropdown-menu.js";
 import { TooltipProvider } from "./ui/tooltip.js";
 import type { ThreadLabels } from "./chat-thread-labels.js";
+import { ago, firstLine, useNow } from "./chat-thread-text.js";
+import { useWorkflows } from "./chat-workflows.js";
+import type { WorkflowRun } from "../core/workflows/projections/workflows.js";
 
 type ThreadState = "working" | "idle" | "resolved";
 
@@ -214,36 +218,6 @@ export function ThreadNote({
   );
 }
 
-export function firstLine(markdown: string): string {
-  return (markdown.trim().split("\n", 1)[0] ?? "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/, "")
-    .replace(/(\*\*|__|\*|`|~~)/g, "");
-}
-
-const MINUTE = 60_000;
-
-export function ago(at: string, now: number): string {
-  const minutes = Math.floor((now - Date.parse(at)) / MINUTE);
-  if (minutes < 1) {
-    return "now";
-  }
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), MINUTE / 2);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 type Thread = ChatChannelView & { thread: ChannelThread };
 
 export function threadsFrom(
@@ -345,8 +319,19 @@ function ThreadRow({
   );
 }
 
+const STATE_OF_RUN: Record<ReturnType<typeof runState>, ThreadState> = {
+  pending: "working",
+  running: "working",
+  waiting: "idle",
+  failed: "idle",
+  stopped: "resolved",
+  skipped: "resolved",
+  done: "resolved",
+};
+
 function ThreadGroup({
   state,
+  runs,
   threads,
   profiles,
   labels,
@@ -354,6 +339,7 @@ function ThreadGroup({
   onOpen,
 }: {
   state: ThreadState;
+  runs: readonly WorkflowRun[];
   threads: readonly Thread[];
   profiles: ReadonlyMap<string, ChatBotProfile>;
   labels: ChatLabels;
@@ -373,12 +359,25 @@ function ThreadGroup({
       >
         <span className="stelis-chat-section-title">
           {label}
-          <span className="stelis-chat-section-count"> · {threads.length}</span>
+          <span className="stelis-chat-section-count">
+            {" "}
+            · {runs.length + threads.length}
+          </span>
         </span>
         <ChevronRightIcon aria-hidden="true" />
       </Button>
       {open ? (
         <div className="stelis-chat-bots">
+          {runs.map((run) => (
+            <RunRow
+              key={run.workflowRunId}
+              run={run}
+              profiles={profiles}
+              labels={labels}
+              now={now}
+              onOpen={() => onOpen(run.workflowRunId)}
+            />
+          ))}
           {threads.map((thread) => (
             <ThreadRow
               key={thread.channelId}
@@ -415,18 +414,20 @@ function NoThreads({ labels }: { labels: ThreadLabels }) {
 }
 
 function ThreadList({
+  runs,
   threads,
   profiles,
   labels,
   onOpen,
 }: {
+  runs: readonly WorkflowRun[];
   threads: readonly Thread[];
   profiles: ReadonlyMap<string, ChatBotProfile>;
   labels: ChatLabels;
   onOpen(channelId: string): void;
 }) {
   const now = useNow();
-  if (threads.length === 0) {
+  if (runs.length + threads.length === 0) {
     return <NoThreads labels={labels} />;
   }
   return (
@@ -436,10 +437,14 @@ function ThreadList({
           ({ thread, thinking }) =>
             stateOf(thread, thinking === true) === state,
         );
-        return inState.length === 0 ? null : (
+        const runsInState = runs.filter(
+          (run) => STATE_OF_RUN[runState(run)] === state,
+        );
+        return runsInState.length + inState.length === 0 ? null : (
           <ThreadGroup
             key={state}
             state={state}
+            runs={runsInState}
             threads={inState}
             profiles={profiles}
             labels={labels}
@@ -488,6 +493,7 @@ function ThreadConversation({
   labels,
   renderEntry,
   sendError,
+  backLabel,
   onBack,
 }: {
   thread: Thread;
@@ -495,6 +501,7 @@ function ThreadConversation({
   labels: ChatLabels;
   renderEntry?: RenderChatEntry;
   sendError?: string;
+  backLabel: string;
   onBack(): void;
 }) {
   const { channelId, name } = thread;
@@ -514,7 +521,7 @@ function ThreadConversation({
   return (
     <>
       <header className="stelis-chat-thread-header">
-        <ChatBackButton label={labels.allThreads} onClick={onBack} />
+        <ChatBackButton label={backLabel} onClick={onBack} />
         <div className="stelis-chat-thread-heading">
           <strong>{name}</strong>
           <span className="stelis-chat-thread-state" data-thread={state}>
@@ -675,6 +682,13 @@ export function ChatThreads({
     panel.place === "hidden"
       ? undefined
       : threads.find((each) => each.channelId === view.chat.channel);
+  const { runs } = useWorkflows(true);
+  const listed = runsFrom(runs, chats.channels, channelId);
+  const opened = shown?.thread.step?.workflowRunId ?? view.chat.channel;
+  const shownRun =
+    panel.place === "hidden"
+      ? undefined
+      : listed.find(({ workflowRunId }) => workflowRunId === opened);
   const open = (thread: string) => {
     panel.show();
     ShowChat({ screen: "chat", channel: thread });
@@ -734,14 +748,27 @@ export function ChatThreads({
                   icon: <MessagesSquareIcon aria-hidden="true" />,
                   content: (
                     <div className="stelis-chat-threads">
-                      {shown === undefined ? (
+                      {shown === undefined && shownRun !== undefined ? (
+                        <RunView
+                          key={shownRun.workflowRunId}
+                          run={shownRun}
+                          labels={labels}
+                          onOpen={open}
+                          onBack={() => ShowChat({ screen: "chat", bot })}
+                        />
+                      ) : null}
+                      {shown === undefined && shownRun === undefined ? (
                         <ThreadList
-                          threads={threads}
+                          runs={listed}
+                          threads={threads.filter(
+                            ({ thread }) => thread.step === undefined,
+                          )}
                           profiles={profiles}
                           labels={labels}
                           onOpen={open}
                         />
-                      ) : (
+                      ) : null}
+                      {shown === undefined ? null : (
                         <ThreadConversation
                           key={shown.channelId}
                           thread={shown}
@@ -749,7 +776,16 @@ export function ChatThreads({
                           labels={labels}
                           renderEntry={renderEntry}
                           sendError={sendError}
-                          onBack={() => ShowChat({ screen: "chat", bot })}
+                          backLabel={
+                            shownRun === undefined
+                              ? labels.allThreads
+                              : `${labels.openRun}: ${shownRun.title}`
+                          }
+                          onBack={() =>
+                            shownRun === undefined
+                              ? ShowChat({ screen: "chat", bot })
+                              : open(shownRun.workflowRunId)
+                          }
                         />
                       )}
                     </div>
