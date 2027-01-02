@@ -59,7 +59,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip.js";
+import { Badge } from "./ui/badge.js";
 import { Button } from "./ui/button.js";
+import { cn } from "./ui/utils.js";
 import { CodeBlock, CodeBlockContent } from "./ui/code-block.js";
 import {
   Trace,
@@ -1214,9 +1216,15 @@ export function UnreadBadge({
     return null;
   }
   return (
-    <span className={className} aria-label={label}>
+    <Badge
+      className={cn(
+        "st:h-5 st:min-w-5 st:bg-(--stelis-chat-unread) st:px-1 st:text-white st:tabular-nums",
+        className,
+      )}
+      aria-label={label}
+    >
       {unread > 99 ? "99+" : unread}
-    </span>
+    </Badge>
   );
 }
 

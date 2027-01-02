@@ -284,10 +284,11 @@ test("a thread counts the messages that arrived while it was not shown", async (
     }),
   );
 
-  expect(
-    row("Review the introduction")?.querySelector(".stelis-chat-row-unread")
-      ?.textContent,
-  ).toBe("1");
+  const unread = row("Review the introduction")?.querySelector(
+    ".stelis-chat-row-unread",
+  );
+  expect(unread?.textContent).toBe("1");
+  expect(unread?.getAttribute("data-slot")).toBe("badge");
 });
 
 test("without threads the panel says so", async () => {
