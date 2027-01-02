@@ -2,6 +2,7 @@ import {
   CircleCheckIcon,
   CircleXIcon,
   EllipsisIcon,
+  ForwardIcon,
   LoaderCircleIcon,
   ReplyIcon,
   RotateCcwIcon,
@@ -125,6 +126,7 @@ export function UserNote({
   color,
   attachments,
   quote,
+  forwardedBy,
   notice,
   labels,
   onReply,
@@ -135,6 +137,7 @@ export function UserNote({
   color?: string;
   attachments?: ReactNode;
   quote?: { text: string; onOpen(): void };
+  forwardedBy?: string;
   notice?: ReactNode;
   labels: NoteLabels;
   onReply?(): void;
@@ -149,6 +152,17 @@ export function UserNote({
     >
       {quote === undefined ? null : (
         <Quote text={quote.text} labels={labels} onOpen={quote.onOpen} />
+      )}
+      {forwardedBy === undefined ? null : (
+        <p
+          className={cn(
+            STATUS_NOTE,
+            "stelis-chat-forwarded st:flex st:items-center st:gap-1 st:pr-1 st:text-xs",
+          )}
+        >
+          <ForwardIcon aria-hidden="true" className="st:size-3.5" />
+          {forwardedBy}
+        </p>
       )}
       <div className="st:flex st:max-w-full st:min-w-0 st:items-center st:gap-2">
         <NoteActions labels={labels} onReply={onReply} />

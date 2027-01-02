@@ -299,6 +299,7 @@ export const SetChannelTopic = systemCommand(
 
 export const MAX_THREAD_NAME = 80;
 export const MAX_THREAD_SUMMARY = 200;
+export const MAX_FORWARDED = 8;
 
 /** Opens a thread from the channel of the bot session that sends it. */
 export const OpenThread = systemCommand(
@@ -310,18 +311,48 @@ export const OpenThread = systemCommand(
       .min(1)
       .max(MAX_THREAD_NAME)
       .describe("What the thread is for, in a few words."),
+    forward: z
+      .array(z.string().min(1))
+      .max(MAX_FORWARDED)
+      .optional()
+      .describe(
+        "The ids of the messages in which the user asked for this work. The thread starts with them as the user wrote them, in the user's name.",
+      ),
     message: z
       .string()
       .trim()
       .min(1)
+      .optional()
       .describe(
-        "The thread's first message: the work, in full. A bot in the thread sees none of your other conversations.",
+        "Your own message, after the ones you forward: what the bots need to know that those do not say. A bot in the thread sees none of your other conversations, so without `forward` it is the work, in full.",
       ),
     bots: z
       .array(Subscription)
       .min(1)
       .describe(
         "The bots in the thread, yourself among them when the work is yours. `all` notifies the bot of the first message and of every message the user writes there; `mentions` only of a message that mentions it.",
+      ),
+  }),
+  { result: z.object({ channelId: z.string() }) },
+);
+
+/** Copies the user's messages to a thread from the channel it was opened from, as the user's. */
+export const ForwardMessages = systemCommand(
+  "stelis.ForwardMessages",
+  z.object({
+    channelId: z.string().min(1).describe("The thread."),
+    forward: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(MAX_FORWARDED)
+      .describe("The ids of the user's messages."),
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        "Your own message, after the ones you forward: what the bots need to know that those do not say.",
       ),
   }),
   { result: z.object({ channelId: z.string() }) },
@@ -552,6 +583,7 @@ export const stelisCommands = {
   CreateChannel,
   SetChannelTopic,
   OpenThread,
+  ForwardMessages,
   SetThreadStatus,
   SetSubscription,
   StopChannel,

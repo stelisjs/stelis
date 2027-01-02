@@ -11,6 +11,8 @@ export interface ThreadLabels {
   allThreads: string;
   openThread: string;
   threadAtWork: string;
+  forwardedTo: string;
+  forwardedBy: string;
 }
 
 export const threadLabels: ThreadLabels = {
@@ -26,4 +28,6 @@ export const threadLabels: ThreadLabels = {
   allThreads: "All threads",
   openThread: "Open thread",
   threadAtWork: "{bots} working…",
+  forwardedTo: "Forwarded to",
+  forwardedBy: "Forwarded by {bot}",
 };

@@ -149,7 +149,7 @@ export interface FakeBotSession {
     notify?: Subscription["notify"],
   ): Promise<{ channelId: string; notify: Subscription["notify"] }>;
   leaveChannel(channelId: string): Promise<{ channelId: string }>;
-  /** Calls `openThread`, `setThreadStatus` or `setSubscription`. */
+  /** Calls `openThread`, `forwardMessages`, `setThreadStatus` or `setSubscription`. */
   thread(name: ThreadToolName, input: unknown): Promise<BotToolResult>;
   /** Calls `listTriggers`, `setTrigger` or `removeTrigger`, which a bot made in the chat has. */
   trigger(name: TriggerToolName, input?: unknown): Promise<BotToolResult>;

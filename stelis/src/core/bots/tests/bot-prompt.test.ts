@@ -75,8 +75,8 @@ describe("renderBotPrompt", () => {
     expect(prompt).toBe(
       [
         "You keep the issues.",
-        "new messages in channel issues\n    from:user and a light mode",
-        "message history for channel issues (capped at 5kb)\n    from:user add dark mode\n    from:project-manager Wrote issue #3.",
+        'new messages in channel issues\n    from:user (message "m3") and a light mode',
+        'message history for channel issues (capped at 5kb)\n    from:user (message "m1") add dark mode\n    from:project-manager Wrote issue #3.',
         [
           "if a message is trimmed, use getMessage(messageId) to get the full content",
           'for older messages, use getMessages("issues", { before: messageId, size: 10 })',
@@ -99,8 +99,8 @@ describe("renderBotPrompt", () => {
     });
 
     expect(prompt.split("\n\n").slice(1, 3)).toEqual([
-      "new messages in channel issues\n    from:user make it blue\n        in reply to from:project-manager Wrote issue #3.",
-      'message history for channel issues (capped at 5kb)\n    from:project-manager Wrote issue #3.\n    from:user (in reply to message "m1") thanks',
+      'new messages in channel issues\n    from:user (message "m3") make it blue\n        in reply to from:project-manager Wrote issue #3.',
+      'message history for channel issues (capped at 5kb)\n    from:project-manager Wrote issue #3.\n    from:user (message "m2", in reply to message "m1") thanks',
     ]);
   });
 
@@ -145,7 +145,7 @@ describe("renderBotPrompt", () => {
     const block = prompt.split("\n\n")[2]!;
     const lines = block.split("\n").slice(1);
     expect(lines[0]).toBe(
-      `    from:user ${"x".repeat(500)} (message "h3" is trimmed)`,
+      `    from:user (message "h3") ${"x".repeat(500)} (message "h3" is trimmed)`,
     );
     expect(lines).toHaveLength(9);
     expect(lines.at(-1)).toContain('(message "h11" is trimmed)');
@@ -167,7 +167,7 @@ describe("renderBotPrompt", () => {
     const { prompt } = render({ channel: channel([asked]), messages: [asked] });
 
     expect(prompt.split("\n\n")[1]).toBe(
-      `new messages in channel issues\n    from:user ${"y".repeat(600)}\n        attachments (read each local path with your file tools; link its url): ${JSON.stringify([file])}`,
+      `new messages in channel issues\n    from:user (message "m1") ${"y".repeat(600)}\n        attachments (read each local path with your file tools; link its url): ${JSON.stringify([file])}`,
     );
   });
 
@@ -221,7 +221,7 @@ describe("renderBotPrompt", () => {
 
     expect(fresh.prompt.split("\n\n")[3]).toBe(meantime);
     expect(resumed.prompt.split("\n\n")).toEqual([
-      "new messages in channel dm\n    from:user what now?",
+      'new messages in channel dm\n    from:user (message "d2") what now?',
       meantime,
       'reply in the channel with sendMessage("dm", message)',
     ]);
@@ -255,7 +255,7 @@ describe("renderBotPrompt", () => {
     expect(prompt.split("\n\n").slice(0, 3)).toEqual([
       "You keep the issues.",
       `channel issues "Issues" is about\n    An article on the News page.\n    \n    ${"x".repeat(600)}`,
-      "new messages in channel issues\n    from:user what do you think?",
+      'new messages in channel issues\n    from:user (message "m1") what do you think?',
     ]);
     expect(topicPosition).toBe(7);
   });
@@ -283,7 +283,7 @@ describe("renderBotPrompt", () => {
     expect(told.topicPosition).toBe(9);
     expect(stale.prompt.split("\n\n").slice(0, 2)).toEqual([
       'channel issues "Issues" is about\n    The bridge closed again.',
-      "new messages in channel issues\n    from:user and now?",
+      'new messages in channel issues\n    from:user (message "m2") and now?',
     ]);
     expect(stale.topicPosition).toBe(9);
   });

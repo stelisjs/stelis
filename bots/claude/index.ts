@@ -66,6 +66,7 @@ const STELIS_TOOLS = [
   "mcp__stelis__joinChannel",
   "mcp__stelis__leaveChannel",
   "mcp__stelis__openThread",
+  "mcp__stelis__forwardMessages",
   "mcp__stelis__setThreadStatus",
   "mcp__stelis__setSubscription",
   "mcp__stelis__finishStage",

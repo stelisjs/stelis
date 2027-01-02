@@ -9,6 +9,7 @@ import {
 import {
   CreateBot,
   CreateChannel,
+  ForwardMessages,
   OpenChannel,
   PostBotMessage,
   PostSystemMessage,
@@ -136,6 +137,12 @@ export const openThreadHandler = defineHandler({
     chatService(ctx).openThread(runId, payload, ctx.emit),
 });
 
+export const forwardMessagesHandler = defineHandler({
+  trigger: ForwardMessages,
+  handler: ({ payload }, ctx) =>
+    chatService(ctx).forwardMessages(payload, ctx.bot, ctx.emit),
+});
+
 export const setThreadStatusHandler = defineHandler({
   trigger: SetThreadStatus,
   handler: ({ runId, payload }, ctx) =>
@@ -222,6 +229,7 @@ export const channelHandlers: readonly HandlerDef[] = [
   createChannelHandler,
   setChannelTopicHandler,
   openThreadHandler,
+  forwardMessagesHandler,
   setThreadStatusHandler,
   setSubscriptionHandler,
   stopChannelHandler,

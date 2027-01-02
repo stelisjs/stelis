@@ -35,6 +35,7 @@ import {
   RunFailed,
   RunStarted,
   RunSucceeded,
+  type Forwarded,
   type Subscription,
 } from "../../system/events/stelis-events.js";
 import type { ChannelThread } from "./channel-fold.js";
@@ -78,8 +79,12 @@ export interface ChatEntry {
   step?: StepLine;
   /** The message a "user" entry replies to. */
   replyTo?: string;
-  /** The channel of the thread a "bot" entry opened; `text` is the thread's name. */
+  /** The channel of the thread a "bot" entry opened or forwarded to; `text` is the thread's name. */
   thread?: string;
+  /** A "bot" entry with `thread` that forwarded the user's messages to a thread already open. */
+  forwards?: true;
+  /** Where the user wrote a "user" entry that a bot forwarded to this thread. */
+  forwarded?: Forwarded;
 }
 
 export type ChatBotInstance = BotInstance & {
@@ -132,6 +137,7 @@ function chatMessage(
   if (ChannelMessageReceived.is(event)) {
     const { channelId, messageId, replyTo, content, mentions, attachments } =
       event.payload;
+    const { forwarded } = event.payload;
     return {
       channelId,
       entry: {
@@ -141,6 +147,7 @@ function chatMessage(
         ...(mentions.length > 0 ? { mentions } : {}),
         ...(attachments ? { attachments } : {}),
         ...(replyTo ? { replyTo } : {}),
+        ...(forwarded ? { forwarded } : {}),
       },
     };
   }
@@ -198,6 +205,30 @@ function appendEntry(state: Chats, channelId: string, entry: ChatEntry): Chats {
   return entries
     ? { ...state, chats: { ...state.chats, [channelId]: [...entries, entry] } }
     : state;
+}
+
+function withForward(state: Chats, event: Envelope): Chats {
+  if (!ChannelMessageReceived.is(event)) {
+    return state;
+  }
+  const { channelId, forwarded } = event.payload;
+  const before = state.chats[channelId] ?? [];
+  if (
+    forwarded === undefined ||
+    before.length === 0 ||
+    before.some((entry) => entry.forwarded?.last === forwarded.last)
+  ) {
+    return state;
+  }
+  const thread = state.channels.find((each) => each.channelId === channelId);
+  return appendEntry(state, forwarded.channelId, {
+    id: event.id,
+    from: "bot",
+    authorId: forwarded.by,
+    text: thread?.name ?? channelId,
+    thread: channelId,
+    forwards: true,
+  });
 }
 
 function finishTools(
@@ -407,7 +438,11 @@ function reduceChat(state: Chats, event: Envelope): Chats {
   }
   const message = chatMessage(event);
   if (message) {
-    const appended = appendEntry(state, message.channelId, message.entry);
+    const appended = appendEntry(
+      withForward(state, event),
+      message.channelId,
+      message.entry,
+    );
     const channel = appended.channels.find(
       (each) => each.channelId === message.channelId,
     );

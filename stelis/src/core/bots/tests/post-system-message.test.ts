@@ -110,14 +110,14 @@ test("posts a system message with its data and, without mentions, starts no sess
 test("a session started by a later user message reads the system message in the channel's history", async () => {
   await posted();
 
-  await app.send(
+  const sent = await app.send(
     SendChannelMessage.create({ channelId, content: "What is left?" }),
   );
   await app.settled();
 
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain(
-    `new messages in channel ${channelId}\n    from:user What is left?\n\nmessage history for channel ${channelId} (capped at 5kb)\n    from:helper Issue #1\n    from:system Implement started`,
+    `new messages in channel ${channelId}\n    from:user (message "${sent.result!["messageId"]}") What is left?\n\nmessage history for channel ${channelId} (capped at 5kb)\n    from:helper Issue #1\n    from:system Implement started`,
   );
 });
 

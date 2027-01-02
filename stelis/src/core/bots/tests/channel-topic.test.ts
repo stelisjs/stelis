@@ -136,8 +136,8 @@ test("a bot added by a mention is told the whole topic, whatever the channel's h
   expect(prompts[0]).toContain(
     `${block(topic)}\n\nyou have been mentioned in channel news-bridge`,
   );
-  expect(prompts[0]).toContain("from:user 24 c");
-  expect(prompts[0]).not.toContain("from:user 0 c");
+  expect(prompts[0]).toMatch(/from:user \(.+\) 24 c/);
+  expect(prompts[0]).not.toMatch(/from:user \(.+\) 0 c/);
 });
 
 test("a session is told the topic once, and a new session is told it again", async () => {
