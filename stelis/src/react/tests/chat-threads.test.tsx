@@ -10,6 +10,7 @@ import {
 import {
   click,
   mount,
+  press,
   settle,
   submit,
   type,
@@ -48,6 +49,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const thread = (position: number, channelId: string, name: string) =>
@@ -282,10 +284,11 @@ test("a thread counts the messages that arrived while it was not shown", async (
     }),
   );
 
-  expect(
-    row("Review the introduction")?.querySelector(".stelis-chat-row-unread")
-      ?.textContent,
-  ).toBe("1");
+  const unread = row("Review the introduction")?.querySelector(
+    ".stelis-chat-row-unread",
+  );
+  expect(unread?.textContent).toBe("1");
+  expect(unread?.getAttribute("data-slot")).toBe("badge");
 });
 
 test("without threads the panel says so", async () => {
@@ -301,8 +304,103 @@ test("without threads the panel says so", async () => {
   await settle();
 
   expect(panel().querySelector('[role="status"]')?.textContent).toBe(
-    "No threads yet.",
+    "No threads yet. Ask for some work and it will show up here.",
   );
+});
+
+const side = () => chatRoot().querySelector(".stelis-chat-sidepanel");
+const button = (label: string) =>
+  chatRoot().querySelector(`button[aria-label="${label}"]`);
+
+test("the threads are a tab of the side panel", async () => {
+  await render();
+
+  const tabs = [...side()!.querySelectorAll('[role="tab"]')];
+  expect(
+    tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]),
+  ).toEqual([["Threads", "true"]]);
+  expect(
+    side()!.querySelector('[role="tabpanel"] .stelis-chat-threads'),
+  ).not.toBeNull();
+});
+
+test("the person hides the side panel and shows it again with the focus on the other button, and a hidden panel stays hidden", async () => {
+  const root = await render();
+  await click(button("Hide panel"));
+  expect(side()).toBeNull();
+  expect(
+    root.querySelector('.stelis-chat-threaded-main [role="log"]'),
+  ).not.toBeNull();
+
+  await mounted!.unmount();
+  await render();
+  expect(side()).toBeNull();
+
+  await click(button("Show panel"));
+  expect(row("Review the introduction")).not.toBeNull();
+  expect(button("Show panel")).toBeNull();
+  expect(chatRoot().activeElement).toBe(button("Hide panel"));
+
+  await click(button("Hide panel"));
+  expect(chatRoot().activeElement).toBe(button("Show panel"));
+});
+
+test("a thread's mark in the conversation shows a hidden side panel with that thread", async () => {
+  const shown: ChatShown[] = [];
+  const root = await render((each) => shown.push(each));
+  await click(row("Review the introduction"));
+  await click(button("Hide panel"));
+  expect(shown.at(-1)).toEqual({
+    screen: "chat",
+    bot: "lead",
+    channelId: "lead-dm",
+  });
+
+  await click(
+    root.querySelectorAll(
+      ".stelis-chat-threaded-main .stelis-chat-thread-note",
+    )[1]!,
+  );
+  expect(
+    panel().querySelector(".stelis-chat-thread-heading")?.textContent,
+  ).toBe("Review the methodsResolved");
+});
+
+test("the side panel's edge sets its width, which is kept", async () => {
+  const root = await render();
+  const edge = side()!.querySelector('[role="separator"]');
+  expect(edge?.getAttribute("aria-label")).toBe("Resize panel");
+
+  await press(edge, "ArrowLeft");
+  const page = () => root.querySelector<HTMLElement>(".stelis-chat-threaded")!;
+  expect(page().style.getPropertyValue("--stelis-chat-sidepanel-width")).toBe(
+    "280px",
+  );
+
+  await mounted!.unmount();
+  const again = await render();
+  expect(
+    again
+      .querySelector<HTMLElement>(".stelis-chat-threaded")!
+      .style.getPropertyValue("--stelis-chat-sidepanel-width"),
+  ).toBe("280px");
+});
+
+test("in a narrow container the side panel starts hidden, covers the conversation when shown, and is not resized", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    width: 600,
+  } as DOMRect);
+  const root = await render();
+  const columns = () => root.querySelector(".stelis-chat-threaded-columns");
+  expect(columns()?.getAttribute("data-side")).toBe("hidden");
+
+  await click(button("Show panel"));
+  expect(columns()?.getAttribute("data-side")).toBe("over");
+  expect(side()!.querySelector('[role="separator"]')).toBeNull();
+
+  await click(button("Hide panel"));
+  expect(side()).toBeNull();
+  expect(localStorage.getItem("stelis.chat.sidePanel.hidden")).toBeNull();
 });
 
 test("tells how long ago a thread had its last message", () => {

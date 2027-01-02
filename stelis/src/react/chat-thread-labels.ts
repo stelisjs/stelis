@@ -9,15 +9,13 @@ export interface ThreadLabels {
   resolveThread: string;
   reopenThread: string;
   allThreads: string;
-  showThreads: string;
-  hideThreads: string;
   openThread: string;
   threadAtWork: string;
 }
 
 export const threadLabels: ThreadLabels = {
   threads: "Threads",
-  noThreads: "No threads yet.",
+  noThreads: "No threads yet. Ask for some work and it will show up here.",
   threadWorking: "Working",
   threadIdle: "Idle",
   threadResolved: "Resolved",
@@ -26,8 +24,6 @@ export const threadLabels: ThreadLabels = {
   resolveThread: "Resolve",
   reopenThread: "Reopen",
   allThreads: "All threads",
-  showThreads: "Show threads",
-  hideThreads: "Hide threads",
   openThread: "Open thread",
   threadAtWork: "{bots} working…",
 };

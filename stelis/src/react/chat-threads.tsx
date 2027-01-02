@@ -5,7 +5,6 @@ import {
   LoaderCircleIcon,
   MessagesSquareIcon,
   RotateCcwIcon,
-  XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChannelThread } from "../core/bots/projections/channel-fold.js";
@@ -39,6 +38,11 @@ import { ChatBackButton } from "./chat-header-buttons.js";
 import { namedMentions } from "./chat-mentions.js";
 import { BotFace } from "./chat-notes.js";
 import { useShowSystemMessages } from "./chat-preferences.js";
+import {
+  ChatSidePanel,
+  SidePanelShowButton,
+  useSidePanel,
+} from "./chat-side-panel.js";
 import { useChatStatus } from "./chat-status.js";
 import { chatStore } from "./chat-store.js";
 import { useChats } from "./chats.js";
@@ -339,67 +343,60 @@ function ThreadGroup({
   );
 }
 
+function NoThreads({ labels }: { labels: ThreadLabels }) {
+  return (
+    <div className="stelis-chat-threads-empty" role="status">
+      <span className="stelis-chat-threads-empty-marks" aria-hidden="true">
+        <span>
+          <LoaderCircleIcon />
+        </span>
+        <span>
+          <MessagesSquareIcon />
+        </span>
+        <span>
+          <CheckIcon />
+        </span>
+      </span>
+      <p>{labels.noThreads}</p>
+    </div>
+  );
+}
+
 function ThreadList({
   threads,
   profiles,
   labels,
   onOpen,
-  onHide,
 }: {
   threads: readonly Thread[];
   profiles: ReadonlyMap<string, ChatBotProfile>;
   labels: ChatLabels;
   onOpen(channelId: string): void;
-  onHide(): void;
 }) {
   const now = useNow();
+  if (threads.length === 0) {
+    return <NoThreads labels={labels} />;
+  }
   return (
-    <>
-      <header className="stelis-chat-threads-header">
-        <strong>{labels.threads}</strong>
-        <HideButton label={labels.hideThreads} onClick={onHide} />
-      </header>
-      <div className="stelis-chat-sections">
-        {threads.length === 0 ? (
-          <p className="stelis-chat-empty" role="status">
-            {labels.noThreads}
-          </p>
-        ) : null}
-        {STATES.map((state) => {
-          const inState = threads.filter(
-            ({ thread, thinking }) =>
-              stateOf(thread, thinking === true) === state,
-          );
-          return inState.length === 0 ? null : (
-            <ThreadGroup
-              key={state}
-              state={state}
-              threads={inState}
-              profiles={profiles}
-              labels={labels}
-              now={now}
-              onOpen={onOpen}
-            />
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-function HideButton({ label, onClick }: { label: string; onClick(): void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      type="button"
-      className="stelis-chat-threads-hide"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-    >
-      <XIcon aria-hidden="true" />
-    </Button>
+    <div className="stelis-chat-sections">
+      {STATES.map((state) => {
+        const inState = threads.filter(
+          ({ thread, thinking }) =>
+            stateOf(thread, thinking === true) === state,
+        );
+        return inState.length === 0 ? null : (
+          <ThreadGroup
+            key={state}
+            state={state}
+            threads={inState}
+            profiles={profiles}
+            labels={labels}
+            now={now}
+            onOpen={onOpen}
+          />
+        );
+      })}
+    </div>
   );
 }
 
@@ -440,7 +437,6 @@ function ThreadConversation({
   renderEntry,
   sendError,
   onBack,
-  onHide,
 }: {
   thread: Thread;
   profiles: ReadonlyMap<string, ChatBotProfile>;
@@ -448,7 +444,6 @@ function ThreadConversation({
   renderEntry?: RenderChatEntry;
   sendError?: string;
   onBack(): void;
-  onHide(): void;
 }) {
   const { channelId, name } = thread;
   const entries = shownEntries(thread.entries, useShowSystemMessages());
@@ -466,7 +461,7 @@ function ThreadConversation({
   const state = stateOf(thread.thread, thread.thinking === true);
   return (
     <>
-      <header className="stelis-chat-threads-header">
+      <header className="stelis-chat-thread-header">
         <ChatBackButton label={labels.allThreads} onClick={onBack} />
         <div className="stelis-chat-thread-heading">
           <strong>{name}</strong>
@@ -504,7 +499,6 @@ function ThreadConversation({
             />
           </DropdownMenuContent>
         </DropdownMenu>
-        <HideButton label={labels.hideThreads} onClick={onHide} />
       </header>
       <div className="stelis-chat-embedded stelis-chat-thread-conversation">
         <ChatPane
@@ -622,11 +616,15 @@ export function ChatThreads({
   const profiles = useBotProfiles();
   const view = chatStore.useStore();
   const { ShowChat } = chatStore.useCommands();
+  const page = useRef<HTMLElement>(null);
+  const panel = useSidePanel(page);
   const threads = threadsFrom(chats, channelId, catchingUp);
-  const shown = threads.find((each) => each.channelId === view.chat.channel);
-  const [panel, setPanel] = useState(false);
+  const shown =
+    panel.place === "hidden"
+      ? undefined
+      : threads.find((each) => each.channelId === view.chat.channel);
   const open = (thread: string) => {
-    setPanel(true);
+    panel.show();
     ShowChat({ screen: "chat", channel: thread });
   };
   const shownId = shown?.channelId;
@@ -643,35 +641,26 @@ export function ChatThreads({
         : { screen: "chat", channelId: shownId },
     );
   }, [shownId, channelId, catchingUp, bot, onShow]);
-  const working = threads.filter(({ thinking }) => thinking === true).length;
   return (
     <TooltipProvider>
       <main
+        ref={page}
         className="stelis-chat-panel stelis-chat-page stelis-chat-threaded"
         aria-label={props.title ?? bot}
+        style={panel.style}
       >
-        <div className="stelis-chat-threaded-columns">
+        <div className="stelis-chat-threaded-columns" data-side={panel.place}>
           <section
             className="stelis-chat-threaded-main"
             aria-label={props.title ?? bot}
           >
-            <Button
-              variant="ghost"
-              type="button"
-              className="stelis-chat-threads-show"
-              aria-label={labels.showThreads}
-              title={labels.showThreads}
-              onClick={() => setPanel(true)}
-            >
-              <MessagesSquareIcon aria-hidden="true" />
-              {labels.threads}
-              {threads.length === 0 ? null : (
-                <span className="stelis-chat-section-count">
-                  {working > 0 ? `${working}/` : ""}
-                  {threads.length}
-                </span>
-              )}
-            </Button>
+            {panel.place === "hidden" ? (
+              <SidePanelShowButton
+                label={labels.showPanel}
+                focus={panel.focus}
+                onClick={() => panel.toggle(true)}
+              />
+            ) : null}
             <MainConversation
               {...props}
               labels={labels}
@@ -679,32 +668,44 @@ export function ChatThreads({
               onOpenThread={open}
             />
           </section>
-          <aside
-            className="stelis-chat-threads"
-            aria-label={labels.threads}
-            data-shown={panel ? "" : undefined}
-          >
-            {shown === undefined ? (
-              <ThreadList
-                threads={threads}
-                profiles={profiles}
-                labels={labels}
-                onOpen={open}
-                onHide={() => setPanel(false)}
-              />
-            ) : (
-              <ThreadConversation
-                key={shown.channelId}
-                thread={shown}
-                profiles={profiles}
-                labels={labels}
-                renderEntry={renderEntry}
-                sendError={sendError}
-                onBack={() => ShowChat({ screen: "chat", bot })}
-                onHide={() => setPanel(false)}
-              />
-            )}
-          </aside>
+          {panel.place === "hidden" ? null : (
+            <ChatSidePanel
+              labels={labels}
+              resizable={panel.place === "beside"}
+              focus={panel.focus}
+              onHide={() => panel.toggle(false)}
+              onResized={panel.resized}
+              tabs={[
+                {
+                  id: "threads",
+                  label: labels.threads,
+                  icon: <MessagesSquareIcon aria-hidden="true" />,
+                  content: (
+                    <div className="stelis-chat-threads">
+                      {shown === undefined ? (
+                        <ThreadList
+                          threads={threads}
+                          profiles={profiles}
+                          labels={labels}
+                          onOpen={open}
+                        />
+                      ) : (
+                        <ThreadConversation
+                          key={shown.channelId}
+                          thread={shown}
+                          profiles={profiles}
+                          labels={labels}
+                          renderEntry={renderEntry}
+                          sendError={sendError}
+                          onBack={() => ShowChat({ screen: "chat", bot })}
+                        />
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          )}
         </div>
       </main>
     </TooltipProvider>

@@ -23,15 +23,7 @@
   position: absolute;
   top: -4px;
   right: -4px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: #e11d48;
-  color: #fff;
-  font:
-    600 12px/20px system-ui,
-    sans-serif;
+  font-family: system-ui, sans-serif;
   box-shadow: 0 0 0 2px var(--stelis-chat-surface);
 }
 
@@ -658,18 +650,6 @@
 .stelis-chat-preview.thinking {
   color: var(--stelis-chat-accent);
 }
-.stelis-chat-row-unread {
-  flex: none;
-  min-width: 20px;
-  padding: 0 4px;
-  border-radius: 12px;
-  background: var(--stelis-chat-unread);
-  color: #fff;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 24px;
-}
 .stelis-chat-launcher:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 3px;
@@ -1171,9 +1151,6 @@
     position: absolute;
     top: 2px;
     right: 2px;
-    min-width: 18px;
-    font-size: 11px;
-    line-height: 18px;
     box-shadow: 0 0 0 2px var(--stelis-chat-sidebar);
   }
   .stelis-chat-rail .stelis-chat-public {
@@ -2058,7 +2035,6 @@
   font-size: 13px;
 }
 .stelis-chat-panel.stelis-chat-threaded {
-  container: stelis-chat-threaded / inline-size;
   grid-template-columns: minmax(0, 1fr);
 }
 .stelis-chat-threaded-columns {
@@ -2066,7 +2042,15 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 38%, 480px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.stelis-chat-threaded-columns[data-side="beside"] {
+  grid-template-columns:
+    minmax(0, 1fr)
+    min(
+      var(--stelis-chat-sidepanel-width, clamp(320px, 38%, 480px)),
+      calc(100% - 360px)
+    );
 }
 .stelis-chat-threaded-main {
   position: relative;
@@ -2076,7 +2060,8 @@
   min-height: 0;
   background: var(--stelis-chat-canvas);
 }
-.stelis-chat-threads {
+.stelis-chat-sidepanel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2084,20 +2069,49 @@
   background: var(--stelis-chat-sidebar);
   color: var(--stelis-chat-text);
 }
-.stelis-chat-threads-header {
+[data-side="over"] > .stelis-chat-sidepanel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.stelis-chat-resize-sidepanel {
+  left: -5px;
+}
+.stelis-chat-sidepanel-tabs {
+  flex: 1;
+}
+.stelis-chat-sidepanel-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 12px;
+}
+.stelis-chat-sidepanel-content,
+.stelis-chat-threads {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.stelis-chat-sidepanel-show {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 1;
+  background: var(--stelis-chat-inset);
+}
+.stelis-chat-thread-header {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  min-height: 56px;
-  padding: 8px 12px 8px 20px;
+  min-height: 48px;
+  padding: 0 12px 8px 20px;
 }
-.stelis-chat-threads-header > strong {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 600;
-}
-.stelis-chat-threads-header > .stelis-chat-back {
+.stelis-chat-thread-header > .stelis-chat-back {
   margin-left: -12px;
 }
 .stelis-chat-thread-heading {
@@ -2139,11 +2153,40 @@
 .stelis-chat-threads .stelis-chat-section-title {
   flex: none;
 }
-.stelis-chat-threads .stelis-chat-empty {
+.stelis-chat-threads-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+.stelis-chat-threads-empty > p {
+  max-width: 19em;
   margin: 0;
-  padding: 4px 20px;
   font-size: 14px;
-  text-align: start;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.stelis-chat-threads-empty-marks {
+  display: inline-flex;
+  gap: 8px;
+}
+.stelis-chat-threads-empty-marks > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--stelis-chat-surface);
+  box-shadow: 0 0 0 1px var(--stelis-chat-border);
+  color: var(--stelis-chat-muted);
+}
+.stelis-chat-threads-empty-marks svg {
+  width: 18px;
+  height: 18px;
 }
 .stelis-chat-bot-row.stelis-chat-thread-row {
   align-items: flex-start;
@@ -2201,33 +2244,4 @@
 .stelis-chat-thread-note:focus-visible {
   outline: 2px solid var(--stelis-chat-focus);
   outline-offset: 2px;
-}
-.stelis-chat-threads-show,
-.stelis-chat-threads-hide {
-  display: none;
-}
-@container stelis-chat-threaded (max-width: 760px) {
-  .stelis-chat-threaded-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .stelis-chat-threads {
-    display: none;
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-  }
-  .stelis-chat-threads[data-shown] {
-    display: flex;
-  }
-  .stelis-chat-threads-show {
-    display: inline-flex;
-    position: absolute;
-    top: 12px;
-    right: 16px;
-    z-index: 1;
-    background: var(--stelis-chat-inset);
-  }
-  .stelis-chat-threads-hide {
-    display: inline-flex;
-  }
 }
