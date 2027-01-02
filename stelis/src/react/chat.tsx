@@ -86,7 +86,7 @@ import {
   type BotNoteSession,
   type NoteAuthor,
 } from "./chat-notes.js";
-import { noteAfter, noteBefore, toolsBefore } from "./chat-note-order.js";
+import { noteBefore, toolsBefore } from "./chat-note-order.js";
 import { StageAttention } from "../core/system/events/stelis-events.js";
 import {
   FolderPicker,
@@ -2587,7 +2587,6 @@ export function ChatPane({
           key={entry.id}
           entryId={entry.id}
           text={named(entryText(labels, entry) ?? "")}
-          afterBot={noteBefore(list, index)?.from === "bot"}
           color={directColor}
           attachments={attachmentCards(entry)}
           quote={quoteOf(entry)}
@@ -2614,13 +2613,9 @@ export function ChatPane({
           text={named(entryText(labels, entry) ?? "")}
           authorship={
             directBot === undefined
-              ? {
-                  named: !sameAuthor(entry, noteBefore(list, index)),
-                  faced: !sameAuthor(entry, noteAfter(list, index)),
-                }
+              ? { named: !sameAuthor(entry, noteBefore(list, index)) }
               : "direct"
           }
-          afterUser={noteBefore(list, index)?.from === "user"}
           tools={toolsBefore(list, index)}
           attachments={attachmentCards(entry)}
           {...(entry.runId === undefined
@@ -2666,6 +2661,7 @@ export function ChatPane({
           author={workingAuthor}
           cli={workingCommand?.split(" ")[0]?.split("/").at(-1)}
           live={workingRunId !== undefined && live(workingRunId)}
+          indented={comments}
           labels={noteLabels}
           {...(workingRunId === undefined
             ? {}

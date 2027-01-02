@@ -234,9 +234,11 @@ test("messages of the user and of bots draw a mention as the bot's name", async 
   await openChannel("planning");
 
   expect(
-    [...chatRoot().querySelectorAll(".stelis-chat-note-bubble")].map(
-      (bubble) => bubble.textContent,
-    ),
+    [
+      ...chatRoot().querySelectorAll(
+        ".stelis-chat-note-bubble, .stelis-chat-note-text",
+      ),
+    ].map((message) => message.textContent),
   ).toEqual(["@Scout what do you think?", "Ask @Hunter."]);
 });
 

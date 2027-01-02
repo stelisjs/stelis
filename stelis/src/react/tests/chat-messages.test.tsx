@@ -71,7 +71,7 @@ const attachment = {
   size: 42,
 };
 
-test("in a direct message the user's message is a bubble in the bot's colour and the bot's is a bubble without its face or name, drawn as markdown", async () => {
+test("in a direct message the user's message is a bubble in the bot's colour and the bot's is plain text without its face or name, drawn as markdown", async () => {
   const log = await render([
     { id: "u", from: "user", text: "Add an image viewer" },
     { id: "b", from: "bot", text: "Done.\n\n- **Toolbar** with a button" },
@@ -88,10 +88,10 @@ test("in a direct message the user's message is a bubble in the bot's colour and
   expect(bot!.getAttribute("aria-label")).toBe("notes");
   expect(bot!.querySelector(".stelis-chat-note-author")).toBeNull();
   expect(bot!.querySelector(".stelis-chat-note-face")).toBeNull();
+  expect(bot!.querySelector(".stelis-chat-note-bubble")).toBeNull();
   expect(bot!.querySelector("p")?.textContent).toBe("Done.");
-  expect(bot!.querySelector("li")?.innerHTML).toBe(
-    "<strong>Toolbar</strong> with a button",
-  );
+  expect(bot!.querySelector("li strong")?.textContent).toBe("Toolbar");
+  expect(bot!.querySelector("li")?.textContent).toBe("Toolbar with a button");
 });
 
 test("draws an entry renderEntry answers for in the page, from the entry's data", async () => {
@@ -131,11 +131,11 @@ test("attachments stay inside the message that carries them", async () => {
     user!.querySelector(".stelis-chat-note-bubble .stelis-chat-attachment"),
   ).not.toBeNull();
   expect(
-    bot!.querySelector(".stelis-chat-note-bubble .stelis-chat-attachment"),
+    bot!.querySelector(".stelis-chat-note-text .stelis-chat-attachment"),
   ).not.toBeNull();
 });
 
-test("each message offers its actions, each with a label and a title", async () => {
+test("each message offers its actions below it, each with a label and a title", async () => {
   const log = await render([
     { id: "u", from: "user", text: "Summarize" },
     { id: "b", from: "bot", text: "Done", runId: "run" },
@@ -148,6 +148,17 @@ test("each message offers its actions, each with a label and a title", async () 
     expect(button.disabled).toBe(false);
     expect(button.title).toBe(button.getAttribute("aria-label"));
   }
+  expect(
+    [user!, bot!].map(
+      (message) =>
+        message.querySelector(
+          ".stelis-chat-note-bubble, .stelis-chat-note-text",
+        )?.nextElementSibling?.className,
+    ),
+  ).toEqual([
+    expect.stringContaining("stelis-chat-note-actions"),
+    expect.stringContaining("stelis-chat-note-actions"),
+  ]);
 });
 
 test("while a bot works, a line under the last message names it and says its session is in progress", async () => {

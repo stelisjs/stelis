@@ -149,7 +149,7 @@ function inline(text: string): ReactNode[] {
       parts.push(
         <code
           key={key}
-          className="st:rounded st:bg-muted st:px-1 st:py-0.5 st:font-mono st:text-[0.85em]"
+          className="st:rounded st:bg-foreground/10 st:px-[0.35em] st:py-[0.1em] st:font-mono st:text-[0.85em]"
         >
           {code}
         </code>,
@@ -200,6 +200,12 @@ function ListView({ list }: { list: List }) {
   );
 }
 
+const HEADING_SIZE: Record<number, string> = {
+  1: "st:text-[1.25rem]",
+  2: "st:text-[1.125rem]",
+  3: "st:text-[1rem]",
+};
+
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
     case "list":
@@ -208,11 +214,10 @@ function BlockView({ block }: { block: Block }) {
       const Tag = `h${Math.min(block.level + 2, 6)}` as "h3";
       return (
         <Tag
-          className={
-            block.level === 1
-              ? "st:m-0 st:text-base st:font-semibold"
-              : "st:m-0 st:text-sm st:font-semibold"
-          }
+          className={cn(
+            "st:mx-0 st:mt-[0.6rem] st:-mb-[0.15rem] st:leading-[1.3] st:font-semibold st:first:mt-0",
+            HEADING_SIZE[block.level] ?? "st:text-[0.875rem]",
+          )}
         >
           {inline(block.text)}
         </Tag>
@@ -246,7 +251,10 @@ export function ChatMarkdown({
 }) {
   return (
     <div
-      className={cn("st:grid st:min-w-0 st:gap-3 st:wrap-anywhere", className)}
+      className={cn(
+        "st:grid st:min-w-0 st:gap-[0.65rem] st:wrap-anywhere",
+        className,
+      )}
     >
       {blocksOf(text).map((block, index) => (
         <BlockView key={index} block={block} />
