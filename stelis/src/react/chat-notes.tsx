@@ -47,8 +47,7 @@ export interface NoteAuthor {
 }
 
 const STATUS_NOTE = "st:m-0 st:text-[0.8125rem] st:text-muted-foreground";
-const NOTE_TYPE =
-  "st:text-[0.9375rem] st:leading-[1.375rem] st:tracking-[0.03em]";
+const NOTE_TYPE = "st:text-[0.875rem] st:leading-[1.625]";
 
 export function botColor(author: NoteAuthor): string | undefined {
   return typeof author.avatar === "string"
@@ -161,7 +160,7 @@ export function UserNote({
       )}
       <div
         className={cn(
-          "stelis-chat-note-bubble st:grid st:max-w-[min(100%,35rem)] st:min-w-0 st:gap-2 st:rounded-[1.125rem] st:px-3.5 st:py-2 st:wrap-anywhere st:whitespace-pre-wrap",
+          "stelis-chat-note-bubble st:grid st:max-w-[80%] st:min-w-0 st:gap-2 st:rounded-2xl st:p-3 st:wrap-anywhere st:whitespace-pre-wrap",
           NOTE_TYPE,
           color === undefined &&
             "st:bg-(--stelis-chat-user-bubble) st:text-white",
@@ -362,7 +361,7 @@ export function BotNote({
     <article
       data-entry-id={entryId}
       aria-label={author.title}
-      className="stelis-chat-note st:group/note st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:text-foreground"
+      className="stelis-chat-note st:group/note st:grid st:min-w-0 st:grid-cols-[minmax(0,1fr)] st:justify-items-start st:gap-1 st:text-foreground/90"
     >
       {named ? (
         <div className="st:flex st:items-center st:gap-1.5">
