@@ -1,6 +1,9 @@
 import {
   CheckIcon,
   ChevronRightIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  ContrastIcon,
   EllipsisIcon,
   ForwardIcon,
   LoaderCircleIcon,
@@ -20,7 +23,6 @@ import {
 import type { ThreadStatus } from "../core/system/events/stelis-events.js";
 import {
   ChatPane,
-  UnreadBadge,
   defaultLabels,
   shownEntries,
   useOpenedChat,
@@ -118,6 +120,20 @@ function StateMark({ state }: { state: ThreadState }) {
   return state === "resolved" ? (
     <CheckIcon aria-hidden="true" className="st:size-3.5" />
   ) : null;
+}
+
+type ThreadMark = ThreadState | "waiting";
+
+function ThreadMarkIcon({ mark }: { mark: ThreadMark }) {
+  if (mark === "working") {
+    return (
+      <LoaderCircleIcon className="st:animate-spin st:motion-reduce:animate-none" />
+    );
+  }
+  if (mark === "waiting") {
+    return <ContrastIcon />;
+  }
+  return mark === "resolved" ? <CircleCheckIcon /> : <CircleIcon />;
 }
 
 function ThreadFaces({
@@ -275,7 +291,9 @@ function ThreadRow({
     0,
     arrived - useReadCount(`${READ_PREFIX}:${channelId}`, false, arrived),
   );
-  const working = thread.thinking === true;
+  const state = stateOf(thread.thread, thread.thinking === true);
+  const working = state === "working";
+  const mark: ThreadMark = state === "idle" && unread > 0 ? "waiting" : state;
   const members = assigned(thread.subscriptions ?? [], thread.thread).map(
     (bot) => profileOf(profiles, bot),
   );
@@ -283,20 +301,26 @@ function ThreadRow({
     (entry) => entry.from === "bot" || entry.from === "user",
   );
   const known = [...profiles.values()];
+  const said = stateLabel(labels, state);
   return (
     <Button
       variant="ghost"
       className="stelis-chat-bot-row stelis-chat-thread-row"
       title={name}
+      data-unread={unread > 0 ? "" : undefined}
       onClick={onOpen}
     >
-      <Faces members={members} size="st:size-7" />
+      <span
+        className="stelis-chat-thread-mark"
+        data-mark={mark}
+        aria-hidden="true"
+      >
+        <ThreadMarkIcon mark={mark} />
+      </span>
       <span className="stelis-chat-bot-summary">
-        <span className="stelis-chat-thread-title">
-          <strong>{name}</strong>
-          {lastMessageAt === undefined ? null : (
-            <time dateTime={lastMessageAt}>{ago(lastMessageAt, now)}</time>
-          )}
+        <strong>{name}</strong>
+        <span className="st:sr-only">
+          {unread > 0 ? `${said}, ${unread} ${labels.unread}` : said}
         </span>
         <span
           className={
@@ -311,11 +335,12 @@ function ThreadRow({
               namedMentions(firstLine(last?.text ?? ""), known))}
         </span>
       </span>
-      <UnreadBadge
-        className="stelis-chat-row-unread"
-        unread={unread}
-        label={`${unread} ${labels.unread}`}
-      />
+      <span className="stelis-chat-thread-aside">
+        <Faces members={members} size="st:size-5" />
+        {lastMessageAt === undefined ? null : (
+          <time dateTime={lastMessageAt}>{ago(lastMessageAt, now)}</time>
+        )}
+      </span>
     </Button>
   );
 }
