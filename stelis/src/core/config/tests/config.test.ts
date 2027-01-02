@@ -30,6 +30,7 @@ import {
   ReadRegistry,
   ReadSessionTitle,
   ReadUserRole,
+  SkipStage,
   StartWorkflow,
   StopWorkflow,
   stelisCommands,
@@ -502,6 +503,7 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     AdvanceWorkflow.name,
     FinishStage.name,
     AnswerStage.name,
+    SkipStage.name,
   ];
   const triggers = (handlers: HandlerList) =>
     handlers.map((def) => def.trigger.name);
@@ -515,6 +517,9 @@ test("runs the workflows the config lists, in the group of the channel handlers"
     "startWorkflowStage",
     "endWorkflowStage",
     "tellWorkflowSupervisor",
+    "endWorkflowThreadStage",
+    "tellWorkflowThreadStopped",
+    "resumeWorkflowThreads",
   ]);
   expect(
     triggers(
