@@ -493,6 +493,7 @@ function ThreadConversation({
   labels,
   renderEntry,
   sendError,
+  backLabel,
   onBack,
 }: {
   thread: Thread;
@@ -500,6 +501,7 @@ function ThreadConversation({
   labels: ChatLabels;
   renderEntry?: RenderChatEntry;
   sendError?: string;
+  backLabel: string;
   onBack(): void;
 }) {
   const { channelId, name } = thread;
@@ -519,7 +521,7 @@ function ThreadConversation({
   return (
     <>
       <header className="stelis-chat-thread-header">
-        <ChatBackButton label={labels.allThreads} onClick={onBack} />
+        <ChatBackButton label={backLabel} onClick={onBack} />
         <div className="stelis-chat-thread-heading">
           <strong>{name}</strong>
           <span className="stelis-chat-thread-state" data-thread={state}>
@@ -774,6 +776,11 @@ export function ChatThreads({
                           labels={labels}
                           renderEntry={renderEntry}
                           sendError={sendError}
+                          backLabel={
+                            shownRun === undefined
+                              ? labels.allThreads
+                              : `${labels.openRun}: ${shownRun.title}`
+                          }
                           onBack={() =>
                             shownRun === undefined
                               ? ShowChat({ screen: "chat", bot })
