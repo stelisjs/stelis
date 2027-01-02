@@ -105,6 +105,7 @@ import type {
 } from "../core/system/ui/chat-navigation.js";
 import { chatStore } from "./chat-store.js";
 import { ChatThreads, ThreadNote } from "./chat-threads.js";
+import { sidePanelLabels, type SidePanelLabels } from "./chat-side-panel.js";
 import { threadLabels, type ThreadLabels } from "./chat-thread-labels.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
@@ -181,6 +182,7 @@ export interface ChatLabels
     WorkflowLabels,
     DockLabels,
     ThreadLabels,
+    SidePanelLabels,
     FolderLabels,
     BotTriggerLabels {
   chat: string;
@@ -306,6 +308,7 @@ export const defaultLabels: ChatLabels = {
   ...workflowLabels,
   ...dockLabels,
   ...threadLabels,
+  ...sidePanelLabels,
   ...folderLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",

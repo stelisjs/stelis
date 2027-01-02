@@ -13,6 +13,7 @@ const ALLOWED_PACKAGES = new Set([
   "@base-ui/react/menu",
   "@base-ui/react/popover",
   "@base-ui/react/select",
+  "@base-ui/react/tabs",
   "@base-ui/react/tooltip",
   "lucide-react",
   "@iconify/react",

@@ -6,10 +6,23 @@ interface Metrics {
   max: number;
 }
 
-const MIN_WIDTH = 180;
-const MIN_CONVERSATION_WIDTH = 280;
-
-export function ChatResizeHandle({ label }: { label: string }) {
+export function ChatResizeHandle({
+  label,
+  className = "stelis-chat-resize-bots",
+  variable = "--stelis-chat-bots-width",
+  minWidth = 180,
+  minRest = 280,
+  growsLeft = false,
+  onResized,
+}: {
+  label: string;
+  className?: string;
+  variable?: string;
+  minWidth?: number;
+  minRest?: number;
+  growsLeft?: boolean;
+  onResized?(size: number): void;
+}) {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<
     { pointerId: number; start: number; size: number } | undefined
@@ -22,8 +35,8 @@ export function ChatResizeHandle({ label }: { label: string }) {
     const available = pane.parentElement!.clientWidth;
     return {
       size,
-      min: MIN_WIDTH,
-      max: Math.max(MIN_WIDTH, available - MIN_CONVERSATION_WIDTH),
+      min: minWidth,
+      max: Math.max(minWidth, available - minRest),
     };
   };
 
@@ -57,14 +70,16 @@ export function ChatResizeHandle({ label }: { label: string }) {
       Math.max(current.min, Math.min(current.max, size)),
     );
     const panel = handle.current!.closest<HTMLElement>(".stelis-chat-panel")!;
-    panel.style.setProperty("--stelis-chat-bots-width", `${value}px`);
+    panel.style.setProperty(variable, `${value}px`);
     setMetrics({ ...current, size: value });
+    return value;
   };
+  const toward = growsLeft ? -1 : 1;
 
   return (
     <div
       ref={handle}
-      className="stelis-chat-resize-handle stelis-chat-resize-bots"
+      className={`stelis-chat-resize-handle ${className}`}
       role="separator"
       tabIndex={0}
       aria-label={label}
@@ -90,7 +105,9 @@ export function ChatResizeHandle({ label }: { label: string }) {
         if (drag.current?.pointerId !== event.pointerId) {
           return;
         }
-        resize(drag.current.size + event.clientX - drag.current.start);
+        resize(
+          drag.current.size + toward * (event.clientX - drag.current.start),
+        );
       }}
       onPointerUp={(event) => {
         if (drag.current?.pointerId !== event.pointerId) {
@@ -98,6 +115,7 @@ export function ChatResizeHandle({ label }: { label: string }) {
         }
         drag.current = undefined;
         event.currentTarget.releasePointerCapture(event.pointerId);
+        onResized?.(measure().size);
       }}
       onLostPointerCapture={() => {
         drag.current = undefined;
@@ -109,14 +127,17 @@ export function ChatResizeHandle({ label }: { label: string }) {
         }
         event.preventDefault();
         const delta =
-          (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 40 : 10);
+          toward *
+          (event.key === "ArrowRight" ? 1 : -1) *
+          (event.shiftKey ? 40 : 10);
         let size = current.size + delta;
         if (event.key === "Home") {
           size = current.min;
         } else if (event.key === "End") {
           size = current.max;
         }
-        resize(size, current);
+        const value = resize(size, current);
+        onResized?.(value);
       }}
     />
   );
