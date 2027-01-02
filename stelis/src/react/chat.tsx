@@ -2644,28 +2644,6 @@ export function ChatPane({
     );
   };
 
-  const rows = (list: readonly ChatEntry[], from: number) =>
-    list.map((entry, index) => note(entry, from + index, entries));
-
-  const earlier = Math.max(sessionStart, 0);
-  const session = (
-    <>
-      {rows(entries.slice(earlier), earlier)}
-      {working !== undefined ? <slot name={STATUS_SLOT} /> : null}
-      {working === undefined && thinking ? (
-        <WorkNote
-          author={workingAuthor}
-          cli={workingCommand?.split(" ")[0]?.split("/").at(-1)}
-          live={workingRunId !== undefined && live(workingRunId)}
-          labels={noteLabels}
-          {...(workingRunId === undefined
-            ? {}
-            : { onWatch: (trigger) => watch(workingRunId, trigger) })}
-        />
-      ) : null}
-    </>
-  );
-
   const log = (
     <div
       className="stelis-chat-messages"
@@ -2681,12 +2659,19 @@ export function ChatPane({
           {drawsEmpty ? <slot name={EMPTY_SLOT} /> : emptyMessage}
         </p>
       ) : null}
-      {rows(entries.slice(0, earlier), 0)}
-      {sessionStart === -1 ? (
-        session
-      ) : (
-        <div className="stelis-chat-session">{session}</div>
-      )}
+      {entries.map(note)}
+      {working !== undefined ? <slot name={STATUS_SLOT} /> : null}
+      {working === undefined && thinking ? (
+        <WorkNote
+          author={workingAuthor}
+          cli={workingCommand?.split(" ")[0]?.split("/").at(-1)}
+          live={workingRunId !== undefined && live(workingRunId)}
+          labels={noteLabels}
+          {...(workingRunId === undefined
+            ? {}
+            : { onWatch: (trigger) => watch(workingRunId, trigger) })}
+        />
+      ) : null}
     </div>
   );
 
