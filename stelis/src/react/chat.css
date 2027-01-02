@@ -2439,9 +2439,12 @@ button.stelis-chat-run-work:focus-visible {
   color: var(--stelis-chat-muted);
   font-size: 13px;
 }
+.stelis-chat-run-work > .stelis-chat-run-names {
+  flex: 1 0 auto;
+  max-width: 70%;
+}
 .stelis-chat-run-work > .stelis-chat-run-said {
-  flex: 0 1 auto;
-  max-width: 50%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
